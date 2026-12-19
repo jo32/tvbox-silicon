@@ -4420,3 +4420,10 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "圖片預覽";
+
+/* Player panel (12-18): its rows and quick tiles. */
+"Source & Quality" = "片源與畫質";
+"On-Screen Info" = "畫面資訊";
+"Aspect Ratio" = "畫面比例";
+"Smooth Motion" = "智慧補幀";
+"Video Info" = "影片資訊";

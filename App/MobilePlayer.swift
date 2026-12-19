@@ -75,7 +75,6 @@ struct MobilePlayerView: View {
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
-    @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
     @State private var showsSubtitleSettings = false
@@ -97,46 +96,12 @@ struct MobilePlayerView: View {
         if chromeVisible && !locked && showsTransport && topRowBottom > 0 { content.controlsTop = topRowBottom }
         return content
     }
-    /// The player menus' structure, frozen when a menu opens: a track, quality or comment arriving while the
-    /// menu is open rebuilds its list and throws the scroll back to the top (#2567, #2571). Cleared when the
-    /// menu closes, so the next open reads the live values again.
-    @State private var menuFreeze: PlayerMenuFreeze?
-    /// The danmaku style values, frozen the same way; writes pass through to the live model.
-    @State private var frozenFontSize = DanmakuStyle.standardFontSize
-    @State private var frozenOpacity = DanmakuStyle.standardOpacity
-    /// What the menus show, as it was when the menu opened.
-    private struct PlayerMenuFreeze {
-        var danmakuEmpty: Bool
-        var qualities: Bool
-        var audioChoices: Bool
-        var trackAudio: Bool
-        var sync: Bool
-        var syncSubtitles: Bool
-        var speed: Bool
-        var skips: Bool
-    }
-    private func freezeMenus() {
-        menuFreeze = PlayerMenuFreeze(
-            danmakuEmpty: session.danmaku.isEmpty,
-            qualities: PlayerQualityItems.offered(channel, session),
-            audioChoices: session.audioChoices.count > 1,
-            trackAudio: hasTrackAudio,
-            sync: SyncPanel.offered(session),
-            syncSubtitles: !session.isLive && session.syncSubtitles != .none,
-            speed: !session.isLive && !session.hasTimeline,
-            skips: session.canSkip && !session.isLive)
-        frozenFontSize = session.catalogDanmaku.fontSize
-        frozenOpacity = session.catalogDanmaku.opacity
-    }
-    /// The danmaku style values as frozen, writing through to the live model; live values while no menu is open.
-    private var frozenStyleFontSize: Binding<Double> {
-        Binding(get: { menuFreeze == nil ? session.catalogDanmaku.fontSize : frozenFontSize },
-                set: { frozenFontSize = $0; session.catalogDanmaku.fontSize = $0 })
-    }
-    private var frozenStyleOpacity: Binding<Double> {
-        Binding(get: { menuFreeze == nil ? session.catalogDanmaku.opacity : frozenOpacity },
-                set: { frozenOpacity = $0; session.catalogDanmaku.opacity = $0 })
-    }
+    /// The player panel (`PlayerPanel`): open, the page it opened on, and the sheet or prompt it asked for as it closed.
+    @State private var showsPanel = false
+    @State private var panelStart: PlayerPanelPage?
+    @State private var panelAction: PlayerPanelAction?
+    /// The danmaku button was held to open the panel: the tap that ends the hold doesn't also switch the comments.
+    @State private var danmakuHeld = false
     /// Devices with Yingxia open, for the Play On button; and the one the video was sent to.
     @State private var tvBrowser = PlayOnBrowser()
     @State private var playingOn: String?
@@ -196,13 +161,13 @@ struct MobilePlayerView: View {
     private var tapsSkip: Bool { doubleTap == .seek && playingOn == nil && !pip.active && !voiceOver }
     /// Which buttons the controls show (#3358), and the Save Frame button across from the lock (#2182).
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
-    @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
-    @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = true
+    @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
+    @StoredSetting(PlayerButtons.pictureAspectKey) private var showsPictureAspectButton = false
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
-    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = true
+    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -393,10 +358,11 @@ struct MobilePlayerView: View {
             // fade: on iOS 17 that closes a menu opened from them, so the Subtitles menu shut 3 s after the last tap (#1449).
             // The wait's fades below are the wait layer's: in them the controls' rows crossfaded from the seek bar's form to the
             // loading form, so Next Episode showed the step buttons twice, and the old play button over the dots (#5119).
+            // Behind the docked panel they hide and take no taps; they come back as it closes.
             controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
-                .opacity(chromeVisible && !locked ? 1 : 0).allowsHitTesting(!locked)
-            if !inline { lockButton }
-            if !inline && showsSaveFrameButton { saveFrameButton }
+                .opacity(chromeVisible && !locked && !panelDocked ? 1 : 0).allowsHitTesting(!locked && !panelDocked)
+            if !inline && !panelDocked { lockButton }
+            if !inline && !panelDocked && showsSaveFrameButton { saveFrameButton }
             // Over everything, under the top row while it shows: the subtitles at the bottom stay in view.
             Group {
                 if showsSync && !inline {
@@ -406,6 +372,12 @@ struct MobilePlayerView: View {
                 }
             }
             .animation(.snappy(duration: 0.3), value: showsSync)
+            // The player panel docked beside the picture (`PlayerPanel`); upright and on a watch page it is a sheet.
+            if panelDocked {
+                PlayerPanelBackdrop(close: closePanel).transition(.opacity)
+                PlayerPanelDock(close: closePanel) { panel(docked: true) }
+                    .transition(.move(edge: .trailing))
+            }
         }
         // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
         .playerControlsStyle())
@@ -537,6 +509,13 @@ struct MobilePlayerView: View {
             try? await Task.sleep(for: .seconds(delay))
             if !Task.isCancelled, SyncPanel.offered(session) { openSync(SyncPanel.qaKind) }
         }
+        // `-qaPlayerPanel <seconds>` opens the player panel (`PlayerPanel`) that long after the player opens, for screenshots.
+        .task {
+            let delay = UserDefaults.standard.double(forKey: "qaPlayerPanel")
+            guard delay > 0 else { return }
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled { openPanel() }
+        }
         // `-qaPlayerSkip <seconds>` opens the intro and outro sheet that long after the player opens, for screenshots.
         .task {
             let delay = UserDefaults.standard.double(forKey: "qaPlayerSkip")
@@ -554,6 +533,13 @@ struct MobilePlayerView: View {
         }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: session).playerSheet().environment(store) }
         .sheet(isPresented: $showsSubtitleSettings) { SubtitleSettingsSheet() }
+        .sheet(isPresented: Binding(get: { showsPanel && panelInSheet }, set: { if !$0 { closePanel() } }), onDismiss: runPanelAction) {
+            panel(docked: false)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .playerSheet()
+                .environment(store)
+        }
         // A watch page's player is too small to hold the panel: it sits in a sheet under the picture instead.
         .sheet(isPresented: Binding(get: { showsSync && inline }, set: { if !$0 { showsSync = false } })) {
             SyncPanel(session: session, start: syncStart) { showsSync = false }
@@ -572,7 +558,7 @@ struct MobilePlayerView: View {
     private var keyboardEnabled: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && scenePhase == .active && !locked && !pip.active && playingOn == nil
             && !importsSubtitleFile && !asksSubtitleAddress && !searchesSubtitles && !showsEpisodes && !showsChannels && !showsGuide
-            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync
+            && !showsDanmakuList && !showsDanmakuSettings && !showsSubtitleSettings && !showsSkip && !showsSync && !showsPanel
     }
 
     /// A sheet or prompt opened from the controls: the controls stay until it closes, then count down again (#2341).
@@ -581,7 +567,7 @@ struct MobilePlayerView: View {
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
         showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsEpisodes || showsChannels || showsGuide
-            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil
+            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil || showsPanel
     }
 
     private func keyboardAction(_ action: PlaybackKeyboard.Action) {
@@ -1296,7 +1282,7 @@ struct MobilePlayerView: View {
                     .accessibilityLabel(L10n.text("Back"))
                     .accessibilityIdentifier("player.close")
                 Spacer(minLength: 0)
-                HStack(spacing: 0) { toolbar(); optionsMenu }.chromeGroup()
+                toolbar.chromeGroup()
             }
             .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         } else {
@@ -1311,7 +1297,8 @@ struct MobilePlayerView: View {
                 .chromeButton(reach: 10)
                 .accessibilityLabel(L10n.text("Back"))
                 .accessibilityIdentifier("player.close")
-                .keyboardShortcut(.cancelAction)
+                // Esc closes the panel while it is open (`PlayerPanel`), not the player under it.
+                .keyboardShortcut(showsPanel ? nil : .cancelAction)
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
@@ -1319,50 +1306,21 @@ struct MobilePlayerView: View {
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
-            // Upright, the Picture Size and Picture Aspect Ratio shortcuts (#5305) show while the buttons still fit beside
-            // Back: computed from the known 44pt button width rather than `ViewThatFits`, which evaluated three copies
-            // of `toolbar` (including `AVRoutePickerView`, `Menu`, and glass effects) inside a custom `Layout` and
-            // froze the main thread when entering full screen on iOS 27 (#5636, #5787, #5857).
-            screenButtons(upright ? uprightButtons : .all)
+            screenButtons
         }
         .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topRowHeight = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { topRowBottom = $0 }
     }
 
-    /// Which of the optional buttons an upright full screen has room for. The picture shortcuts stay only while the row
-    /// fits beside Back. A live room has the most buttons: where even a row of their own is too short, Quality and then
-    /// Favorite go to the options menu, or the first button was cut off at the screen's edge (#7266).
-    private var uprightButtons: OptionalButtons {
-        let rowWidth = pictureArea.width > 0 ? pictureArea.width - 32 : 358
-        // Back button (44pt) + bar spacing (12pt) + capsule padding (~8pt).
-        let besideBack = max(1, Int((rowWidth - 64) / 44)), ownRow = max(1, Int(rowWidth / 44))
-        var count = 1 // optionsMenu
-        if showsAirPlayButton || !tvBrowser.receivers.isEmpty || !CastController.shared.devices.isEmpty { count += 1 }
-        if session.isLive { count += 1 }
-        if showsFavorite { count += 1 }
-        if pip.supported && allowsPictureInPicture { count += 1 }
-        if showsDanmakuButton { count += 1 }
-        if showsSubtitlesButton { count += 1 }
-        if !inline && showsRotateButton && PlayerOrientation.available
-            && (horizontalSizeClass == .compact || verticalSizeClass == .compact) { count += 1 }
-        if showsQuality { count += 1 }
-        var buttons = OptionalButtons.all
-        let pictures = (showsPictureSizeButton ? 1 : 0, showsPictureAspectButton ? 1 : 0)
-        buttons.pictureAspect = count + pictures.0 + pictures.1 <= besideBack
-        buttons.pictureSize = count + pictures.0 <= besideBack
-        if count > ownRow, showsQuality { buttons.quality = false; count -= 1 }
-        if count > ownRow, showsFavorite { buttons.favorite = false }
-        return buttons
-    }
+    /// A live channel's heart, pinned beside Picture in Picture while Settings › Player Buttons › Favorite is on (#6587).
     private var showsFavorite: Bool { session.isLive && showsFavoriteButton }
-    private var showsQuality: Bool { session.isLive && (menuFreeze?.qualities ?? (session.qualities.count > 1)) }
 
-    /// The full-screen buttons in their capsule, with these optional ones among them.
-    private func screenButtons(_ optional: OptionalButtons) -> some View {
+    /// The full-screen buttons in their capsule, after the time and battery where they show.
+    private var screenButtons: some View {
         HStack(spacing: 0) {
             if statusBadge { PlayerStatusBadge() }
-            toolbar(optional); optionsMenu
+            toolbar
         }
         .chromeGroup()
     }
@@ -1388,18 +1346,14 @@ struct MobilePlayerView: View {
         .padding(.bottom, 2)
     }
 
-    /// The buttons that give way when an upright row is full: the one-tap Picture Size, the Picture Aspect Ratio menu,
-    /// and a live room's Favorite and Quality. All of them are in the options menu then.
-    private struct OptionalButtons {
-        var pictureSize = true, pictureAspect = true, favorite = true, quality = true
-        static let all = OptionalButtons()
-    }
-
-    /// The buttons share one glass capsule with the options menu (`chromeGroup`), so none has glass of its own.
+    /// The top capsule (12-18): Cast, Picture in Picture and Settings, which opens the player panel (`PlayerPanel`). What
+    /// is set rather than touched while watching lives in the panel; Danmaku, Subtitles, Speed and Rotate are by the seek
+    /// bar (`stepButtons`). Picture Size, Picture Aspect Ratio and a live channel's heart can still be pinned here from
+    /// Settings › Player Buttons, before Picture in Picture. The buttons share one glass capsule (`chromeGroup`).
     ///
     /// Boxed, with its larger groups boxed inside: as one type, the row's buttons made a generic type deep enough that a
     /// Debug build on an iPhone ran out of its 1 MB main-thread stack building it, and playing anything crashed.
-    private func toolbar(_ optional: OptionalButtons = .all) -> AnyView {
+    private var toolbar: AnyView {
         AnyView(HStack(spacing: 0) {
             // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay. Hiding the AirPlay button
             // (#3358) leaves that menu: it is how a video reaches those devices.
@@ -1415,23 +1369,33 @@ struct MobilePlayerView: View {
                     playingOn = receiver
                 }
             }
-            // A live room the stream dropped out of keeps playing silence or a frozen frame until a failure is
-            // reported; one button asks its platform for a fresh address right now, the way the automatic retry
-            // does (`refreshLive`). Only a live room: a video's refresh is its timeline's scrub or Retry.
-            if session.isLive {
-                Button {
-                    session.refreshLive()
-                } label: {
-                    Image(systemName: "arrow.clockwise").font(.playerGlyph).frame(width: 24, height: 24)
+            // Pinned from Settings › Player Buttons (off unless turned on): the one-tap Picture Size, and the Picture
+            // Aspect Ratio menu (#5305, #6923). Both are in the panel's tiles and Picture page too.
+            if !inline { AnyView(Group {
+                if showsPictureSizeButton {
+                    Button { videoFill = videoFill.nextSize } label: {
+                        Image(systemName: videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
+                    }
+                    .chromeButton()
+                    .accessibilityLabel(L10n.text("Picture Size"))
+                    .accessibilityValue(videoFill.title)
+                    .accessibilityIdentifier("player.videoFillButton")
                 }
-                .chromeButton()
-                .disabled(session.loading)
-                .accessibilityLabel(L10n.text("Refresh"))
-                .accessibilityIdentifier("player.liveRefresh")
-            }
-            // A live channel can be kept from the picture itself (#6587): the heart was only in the channel list, a
-            // screen away from what is being watched, and a viewer who finds a channel worth keeping is watching it.
-            if showsFavorite, optional.favorite {
+                if showsPictureAspectButton {
+                    Menu {
+                        pictureAspectPicker
+                    } label: {
+                        Image(systemName: "aspectratio").font(.playerGlyph).frame(width: 24, height: 24)
+                    }
+                    .menuOrder(.fixed)
+                    .chromeButton()
+                    .accessibilityLabel(L10n.text("Picture Aspect Ratio"))
+                    .accessibilityValue(pictureAspect.title)
+                    .accessibilityIdentifier("player.pictureAspectButton")
+                }
+            }) }
+            // A live channel kept from the picture itself (#6587); the panel's Like tile does the same.
+            if showsFavorite {
                 Button { store.toggleFavorite(channel) } label: {
                     Image(systemName: store.isFavorite(channel) ? "heart.fill" : "heart")
                         .font(.playerGlyph).frame(width: 24, height: 24)
@@ -1450,259 +1414,23 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
-            // Keep the shortcuts on full-screen players, upright included: a portrait short left in Fill is
-            // cropped, and the one-tap switch back to Fit was only reachable after turning the phone sideways.
-            // Both menus stay available in Options too. Upright they give way when the row is full (`screenTopRow`).
-            if !inline { AnyView(Group {
-                if showsPictureSizeButton, optional.pictureSize {
-                    Button { videoFill = videoFill.nextSize } label: {
-                        Image(systemName: videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
-                    }
-                    .chromeButton()
-                    .accessibilityLabel(L10n.text("Picture Size"))
-                    .accessibilityValue(videoFill.title)
-                    .accessibilityIdentifier("player.videoFillButton")
-                }
-                if showsPictureAspectButton, optional.pictureAspect {
-                    Menu {
-                        pictureAspectPicker
-                    } label: {
-                        Image(systemName: "aspectratio").font(.playerGlyph).frame(width: 24, height: 24)
-                    }
-                    .menuOrder(.fixed)
-                    .chromeButton()
-                    .accessibilityLabel(L10n.text("Picture Aspect Ratio"))
-                    .accessibilityValue(pictureAspect.title)
-                    .accessibilityIdentifier("player.pictureAspectButton")
-                }
-            }) }
-            if showsDanmakuButton { AnyView(Group {
-                Menu {
-                    Group {
-                        Toggle(isOn: $showsDanmaku) { Label(L10n.text("Show Danmaku"), menuIcon: "text.bubble") }
-                        Button { showsDanmakuSettings = true } label: { Label(L10n.text("Danmaku Settings…"), menuIcon: "slider.horizontal.3") }
-                        Picker(selection: $danmakuArea) {
-                            ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
-                        } label: { Label(L10n.text("Danmaku Area"), menuIcon: "rectangle.tophalf.inset.filled") }
-                        .pickerStyle(.menu)
-                        DanmakuStyleSnapshotPickers(fontSize: frozenStyleFontSize, opacity: frozenStyleOpacity)
-                        PlayerDanmakuListButton(session: session, frozenEmpty: menuFreeze?.danmakuEmpty) { showsDanmakuList = true }
-                    }
-                    .onAppear { freezeMenus() }
-                    .onDisappear { menuFreeze = nil }
-                } label: {
-                    // A wide, tall mark: a size down it sits level with AirPlay and the options beside it.
-                    // Scrolling text, not a speech bubble: beside Subtitles' captions bubble the two read as one button
-                    // twice (#5984), which is why the desktop menus and the iPad player's chrome already draw it so.
-                    Image(systemName: DanmakuPreference.symbol).font(.playerGlyph).frame(width: 24, height: 24)
-                }
-                .chromeButton()
-                .accessibilityLabel(L10n.text("Danmaku"))
-                .accessibilityIdentifier("player.danmakuMenu")
-                .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
-            }) }
-            if showsSubtitlesButton { subtitlesButton }
-            // Turns the picture even with Portrait Orientation Lock on, the way the system's own rotation can't.
-            // Only on a phone-sized screen: iPhone Duo's inner display (regular both ways) ignores orientations.
-            if !inline, showsRotateButton, PlayerOrientation.available, horizontalSizeClass == .compact || verticalSizeClass == .compact { AnyView(Group {
-                let landscape = verticalSizeClass == .compact
-                Button {
-                    decidedCacheOrientation = true
-                    PlayerOrientation.set(landscape: !landscape)
-                } label: {
-                    Image(systemName: landscape ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate").font(.playerGlyph).frame(width: 24, height: 24)
-                }
-                .chromeButton()
-                .accessibilityLabel(L10n.text(landscape ? "Rotate to Portrait" : "Rotate to Landscape"))
-                .accessibilityIdentifier("player.rotate")
-            }) }
-            // A live room's qualities are stream addresses fetched on the spot (#679), and a stalled one asks for
-            // them often — a menu dug out of the options each time wears thin (#3269). One button beside the rest,
-            // the way a TV player already has one (`PlayerView`). A video's qualities stay in the options menu,
-            // where they change once and stay.
-            if showsQuality, optional.quality { AnyView(Group {
-                Menu {
-                    QualityPicker(session: session)
-                } label: {
-                    Image(systemName: "sparkles.tv").font(.playerGlyph).frame(width: 24, height: 24)
-                }
-                .chromeButton()
-                .accessibilityLabel(L10n.text("Quality"))
-                .accessibilityIdentifier("player.qualityMenu")
-                .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
-            }) }
+            settingsButton
         })
     }
 
-    /// Whether the options have the smoothing, upscaling or SDR to HDR switches (iPhone and iPad on OS 26).
-    private var pictureSwitches: Bool { VideoEnhancement.offered }
-
-    /// The picture, sound and subtitle settings in one menu: what AVKit's ⋯ menu held, and the stream's quality.
-    /// Its switches leave the menu open, so several can be changed in one go (#2913); a tap outside closes it.
-    private var optionsMenu: some View {
-        Menu {
-            Group {
-                menuPartA
-                menuPartB
-                menuPartC
-            }
-            .onAppear { freezeMenus() }
-            .onDisappear { menuFreeze = nil }
-        } label: {
+    /// Opens the player panel. Filled while Sharper Picture, Smooth Motion or SDR to HDR is on, as the gear was.
+    private var settingsButton: some View {
+        Button { openPanel() } label: {
             Image(systemName: "gearshape").font(.playerGlyph).frame(width: 24, height: 24)
                 .symbolVariant(pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR) ? .fill : .none)
         }
         .chromeButton()
         .accessibilityLabel(L10n.text("Settings"))
         .accessibilityIdentifier("player.options")
-        .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
     }
 
-    // The options menu is built in three boxed parts: one body held every row's temporaries at once, and in a Debug
-    // build that frame alone overflowed the phone's 1 MB main-thread stack when Live TV's player opened.
-    private var menuPartA: AnyView {
-        AnyView(Group {
-            // What the catalog's own ⋯ menu held, one button fewer (on a watch page the page has them).
-            // Change Source on a watch page too (#3981): it plays the other source in this player, which the page's own
-            // Change Source (Search's results) did not.
-            if !inline { Section { CatalogPlaybackItems(channel: channel, session: session); PlayerFavoriteButton(channel: channel); PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
-            else { Section { PlayerChangeSourceButton(channel: channel) { showsSources = true } } }
-            // A live channel's heart when an upright phone has no room for its button.
-            if !inline, upright, showsFavorite, !uprightButtons.favorite {
-                let on = store.isFavorite(channel)
-                Button { store.toggleFavorite(channel) } label: { Label(L10n.text(on ? "Unlike" : "Like"), menuIcon: on ? "heart.slash" : "heart") }
-                    .accessibilityLabel(L10n.text(on ? "Remove %@ from favorites" : "Add %@ to favorites", channel.name))
-                    .accessibilityIdentifier("player.favoriteOption")
-            }
-            // The source's qualities too (原画, 代理…, #2371): the one playing under the title, so it is seen at a glance.
-            if menuFreeze?.qualities ?? PlayerQualityItems.offered(channel, session) {
-                Menu {
-                    PlayerQualityItems(channel: channel, session: session)
-                } label: {
-                    Label {
-                        Text(L10n.text("Quality"))
-                        if let quality = channel.quality { Text(quality) }
-                    } icon: { Image(systemName: "sparkles.tv") }
-                }
-                .accessibilityIdentifier("player.qualityOptions")
-            }
-            // A Quark or UC file playing as the drive's compressed copy: its TV sign-in plays the original.
-            if session.playsDriveCopy, let drive = DriveTVSignIn.offered(for: channel) {
-                Section(L10n.text("Playing a compressed copy")) {
-                    Button { tvSignIn = drive } label: { Label(L10n.text("Play Original Quality…"), menuIcon: "tv") }
-                        .accessibilityIdentifier("player.tvSignIn")
-                }
-            }
-            if pictureSwitches {
-                Section(L10n.text("Picture")) {
-                    if VideoEnhancement.canSmooth { Toggle(isOn: $smoothsVideo) { Label(L10n.text("Smooth Motion (60 fps)"), systemImage: "film.stack") } }
-                    if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
-                    if VideoEnhancement.canConvertHDR { PlayerHDRMenu() }
-                }
-                .menuActionDismissBehavior(.disabled)
-            }
-        })
-    }
-
-    private var menuPartB: AnyView {
-        AnyView(Group {
-            // A live channel's lines, at the top of the options (#6593): they sat in the channel list, a screen
-            // further than the rest of what the picture offers, though switching a line is the first thing a viewer
-            // reaches for when one stalls.
-            if session.lines.count > 1 {
-                Menu {
-                    Picker(L10n.text("Lines"), selection: Binding(get: { session.line }, set: { session.choose(line: $0) })) {
-                        ForEach(session.lines.indices, id: \.self) { index in
-                            Text(L10n.text("Line %@", "\(index + 1)")).tag(index)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                } label: { Label(L10n.text("Lines"), menuIcon: "arrow.triangle.branch") }
-                .accessibilityIdentifier("player.lines")
-            }
-            // A file whose sound tracks AVFoundation offers no complete choice between (#428, #1694), else the
-            // item's audible media selection group.
-            if let mpv = session.mpv, menuFreeze?.trackAudio ?? hasTrackAudio {
-                Menu { MPVAudioPicker(session: session, playback: mpv) } label: { Label(L10n.text("Audio"), menuIcon: "speaker.wave.2") }
-            } else if menuFreeze?.audioChoices ?? (session.audioChoices.count > 1) {
-                Menu {
-                    Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
-                        ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }
-                    }
-                    .pickerStyle(.inline)
-                } label: { Label(L10n.text("Audio"), menuIcon: "speaker.wave.2") }
-            } else if menuFreeze?.trackAudio ?? ((tracks.audio?.options.count ?? 0) > 1), let audio = tracks.audio {
-                Menu {
-                    Picker(L10n.text("Audio"), selection: Binding(get: { tracks.selected(in: audio) }, set: { if let option = $0 { session.chooseAudioTrack(option, in: audio.group) } })) {
-                        ForEach(audio.options, id: \.self) { Text(audio.name($0)).tag(Optional($0)) }
-                    }
-                    .pickerStyle(.inline)
-                } label: { Label(L10n.text("Audio"), menuIcon: "speaker.wave.2") }
-            }
-            // While their own button is off (#3650), the subtitles are here as before.
-            if !showsSubtitlesButton {
-                Menu { subtitleItems } label: { Label(L10n.text("Subtitles"), menuIcon: "captions.bubble") }
-            }
-            // Subtitles and sound earlier or later, kept for the show (#6030, #6819, #6620).
-            if menuFreeze?.sync ?? SyncPanel.offered(session) { PlayerSyncButton { openSync(nil) } }
-            // With a seek bar the speed has its own button beside it (`speedButton`).
-            if !session.isLive { PlayerEngineMenu(session: session) }
-            if menuFreeze?.speed ?? (!session.isLive && !session.hasTimeline) {
-                Menu { speedPicker } label: { Label(L10n.text("Playback Speed"), menuIcon: "speedometer") }
-            }
-            // A series' intro and outro (#1488), here with the player's other settings, on the video page too.
-            if menuFreeze?.skips ?? (session.canSkip && !session.isLive) {
-                SkipTimesMenuButton(session: session) { showsSkip = true }
-                Toggle(isOn: Binding(get: { session.looksUpSkipsOnline }, set: { session.looksUpSkipsOnline = $0 })) {
-                    Label(L10n.text("Look Up Intro and Outro Times Online"), menuIcon: "globe")
-                }
-                    .menuActionDismissBehavior(.disabled)
-            }
-        })
-    }
-
-    private var menuPartC: AnyView {
-        AnyView(Group {
-            SleepTimerMenu(item: .episode, offersEnd: !session.isLive)
-            Menu {
-                ForEach(VideoFill.allCases, id: \.self) { size in
-                    Button { videoFill = size } label: {
-                        Label(size.title, menuIcon: videoFill == size ? "checkmark" : size.symbol)
-                    }
-                }
-            } label: { Label(L10n.text("Picture Size"), menuIcon: "arrow.up.left.and.arrow.down.right") }
-            .accessibilityIdentifier("player.videoFill")
-            Menu {
-                pictureAspectPicker
-            } label: { Label(L10n.text("Picture Aspect Ratio"), menuIcon: "aspectratio") }
-            .accessibilityIdentifier("player.pictureAspect")
-            // The frame on screen, to Photos at the video's own size (#1342, #1332).
-            Button { frames.save(session.player, title: channel.name) } label: { Label(L10n.text("Save Frame"), menuIcon: "camera") }
-                .disabled(!session.showsPicture || frames.busy || playingOn != nil)
-                .accessibilityIdentifier("player.saveFrame")
-            Group {
-                Toggle(isOn: $showsPlaybackInfo) { Label(L10n.text("Show Video Info"), menuIcon: "info.circle") }
-                Toggle(isOn: $showsNetworkSpeed) { Label(L10n.text("Show Network Speed"), menuIcon: "speedometer") }
-                if !inline {
-                    Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }
-                    // Always listed, dimmed while the tags are off: a row added to the open menu runs past its
-                    // background (#7591).
-                    Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
-                        .disabled(!showsTags)
-                    Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }
-                    // Always listed, dimmed while they don't apply: the menu stays open on a tap, and rows added to an
-                    // open menu ran past the bottom of its background, over the Channel List button below (#7591).
-                    Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), menuIcon: "percent") }
-                        .disabled(!showsStatus)
-                    Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
-                        .disabled(!showsStatus)
-                    Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
-                        .disabled(!showsStatus || !alwaysShowsStatus)
-                }
-            }
-            .menuActionDismissBehavior(.disabled)
-        })
-    }
+    /// Whether the panel has the smoothing, upscaling or SDR to HDR switches (iPhone and iPad on OS 26).
+    private var pictureSwitches: Bool { VideoEnhancement.offered }
 
     private var pictureAspectPicker: some View {
         Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
@@ -1713,68 +1441,68 @@ struct MobilePlayerView: View {
         .pickerStyle(.inline)
     }
 
-    /// The item's own subtitles, then subtitle files beside the video or added now (#576), a second line, and the
-    /// subtitle settings: in their own menu beside Danmaku (#3650), else in the options.
-    private var subtitleItems: some View {
-        PlayerSubtitleItems(session: session, slot: $subtitleSlot, importsFile: $importsSubtitleFile,
-                            asksAddress: $asksSubtitleAddress, searches: $searchesSubtitles, showsSettings: $showsSubtitleSettings)
-    }
-
-    /// Subtitles showing that the Sync panel can move: a file, or the video's own (#599, #6030).
-    private var syncSubtitlesOffered: Bool {
-        menuFreeze?.syncSubtitles ?? (!session.isLive && session.syncSubtitles != .none)
-    }
-
     private func openSync(_ kind: SyncKind?) {
         syncStart = kind
         showsSync = true
     }
 
-    /// More than one audio track to choose between: AVPlayer's audible options, or mpv's tracks.
-    private var hasTrackAudio: Bool {
-        if let mpv = session.mpv { return mpv.audioTracks.count > 1 }
-        return (tracks.audio?.options.count ?? 0) > 1
+    private static func speedLabel(_ speed: Float) -> String { PlayerSpeedPicker.label(speed) }
+    /// The speed button's menu. Picking a speed ends a kept hold speed: left in place, it came back over the picked speed
+    /// at the next pause/play or episode.
+    private var speedPicker: some View {
+        PlayerSpeedPicker(session: session) { endBoost(); session.setSpeed($0) }
     }
 
-    /// Subtitles at the same level as Danmaku (#3650): one tap from the controls instead of two through the options.
-    /// Filled while subtitles show, as the danmaku bubble is while comments do.
-    private var subtitlesButton: some View {
-        let showing = session.externalSubtitles.selected != nil || session.mpv.map { $0.selectedSubtitle != nil }
-            ?? (tracks.legible.flatMap { tracks.selected(in: $0) } != nil)
-        return Menu {
-            Group {
-                subtitleItems
-                if syncSubtitlesOffered { PlayerSyncButton { openSync(.subtitles) } }
-            }
-            .onAppear { freezeMenus() }
-            .onDisappear { menuFreeze = nil }
-        } label: {
-            Image(systemName: showing ? "captions.bubble.fill" : "captions.bubble").font(.playerGlyph).frame(width: 24, height: 24)
-        }
-        .chromeButton()
-        .accessibilityLabel(L10n.text("Subtitles"))
-        .accessibilityIdentifier("player.subtitlesMenu")
-        .simultaneousGesture(TapGesture().onEnded { freezeMenus() })
+    // MARK: Player panel
+
+    /// Docked beside the picture on an iPad and an iPhone held sideways; a sheet on an iPhone held upright and under a
+    /// watch page's player, which are too narrow for the picture and the panel side by side.
+    private var panelInSheet: Bool { inline || upright }
+    /// Docked and open: the controls hide behind it and take no taps.
+    private var panelDocked: Bool { showsPanel && !panelInSheet }
+
+    private func openPanel(_ page: PlayerPanelPage? = nil) {
+        cancelPendingTap()
+        panelStart = page
+        withAnimation(.snappy(duration: 0.3)) { showsPanel = true }
     }
 
-    private static func speedLabel(_ speed: Float) -> String {
-        Double(speed).formatted(.number.precision(.fractionLength(0...2))) + "×"
+    private func closePanel() {
+        danmakuHeld = false
+        guard showsPanel else { return }
+        withAnimation(.snappy(duration: 0.3)) { showsPanel = false }
+        // The sheet runs it once it has gone (`onDismiss`); docked, nothing is in the way.
+        if !panelInSheet { runPanelAction() }
     }
-    /// The speeds, under a line saying so when the video can't play as fast as some of them (`PlaybackSession.speedLimit`).
-    @ViewBuilder private var speedPicker: some View {
-        // The speed playing first, then the rest in order: a menu opens at its top, and with fine control on the
-        // speed in use sat a dozen rows down, where it took a swipe to find (#5174).
-        let speeds = PlaybackSpeed.menuSpeeds()
-        let offered = speeds.contains(speed) ? [speed] + speeds.filter { $0 != speed } : speeds
-        // Picking a speed ends a kept hold speed: left in place, it came back over the picked speed
-        // at the next pause/play or episode.
-        let picker = Picker(L10n.text("Playback Speed"), selection: Binding(get: { speed }, set: { endBoost(); session.setSpeed($0) })) {
-            ForEach(offered, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
+
+    /// A sheet or prompt the panel asked for: the panel closes first.
+    private func performPanel(_ action: PlayerPanelAction) {
+        panelAction = action
+        closePanel()
+    }
+
+    private func runPanelAction() {
+        guard let action = panelAction else { return }
+        panelAction = nil
+        switch action {
+        case .episodes: showsEpisodes = true
+        case .sources: showsSources = true
+        case .danmakuList: showsDanmakuList = true
+        case .danmakuSettings: showsDanmakuSettings = true
+        case .subtitleSettings: showsSubtitleSettings = true
+        case .skipTimes: showsSkip = true
+        case .sync(let kind): openSync(kind)
+        case .addSubtitleFile(let slot): subtitleSlot = slot; importsSubtitleFile = true
+        case .addSubtitleAddress(let slot): subtitleSlot = slot; asksSubtitleAddress = true
+        case .searchSubtitles(let slot): subtitleSlot = slot; searchesSubtitles = true
+        case .tvSignIn(let drive): tvSignIn = drive
         }
-        .pickerStyle(.inline)
-        // A line of its own: iOS leaves out the titles of a menu's sections.
-        if let limit = session.speedLimit { Text(L10n.text("This video plays at up to %@", Self.speedLabel(limit))) }
-        picker
+    }
+
+    private func panel(docked: Bool) -> some View {
+        PlayerPanel(channel: channel, session: session, inline: inline, docked: docked, start: panelStart,
+                    showsDanmaku: $showsDanmaku, smoothsVideo: $smoothsVideo, frames: frames, canSaveFrame: playingOn == nil,
+                    setSpeed: { endBoost(); session.setSpeed($0) }, perform: performPanel, close: closePanel)
     }
 
     // MARK: Middle and bottom
@@ -1807,14 +1535,13 @@ struct MobilePlayerView: View {
         .simultaneousGesture(TapGesture().onEnded { keepChrome() })
     }
 
-    /// Previous and Next Episode, small and at the right of the time above the seek bar. Beside ±10 and play, a tap
-    /// that ran past +10 out of habit changed the episode. 选集 opens the episodes in a sheet (#524). Previous and Next
-    /// sit at the two ends of the group, with the rest between: side by side, a tap meant for one changed the channel
-    /// the other way (#1113). Full Screen is a button of its own in the corner, apart from the group, as in YouTube's
-    /// and Bilibili's players: between the episode buttons, a tap meant for it changed the episode (#1217, #1222).
-    /// At the top of a watch page the episodes are listed right under the picture, so the group leaves them out.
+    /// The buttons by the seek bar (12-18): what is touched while watching, in two capsules. Next and the lists lead
+    /// (Episodes, or a live channel's Channel List, Program Guide and Back to Live); Danmaku, Subtitles, Speed and Rotate
+    /// follow. Previous is in the panel's tiles and the episode list: beside Next, a tap meant for one changed the
+    /// episode the other way (#1113). Full Screen is a circle of its own, apart, as in YouTube's and Bilibili's players
+    /// (#1217, #1222). On a watch page the episodes are listed under the picture, so only Speed and Full Screen show.
+    /// Beside the time while there is room; on an iPhone held upright, a row of their own under the seek bar.
     @ViewBuilder private var stepButtons: some View {
-        let previous = inline ? nil : store.step(back: true, from: channel, session: session)
         let next = inline ? nil : store.step(back: false, from: channel, session: session)
         // On a watch page the episodes are on the page itself.
         let episodes = !inline && PlayerEpisodesSheet.offered(for: channel, in: store)
@@ -1824,24 +1551,24 @@ struct MobilePlayerView: View {
         // The speed keeps its place while the next episode loads, too: without it the capsule shrank for
         // the load and grew back when the timeline arrived (#5364). A replay never offers it.
         let speeds = !session.isLive && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
-        let grouped = speeds || previous != nil || next != nil || episodes || channels || guide || backToLive
-        // A replay upright has the time, Speed and Back to Live in the row as well: the list buttons keep only their
-        // symbols there, or the group ran over the time (#4170). Not waiting for the timeline: the row drawn before it
-        // arrived faded out with its labels over the seek bar.
-        let tight = upright && backToLive
-        if grouped || toggleFullScreen != nil {
-            HStack(spacing: 12) {
-                if grouped {
+        let danmaku = !inline && showsDanmakuButton
+        let subtitles = !inline && showsSubtitlesButton
+        let lists = next != nil || episodes || channels || guide || backToLive
+        let settings = danmaku || subtitles || speeds || rotates
+        // Upright, a live channel's or a replay's list buttons keep only their symbols, or the row ran past the screen
+        // (#4170).
+        let tight = upright && (session.isLive || backToLive)
+        if lists || settings || toggleFullScreen != nil {
+            HStack(spacing: 8) {
+                if lists {
                     // One glass capsule, as the top row's buttons (`chromeGroup`).
                     HStack(spacing: 0) {
-                        // No play/pause here: the centre row has it, and a second one read as a duplicate.
-                        if let previous {
-                            Button { previous.go() } label: { Image(systemName: "backward.end.fill") }
+                        if let next {
+                            Button { next.go() } label: { Image(systemName: "forward.end.fill") }
                                 .buttonStyle(PlayerCircleStyle(size: 36))
-                                .disabled(previous.busy)
-                                .accessibilityLabel(previous.title(back: true))
+                                .disabled(next.busy)
+                                .accessibilityLabel(next.title(back: false))
                         }
-                        if speeds { speedButton }
                         if episodes {
                             PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes) {
                                 HStack(spacing: 6) {
@@ -1890,12 +1617,17 @@ struct MobilePlayerView: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        if let next {
-                            Button { next.go() } label: { Image(systemName: "forward.end.fill") }
-                                .buttonStyle(PlayerCircleStyle(size: 36))
-                                .disabled(next.busy)
-                                .accessibilityLabel(next.title(back: false))
-                        }
+                    }
+                    .chromeGroup()
+                }
+                // A row of their own: the lists at its start, the rest at its end.
+                if buttonsOwnRow { Spacer(minLength: 0) }
+                if settings {
+                    HStack(spacing: 0) {
+                        if danmaku { danmakuButton }
+                        if subtitles { subtitlesButton }
+                        if speeds { speedButton }
+                        if rotates { rotateButton }
                     }
                     .chromeGroup()
                 }
@@ -1913,6 +1645,66 @@ struct MobilePlayerView: View {
             }
             .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         }
+    }
+
+    /// An iPhone held upright: the buttons have a row of their own under the seek bar, which leaves the time too little
+    /// room beside it. A live channel has no seek bar, so its LIVE badge keeps them company.
+    private var buttonsOwnRow: Bool { upright && !inline && !session.isLive }
+
+    /// Turns the picture even with Portrait Orientation Lock on, the way the system's own rotation can't. Only on a
+    /// phone-sized screen: iPhone Duo's inner display (regular both ways) ignores orientations.
+    private var rotates: Bool {
+        !inline && showsRotateButton && PlayerOrientation.available && (horizontalSizeClass == .compact || verticalSizeClass == .compact)
+    }
+
+    private var rotateButton: some View {
+        let landscape = verticalSizeClass == .compact
+        return Button {
+            decidedCacheOrientation = true
+            PlayerOrientation.set(landscape: !landscape)
+        } label: {
+            Image(systemName: landscape ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate")
+        }
+        .buttonStyle(PlayerCircleStyle(size: 36))
+        .accessibilityLabel(L10n.text(landscape ? "Rotate to Portrait" : "Rotate to Landscape"))
+        .accessibilityIdentifier("player.rotate")
+    }
+
+    /// Danmaku (12-18): a tap shows or hides the comments; held, the panel opens on its Danmaku page, with their look and
+    /// the list. The mark has no filled form (`DanmakuPreference.symbol`), so a slash crosses it while they are hidden.
+    private var danmakuButton: some View {
+        Button {
+            // The tap that ends a hold opened the panel; it doesn't switch the comments too.
+            if danmakuHeld { danmakuHeld = false; return }
+            showsDanmaku.toggle()
+        } label: {
+            Image(systemName: DanmakuPreference.symbol)
+                .overlay {
+                    if !showsDanmaku { Capsule().frame(width: 2, height: 22).rotationEffect(.degrees(-45)) }
+                }
+        }
+        .buttonStyle(PlayerCircleStyle(size: 36))
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+            danmakuHeld = true
+            openPanel(.danmaku)
+        })
+        .accessibilityLabel(L10n.text("Show Danmaku"))
+        .accessibilityValue(L10n.text(showsDanmaku ? "On" : "Off"))
+        .accessibilityAction(named: L10n.text("Danmaku Settings…")) { openPanel(.danmaku) }
+        .accessibilityIdentifier("player.danmaku")
+    }
+
+    /// Subtitles (#3650): the panel on its Subtitles page, with the tracks, files, style and sync. Filled while subtitles
+    /// show, as the danmaku mark is uncrossed while comments do.
+    private var subtitlesButton: some View {
+        let showing = session.externalSubtitles.selected != nil || session.mpv.map { $0.selectedSubtitle != nil }
+            ?? (tracks.legible.flatMap { tracks.selected(in: $0) } != nil)
+        return Button { openPanel(.subtitles) } label: {
+            Image(systemName: showing ? "captions.bubble.fill" : "captions.bubble")
+        }
+        .buttonStyle(PlayerCircleStyle(size: 36))
+        .accessibilityLabel(L10n.text("Subtitles"))
+        .accessibilityIdentifier("player.subtitlesMenu")
     }
 
     /// The speed, by the seek bar: a tap lists them all, from a quarter to four times. At normal speed it says "Speed"
@@ -1947,16 +1739,35 @@ struct MobilePlayerView: View {
                 stepButtons
             }
         } else if session.hasTimeline {
-            // Dragging holds the controls up itself (`hold`); a tap gesture here would compete with the scrubber's drag.
-            SeekBar(clock: clock, moving: chromeVisible && !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
-                    marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
-                    slideStart: swipeOnBar ? swipeStart : nil,
-                    previewLength: inline ? SlideScrubBar.compactPreview : 160) { stepButtons }
-                // Gone mid-drag (the next episode began): what made way for the frame comes back.
-                .onDisappear { scrubbingBar = false }
+            VStack(spacing: 8) {
+                // Dragging holds the controls up itself (`hold`); a tap gesture here would compete with the scrubber's drag.
+                SeekBar(clock: clock, moving: chromeVisible && !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
+                        marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
+                        slideStart: swipeOnBar ? swipeStart : nil,
+                        previewLength: inline ? SlideScrubBar.compactPreview : 160) { if !buttonsOwnRow { stepButtons } }
+                    // Gone mid-drag (the next episode began): what made way for the frame comes back.
+                    .onDisappear { scrubbingBar = false }
+                if buttonsOwnRow {
+                    stepButtons.opacity(scrubbingBar ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbingBar)
+                }
+            }
         } else if let duration = session.replayProgressDuration {
-            HStack(alignment: .bottom) {
-                ReplayProgressBar(session: session, duration: duration, hold: hold)
+            if buttonsOwnRow {
+                VStack(spacing: 8) {
+                    ReplayProgressBar(session: session, duration: duration, hold: hold)
+                    stepButtons
+                }
+            } else {
+                HStack(alignment: .bottom) {
+                    ReplayProgressBar(session: session, duration: duration, hold: hold)
+                    stepButtons
+                }
+            }
+        } else if buttonsOwnRow {
+            // Loading with no timeline yet (#2678): the buttons sit where they will be under the seek bar, so they
+            // neither drop nor jump when it arrives (#5364).
+            VStack(spacing: 8) {
+                Color.clear.frame(height: SeekBar<EmptyView>.height)
                 stepButtons
             }
         } else {
@@ -2029,7 +1840,7 @@ private struct PictureInPictureFeedChoice: View {
 
 /// Danmaku List, off while there are no comments: whether there are any is read here rather than in the player's body,
 /// and not at all while the menu is open, when the value frozen as it opened stands (`PlayerMenuFreeze`).
-private struct PlayerDanmakuListButton: View {
+struct PlayerDanmakuListButton: View {
     let session: PlaybackSession
     let frozenEmpty: Bool?
     let action: () -> Void
@@ -2037,46 +1848,6 @@ private struct PlayerDanmakuListButton: View {
     var body: some View {
         Button(action: action) { Label(L10n.text("Danmaku List"), menuIcon: "list.bullet.rectangle") }
             .disabled(frozenEmpty ?? session.danmaku.isEmpty)
-    }
-}
-
-/// The player's subtitle choices: the item's own, files beside the video or added now (#576), a second line, and the
-/// subtitle settings. A drive's transcoded copy has none of the file's: the menu says why (#1343).
-private struct PlayerSubtitleItems: View {
-    let session: PlaybackSession
-    @Binding var slot: ExternalSubtitles.Slot
-    @Binding var importsFile: Bool
-    @Binding var asksAddress: Bool
-    @Binding var searches: Bool
-    @Binding var showsSettings: Bool
-
-    var body: some View {
-        EmbeddedSubtitlePicker(session: session)
-        ExternalSubtitleMenu(subtitles: session.externalSubtitles, addFile: { slot = .primary; importsFile = true },
-                             addAddress: { slot = .primary; asksAddress = true },
-                             searchOnline: { slot = .primary; searches = true })
-        Menu(L10n.text("Secondary Subtitles")) {
-            SecondarySubtitlePicker(session: session)
-            ExternalSubtitleMenu(subtitles: session.externalSubtitles, slot: .secondary, hasEmbeddedSelection: session.secondarySubtitleTrack != nil,
-                                 addFile: { slot = .secondary; importsFile = true },
-                                 addAddress: { slot = .secondary; asksAddress = true },
-                                 searchOnline: { slot = .secondary; searches = true })
-        }
-        Divider()
-        // Size, place and opacity on the playing video (#6578); More… opens the whole editor, as Subtitle Settings did.
-        PlayerSubtitleStyleMenu(secondary: session.secondarySubtitleTrack != nil || session.externalSubtitles.secondarySelected != nil) {
-            showsSettings = true
-        }
-        if session.playsDriveCopy { Text(L10n.text(ExternalSubtitles.driveCopyNote)) }
-    }
-}
-
-/// Opens Subtitle & Sound Sync (`SyncPanel`, #6030, #6819, #6620), which took the place of the Subtitle Delay steps.
-private struct PlayerSyncButton: View {
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) { Label(L10n.text("Subtitle & Sound Sync"), menuIcon: "arrow.left.and.right") }
-            .accessibilityIdentifier("player.sync.open")
     }
 }
 

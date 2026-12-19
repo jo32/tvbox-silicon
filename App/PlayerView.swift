@@ -4141,23 +4141,37 @@ struct MediaAudioMenus: View {
     let session: PlaybackSession
 
     var body: some View {
+        if PlayerAudioPicker.offered(session) {
+            Menu(L10n.text("Audio")) { PlayerAudioPicker(session: session) }
+        }
+    }
+}
+
+/// The sound tracks to choose between, as one inline picker: mpv's tracks while it plays a file with more than one,
+/// else the choices a file offers that AVFoundation can't switch between (#428, #1694), else the item's audible media
+/// selection group. The Mac's Audio submenu and the player panel's Audio page (`PlayerPanel`) both show it.
+struct PlayerAudioPicker: View {
+    let session: PlaybackSession
+
+    static func offered(_ session: PlaybackSession) -> Bool {
+        if let mpv = session.mpv, mpv.audioTracks.count > 1 { return true }
+        return session.audioChoices.count > 1 || (session.mediaTracks.audio?.options.count ?? 0) > 1
+    }
+
+    var body: some View {
         if let mpv = session.mpv, mpv.audioTracks.count > 1 {
-            Menu(L10n.text("Audio")) { MPVAudioPicker(session: session, playback: mpv) }
+            MPVAudioPicker(session: session, playback: mpv)
         } else if session.audioChoices.count > 1 {
-            Menu(L10n.text("Audio")) {
-                Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
-                    ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }
-                }
-                .pickerStyle(.inline)
+            Picker(L10n.text("Audio"), selection: Binding(get: { session.audioChoice }, set: { if let id = $0 { session.chooseAudio(id) } })) {
+                ForEach(session.audioChoices) { Text($0.label).tag(Optional($0.id)) }
             }
+            .pickerStyle(.inline)
         } else if let audio = session.mediaTracks.audio, audio.options.count > 1 {
-            Menu(L10n.text("Audio")) {
-                Picker(L10n.text("Audio"), selection: Binding(get: { session.mediaTracks.selected(in: audio) },
-                                                              set: { if let option = $0 { session.chooseAudioTrack(option, in: audio.group) } })) {
-                    ForEach(audio.options, id: \.self) { Text(audio.name($0)).tag(Optional($0)) }
-                }
-                .pickerStyle(.inline)
+            Picker(L10n.text("Audio"), selection: Binding(get: { session.mediaTracks.selected(in: audio) },
+                                                          set: { if let option = $0 { session.chooseAudioTrack(option, in: audio.group) } })) {
+                ForEach(audio.options, id: \.self) { Text(audio.name($0)).tag(Optional($0)) }
             }
+            .pickerStyle(.inline)
         }
     }
 }

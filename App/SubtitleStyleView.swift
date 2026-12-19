@@ -856,11 +856,34 @@ enum TVSubtitleStyleMenu {
 struct PlayerSubtitleStyleMenu: View {
     /// A second line is showing: its look is offered too.
     var secondary: Bool
+    /// The choices as rows of the player panel's Subtitles page (`PlayerPanel`), the second line's in a section
+    /// of their own, rather than a submenu.
+    var inline = false
     let more: () -> Void
     @State private var primary = SubtitleStyle.load()
     @State private var second = SubtitleStyle.load(for: .secondary)
 
     var body: some View {
+        if inline { rows } else { menu }
+    }
+
+    private var rows: some View {
+        Group {
+            Section(L10n.text("Subtitle Style")) {
+                choices(for: .primary)
+                Button(action: more) { Label(L10n.text("More…"), menuIcon: "slider.horizontal.3") }
+                    .accessibilityIdentifier("player.subtitleSettings")
+            }
+            if secondary {
+                Section(SubtitleStyle.Slot.secondary.title) { choices(for: .secondary) }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SubtitleStyle.changed)) { _ in
+            primary = SubtitleStyle.load(); second = SubtitleStyle.load(for: .secondary)
+        }
+    }
+
+    private var menu: some View {
         Menu {
             choices(for: .primary)
             if secondary {

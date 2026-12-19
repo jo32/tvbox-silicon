@@ -4420,3 +4420,10 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "画像のプレビュー";
+
+/* Player panel (12-18): its rows and quick tiles. */
+"Source & Quality" = "ソースと画質";
+"On-Screen Info" = "画面上の情報";
+"Aspect Ratio" = "縦横比";
+"Smooth Motion" = "なめらか補間";
+"Video Info" = "ビデオ情報";
