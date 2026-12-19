@@ -454,17 +454,50 @@ public enum NovelLocalBook {
         // Block tags become line breaks so paragraphs survive.
         source = source.replacingOccurrences(of: #"</?(?:p|div|h[1-6]|li|br|tr|section|article)\b[^>]*>"#, with: "\n", options: .regularExpression)
         source = source.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
-        var text = source
-            .replacingOccurrences(of: "&nbsp;", with: " ")
-            .replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&#39;", with: "'")
-        text = text.replacingOccurrences(of: "&#[0-9]+;", with: "", options: .regularExpression)
+        let text = decodeEntities(source)
         return text.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+    }
+
+    /// Decodes HTML entities in one pass: decimal and hex numeric references become their character
+    /// (they used to be deleted, taking dashes and quotes with them), common named ones are known, and
+    /// `&amp;lt;` stays the literal text `&lt;` instead of decoding twice into `<`. An entity that
+    /// doesn't decode is left as written.
+    static func decodeEntities(_ text: String) -> String {
+        let named: [String: String] = [
+            "nbsp": " ", "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'",
+            "mdash": "\u{2014}", "ndash": "\u{2013}", "hellip": "\u{2026}", "lsquo": "\u{2018}",
+            "rsquo": "\u{2019}", "ldquo": "\u{201C}", "rdquo": "\u{201D}", "laquo": "\u{00AB}",
+            "raquo": "\u{00BB}", "middot": "\u{00B7}", "bull": "\u{2022}", "deg": "\u{00B0}",
+            "copy": "\u{00A9}", "reg": "\u{00AE}", "trade": "\u{2122}", "minus": "\u{2212}",
+            "times": "\u{00D7}", "divide": "\u{00F7}", "plusmn": "\u{00B1}", "sect": "\u{00A7}",
+            "para": "\u{00B6}", "dagger": "\u{2020}", "permil": "\u{2030}", "prime": "\u{2032}",
+            "Prime": "\u{2033}", "larr": "\u{2190}", "rarr": "\u{2192}", "uarr": "\u{2191}",
+            "darr": "\u{2193}", "harr": "\u{2194}", "eacute": "\u{00E9}", "egrave": "\u{00E8}",
+            "agrave": "\u{00E0}", "ccedil": "\u{00E7}", "uuml": "\u{00FC}", "ouml": "\u{00F6}",
+            "auml": "\u{00E4}", "szlig": "\u{00DF}",
+        ]
+        guard let regex = try? NSRegularExpression(pattern: "&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]+);") else { return text }
+        var result = ""
+        var cursor = text.startIndex
+        for match in regex.matches(in: text, options: [], range: NSRange(text.startIndex..., in: text)) {
+            guard let whole = Range(match.range, in: text), let body = Range(match.range(at: 1), in: text) else { continue }
+            result += text[cursor..<whole.lowerBound]
+            let entity = String(text[body])
+            if entity.hasPrefix("#x") || entity.hasPrefix("#X") {
+                let value = UInt32(entity.dropFirst(2), radix: 16)
+                result += value.flatMap(UnicodeScalar.init).map(String.init) ?? String(text[whole])
+            } else if entity.hasPrefix("#") {
+                let value = UInt32(entity.dropFirst(), radix: 10)
+                result += value.flatMap(UnicodeScalar.init).map(String.init) ?? String(text[whole])
+            } else {
+                result += named[entity] ?? String(text[whole])
+            }
+            cursor = whole.upperBound
+        }
+        result += text[cursor...]
+        return result
     }
 
     /// Uses a chapter's first short line as its title when it looks like one, then drops it from the body.
