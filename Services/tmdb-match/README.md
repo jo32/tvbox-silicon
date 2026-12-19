@@ -83,6 +83,57 @@ TMDB request). Worker `yingxia-tmdb` at https://yingxia-tmdb.getmegaportal.com, 
   `private, no-store`. Bump `VERSION` in `src/answers.ts` when an answer's shape changes.
 - TMDB answers are cached per data center for a day (Cache API); catalog lists for 30 minutes. 429s wait for Retry-After and try again. Model 429s
   wait when the wait is short (per-minute limits); exhausted quota and long waits fail at once.
+- Prefetch canary (`src/prefetch.ts`): for `PREFETCH_PERCENT` of titles (by a stable hash of the cache key) the Worker
+  runs the first searches itself before the model's first turn — the cleaned title and the title as given, as the
+  source's type or as both series and movie — and puts their results (5 each, the first 3 with details, repeats left
+  out) in the first message; they count toward the search limit. The prompt and tools don't change, so the cached
+  prefix serves both. `matches.variant` says which variant answered (migration `0008-canary-and-source-stats.sql`). Compare:
+
+  ```sql
+  SELECT variant, COUNT(*) AS runs,
+    ROUND(100.0 * SUM(status = 'matched') / COUNT(*), 1) AS matched_pct,
+    ROUND(100.0 * SUM(status = 'ambiguous') / COUNT(*), 1) AS ambiguous_pct,
+    ROUND(100.0 * SUM(status = 'notFound') / COUNT(*), 1) AS not_found_pct,
+    ROUND(AVG(turns), 2) AS avg_turns, ROUND(AVG(tokens)) AS avg_tokens,
+    ROUND(AVG(tokens - cached_tokens)) AS avg_uncached_tokens, ROUND(AVG(millis)) AS avg_millis
+  FROM matches WHERE variant IN ('prefetch', 'control') GROUP BY variant;
+  ```
+- Per-source rule (`src/source-skip.ts`): `source_stats` counts every model run for a request that names its source
+  video (runs, matched, notFound, ambiguous, tokens). A source with 50 or more runs and not one matched or ambiguous
+  answer is a source TMDB has nothing from. `SOURCE_SKIP=on`: its titles are answered notFound without the model
+  ("Skipped: this source's titles are not on TMDB.", not kept in `matches`, counted in `usage.skipped_source`), except
+  a random 5% that still go to the model as variant `source-sample` (`usage.source_sampled`); a sampled match makes
+  `matched` > 0 and the source is never skipped again. `SOURCE_SKIP=shadow` (the default for now): every title goes
+  to the model, and the runs the rule would have skipped are counted by the model's answer (`usage.would_skip*`).
+  Stats are read by primary key and kept 5 minutes per isolate. `usage.skipped` counts skip.ts answers.
+- Cost columns: `matches.output_tokens` (Gemini candidates + thoughts; OpenAI output incl. reasoning), so input
+  uncached = `tokens - cached_tokens - output_tokens`; `matches.category` and `matches.source` as sent.
+
+  ```sql
+  -- Daily cost by variant
+  SELECT date(created, 'unixepoch') AS day, variant, COUNT(*) AS runs,
+    SUM(tokens - cached_tokens - output_tokens) AS input_uncached, SUM(cached_tokens) AS input_cached, SUM(output_tokens) AS output
+  FROM matches WHERE created > CAST(strftime('%s', 'now', '-14 days') AS INTEGER) AND variant != ''
+  GROUP BY day, variant ORDER BY day DESC, variant;
+
+  -- Answered without the model per day (skip.ts; the per-source rule and its sample)
+  SELECT day, runs, skipped, skipped_source, source_sampled FROM usage ORDER BY day DESC LIMIT 14;
+
+  -- Per-source rule in shadow: daily hit rate (share of all notFound runs it would have skipped) and recall loss
+  WITH nf AS (SELECT date(created, 'unixepoch') AS day, COUNT(*) AS not_found_runs FROM matches WHERE status = 'notFound' GROUP BY day)
+  SELECT u.day, u.would_skip, u.would_skip_not_found, nf.not_found_runs,
+    ROUND(100.0 * u.would_skip_not_found / NULLIF(nf.not_found_runs, 0), 1) AS hit_rate_pct,
+    u.would_skip_matched, u.would_skip_ambiguous, u.would_skip_matched + u.would_skip_ambiguous AS recall_loss, u.would_skip_tokens
+  FROM usage u LEFT JOIN nf ON nf.day = u.day ORDER BY u.day DESC LIMIT 14;
+
+  -- Sources the rule would skip now
+  SELECT source, source_name, runs, tokens, datetime(last, 'unixepoch') AS last_run FROM source_stats
+  WHERE runs >= 50 AND matched = 0 AND ambiguous = 0 ORDER BY runs DESC;
+
+  -- Top sources by notFound share (30+ runs)
+  SELECT source, source_name, runs, matched, ambiguous, not_found, ROUND(100.0 * not_found / runs, 1) AS not_found_pct, tokens
+  FROM source_stats WHERE runs >= 30 ORDER BY not_found_pct DESC, runs DESC LIMIT 30;
+  ```
 - Limits: 200 runs a minute per IP (only cache misses). `DAILY_RUNS` (0 = none, the default) caps agent runs a day in all; the `usage` table counts them either way.
 
 ## Deploy
