@@ -1327,7 +1327,16 @@ import TVCore
             for await result in group { all.append(result) }
             return all
         }
+        // An entry a directory (多仓) listed, or one whose address changed kind, can hold anything
+        // `subscriptionImport` tells apart. Route each kind where adding the address by hand would
+        // put it, instead of leaving a switched-on row that only reports its kind; the placeholder
+        // entry then goes, since the list now lives in its own section (and, for book and comic
+        // lists, under Subscriptions too). Every receiver keys on the address, so one already
+        // added by hand is refreshed in place, never duplicated.
+        var routed: Set<String> = []
         for (entry, result) in results {
+            let url = try? WebAddress.resolve(entry.address)
+            let name = entry.name.isEmpty ? nil : entry.name
             switch result {
             case .success(.subscription(let value)): keep(value, for: entry)
             case .success(.directory(let listed)):
@@ -1335,23 +1344,41 @@ import TVCore
                 let known = Set(subscriptions.map(\.address))
                 subscriptions.replaceSubrange(index...index, with: listed.filter { !known.contains($0.address) })
             case .success(.comicSources):
-                subscriptionErrors[entry.address] = L10n.text("This address is now a comic source list. Add it again to use it for Manga.")
-            case .success(.novelSources):
-                subscriptionErrors[entry.address] = L10n.text("This address is now a book source list. Add it again to use it for Novels.")
-            case .success(.novelIndex):
-                subscriptionErrors[entry.address] = L10n.text("This address is now a page of book source lists. Add it again to choose from them.")
-            case .success(.alist):
-                subscriptionErrors[entry.address] = L10n.text("This address is now an AList server. Add it again to browse it in Cloud Files.")
-            case .success(.lxMusicSource):
-                subscriptionErrors[entry.address] = L10n.text("This address is now an LX Music source. Add it again to play music through it.")
-            case .success(.feed):
-                subscriptionErrors[entry.address] = L10n.text("This address is now an RSS feed. Add it again to read it in RSS.")
-            case .success(.feedList):
-                subscriptionErrors[entry.address] = L10n.text("This address is now a list of RSS feeds (OPML). Add it again to import them.")
+                guard let url else { continue }
+                MangaStore.shared.addRepository(url, name: name)
+                routed.insert(entry.address)
+            case .success(.novelSources(_, let data)):
+                guard let url else { continue }
+                do {
+                    try NovelStore.shared.addList(url, data: data, name: name)
+                    routed.insert(entry.address)
+                } catch { subscriptionErrors[entry.address] = error.localizedDescription }
+            case .success(.novelIndex(let offers)):
+                NovelStore.shared.offer(offers)
+                routed.insert(entry.address)
+            case .success(.alist(let servers)):
+                _ = try? AListServers.add(servers)
+                routed.insert(entry.address)
+            case .success(.lxMusicSource(let script)):
+                guard let url else { continue }
+                do {
+                    _ = try await LXSourceLibrary.shared.add(script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
+                    routed.insert(entry.address)
+                } catch { subscriptionErrors[entry.address] = error.localizedDescription }
+            case .success(.feed(let address, let document)):
+                _ = FeedLibrary.shared.add(address, document: document)
+                routed.insert(entry.address)
+            case .success(.feedList(let outlines)):
+                _ = FeedLibrary.shared.add(outlines)
+                routed.insert(entry.address)
             case .failure(let error):
                 Diagnostics.shared.failure("subscription", "refresh host=\(URL(string: entry.address)?.host() ?? "-")", error)
                 subscriptionErrors[entry.address] = error.localizedDescription
             }
+        }
+        if !routed.isEmpty {
+            subscriptions.removeAll { routed.contains($0.address) }
+            for address in routed { documents[address] = nil; subscriptionErrors[address] = nil }
         }
         saveSubscriptionList()
         // A refresh brings new copies of the same subscriptions, so what is on screen stays: Update on Launch finishing
