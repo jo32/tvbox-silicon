@@ -60,7 +60,7 @@ struct IncognitoMenu: View {
             Button(L10n.text("Turn Off Incognito"), menuIcon: "eye") { withAnimation(.smooth) { Incognito.shared.isOn = false } }
         } label: {
             if iconOnly {
-                Image(systemName: "eye.slash")
+                MenuIcon.image("eye.slash")
             } else {
                 Label(L10n.text("Incognito Is On"), systemImage: "eye.slash")
             }
