@@ -86,8 +86,16 @@ struct WatchNowPhonePage: View {
         .toolbarBackground(tabBarBackground, for: .tabBar)
         .toolbarColorScheme(entries.isEmpty ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
         #endif
-        // The history page's Clear history, where the titles actually are: the same menu, the same ask (#3520).
         .toolbar {
+            // Edit Watch Now also lives at the foot of the page; up here it is found without scrolling to the
+            // end, as on Discover (#3663). Hiding sections left viewers hunting for it at a blank foot (#7378),
+            // and the reorder entry read as gone altogether (#7877).
+            ToolbarItem(placement: .primaryAction) {
+                RouteLink { WatchNowEditor() } label: { MenuIcon.image("slider.horizontal.3") }
+                    .accessibilityLabel(L10n.text("Edit Watch Now"))
+                    .accessibilityIdentifier("home.editToolbar")
+            }
+            // The history page's Clear history, where the titles actually are: the same menu, the same ask (#3520).
             if !store.visibleHistory.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {

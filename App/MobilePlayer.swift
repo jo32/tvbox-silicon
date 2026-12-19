@@ -49,7 +49,7 @@ struct MobilePlayerView: View {
     /// The TV sign-in that plays this Quark or UC file's original instead of the drive's compressed copy.
     @State private var tvSignIn: CloudDriveQRLogin.Drive?
     @State private var subtitleSlot = ExternalSubtitles.Slot.primary
-    @State private var nowPlaying = VideoNowPlaying()
+    @State private var nowPlaying = VideoNowPlaying.shared
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
     /// Fit, Fill or Stretch; kept for the next video, as other players do.
@@ -208,6 +208,7 @@ struct MobilePlayerView: View {
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
+    @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454): coming
     /// back plays on, as the viewer left it.
@@ -338,6 +339,7 @@ struct MobilePlayerView: View {
             }
             boostLabel
             statusCorner
+            tagsCorner
             skippedLabel
             swipeLabel
             levelLabel
@@ -448,7 +450,11 @@ struct MobilePlayerView: View {
         }
         .onDisappear {
             cancelPendingTap()
-            clock.detach(); nowPlaying.stop(); tvBrowser.stop(); CastController.shared.detach()
+            clock.detach()
+            // Floating in Picture in Picture, the video plays on and keeps Now Playing (`FloatingPlayback.end`
+            // stops it when the window closes); closing the screen alone must not take the Lock Screen away.
+            nowPlaying.release(session, keepsPlaying: FloatingPlayback.shared.holds(session))
+            tvBrowser.stop(); CastController.shared.detach()
             // After the cast detach above, which restores the idle timer it saved (#7481).
             UIApplication.shared.isIdleTimerDisabled = false
             if let brightnessBefore { screen?.brightness = brightnessBefore }
@@ -896,9 +902,10 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// The brightness or the volume a slide up or down sets: an upright bar at the edge of the side being slid, the
-    /// brightness on the left and the volume on the right. Across the middle of the picture it covered what was being
-    /// watched, and lingered there after the slide (#3046, #2843).
+    /// The brightness or the volume a slide up or down sets: an upright bar at the edge of the picture, across from the
+    /// side being slid, so the finger doing it doesn't cover it (#7864): the volume (slid on the right) on the left, the
+    /// brightness on the right. Across the middle of the picture it covered what was being watched, and lingered there
+    /// after the slide (#3046, #2843).
     @ViewBuilder private var levelLabel: some View {
         if let level {
             let length: CGFloat = inline ? 64 : 120
@@ -917,8 +924,8 @@ struct MobilePlayerView: View {
             .accessibilityLabel(L10n.text(level.volume ? "Volume" : "Brightness"))
             .accessibilityValue(Text(level.value, format: .percent.precision(.fractionLength(0))))
             .accessibilityIdentifier("player.level")
-            .padding(level.volume ? .trailing : .leading, inline ? 12 : 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .trailing : .leading)
+            .padding(level.volume ? .leading : .trailing, inline ? 12 : 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .leading : .trailing)
             .allowsHitTesting(false)
             .transition(.opacity)
         }
@@ -1062,6 +1069,11 @@ struct MobilePlayerView: View {
     @ViewBuilder private var saveFrameButton: some View {
         let visible = !locked && chromeVisible && showsTransport && !scrubbingBar
         let right = LockButtonSide.side(lockSide) == .left
+        // On a phone in landscape the Skip Intro / Outro capsule (bottom-trailing, raised 176 pt
+        // while the controls show) lands on this button's mid-edge spot on the right (#7920):
+        // step up out of its way while the offer is up. Taller screens keep the centred spot,
+        // where the capsule sits well below it.
+        let dodgesSkip = right && verticalSizeClass == .compact && session.skipOffer != nil
         Button {
             frames.save(session.player, title: channel.name)
             keepChrome()
@@ -1078,7 +1090,9 @@ struct MobilePlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: right ? .trailing : .leading)
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
+        .offset(y: dodgesSkip ? -72 : 0)
         .animation(.easeOut(duration: 0.2), value: visible)
+        .animation(.easeOut(duration: 0.2), value: dodgesSkip)
     }
 
     private func setLocked(_ lock: Bool) {
@@ -1217,6 +1231,18 @@ struct MobilePlayerView: View {
             PlayerStatusCorner()
                 .padding(.horizontal, 16).padding(.top, 10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+    }
+
+    /// With Always Show Video Tags on, the tags stay in the bottom corner while the controls are hidden (#6850). While
+    /// the controls show, their own row over the seek bar has them, so there are never two.
+    @ViewBuilder private var tagsCorner: some View {
+        if showsTags && alwaysShowsTags && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
+            PlaybackBadges(session: session, active: true)
+                .padding(.horizontal, 20).padding(.bottom, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
@@ -1659,10 +1685,19 @@ struct MobilePlayerView: View {
                 Toggle(isOn: $showsNetworkSpeed) { Label(L10n.text("Show Network Speed"), menuIcon: "speedometer") }
                 if !inline {
                     Toggle(isOn: $showsTags) { Label(L10n.text("Show Video Tags"), menuIcon: "tag") }
+                    // Always listed, dimmed while the tags are off: a row added to the open menu runs past its
+                    // background (#7591).
+                    Toggle(isOn: $alwaysShowsTags) { Label(L10n.text("Always Show Video Tags"), menuIcon: "pin") }
+                        .disabled(!showsTags)
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }
-                    if showsStatus { Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), menuIcon: "percent") } }
-                    if showsStatus { Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") } }
-                    if showsStatus && alwaysShowsStatus { Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") } }
+                    // Always listed, dimmed while they don't apply: the menu stays open on a tap, and rows added to an
+                    // open menu ran past the bottom of its background, over the Channel List button below (#7591).
+                    Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), menuIcon: "percent") }
+                        .disabled(!showsStatus)
+                    Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
+                        .disabled(!showsStatus)
+                    Toggle(isOn: $transparentStatus) { Label(L10n.text("Transparent Background"), menuIcon: "circle.dashed") }
+                        .disabled(!showsStatus || !alwaysShowsStatus)
                 }
             }
             .menuActionDismissBehavior(.disabled)
@@ -3381,7 +3416,8 @@ private final class AVKitParts: @unchecked Sendable {
 /// Picture in Picture takes the player screen away, so the app is there to use under the window, and the window's
 /// button that returns to the app opens the player again where the video is. A watch page stays instead: its detail
 /// page is where the video comes back to (#2970). Closing the window ends the video, and so does another video starting.
-@MainActor final class FloatingPlayback {
+/// Observable for `MusicRemoteControl`, which leaves Now Playing to the floating video.
+@MainActor @Observable final class FloatingPlayback {
     static let shared = FloatingPlayback()
     struct Parked {
         let channel: Channel
@@ -3392,9 +3428,9 @@ private final class AVKitParts: @unchecked Sendable {
         let landscape: Bool
     }
     private(set) var parked: Parked?
-    private weak var store: Store?
+    @ObservationIgnored private weak var store: Store?
     /// The window's return to the app, waiting for the player screen to open.
-    private var restoring: ((Bool) -> Void)?
+    @ObservationIgnored private var restoring: ((Bool) -> Void)?
 
     /// The player screen is closing while its window floats: the session plays on in it.
     func park(_ channel: Channel, session: PlaybackSession, pip: PictureInPicture, store: Store) {
@@ -3413,6 +3449,7 @@ private final class AVKitParts: @unchecked Sendable {
             guard let self, let parked = self.parked, parked.session === session else { return }
             store?.followFloating(to: next, from: parked.channel)
             self.parked = Parked(channel: next, session: parked.session, pip: parked.pip, landscape: parked.landscape)
+            VideoNowPlaying.shared.update(title: next.name, session: parked.session)
         }
     }
 
@@ -3464,6 +3501,7 @@ private final class AVKitParts: @unchecked Sendable {
         self.parked = nil
         finishRestoring()
         parked.pip.stop()
+        VideoNowPlaying.shared.stop(owning: parked.session)
         parked.session.stop()
     }
 }
@@ -3811,11 +3849,27 @@ private final class AVKitParts: @unchecked Sendable {
 /// The video on the Lock Screen, in Control Center and on headphones, with play, pause, skip and scrub: AVKit's
 /// own player published these by itself. Music holds Now Playing only while no video plays (MusicRemoteControl).
 @MainActor final class VideoNowPlaying {
+    /// Now Playing is one system-wide place, and a video floating in Picture in Picture outlives the screen
+    /// that started it: one owner, handed over by session, not one per player screen.
+    static let shared = VideoNowPlaying()
     private var targets: [(MPRemoteCommand, Any)] = []
+    private weak var owner: PlaybackSession?
+    /// Player screens showing the owner. Across an iPhone Duo layout switch (`PlaybackHandoff`) the new screen can
+    /// appear before the old one disappears, with the same session: the old one's leaving must not stop it.
+    private var screens = 0
 
     func start(_ session: PlaybackSession) {
-        guard targets.isEmpty else { return }
+        if owner === session, !targets.isEmpty { screens += 1; return }
+        if !targets.isEmpty { stop() }
+        owner = session; screens = 1
         let commands = MPRemoteCommandCenter.shared()
+        // Music's own buttons don't belong to a video: left enabled with their targets gone, the Lock Screen
+        // showed next, previous, repeat and shuffle that did nothing after a song.
+        for command in [commands.nextTrackCommand, commands.previousTrackCommand, commands.changeRepeatModeCommand,
+                        commands.changeShuffleModeCommand, commands.likeCommand] {
+            command.isEnabled = false
+        }
+        commands.likeCommand.isActive = false
         func on(_ command: MPRemoteCommand, _ action: @escaping @MainActor (PlaybackSession, MPRemoteCommandEvent) -> Void) {
             command.isEnabled = true
             let target = command.addTarget { [weak self, weak session] event in
@@ -3848,7 +3902,7 @@ private final class AVKitParts: @unchecked Sendable {
 
     /// The video's poster beside its title, loaded once per poster; none until it has loaded.
     func show(_ source: PlaybackArtwork, session: PlaybackSession) {
-        guard source != artworkSource else { return }
+        guard owner === session, source != artworkSource else { return }
         artworkSource = source; artwork = nil
         artworkTask?.cancel()
         guard let url = source.poster else { return }
@@ -3868,7 +3922,7 @@ private final class AVKitParts: @unchecked Sendable {
 
     /// `title` nil keeps the one shown.
     func update(title: String?, session: PlaybackSession) {
-        guard !targets.isEmpty else { return }
+        guard !targets.isEmpty, owner === session else { return }
         if let title { self.title = title }
         let player = session.player, seekable = session.hasTimeline && !session.isLive
         let commands = MPRemoteCommandCenter.shared()
@@ -3899,7 +3953,22 @@ private final class AVKitParts: @unchecked Sendable {
         MPNowPlayingInfoCenter.default().playbackState = session.paused ? .paused : .playing
     }
 
+    /// A player screen showing `session` went. Now Playing stops with the last one, unless the video plays on
+    /// (`keepsPlaying`: floating in Picture in Picture, which stops it when the window closes).
+    func release(_ session: PlaybackSession, keepsPlaying: Bool) {
+        guard owner === session else { return }
+        screens = max(0, screens - 1)
+        if screens == 0, !keepsPlaying { stop() }
+    }
+
+    /// Stops only while `session` is still the owner: a new video may already have taken Now Playing over.
+    func stop(owning session: PlaybackSession) {
+        guard owner === session else { return }
+        stop()
+    }
+
     func stop() {
+        owner = nil; screens = 0
         for (command, target) in targets { command.removeTarget(target) }
         targets = []
         artworkTask?.cancel(); artworkTask = nil; artworkSource = nil; artwork = nil

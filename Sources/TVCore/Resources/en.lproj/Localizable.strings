@@ -2665,6 +2665,7 @@
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "With Picture in Picture on, a video carries on in a small window when you leave the app.";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.";
 "Show Video Tags" = "Show Video Tags";
+"Always Show Video Tags" = "Always Show Video Tags";
 "Battery Percentage" = "Battery Percentage";
 "Always Show" = "Always Show";
 "Transparent Background" = "Transparent Background";
@@ -3674,6 +3675,8 @@
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "Player Style";
+"Left and Right Change Songs" = "Left and Right Change Songs";
+"Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds." = "Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds.";
 "Glass" = "Glass";
 "Glass Tint in Light Mode" = "Glass Tint in Light Mode";
 "Glass Tint in Dark Mode" = "Glass Tint in Dark Mode";
@@ -4337,7 +4340,7 @@
 "Play a voice's sample to hear it before you choose it." = "Play a voice's sample to hear it before you choose it.";
 "Play Sample" = "Play Sample";
 "Stop Sample" = "Stop Sample";
-"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept.";
+"Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept." = "Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept.";
 "Song Cache" = "Song Cache";
 "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here.";
 "Song Cache Size" = "Song Cache Size";

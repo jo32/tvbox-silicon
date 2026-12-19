@@ -261,6 +261,10 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     private let trusting: Bool
     /// A fresh address once a connection ends (`FLVLive.Renew`), and how many were asked in a row without a new run.
     private let renew: FLVLive.Renew?
+    /// Whether a connection the server closed cleanly is renewed too, not only one the network dropped. A finite
+    /// file read without a length (`PlaybackRescue`'s `rescue-ts`) ends that way when it is done, and reading it
+    /// again would play it from the start over and over.
+    private let renewsAtEnd: Bool
     private var renewals = 0
     static let renewalsInARow = 3
     private var segments: [Segment] = []
@@ -298,9 +302,9 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
     private var watchdog: Task<Void, Never>?
 
     init(url: URL, headers: [String: String], device: RemuxPlan.Device, cutter: any LiveCutter = FLVCutter(), trusting: Bool = false,
-         renew: FLVLive.Renew? = nil) {
+         renew: FLVLive.Renew? = nil, renewsAtEnd: Bool = true) {
         self.url = url; self.headers = headers; self.device = device
-        self.cutter = cutter; kind = cutter.name; self.trusting = trusting; self.renew = renew
+        self.cutter = cutter; kind = cutter.name; self.trusting = trusting; self.renew = renew; self.renewsAtEnd = renewsAtEnd
     }
 
     /// Connects, then waits for the first run's repackaging, which describes the master playlist.
@@ -464,6 +468,8 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
                 guard case TVError.http = ended else { return (nil, nil) } // Not FLV after all, or too big: no address helps.
             } else if let error, (error as? URLError).map({ $0.code == .cancelled }) ?? true {
                 return (nil, nil)
+            } else if error == nil, !renewsAtEnd {
+                return (nil, nil) // The server finished the response: a file that ended, not a dropped stream.
             }
             renewals += 1; ended = nil
             return (renewals, cutter.resume())

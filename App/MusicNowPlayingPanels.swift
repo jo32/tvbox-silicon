@@ -171,6 +171,12 @@ private func list(_ rows: [(offset: Int, element: MusicTrack)], music: MusicPlay
             }
             .padding(.bottom, 12)
         }
+        // A song chosen further down drops the ones before it from the list, but the scroll stayed where it was:
+        // past the end of what was left, so the list looked empty until dragged (#7858). Back to its top.
+        .onChange(of: music.queue?.index) { _, index in
+            guard !music.offersSpeed, let index else { return }
+            proxy.scrollTo(index + 1, anchor: .top)
+        }
         // Open on the chapter playing, the heard ones above it: set as the panel appeared, the scroll was
         // dropped before the rows were laid out, as with the lyrics.
         .task {

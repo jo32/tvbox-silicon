@@ -78,7 +78,8 @@ struct DiscoverDetailView: View {
     #if os(iOS)
     private var displayedSeason: Int? {
         if let explicit = seasonNumber ?? doubanItem?.season { return explicit }
-        if let chosen = sources?.chosen { return SeasonTitles.parse(chosen.video.name).season ?? 1 }
+        // The season the match found it to be: also one a source numbers with a bare number (种地吧 3, #7865).
+        if let chosen = sources?.chosen { return chosen.laterSeason ?? SeasonTitles.parse(chosen.video.name).season ?? 1 }
         return catalogSeason
     }
     #endif
@@ -1084,7 +1085,7 @@ private struct DiscoverSeasonPicker: View {
         titleKey = item.key
         rememberedSource = TitleChoice.source(for: item.key)
         // Douban's name first, TMDB's kept: a source may list the title under either (#2744).
-        wanted = SourceTitleMatch.Wanted(names: [search, item.name, item.originalName], year: item.year)
+        wanted = SourceTitleMatch.Wanted(names: [search, item.name, item.originalName], year: item.year, numberedSeasons: item.mediaType == .tv)
     }
 
     /// The page is on screen: the first time it searches; later it carries on a search the page left unfinished.
@@ -1217,8 +1218,9 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
         return sources.finished ? sources.matches.first { Self.season(of: $0) == selectedSeason } : nil
     }
 
+    /// The season the match found it to be: also one a source numbers with a bare number (种地吧 3, #7865).
     private static func season(of match: SourceTitleMatch.Candidate) -> Int {
-        SeasonTitles.parse(match.video.name).season ?? 1
+        match.laterSeason ?? SeasonTitles.parse(match.video.name).season ?? 1
     }
 
     var body: some View {

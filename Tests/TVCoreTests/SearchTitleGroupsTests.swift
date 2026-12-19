@@ -207,6 +207,10 @@ private struct ScriptedClient: AgentModelClient {
     // A bare season number is a season too (#6510).
     #expect(SearchTitleGroups.isExact(title: "喜人奇妙夜第三季", keyword: "喜人奇妙夜3"))
     #expect(SearchTitleGroups.isExact(title: "喜人奇妙夜3", keyword: "喜人奇妙夜"))
+    // A code naming the work, with the words after it set aside (#6693); case and the hyphen never mattered.
+    #expect(SearchTitleGroups.isExact(title: "SIVR-059 【VR】标题", keyword: "sivr-059"))
+    #expect(SearchTitleGroups.isExact(title: "SIVR059 标题", keyword: "sivr-059"))
+    #expect(SearchTitleGroups.isExact(title: "【VR】SIVR-059 标题", keyword: "SIVR059"))
 }
 
 @Test func looselyRelatedTitlesAreNotExact() {
@@ -216,4 +220,8 @@ private struct ScriptedClient: AgentModelClient {
     #expect(!SearchTitleGroups.isExact(title: "Avengers: Endgame", keyword: "复仇者联盟4"))
     #expect(!SearchTitleGroups.isExact(title: "完全不同", keyword: "凡人修仙传"))
     #expect(!SearchTitleGroups.isExact(title: "凡人修仙传", keyword: ""))
+    // A different code is a different work, and a non-code keyword gains nothing from the code rule (#6693).
+    #expect(!SearchTitleGroups.isExact(title: "SIVR-0599 【VR】标题", keyword: "sivr-059"))
+    #expect(!SearchTitleGroups.isExact(title: "SIVR-06 【VR】标题", keyword: "sivr-059"))
+    #expect(!SearchTitleGroups.isExact(title: "Frozen 2", keyword: "frozen"))
 }

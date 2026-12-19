@@ -221,6 +221,8 @@ public enum PlayerControlsHideDelay {
 /// The video's tags over the seek bar in full screen (HW, H265, 4K…): shown unless turned off (#1534).
 public enum PlaybackTags {
     public static let key = "player.showsTags"
+    /// The tags stay in the corner while the controls are hidden, as the time and battery can (#6850). Off by default.
+    public static let alwaysKey = "player.tagsAlways"
 }
 
 /// The battery in the player's status as a number instead of the gauge (#1743). iOS tells apps the level in steps of

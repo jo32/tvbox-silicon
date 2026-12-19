@@ -2665,6 +2665,7 @@
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "打开画中画后，离开 App 时视频会在小窗口中继续播放。";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "视频标签是全屏时进度条上方的简短标签，例如 4K 和 H265。";
 "Show Video Tags" = "显示视频标签";
+"Always Show Video Tags" = "始终显示视频标签";
 "Battery Percentage" = "电量百分比";
 "Always Show" = "始终显示";
 "Transparent Background" = "透明背景";
@@ -3674,6 +3675,8 @@
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "播放器样式";
+"Left and Right Change Songs" = "左右键切换歌曲";
+"Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds." = "在“正在播放”中按遥控器的左右键，会像 Apple Music 一样切换到上一首或下一首，而不是后退或前进 10 秒。";
 "Glass" = "玻璃";
 "Glass Tint in Light Mode" = "浅色模式下的玻璃色调";
 "Glass Tint in Dark Mode" = "深色模式下的玻璃色调";
@@ -4337,7 +4340,7 @@
 "Play a voice's sample to hear it before you choose it." = "先播放试听，听过再选择声音。";
 "Play Sample" = "试听";
 "Stop Sample" = "停止试听";
-"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "清理封面、剧集目录、弹幕、地址映射和歌曲缓存，保留播放历史、订阅、置顶源及跳过设置。";
+"Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept." = "清理封面、剧集目录、弹幕、地址映射、歌曲缓存、下载的字幕及朗读语音，保留播放历史、订阅、置顶源、跳过设置及生成的字幕。";
 "Song Cache" = "歌曲缓存";
 "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "播放过一会儿的歌曲会保存在本机，下次播放立即开始，没有网络也能播放。仅在 Wi-Fi 下获取，空间不够时先移除最久没播放的歌曲。下载到离线的歌曲不计在内。";
 "Song Cache Size" = "歌曲缓存大小";

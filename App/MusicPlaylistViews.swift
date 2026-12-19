@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import TVCore
 #if os(iOS)
@@ -16,6 +17,11 @@ struct PlaylistArtwork: View {
     @State private var custom: CGImage?
 
     var body: some View {
+        // The cover file's stamp: a photo changed or removed on the playlist's page reloads here too,
+        // where no revision is passed in.
+        let attributes = try? FileManager.default.attributesOfItem(atPath: MusicPlaylistArtwork.file(id: playlist.id).path)
+        let stamp = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let bytes = (attributes?[.size] as? NSNumber)?.intValue ?? 0
         Group {
             if let custom {
                 Image(decorative: custom, scale: 1)
@@ -26,7 +32,7 @@ struct PlaylistArtwork: View {
                 MusicArtwork(url: playlist.tracks.first?.artwork, size: size, symbol: "music.note.list")
             }
         }
-        .task(id: "\(playlist.id)#\(revision)") {
+        .task(id: "\(playlist.id)#\(revision)#\(stamp)#\(bytes)") {
             let id = playlist.id
             custom = await Task.detached(priority: .userInitiated) { MusicPlaylistArtwork.load(id: id) }.value
         }

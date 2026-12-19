@@ -245,6 +245,13 @@ extension MangaRuntime {
         return images
     }
 
+    /// Forgets a chapter's kept page list, so the next `pages` asks the source again. Page addresses
+    /// can be signed and expire inside the 30 minutes the list is kept; retrying the same dead
+    /// addresses could never succeed.
+    public func forgetPages(_ key: String, comic: String, chapter: String?) {
+        pageLists["\(key)|\(comic)|\(chapter ?? "")"] = nil
+    }
+
     public func signIn(_ key: String, account: String, password: String) async throws {
         _ = try await call(key, "account.login", [account, password])
         MangaSourceData.shared.set(key, "account", [account, password])

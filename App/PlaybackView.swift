@@ -1836,6 +1836,13 @@ import CoreAudio
         boost = throttle.map { Float($0.rate) }
         boostWanted = boost.flatMap { rate in boostAsked.flatMap { $0 > rate ? $0 : nil } }
         boostAtLimit = boostWanted != nil && throttle?.limited == false
+        // mpv and AetherEngine play in AVPlayer's place, whose rate stays 0, so a hold never sped them up (#7887): the
+        // hold's speed is theirs, and the chosen speed again once it ends.
+        if let mpv {
+            let rate = boost ?? chosenSpeed
+            if mpv.speed != rate { mpv.setSpeed(rate) }
+            return
+        }
         guard player.rate != 0 else { return }
         let rate = boost ?? player.defaultRate
         // With video buffered ahead, straight on at the new speed (#1457): a plain `rate` lets AVPlayer first wait
@@ -1877,7 +1884,11 @@ import CoreAudio
         openingBuffer = false
         item?.preferredForwardBufferDuration = 0
     }
-    private func clearBoost() { throttle = nil; boostAsked = nil; boost = nil; boostWanted = nil; boostAtLimit = false }
+    private func clearBoost() {
+        throttle = nil; boostAsked = nil; boost = nil; boostWanted = nil; boostAtLimit = false
+        // mpv and AetherEngine keep the hold's speed until told otherwise (`applyBoost`).
+        if let mpv, mpv.speed != chosenSpeed { mpv.setSpeed(chosenSpeed) }
+    }
     /// Once a second while a hold plays faster than normal: slower before the buffered video runs out, and faster
     /// again while the download keeps up.
     private func throttleBoost(_ item: AVPlayerItem) {
@@ -4306,7 +4317,7 @@ extension PlaybackSession {
                     // Some replay providers name a continuous transport stream .m3u8. AVPlayer may sit on its
                     // sound for 30 seconds without reporting the range error, so adapt the detected bytes now.
                     do {
-                        let stream = try await TSLive.open(address, headers: channel.headers)
+                        let stream = try await TSLive.open(address, headers: channel.headers, renew: liveRenewal(for: channel))
                         if Task.isCancelled { Remux.stop(stream); throw CancellationError() }
                         // Some devices reject the explicit HLG variant before requesting any media. Replay
                         // streams are opened afresh on every seek, so start with the compatible master while

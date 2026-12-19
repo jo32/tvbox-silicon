@@ -97,21 +97,21 @@ import TVCore
     static let backgroundOpacityRange: ClosedRange<Double> = 0.1...1
     #if os(tvOS)
     static let fontRange: ClosedRange<Double> = 26...56
-    private static let defaultFont = 36.0
+    fileprivate static let defaultFont = 36.0
     static let marginRange: ClosedRange<Double> = 60...260
-    private static let defaultMargin = 140.0
+    fileprivate static let defaultMargin = 140.0
     static let verticalMarginRange: ClosedRange<Double> = 0...200
     #elseif os(macOS)
     static let fontRange: ClosedRange<Double> = 13...36
-    private static let defaultFont = 19.0
+    fileprivate static let defaultFont = 19.0
     static let marginRange: ClosedRange<Double> = 24...140
-    private static let defaultMargin = 64.0
+    fileprivate static let defaultMargin = 64.0
     static let verticalMarginRange: ClosedRange<Double> = 0...160
     #else
     static let fontRange: ClosedRange<Double> = 13...34
-    private static let defaultFont = 19.0
+    fileprivate static let defaultFont = 19.0
     static let marginRange: ClosedRange<Double> = 10...56
-    private static let defaultMargin = 26.0
+    fileprivate static let defaultMargin = 26.0
     static let verticalMarginRange: ClosedRange<Double> = 0...80
     #endif
 
@@ -140,40 +140,62 @@ import TVCore
         backgroundImage = nil
     }
 
+    /// Puts the reader's settings back to their defaults without opening a book (#7901). The reader is where
+    /// these settings are normally changed, so a saved value that stops books from opening also removes the
+    /// way back. Assigning each one writes its default through `didSet`, which clears a bad value such as
+    /// `novel.curl` and keeps the views in step. Books, sources and the bookshelf are left alone.
+    func resetReaderSettings() {
+        let defaults = UserDefaults.standard
+        NovelReaderSettings.keys.forEach(defaults.removeObject(forKey:))
+        // Read back as at launch, so the defaults are the reader's own and can't drift from a copied list.
+        let reader = NovelReaderSettings(defaults)
+        fontSize = reader.fontSize
+        lineHeight = reader.lineHeight
+        autoAdvancePagesPerMinute = reader.autoAdvancePagesPerMinute
+        margin = reader.margin
+        font = reader.font
+        theme = reader.theme
+        alwaysShowStatusBar = reader.alwaysShowStatusBar
+        darkTheme = reader.darkTheme
+        appearance = reader.appearance
+        pageTurn = reader.pageTurn
+        paragraphSpacing = reader.paragraphSpacing
+        verticalMargin = reader.verticalMargin
+        curl = reader.curl
+        tapToTurn = reader.tapToTurn
+        tapTurnMode = reader.tapTurnMode
+        script = reader.script
+        backgroundOpacity = reader.backgroundOpacity
+        textColor = reader.textColor
+        pageColor = reader.pageColor
+        removeBackground()
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         exploreSource = defaults.string(forKey: "novel.exploreSource")
         searchGroup = defaults.string(forKey: "novel.searchGroup")
         searchSourceKey = defaults.string(forKey: "novel.searchSourceKey")
-        let size = defaults.double(forKey: "novel.fontSize")
-        fontSize = Self.fontRange.contains(size) ? size : Self.defaultFont
-        let height = defaults.double(forKey: "novel.lineHeight")
-        lineHeight = Self.lineHeightRange.contains(height) ? height : 1.75
-        let autoAdvanceSpeed = defaults.object(forKey: "novel.autoAdvancePagesPerMinute") as? Double ?? 8
-        autoAdvancePagesPerMinute = min(Self.autoAdvanceRange.upperBound, max(Self.autoAdvanceRange.lowerBound, autoAdvanceSpeed))
-        let margin = defaults.double(forKey: "novel.margin")
-        self.margin = Self.marginRange.contains(margin) ? margin : Self.defaultMargin
-        font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti
-        theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
-        alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
-        darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
-        appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
-        pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages
-        let paragraph = defaults.object(forKey: "novel.paragraphSpacing") as? Double ?? NovelTypeStyle.standardParagraphSpacing
-        paragraphSpacing = Self.paragraphSpacingRange.contains(paragraph) ? paragraph : NovelTypeStyle.standardParagraphSpacing
-        verticalMargin = min(Self.verticalMarginRange.upperBound, max(0, defaults.double(forKey: "novel.verticalMargin")))
-        curl = defaults.bool(forKey: "novel.curl")
-        tapToTurn = defaults.object(forKey: "novel.tapToTurn") as? Bool ?? true
-        tapTurnMode = NovelTapTurnMode(rawValue: defaults.string(forKey: "novel.tapTurnMode") ?? "") ?? .standard
-        // Never picked, with Show Source Text in the App's Script on: the app's own script, so a Traditional
-        // interface reads Traditional (#1007). Off, the book stays as written.
-        script = NovelScript(rawValue: defaults.string(forKey: "novel.script") ?? "")
-            ?? (!ContentText.isOn ? .original
-                : L10n.resolvedLanguage() == "zh-Hant" ? .traditional : L10n.resolvedLanguage() == "zh-Hans" ? .simplified : .original)
-        let opacity = defaults.object(forKey: "novel.backgroundOpacity") as? Double ?? 0.35
-        backgroundOpacity = Self.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
-        textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
-        pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
+        let reader = NovelReaderSettings(defaults)
+        fontSize = reader.fontSize
+        lineHeight = reader.lineHeight
+        autoAdvancePagesPerMinute = reader.autoAdvancePagesPerMinute
+        self.margin = reader.margin
+        font = reader.font
+        theme = reader.theme
+        alwaysShowStatusBar = reader.alwaysShowStatusBar
+        darkTheme = reader.darkTheme
+        appearance = reader.appearance
+        pageTurn = reader.pageTurn
+        paragraphSpacing = reader.paragraphSpacing
+        verticalMargin = reader.verticalMargin
+        curl = reader.curl
+        tapToTurn = reader.tapToTurn
+        tapTurnMode = reader.tapTurnMode
+        script = reader.script
+        backgroundOpacity = reader.backgroundOpacity
+        textColor = reader.textColor
+        pageColor = reader.pageColor
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -390,15 +412,18 @@ import TVCore
 
     /// The search's other copies of `book` start its Change Source list, unless that list already has its own.
     func keepAlternatives(_ books: [NovelBook], for book: NovelBook) {
-        guard books.count > 1, sourceAlternatives[book.name] == nil else { return }
-        sourceAlternatives[book.name] = books
+        guard books.count > 1, sourceAlternatives[book.match] == nil else { return }
+        sourceAlternatives[book.match] = books
     }
 
     /// Only the shelf's books, at most 60 sources each and without their intros (a source's page fills it again), so
     /// the file stays small.
     private func saveAlternatives() {
-        let names = Set(shelf.map(\.book.name))
-        let kept = sourceAlternatives.filter { names.contains($0.key) }
+        // Keyed by the book's match (title + author, audio apart), not the title alone: two books that
+        // share a title used to share one Change Source list, and picking from it moved the shelf entry
+        // to the other book's copy.
+        let matches = Set(shelf.map(\.book.match))
+        let kept = sourceAlternatives.filter { matches.contains($0.key) }
             .mapValues { books in books.prefix(60).map { book in var book = book; book.intro = ""; return book } }
         Self.shelfWriter.async { NovelLibrary.save(kept, as: "found-sources.json") }
     }
@@ -829,5 +854,66 @@ extension Error {
         let text = localizedDescription
         if (self as? URLError)?.code == .timedOut || text.lowercased().contains("timed out") { return L10n.text("The source took too long to answer. Try again, or switch to another source.") }
         return text
+    }
+}
+
+/// The reader's settings as saved, each one its default when unset or out of range: what the store starts
+/// with, and what Reset (#7901) puts back after the saved values are removed. One place for the defaults.
+private struct NovelReaderSettings {
+    /// Every reader setting's key: Reset removes these.
+    static let keys = ["novel.fontSize", "novel.lineHeight", "novel.autoAdvancePagesPerMinute", "novel.margin", "novel.font",
+                       "novel.theme", "novel.alwaysShowStatusBar", "novel.darkTheme", "novel.appearance", "novel.pageTurn",
+                       "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.tapToTurn", "novel.tapTurnMode",
+                       "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor"]
+    var fontSize: Double
+    var lineHeight: Double
+    var autoAdvancePagesPerMinute: Double
+    var margin: Double
+    var font: NovelFontChoice
+    var theme: NovelTheme
+    var alwaysShowStatusBar: Bool
+    var darkTheme: NovelTheme?
+    var appearance: NovelAppearance
+    var pageTurn: NovelPageTurn
+    var paragraphSpacing: Double
+    var verticalMargin: Double
+    var curl: Bool
+    var tapToTurn: Bool
+    var tapTurnMode: NovelTapTurnMode
+    var script: NovelScript
+    var backgroundOpacity: Double
+    var textColor: NovelTextColor
+    var pageColor: NovelPageColor
+
+    @MainActor init(_ defaults: UserDefaults) {
+        let size = defaults.double(forKey: "novel.fontSize")
+        fontSize = NovelStore.fontRange.contains(size) ? size : NovelStore.defaultFont
+        let height = defaults.double(forKey: "novel.lineHeight")
+        lineHeight = NovelStore.lineHeightRange.contains(height) ? height : 1.75
+        let autoAdvanceSpeed = defaults.object(forKey: "novel.autoAdvancePagesPerMinute") as? Double ?? 8
+        autoAdvancePagesPerMinute = min(NovelStore.autoAdvanceRange.upperBound, max(NovelStore.autoAdvanceRange.lowerBound, autoAdvanceSpeed))
+        let savedMargin = defaults.double(forKey: "novel.margin")
+        margin = NovelStore.marginRange.contains(savedMargin) ? savedMargin : NovelStore.defaultMargin
+        font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti
+        theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
+        alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
+        darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
+        appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
+        pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages
+        let paragraph = defaults.object(forKey: "novel.paragraphSpacing") as? Double ?? NovelTypeStyle.standardParagraphSpacing
+        paragraphSpacing = NovelStore.paragraphSpacingRange.contains(paragraph) ? paragraph : NovelTypeStyle.standardParagraphSpacing
+        verticalMargin = min(NovelStore.verticalMarginRange.upperBound, max(0, defaults.double(forKey: "novel.verticalMargin")))
+        curl = defaults.bool(forKey: "novel.curl")
+        tapToTurn = defaults.object(forKey: "novel.tapToTurn") as? Bool ?? true
+        tapTurnMode = NovelTapTurnMode(rawValue: defaults.string(forKey: "novel.tapTurnMode") ?? "") ?? .standard
+        // Never picked, with Show Source Text in the App's Script on: the app's own script, so a Traditional
+        // interface reads Traditional (#1007). Off, the book stays as written.
+        script = NovelScript(rawValue: defaults.string(forKey: "novel.script") ?? "")
+            ?? (!ContentText.isOn ? .original
+                : L10n.resolvedLanguage() == "zh-Hant" ? .traditional : L10n.resolvedLanguage() == "zh-Hans" ? .simplified : .original)
+        let opacity = defaults.object(forKey: "novel.backgroundOpacity") as? Double ?? 0.35
+        backgroundOpacity = NovelStore.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
+        textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
+        pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
     }
 }

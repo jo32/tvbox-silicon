@@ -766,6 +766,19 @@ struct NovelReaderView: View {
         // The theme's pair, with either half set apart from it (#3204, #3231); in Automatic the dark half may
         // follow a second theme (#3230).
         let theme = activeTheme.colors(dark: dark)
+        // A single colour set apart from the theme is chosen against one appearance: black text picked
+        // in the light, say. In Automatic the theme's other half flips with the system, so keeping the
+        // lone override then pairs it with a background it was never chosen for (dark page, black text).
+        // A lone override that belongs to the other appearance stands down until the system flips back;
+        // a pair set together is kept in both.
+        if store.appearance == .automatic {
+            let darkText = [.black, .sepia, .blue].contains(store.textColor)
+            let lightPage = [.white, .gray, .sepia, .green].contains(store.pageColor)
+            if dark, store.pageColor == .theme, darkText { return (theme.background, theme.text) }
+            if dark, store.textColor == .theme, lightPage { return (theme.background, theme.text) }
+            if !dark, store.pageColor == .theme, store.textColor == .white { return (theme.background, theme.text) }
+            if !dark, store.textColor == .theme, store.pageColor == .black { return (theme.background, theme.text) }
+        }
         return (store.pageColor.color ?? theme.background, store.textColor.color ?? theme.text)
     }
     private var style: NovelTypeStyle {
@@ -842,11 +855,13 @@ struct NovelReaderView: View {
             }
             #if os(macOS)
             .frame(minWidth: 460, minHeight: 520)
+            #elseif !os(tvOS)
+            .presentationBackground(colors.background)
             #endif
         }
         .sheet(isPresented: $showDownload) {
             NovelDownloadSheet(model: model,
-                               colors: NovelListColors(background: colors.background, text: colors.text, accent: colors.text),
+                               colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent),
                                close: { showDownload = false })
             #if os(macOS)
             .frame(width: 500, height: 620)
@@ -1271,6 +1286,9 @@ struct NovelReaderView: View {
                 await next.open(target, position: position)
                 if let failure = next.failure { throw TVError.unsupported(failure) }
                 store.switchSource(of: old, to: filled, chapters: list)
+                // Read Aloud is bound to the old model: left running it would keep reading the old
+                // source's text over the new page, with the reader showing no way to stop it.
+                if readAloud.isReading(model) { readAloud.stop() }
                 model = next
                 next.save(force: true)
             } catch is CancellationError {
@@ -1480,6 +1498,12 @@ struct NovelReaderView: View {
                     .buttonStyle(NovelRoundButtonStyle(size: 40))
                     .accessibilityLabel(L10n.text("Close"))
                     .accessibilityIdentifier("novel.reader.close")
+                #if !os(tvOS)
+                if Incognito.shared.isOn {
+                    IncognitoMenu(iconOnly: true)
+                        .frame(width: 40, height: 40)
+                }
+                #endif
                 VStack(spacing: 2) {
                     Text(ContentText.display(model.book.name)).font(.footnote.weight(.semibold))
                     Text(model.currentTitle).font(.caption2).opacity(0.6)
@@ -2832,7 +2856,7 @@ private struct NovelReaderContents: View {
             } else {
                 let book = model.book, displayChapters = model.displayChapters
                 NovelChapterList(book: book, chapters: displayChapters, current: model.currentChapter,
-                                 colors: NovelListColors(background: colors.background, text: colors.text, accent: colors.text)) { open($0, 0) }
+                                 colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent)) { open($0, 0) }
                     download: { indexes in
                         _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes)
                     }

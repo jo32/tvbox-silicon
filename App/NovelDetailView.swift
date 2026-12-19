@@ -691,9 +691,9 @@ struct NovelSourcePicker: View {
         guard !searching else { return }
         // Picking an unusable source and reopening the picker re-searched every source (#2971). Reuse what the
         // last search found for this title; the button still forces a fresh search.
-        if !refresh, let cached = store.sourceAlternatives[book.name] {
-            found = cached
-            return
+        if !refresh, let cached = store.sourceAlternatives[book.match], !cached.isEmpty {
+            found = cached.filter { $0.match == book.match || (book.author.isEmpty && NovelBookNameMatch.same($0.name, book.name)) }
+            if !found.isEmpty { return }
         }
         searching = true; searched = 0
         defer { searching = false }
@@ -703,7 +703,9 @@ struct NovelSourcePicker: View {
                 found += books.filter { $0.match == book.match || (book.author.isEmpty && NovelBookNameMatch.same($0.name, book.name)) }
             }
         }
-        store.sourceAlternatives[book.name] = found
+        // An empty answer (offline, every source down) is not kept: caching it left the picker with
+        // only the current source on every later visit, long after the network came back.
+        if !found.isEmpty { store.sourceAlternatives[book.match] = found }
     }
 }
 

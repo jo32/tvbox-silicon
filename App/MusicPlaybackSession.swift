@@ -330,7 +330,9 @@ typealias MusicTrack = TVCore.MusicTrack
     var busy: Bool { phase == .resolving || phase == .loading }
     /// A stream is set: a music channel's, or a TVBox episode's.
     var hasStream: Bool { selection != nil || sourceStream != nil }
-    var isPlaying: Bool { phase == .playing || phase == .loading && player.rate > 0 }
+    /// Sound is coming out: also while a manually chosen channel resolves, or after it failed, when the
+    /// previous stream keeps playing under a phase that is not `.playing`.
+    var isPlaying: Bool { phase == .playing || player.rate > 0 && (phase == .loading || phase == .resolving || failure != nil) }
     var failure: String? { if case .failed(let message) = phase { message } else { nil } }
     /// Seconds the lyrics run ahead of the audio for this song, set by the viewer: positive shows
     /// lines earlier. Covers lyrics timed a little off and slow outputs such as Bluetooth.
@@ -614,6 +616,7 @@ typealias MusicTrack = TVCore.MusicTrack
         // Turned on or off while songs play, it's how the next list starts too (#5180).
         if current.source == nil { shuffleMode = shuffled }
         dropPrepared(); dropIncoming()
+        saveResumePoint(force: true)
     }
 
     /// Plays `tracks` after this song; with nothing playing, plays them now.
@@ -623,7 +626,14 @@ typealias MusicTrack = TVCore.MusicTrack
         queue.insertNext(tracks)
         dropPrepared(); dropIncoming()
         self.queue = queue
-        unshuffled?.append(contentsOf: tracks)
+        // The order shuffle returns to gets them after this song too, not at its end: turning shuffle
+        // off must not send Play Next to the back of the queue.
+        if var original = unshuffled {
+            let at = queue.current.flatMap { original.firstIndex(of: $0) }.map { $0 + 1 } ?? original.count
+            original.insert(contentsOf: tracks, at: at)
+            unshuffled = original
+        }
+        saveResumePoint(force: true)
     }
 
     /// Plays `tracks` after everything already queued; with nothing playing, plays them now.
@@ -640,6 +650,7 @@ typealias MusicTrack = TVCore.MusicTrack
         dropPrepared(); dropIncoming()
         self.queue = queue
         unshuffled?.append(contentsOf: tracks)
+        saveResumePoint(force: true)
         flash(tracks.count == 1 ? L10n.text("Added 1 song to Up Next") : L10n.text("Added %lld songs to Up Next", tracks.count))
     }
 
@@ -686,6 +697,7 @@ typealias MusicTrack = TVCore.MusicTrack
         if let copy = unshuffled?.firstIndex(where: { $0.id == track.id }) { unshuffled?.remove(at: copy) }
         dropPrepared(); dropIncoming()
         queue = next
+        saveResumePoint(force: true)
         return true
     }
 
@@ -695,6 +707,8 @@ typealias MusicTrack = TVCore.MusicTrack
         let previous = selection?.probe, at = currentSeconds
         let run = UUID(); generation = run
         task?.cancel(); startWatch?.cancel()
+        // The listener's channel choice supersedes a quality switch still resolving.
+        qualityTask?.cancel(); changingQuality = false
         phase = .resolving
         #if DEBUG
         // A `-qaMusicSources` demo song's made-up sources answer on this device (App/MusicQADemo.swift).
@@ -744,14 +758,18 @@ typealias MusicTrack = TVCore.MusicTrack
         case .paused:
             if cued { cued = false; loadCurrent(at: nil, consumingPreparation: true); return }
             activateAudioSession(); player.play(); phase = .loading
-        case .failed: retry()
-        case .idle, .resolving: break
+        case .failed: if player.rate > 0 { pause() } else { retry() }
+        case .resolving: if player.rate > 0 { pause() }
+        case .idle: break
         }
     }
 
     func pause() {
         cancelSleepFade()
-        guard phase == .playing || phase == .loading else { return }
+        guard phase == .playing || phase == .loading || player.rate > 0 && (phase == .resolving || failure != nil) else { return }
+        // Pausing while a chosen channel resolves cancels that choice: its late answer must not restart
+        // the song the listener just paused.
+        if phase == .resolving { generation = UUID(); task?.cancel() }
         interruption.viewerPaused()
         endTail(quick: true)
         player.pause(); phase = .paused
@@ -761,6 +779,7 @@ typealias MusicTrack = TVCore.MusicTrack
     func seek(to seconds: Double) {
         let target = max(0, min(seconds, (duration ?? seconds) - 0.5))
         position = target; seekingTo = target
+        saveResumePoint(force: true)
         endTail(quick: true)
         learnLanding(at: target, tap: sound.tap(for: player.currentItem))
         let run = generation
@@ -1451,12 +1470,15 @@ typealias MusicTrack = TVCore.MusicTrack
         switch queue?.afterSongEnds(repeat: activeRepeat) ?? .stop {
         case .replay:
             skipPass = EpisodeSkipPass()
+            // A fresh pass counts as a play again, as skipping away and back does.
+            recordedPlay = false; scrobbled = false; lastSavedPosition = -10
             seek(to: 0); activateAudioSession(); player.play(); phase = .loading
             return
         case .play: next(); return
         case .stop: break
         }
         phase = .paused
+        recordedPlay = false; scrobbled = false; lastSavedPosition = -10
         seek(to: 0)
         saveResumePoint(force: true)
     }
@@ -1709,7 +1731,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// Saves where listening is every few seconds of playback, and at once on pause and stop.
     private func saveResumePoint(force: Bool) {
-        guard let queue, selection != nil || sourceStream != nil else { return }
+        guard let queue else { return }
         guard force || abs(position - lastSavedPosition) >= 5 else { return }
         lastSavedPosition = position
         library.saveResumePoint(MusicResumePoint(queue: queue, position: position, shuffled: shuffled, unshuffled: unshuffled))
@@ -1963,13 +1985,16 @@ typealias MusicTrack = TVCore.MusicTrack
         guard let track, track.source == nil, let current = selection, !current.stream.url.isFileURL else { return }
         qualityTask?.cancel()
         changingQuality = true
-        let resolver = MusicResolver(preferences: preferences), cache = MusicStreamCache(), trackID = track.id
+        let resolver = MusicResolver(preferences: preferences), cache = MusicStreamCache(), trackID = track.id, run = generation
         Diagnostics.shared.record(.info, "music", "quality asked: \(preference.rawValue)")
         qualityTask = Task { [weak self] in
             let found = try? await resolver.select(track, preference: preference, cache: cache,
                                                    hedgeSlowLX: true)
             guard let self, !Task.isCancelled, self.track?.id == trackID, let playing = self.selection else { return }
             self.changingQuality = false
+            // Paused, or superseded by a channel choice / another song, while resolving: the answer is
+            // stale and must not restart or override what the listener did since.
+            guard self.generation == run, self.phase == .playing || self.phase == .loading else { return }
             guard let found, found.stream.url != playing.stream.url,
                   !(preference.wantsLossless && !found.probe.format.isLossless) else {
                 self.flash(found == nil || preference.wantsLossless ? L10n.text("No channel has this song in that quality.")

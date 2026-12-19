@@ -11,7 +11,12 @@ import TVCore
         var released = false
         var id: Int { index }
     }
-    struct Position: Hashable { var chapter: Int; var page: Int }
+    struct Position: Hashable {
+        var chapter: Int
+        var page: Int
+        /// Which half of a split spread is showing, so reopening lands on the same half.
+        var part: MangaPiece.Part = .whole
+    }
 
     let comic: MangaComic
     let chapters: [MangaChapter]
@@ -21,6 +26,10 @@ import TVCore
     var target: Position?
     private(set) var failure: String?
     private(set) var loadingNext = false
+    /// Why the next chapter would not load in vertical mode, shown at the chapter's end with a retry:
+    /// it used to fail in silence, leaving only the "Next:" heading and a vanished spinner.
+    private(set) var nextFailure: String?
+    private var refreshingPages: Set<Int> = []
     /// Chapters `open` is fetching now. While one is on screen, a slow or failed open used to show nothing at all:
     /// Next Chapter seemed to do nothing while a site made requests wait, or after it refused (#1726).
     private var openings = 0
@@ -58,7 +67,7 @@ import TVCore
     init(_ reading: MangaReading) {
         comic = reading.comic
         chapters = reading.chapters
-        position = Position(chapter: reading.chapter, page: reading.page)
+        position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
     }
 
@@ -107,10 +116,27 @@ import TVCore
         guard let last = loaded.last, last.index + 1 < chapters.count, !loadingNext else { return }
         loadingNext = true
         defer { loadingNext = false }
-        if let pages = try? await fetch(last.index + 1) {
+        do {
+            let pages = try await fetch(last.index + 1)
+            nextFailure = nil
             loaded.append(Chapter(index: last.index + 1, pages: pages))
             release()
+        } catch is CancellationError {
+        } catch {
+            nextFailure = error.mangaMessage
         }
+    }
+
+    /// Asks the source for a chapter's page list again, forgetting the kept one: a page whose signed
+    /// address expired retries against fresh addresses instead of the same dead ones for 30 minutes.
+    func refreshPages(chapter: Int) async {
+        guard !refreshingPages.contains(chapter), chapters.indices.contains(chapter) else { return }
+        refreshingPages.insert(chapter)
+        defer { refreshingPages.remove(chapter) }
+        await MangaRuntime.shared.forgetPages(comic.sourceKey, comic: comic.id, chapter: chapters[chapter].id)
+        guard let pages = try? await fetch(chapter),
+              let at = loaded.firstIndex(where: { $0.index == chapter }) else { return }
+        loaded[at] = Chapter(index: chapter, pages: pages, released: loaded[at].released)
     }
 
     /// Long reads keep the pictures of a few chapters, not of the whole comic: the chapter being read and the two
@@ -160,7 +186,7 @@ import TVCore
         let pages = currentPages, chapter = position.chapter
         // Nearest first, so the pages a turn either way lands on are fetched before the ones further off.
         let chosen = MangaStore.shared.prefetchAhead, ahead = chosen == 0 ? (mode.paged ? 4 : 6) : chosen
-        let offsets = mode.paged ? [1, -1, 2, -2].filter { $0 <= ahead } + Array(stride(from: 3, through: ahead, by: 1)) : Array(1...ahead)
+        let offsets = mode.paged ? [1, -1, 2, -2].filter { abs($0) <= ahead } + Array(stride(from: 3, through: ahead, by: 1)) : Array(1...ahead)
         let around: [(offset: Int, url: String)] = offsets.compactMap { offset in
             let index = position.page + offset
             return pages.indices.contains(index) ? (offset, pages[index]) : nil
@@ -241,7 +267,8 @@ import TVCore
         saved = Date()
         MangaStore.shared.record(MangaLibrary.Progress(comic: comic, chapterID: chapters.indices.contains(position.chapter) ? chapters[position.chapter].id : nil,
                                                        chapterTitle: title(position.chapter), chapterIndex: position.chapter,
-                                                       chapterCount: chapters.count, page: position.page, pageCount: currentPages.count))
+                                                       chapterCount: chapters.count, page: position.page, pageCount: currentPages.count,
+                                                       part: position.part == .whole ? nil : position.part.rawValue))
     }
 
     /// The chapter is finished: the reader reached its end, in the vertical reader's end break or past the paged
@@ -584,7 +611,10 @@ struct MangaPageImage: View {
                             Text("\(index + 1)").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.25))
                             if let message = failure {
                                 Text(message).font(.caption).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).lineLimit(3).padding(.horizontal)
-                                Button(L10n.text("Try Again")) { self.failure = nil; attempt += 1 }.controlButton()
+                                Button(L10n.text("Try Again")) {
+                                self.failure = nil
+                                Task { await model.refreshPages(chapter: chapter); attempt += 1 }
+                            }.controlButton()
                             } else { ProgressView().tint(.white.opacity(0.6)) }
                         }
                     }
@@ -864,6 +894,10 @@ private struct MangaChapterEnd: View {
                 Text(L10n.text("End of %@", model.title(chapter))).font(.footnote).foregroundStyle(.white.opacity(0.5))
                 Text(L10n.text("Next: %@", model.title(chapter + 1))).font(.headline).foregroundStyle(.white.opacity(0.85))
                 if model.loadingNext { ProgressView().tint(.white) }
+                else if let nextFailure = model.nextFailure {
+                    Text(nextFailure).font(.caption).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).padding(.horizontal)
+                    Button(L10n.text("Try Again")) { Task { await model.loadNext() } }.controlButton()
+                }
             } else {
                 Image(systemName: "checkmark.circle").font(.title).foregroundStyle(.white.opacity(0.6))
                 Text(model.single ? L10n.text("The End") : L10n.text("You're all caught up")).font(.headline).foregroundStyle(.white.opacity(0.85))
@@ -895,7 +929,7 @@ struct MangaPagedReader: View {
 
     init(model: MangaReaderModel) {
         self.model = model
-        _piece = State(initialValue: MangaPiece(model.position.page))
+        _piece = State(initialValue: MangaPiece(model.position.page, model.position.part))
     }
 
     private var rtl: Bool { model.mode == .rightToLeft }
@@ -1036,8 +1070,9 @@ struct MangaPagedReader: View {
         }
         .ignoresSafeArea()
         .onChange(of: piece) { _, value in
-            // Both halves of a split page are that page: progress keeps the page, so any layout finds it again.
-            if value.page < count { model.seen(.init(chapter: model.position.chapter, page: value.page)) }
+            // Both halves of a split page are that page, and the half is kept with it: reopening a
+            // split spread used to land back on its first half.
+            if value.page < count { model.seen(.init(chapter: model.position.chapter, page: value.page, part: value.part)) }
             else { model.markChapterRead(model.position.chapter); if model.hasNext { Task { await model.open(model.position.chapter + 1) } } }
         }
     }
@@ -1410,6 +1445,12 @@ private struct MangaReaderChrome: View {
             .layoutPriority(-1)
             Spacer(minLength: 0)
             #if !os(tvOS)
+            if Incognito.shared.isOn {
+                IncognitoMenu(iconOnly: true)
+                    .frame(width: 36, height: 36)
+                    .glassSurface(MangaReaderChrome.glass, in: Circle())
+                    .foregroundStyle(.white)
+            }
             MangaReaderSpeedControl()
                 .buttonStyle(.plain).glassSurface(MangaReaderChrome.glass, in: Circle())
             Menu {

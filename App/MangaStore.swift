@@ -230,8 +230,10 @@ import TVCore
         history = []
         shelfStore.save(history: history)
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
-        readChapters = MangaLibrary.ReadChapters()
-        shelfStore.save(read: readChapters)
+        // Clearing Continue Reading is about the list, not about favorites: their chapters' read
+        // marks stay, as they do when history trims itself. Wiping every mark was unrecoverable
+        // and nothing in the Clear button said it would happen.
+        if readChapters.keep(only: Set(favorites.map(\.id))) { shelfStore.save(read: readChapters) }
     }
 
     // MARK: iCloud sync (#2983)
@@ -363,17 +365,29 @@ import TVCore
         guard !checkingUpdates, updates.due(), !favorites.isEmpty else { return }
         if let throttledUntil, throttledUntil > Date() { return }
         checkingUpdates = true
-        let installed = Set(sources.map(\.key)), comics = favorites.prefix(40).map(\.comic).filter { installed.contains($0.sourceKey) }
+        let installed = Set(sources.map(\.key))
+        let all = favorites.map(\.comic).filter { installed.contains($0.sourceKey) }
+        // Rotate through the favorites 40 at a time: always taking the first 40 (newest first)
+        // meant older favorites were never checked for new chapters at all.
+        let start = all.isEmpty ? 0 : (updates.nextCheck ?? 0) % all.count
+        let comics = (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
         let started = generation
         Task(priority: .utility) {
+            var answered = 0
             for comic in comics {
                 guard let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true) else { continue }
                 // Another profile opened meanwhile: what was found is the last one's, which its next check finds again.
                 guard generation == started else { return }
+                answered += 1
                 updates.found(details.chapters.count, for: comic.identity)
             }
             guard generation == started else { return }
-            updates.checked = Date()
+            // A round where nothing answered (offline, sources down) is not a check: recording it
+            // suppressed the retry for six hours.
+            if answered > 0 {
+                updates.checked = Date()
+                updates.nextCheck = start + comics.count
+            }
             updates.keep(Set(favorites.map(\.id)))
             shelfStore.save(updates: updates)
             checkingUpdates = false
@@ -637,6 +651,11 @@ struct MangaComicGrid: View {
     @State private var finished = false
     @State private var loading = false
     @State private var failure: String?
+    /// Which list a load belongs to: changing the filter while a slow page is still loading used to
+    /// have the new list's load refused by the `loading` guard, and the old load's cancellation then
+    /// landed on the new list as a failure.
+    @State private var generation = 0
+    @State private var loadingGeneration: Int?
     /// The list the grid holds: coming back from a comic runs the task again, and resetting then emptied the list
     /// and loaded page 1, so the page jumped back to the top (#4276).
     @State private var loadedID: String?
@@ -669,30 +688,42 @@ struct MangaComicGrid: View {
         } else if loading, !comics.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(24)
         } else if !finished, !comics.isEmpty {
-            // Apple TV has no scrolling past the end to trigger the next page: a button does it.
+            // Apple TV has no scrolling past the end to trigger the next page: a button does it. Not under an empty
+            // grid: the first page is loading (each list's own load runs now, whatever the last one was doing).
             Button(L10n.text("Load More")) { Task { await more() } }.controlButton().frame(maxWidth: .infinity).padding(24)
         }
     }
 
     private func reset() async {
+        generation += 1
         comics = []; next = nil; finished = false; failure = nil
         await more()
     }
 
     private func more() async {
-        guard !loading, !finished else { return }
+        let gen = generation
+        guard loadingGeneration != gen, !finished else { return }
+        loadingGeneration = gen
         loading = true; failure = nil
-        defer { loading = false }
+        defer {
+            if loadingGeneration == gen { loadingGeneration = nil }
+            if gen == generation { loading = false }
+        }
         do {
             let page = try await load(comics.isEmpty ? nil : next)
+            guard gen == generation else { return }
             let known = Set(comics.map(\.id))
             let fresh = page.comics.filter { !known.contains($0.id) }
             if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
+            guard gen == generation else { return }
             comics += fresh
             next = page.next
+            // A page of nothing new ends paging too: some sources answer every page past the last with the same
+            // comics and a cursor, and following it would load forever.
             finished = page.next == nil || fresh.isEmpty
         } catch is CancellationError {
         } catch {
+            guard gen == generation, !Task.isCancelled else { return }
             failure = error.mangaMessage
         }
     }

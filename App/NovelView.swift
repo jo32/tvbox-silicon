@@ -10,6 +10,7 @@ struct NovelView: View {
     #if !os(tvOS)
     @State private var importing = false
     @State private var importMessage: String?
+    @State private var showingSettings = false
     #endif
 
     var body: some View {
@@ -58,6 +59,9 @@ struct NovelView: View {
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
+                Button { showingSettings = true } label: { MenuIcon.image("gearshape") }
+                    .accessibilityLabel(L10n.text("Settings"))
+                    .accessibilityIdentifier("novel.settings")
                 Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(L10n.text("Import Books"))
                     .accessibilityIdentifier("novel.import")
@@ -68,6 +72,7 @@ struct NovelView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingSettings) { NovelReaderSettingsSheet() }
         .fileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls):
@@ -364,6 +369,10 @@ struct NovelBookGrid: View {
     @State private var finished = false
     @State private var loading = false
     @State private var failure: String?
+    /// Which list a load belongs to, as in the manga grid: switching filter mid-load left the new
+    /// list blank with no button, its load refused by the old load's `loading` flag.
+    @State private var generation = 0
+    @State private var loadingGeneration: Int?
     /// The list whose books are shown. `.task(id:)` runs again each time the grid shows, and Back from a book emptied the
     /// list, loaded it again and lost the place it was scrolled to (#4360); a new list (another tab) still starts over.
     @State private var shownID: String?
@@ -402,16 +411,23 @@ struct NovelBookGrid: View {
     }
 
     private func reset() async {
+        generation += 1
         books = []; page = 0; finished = false; failure = nil
         await more()
     }
 
     private func more() async {
-        guard !loading, !finished else { return }
+        let gen = generation
+        guard loadingGeneration != gen, !finished else { return }
+        loadingGeneration = gen
         loading = true; failure = nil
-        defer { loading = false }
+        defer {
+            if loadingGeneration == gen { loadingGeneration = nil }
+            if gen == generation { loading = false }
+        }
         do {
             let found = try await load(page + 1)
+            guard gen == generation else { return }
             let known = Set(books.map(\.id))
             let fresh = found.filter { !known.contains($0.id) }
             books += fresh
@@ -420,6 +436,7 @@ struct NovelBookGrid: View {
             finished = fresh.isEmpty
         } catch is CancellationError {
         } catch {
+            guard gen == generation, !Task.isCancelled else { return }
             failure = error.novelMessage
         }
     }
@@ -734,3 +751,43 @@ struct NovelShelfView: View {
         #endif
     }
 }
+
+#if !os(tvOS)
+/// The reader's settings reached from the Novels section instead of from inside a book (#7901). The panel that
+/// normally holds them lives in the reader, so a saved value that crashes books on open also takes away the
+/// only way to change it. The page turn and a reset stay within reach here while a book cannot be opened.
+private struct NovelReaderSettingsSheet: View {
+    @State private var store = NovelStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmingReset = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if store.pageTurn == .pages {
+                    Section(L10n.text("Page Turn")) {
+                        Picker(L10n.text("Page Turn"), selection: $store.curl) {
+                            Text(L10n.text("Slide")).tag(false)
+                            Text(L10n.text("Curl")).tag(true)
+                        }
+                    }
+                }
+                Section {
+                    Button(L10n.text("Reset"), role: .destructive) { confirmingReset = true }
+                        .accessibilityIdentifier("novel.settings.reset")
+                }
+            }
+            .navigationTitle(L10n.text("Settings"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                }
+            }
+            .alert(L10n.text("Reset"), isPresented: $confirmingReset) {
+                Button(L10n.text("Reset"), role: .destructive) { store.resetReaderSettings() }
+                Button(L10n.text("Cancel"), role: .cancel) { }
+            }
+        }
+    }
+}
+#endif
