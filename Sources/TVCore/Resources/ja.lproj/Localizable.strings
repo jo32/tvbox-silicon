@@ -4506,3 +4506,8 @@
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · ポッドキャスト";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "この番組は Apple Podcasts で公開フィードがないため、追加できません。Apple Podcasts でしか聴けない番組（サブスクライバー限定の番組など）は、ほかのアプリで登録できません。";
 "This podcast's host didn't send its episode list." = "ポッドキャストの配信元からエピソード一覧が届きませんでした。";
+"My Library" = "ライブラリ";
+"Expanded" = "展開済み";
+"Collapsed" = "折りたたみ済み";
+"Liked" = "お気に入り";
+"Albums & Playlists" = "アルバムとプレイリスト";

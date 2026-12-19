@@ -4506,3 +4506,8 @@
 "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 播客";
 "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "这个节目在 Apple 播客中没有公开的订阅源，无法添加。只能在 Apple 播客中收听的节目（例如订阅者专享节目）无法在其他 App 中订阅。";
 "This podcast's host didn't send its episode list." = "播客的托管方没有返回节目列表。";
+"My Library" = "我的资料库";
+"Expanded" = "已展开";
+"Collapsed" = "已收起";
+"Liked" = "喜欢";
+"Albums & Playlists" = "专辑和歌单";
