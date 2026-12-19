@@ -536,6 +536,11 @@ private struct MusicHome: View {
         MusicPlaylistsLink(count: store.playlists.playlists.count).padding(.bottom, 20)
         // Always too: the way to find and subscribe to the first show (#7406).
         MusicPodcastsLink().padding(.bottom, 20)
+        // Always, as My Playlists is: MVs otherwise hide in a song's menu, and a catalog's shelves give no sign
+        // they exist. The page it opens lists liked and recently played songs, one tap from each MV; the shelf
+        // under it shows the newest MVs a music source lists, and nothing when none does.
+        MusicVideosLink().padding(.bottom, 20)
+        MusicVideoShelf().padding(.bottom, 20)
         if downloads { MusicDownloadsLink().padding(.bottom, 20) }
         // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
         MusicOwnLinks()

@@ -88,3 +88,22 @@ private final class FakeBrowse: MusicBrowseSource, @unchecked Sendable {
     await model.load(now: start.addingTimeInterval(MusicBrowseModel.lifetime + 1))
     #expect(qq.calls == 2 && netease.calls == 3)
 }
+
+// A music source providing MVs: the `getMusicVideo` answer in `getSongInfo`'s shape, and a
+// `getMusicVideos` shelf list. `null` and `{}` are a source saying it has no MV for the song.
+@Test func extensionMusicVideoAnswersParse() throws {
+    let video = MusicExtensionItems.musicVideo(#"{"url":"https://cdn.example/mv.mp4","quality":"1080p","headers":{"Referer":"https://example.com/"}}"#)
+    #expect(video?.url.absoluteString == "https://cdn.example/mv.mp4" && video?.quality == "1080p")
+    #expect(video?.headers == ["Referer": "https://example.com/"])
+    // The first playable address wins, as with a song's.
+    let listed = MusicExtensionItems.musicVideo(#"{"urls":["file:///tmp/mv.mp4","https://cdn.example/720.mp4"]}"#)
+    #expect(listed?.url.absoluteString == "https://cdn.example/720.mp4" && listed?.quality == nil && listed?.headers.isEmpty == true)
+    #expect(MusicExtensionItems.musicVideo("null") == nil)
+    #expect(MusicExtensionItems.musicVideo("{}") == nil)
+
+    let items = MusicExtensionItems.list(#"{"list":[{"name":"下一站天后","singer":"Twins","cover":"https://p.example/a.jpg","ext":{"mvid":34755366}},{"name":""}]}"#)
+    let listings = items.compactMap { MusicExtensionItems.videoListing($0, extensionID: "ext-1") }
+    #expect(listings.count == 1 && listings[0].title == "下一站天后" && listings[0].artist == "Twins")
+    let reference = MusicExtensionReference.decode(listings[0].id)
+    #expect(reference?.extensionID == "ext-1" && reference?.ext == #"{"mvid":34755366}"#)
+}
