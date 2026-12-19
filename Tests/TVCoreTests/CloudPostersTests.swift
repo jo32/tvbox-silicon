@@ -140,6 +140,30 @@ import Testing
         #expect(elapsed < .milliseconds(600))
     }
 
+    /// One at a time, as the file promises: a search far slower than the spacing must not let the next
+    /// distinct titles start behind it.
+    @Test func slowSearchesNeverRunTogether() async {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let gauge = Gauge()
+        let posters = CloudPosters(database: LookupDatabase.open(url: folder.appending(path: "lookups.sqlite")),
+                                   spacing: .milliseconds(1)) { query in
+            await gauge.enter()
+            try? await Task.sleep(for: .milliseconds(60))
+            await gauge.leave()
+            return results([("tv", query, query, 2026, 1)])
+        }
+        let names = ["繁花", "三体", "小欢喜", "多喜一家人", "庆余年"]
+        let works = await withTaskGroup(of: CloudPosters.Work?.self) { group in
+            for name in names { group.addTask { await posters.work(for: MediaName(name, isFile: false)) } }
+            var list: [CloudPosters.Work?] = []
+            for await work in group { list.append(work) }
+            return list
+        }
+        #expect(works.allSatisfy { $0 != nil })
+        #expect(await gauge.peak == 1)
+    }
+
     @Test func cloudPosterFindsAreRowsCappedByAge() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "lookups-\(UUID().uuidString).sqlite")
         let database = LookupDatabase.open(url: url)
@@ -170,4 +194,11 @@ import Testing
 private actor Counter {
     private(set) var value = 0
     func add() { value += 1 }
+}
+
+private actor Gauge {
+    private var inside = 0
+    private(set) var peak = 0
+    func enter() { inside += 1; peak = max(peak, inside) }
+    func leave() { inside -= 1 }
 }

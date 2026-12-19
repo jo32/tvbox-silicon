@@ -33,6 +33,9 @@ public actor CloudPosters {
     private let spacing: Duration
     private var running: [String: Task<Work?, Never>] = [:]
     private var pacing = false
+    /// A search is in flight: the next distinct title waits for it, not only for the spacing, so searches
+    /// really are asked one at a time however slow one is.
+    private var searching = false
     private var waiters: [Waiter] = []
     private var nextStart = ContinuousClock.now
     /// Entries kept; the oldest go first.
@@ -72,9 +75,9 @@ public actor CloudPosters {
                 if let task = running[key] { return await task.value }
                 return nil
             }
-            if let kept = kept(name) { wakeNextWaiter(); return kept }
-            if let task = running[key] { wakeNextWaiter(); return await task.value }
-            if Task.isCancelled { wakeNextWaiter(); return nil }
+            if let kept = kept(name) { releaseGate(); return kept }
+            if let task = running[key] { releaseGate(); return await task.value }
+            if Task.isCancelled { releaseGate(); return nil }
             nextStart = ContinuousClock.now + spacing
             let search = self.search
             let task = Task<Work?, Never> { [weak self] in
@@ -89,11 +92,12 @@ public actor CloudPosters {
                 }
             }
             running[key] = task
-            // Same-key waiters join `running[key]` at once; the next distinct title takes the pacing gate.
+            // Same-key waiters join `running[key]` at once; the next distinct title waits for this search
+            // to finish (and for the spacing), so slow answers never pile searches up behind one another.
             wakeWaiters(for: key)
-            wakeNextWaiter()
             let found = await task.value
             running[key] = nil
+            releaseGate()
             return found
         }
     }
@@ -106,7 +110,7 @@ public actor CloudPosters {
                 wakeNextWaiter()
                 return false
             }
-            if !pacing {
+            if !pacing, !searching {
                 pacing = true
                 while ContinuousClock.now < nextStart {
                     try? await Task.sleep(until: nextStart, clock: .continuous)
@@ -117,6 +121,8 @@ public actor CloudPosters {
                     }
                 }
                 pacing = false
+                // The gate is this caller's until its search finishes (`releaseGate` in `work`).
+                searching = true
                 return true
             }
             let id = UUID()
@@ -147,7 +153,7 @@ public actor CloudPosters {
             continuation.resume(returning: false)
             return
         }
-        if !pacing || running[key] != nil {
+        if (!pacing && !searching) || running[key] != nil {
             continuation.resume(returning: true)
             return
         }
@@ -170,8 +176,14 @@ public actor CloudPosters {
     }
 
     private func wakeNextWaiter() {
-        guard !pacing, !waiters.isEmpty else { return }
+        guard !pacing, !searching, !waiters.isEmpty else { return }
         waiters.removeFirst().continuation.resume(returning: true)
+    }
+
+    /// The search holding the gate is done (or never started): the next distinct title may take its turn.
+    private func releaseGate() {
+        searching = false
+        wakeNextWaiter()
     }
 
     private func pause(_ error: Error) {
