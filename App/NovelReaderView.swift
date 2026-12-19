@@ -1735,6 +1735,10 @@ struct NovelReaderView: View {
                 } else if model.loadingNext {
                     do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
                 } else if let last = model.loaded.last, model.next(last) != nil {
+                    // A failed next chapter stops automatic reading, as in the paged branch below and the
+                    // manual scroll path (`moved()`): retrying at once would hammer the source with no pause
+                    // between failures. The footer's Try Again is the way back.
+                    guard model.nextFailure == nil else { model.autoAdvance = false; return }
                     await model.loadNext()
                 } else {
                     model.autoAdvance = false
