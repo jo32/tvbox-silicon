@@ -35,7 +35,8 @@ export default async function doctor(argv) {
     };
     const sandbox = sandboxKind();
     const simulator = process.platform === 'darwin' ? findSimulator() : null;
-    if (options.json) { out(JSON.stringify({ version, layout: L, manifest: info, checks, sandbox, simulator: simulator?.name ?? null, data: dataDir() }, null, 2)); return 0; }
+    const ok = Object.values(checks).every(c => c.ok);
+    if (options.json) { out(JSON.stringify({ version, layout: L, manifest: info, checks, sandbox, simulator: simulator?.name ?? null, data: dataDir() }, null, 2)); return ok ? 0 : 1; }
     out(bold(`yingxia ${version}`) + dim(` · ${L.kind} at ${L.root}`));
     if (info) out(dim(`hosts from Yingxia ${info.app ?? '?'} (${info.commit ?? '?'}), built ${info.built ?? '?'}`));
     const row = (name, check, note = '') => out(`  ${check.ok ? green('✓') : red('✗')} ${name.padEnd(9)} ${check.text}${note ? dim('  ' + note) : ''}`);
@@ -47,5 +48,5 @@ export default async function doctor(argv) {
     out(`  ${sandbox ? green('✓') : yellow('!')} Sandbox   ${sandbox ?? (process.platform === 'linux' ? 'none (install bubblewrap)' : 'none on Windows')}`);
     if (process.platform === 'darwin') out(`  ${simulator ? green('✓') : dim('·')} Simulator ${simulator ? `${simulator.name} has SourceSweep: --exact available` : dim('no booted simulator with SourceSweep (optional, for --exact)')}`);
     out(dim(`  data      ${dataDir()}`));
-    return Object.values(checks).every(c => c.ok) ? 0 : 1;
+    return ok ? 0 : 1;
 }
