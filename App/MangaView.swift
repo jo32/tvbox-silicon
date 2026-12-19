@@ -692,7 +692,7 @@ struct MangaSearchView: View {
         comics = []; failures = []; searched = 0; total = sources.count; loading = true
         loadedID = id
         defer { if generation == mine { loading = false } }
-        await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], String>).self) { group in
+        await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>).self) { group in
             for source in sources {
                 group.addTask {
                     do {
@@ -705,7 +705,7 @@ struct MangaSearchView: View {
                         }
                         return (source, .success(page.comics))
                     } catch {
-                        return (source, .failure(error.mangaMessage))
+                        return (source, .failure(MangaSearchFailure(message: error.mangaMessage)))
                     }
                 }
             }
@@ -714,7 +714,7 @@ struct MangaSearchView: View {
                 searched += 1
                 switch result {
                 case .success(let found): comics.append(contentsOf: found)
-                case .failure(let message): failures.append((source.name, message))
+                case .failure(let failure): failures.append((source.name, failure.message))
                 }
             }
         }
@@ -908,3 +908,9 @@ private struct MangaSourceSwitch: View {
     }
 }
 #endif
+
+/// One source's search failure in the combined comic search, as the message shown under the results: `Result`
+/// needs an `Error`, and a plain `String` isn't one.
+private struct MangaSearchFailure: Error {
+    let message: String
+}
