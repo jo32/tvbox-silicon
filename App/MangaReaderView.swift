@@ -840,11 +840,11 @@ struct MangaVerticalReader: View {
                 guard let target else { return }
                 // A target a tap didn't ask for (the slider, a chapter jump) spends the tap's.
                 if target != turnTarget { turnTarget = nil }
-                reader.scrollTo(target, anchor: .top)
+                reader.scrollTo(columnTarget(target), anchor: .top)
                 model.target = nil
             }
             .onAppear {
-                if let target = model.target { reader.scrollTo(target, anchor: .top); model.target = nil }
+                if let target = model.target { reader.scrollTo(columnTarget(target), anchor: .top); model.target = nil }
                 #if DEBUG
                 if UserDefaults.standard.bool(forKey: "qaMangaScrollTop") {
                     Task { try? await Task.sleep(for: .seconds(4)); reader.scrollTo("previous", anchor: .top) }
@@ -872,6 +872,14 @@ struct MangaVerticalReader: View {
                 }
             }
         }
+    }
+
+    /// The column's rows are whole pages: a place kept as a split spread's half (switching from the paged
+    /// reader) names no row here, and scrolling to it went nowhere, leaving the column at its first page.
+    private func columnTarget(_ target: MangaReaderModel.Position) -> MangaReaderModel.Position {
+        var target = target
+        target.part = .whole
+        return target
     }
 
     private func nextPage(after position: MangaReaderModel.Position) -> MangaReaderModel.Position? {
