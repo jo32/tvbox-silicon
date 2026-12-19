@@ -83,11 +83,17 @@ struct MusicVideosLink: View {
     var body: some View {
         RouteLink { MusicVideosView() } label: {
             HStack(spacing: MusicLayout.gap) {
+                #if os(tvOS)
                 Image(systemName: "music.note.tv")
                     .font(.system(size: MusicLayout.art * 0.42, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: MusicLayout.art, height: MusicLayout.art)
                     .background(Brand.accent.gradient, in: RoundedRectangle(cornerRadius: MusicLayout.art * 0.3, style: .continuous))
                     .accessibilityHidden(true)
+                #else
+                // A Kubai picture, as the Podcasts row beside it has (KubaiSymbols.settings).
+                SettingsIcon(symbol: "play.rectangle.fill", tint: .pink, size: MusicLayout.art)
+                    .accessibilityHidden(true)
+                #endif
                 VStack(alignment: .leading, spacing: 3) {
                     Text(MusicVideosView.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
                     Text(L10n.text("Watch the MV of a liked or recently played song"))
