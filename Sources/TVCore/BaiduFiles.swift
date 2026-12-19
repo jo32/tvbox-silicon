@@ -333,6 +333,15 @@ actor BaiduFiles {
     /// a folder of someone else's files, so it has to be saved before this account's APIs can stream it.
     /// Already-saved copies are reused, so opening the same line twice never makes duplicates (#2811).
     func saveFirstVideo(from link: BaiduShareLink) async throws -> (path: String, name: String) {
+        do { return try await saveFirstVideoOnce(from: link) } catch CloudFilesError.signInRequired(let drive) {
+            // The same recovery json() and playlist() get: cookies Baidu set this run can be what it turns
+            // down (#3200), and a share is no different from a listing in that state.
+            guard startOver() else { throw CloudFilesError.signInRequired(drive) }
+            return try await saveFirstVideoOnce(from: link)
+        }
+    }
+
+    private func saveFirstVideoOnce(from link: BaiduShareLink) async throws -> (path: String, name: String) {
         // A fresh page seeds BAIDUID/csrfToken; its redirect reveals the `surl` verify needs.
         let page = try await loadSharePage(link)
         var shareID = Self.shareValue("shareid", in: page.html)
@@ -410,6 +419,7 @@ actor BaiduFiles {
         if code == 105 {
             throw TVError.unsupported(L10n.text("Baidu Netdisk asks for a verification code for this share. Open the link in a browser first, then try again."))
         }
+        if Self.signedOut(code) { throw CloudFilesError.signInRequired(name) }
         throw TVError.unsupported(L10n.text("Baidu Netdisk didn't accept this share's extraction code."))
     }
 
