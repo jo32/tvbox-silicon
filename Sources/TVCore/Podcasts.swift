@@ -17,12 +17,15 @@ public struct PodcastShow: Codable, Hashable, Sendable, Identifiable {
     public var fetched: Date?
     /// Its newest episode's date, which orders the subscriptions.
     public var latest: Date?
+    /// The show's ID in Apple's directory, when it was found there (search, an Apple Podcasts link): its episodes come
+    /// from the directory when the feed itself can't be read. Synced with the subscription.
+    public var appleID: Int?
     public var id: String { feed.absoluteString }
 
     public init(feed: URL, title: String, author: String? = nil, summary: String? = nil, image: URL? = nil, link: URL? = nil,
-                added: Date = Date(), fetched: Date? = nil, latest: Date? = nil) {
+                added: Date = Date(), fetched: Date? = nil, latest: Date? = nil, appleID: Int? = nil) {
         self.feed = feed; self.title = title; self.author = author; self.summary = summary; self.image = image; self.link = link
-        self.added = added; self.fetched = fetched; self.latest = latest
+        self.added = added; self.fetched = fetched; self.latest = latest; self.appleID = appleID
     }
 
     /// What iCloud carries: no description and no fetch times, so a refresh is never a change to send.
@@ -64,8 +67,35 @@ public struct PodcastEpisode: Codable, Hashable, Sendable, Identifiable {
     public static func key(feed: URL, guid: String) -> String { feed.absoluteString + "\n" + guid }
 }
 
+/// Why a podcast's episodes couldn't be read, in words for the listener instead of the XML parser's.
+public enum PodcastFeedError: LocalizedError, Equatable {
+    /// The host answered with something other than a feed: a web page (often a refusal), or text that doesn't parse.
+    case noEpisodeList
+    public var errorDescription: String? { L10n.text("This podcast's host didn't send its episode list.") }
+}
+
 /// Turns a parsed feed (`FeedParser`) into a show and its episodes.
 public enum PodcastFeed {
+    /// Whether fetched bytes are a web page rather than a feed. Some hosts answer a network they refuse with a page
+    /// ("403 · access denied") and status 200, which the XML parser rejected with a raw NSXMLParserErrorDomain error.
+    public static func isWebPage(_ data: Data) -> Bool {
+        let head = String(decoding: data.prefix(1024), as: UTF8.self)
+        let start = head.drop { $0.isWhitespace || $0 == "\u{FEFF}" }.prefix(20).lowercased()
+        return start.hasPrefix("<!doctype html") || start.hasPrefix("<html")
+    }
+
+    /// The show and episodes of fetched feed bytes; `PodcastFeedError.noEpisodeList` for a web page or what isn't a feed.
+    public static func read(_ data: Data, feed: URL, baseURL: URL?) throws -> (show: PodcastShow, episodes: [PodcastEpisode]) {
+        guard !isWebPage(data) else { throw PodcastFeedError.noEpisodeList }
+        let document: FeedDocument
+        do { document = try FeedParser.parse(data, baseURL: baseURL) } catch {
+            Diagnostics.shared.record(.info, "podcasts", "feed parse failed host=\(feed.host() ?? "-"): \(error)")
+            throw PodcastFeedError.noEpisodeList
+        }
+        let episodes = Self.episodes(document, feed: feed)
+        return (Self.show(document, feed: feed, episodes: episodes), episodes)
+    }
+
     /// The most episodes kept of one show: long-running shows list a thousand and more.
     public static let episodeLimit = 500
     /// The largest feed fetched: a show running for years lists every episode with its notes, tens of megabytes.
@@ -418,30 +448,48 @@ public final class PodcastStore: @unchecked Sendable {
 
     /// Fetches a feed: a subscribed show's episodes and names are updated and saved; any other is only returned (a show
     /// looked at before subscribing). Throws when it can't be fetched or isn't a feed.
+    /// `appleID`: the show's ID in Apple's directory, when known (a subscribed show keeps its own). When the feed can't be
+    /// fetched or read, the episodes come from the directory instead (`PodcastDirectory.show(appleID:)`); they carry the
+    /// feed's own episode keys, so places and played marks stay when the feed works again.
     @discardableResult
-    public func refresh(_ feed: URL, http: HTTPClient = HTTPClient()) async throws -> (show: PodcastShow, episodes: [PodcastEpisode]) {
+    public func refresh(_ feed: URL, appleID: Int? = nil, http: HTTPClient = HTTPClient()) async throws -> (show: PodcastShow, episodes: [PodcastEpisode]) {
         let key = feed.absoluteString
+        let appleID = appleID ?? show(feed)?.appleID
         refreshing.insert(key)
         defer { refreshing.remove(key) }
         do {
-            let (data, finalURL) = try await http.get(feed, fresh: true, limit: PodcastFeed.fetchLimit)
-            let parsed = try await Task.detached(priority: .userInitiated) { () throws -> (PodcastShow, [PodcastEpisode]) in
-                let document = try FeedParser.parse(data, baseURL: finalURL)
-                let episodes = PodcastFeed.episodes(document, feed: feed)
-                return (PodcastFeed.show(document, feed: feed, episodes: episodes), episodes)
-            }.value
+            var parsed: (show: PodcastShow, episodes: [PodcastEpisode])
+            do {
+                let (data, finalURL) = try await http.get(feed, fresh: true, limit: PodcastFeed.fetchLimit)
+                parsed = try await Task.detached(priority: .userInitiated) {
+                    try PodcastFeed.read(data, feed: feed, baseURL: finalURL)
+                }.value
+            } catch {
+                guard let appleID, !(error is CancellationError) else { throw error }
+                do {
+                    parsed = try await PodcastDirectory.show(appleID: appleID, feed: feed, http: http)
+                } catch let fallback {
+                    Diagnostics.shared.record(.info, "podcasts", "directory fallback failed id=\(appleID): \(fallback)")
+                    throw error
+                }
+                Diagnostics.shared.record(.info, "podcasts", "feed unreadable host=\(feed.host() ?? "-") (\(error)); \(parsed.episodes.count) episodes from the directory")
+            }
+            parsed.show.appleID = appleID
             failures[key] = nil
             fetchedAt[key] = Date()
             guard let index = shows.firstIndex(where: { $0.feed == feed }) else { return parsed }
-            var show = parsed.0
+            var show = parsed.show
             show.added = shows[index].added
+            let learned = shows[index].appleID != show.appleID
             shows[index] = show
             sortShows()
-            episodes[key] = parsed.1
+            episodes[key] = parsed.episodes
             store?.save(shows: shows)
-            store?.save(episodes: parsed.1, feed: feed)
-            mergeRecent(parsed.1)
-            return (show, parsed.1)
+            store?.save(episodes: parsed.episodes, feed: feed)
+            mergeRecent(parsed.episodes)
+            // The Apple ID, newly found, goes to the other devices so their refreshes can fall back too.
+            if learned { onShowsChange?() }
+            return (show, parsed.episodes)
         } catch {
             failures[key] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             Diagnostics.shared.record(.info, "podcasts", "refresh failed host=\(feed.host() ?? "-"): \(error)")
@@ -515,7 +563,9 @@ public final class PodcastStore: @unchecked Sendable {
         var seen = Set<String>()
         let merged = synced.compactMap { item -> PodcastShow? in
             guard seen.insert(item.value.id).inserted else { return nil }
-            return local[item.value.id] ?? item.value
+            guard var mine = local[item.value.id] else { return item.value }
+            if mine.appleID == nil { mine.appleID = item.value.appleID }
+            return mine
         }
         for show in shows where !seen.contains(show.id) { forget(show.feed) }
         guard merged != shows else { return }
@@ -609,19 +659,155 @@ public enum PodcastDirectory {
         return FeedParser.address(text, base: nil)
     }
 
-    /// The show ID in an Apple Podcasts link (`https://podcasts.apple.com/cn/podcast/name/id1234567890`).
+    /// The show ID in an Apple Podcasts link (`https://podcasts.apple.com/cn/podcast/name/id1234567890`, with or without
+    /// the country, an episode's `?i=` or the scheme, or the older itunes.apple.com form), also when the link sits in other
+    /// words, as Apple's Share button copies it ("Listen to … on Apple Podcasts. https://…"). An episode link gives its show.
     public static func appleID(in text: String) -> Int? {
-        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let match = text.range(of: #"(?i)(?<![./=?&%#])(https?://)?(podcasts|itunes)\.apple\.com(/[^\s"'<>]*)?"#, options: .regularExpression)
+        else { return nil }
+        var link = String(text[match])
+        if !link.lowercased().hasPrefix("http") { link = "https://" + link }
+        guard let url = URL(string: link),
               let host = url.host()?.lowercased(), host == "podcasts.apple.com" || host == "itunes.apple.com" else { return nil }
         if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value.flatMap(Int.init) {
             return id
         }
-        return url.pathComponents.last { $0.hasPrefix("id") }.flatMap { Int($0.dropFirst(2)) }
+        // The digits only, so a full stop or quote pasted onto the end of the link doesn't lose the ID.
+        return url.pathComponents.last { $0.hasPrefix("id") }.flatMap { Int($0.dropFirst(2).prefix { $0.isASCII && $0.isNumber }) }
     }
 
     /// The feed of the show an Apple Podcasts link points at.
     public static func feed(appleID id: Int, http: HTTPClient = HTTPClient()) async throws -> Result? {
         guard let url = URL(string: "https://itunes.apple.com/lookup?entity=podcast&id=\(id)") else { return nil }
         return try results(try await http.get(url, fresh: true).0).first
+    }
+
+    // MARK: Episodes from the directory
+
+    /// Apple's list of a show's episodes (the newest 300), for when its feed can't be read: some hosts refuse feed
+    /// requests from some networks while the episode files themselves still play.
+    public static func episodesURL(appleID id: Int, country: String = PodcastDirectory.country) -> URL? {
+        var components = URLComponents(string: "https://itunes.apple.com/lookup")
+        components?.queryItems = [.init(name: "id", value: String(id)), .init(name: "entity", value: "podcastEpisode"),
+                                  .init(name: "limit", value: "300"), .init(name: "country", value: country)]
+        return components?.url
+    }
+
+    /// One entry of a lookup: the show (`wrapperType` "track") or an episode ("podcastEpisode"). Every field is optional
+    /// and read leniently, so one odd value doesn't lose the whole list.
+    private struct LookupEntry: Decodable {
+        var wrapperType: String?
+        var collectionName: String?
+        var artistName: String?
+        var feedUrl: String?
+        var collectionViewUrl: String?
+        var artworkUrl600: String?
+        var artworkUrl100: String?
+        var trackName: String?
+        var trackViewUrl: String?
+        var releaseDate: String?
+        var trackTimeMillis: Double?
+        var episodeUrl: String?
+        var episodeGuid: String?
+        var description: String?
+        var shortDescription: String?
+        var episodeFileExtension: String?
+        var episodeContentType: String?
+
+        private enum Key: String, CodingKey {
+            case wrapperType, collectionName, artistName, feedUrl, collectionViewUrl, artworkUrl600, artworkUrl100, trackName,
+                 trackViewUrl, releaseDate, trackTimeMillis, episodeUrl, episodeGuid, description, shortDescription,
+                 episodeFileExtension, episodeContentType
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Key.self)
+            func text(_ key: Key) -> String? {
+                (try? c.decodeIfPresent(String.self, forKey: key)).flatMap { $0 }.flatMap { $0.isEmpty ? nil : $0 }
+            }
+            wrapperType = text(.wrapperType); collectionName = text(.collectionName); artistName = text(.artistName)
+            feedUrl = text(.feedUrl); collectionViewUrl = text(.collectionViewUrl)
+            artworkUrl600 = text(.artworkUrl600); artworkUrl100 = text(.artworkUrl100)
+            trackName = text(.trackName); trackViewUrl = text(.trackViewUrl); releaseDate = text(.releaseDate)
+            trackTimeMillis = (try? c.decodeIfPresent(Double.self, forKey: .trackTimeMillis)).flatMap { $0 }
+                ?? text(.trackTimeMillis).flatMap(Double.init)
+            episodeUrl = text(.episodeUrl); episodeGuid = text(.episodeGuid)
+            description = text(.description); shortDescription = text(.shortDescription)
+            episodeFileExtension = text(.episodeFileExtension); episodeContentType = text(.episodeContentType)
+        }
+    }
+
+    private struct Lookup: Decodable {
+        var results: [Failable]
+        struct Failable: Decodable {
+            var entry: LookupEntry?
+            init(from decoder: Decoder) throws { entry = try? LookupEntry(from: decoder) }
+        }
+    }
+
+    static func date(_ text: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        if let date = formatter.date(from: text) { return date }
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: text)
+    }
+
+    /// A show and its episodes from a lookup's answer (`episodesURL`), newest first. `feed` is the show's identity
+    /// (the subscription's address); the episodes take the feed's own keys (`episodeGuid`), so places kept while the
+    /// feed was read stay theirs. Nil when the answer lists neither the show nor an episode.
+    public static func show(lookup data: Data, appleID: Int, feed: URL?) throws -> (show: PodcastShow, episodes: [PodcastEpisode])? {
+        let entries = try JSONDecoder().decode(Lookup.self, from: data).results.compactMap(\.entry)
+        let podcast = entries.first { $0.wrapperType == "track" }
+        guard let feed = feed ?? (podcast?.feedUrl ?? entries.first?.feedUrl).flatMap({ FeedParser.address($0, base: nil) }) else {
+            return nil
+        }
+        var seen = Set<String>()
+        let episodes = entries.filter { $0.wrapperType == "podcastEpisode" }.enumerated().compactMap { offset, entry -> (Int, PodcastEpisode)? in
+            guard let audio = entry.episodeUrl.flatMap({ FeedParser.address($0, base: nil) }) else { return nil }
+            let guid = entry.episodeGuid ?? audio.absoluteString
+            guard seen.insert(guid).inserted else { return nil }
+            let ext = (entry.episodeFileExtension ?? audio.pathExtension).lowercased()
+            let video = entry.episodeContentType?.lowercased() == "video"
+            let type = switch ext {
+            case "mp3", "mpga": "audio/mpeg"
+            case "m4a", "m4b": "audio/mp4"
+            case "mp4", "m4v": video ? "video/mp4" : "audio/mp4"
+            case "mov": "video/quicktime"
+            case "": video ? "video/mp4" : "audio/mpeg"
+            default: (video ? "video/" : "audio/") + ext
+            }
+            let summary = (entry.description ?? entry.shortDescription)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let duration = entry.trackTimeMillis.map { $0 / 1000 }.flatMap { $0 > 0 ? $0 : nil }
+            return (offset, PodcastEpisode(feed: feed, guid: guid, title: entry.trackName ?? audio.deletingPathExtension().lastPathComponent,
+                                           published: entry.releaseDate.flatMap(date), duration: duration,
+                                           summary: summary.flatMap { $0.isEmpty ? nil : String($0.prefix(PodcastFeed.summaryLimit)) },
+                                           audio: audio, type: type,
+                                           image: entry.artworkUrl600.flatMap { FeedParser.address($0, base: nil) },
+                                           link: entry.trackViewUrl.flatMap { FeedParser.address($0, base: nil) }))
+        }.sorted { lhs, rhs in
+            switch (lhs.1.published, rhs.1.published) {
+            case let (l?, r?) where l != r: return l > r
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return lhs.0 < rhs.0
+            }
+        }.prefix(PodcastFeed.episodeLimit).map(\.1)
+        guard podcast != nil || !episodes.isEmpty else { return nil }
+        let title = podcast?.collectionName ?? entries.first?.collectionName ?? feed.host() ?? feed.absoluteString
+        let show = PodcastShow(feed: feed, title: title, author: podcast?.artistName,
+                               image: (podcast?.artworkUrl600 ?? podcast?.artworkUrl100).flatMap { FeedParser.address($0, base: nil) },
+                               link: podcast?.collectionViewUrl.flatMap { FeedParser.address($0, base: nil) },
+                               fetched: Date(), latest: episodes.compactMap(\.published).max(), appleID: appleID)
+        return (show, episodes)
+    }
+
+    /// A show and its episodes as Apple's directory lists them; throws `PodcastFeedError.noEpisodeList` when it lists none.
+    public static func show(appleID id: Int, feed: URL?, http: HTTPClient = HTTPClient()) async throws -> (show: PodcastShow, episodes: [PodcastEpisode]) {
+        guard let url = episodesURL(appleID: id) else { throw PodcastFeedError.noEpisodeList }
+        let data = try await http.get(url, fresh: true, limit: PodcastFeed.fetchLimit).0
+        guard let found = try await Task.detached(priority: .userInitiated, operation: { try show(lookup: data, appleID: id, feed: feed) }).value,
+              !found.episodes.isEmpty else { throw PodcastFeedError.noEpisodeList }
+        return found
     }
 }

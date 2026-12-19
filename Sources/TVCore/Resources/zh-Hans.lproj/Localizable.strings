@@ -3272,7 +3272,7 @@
 "Subscription or playlist address" = "订阅或播放列表地址";
 "Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab." = "订阅、网盘、平台登录和直播插件都在“点播源”标签页中添加和管理。";
 "TVBox JSON" = "TVBox JSON";
-"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins." = "TVBox JSON、M3U 或 TXT 播放列表、AList、Venera 漫画源、阅读书源、洛雪音乐和 AngelLive 插件。";
+"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music, AngelLive plugins, RSS and podcasts." = "TVBox JSON、M3U 或 TXT 播放列表、AList、Venera 漫画源、阅读书源、洛雪音乐、AngelLive 插件、RSS 和播客。";
 "Type with the remote, or with your iPhone's keyboard when it offers to help." = "用遥控器输入，或在 iPhone 弹出提示时用它的键盘输入。";
 "Venera comics" = "Venera 漫画源";
 "What You Can Add" = "可以添加什么";
@@ -4503,3 +4503,6 @@
 "Sign in under Settings › Account to share a playlist as a link." = "在“设置 › 账号”中登录后，即可把歌单分享为链接。";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "拿到链接的人都能看到这个歌单里的歌曲，并导入到映匣。再次分享会更新歌曲，链接不变。";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "你从音乐曲库播放的歌曲会计入“音乐”页的“映匣热播单曲”，封面上会显示你的名字和头像。";
+"TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 播客";
+"This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "这个节目在 Apple 播客中没有公开的订阅源，无法添加。只能在 Apple 播客中收听的节目（例如订阅者专享节目）无法在其他 App 中订阅。";
+"This podcast's host didn't send its episode list." = "播客的托管方没有返回节目列表。";

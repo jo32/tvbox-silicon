@@ -3272,7 +3272,7 @@
 "Subscription or playlist address" = "Subscription or playlist address";
 "Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab." = "Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab.";
 "TVBox JSON" = "TVBox JSON";
-"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins." = "TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins.";
+"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music, AngelLive plugins, RSS and podcasts." = "TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music, AngelLive plugins, RSS and podcasts.";
 "Type with the remote, or with your iPhone's keyboard when it offers to help." = "Type with the remote, or with your iPhone's keyboard when it offers to help.";
 "Venera comics" = "Venera comics";
 "What You Can Add" = "What You Can Add";
@@ -4503,3 +4503,6 @@
 "Sign in under Settings › Account to share a playlist as a link." = "Sign in under Settings › Account to share a playlist as a link.";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link.";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers.";
+"TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts";
+"This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.";
+"This podcast's host didn't send its episode list." = "This podcast's host didn't send its episode list.";

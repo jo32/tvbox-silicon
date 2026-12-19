@@ -313,3 +313,158 @@ func livePodcastSearchAndFeed() async throws {
     #expect(!fetched.episodes.isEmpty)
     #expect(fetched.episodes.allSatisfy { $0.audio.scheme == "https" || $0.audio.scheme == "http" })
 }
+
+// MARK: Apple Podcasts links and the directory's episodes
+
+@Test func applePodcastsLinksGiveTheShowID() {
+    // With and without the country, an episode's ?i= (its show), the older itunes.apple.com form, no scheme.
+    #expect(PodcastDirectory.appleID(in: "https://podcasts.apple.com/cn/podcast/%E5%BF%BD%E5%B7%A6%E5%BF%BD%E5%8F%B3/id1493503146") == 1493503146)
+    #expect(PodcastDirectory.appleID(in: "https://podcasts.apple.com/podcast/the-daily/id1200361736") == 1200361736)
+    #expect(PodcastDirectory.appleID(in: "https://podcasts.apple.com/us/podcast/the-daily/id1200361736?i=1000690000000") == 1200361736)
+    #expect(PodcastDirectory.appleID(in: "https://itunes.apple.com/us/podcast/the-daily/id1200361736?mt=2") == 1200361736)
+    #expect(PodcastDirectory.appleID(in: "https://itunes.apple.com/WebObjects/MZStore.woa/wa/viewPodcast?id=1200361736") == 1200361736)
+    #expect(PodcastDirectory.appleID(in: "podcasts.apple.com/cn/podcast/忽左忽右/id1493503146") == 1493503146)
+    // In the words a Share button copies, and with punctuation pasted onto its end.
+    #expect(PodcastDirectory.appleID(in: "Listen to The Daily on Apple Podcasts. https://podcasts.apple.com/us/podcast/the-daily/id1200361736 enjoy") == 1200361736)
+    #expect(PodcastDirectory.appleID(in: "在 Apple 播客上收听忽左忽右：https://podcasts.apple.com/cn/podcast/忽左忽右/id1493503146。") == 1493503146)
+    #expect(PodcastDirectory.appleID(in: "see (https://podcasts.apple.com/us/podcast/x/id42).") == 42)
+    // Not Apple's, or only named inside another address.
+    #expect(PodcastDirectory.appleID(in: "https://example.com/podcast/id42") == nil)
+    #expect(PodcastDirectory.appleID(in: "https://example.com/go?to=https://podcasts.apple.com/us/podcast/x/id42") == nil)
+    #expect(PodcastDirectory.appleID(in: "https://example.com/podcasts.apple.com/id42") == nil)
+    #expect(PodcastDirectory.appleID(in: "https://podcasts.apple.com/us/browse") == nil)
+    #expect(PodcastDirectory.appleID(in: "I like Apple Podcasts") == nil)
+}
+
+private let refusalPage = """
+\u{FEFF}
+<!doctype html>
+<html lang="zh-CN"><head><title>403 · 无法访问</title></head><body>denied by IP ACL</body></html>
+"""
+
+@Test func aWebPageInsteadOfAFeedIsSaidPlainly() throws {
+    #expect(PodcastFeed.isWebPage(Data(refusalPage.utf8)))
+    #expect(PodcastFeed.isWebPage(Data("  <HTML><body>hi</body></HTML>".utf8)))
+    #expect(!PodcastFeed.isWebPage(Data(podcastRSS.utf8)))
+    #expect(throws: PodcastFeedError.noEpisodeList) { try PodcastFeed.read(Data(refusalPage.utf8), feed: feedURL, baseURL: nil) }
+    #expect(throws: PodcastFeedError.noEpisodeList) { try PodcastFeed.read(Data("not xml at all".utf8), feed: feedURL, baseURL: nil) }
+    #expect(try PodcastFeed.read(Data(podcastRSS.utf8), feed: feedURL, baseURL: nil).show.title == "Example Talk")
+    #expect(PodcastFeedError.noEpisodeList.errorDescription?.contains("NSXMLParser") == false)
+}
+
+private let lookupJSON = """
+{"resultCount": 4, "results": [
+  {"wrapperType": "track", "kind": "podcast", "collectionId": 1703939182, "collectionName": "投资ABC", "artistName": "有知有行",
+   "feedUrl": "https://feed.example.com/abc", "collectionViewUrl": "https://podcasts.apple.com/cn/podcast/abc/id1703939182",
+   "artworkUrl600": "https://is1-ssl.mzstatic.com/abc/600x600bb.jpg", "trackCount": 70, "genres": ["Business", "Podcasts"]},
+  {"wrapperType": "podcastEpisode", "kind": "podcast-episode", "collectionId": 1703939182, "trackId": 1000806080065,
+   "trackName": "E68 older", "releaseDate": "2026-11-30T00:00:00Z", "trackTimeMillis": 1800000,
+   "episodeUrl": "https://media.example.com/e68.m4a", "episodeGuid": "guid-68", "description": " Notes\\nline two ",
+   "episodeFileExtension": "m4a", "episodeContentType": "audio", "artworkUrl600": "https://img.example.com/e68.jpg",
+   "trackViewUrl": "https://podcasts.apple.com/cn/podcast/e68/id1703939182?i=1000806080065",
+   "genres": [{"name": "Business", "id": "1321"}]},
+  {"wrapperType": "podcastEpisode", "trackName": "E69 newest", "releaseDate": "2026-12-07T00:00:00.000Z", "trackTimeMillis": 3602000,
+   "episodeUrl": "https://media.example.com/e69.mp3", "episodeGuid": "guid-69", "shortDescription": "Short",
+   "episodeFileExtension": "mp3", "episodeContentType": "audio"},
+  {"wrapperType": "podcastEpisode", "trackName": "No file", "episodeGuid": "guid-x"},
+  {"wrapperType": "podcastEpisode", "trackName": "Odd values", "trackTimeMillis": "60000", "releaseDate": 5,
+   "episodeUrl": "https://media.example.com/odd.mp3"}
+]}
+"""
+
+@Test func directoryEpisodesStandInForTheFeed() throws {
+    let feed = URL(string: "https://feed.example.com/abc")!
+    let (show, episodes) = try #require(try PodcastDirectory.show(lookup: Data(lookupJSON.utf8), appleID: 1703939182, feed: feed))
+    #expect(show.title == "投资ABC" && show.author == "有知有行" && show.appleID == 1703939182 && show.feed == feed)
+    #expect(show.image?.absoluteString == "https://is1-ssl.mzstatic.com/abc/600x600bb.jpg")
+    // Newest first; the one without a file is left out; odd values don't lose the list.
+    #expect(episodes.map(\.title) == ["E69 newest", "E68 older", "Odd values"])
+    let e68 = episodes[1]
+    // The feed's own keys, so places kept while the feed was read stay theirs.
+    #expect(e68.id == PodcastEpisode.key(feed: feed, guid: "guid-68"))
+    #expect(e68.duration == 1800 && e68.type == "audio/mp4" && e68.summary == "Notes\nline two")
+    #expect(e68.audio.absoluteString == "https://media.example.com/e68.m4a" && e68.image?.absoluteString == "https://img.example.com/e68.jpg")
+    #expect(e68.published == Date(timeIntervalSince1970: 1_795_996_800))
+    #expect(episodes[0].type == "audio/mpeg" && episodes[0].summary == "Short" && episodes[0].published != nil)
+    #expect(episodes[2].guid == "https://media.example.com/odd.mp3" && episodes[2].duration == 60)
+    #expect(show.latest == episodes[0].published)
+    // No feed given: the directory's.
+    #expect(try PodcastDirectory.show(lookup: Data(lookupJSON.utf8), appleID: 1, feed: nil)?.show.feed == feed)
+    #expect(try PodcastDirectory.show(lookup: Data(#"{"results": []}"#.utf8), appleID: 1, feed: feed) == nil)
+    let url = try #require(PodcastDirectory.episodesURL(appleID: 1703939182, country: "cn"))
+    #expect(url.absoluteString == "https://itunes.apple.com/lookup?id=1703939182&entity=podcastEpisode&limit=300&country=cn")
+}
+
+/// The feed host answers with its refusal page; Apple's directory lists the episodes.
+private final class RefusingFeedProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var lookups = 0
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let url = request.url!
+        let body: String
+        if url.host() == "itunes.apple.com" { Self.lookups += 1; body = lookupJSON } else { body = refusalPage }
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@MainActor @Test func refreshFallsBackToTheDirectoryAndRemembersTheAppleID() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [RefusingFeedProtocol.self]
+    let http = HTTPClient(session: URLSession(configuration: configuration))
+    let feed = URL(string: "https://feed.example.com/abc")!
+    let library = PodcastLibrary(store: nil)
+    // No Apple ID known: the plain words, not the parser's.
+    await #expect(throws: PodcastFeedError.noEpisodeList) { try await library.refresh(feed, http: http) }
+    #expect(library.failures[feed.absoluteString] == PodcastFeedError.noEpisodeList.errorDescription)
+    // Known (from search or a link): the directory's episodes.
+    let fetched = try await library.refresh(feed, appleID: 1703939182, http: http)
+    #expect(fetched.show.appleID == 1703939182 && fetched.episodes.count == 3)
+    #expect(library.failures[feed.absoluteString] == nil)
+    var changes = 0
+    library.onShowsChange = { changes += 1 }
+    library.subscribe(fetched.show, episodes: fetched.episodes)
+    // The ID goes with the subscription to other devices, and a later refresh falls back on its own.
+    #expect(library.syncValues[feed.absoluteString]?.appleID == 1703939182)
+    let before = RefusingFeedProtocol.lookups
+    #expect(try await library.refresh(feed, http: http).episodes.count == 3)
+    #expect(RefusingFeedProtocol.lookups == before + 1 && changes == 1)
+    // A device that subscribed without it learns it from iCloud.
+    let other = PodcastLibrary(store: nil)
+    other.subscribe(PodcastShow(feed: feed, title: "投资ABC"), episodes: [])
+    other.adopt([CloudSyncItem(id: feed.absoluteString, value: library.syncValues[feed.absoluteString]!, stamp: Date())])
+    #expect(other.show(feed)?.appleID == 1703939182)
+}
+
+/// 投资ABC's feed refuses some networks with a web page; its episodes come from Apple's directory and play.
+/// `TVBOX_PODCAST_LIVE=1 swift test --filter liveApplePodcasts`.
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["TVBOX_PODCAST_LIVE"] == "1"))
+func liveApplePodcastsLinksAndFallback() async throws {
+    let id = try #require(PodcastDirectory.appleID(in: "https://podcasts.apple.com/cn/podcast/%E5%BF%BD%E5%B7%A6%E5%BF%BD%E5%8F%B3/id1493503146"))
+    #expect(try await PodcastDirectory.feed(appleID: id)?.feed.absoluteString == "https://feed.xyzfm.space/cv4bkgpuglwp")
+    let dailyID = try #require(PodcastDirectory.appleID(in: "https://podcasts.apple.com/us/podcast/the-daily/id1200361736"))
+    let daily = try #require(try await PodcastDirectory.feed(appleID: dailyID))
+    print("[live] The Daily feed \(daily.feed)")
+    let library = PodcastLibrary(store: nil)
+    let dailyFetched = try await library.refresh(daily.feed, appleID: daily.id)
+    print("[live] The Daily: \(dailyFetched.episodes.count) episodes")
+    #expect(!dailyFetched.episodes.isEmpty)
+
+    let abc = try #require(try await PodcastDirectory.feed(appleID: 1703939182))
+    #expect(abc.feed.absoluteString == "https://feed.xyzfm.space/9bmupxfae9qd")
+    let fetched = try await library.refresh(abc.feed, appleID: abc.id)
+    print("[live] 投资ABC: \(fetched.episodes.count) episodes, newest \(fetched.episodes.first?.title ?? "-") \(fetched.episodes.first?.audio.absoluteString ?? "-")")
+    #expect(fetched.show.title == "投资ABC" && fetched.episodes.count >= 50)
+    // The newest episode's file answers with sound.
+    var request = URLRequest(url: try #require(fetched.episodes.first?.audio))
+    request.setValue("bytes=0-1023", forHTTPHeaderField: "Range")
+    let (_, response) = try await URLSession.shared.data(for: request)
+    let http = try #require(response as? HTTPURLResponse)
+    print("[live] newest file: \(http.statusCode) \(http.value(forHTTPHeaderField: "Content-Type") ?? "-")")
+    #expect((200..<300).contains(http.statusCode))
+    #expect(http.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("audio/") == true)
+}

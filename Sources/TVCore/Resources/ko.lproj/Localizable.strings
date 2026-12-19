@@ -3269,7 +3269,7 @@
 "Subscription or playlist address" = "구독 또는 재생목록 주소";
 "Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab." = "구독, 클라우드 드라이브, 플랫폼 로그인 및 라이브 플러그인은 ‘소스’ 탭에서 추가하고 관리합니다.";
 "TVBox JSON" = "TVBox JSON";
-"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins." = "TVBox JSON, M3U 또는 TXT 재생목록, AList, Venera 만화, Legado 도서, LX Music 및 AngelLive 플러그인.";
+"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music, AngelLive plugins, RSS and podcasts." = "TVBox JSON, M3U 또는 TXT 재생목록, AList, Venera 만화, Legado 도서, LX Music, AngelLive 플러그인, RSS 및 팟캐스트.";
 "Type with the remote, or with your iPhone's keyboard when it offers to help." = "리모컨으로 입력하거나, iPhone에 알림이 표시되면 iPhone 키보드로 입력하세요.";
 "Venera comics" = "Venera 만화";
 "What You Can Add" = "추가할 수 있는 항목";
@@ -4503,3 +4503,6 @@
 "Sign in under Settings › Account to share a playlist as a link." = "설정 › 계정에서 로그인하면 플레이리스트를 링크로 공유할 수 있습니다.";
 "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "링크가 있는 사람은 누구나 이 플레이리스트의 곡을 보고 Yingxia로 가져올 수 있습니다. 다시 공유하면 곡이 업데이트되고 링크는 그대로 유지됩니다.";
 "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "음악 카탈로그에서 재생한 곡은 음악 페이지의 'Yingxia 인기 곡'에 집계되며, 커버에 이름과 사진이 표시됩니다.";
+"TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · 팟캐스트";
+"This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "이 프로그램은 Apple Podcasts에 공개 피드가 없어 추가할 수 없습니다. Apple Podcasts에서만 들을 수 있는 프로그램(구독자 전용 프로그램 등)은 다른 앱에서 구독할 수 없습니다.";
+"This podcast's host didn't send its episode list." = "팟캐스트 호스트가 에피소드 목록을 보내지 않았습니다.";
