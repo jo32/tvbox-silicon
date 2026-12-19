@@ -4349,6 +4349,9 @@
 "Sort by Quality" = "按画质排序";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "选择侧边栏显示哪些栏目。按住栏目可以移动它。设置始终保留。";
 "Translate" = "翻译";
+"Translate Page" = "翻译本页";
+"No text found on this page." = "本页没有识别到文字。";
+"Not enough text on this page to translate." = "本页文字太少，无法翻译。";
 "Show Original" = "显示原文";
 "Add Details" = "补充说明";
 "What would you like to add?" = "还想补充什么？";
@@ -4420,3 +4423,28 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "图片预览";
+
+/* Player panel (12-18): its rows and quick tiles. */
+"Source & Quality" = "片源与画质";
+"On-Screen Info" = "画面信息";
+"Aspect Ratio" = "画面比例";
+"Smooth Motion" = "智能补帧";
+"Video Info" = "视频信息";
+/* Assistant: confirmation cards of the source group, favorites folder and pin tools. */
+"Create the group “%@”?" = "创建分组“%@”？";
+"Rename the group “%@” to “%@”?" = "将分组“%1$@”重命名为“%2$@”？";
+"Delete the group “%@”?" = "删除分组“%@”？";
+"Its sources go back under their subscriptions." = "其中的源会回到各自的订阅下。";
+"Take %@ out of their group?" = "将 %@ 移出分组？";
+"Move %@ to “%@”?" = "将 %1$@ 移到“%2$@”？";
+"Name: %@" = "名称：%@";
+"Note: %@" = "备注：%@";
+"Change %@?" = "更改 %@？";
+"Pin %@?" = "置顶 %@？";
+"Unpin %@?" = "取消置顶 %@？";
+"Create the folder “%@”?" = "创建文件夹“%@”？";
+"Rename the folder “%@” to “%@”?" = "将文件夹“%1$@”重命名为“%2$@”？";
+"Delete the folder “%@”?" = "删除文件夹“%@”？";
+"Its favorites stay in Favorites." = "其中的条目仍留在收藏里。";
+"Add %@ to “%@”?" = "将 %1$@ 加入“%2$@”？";
+"Remove %@ from “%@”?" = "将 %1$@ 移出“%2$@”？";

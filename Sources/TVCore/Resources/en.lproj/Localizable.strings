@@ -4349,6 +4349,9 @@
 "Sort by Quality" = "Sort by Quality";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.";
 "Translate" = "Translate";
+"Translate Page" = "Translate Page";
+"No text found on this page." = "No text found on this page.";
+"Not enough text on this page to translate." = "Not enough text on this page to translate.";
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";
 "What would you like to add?" = "What would you like to add?";
@@ -4420,3 +4423,28 @@
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "Card Preview";
+
+/* Player panel (12-18): its rows and quick tiles. */
+"Source & Quality" = "Source & Quality";
+"On-Screen Info" = "On-Screen Info";
+"Aspect Ratio" = "Aspect Ratio";
+"Smooth Motion" = "Smooth Motion";
+"Video Info" = "Video Info";
+/* Assistant: confirmation cards of the source group, favorites folder and pin tools. */
+"Create the group “%@”?" = "Create the group “%@”?";
+"Rename the group “%@” to “%@”?" = "Rename the group “%@” to “%@”?";
+"Delete the group “%@”?" = "Delete the group “%@”?";
+"Its sources go back under their subscriptions." = "Its sources go back under their subscriptions.";
+"Take %@ out of their group?" = "Take %@ out of their group?";
+"Move %@ to “%@”?" = "Move %@ to “%@”?";
+"Name: %@" = "Name: %@";
+"Note: %@" = "Note: %@";
+"Change %@?" = "Change %@?";
+"Pin %@?" = "Pin %@?";
+"Unpin %@?" = "Unpin %@?";
+"Create the folder “%@”?" = "Create the folder “%@”?";
+"Rename the folder “%@” to “%@”?" = "Rename the folder “%@” to “%@”?";
+"Delete the folder “%@”?" = "Delete the folder “%@”?";
+"Its favorites stay in Favorites." = "Its favorites stay in Favorites.";
+"Add %@ to “%@”?" = "Add %@ to “%@”?";
+"Remove %@ from “%@”?" = "Remove %@ from “%@”?";
