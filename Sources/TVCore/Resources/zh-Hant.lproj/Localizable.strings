@@ -4556,3 +4556,7 @@
 "Cleanup Complete" = "清理完成";
 "Freed %@ from %lld items. %@ is kept." = "已釋出 %@（共 %lld 項），保留 %@。";
 "Nothing could be cleaned. The selected items were already empty, or their files are in use." = "未能清理任何內容：所選項目已為空，或其檔案正在使用中。";
+"Episode Notes" = "單集簡介";
+"Technology" = "科技";
+"Business" = "商業";
+"History" = "歷史";

@@ -130,6 +130,7 @@
 		20F4D049C736C80553B1D47A /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = BF1BA0E595482E98D5915EC8 /* Localizable.strings */; };
 		211EB9AFF7659786EDBA5D9C /* libffi.txt in Resources */ = {isa = PBXBuildFile; fileRef = 06D9469858E5C5A118DED875 /* libffi.txt */; };
 		2158BE026F2A22702C9A2890 /* PluginSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C5AB58ECA34E84E70A20906 /* PluginSignInView.swift */; };
+		21AA35E5CE673714D0AEC91F /* PodcastParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 629AB37B747FFAE75A6EF1F8 /* PodcastParts.swift */; };
 		224B543BAFC40C8B7BACF9A5 /* MusicNowPlayingPanels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D10D9BAFE11E31196C70422 /* MusicNowPlayingPanels.swift */; };
 		22AF604ED3E08F4EE0296153 /* WidgetSamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71C97B5632AB71507313100D /* WidgetSamples.swift */; };
 		22B9965660148C34493C133E /* WidgetLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69A47AF22039E463B396CDEF /* WidgetLinks.swift */; };
@@ -362,6 +363,7 @@
 		5A35A93E4B49E93E47D2B329 /* SubscriptionTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365A964FC0498458DC21A262 /* SubscriptionTools.swift */; };
 		5A4FC0AD480850C4C4570694 /* PlayerChannels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4764F84335D39C05AED00CE9 /* PlayerChannels.swift */; };
 		5A635A4BABB2890EF4222349 /* MusicSourcePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29DD1CA1CEF439500A8B5976 /* MusicSourcePages.swift */; };
+		5AFE406F7CD9F026C7D5CEFA /* PodcastParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 629AB37B747FFAE75A6EF1F8 /* PodcastParts.swift */; };
 		5B29979EF360C9A35BBA1E91 /* NovelReadAloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50AA43F0C76F5E420AA2B692 /* NovelReadAloud.swift */; };
 		5BEE74D894C2F889A6A7949E /* LANAddView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FA522F6B4A42DB4D1BBBF67 /* LANAddView.swift */; };
 		5C819E98159B4FA7CDE14AAE /* turntable.glb in Resources */ = {isa = PBXBuildFile; fileRef = B099EC5950AF39FBB5C59579 /* turntable.glb */; };
@@ -688,6 +690,7 @@
 		B2B3773CE072D69C9B616A97 /* TabBarScrollUp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0485D196E648CF2910297AB1 /* TabBarScrollUp.swift */; };
 		B2DB0FA87761427C0C95FE91 /* MusicPlaybackSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7F15799E2A2FB8B88DCF8E4 /* MusicPlaybackSession.swift */; };
 		B351A3B692D2C43212B5F65F /* DownloadsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B45CB8261D922949ADBDBE15 /* DownloadsView.swift */; };
+		B43480CDA33ABE89AB4945C0 /* PodcastParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 629AB37B747FFAE75A6EF1F8 /* PodcastParts.swift */; };
 		B45581563EF9ECF6CCF1BFE1 /* SearchSourcesEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19A032EFD817F299B29874C2 /* SearchSourcesEditor.swift */; };
 		B46BA76AB9687CE1727B05D9 /* unidbg.txt in Resources */ = {isa = PBXBuildFile; fileRef = 995F5F0DB35FE66B4F90B4FF /* unidbg.txt */; };
 		B54790B99E4F16ED4117A3F1 /* MediaBadgeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4F8CACD4EF5F02FF77528D /* MediaBadgeViews.swift */; };
@@ -1196,6 +1199,7 @@
 		6107A1623313197841573C8C /* MusicSongInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicSongInfoView.swift; sourceTree = "<group>"; };
 		618E0CD63EB6D40C633B3BEB /* YingxiaWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YingxiaWidgets.swift; sourceTree = "<group>"; };
 		61C44303B4662294C11176AB /* StyledSubtitleOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledSubtitleOverlay.swift; sourceTree = "<group>"; };
+		629AB37B747FFAE75A6EF1F8 /* PodcastParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodcastParts.swift; sourceTree = "<group>"; };
 		6411E1972F52DCE8C5E117F7 /* PlayerEpisodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerEpisodes.swift; sourceTree = "<group>"; };
 		66DF697EACE4307031398E5A /* MusicTVScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicTVScreen.swift; sourceTree = "<group>"; };
 		675EA4CF000337C94DF5B1D3 /* LiveRoomsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRoomsView.swift; sourceTree = "<group>"; };
@@ -1694,6 +1698,7 @@
 				226C6E62CA6E50C8609C1EF3 /* PlayOn.swift */,
 				16A2EAC1E601E2806E5CD63D /* PlexLinkView.swift */,
 				8C5AB58ECA34E84E70A20906 /* PluginSignInView.swift */,
+				629AB37B747FFAE75A6EF1F8 /* PodcastParts.swift */,
 				51C4AF51E61C9F235513994F /* PodcastViews.swift */,
 				C3F4B05EFEA87ADFB35ACD57 /* PointsGuideView.swift */,
 				B6504E4C3D92287FE27A43C1 /* PointsLeaderboardView.swift */,
@@ -2747,6 +2752,7 @@
 				FDA61F14FE9C263521D69DD7 /* PlayerView.swift in Sources */,
 				BD84AE79257BFD796DC69D08 /* PlexLinkView.swift in Sources */,
 				85586B8E5EBB58EE523F9FCE /* PluginSignInView.swift in Sources */,
+				5AFE406F7CD9F026C7D5CEFA /* PodcastParts.swift in Sources */,
 				C28CF8061781F4DBCDDBEF0C /* PodcastViews.swift in Sources */,
 				34D062DE799B2153FBD1D492 /* PointsGuideView.swift in Sources */,
 				43DC01E9CC6B7691FD0FCD11 /* PointsLeaderboardView.swift in Sources */,
@@ -3053,6 +3059,7 @@
 				97DFD3224F5E543A2BE6EDE0 /* PlayerView.swift in Sources */,
 				D384C72655F00879B44090FC /* PlexLinkView.swift in Sources */,
 				2158BE026F2A22702C9A2890 /* PluginSignInView.swift in Sources */,
+				B43480CDA33ABE89AB4945C0 /* PodcastParts.swift in Sources */,
 				D8A34B8DC5B229D1D3EBA9B1 /* PodcastViews.swift in Sources */,
 				CCB9CE2A4CFCFFC566D72366 /* PointsGuideView.swift in Sources */,
 				E396161068C32EE42A43AC02 /* PointsLeaderboardView.swift in Sources */,
@@ -3322,6 +3329,7 @@
 				C5E9C8C7F693011882FC1F22 /* PlayerView.swift in Sources */,
 				469F3E62517B026D7ED8FCB6 /* PlexLinkView.swift in Sources */,
 				9A75F15C645F052034EA6926 /* PluginSignInView.swift in Sources */,
+				21AA35E5CE673714D0AEC91F /* PodcastParts.swift in Sources */,
 				EFFA26836892EBCC8EE5DF5A /* PodcastViews.swift in Sources */,
 				1C4AAAB453787C73CB199E39 /* PointsGuideView.swift in Sources */,
 				83350109B7C2FC0E711D35EF /* PointsLeaderboardView.swift in Sources */,
