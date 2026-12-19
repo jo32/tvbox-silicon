@@ -55,4 +55,13 @@ private func notice(_ text: String) throws -> [String: Any] {
     #expect(!baidu.opensPage && baidu.urls.first?.scheme == "bdnetdisk")
     #expect(DriveAppLink.target(drive: "quark", page: nil, pad: false) == nil)
     #expect(DriveAppLink.target(drive: "pan115", page: "https://115.com/scan/x", pad: false) == nil)
+    // Only the drive's own sign-in page opens in its app: a plugin naming any other page gets no button.
+    #expect(DriveAppLink.target(drive: "quark", page: "https://evil.example/phish", pad: false) == nil)
+    #expect(DriveAppLink.target(drive: "quark", page: "https://su.quark.cn.evil.example/x", pad: false) == nil)
+    #expect(DriveAppLink.target(drive: "quark", page: "https://su.uc.cn/x", pad: false) == nil)
+    #expect(DriveAppLink.target(drive: "uc", page: "https://su.quark.cn/x", pad: false) == nil)
+    #expect(DriveAppLink.target(drive: "quark", page: "httpevil://su.quark.cn/x", pad: false) == nil)
+    #expect(DriveAppLink.target(drive: "quark", page: "https://user@su.quark.cn/x", pad: false) == nil)
+    // A genuine page in capitals still opens.
+    #expect(DriveAppLink.target(drive: "quark", page: "HTTPS://SU.QUARK.CN/x?token=t", pad: false)?.opensPage == true)
 }

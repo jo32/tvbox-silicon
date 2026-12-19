@@ -16,17 +16,16 @@ public struct DriveAppLink: Sendable, Equatable {
     /// For a plugin's drive (`quark`, `uc`, `baidu`) or a CatPawOpen bundle's provider (`ucCookie`, `ucToken`), with
     /// the code's text (an address); nil when the drive's app can't be opened or a page needs a code it hasn't got.
     public static func target(drive: String, page: String?, pad: Bool) -> DriveAppLink? {
-        let page = page.flatMap { $0.hasPrefix("http") ? $0 : nil }
         switch drive {
         case "quark":
-            guard let page else { return nil }
+            guard let page = page.flatMap({ signInPage($0, host: "su.quark.cn") }) else { return nil }
             return DriveAppLink(app: L10n.text("Quark"), urls: [
                 openURL(scheme: "qklink", key: pad ? "e7d506280d7f0140e2ee4ba5b030d82d" : "656bdcddd4758b39206a8181c91a7d14", page: page),
                 // The Quark Cloud Drive app signs in to the same accounts.
                 openURL(scheme: "qkcloudlink", key: "ca7b1fad21e741b3a4aa4284ce58d686", page: page),
             ].compactMap { $0 }, opensPage: true)
         case "uc", "ucCookie", "ucToken":
-            guard let page else { return nil }
+            guard let page = page.flatMap({ signInPage($0, host: "su.uc.cn") }) else { return nil }
             return DriveAppLink(app: L10n.text("UC Browser"), urls: [
                 openURL(scheme: "uclink", key: pad ? "3898f2889dfc4651a3726ffbc5d1e198" : "f11f7cb5d16fa0969d670c1eccc6053d", page: page),
                 URL(string: "ucbrowser://" + page),
@@ -38,6 +37,19 @@ public struct DriveAppLink: Sendable, Equatable {
         default:
             return nil
         }
+    }
+
+    /// The code's page, when it is the drive's own sign-in page (`su.quark.cn` / `su.uc.cn`, the pages the
+    /// app's own QR flow builds, `CloudDriveQRLogin`). The page comes from a plugin or bundle, so anything
+    /// else — another host, a look-alike scheme, credentials in the address — gets no "open in the app"
+    /// button rather than opening inside the drive's app under its name; the code can still be scanned.
+    /// Scheme and host compare without case, so a genuine page written `HTTPS://…` still opens.
+    static func signInPage(_ page: String, host: String) -> String? {
+        guard let components = URLComponents(string: page),
+              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              components.host?.lowercased() == host,
+              components.user == nil, components.password == nil else { return nil }
+        return page
     }
 
     /// The app for a page a plugin opens, when the page only works there: Bilibili's sign-in confirmation
