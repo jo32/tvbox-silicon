@@ -126,16 +126,17 @@ public enum NovelDialogueHighlight {
     /// colours. One colour returns itself. Used by both readers so the gradient is identical everywhere.
     public static func color(at fraction: Double, palette: [String]) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
         let stops = palette.compactMap(rgb)
-        guard var first = stops.first else { return nil }
+        guard let first = stops.first else { return nil }
         if stops.count == 1 { return first }
         let clamped = min(max(fraction, 0), 1)
         let scaled = clamped * Double(stops.count - 1)
         let index = min(Int(scaled), stops.count - 2)
         let amount = scaled - Double(index)
-        let second = stops[index + 1]
-        first = (first.r + (second.r - first.r) * amount,
-                 first.g + (second.g - first.g) * amount,
-                 first.b + (second.b - first.b) * amount)
-        return first
+        // The segment being crossed starts at stops[index]: starting every segment from the first
+        // colour jumped back toward it at each boundary of a palette of three or more.
+        let start = stops[index], second = stops[index + 1]
+        return (start.r + (second.r - start.r) * amount,
+                start.g + (second.g - start.g) * amount,
+                start.b + (second.b - start.b) * amount)
     }
 }
