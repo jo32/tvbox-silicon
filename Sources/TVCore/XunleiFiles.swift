@@ -117,7 +117,10 @@ actor XunleiFiles {
     private func call(_ address: String, action: String, query: [String: String]) async throws -> [String: Any] {
         var account = try await signedIn()
         var refreshed = false, captchaFetched = false
-        if captchas[action] == nil { try await fetchCaptcha(action, account); captchaFetched = true }
+        // The prefetch is not the retry: a first request refused for an expired token can spend this captcha,
+        // and the refreshed retry then needs the one refetch below. Marking the prefetch as that refetch made
+        // cold-cache calls fail where warm-cache ones recovered.
+        if captchas[action] == nil { try await fetchCaptcha(action, account) }
         while true {
             var components = URLComponents(string: address)!
             components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
