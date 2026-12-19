@@ -34,7 +34,7 @@ public actor NovelRuntime {
     private var readingBusy: [String: Task<Session, Error>] = [:]
     private var idle: [Session] = []
     private var pooled = 0
-    private var waiting: [CheckedContinuation<Session?, Never>] = []
+    private var waiting: [(id: UUID, continuation: CheckedContinuation<Session?, Error>)] = []
     private var trimming: Task<Void, Never>?
 
     // MARK: The API
@@ -122,19 +122,35 @@ public actor NovelRuntime {
             pooled += 1
             do { return try await Self.boot(label: "novel pool") } catch { pooled -= 1; throw error }
         }
-        if let session = await withCheckedContinuation({ waiting.append($0) }) { return session }
+        // Queue for a runtime, but leave the queue when cancelled: a cancelled search used to keep
+        // its place and run in full when its turn came, blocking the search that replaced it.
+        let ticket = UUID()
+        let handed = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Session?, Error>) in
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
+                else { waiting.append((ticket, continuation)) }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiting(ticket) }
+        }
+        if let session = handed { return session }
         // A runtime was closed: its place is this caller's (`pooled` already counts it).
         do { return try await Self.boot(label: "novel pool") } catch { pooled -= 1; throw error }
+    }
+
+    private func cancelWaiting(_ ticket: UUID) {
+        guard let at = waiting.firstIndex(where: { $0.id == ticket }) else { return }
+        waiting.remove(at: at).continuation.resume(throwing: CancellationError())
     }
 
     private func giveBack(_ session: Session, broken: Bool) {
         session.used = Date()
         if broken {
             session.script.close()
-            if waiting.isEmpty { pooled -= 1 } else { waiting.removeFirst().resume(returning: nil) }
+            if waiting.isEmpty { pooled -= 1 } else { waiting.removeFirst().continuation.resume(returning: nil) }
             return
         }
-        if !waiting.isEmpty { waiting.removeFirst().resume(returning: session); return }
+        if !waiting.isEmpty { waiting.removeFirst().continuation.resume(returning: session); return }
         idle.append(session)
         scheduleTrim()
     }
@@ -162,6 +178,7 @@ public actor NovelRuntime {
         var broken = false
         defer { giveBack(session, broken: broken) }
         do {
+            try Task.checkCancellation()
             try await Self.load(source, into: session)
             return try await Self.call(session, source: source, function, encoded, budget: budget)
         } catch {
