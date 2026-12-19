@@ -3192,7 +3192,7 @@ struct AddSourceSheet: View {
                     AddSheetRow(symbol: "doc.badge.plus", tint: .orange, title: L10n.text("Add from File…"), opensPage: false)
                 }
                 .disabled(adding || store.importing)
-                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once."))
+                .help(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once."))
                 .accessibilityIdentifier("sources.add.file")
                 AddSheetDivider()
                 // A phone on the same network pastes the address into a page this device serves (#3719).
