@@ -26,6 +26,10 @@ import TVCore
     var target: Position?
     private(set) var failure: String?
     private(set) var loadingNext = false
+    /// Why the next chapter would not load in vertical mode, shown at the chapter's end with a retry:
+    /// it used to fail in silence, leaving only the "Next:" heading and a vanished spinner.
+    private(set) var nextFailure: String?
+    private var refreshingPages: Set<Int> = []
     /// Chapters `open` is fetching now. While one is on screen, a slow or failed open used to show nothing at all:
     /// Next Chapter seemed to do nothing while a site made requests wait, or after it refused (#1726).
     private var openings = 0
@@ -112,10 +116,27 @@ import TVCore
         guard let last = loaded.last, last.index + 1 < chapters.count, !loadingNext else { return }
         loadingNext = true
         defer { loadingNext = false }
-        if let pages = try? await fetch(last.index + 1) {
+        do {
+            let pages = try await fetch(last.index + 1)
+            nextFailure = nil
             loaded.append(Chapter(index: last.index + 1, pages: pages))
             release()
+        } catch is CancellationError {
+        } catch {
+            nextFailure = error.mangaMessage
         }
+    }
+
+    /// Asks the source for a chapter's page list again, forgetting the kept one: a page whose signed
+    /// address expired retries against fresh addresses instead of the same dead ones for 30 minutes.
+    func refreshPages(chapter: Int) async {
+        guard !refreshingPages.contains(chapter), chapters.indices.contains(chapter) else { return }
+        refreshingPages.insert(chapter)
+        defer { refreshingPages.remove(chapter) }
+        await MangaRuntime.shared.forgetPages(comic.sourceKey, comic: comic.id, chapter: chapters[chapter].id)
+        guard let pages = try? await fetch(chapter),
+              let at = loaded.firstIndex(where: { $0.index == chapter }) else { return }
+        loaded[at] = Chapter(index: chapter, pages: pages, released: loaded[at].released)
     }
 
     /// Long reads keep the pictures of a few chapters, not of the whole comic: the chapter being read and the two
@@ -590,7 +611,10 @@ struct MangaPageImage: View {
                             Text("\(index + 1)").font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.25))
                             if let message = failure {
                                 Text(message).font(.caption).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).lineLimit(3).padding(.horizontal)
-                                Button(L10n.text("Try Again")) { self.failure = nil; attempt += 1 }.controlButton()
+                                Button(L10n.text("Try Again")) {
+                                self.failure = nil
+                                Task { await model.refreshPages(chapter: chapter); attempt += 1 }
+                            }.controlButton()
                             } else { ProgressView().tint(.white.opacity(0.6)) }
                         }
                     }
@@ -870,6 +894,10 @@ private struct MangaChapterEnd: View {
                 Text(L10n.text("End of %@", model.title(chapter))).font(.footnote).foregroundStyle(.white.opacity(0.5))
                 Text(L10n.text("Next: %@", model.title(chapter + 1))).font(.headline).foregroundStyle(.white.opacity(0.85))
                 if model.loadingNext { ProgressView().tint(.white) }
+                else if let nextFailure = model.nextFailure {
+                    Text(nextFailure).font(.caption).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).padding(.horizontal)
+                    Button(L10n.text("Try Again")) { Task { await model.loadNext() } }.controlButton()
+                }
             } else {
                 Image(systemName: "checkmark.circle").font(.title).foregroundStyle(.white.opacity(0.6))
                 Text(model.single ? L10n.text("The End") : L10n.text("You're all caught up")).font(.headline).foregroundStyle(.white.opacity(0.85))
