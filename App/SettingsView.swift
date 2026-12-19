@@ -842,13 +842,16 @@ enum KubaiSymbols {
 struct SettingsIcon: View {
     let symbol: String
     var tint: Color = .gray
+    /// The tile's side; the rows' own size unless given (the player panel's compact tiles).
+    var size: CGFloat? = nil
     @AppStorage(IconStyle.key) private var style = IconStyle.kubai
+    private var side: CGFloat { size ?? FormMetrics.icon }
     var body: some View {
         if style == .kubai, let artwork = KubaiSymbols.artwork(symbol, tint: tint) {
             Image(artwork).resizable().interpolation(.high).scaledToFit()
-                .frame(width: FormMetrics.icon * 1.12, height: FormMetrics.icon * 1.12)
+                .frame(width: side * 1.12, height: side * 1.12)
                 .grayscale(tint == .gray && !artwork.hasSuffix("-gray") ? 1 : 0)
-                .frame(width: FormMetrics.icon, height: FormMetrics.icon)
+                .frame(width: side, height: side)
                 .accessibilityHidden(true)
         } else {
             symbolTile
@@ -858,15 +861,15 @@ struct SettingsIcon: View {
         #if os(iOS)
         // Black (Douyin) would vanish in dark mode, so it follows the text colour.
         Image(systemName: symbol)
-            .font(.system(size: FormMetrics.symbol, weight: .semibold)).foregroundStyle(tint == .black ? Color.primary : tint)
-            .frame(width: FormMetrics.icon, height: FormMetrics.icon)
-            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: FormMetrics.icon * 0.26, style: .continuous))
+            .font(.system(size: FormMetrics.symbol * side / FormMetrics.icon, weight: .semibold)).foregroundStyle(tint == .black ? Color.primary : tint)
+            .frame(width: side, height: side)
+            .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
             .accessibilityHidden(true)
         #else
         Image(systemName: symbol)
-            .font(.system(size: FormMetrics.symbol, weight: .semibold)).foregroundStyle(.white)
-            .frame(width: FormMetrics.icon, height: FormMetrics.icon)
-            .background(tint.gradient, in: RoundedRectangle(cornerRadius: FormMetrics.icon * 0.26, style: .continuous))
+            .font(.system(size: FormMetrics.symbol * side / FormMetrics.icon, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: side, height: side)
+            .background(tint.gradient, in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
             .accessibilityHidden(true)
         #endif
     }

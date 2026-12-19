@@ -127,7 +127,7 @@ struct PlayerPanel: View {
                 .accessibilityIdentifier("player.panel.close")
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 16).padding(.top, docked ? 14 : 18).padding(.bottom, 4)
+        .padding(.horizontal, Self.inset).padding(.top, docked ? 14 : 18).padding(.bottom, 2)
     }
 
     private func headerGlyph(_ symbol: String) -> some View {
@@ -142,7 +142,8 @@ struct PlayerPanel: View {
     private var root: some View {
         form {
             Section {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) { tiles }
+                // Four across where the panel is wide enough (a docked panel is), else three; left-aligned.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) { tiles }
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -150,6 +151,8 @@ struct PlayerPanel: View {
         }
     }
 
+    /// Every tile is laid out alike: its icon over one line. A toggle's or a choice's state shows as the tile's plate,
+    /// bright while on (Control Center's way), and a choice's tile reads its current value as its label.
     @ViewBuilder private var tiles: some View {
         if !inline, let previous = store.step(back: true, from: channel, session: session) {
             PlayerPanelTile(symbol: "backward.end.fill", tint: .blue, title: previous.title(back: true)) {
@@ -157,29 +160,32 @@ struct PlayerPanel: View {
             }
             .disabled(previous.busy)
         }
-        PlayerPanelTile(symbol: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: L10n.text("Picture Size"),
-                        value: videoFill.title) { videoFill = videoFill.nextSize }
-            .accessibilityIdentifier("player.panel.pictureSize")
-        PlayerPanelTile(symbol: "aspectratio", tint: .indigo, title: L10n.text("Aspect Ratio"), value: pictureAspect.title) {
+        PlayerPanelTile(symbol: "arrow.up.left.and.arrow.down.right", tint: .indigo, title: videoFill.title,
+                        name: L10n.text("Picture Size"), value: videoFill.title, on: videoFill != .fit) {
+            videoFill = videoFill.nextSize
+        }
+        .accessibilityIdentifier("player.panel.pictureSize")
+        PlayerPanelTile(symbol: "aspectratio", tint: .indigo, title: pictureAspect.title,
+                        name: L10n.text("Picture Aspect Ratio"), value: pictureAspect.title, on: pictureAspect != .original) {
             let all = PictureAspect.allCases
             pictureAspect = all[((all.firstIndex(of: pictureAspect) ?? 0) + 1) % all.count]
         }
         .accessibilityIdentifier("player.panel.aspect")
         let timer = SleepTimer.shared
-        PlayerPanelTile(symbol: "moon.zzz", tint: .cyan, title: L10n.text("Sleep Timer"),
-                        value: timer.isOn ? timer.status(item: .episode) : L10n.text("Off"), on: timer.isOn) { page = .sleep }
+        PlayerPanelTile(symbol: "moon.zzz", tint: .cyan, title: sleepTitle(timer), name: L10n.text("Sleep Timer"),
+                        value: timer.status(item: .episode), on: timer.isOn) { page = .sleep }
             .accessibilityIdentifier("player.panel.sleepTimer")
         if VideoEnhancement.offered && VideoEnhancement.canSmooth {
-            PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"),
-                            value: L10n.text(smoothsVideo ? "On" : "Off"), on: smoothsVideo) { smoothsVideo.toggle() }
+            PlayerPanelTile(symbol: "film.stack", tint: .indigo, title: L10n.text("Smooth Motion"), toggle: smoothsVideo) {
+                smoothsVideo.toggle()
+            }
         }
         PlayerPanelTile(symbol: "camera.fill", tint: .green, title: L10n.text("Save Frame")) {
             frames.save(session.player, title: channel.name)
         }
         .disabled(!session.showsPicture || frames.busy || !canSaveFrame)
         .accessibilityIdentifier("player.saveFrame")
-        PlayerPanelTile(symbol: "info.circle", tint: .blue, title: L10n.text("Video Info"),
-                        value: L10n.text(showsPlaybackInfo ? "On" : "Off"), on: showsPlaybackInfo) {
+        PlayerPanelTile(symbol: "info.circle", tint: .blue, title: L10n.text("Video Info"), toggle: showsPlaybackInfo) {
             withAnimation(.smooth(duration: 0.25)) { showsPlaybackInfo.toggle() }
         }
         if session.isLive {
@@ -188,20 +194,25 @@ struct PlayerPanel: View {
                 .disabled(session.loading)
                 .accessibilityIdentifier("player.liveRefresh")
             let on = store.isFavorite(channel)
-            PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text(on ? "Unlike" : "Like"), on: on) {
+            PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
                 store.toggleFavorite(channel)
             }
-            .accessibilityLabel(L10n.text(on ? "Remove %@ from favorites" : "Add %@ to favorites", channel.name))
             .accessibilityIdentifier("player.favoriteOption")
         } else if !inline, let context = channel.historyContext {
             // The title's own Like (#6428), as the history row saves it.
             let item = context.favoriteItem()
             let on = store.favorites.contains(item)
-            PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text(on ? "Unlike" : "Like"), on: on) {
+            PlayerPanelTile(symbol: on ? "heart.fill" : "heart", tint: .pink, title: L10n.text("Like"), toggle: on) {
                 store.favorites.toggle(item)
             }
-            .accessibilityLabel(on ? L10n.text("Remove %@ from favorites", context.displayName) : L10n.text("Add %@ to favorites", context.displayName))
         }
+    }
+
+    /// Sleep Timer's tile: its name while off, else what it was set to ("30 Minutes", "End of Episode").
+    private func sleepTitle(_ timer: SleepTimer) -> String {
+        guard timer.isOn else { return L10n.text("Sleep Timer") }
+        if timer.endsWithItem { return SleepTimerItem.episode.title }
+        return timer.minutes.map(SleepTimer.label(minutes:)) ?? timer.status(item: .episode)
     }
 
     @ViewBuilder private var rows: some View {
@@ -425,45 +436,79 @@ struct PlayerPanel: View {
         }
     }
 
+    /// The header's and the lists' inset from the panel's sides, so the tiles and rows line up under the title.
+    static let inset: CGFloat = 16
+
     /// A page's list: on the glass when docked, its rows a light veil over it; in a sheet, the sheet's own grouped list.
+    /// Inset from the panel's sides as the header is, rows, their backgrounds and separators included.
     private func form(@ViewBuilder _ content: () -> some View) -> some View {
         Form {
             Group { content() }
                 .listRowBackground(docked ? Color.white.opacity(0.09) : nil)
         }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(docked ? .hidden : .automatic)
+        .contentMargins(.horizontal, Self.inset, for: .scrollContent)
         .contentMargins(.top, 6, for: .scrollContent)
+        .contentMargins(.bottom, Self.inset, for: .scrollContent)
     }
 }
 
-/// A quick setting at the top of the player panel: its icon, its name and what it is set to. A tap changes it at once
-/// (Picture Size, Aspect Ratio), does it (Save Frame) or opens its page (Sleep Timer).
+/// A quick setting at the top of the player panel, Control Center style: an icon over one line, every tile the same
+/// size with its icon and label in the same place. A toggle that is on, or a choice away from its default, has a bright
+/// plate; the rest a dim one. A choice's label is its current value (Fill, 16:9, 30 Minutes); VoiceOver hears its name
+/// and state. A tap changes it at once (Picture Size, Aspect Ratio), does it (Save Frame) or opens its page (Sleep Timer).
 struct PlayerPanelTile: View {
     let symbol: String
     var tint: Color = .gray
+    /// What the tile reads: its name, or a choice's current value.
     let title: String
+    /// The setting's name for VoiceOver where the label is its value.
+    var name: String? = nil
+    /// The state for VoiceOver: a choice's value, or On/Off for a toggle.
     var value: String? = nil
     var on = false
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
 
+    /// A toggle: on is the bright plate, and VoiceOver hears On or Off.
+    init(symbol: String, tint: Color = .gray, title: String, toggle: Bool, action: @escaping () -> Void) {
+        self.init(symbol: symbol, tint: tint, title: title, value: L10n.text(toggle ? "On" : "Off"), on: toggle, action: action)
+    }
+
+    init(symbol: String, tint: Color = .gray, title: String, name: String? = nil, value: String? = nil, on: Bool = false,
+         action: @escaping () -> Void) {
+        self.symbol = symbol
+        self.tint = tint
+        self.title = title
+        self.name = name
+        self.value = value
+        self.on = on
+        self.action = action
+    }
+
+    static let height: CGFloat = 64
+
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                SettingsIcon(symbol: symbol, tint: tint)
-                Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                if let value { Text(value).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75) }
+            VStack(spacing: 6) {
+                SettingsIcon(symbol: symbol, tint: tint, size: 24)
+                Text(title).font(.caption.weight(.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.8).truncationMode(.tail)
+                    .foregroundStyle(on ? Color.black : Color.white)
             }
             .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, minHeight: 76)
-            .background(on ? AnyShapeStyle(Color.accentColor.opacity(0.4)) : AnyShapeStyle(.white.opacity(0.1)),
+            .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height)
+            .background(on ? AnyShapeStyle(.white.opacity(0.92)) : AnyShapeStyle(.white.opacity(0.12)),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .opacity(enabled ? 1 : 0.4)
+            .animation(.smooth(duration: 0.2), value: on)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilityLabel(name ?? title)
         .accessibilityValue(value ?? "")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -501,7 +546,8 @@ struct PlayerPanelDock<Panel: View>: View {
             .frame(maxHeight: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous), backed: true)
-            .padding(.vertical, 8).padding(.trailing, 8)
+            // Clear of the screen's top and bottom edges in landscape, where the safe area has no inset at the top.
+            .padding(.vertical, 12).padding(.trailing, 10)
             .offset(x: drag)
             .simultaneousGesture(DragGesture(minimumDistance: 20)
                 .onChanged { value in
