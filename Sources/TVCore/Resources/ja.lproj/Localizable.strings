@@ -1187,6 +1187,9 @@
 "Learn More" = "詳しく見る";
 "Messages" = "メッセージ";
 "No Messages" = "メッセージはありません";
+"Clear Read Messages" = "既読メッセージを消去";
+"Clear read messages?" = "既読メッセージを消去しますか？";
+"Read messages are removed from this page. Unread messages stay." = "既読メッセージはこのページから削除され、未読メッセージは残ります。";
 "News and notices from Yingxia appear here." = "映匣からのお知らせがここに表示されます。";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@ から応答がありません。映匣が開いていて、両方のデバイスが同じネットワークにあることを確認してください。";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "「設定」App で映匣の「ローカルネットワーク」をオンにしてから、もう一度お試しください。";

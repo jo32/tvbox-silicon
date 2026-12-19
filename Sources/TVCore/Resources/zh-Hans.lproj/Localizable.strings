@@ -1190,6 +1190,9 @@
 "Learn More" = "了解更多";
 "Messages" = "消息";
 "No Messages" = "没有消息";
+"Clear Read Messages" = "清除已读消息";
+"Clear read messages?" = "清除已读消息？";
+"Read messages are removed from this page. Unread messages stay." = "已读消息会从此页移除，未读消息保留。";
 "News and notices from Yingxia appear here." = "映匣的公告和通知会显示在这里。";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@ 没有回应。请确认它已打开映匣，并且两台设备在同一网络中。";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "请在“设置”App 中为映匣打开“本地网络”，然后再试一次。";

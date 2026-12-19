@@ -9,7 +9,9 @@ import TVCore
     /// Messages not shown yet; they put a New badge on Messages.
     var unread: [MessageFeed.Message] { pending }
     /// Every message for this build that is live now, read or not, in the feed's order: the Messages page.
-    var all: [MessageFeed.Message] { feed.messages.filter { $0.applies(to: build) } }
+    var all: [MessageFeed.Message] { feed.messages.filter { $0.applies(to: build) && !cleared.contains($0.id) } }
+    /// Whether any live message has been read and can be cleared from the page (#6155).
+    var hasReadMessages: Bool { all.contains { seen.contains($0.id) } }
     private var pending: [MessageFeed.Message] = []
     private var feed: MessageFeed
     private var checking = false
@@ -74,6 +76,15 @@ import TVCore
         }
     }
 
+    /// Hides every read message from the page for good; unread ones stay, and a cleared message
+    /// never pops up again because clearing only takes messages already recorded as shown (#6155).
+    func clearReadMessages() {
+        let read = all.map(\.id).filter { seen.contains($0) && !cleared.contains($0) }
+        guard !read.isEmpty else { return }
+        defaults.set(Array((cleared + read).suffix(200)), forKey: Keys.cleared)
+        refresh()
+    }
+
     /// Records every live message as shown, as when someone reads them on the Messages page.
     func markAllRead() {
         let new = all.map(\.id).filter { !seen.contains($0) }
@@ -83,6 +94,7 @@ import TVCore
     }
 
     private var seen: [String] { defaults.stringArray(forKey: Keys.seen) ?? [] }
+    private var cleared: [String] { defaults.stringArray(forKey: Keys.cleared) ?? [] }
 
     private func refresh() {
         let next = feed.pending(for: build, seen: Set(seen))
@@ -94,6 +106,7 @@ import TVCore
         static let validator = "messages.validator"
         static let checked = "messages.lastChecked"
         static let seen = "messages.seen"
+        static let cleared = "messages.cleared"
     }
 }
 
@@ -143,6 +156,7 @@ struct MessagesView: View {
     @Environment(\.openURL) private var openURL
     /// The messages that were unread when the page opened; they keep a dot while it is on screen.
     @State private var fresh: Set<String> = []
+    @State private var confirmingClear = false
 
     var body: some View {
         let messages = announcements.all
@@ -153,6 +167,13 @@ struct MessagesView: View {
             } else {
                 ScrollView {
                     VStack(spacing: 12) {
+                        if announcements.hasReadMessages {
+                            HStack {
+                                Spacer()
+                                Button(L10n.text("Clear Read Messages"), role: .destructive) { confirmingClear = true }
+                                    .accessibilityIdentifier("messages.clearRead")
+                            }
+                        }
                         ForEach(messages) { card($0) }
                     }
                     .pageContainer()
@@ -165,6 +186,12 @@ struct MessagesView: View {
         #endif
         .screenBackdrop()
         .screenTitle(L10n.text("Messages"))
+        .confirmationDialog(L10n.text("Clear read messages?"), isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button(L10n.text("Clear Read Messages"), role: .destructive) { announcements.clearReadMessages() }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("Read messages are removed from this page. Unread messages stay."))
+        }
         // Read at once, so a waiting message doesn't pop up over the page, and again after the check.
         .task { read(); await announcements.check(); read() }
     }
