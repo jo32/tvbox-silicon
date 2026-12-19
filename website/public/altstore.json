@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.58",
+          "buildVersion": "97",
+          "date": "2026-12-20",
+          "localizedDescription": "• “音乐”里可以听播客了\n• 歌单：调整顺序、分享，还有映匣热播\n• 相似歌曲、伴奏版和播放顺序\n• 歌词有了 Apple Music 式动效\n• iPhone 和 iPad 播放器更简洁\n• 漫画和小说\n• 点播源滑动流畅，登录信息随 iCloud 同步\n• 发现：新增 Prime Video 和迪士尼，加载失败会自动重试\n• 播放修复\n• 储存空间、消息和助手\n\n• Podcasts in Music\n• Playlists: Arrange, Share and See What's Popular\n• Similar Songs, Instrumentals and Play Order\n• Lyrics That Move Like Apple Music\n• A Simpler Player on iPhone and iPad\n• Comics and Novels\n• Sources: Smooth Scrolling and Synced Sign-ins\n• Discover: Prime Video, Disney and Fewer Try Agains\n• Player Fixes\n• Storage, Messages and the Assistant",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.58/Yingxia-1.8.58-ios.ipa",
+          "size": 251686438,
+          "sha256": "6937297dde81079d10a2076568d0ecda118896b26b736a0668aa7fbe7c997bbd",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.57",
           "buildVersion": "96",
           "date": "2026-12-19",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.54/Yingxia-1.8.54-ios.ipa",
           "size": 248719673,
           "sha256": "00d95029abfc06137ffe5ce4ab86f1f425b6ae817eaeaedb556d50fba38dd9f8",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.53",
-          "buildVersion": "92",
-          "date": "2026-12-16",
-          "localizedDescription": "• 新增 AetherEngine 播放内核\n• 积分排行榜\n• 所有版本都能通过 Apple 登录\n• 画中画保留字幕和弹幕\n• 发现、收藏和观看记录\n• 播放器、直播和搜索\n• 音乐和小说\n• 其他修复\n\n• AetherEngine Joins the Player Engines\n• Points Leaderboard\n• Sign in with Apple Everywhere\n• Picture in Picture Keeps Subtitles\n• Discover, Favorites and History\n• Player, Live TV and Search\n• Music and Novels\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.53/Yingxia-1.8.53-ios.ipa",
-          "size": 247477722,
-          "sha256": "fb5748097bbda1ee6dfa51d232e2500d953f15266b2247796f31b2cdea74a170",
           "minOSVersion": "17.0"
         }
       ],
