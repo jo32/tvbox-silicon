@@ -1914,12 +1914,15 @@ private struct DiscoverTVRow<Content: View>: View {
     }
 }
 
-/// A network's or studio's logo in white, or its name until the logo loads.
+/// A network's or studio's logo in white, or its name until the logo loads. Warner's shield keeps
+/// its own colours: it is a filled gold-and-blue badge, so template rendering (alpha only) fills
+/// it solid white and the WB letters vanish (#8056). The other logos are single-colour marks whose
+/// detail is in their alpha, and several are black or dark blue, so they still need the template.
 private struct DiscoverTVLogo: View {
     let brand: TMDBCatalog.Brand
     var body: some View {
         AsyncImage(url: MetadataProxy.route(brand.logo)) { phase in
-            if let image = phase.image { image.renderingMode(.template).resizable().scaledToFit() }
+            if let image = phase.image { image.renderingMode(brand.feed == .warner ? .original : .template).resizable().scaledToFit() }
             else { Text(brand.name).font(.system(size: 32, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6) }
         }
     }
@@ -2044,7 +2047,7 @@ private struct DiscoverBrandCard: View {
             LinearGradient(colors: [.black.opacity(0.65), .clear], startPoint: .leading, endPoint: .trailing)
             HStack {
                 AsyncImage(url: MetadataProxy.route(brand.logo)) { phase in
-                    if let image = phase.image { image.renderingMode(.template).resizable().scaledToFit() }
+                    if let image = phase.image { image.renderingMode(brand.feed == .warner ? .original : .template).resizable().scaledToFit() }
                     else { Text(brand.name).font(.system(size: 24, weight: .semibold)) }
                 }.frame(width: width * 0.44, height: 64)
                 Spacer(minLength: 0)
