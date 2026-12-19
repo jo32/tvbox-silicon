@@ -155,7 +155,14 @@ import TVCore
     /// A released chapter scrolled back into view takes its pictures back. Not right after a release: a row swapped
     /// for its placeholder out of sight may report appearing.
     func restore(_ chapter: Int) {
-        guard Date().timeIntervalSince(released) > 1, let at = loaded.firstIndex(where: { $0.index == chapter && $0.released }) else { return }
+        guard let at = loaded.firstIndex(where: { $0.index == chapter && $0.released }) else { return }
+        let wait = 1 - Date().timeIntervalSince(released)
+        guard wait <= 0 else {
+            // Scrolled back within the guard second: nothing would ask again, and the chapter stayed
+            // blank until scrolled away and back. Ask once more when the second is up.
+            Task { try? await Task.sleep(for: .seconds(wait + 0.05)); restore(chapter) }
+            return
+        }
         loaded[at].released = false
     }
 
