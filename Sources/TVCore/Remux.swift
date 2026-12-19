@@ -524,8 +524,9 @@ final class RangeConnection: NSObject, URLSessionDataDelegate, @unchecked Sendab
                     let start = buffer.startIndex + Int(offset - base)
                     let data = Data(buffer[start..<min(buffer.endIndex, start + count)])
                     position = max(position, offset + Int64(data.count))
-                    // Drop what lies well behind the reader, keeping `behind` for jumps back.
-                    let keep = position - Self.behind
+                    // Drop what lies well behind the reader, keeping `behind` for jumps back. A read that skipped ahead
+                    // and was let go before its bytes came leaves `position` past what arrived: count from the end then.
+                    let keep = min(position, end) - Self.behind
                     if keep - base > Self.behind {
                         buffer.removeSubrange(buffer.startIndex..<buffer.startIndex + Int(keep - base))
                         base = keep
