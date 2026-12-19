@@ -116,6 +116,16 @@ form first. Yingxia is free and open source, and the owner turned the ChatGPT si
 
 ## Tools (App/Agent/Tools)
 
+**Designing a tool's parameters.** Every character the model writes into a call costs generation time (a 12-19 log:
+32 s and 13k tokens to write ids for five calls), so:
+- Ids are short handles. `AgentToolKit.encodeID` gives `prefix_` and 10 hex digits and keeps the parts in
+  `AgentIDTable` (saved beside the conversation as `ids.json`, last 4,000). Never put addresses or payloads in an id.
+  Ids from a source's own lists that are already short (`sub_`, `f_`, `h_`, `g_`, `s_`) are digests the tool looks up.
+- Let the model select instead of enumerate: a query, filter or `match` words (as the source-group tools do) instead
+  of a long list of ids, and one call that takes many ids instead of one call per item.
+- Never make the model copy back what a tool gave it: edits are find/replace (`script_write`), not the whole text.
+- Keep results small too: a `brief` mode for long lists, `capped` pages, and only the fields the next step needs.
+
 `AppAgentTools.all(store:)` returns every tool. Each is small, typed by its JSON Schema, and returns compact JSON
 (lists capped at ~30 items with a `more` count). Effects: read / change / destructive.
 

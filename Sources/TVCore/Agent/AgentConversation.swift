@@ -101,6 +101,8 @@ public protocol AgentDescribedTool: AgentTool {
         stop()
         messages = []; streamingText = ""; failure = nil
         store?.delete()
+        // The kept conversation's ids go with it.
+        if store != nil { AgentIDTable.shared.removeAll() }
     }
 
     // MARK: The loop
@@ -320,6 +322,8 @@ public struct AgentConversationStore: Sendable {
         let location: FileManager.SearchPathDirectory = .applicationSupportDirectory
         #endif
         let folder = FileManager.default.urls(for: location, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/Assistant", isDirectory: true)
+        // The handles the conversation's ids stand for live beside it.
+        AgentIDTable.shared.persist(in: folder)
         return AgentConversationStore(file: folder.appendingPathComponent("conversation.json"))
     }
 
