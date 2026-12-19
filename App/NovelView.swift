@@ -652,27 +652,45 @@ struct NovelSearchView: View {
         let mine = generation
         hits = []; searched = 0; failed = 0; total = sources.count; running = true
         defer { if generation == mine { running = false } }
-        // Cancelling this task (Stop, new words, leaving the page) ends the loop and drops the stream, which cancels the
-        // searches still running.
+        // A big list holds thousands of sources. Merging and publishing on every answer used to sort the accumulated
+        // hits and redraw the grid thousands of times on the main thread, which made the search look even slower than
+        // the network. Collect answers for a short interval instead; they are merged in arrival order, so the result
+        // is the same. Cancelling this task (Stop, new words, leaving the page) ends the loop and drops the stream,
+        // which cancels the searches still running.
+        var pending: [[NovelBook]] = []
+        var lastFlush = ContinuousClock.now
         for await answer in NovelBooks.search(keyword, in: sources) {
             if Task.isCancelled || key != searchKey { break }
             searched += 1
             searchedKey = key
             switch answer.result {
-            case .success(let books):
-                NovelBooks.merge(books, into: &hits, keyword: keyword, dimension: store.searchDimension, mode: store.searchMode)
+            case .success(let books): pending.append(books)
             case .failure: failed += 1
             }
-            store.lastSearch = (keyword, hits)
-            #if DEBUG
-            // `-qaNovelOpenFirst 1`: opens the first exact match once a few sources have it.
-            if UserDefaults.standard.bool(forKey: "qaNovelOpenFirst"), let hit = hits.first, hit.books.count >= 2, !openedFirst {
-                openedFirst = true
-                openRoute?(Route { AnyView(NovelDetailView(book: hit.book, alternatives: hit.books)) })
-            }
-            #endif
+            let now = ContinuousClock.now
+            guard pending.count >= 8 || lastFlush.duration(to: now) >= .milliseconds(120) else { continue }
+            flush(&pending, keyword: keyword)
+            lastFlush = now
         }
+        if !pending.isEmpty { flush(&pending, keyword: keyword) }
         if !Task.isCancelled, key == searchKey { searchedKey = key }
+    }
+
+    /// Merges the answers collected since the last flush in one pass: one sort and one published change instead of
+    /// one per source. The books keep their arrival order, which is what `merge` uses to break equal ranks.
+    private func flush(_ pending: inout [[NovelBook]], keyword: String) {
+        guard !pending.isEmpty else { return }
+        NovelBooks.merge(pending.flatMap { $0 }, into: &hits, keyword: keyword,
+                         dimension: store.searchDimension, mode: store.searchMode)
+        pending.removeAll()
+        store.lastSearch = (keyword, hits)
+        #if DEBUG
+        // `-qaNovelOpenFirst 1`: opens the first exact match once a few sources have it.
+        if UserDefaults.standard.bool(forKey: "qaNovelOpenFirst"), let hit = hits.first, hit.books.count >= 2, !openedFirst {
+            openedFirst = true
+            openRoute?(Route { AnyView(NovelDetailView(book: hit.book, alternatives: hit.books)) })
+        }
+        #endif
     }
 }
 
