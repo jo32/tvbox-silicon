@@ -133,6 +133,7 @@ actor BaiduFiles {
         var token: String?
         var last: Error = TVError.unsupported(L10n.text("%@ hasn't prepared a version of this video that Apple devices can play.", name))
         for quality in Self.qualities {
+            var waited = false
             for _ in 0..<2 {
                 var query = [("path", path), ("type", quality)]
                 if let token { query.append(("adToken", token)) }
@@ -149,8 +150,11 @@ actor BaiduFiles {
                     Diagnostics.shared.record(.info, "files", "baidu streaming refused: cookies sent=\(lastCookies.sent.sorted().joined(separator: ",")) set=\(lastCookies.set.sorted().joined(separator: ","))")
                     throw CloudFilesError.signInRequired(name)
                 }
-                // Asked to wait first; asked once per quality, so a token that never works doesn't loop.
-                if code == 133, let offered = answer["adToken"] as? String, !offered.isEmpty, token != offered {
+                // Asked to wait first; asked once per quality, so a token that never works doesn't loop. The
+                // wait is per quality even when Baidu re-offers the same token for the same file: comparing
+                // against the token carried over from a higher quality skipped every lower quality's wait.
+                if code == 133, let offered = answer["adToken"] as? String, !offered.isEmpty, !waited {
+                    waited = true
                     token = offered
                     try await wait(min(max(Int(Self.number(answer["adTime"]) ?? 0), 0), Self.longestWait))
                     continue
