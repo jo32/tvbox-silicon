@@ -1187,6 +1187,9 @@
 "Learn More" = "了解更多";
 "Messages" = "訊息";
 "No Messages" = "沒有訊息";
+"Clear Read Messages" = "清除已讀訊息";
+"Clear read messages?" = "清除已讀訊息？";
+"Read messages are removed from this page. Unread messages stay." = "已讀訊息會從此頁移除，未讀訊息保留。";
 "News and notices from Yingxia appear here." = "映匣的公告和通知會顯示在這裡。";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@ 沒有回應。請確認它已打開映匣，而且兩部裝置在同一個網路中。";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "請在「設定」App 中為映匣開啟「區域網路」，然後再試一次。";

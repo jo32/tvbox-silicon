@@ -1188,6 +1188,9 @@
 "Learn More" = "더 알아보기";
 "Messages" = "메시지";
 "No Messages" = "메시지 없음";
+"Clear Read Messages" = "읽은 메시지 지우기";
+"Clear read messages?" = "읽은 메시지를 지울까요?";
+"Read messages are removed from this page. Unread messages stay." = "읽은 메시지는 이 페이지에서 제거되고, 읽지 않은 메시지는 남습니다.";
 "News and notices from Yingxia appear here." = "Yingxia의 소식과 공지가 여기에 표시됩니다.";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@에서 응답하지 않습니다. 해당 기기에서 Yingxia가 열려 있고 두 기기가 같은 네트워크에 연결되어 있는지 확인하세요.";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "‘설정’ 앱에서 Yingxia의 ‘로컬 네트워크’를 켠 다음 다시 시도하세요.";
