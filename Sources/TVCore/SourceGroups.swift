@@ -173,11 +173,19 @@ public enum SubscriptionFiling {
 
     /// A subscription whose every source the viewer moved into their own groups: its card gives way to theirs, which is
     /// the point of the groups (#3670). Its sources' menus still open it. Hiding every source in a group empties the
-    /// group, so a filed source waiting in Hidden stands its card down too, or the card came back (#6502).
+    /// group, so a filed source waiting in Hidden stands its card down too, or the card came back (#6502). But a
+    /// hidden source that was never filed is in no group of the viewer's: hiding the last unfiled source empties the
+    /// subscription's own group too, and standing its card down then left no way to edit the subscription short of
+    /// unhiding everything (#8104), so such a source keeps the card.
     public static func away(entry: SubscriptionEntry, groups: [SourceGroup], document: Subscription?, folders: [SourceFolder], folderKey: (Site) -> String) -> Bool {
         guard entry.enabled, !folders.isEmpty, !groups.contains(where: { $0.id == entry.address }), let document,
               !document.sites.contains(where: \.isBuiltIn) else { return false }
         let filed = Set(folders.flatMap(\.keys))
+        let hiddenUnfiled = groups.contains { group in
+            group.kind == .hidden &&
+                group.sites.contains { $0.provenance?.origin == document.origin && !filed.contains(folderKey($0)) }
+        }
+        guard !hiddenUnfiled else { return false }
         return groups.contains { group in
             (group.folderID != nil || group.kind == .hidden) &&
                 group.sites.contains { $0.provenance?.origin == document.origin && filed.contains(folderKey($0)) }
@@ -191,16 +199,21 @@ public enum SubscriptionFiling {
         guard !folders.isEmpty else { return [] }
         let filed = Set(folders.flatMap(\.keys))
         let ids = Set(groups.map(\.id))
-        // The subscriptions, by origin, with a filed source in one of the viewer's groups or in Hidden.
+        // The subscriptions, by origin, with a filed source in one of the viewer's groups or in Hidden; and those
+        // with a hidden source that was never filed, whose card stays (#8104).
         var origins = Set<URL>()
+        var hiddenUnfiled = Set<URL>()
         for group in groups where group.folderID != nil || group.kind == .hidden {
             for site in group.sites {
-                if let origin = site.provenance?.origin, filed.contains(folderKey(site)) { origins.insert(origin) }
+                guard let origin = site.provenance?.origin else { continue }
+                if filed.contains(folderKey(site)) { origins.insert(origin) }
+                else if group.kind == .hidden { hiddenUnfiled.insert(origin) }
             }
         }
         return Set(entries.compactMap { entry in
             guard entry.enabled, !ids.contains(entry.address), let document = documents[entry.address],
-                  !document.sites.contains(where: \.isBuiltIn), origins.contains(document.origin) else { return nil }
+                  !document.sites.contains(where: \.isBuiltIn), origins.contains(document.origin),
+                  !hiddenUnfiled.contains(document.origin) else { return nil }
             return entry.address
         })
     }
