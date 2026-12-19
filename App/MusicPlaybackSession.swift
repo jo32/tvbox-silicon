@@ -697,6 +697,8 @@ typealias MusicTrack = TVCore.MusicTrack
         let previous = selection?.probe, at = currentSeconds
         let run = UUID(); generation = run
         task?.cancel(); startWatch?.cancel()
+        // The listener's channel choice supersedes a quality switch still resolving.
+        qualityTask?.cancel(); changingQuality = false
         phase = .resolving
         #if DEBUG
         // A `-qaMusicSources` demo song's made-up sources answer on this device (App/MusicQADemo.swift).
@@ -1969,13 +1971,16 @@ typealias MusicTrack = TVCore.MusicTrack
         guard let track, track.source == nil, let current = selection, !current.stream.url.isFileURL else { return }
         qualityTask?.cancel()
         changingQuality = true
-        let resolver = MusicResolver(preferences: preferences), cache = MusicStreamCache(), trackID = track.id
+        let resolver = MusicResolver(preferences: preferences), cache = MusicStreamCache(), trackID = track.id, run = generation
         Diagnostics.shared.record(.info, "music", "quality asked: \(preference.rawValue)")
         qualityTask = Task { [weak self] in
             let found = try? await resolver.select(track, preference: preference, cache: cache,
                                                    hedgeSlowLX: true)
             guard let self, !Task.isCancelled, self.track?.id == trackID, let playing = self.selection else { return }
             self.changingQuality = false
+            // Paused, or superseded by a channel choice / another song, while resolving: the answer is
+            // stale and must not restart or override what the listener did since.
+            guard self.generation == run, self.phase == .playing || self.phase == .loading else { return }
             guard let found, found.stream.url != playing.stream.url,
                   !(preference.wantsLossless && !found.probe.format.isLossless) else {
                 self.flash(found == nil || preference.wantsLossless ? L10n.text("No channel has this song in that quality.")
