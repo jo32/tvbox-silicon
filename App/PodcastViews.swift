@@ -67,8 +67,9 @@ enum PodcastText {
     }
 }
 
-/// The subscriptions, their newest episodes, and finding shows: a search of Apple's podcast directory, or a feed link
-/// (an Apple Podcasts link finds its feed).
+/// The subscriptions, what to hear next, and finding shows: a search of Apple's podcast directory, or a feed link
+/// (an Apple Podcasts link finds its feed). On iPhone, iPad and Mac the page opens on the shows' covers, then Up Next as
+/// cards in each cover's colour, then the other new episodes; Apple TV keeps its focusable lists.
 struct PodcastsView: View {
     @Environment(Store.self) private var store
     @State private var query = ""
@@ -84,6 +85,10 @@ struct PodcastsView: View {
     @State private var opening = false
 
     static var title: String { L10n.text("Podcasts") }
+    /// Up Next holds this many cards: one per show.
+    static let cards = 10
+    /// New episodes listed on the page under the cards; All New Episodes has the rest.
+    static let listed = 6
 
     private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     /// The field holds a web address: a feed, or an Apple Podcasts page.
@@ -131,16 +136,134 @@ struct PodcastsView: View {
             await library.reloadRecent()
             await library.refreshAll()
         }
+        .podcastNotesSheet()
         .musicPlayerInset()
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
         #endif
     }
 
+    /// What to hear next, one episode per show: the ones started, last heard first, then each show's newest unheard.
+    static func upNext(_ fresh: [PodcastEpisode], library: PodcastLibrary) -> [PodcastEpisode] {
+        let started = fresh.filter {
+            if case .inProgress = library.state(of: $0) { true } else { false }
+        }.sorted { (library.progress[$0.id]?.updated ?? .distantPast) > (library.progress[$1.id]?.updated ?? .distantPast) }
+        var shows = Set<URL>()
+        return (started + fresh).filter { shows.insert($0.feed).inserted }.prefix(cards).map { $0 }
+    }
+
     // MARK: Subscriptions
 
     @ViewBuilder private func home(_ library: PodcastLibrary) -> some View {
         let fresh = library.recent.filter { library.state(of: $0) != .played }
+        #if os(tvOS)
+        tvHome(library, fresh: fresh)
+        #else
+        if library.shows.isEmpty {
+            invitation
+        } else {
+            let upNext = Self.upNext(fresh, library: library)
+            let carded = Set(upNext.map(\.id))
+            let rest = fresh.filter { !carded.contains($0.id) }
+            HStack {
+                sectionTitle(L10n.text("Your Shows"))
+                Spacer()
+                if !library.refreshing.isEmpty { ProgressView().appControlSize(.small) }
+            }
+            PodcastRail {
+                ForEach(library.shows) { show in
+                    RouteLink { PodcastShowView(feed: show.feed) } label: {
+                        PodcastShowTile(show: show, failed: library.failures[show.id] != nil && library.episodes[show.id] == nil && show.fetched == nil)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { try? await library.refresh(show.feed) } }
+                        Divider()
+                        Button(L10n.text("Unsubscribe"), menuIcon: "minus.circle", role: .destructive) { library.unsubscribe(show.feed) }
+                    }
+                }
+            }
+            .padding(.bottom, 20)
+            if !upNext.isEmpty {
+                sectionTitle(L10n.text("Up Next"))
+                PodcastRail(spacing: 12) {
+                    ForEach(upNext) { episode in
+                        PodcastUpNextCard(episode: episode, queue: upNext, tintCover: library.show(episode.feed)?.image ?? episode.image)
+                            #if os(macOS)
+                            .frame(width: PodcastMetrics.cardWidth)
+                            #else
+                            .containerRelativeFrame(.horizontal) { length, _ in min(length - Layout.gutter * 2 - 28, PodcastMetrics.cardWidth) }
+                            #endif
+                    }
+                }
+                .padding(.bottom, 20)
+                .accessibilityIdentifier("podcasts.upNext")
+            }
+            if !rest.isEmpty {
+                RouteLink { PodcastNewEpisodesView() } label: {
+                    HStack(spacing: 8) {
+                        sectionTitle(L10n.text("All New Episodes"))
+                        Text("\(fresh.count)").font(.title3).monospacedDigit().foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("podcasts.newEpisodes")
+                ForEach(rest.prefix(Self.listed)) { episode in
+                    PodcastEpisodeRow(episode: episode, showsCover: true, queue: Array(rest.prefix(50)))
+                }
+            }
+        }
+        #endif
+    }
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text).font(.title3.weight(.bold)).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
+    }
+
+    #if !os(tvOS)
+    /// No shows yet: a quiet invitation to search, with a few topics to start from.
+    private var invitation: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "dot.radiowaves.left.and.right")
+                .font(.system(size: 30, weight: .medium)).foregroundStyle(Brand.accent)
+                .frame(width: 84, height: 84)
+                .glassSurface(.regular, in: Circle())
+                .padding(.bottom, 4)
+            Text(L10n.text("No Podcasts Yet")).font(.title3.weight(.bold))
+            Text(L10n.text("Search for a show above, or paste its RSS feed or Apple Podcasts link. New episodes show up here."))
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 320)
+            let topics = [L10n.text("News"), L10n.text("Technology"), L10n.text("Business"), L10n.text("History"), L10n.text("Comedy")]
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { ForEach(topics, id: \.self, content: topic) }
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) { ForEach(topics.prefix(3), id: \.self, content: topic) }
+                    HStack(spacing: 8) { ForEach(topics.suffix(2), id: \.self, content: topic) }
+                }
+            }
+            .padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 56)
+        .accessibilityIdentifier("podcasts.empty")
+    }
+
+    private func topic(_ term: String) -> some View {
+        Button { query = term } label: {
+            Text(term).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                .padding(.horizontal, 16).frame(height: 36)
+                .glassSurface(.regular, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+    #endif
+
+    #if os(tvOS)
+    /// Apple TV: the new episodes as focusable rows, then the shows.
+    @ViewBuilder private func tvHome(_ library: PodcastLibrary, fresh: [PodcastEpisode]) -> some View {
         if !fresh.isEmpty {
             SectionHeader(title: L10n.text("New Episodes")).padding(.bottom, 8).tvFocusSection()
             ForEach(fresh.prefix(5)) { episode in
@@ -149,11 +272,7 @@ struct PodcastsView: View {
             if fresh.count > 5 {
                 RouteLink { PodcastNewEpisodesView() } label: {
                     HStack(spacing: MusicLayout.gap) {
-                        #if os(tvOS)
                         PodcastTVTile(symbol: "sparkles", tint: .purple)
-                        #else
-                        SettingsIcon(symbol: "sparkles", tint: .purple)
-                        #endif
                         Text(L10n.text("All New Episodes")).font(.headline).foregroundStyle(.primary)
                         Spacer(minLength: 8)
                         Text("\(fresh.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
@@ -192,6 +311,7 @@ struct PodcastsView: View {
             }
         }
     }
+    #endif
 
     // MARK: Finding shows
 
@@ -315,23 +435,43 @@ private struct PodcastShowLabel: View {
     }
 }
 
-/// One show: its cover and description, Subscribe, and its episodes newest first. A show not subscribed to is fetched
-/// for the page only.
+/// One show: its cover over a wash of the cover's colour, its name and maker, Play (or Continue) as the one white pill,
+/// the subscription as a quieter glass control beside it, its description, and its episodes newest first. A show not
+/// subscribed to is fetched for the page only.
 struct PodcastShowView: View {
     let feed: URL
     /// What the directory said of it, shown while the feed loads.
     var hint: PodcastDirectory.Result?
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     @State private var preview: PodcastShow?
     @State private var previewEpisodes: [PodcastEpisode] = []
     @State private var loading = false
     @State private var error: String?
     @State private var expanded = false
+    /// The big title is on screen: the navigation bar leaves the name out until it scrolls away.
+    @State private var titleInView = true
+    @State private var confirmsUnsubscribe = false
+    @State private var tint: Color?
 
     private var library: PodcastLibrary { store.podcasts }
     private var show: PodcastShow? { library.show(feed) ?? preview }
     private var episodes: [PodcastEpisode] { library.episodes[feed.absoluteString] ?? previewEpisodes }
     private var title: String { show?.title ?? hint?.title ?? "" }
+    private var cover: URL? { show?.image ?? hint?.artwork }
+
+    private var wide: Bool {
+        #if os(macOS)
+        true
+        #elseif os(iOS)
+        sizeClass == .regular
+        #else
+        true
+        #endif
+    }
 
     var body: some View {
         let episodes = episodes
@@ -339,8 +479,10 @@ struct PodcastShowView: View {
             LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 #if os(tvOS)
                 MusicNowPlayingButton()
+                tvHeader(episodes).padding(.bottom, 20)
+                #else
+                header(episodes).padding(.bottom, 24)
                 #endif
-                header(episodes).padding(.bottom, 20)
                 if episodes.isEmpty {
                     if loading {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -351,20 +493,45 @@ struct PodcastShowView: View {
                                      message: L10n.text("This feed lists no episodes to play."))
                     }
                 }
+                #if !os(tvOS)
+                if !episodes.isEmpty {
+                    Text(PodcastText.episodes(episodes.count)).font(.title3.weight(.bold)).monospacedDigit()
+                        .accessibilityAddTraits(.isHeader)
+                }
+                #endif
                 ForEach(episodes) { episode in
                     PodcastEpisodeRow(episode: episode, queue: episodes, preview: show)
                 }
             }
             .glassRowInsets()
             .pageContainer()
+            #if !os(tvOS)
+            .background(alignment: .top) { backdrop }
+            #endif
         }
         .screenBackdrop()
+        #if os(iOS)
+        .screenTitle(titleInView ? "" : title)
+        #else
         .screenTitle(title)
+        #endif
         #if os(macOS)
         .toolbar(removing: .title)
         #endif
         .refreshable { await load(force: true) }
         .task(id: feed) { await load(force: false) }
+        .task(id: cover) {
+            guard let cover else { return }
+            if let known = PodcastTint.cached(cover) { tint = known; return }
+            let found = await PodcastTint.color(cover)
+            withAnimation(.easeInOut(duration: 0.5)) { tint = found }
+        }
+        #if !os(tvOS)
+        .confirmationDialog(title, isPresented: $confirmsUnsubscribe, titleVisibility: .visible) {
+            Button(L10n.text("Unsubscribe"), role: .destructive) { unsubscribe(episodes) }
+        }
+        #endif
+        .podcastNotesSheet()
         .musicPlayerInset()
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
@@ -389,11 +556,161 @@ struct PodcastShowView: View {
         }
     }
 
+    /// The page keeps showing the show and its episodes once it is no longer subscribed to.
+    private func unsubscribe(_ episodes: [PodcastEpisode]) {
+        let kept = show
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.78)) {
+            library.unsubscribe(feed)
+            preview = kept
+            previewEpisodes = episodes
+        }
+    }
+
+    /// The episode the pill plays: one started, else the newest not heard, else the newest.
+    private func next(_ episodes: [PodcastEpisode]) -> PodcastEpisode? {
+        episodes.first { if case .inProgress = library.state(of: $0) { true } else { false } }
+            ?? episodes.first { library.state(of: $0) == .unplayed }
+            ?? episodes.first
+    }
+
+    #if !os(tvOS)
+    /// The cover's colour from the top of the page, fading into it.
+    private var backdrop: some View {
+        let color = tint ?? .clear
+        let strength = scheme == .dark ? 1.0 : 0.45
+        return LinearGradient(stops: [.init(color: color.opacity(0.95 * strength), location: 0),
+                                      .init(color: color.opacity(0.6 * strength), location: 0.42),
+                                      .init(color: color.opacity(0), location: 1)],
+                              startPoint: .top, endPoint: .bottom)
+            .frame(height: 800)
+            .offset(y: -320)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder private func header(_ episodes: [PodcastEpisode]) -> some View {
+        let art = MusicArtwork(url: cover, size: PodcastMetrics.showCover, symbol: "dot.radiowaves.left.and.right")
+            .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+        VStack(alignment: wide ? .leading : .center, spacing: 18) {
+            if wide {
+                HStack(alignment: .bottom, spacing: 26) {
+                    art
+                    VStack(alignment: .leading, spacing: 16) {
+                        titleBlock(alignment: .leading)
+                        actions(episodes)
+                    }
+                    Spacer(minLength: 0)
+                }
+            } else {
+                art.padding(.top, 6)
+                titleBlock(alignment: .center)
+                actions(episodes)
+            }
+            if let summary = PodcastNotes.clean(show?.summary) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(expanded ? nil : 3)
+                    Button(L10n.text(expanded ? "Show Less" : "More")) { withAnimation(.smooth(duration: 0.25)) { expanded.toggle() } }
+                        .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.accent)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
+    }
+
+    private func titleBlock(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 4) {
+            Text(title).font(wide ? .largeTitle.weight(.bold) : .title2.weight(.bold))
+                .multilineTextAlignment(alignment == .center ? .center : .leading).lineLimit(3)
+                .onScrolledIntoView(threshold: 0.01) { titleInView = $0 }
+            if let author = show?.author ?? hint?.author, !author.isEmpty {
+                Text(author).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(2)
+                    .multilineTextAlignment(alignment == .center ? .center : .leading)
+            }
+        }
+    }
+
+    /// One white pill (Play Latest, or Continue Playing with the time left); the subscription beside it as glass:
+    /// a "+ Subscribe" pill that folds into a round check once subscribed; and More, a round glass button.
+    @ViewBuilder private func actions(_ episodes: [PodcastEpisode]) -> some View {
+        let subscribed = library.isSubscribed(feed)
+        let size = PodcastMetrics.button
+        HStack(spacing: 10) {
+            if let next = next(episodes) {
+                let state = library.state(of: next)
+                let current = store.music.track?.source?.podcastKey == next.id
+                let resumes = if case .inProgress = state { true } else { false }
+                Button { PodcastPlayer.playOrToggle(next, in: [next], store: store, show: show) } label: {
+                    PodcastPlayPill(state: state == .played ? .unplayed : state, duration: next.duration, current: current,
+                                    inverted: scheme == .light, title: L10n.text(resumes ? "Continue Playing" : "Play Latest"),
+                                    height: size, stretches: !wide)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("podcast.play")
+            }
+            if subscribed {
+                Button { confirmsUnsubscribe = true } label: {
+                    Image(systemName: "checkmark").font(.system(size: size * 0.34, weight: .bold)).foregroundStyle(.primary)
+                        .frame(width: size, height: size)
+                        .glassSurface(.regular, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                .accessibilityLabel(L10n.text("Subscribed"))
+                .accessibilityHint(L10n.text("Unsubscribe"))
+                .accessibilityIdentifier("podcast.subscribed")
+            } else {
+                Button {
+                    guard let show else { return }
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) { library.subscribe(show, episodes: episodes) }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus").font(.system(size: size * 0.32, weight: .bold))
+                        Text(L10n.text("Subscribe"))
+                    }
+                    .font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 18).frame(height: size)
+                    .glassSurface(.regular, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(show == nil)
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+                .accessibilityIdentifier("podcast.subscribe")
+            }
+            Menu {
+                Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { await load(force: true) } }
+                if subscribed {
+                    Button(L10n.text("Mark All as Played"), menuIcon: "text.badge.checkmark") { library.setPlayed(true, episodes) }
+                        .disabled(episodes.isEmpty)
+                    Divider()
+                    Button(L10n.text("Unsubscribe"), menuIcon: "minus.circle", role: .destructive) { unsubscribe(episodes) }
+                }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: size * 0.34, weight: .bold)).foregroundStyle(.primary)
+                    .frame(width: size, height: size)
+                    .glassSurface(.regular, in: Circle())
+                    .contentShape(Circle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            #if os(macOS)
+            .menuIndicator(.hidden)
+            #endif
+            .accessibilityLabel(L10n.text("More"))
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.72), value: subscribed)
+        .frame(maxWidth: wide ? nil : 520)
+    }
+    #endif
+
+    #if os(tvOS)
+    @ViewBuilder private func tvHeader(_ episodes: [PodcastEpisode]) -> some View {
         let subscribed = library.isSubscribed(feed)
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: MusicLayout.gap + 4) {
-                MusicArtwork(url: show?.image ?? hint?.artwork, size: MusicLayout.header, symbol: "dot.radiowaves.left.and.right")
+                MusicArtwork(url: cover, size: MusicLayout.header, symbol: "dot.radiowaves.left.and.right")
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title).font(.title2.weight(.bold)).lineLimit(3)
                     if let author = show?.author ?? hint?.author, !author.isEmpty {
@@ -406,8 +723,15 @@ struct PodcastShowView: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 12) {
+                if let next = next(episodes) {
+                    let resumes = if case .inProgress = library.state(of: next) { true } else { false }
+                    Button(L10n.text(resumes ? "Continue Playing" : "Play Latest"), menuIcon: "play.fill") {
+                        PodcastPlayer.play(next, in: [next], store: store, show: show)
+                    }
+                    .controlButton()
+                }
                 if subscribed {
-                    Button(L10n.text("Subscribed"), menuIcon: "checkmark.circle") { library.unsubscribe(feed) }
+                    Button(L10n.text("Subscribed"), menuIcon: "checkmark.circle") { unsubscribe(episodes) }
                         .controlButton()
                         .accessibilityHint(L10n.text("Unsubscribe"))
                 } else {
@@ -417,20 +741,13 @@ struct PodcastShowView: View {
                     .controlButton(prominent: true)
                     .disabled(show == nil)
                 }
-                if let next = episodes.first(where: { library.state(of: $0) != .played }) ?? episodes.first {
-                    Button(L10n.text(library.state(of: next) == .unplayed || library.state(of: next) == .played ? "Play Latest" : "Resume"),
-                           menuIcon: "play.fill") {
-                        PodcastPlayer.play(next, in: [next], store: store, show: show)
-                    }
-                    .controlButton()
-                }
                 if subscribed {
                     Menu {
                         Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { await load(force: true) } }
                         Button(L10n.text("Mark All as Played"), menuIcon: "text.badge.checkmark") { library.setPlayed(true, episodes) }
                             .disabled(episodes.isEmpty)
                         Divider()
-                        Button(L10n.text("Unsubscribe"), menuIcon: "minus.circle", role: .destructive) { library.unsubscribe(feed) }
+                        Button(L10n.text("Unsubscribe"), menuIcon: "minus.circle", role: .destructive) { unsubscribe(episodes) }
                     } label: {
                         Image(systemName: "ellipsis").frame(minHeight: 20)
                     }
@@ -440,15 +757,12 @@ struct PodcastShowView: View {
             }
             .fixedSize()
             .tvFocusSection()
-            if let summary = show?.summary, !summary.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(expanded ? nil : 3)
-                    Button(L10n.text(expanded ? "Show Less" : "More")) { withAnimation(.smooth(duration: 0.25)) { expanded.toggle() } }
-                        .buttonStyle(.plain).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.accent)
-                }
+            if let summary = PodcastNotes.clean(show?.summary) {
+                Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
             }
         }
     }
+    #endif
 }
 
 extension PodcastText {
@@ -489,6 +803,7 @@ struct PodcastNewEpisodesView: View {
         .toolbar(removing: .title)
         #endif
         .refreshable { await library.refreshAll(force: true) }
+        .podcastNotesSheet()
         .musicPlayerInset()
     }
 }
@@ -504,89 +819,17 @@ struct PodcastNewEpisodesView: View {
         store.music.play(MusicQueue(tracks: tracks, start: 0, source: name))
     }
 
+    /// The episode playing pauses (or goes on); any other starts.
+    static func playOrToggle(_ episode: PodcastEpisode, in list: [PodcastEpisode], store: Store, show preview: PodcastShow? = nil) {
+        if store.music.track?.source?.podcastKey == episode.id, store.music.failure == nil {
+            store.music.toggle()
+        } else {
+            play(episode, in: list, store: store, show: preview)
+        }
+    }
+
     static func track(for episode: PodcastEpisode, store: Store, preview: PodcastShow? = nil) -> MusicTrack {
         let show = store.podcasts.show(episode.feed) ?? preview
         return episode.track(show: show?.title ?? "", cover: show?.image)
-    }
-}
-
-/// An episode: its date, title, notes and how far it was heard. Tapping plays it (from its place); its menu queues it
-/// or marks it played.
-struct PodcastEpisodeRow: View {
-    @Environment(Store.self) private var store
-    let episode: PodcastEpisode
-    /// In lists of several shows: the show's cover and name.
-    var showsCover = false
-    /// The list it is in: what plays after it.
-    let queue: [PodcastEpisode]
-    /// The show of a page not subscribed to, for its name and cover.
-    var preview: PodcastShow?
-
-    var body: some View {
-        let library = store.podcasts
-        let state = library.state(of: episode)
-        let current = store.music.track?.source?.podcastKey == episode.id
-        Button { PodcastPlayer.play(episode, in: queue, store: store, show: preview) } label: {
-            HStack(alignment: .top, spacing: MusicLayout.gap) {
-                if showsCover {
-                    MusicArtwork(url: episode.image ?? library.show(episode.feed)?.image, size: MusicLayout.art,
-                                 symbol: "dot.radiowaves.left.and.right")
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        if state == .unplayed {
-                            Circle().fill(Brand.accent).frame(width: 7, height: 7).accessibilityLabel(L10n.text("Unplayed"))
-                        }
-                        Text(meta(library)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Text(episode.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                        .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : state == .played ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                    if let summary = episode.summary {
-                        Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
-                    }
-                    status(state)
-                }
-                Spacer(minLength: 8)
-                if current { MusicActivityMark() }
-            }
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-        }
-        .glassRow()
-        .contextMenu {
-            Button(L10n.text("Play"), menuIcon: "play.fill") { PodcastPlayer.play(episode, in: [episode], store: store, show: preview) }
-            Button { store.music.playNext([PodcastPlayer.track(for: episode, store: store, preview: preview)]) } label: {
-                Label(L10n.text("Play Next"), menuIcon: "text.line.first.and.arrowtriangle.forward")
-            }
-            if state == .played {
-                Button(L10n.text("Mark as Unplayed"), menuIcon: "circle") { library.setPlayed(false, [episode]) }
-            } else {
-                Button(L10n.text("Mark as Played"), menuIcon: "checkmark.circle") { library.setPlayed(true, [episode]) }
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func meta(_ library: PodcastLibrary) -> String {
-        let show = showsCover ? library.show(episode.feed)?.title : nil
-        return [episode.published.map(PodcastText.date), show].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    @ViewBuilder private func status(_ state: PodcastEpisodeState) -> some View {
-        switch state {
-        case .played:
-            Label(L10n.text("Played"), menuIcon: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
-        case .inProgress(let remaining, let fraction):
-            HStack(spacing: 8) {
-                ProgressView(value: fraction).tint(Brand.accent).frame(width: 60)
-                if let remaining {
-                    Text(L10n.text("%@ left", PodcastText.length(remaining))).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                }
-            }
-        case .unplayed:
-            if let duration = episode.duration {
-                Text(PodcastText.length(duration)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-            }
-        }
     }
 }
