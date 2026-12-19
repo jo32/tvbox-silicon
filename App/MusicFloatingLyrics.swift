@@ -414,7 +414,7 @@ struct MusicFloatingLyricsView: View {
         if !frame.title.isEmpty, frame.content.index != nil {
             lines.append((frame.title, face.boldFont(size: 24), CGColor(gray: 1, alpha: 0.45)))
         }
-        lines.append((frame.content.current, face.boldFont(size: 50 * scale), cg(appearance.sungColor, white)))
+        lines.append((frame.content.current, face.boldFont(size: 50 * scale), cg(appearance.highlightColor ?? appearance.sungColor, white)))
         if let next = frame.content.next, !next.isEmpty {
             lines.append((next, face.boldFont(size: 36 * scale), cg(appearance.upcomingColor, CGColor(gray: 1, alpha: 0.6))))
         }
