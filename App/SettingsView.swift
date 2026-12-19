@@ -3528,7 +3528,8 @@ struct RatingSitesView: View {
 /// keeps a downloaded one selectable instead of greyed out as unknown data.
 enum SubscriptionFile {
     static let types: [UTType] = [.json, .pythonScript, .javaScript, .m3uPlaylist, .plainText, .pdf, .data]
-        + ["yxjs", "yxpy", "epub"].compactMap { UTType(filenameExtension: $0) }
+        + ["yxjs", "yxpy"].compactMap { UTType(filenameExtension: $0) }
+        + ["epub"].compactMap { UTType(filenameExtension: $0) }
 }
 
 #if !os(tvOS)
