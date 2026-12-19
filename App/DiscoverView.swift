@@ -115,7 +115,7 @@ import TVCore
             // Past the device's HTTP cache every time: the accounts site's edge stretches these answers' max-age to
             // 4 hours on a cache hit, and the list kept here already covers the time in between.
             let list = try await Audience.popular(reload: true)
-            return await Self.items(list.works.compactMap { $0.title }.prefix(Self.popularShown)).compactMap { $0 }
+            return await DiscoverTitles.items(list.works.compactMap { $0.title }.prefix(Self.popularShown)).compactMap { $0 }
         }
         if case .fetched(let found) = outcome, !Task.isCancelled { popular = found }
     }
@@ -134,7 +134,7 @@ import TVCore
             // Past the device's HTTP cache, as Popular's (above).
             let list = try await Audience.commented(reload: true)
             let entries = list.works.filter { $0.title != nil && !$0.notes.isEmpty }
-            let found = await Self.items(entries.compactMap { $0.title })
+            let found = await DiscoverTitles.items(entries.compactMap { $0.title })
             return zip(entries, found).compactMap { entry, item in item.map { CommentedTitle(item: $0, entry: entry) } }
         }
         if case .fetched(let found) = outcome, !Task.isCancelled { commented = found }
@@ -151,24 +151,6 @@ import TVCore
         answers.store(commented, for: key(List.commented), fetched: .distantPast)
     }
 
-    /// TMDB's details for each title, looked up together (they are kept on the device), in the order asked; nil for
-    /// one TMDB doesn't answer or that has no poster.
-    private static func items(_ titles: some Collection<(type: TMDBMatch.MediaType, id: Int)>) async -> [TMDBCatalog.Item?] {
-        let found = await withTaskGroup(of: (Int, TMDBCatalog.Item?).self) { group in
-            for (position, title) in titles.enumerated() {
-                group.addTask {
-                    guard let value = try? await TMDBMatch.details(title.type, id: title.id, season: nil) else { return (position, nil) }
-                    return (position, TMDBCatalog.Item(id: title.id, mediaType: title.type, name: value.name, originalName: value.originalName,
-                                                       year: value.year, overview: value.overview, poster: value.poster,
-                                                       backdrop: value.backdrop, rating: value.rating, genreIDs: [], date: value.date))
-                }
-            }
-            var out = [TMDBCatalog.Item?](repeating: nil, count: titles.count)
-            for await (position, item) in group where item?.poster != nil { out[position] = item }
-            return out
-        }
-        return found
-    }
 
     /// Shows what is kept, then asks for each list not asked for within `freshFor` (all of them when `refresh`). A list
     /// that doesn't answer keeps its copy; only one with nothing to show counts as failed.
@@ -2688,5 +2670,27 @@ private struct DiscoverRows<Content: View>: View {
         #else
         LazyVStack(alignment: .leading, spacing: 30) { content }
         #endif
+    }
+}
+
+/// TMDB lookups the Discover shelves and the assistant's Yingxia lists share.
+enum DiscoverTitles {
+    /// TMDB's details for each title, looked up together (they are kept on the device), in the order asked; nil for
+    /// one TMDB doesn't answer or that has no poster.
+    static func items(_ titles: some Collection<(type: TMDBMatch.MediaType, id: Int)>) async -> [TMDBCatalog.Item?] {
+        let found = await withTaskGroup(of: (Int, TMDBCatalog.Item?).self) { group in
+            for (position, title) in titles.enumerated() {
+                group.addTask {
+                    guard let value = try? await TMDBMatch.details(title.type, id: title.id, season: nil) else { return (position, nil) }
+                    return (position, TMDBCatalog.Item(id: title.id, mediaType: title.type, name: value.name, originalName: value.originalName,
+                                                       year: value.year, overview: value.overview, poster: value.poster,
+                                                       backdrop: value.backdrop, rating: value.rating, genreIDs: [], date: value.date))
+                }
+            }
+            var out = [TMDBCatalog.Item?](repeating: nil, count: titles.count)
+            for await (position, item) in group where item?.poster != nil { out[position] = item }
+            return out
+        }
+        return found
     }
 }

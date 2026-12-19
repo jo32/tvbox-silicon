@@ -50,12 +50,16 @@ import TVCore
                 ], required: ["action"])) { args in try await control(args, context) },
 
             AppTool("player_set", .change, """
-                Changes the playing video's speed, subtitle track or audio track. player_control status lists the \
-                tracks. Speed only applies to this video; the start speed for new videos is the setting start_speed.
+                Changes the playing video's speed, subtitle track or audio track, and its subtitle and sound sync \
+                (as the player's Sync panel: kept for the show's next episodes). player_control status lists the \
+                tracks and the sync in force. Speed only applies to this video; the start speed for new videos is \
+                the setting start_speed.
                 """, Schema.object([
                     "speed": Schema.number("Playback speed, 0.25 to 4."),
                     "subtitle": Schema.string("A subtitle track's name, or \"off\"."),
                     "audio": Schema.string("An audio track's name."),
+                    "subtitle_delay": Schema.number("Seconds the subtitles show later (positive) or earlier (negative), to a tenth; 0 puts back the default."),
+                    "sound_delay": Schema.number("Seconds the sound plays later (positive) or earlier (negative), to a tenth (mpv and AetherEngine only)."),
                 ]), summary: { args in playerSetSummary(args) }) { args in try setPlayer(args, context) },
         ]
     }
@@ -322,6 +326,8 @@ import TVCore
                 fields["subtitles"] = .list(legible.options.map { .str(legible.name($0)) })
                 fields["subtitle"] = tracks.selected(in: legible).map { .str(legible.name($0)) } ?? .str("off")
             }
+            if session.syncSubtitles != .none { fields["subtitle_delay"] = .num(session.syncSubtitleOffset) }
+            if session.canSyncSound { fields["sound_delay"] = .num(session.sync.sound) }
             if let audio = tracks.audio, audio.options.count > 1 {
                 fields["audio_tracks"] = .list(audio.options.map { .str(audio.name($0)) })
                 fields["audio"] = tracks.selected(in: audio).map { .str(audio.name($0)) }
@@ -338,13 +344,20 @@ import TVCore
         if let speed = try? args.double("speed") { return (L10n.text("Play at %@?", PlaybackSpeed.speedLabel(Float(speed))), nil) }
         if let name = try? args.string("subtitle") { return (L10n.text("Switch subtitles to “%@”?", name), nil) }
         if let name = try? args.string("audio") { return (L10n.text("Switch audio to “%@”?", name), nil) }
-        return (L10n.text("Change the player?"), nil)
+        // Sync: the panel's own row names and the offset, e.g. "Subtitles +0.5 s".
+        let sync = [("subtitle_delay", "Subtitles"), ("sound_delay", "Sound")].compactMap { key, row -> String? in
+            guard let value = (try? args.double(key)) ?? nil else { return nil }
+            return L10n.text(row) + " " + String(format: "%+.1f s", value)
+        }
+        return (L10n.text("Change the player?"), sync.isEmpty ? nil : sync.joined(separator: " · "))
     }
 
     private static func setPlayer(_ args: AgentArguments, _ context: AgentToolContext) throws -> JSONValue {
         let (channel, session) = try session(context.store)
         guard let session else { throw AgentToolError("The player is still loading.") }
-        guard ["speed", "subtitle", "audio"].contains(where: args.has) else { throw AgentToolError("Give speed, subtitle or audio.") }
+        guard ["speed", "subtitle", "audio", "subtitle_delay", "sound_delay"].contains(where: args.has) else {
+            throw AgentToolError("Give speed, subtitle, audio, subtitle_delay or sound_delay.")
+        }
         if let speed = try args.double("speed") {
             guard (0.25...4).contains(speed) else { throw AgentToolError("`speed` must be between 0.25 and 4.") }
             guard !session.isLive else { throw AgentToolError("A live stream plays at normal speed only.") }
@@ -376,6 +389,18 @@ import TVCore
             } else {
                 throw AgentToolError("This video has no other audio track called “\(name)”.")
             }
+        }
+        // After a track change, so a delay moves the subtitle now chosen.
+        if let delay = try args.double("subtitle_delay") {
+            guard session.syncSubtitles != .none else { throw AgentToolError("No subtitle is showing, so there is nothing to move; choose one first.") }
+            guard !session.isLive else { throw AgentToolError("A live stream's subtitles can't be moved.") }
+            if delay == 0 { session.resetSyncSubtitles() } else { session.setSyncSubtitleOffset(delay, commit: true) }
+        }
+        if let delay = try args.double("sound_delay") {
+            guard session.canSyncSound else {
+                throw AgentToolError("This player engine can't delay the sound (AVPlayer can't); mpv and AetherEngine can: the viewer picks the engine in the player or in Settings › Playback.")
+            }
+            session.sync.setSound(delay, range: session.soundSyncRange, commit: true)
         }
         return status(channel, session, context.store)
     }

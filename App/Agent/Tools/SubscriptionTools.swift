@@ -55,11 +55,14 @@ import TVCore
 
             AppTool("sources_list", .read, """
                 The video sources of the subscriptions that are on, in the viewer's order: source_id, name, kind of \
-                source, whether it searches, pinned, and its health (healthy, unstable, failing or unknown). Hidden \
-                sources are left out.
+                source, whether Global Search asks it (search), pinned, the viewer's group (source_groups) and note \
+                for it, and its health (healthy, unstable, failing or unknown). Hidden sources are left out unless \
+                include_hidden. Find a source by name, pinyin or initials.
                 """, Schema.object([
-                    "query": Schema.string("Only sources whose name contains this text."),
+                    "query": Schema.string("Only sources whose name matches this text (also by pinyin or initials)."),
                     "health": Schema.string("Only sources with this health.", enum: ["healthy", "unstable", "failing", "unknown"]),
+                    "group_id": Schema.string("Only sources in this group (from source_groups), or \"none\" for sources in no group."),
+                    "include_hidden": Schema.boolean("Also list the sources the viewer hid (marked hidden)."),
                     "offset": Schema.integer("Skip this many (for the next page).", minimum: 0),
                 ])) { args in try sources(args, store) },
         ]
@@ -186,15 +189,31 @@ import TVCore
         let offset = try args.int("offset") ?? 0
         // By name, pinyin or initials, as the Sources page finds them (#4801).
         let typed = query.map(SourceNameMatch.Query.init)
-        let items: [JSONValue] = store.orderedSites(config).compactMap { site in
-            guard !store.hiddenSources.contains(site, origin: config.origin) else { return nil }
+        let includeHidden = try args.bool("include_hidden") ?? false
+        let wantedGroup = try args.string("group_id")
+        var group: SourceFolder?
+        if let wantedGroup, wantedGroup.lowercased() != "none" { group = try SourceGroupTools.group(wantedGroup, store) }
+        // Hidden sources aren't in the ordered list; they follow it, in the subscription's order.
+        var sites = store.orderedSites(config)
+        if includeHidden {
+            let listed = Set(sites.map(\.id))
+            sites += config.sites.filter { !listed.contains($0.id) && store.hiddenSources.contains($0, origin: config.origin) }
+        }
+        let items: [JSONValue] = sites.compactMap { site in
+            let hidden = store.hiddenSources.contains(site, origin: config.origin)
+            guard includeHidden || !hidden else { return nil }
             if let typed, !site.matches(typed) { return nil }
+            let filed = SourceGroupTools.group(of: site, origin: config.origin, store)
+            if wantedGroup != nil, filed?.id != group?.id { return nil }
             let health = health(site, origin: config.origin)
             if let wanted, wanted != health { return nil }
             return .obj([
                 "source_id": .str(AgentLookup.sourceID(site, origin: config.origin)), "name": .str(site.name),
                 "kind": .str(kind(site)), "health": .str(health),
-                "searchable": .bool(site.searchable), "pinned": store.pinnedSources.contains(site, origin: config.origin) ? .bool(true) : nil,
+                "search": site.searchable ? .bool(store.searchSources.includes(site, origin: config.origin)) : .str("can't search"),
+                "pinned": store.pinnedSources.contains(site, origin: config.origin) ? .bool(true) : nil,
+                "hidden": hidden ? .bool(true) : nil,
+                "group": .text(filed?.name), "note": .text(site.note),
             ])
         }
         return .capped("sources", Array(items.dropFirst(offset)), limit: 30, extra: ["total": .num(items.count)])

@@ -4427,3 +4427,21 @@
 "Aspect Ratio" = "縦横比";
 "Smooth Motion" = "なめらか補間";
 "Video Info" = "ビデオ情報";
+/* Assistant: confirmation cards of the source group, favorites folder and pin tools. */
+"Create the group “%@”?" = "グループ「%@」を作成しますか？";
+"Rename the group “%@” to “%@”?" = "グループ「%1$@」の名前を「%2$@」に変更しますか？";
+"Delete the group “%@”?" = "グループ「%@」を削除しますか？";
+"Its sources go back under their subscriptions." = "中のソースはそれぞれのサブスクリプションに戻ります。";
+"Take %@ out of their group?" = "%@ をグループから外しますか？";
+"Move %@ to “%@”?" = "%1$@ を「%2$@」に移動しますか？";
+"Name: %@" = "名前：%@";
+"Note: %@" = "メモ：%@";
+"Change %@?" = "%@ を変更しますか？";
+"Pin %@?" = "%@ をピン留めしますか？";
+"Unpin %@?" = "%@ のピン留めを外しますか？";
+"Create the folder “%@”?" = "フォルダ「%@」を作成しますか？";
+"Rename the folder “%@” to “%@”?" = "フォルダ「%1$@」の名前を「%2$@」に変更しますか？";
+"Delete the folder “%@”?" = "フォルダ「%@」を削除しますか？";
+"Its favorites stay in Favorites." = "中の項目はお気に入りに残ります。";
+"Add %@ to “%@”?" = "%1$@ を「%2$@」に追加しますか？";
+"Remove %@ from “%@”?" = "%1$@ を「%2$@」から外しますか？";
