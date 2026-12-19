@@ -4447,3 +4447,16 @@
 "Its favorites stay in Favorites." = "Its favorites stay in Favorites.";
 "Add %@ to “%@”?" = "Add %@ to “%@”?";
 "Remove %@ from “%@”?" = "Remove %@ from “%@”?";
+
+/* Music on Yingxia: charts and shared playlists (#7893, #7590). */
+"Popular Songs on Yingxia" = "Popular Songs on Yingxia";
+"Popular Albums on Yingxia" = "Popular Albums on Yingxia";
+"Share Playlist…" = "Share Playlist…";
+"Share Playlist" = "Share Playlist";
+"Making the link…" = "Making the link…";
+"Copy Link" = "Copy Link";
+"Stop Sharing" = "Stop Sharing";
+"The link no longer works." = "The link no longer works.";
+"Sign in under Settings › Account to share a playlist as a link." = "Sign in under Settings › Account to share a playlist as a link.";
+"Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link.";
+"Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers.";

@@ -4447,3 +4447,16 @@
 "Its favorites stay in Favorites." = "中の項目はお気に入りに残ります。";
 "Add %@ to “%@”?" = "%1$@ を「%2$@」に追加しますか？";
 "Remove %@ from “%@”?" = "%1$@ を「%2$@」から外しますか？";
+
+/* Music on Yingxia: charts and shared playlists (#7893, #7590). */
+"Popular Songs on Yingxia" = "映匣で人気の曲";
+"Popular Albums on Yingxia" = "映匣で人気のアルバム";
+"Share Playlist…" = "プレイリストを共有…";
+"Share Playlist" = "プレイリストを共有";
+"Making the link…" = "リンクを作成中…";
+"Copy Link" = "リンクをコピー";
+"Stop Sharing" = "共有を停止";
+"The link no longer works." = "このリンクは無効になりました。";
+"Sign in under Settings › Account to share a playlist as a link." = "「設定 › アカウント」でサインインすると、プレイリストをリンクで共有できます。";
+"Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "リンクを知っている人は誰でもこのプレイリストの曲を見て、映匣に読み込めます。もう一度共有すると曲が更新され、リンクはそのままです。";
+"Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "音楽カタログから再生した曲は「ミュージック」ページの「映匣で人気の曲」に数えられ、カバーにあなたの名前と写真が表示されます。";

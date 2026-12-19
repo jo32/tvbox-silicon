@@ -193,6 +193,10 @@ import TVCore
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { SecretStores.refresh() }
                 }
+                // Songs played wait on the device and go to the music charts together (MusicListenReporter).
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background { MusicListenReporter.shared.flush() } else if phase == .active { MusicListenReporter.shared.flushIfDue() }
+                }
                 // A day of use earns a point while signed in (Settings › Account).
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { Task { await AccountStore.shared.markActiveDay() } }
