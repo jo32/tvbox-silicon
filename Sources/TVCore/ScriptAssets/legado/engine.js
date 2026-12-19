@@ -2195,8 +2195,9 @@ function signInEval(code, values) {
 }
 /// Runs `code` after the login script, with the form's values as `result`; answers what it said, the values it set and
 /// the page to sign in on.
-function signInRun(code, values, earlier = null) {
+function signInRun(code, values, earlier = null, isLogin = false) {
     const run = signInNow = new SignInRun(code, values, earlier);
+    run.isLogin = isLogin || !!earlier?.isLogin;
     signInWaiting = null;
     const outcome = value => {
         if (run.page) signInWaiting = run;
@@ -2216,7 +2217,12 @@ function signInResumed(page) {
     const run = signInWaiting;
     signInWaiting = null;
     if (!run || hostOf(run.page) !== hostOf(page)) return { said: [], values: null };
-    const { said, values, browser } = signInRun(run.code, run.given, run);
+    const { value, said, values, browser } = signInRun(run.code, run.given, run);
+    // The login that waited on the page has now completed: that is when it counts as signed in.
+    if (run.isLogin && value !== false && !browser) {
+        store.set('login', 'ok', '1');
+        if (values && Object.keys(values).length) store.set('login', 'info', JSON.stringify(stringMap(values)));
+    }
     return { said, values, browser };
 }
 function signInRows(stored) {
@@ -2240,7 +2246,7 @@ function signInPage() {
 }
 /// Signing out: the login info, the login header, and what signing in on the website kept.
 function signOut() {
-    store.remove('login', 'info'); store.remove('login', 'header');
+    store.remove('login', 'info'); store.remove('login', 'header'); store.remove('login', 'ok');
     const web = store.get('login', 'web');
     const page = web === '1' ? signInPage() : web;
     if (page) cookie.removeCookie(page);
@@ -2254,23 +2260,59 @@ function signInForm() {
     const values = {};
     for (const r of rows) if (r.type !== 'button' && r.type !== 'label') values[r.name] = stored[r.name] ?? r.default ?? (r.chars[0] ?? '');
     const usesCredentials = rows.some(r => r.type === 'text' || r.type === 'password');
-    return { rows, values, web: signInPage(), signedIn: !!((usesCredentials && kept) || store.get('login', 'header') || store.get('login', 'web')) };
+    // Kept login info alone isn't a sign-in: it is also what a form button (send a code) leaves
+    // behind, and what a failed login used to leave. Only a login that actually succeeded (`ok`),
+    // a kept login header, or a website sign-in counts.
+    return { rows, values, web: signInPage(), signedIn: !!((usesCredentials && kept && store.get('login', 'ok')) || store.get('login', 'header') || store.get('login', 'web')) };
 }
-/// The form's Sign In: keeps the values as the source's login info, then runs its login().
+/// Puts the login info back as it was before a run that failed, so wrong credentials neither
+/// persist nor read as signed in.
+function restoreLoginInfo(previous) {
+    if (previous == null) store.remove('login', 'info'); else store.set('login', 'info', previous);
+}
+/// The form's Sign In: the values go in as the source's login info first (login() reads them back
+/// with getLoginInfoMap()), and stay only if login() succeeds.
 function signIn(values) {
     const map = stringMap(values);
-    if (!Object.keys(map).length) { store.remove('login', 'info'); return { said: [], values: null }; }
+    if (!Object.keys(map).length) { store.remove('login', 'info'); store.remove('login', 'ok'); return { said: [], values: null }; }
+    const previous = store.get('login', 'info');
     store.set('login', 'info', JSON.stringify(map));
-    if (!loginScript()) return { said: [], values: null };
-    const { value, said, values: changed, browser } = signInRun("typeof login == 'function' ? (login.apply(this), true) : false", map);
-    if (value === false) fail('This source has no login function.');
+    if (!loginScript()) { store.set('login', 'ok', '1'); return { said: [], values: null }; }
+    let outcome;
+    try {
+        outcome = signInRun("typeof login == 'function' ? (login.apply(this), true) : false", map, null, true);
+    } catch (error) {
+        restoreLoginInfo(previous);
+        throw error;
+    }
+    const { value, said, values: changed, browser } = outcome;
+    if (value === false) { restoreLoginInfo(previous); fail('This source has no login function.'); }
+    // A page still to sign in on means the login hasn't succeeded yet: `ok` is set when it resumes
+    // and completes (signInResumed), and the info stays meanwhile for the resumed run to read.
+    if (!browser) {
+        store.set('login', 'ok', '1');
+        if (changed && Object.keys(changed).length) store.set('login', 'info', JSON.stringify(stringMap(changed)));
+    }
     return { said, values: changed, browser };
 }
-/// A form button: a web page to open, or a script run with the form's values.
+/// A form button: a web page to open, or a script run with the form's values. The values go in as
+/// the login info first, as Sign In does: a send-a-code button reads the phone number back with
+/// getLoginInfoMap(), and used to get the stored (empty or stale) one instead of what was typed.
 function signInAction(values, action) {
     const text = String(action ?? '').trim();
     if (isWebAddress(text)) return { said: [], values: null, open: text };
-    const { said, values: changed, browser } = signInRun(text, stringMap(values));
+    const map = stringMap(values);
+    const previous = store.get('login', 'info');
+    if (Object.keys(map).length) store.set('login', 'info', JSON.stringify(map));
+    let outcome;
+    try {
+        outcome = signInRun(text, map);
+    } catch (error) {
+        restoreLoginInfo(previous);
+        throw error;
+    }
+    const { said, values: changed, browser } = outcome;
+    if (!browser && changed && Object.keys(changed).length) store.set('login', 'info', JSON.stringify(stringMap(changed)));
     return { said, values: changed, browser };
 }
 
