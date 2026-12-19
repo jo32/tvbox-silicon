@@ -133,21 +133,44 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         }
         // Catalogs open with the title and credits as timed lines ("晴天 - 周杰伦", "词：周杰伦",
         // "编曲 : …"); they are not sung, so they go. Only the opening run: a sung line ends it.
-        if let firstSung = result.firstIndex(where: { !isCredit($0.text) }), firstSung > 0 {
-            result.removeFirst(firstSung)
+        // The "Song - Artist" form counts only as the first non-empty line: a sung line later in
+        // the run may contain " - " itself and must not be dropped with the credits.
+        var opening = 0
+        while opening < result.count {
+            let text = result[opening].text
+            let firstNonEmpty = result[..<opening].allSatisfy { $0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+            guard isCredit(text) || (firstNonEmpty && isTitleLine(text)) else { break }
+            opening += 1
         }
+        if opening > 0 { result.removeFirst(opening) }
         // Repeated empty stamps add nothing.
         result = result.enumerated().filter { $0.offset == 0 || !($0.element.text.isEmpty && result[$0.offset - 1].text.isEmpty) }.map(\.element)
         return MusicLyrics(lines: result, synced: true, platform: platform)
     }
 
-    private static let creditLine = try! NSRegularExpression(pattern: "^[^：:]{1,16}\\s*[：:]")
+    /// Roles catalogs credit before the first sung line. A colon alone is not enough: a duet's
+    /// first line ("男：……") or a sung "他说：走吧" matches "label: text" too and was deleted.
+    private static let creditRoles: Set<String> = [
+        "词", "作词", "填词", "曲", "作曲", "编曲", "制作", "制作人", "演唱", "歌手", "原唱", "翻唱",
+        "吉他", "贝斯", "鼓", "键盘", "钢琴", "弦乐", "和声", "伴唱", "录音", "混音", "母带", "出品", "发行", "监制", "策划",
+        "詞", "作詞", "填詞", "編曲", "製作", "製作人", "錄音", "混音", "母帶", "發行", "監製", "策劃", "結他", "貝斯", "鋼琴", "絃樂", "和聲",
+        "lyrics", "lyricist", "music", "composer", "composed by", "arranger", "arranged by", "producer", "produced by",
+        "vocals", "vocal", "singer", "guitar", "bass", "drums", "keyboard", "piano", "strings", "backing vocals",
+        "recording", "mixing", "mastering", "op", "sp",
+    ]
 
-    /// A title line ("Song - Artist"), a credit ("Role: Name"), or an empty stamp.
+    /// A credit ("Role: Name" with a known role), or an empty stamp.
     static func isCredit(_ text: String) -> Bool {
         let line = text.trimmingCharacters(in: .whitespaces)
-        if line.isEmpty || line.contains(" - ") { return true }
-        return creditLine.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+        if line.isEmpty { return true }
+        guard let colon = line.firstIndex(where: { $0 == "：" || $0 == ":" }) else { return false }
+        let role = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+        return creditRoles.contains(role)
+    }
+
+    /// The "Song - Artist" title line catalogs open with.
+    static func isTitleLine(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespaces).contains(" - ")
     }
 
     /// Catalogs mark an instrumental with a placeholder line instead of no lyrics ("纯音乐，请欣赏", QQ's
@@ -155,7 +178,12 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
     /// Lyrics that are only that line, credits aside, are no lyrics: the player says so, and the loader
     /// can ask another source instead of settling for the placeholder.
     static func isPlaceholderOnly(_ texts: [String]) -> Bool {
-        let sung = texts.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && !isCredit($0) }
+        var seenNonEmpty = false
+        let sung = texts.filter { text in
+            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+            defer { seenNonEmpty = true }
+            return !isCredit(text) && (seenNonEmpty || !isTitleLine(text))
+        }
         return !sung.isEmpty && sung.allSatisfy { placeholders.contains(normalized($0)) }
     }
 
