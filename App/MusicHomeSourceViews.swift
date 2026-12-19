@@ -251,7 +251,7 @@ struct MusicSourcePage: View {
     @ViewBuilder private func lists(_ model: MusicBrowseModel) -> some View {
         if !model.sections.isEmpty {
             MusicBrowseShelves(sections: model.sections).padding(.bottom, 28)
-        } else if model.loading || !model.incomplete {
+        } else if model.loading || !model.loaded {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 80)
         } else {
             EmptyResults(symbol: "music.note.list", title: L10n.text("No Lists"),
