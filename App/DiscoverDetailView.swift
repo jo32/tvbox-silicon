@@ -1296,7 +1296,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
             // The page draws in its art's look (white text, dark scheme) and the sheet inherits both, while its
             // background follows the app: on iOS 17 and 18 the sources were white on white (#1355, #1356).
             // `Color.primary`, not `.primary`: that is the inherited style's first level, the page's white.
-            picker.foregroundStyle(Color.primary).environment(\.colorScheme, appColorScheme).preferredColorScheme(appColorScheme)
+            picker.modifier(AppColorScheme(scheme: appColorScheme))
         }
         #endif
     }

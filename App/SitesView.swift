@@ -5914,16 +5914,47 @@ struct DetailEmbed {
 #if !os(tvOS)
 /// A sheet from a page that forced its own light or dark look gets the app's back (`DetailEmbed.appColorScheme`).
 /// `Color.primary`, not `.primary`: that is the inherited style's first level, the page's white.
-private struct AppColorScheme: ViewModifier {
+struct AppColorScheme: ViewModifier {
     let scheme: ColorScheme?
     func body(content: Content) -> some View {
         if let scheme {
             content.foregroundStyle(Color.primary).environment(\.colorScheme, scheme).preferredColorScheme(scheme)
+                #if os(macOS)
+                .background { SheetWindowAppearance(scheme: scheme) }
+                #endif
         } else {
             content
         }
     }
 }
+
+#if os(macOS)
+/// The Mac sheet's own window in the app's look too. Over a page in a light look (bright art) the sheet window took
+/// Aqua while its list drew dark, so the bottom bar with Done came out white in Dark Mode.
+private struct SheetWindowAppearance: NSViewRepresentable {
+    let scheme: ColorScheme
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) { view.scheme = scheme }
+
+    final class Probe: NSView {
+        var scheme: ColorScheme = .light { didSet { apply() } }
+        private var watch: NSKeyValueObservation?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // SwiftUI sets the window's appearance again after this view is in it; it is put back each time.
+            watch = window?.observe(\.appearance) { [weak self] _, _ in MainActor.assumeIsolated { self?.apply() } }
+            apply()
+        }
+
+        private func apply() {
+            guard let window else { return }
+            let wanted: NSAppearance.Name = scheme == .dark ? .darkAqua : .aqua
+            if window.appearance?.name != wanted { window.appearance = NSAppearance(named: wanted) }
+        }
+    }
+}
+#endif
 
 /// Opens a scroll view of episodes at one of them (#1173). `scrollTo` from the sheet's onAppear, or its first task,
 /// came before the sheet had laid out its lazy grid and left it at the top. The position is this modifier's own
