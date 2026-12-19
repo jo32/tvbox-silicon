@@ -107,7 +107,7 @@ struct HomeView: View {
         // and Discover, so hiding sections never strands the way back (#7378, #7877).
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                RouteLink { WatchNowEditor() } label: { MenuIcon.image("slider.horizontal.3") }
+                RouteLink { WatchNowEditor() } label: { MenuIcon.image("slider.horizontal.3").foregroundStyle(.primary) }
                     .accessibilityLabel(L10n.text("Edit Watch Now"))
                     .accessibilityIdentifier("home.editToolbar")
             }
