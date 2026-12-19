@@ -25,6 +25,7 @@ private let symbolSwitches = [
     ("App/PlaybackTagStyleView.swift", "static func symbol(_ kind:"), // Player info tag rows
     ("App/ColorThemes.swift", "var symbol: String {"),               // Custom colour theme rows
     ("App/BackupViews.swift", "static func symbol(_ part: BackupPart)"), // Copy from iPhone or iPad's parts to send
+    ("App/MusicLibraryGroup.swift", "var symbol: String {"),        // Music › My Library chips and tiles
 ]
 
 private func source(_ path: String) throws -> String {
