@@ -1039,15 +1039,34 @@ import TVCore
     /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind.
     func importSubscriptionFiles(_ files: [URL], group: String? = nil) async {
         guard !files.isEmpty else { return }
-        var copied: [URL] = []
+        // A local novel picked here (TXT / EPUB / PDF) goes to the Novels shelf, not through subscription
+        // parsing, which only answered "the data isn't in the right format". A TXT live playlist is not a
+        // novel: it keeps the subscription path, told apart by the same sniff the parser uses.
+        var books: [URL] = [], rest: [URL] = []
         for file in files {
+            if Self.isLocalBook(file) { books.append(file) } else { rest.append(file) }
+        }
+        var bookFailure: String?, bookNotice: String?
+        if !books.isEmpty {
+            let results = await NovelStore.shared.importLocalBooks(urls: books)
+            let imported = results.filter { $0.book != nil }.count
+            let failed = results.filter { $0.error != nil }
+            if imported > 0 { bookNotice = L10n.text("Imported %lld book(s).", imported); notice = bookNotice }
+            if !failed.isEmpty {
+                bookFailure = failed.map { "\($0.fileName): \($0.error ?? "")" }.joined(separator: "\n")
+            }
+        }
+        guard !rest.isEmpty else { importError = bookFailure; return }
+        var copied: [URL] = []
+        for file in rest {
             let scoped = file.startAccessingSecurityScopedResource()
             let result = Result { try ImportedFiles.add(file) }
             if scoped { file.stopAccessingSecurityScopedResource() }
             guard case .success(let url) = result else {
                 if case .failure(let error) = result {
                     Diagnostics.shared.failure("subscription", "import file ext=\(file.pathExtension)", error)
-                    importError = L10n.text("Import failed: %@", error.localizedDescription)
+                    importError = [bookFailure, L10n.text("Import failed: %@", error.localizedDescription)]
+                        .compactMap { $0 }.joined(separator: "\n")
                 }
                 for url in copied { removeImportedFile(url.absoluteString) }
                 return
@@ -1070,9 +1089,22 @@ import TVCore
                 for url in targets.count == 1 ? copied : [imported] { removeImportedFile(url.absoluteString) }
             }
         }
-        importError = failure
+        importError = [bookFailure, failure].compactMap { $0 }.joined(separator: "\n")
+        if importError?.isEmpty == true { importError = nil }
         // Each spider is one source; the last import's notice only counted its own.
         if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
+        else if notice == nil { notice = bookNotice }
+    }
+    /// A picked file that is a local novel rather than a subscription: EPUB and PDF always, TXT unless
+    /// its head reads as a live playlist (the parser's own sniff, on a prefix so a long novel is not
+    /// decoded whole just to route it).
+    private static func isLocalBook(_ file: URL) -> Bool {
+        guard let format = NovelLocalBook.Format.from(name: file.lastPathComponent) else { return false }
+        guard format == .txt else { return true }
+        let scoped = file.startAccessingSecurityScopedResource()
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
+        return !Subscription.isLivePlaylist(Data(data.prefix(262_144)), origin: file)
     }
     /// Fetches every enabled subscription again; one that fails keeps its last good copy.
     func refreshSubscriptions() async { await refreshSubscriptions(subscriptions.filter(\.enabled)) }

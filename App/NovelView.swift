@@ -73,7 +73,7 @@ struct NovelView: View {
             }
         }
         .sheet(isPresented: $showingSettings) { NovelReaderSettingsSheet() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls):
                 Task { await runImport(urls) }

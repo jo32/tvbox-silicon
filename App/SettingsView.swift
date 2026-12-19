@@ -3445,7 +3445,7 @@ struct AddSubscriptionSheet: View {
                             .foregroundStyle(.primary)
                     }
                     .disabled(store.importing)
-                } footer: { Text(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once.")) }
+                } footer: { Text(L10n.text("A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once.")) }
                 // A phone on the same network pastes the address into a page this device serves (#3719).
                 Section {
                     NavigationLink { LANAddView() } label: {
@@ -3515,12 +3515,13 @@ struct RatingSitesView: View {
 }
 #endif
 
-/// What Add from File offers: a subscription, an M3U / TXT live playlist, or one spider script. A private script
+/// What Add from File offers: a subscription, an M3U / TXT live playlist, one spider script, or a local
+/// novel (TXT / EPUB / PDF, routed to the Novels shelf by `Store.importSubscriptionFiles`). A private script
 /// (.yxjs / .yxpy) is named by extension as well: its type is declared in project.yml (#6840), and naming it here
 /// keeps a downloaded one selectable instead of greyed out as unknown data.
 enum SubscriptionFile {
-    static let types: [UTType] = [.json, .pythonScript, .javaScript, .m3uPlaylist, .plainText, .data]
-        + ["yxjs", "yxpy"].compactMap { UTType(filenameExtension: $0) }
+    static let types: [UTType] = [.json, .pythonScript, .javaScript, .m3uPlaylist, .plainText, .pdf, .data]
+        + ["yxjs", "yxpy", "epub"].compactMap { UTType(filenameExtension: $0) }
 }
 
 #if !os(tvOS)
