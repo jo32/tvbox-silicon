@@ -31,13 +31,15 @@ public struct FeedDocument: Codable, Hashable, Sendable {
         /// A picture for the item (`<media:thumbnail>`, `<itunes:image>`, an image enclosure).
         public var image: URL?
         public var enclosure: Enclosure?
+        /// How long the attached episode plays, in seconds (`<itunes:duration>`, #7406), when the feed says.
+        public var duration: Double?
 
         public init(id: String, title: String, link: URL? = nil, author: String? = nil,
                     published: Date? = nil, updated: Date? = nil, summary: String? = nil,
-                    content: String? = nil, image: URL? = nil, enclosure: Enclosure? = nil) {
+                    content: String? = nil, image: URL? = nil, enclosure: Enclosure? = nil, duration: Double? = nil) {
             self.id = id; self.title = title; self.link = link; self.author = author
             self.published = published; self.updated = updated; self.summary = summary
-            self.content = content; self.image = image; self.enclosure = enclosure
+            self.content = content; self.image = image; self.enclosure = enclosure; self.duration = duration
         }
 
         /// The body as paragraphs of plain text, for reading without a web view (tvOS has none):
@@ -56,11 +58,13 @@ public struct FeedDocument: Codable, Hashable, Sendable {
     public var image: URL?
     public var updated: Date?
     public var items: [Item]
+    /// Who makes it (`<itunes:author>`, Atom's `<author><name>`): a podcast's host or network (#7406).
+    public var author: String?
 
     public init(title: String, link: URL? = nil, summary: String? = nil, image: URL? = nil,
-                updated: Date? = nil, items: [Item] = []) {
+                updated: Date? = nil, items: [Item] = [], author: String? = nil) {
         self.title = title; self.link = link; self.summary = summary
-        self.image = image; self.updated = updated; self.items = items
+        self.image = image; self.updated = updated; self.items = items; self.author = author
     }
 }
 
@@ -125,6 +129,21 @@ public enum FeedParser {
         return nil
     }
 
+    /// An episode's length as `<itunes:duration>` writes it: seconds ("3723", "3723.5"), or "MM:SS" / "H:MM:SS".
+    /// Nil for anything else, and for zero.
+    static func duration(_ text: String) -> Double? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count <= 3, let last = Double(parts[parts.count - 1]), last >= 0, last.isFinite else { return nil }
+        var seconds = last
+        for (index, part) in parts.dropLast().reversed().enumerated() {
+            guard let value = Int(part), value >= 0 else { return nil }
+            seconds += Double(value) * (index == 0 ? 60 : 3600)
+        }
+        return seconds > 0 ? seconds : nil
+    }
+
     /// An http(s) address from a feed field, resolved against `base`; anything else is no address.
     static func address(_ text: String?, base: URL?) -> URL? {
         guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
@@ -140,7 +159,7 @@ private final class Reader: NSObject, XMLParserDelegate {
     private(set) var isFeed = false
     private(set) var items: [FeedDocument.Item] = []
     private var channelTitle = "", channelLink: String?, channelSummary: String?
-    private var channelImage: String?, channelUpdated: Date?
+    private var channelImage: String?, channelUpdated: Date?, channelAuthor: String?
     private var stack: [String] = []
     private var texts: [String] = []
     private var item: ItemBuilder?
@@ -150,6 +169,7 @@ private final class Reader: NSObject, XMLParserDelegate {
         var published: Date?, updated: Date?
         var summary: String?, content: String?, image: String?
         var enclosure: (url: String, type: String, length: Int?)?
+        var duration: Double?
     }
 
     func document(baseURL: URL?) -> FeedDocument {
@@ -169,9 +189,10 @@ private final class Reader: NSObject, XMLParserDelegate {
                 } else {
                     item.enclosure = nil
                 }
-                if item.id.isEmpty { item.id = item.link?.absoluteString ?? item.title }
+                if item.id.isEmpty { item.id = item.link?.absoluteString ?? item.enclosure?.url.absoluteString ?? item.title }
                 return item
-            })
+            },
+            author: channelAuthor.map(HTMLText.name).flatMap { $0.isEmpty ? nil : $0 })
     }
 
     func parser(_ parser: XMLParser, didStartElement element: String, namespaceURI: String?,
@@ -240,7 +261,7 @@ private final class Reader: NSObject, XMLParserDelegate {
             case "title": if item?.title.isEmpty == true { item?.title = value }
             case "link": if item?.link == nil, !value.isEmpty { item?.link = value }
             case "guid", "id": if item?.id == nil, !value.isEmpty { item?.id = value }
-            case "author", "dc:creator", "name":
+            case "author", "dc:creator", "name", "itunes:author":
                 // Atom nests the name in <author><name>; RSS writes the author as the text itself.
                 if item?.author == nil, !value.isEmpty, element != "author" || !value.contains("\n") {
                     item?.author = value
@@ -249,8 +270,10 @@ private final class Reader: NSObject, XMLParserDelegate {
                 if item?.published == nil { item?.published = FeedParser.date(value) }
             case "updated":
                 if item?.updated == nil { item?.updated = FeedParser.date(value) }
-            case "description", "summary":
+            case "description", "summary", "itunes:summary":
                 if item?.summary == nil, !value.isEmpty { item?.summary = value }
+            case "itunes:duration":
+                if item?.duration == nil { item?.duration = FeedParser.duration(value) }
             case "content:encoded", "content":
                 if item?.content == nil, !value.isEmpty { item?.content = value }
             default:
@@ -261,7 +284,9 @@ private final class Reader: NSObject, XMLParserDelegate {
         switch element {
         case "title": if channelTitle.isEmpty { channelTitle = value }
         case "link": if channelLink == nil, !value.isEmpty { channelLink = value }
-        case "description", "subtitle": if channelSummary == nil, !value.isEmpty { channelSummary = value }
+        case "description", "subtitle", "itunes:summary": if channelSummary == nil, !value.isEmpty { channelSummary = value }
+        // Atom's <author><name>; RSS podcasts name their host in <itunes:author> (<itunes:owner> holds <itunes:name>).
+        case "itunes:author", "name": if channelAuthor == nil, !value.isEmpty { channelAuthor = value }
         case "url", "icon", "logo", "itunes:image":
             if channelImage == nil, !value.isEmpty { channelImage = value }
         case "lastBuildDate", "updated", "dc:date":
@@ -284,6 +309,7 @@ private final class Reader: NSObject, XMLParserDelegate {
             content: builder.content, image: raw(builder.image),
             enclosure: builder.enclosure.flatMap { enclosure in
                 raw(enclosure.url).map { .init(url: $0, type: enclosure.type, length: enclosure.length) }
-            })
+            },
+            duration: builder.duration)
     }
 }

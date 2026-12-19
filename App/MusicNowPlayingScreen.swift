@@ -422,7 +422,12 @@ struct MusicNowPlayingScreen: View {
     private func transport(_ music: MusicPlaybackSession) -> some View {
         HStack {
             Spacer()
-            control("backward.fill", size: 30, label: "Previous") { music.previous() }
+            // A podcast skips within the episode, as in Podcasts (#7406).
+            if music.isPodcast {
+                control("gobackward.15", size: 30, label: "Back 15 Seconds") { music.skip(by: -15) }
+            } else {
+                control("backward.fill", size: 30, label: "Previous") { music.previous() }
+            }
             Spacer()
             Group {
                 if music.failure != nil {
@@ -435,7 +440,11 @@ struct MusicNowPlayingScreen: View {
                 }
             }
             Spacer()
-            control("forward.fill", size: 30, label: "Next") { music.next() }.disabled(!music.canAdvance)
+            if music.isPodcast {
+                control("goforward.30", size: 30, label: "Forward 30 Seconds") { music.skip(by: 30) }
+            } else {
+                control("forward.fill", size: 30, label: "Next") { music.next() }.disabled(!music.canAdvance)
+            }
             Spacer()
         }
         .frame(height: 84)

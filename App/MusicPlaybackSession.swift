@@ -141,6 +141,9 @@ typealias MusicTrack = TVCore.MusicTrack
     /// #2540's speed covered only novel audiobooks, so a TVBox audiobook source, the report's own path,
     /// never showed the menu and always played at 1× (#4986, #4873).
     var offersSpeed: Bool { track?.source != nil }
+    /// Whether the track playing is a podcast episode (#7406): the transport skips back 15 and ahead 30 seconds instead of
+    /// going to the previous or next track.
+    var isPodcast: Bool { track?.source?.podcastKey != nil }
     /// Repeat is for songs: an audiobook's chapters always go on to the next and stop at the book's end, whatever the
     /// songs repeat (#3907). A chapter played again, or the book from its first chapter, lost the listener's place.
     var offersRepeat: Bool { !isAudiobook }
@@ -1387,7 +1390,8 @@ typealias MusicTrack = TVCore.MusicTrack
                 else if let resolve { stream = try await resolve(source) }
                 else { throw CancellationError() }
                 guard self.generation == run else { return }
-                self.startSource(stream, track: track, at: resumeAt, run: run)
+                // The source's own place to continue from (a podcast episode's, #7406), unless the listener asked for one.
+                self.startSource(stream, track: track, at: resumeAt ?? (given == nil ? stream.resumePosition : nil), run: run)
             } catch {
                 guard self.generation == run else { return }
                 self.songFailed(MusicProviderError(error), run: run, message: error.localizedDescription)
