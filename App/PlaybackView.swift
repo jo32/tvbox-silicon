@@ -2380,6 +2380,8 @@ import CoreAudio
     private var observation: NSKeyValueObservation?
     private var tracksObservation: NSKeyValueObservation?
     @ObservationIgnored private var observedAudioTracks: [CMPersistentTrackID] = []
+    /// The legible options the late subtitle restore last ran for, per generation (#7713).
+    @ObservationIgnored private var lateSubtitleRestore: (generation: UUID, options: [String])?
     private var failureObserver: NSObjectProtocol?
     private var preparation: Task<Void, Never>?
     /// The local HLS proxy the stream plays through, including ad filtering and recovery.
@@ -3282,6 +3284,23 @@ import CoreAudio
         if force || !audioChoices.isEmpty, UngroupedAudio.playOne(item, keeping: audioChoice, avoiding: ungroupedUnplayable) {
             Diagnostics.shared.record(.info, "player", "ungrouped audio tracks; playing one")
         }
+        // Subtitle tracks can arrive after the audio ones (#7713): restore the remembered pick whenever the
+        // legible options change, not only when the audio ids do — the gate below returns first otherwise.
+        if !force, item.status == .readyToPlay {
+            Task { [weak self] in
+                guard let self, self.item === item else { return }
+                await self.mediaTracks.load(item)
+                guard self.generation == activeGeneration, self.item === item, !self.externalSubtitles.manuallyChoseFile else { return }
+                let options = self.mediaTracks.legible?.options.map(\.displayName) ?? []
+                guard self.lateSubtitleRestore?.generation != activeGeneration
+                        || self.lateSubtitleRestore?.options != options else { return }
+                self.lateSubtitleRestore = (activeGeneration, options)
+                if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope, source: self.trackSource) {
+                    self.externalSubtitles.nativeChosen()
+                }
+                self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
+            }
+        }
         let ids = UngroupedAudio.trackIDs(item)
         guard force || ids != observedAudioTracks else { return }
         observedAudioTracks = ids
@@ -3299,17 +3318,6 @@ import CoreAudio
                 Diagnostics.shared.record(.info, "player", "audio track that decodes chosen")
             }
             self.audioChoice = choices.isEmpty ? nil : UngroupedAudio.playing(item)
-        }
-        if !force, item.status == .readyToPlay {
-            Task { [weak self] in
-                guard let self, self.item === item else { return }
-                await self.mediaTracks.load(item)
-                guard self.generation == activeGeneration, self.item === item, !self.externalSubtitles.manuallyChoseFile else { return }
-                if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope, source: self.trackSource) {
-                    self.externalSubtitles.nativeChosen()
-                }
-                self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
-            }
         }
     }
 
