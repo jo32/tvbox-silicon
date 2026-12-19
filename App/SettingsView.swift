@@ -1076,7 +1076,7 @@ enum SettingsNote {
         L10n.text("Sends errors to the developer a few times a day so they can be fixed: the error text with web addresses cut to the server name, the app and system versions, and a random ID. Never your accounts, passwords or viewing history.")
     }
     static var iCloud: String {
-        L10n.text("Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device.")
+        L10n.text("Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, your music, comic, book and live sources, bookshelf and reading places, and your sign-ins the same on devices signed in to the same iCloud account. Sign-ins go through iCloud Keychain, end-to-end encrypted. Downloads stay on each device.")
     }
     static var support: String {
         L10n.text("Supports TVBox JSON subscriptions, M3U / TXT live playlists, and standard type 1 / type 4 JSON APIs. Media formats depend on the device. Local JavaScript and Python plugins are experimental on Mac, and JAR plugins are experimental on every platform; compatibility varies by source.")
@@ -5682,7 +5682,7 @@ struct ICloudSyncSection: View {
 
     private var footer: String {
         #if os(tvOS)
-        var lines = [L10n.text("Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device.")]
+        var lines = [L10n.text("Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, your music, comic, book and live sources, bookshelf and reading places, and your sign-ins the same on devices signed in to the same iCloud account. Sign-ins go through iCloud Keychain, end-to-end encrypted. Downloads stay on each device.")]
         #else
         var lines = [SettingsNote.iCloud]
         #endif
