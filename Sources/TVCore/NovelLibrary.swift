@@ -304,6 +304,8 @@ public actor NovelBooks {
     /// shelf book asks for both twice at once (the page reloads, and the shelf migration fetches too).
     private var fetchingDetails: [String: Task<NovelBook, Error>] = [:]
     private var fetchingChapters: [String: Task<[NovelChapter], Error>] = [:]
+    /// When each book's folder was last marked touched by reading, so the mark is at most daily.
+    private var touched: [String: Date] = [:]
 
     static func source(_ key: String) async throws -> NovelSource {
         await NovelSources.shared.loaded()
@@ -543,7 +545,10 @@ public actor NovelBooks {
         guard chapters.indices.contains(index) else { throw TVError.unsupported(L10n.text("This chapter is not in the table of contents.")) }
         let chapter = chapters[index]
         let file = Self.contentFile(book, chapter)
-        if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
+        if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) {
+            touch(book)
+            return saved
+        }
         if NovelLibrary.isLocal(book) {
             if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
             throw TVError.unsupported(L10n.text("This chapter's text is no longer on this device."))
@@ -640,6 +645,17 @@ public actor NovelBooks {
         for book in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
             try? manager.removeItem(at: book)
         }
+    }
+
+    /// Marks a book as read recently (at most once a day per book), so trimming by folder age drops
+    /// the books untouched longest — not a downloaded book read offline every day, whose folder
+    /// otherwise never changes and was therefore deleted first.
+    private func touch(_ book: NovelBook) {
+        guard !NovelLibrary.isLocal(book) else { return }
+        let folder = Self.folder(book)
+        if let last = touched[folder.path], Date().timeIntervalSince(last) < 86_400 { return }
+        touched[folder.path] = Date()
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: folder.path)
     }
 
     // MARK: Space
