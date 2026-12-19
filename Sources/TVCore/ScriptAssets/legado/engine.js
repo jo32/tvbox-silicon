@@ -1363,6 +1363,7 @@ class Analyzer {
             result = this.content;
             for (const sr of ruleList) {
                 this.putRule(sr.putMap);
+                sr.makeUpRule(result);
                 if (result == null) continue;
                 const r = sr.rule;
                 switch (sr.mode) {
