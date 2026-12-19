@@ -209,7 +209,17 @@ public actor QuarkTV {
         guard let code = answer["code"] as? String, !code.isEmpty else { return .waiting }
         let account: QuarkTVAccount
         do { account = try await exchange(grant: ("code", code), deviceID: deviceID, keeping: nil) }
-        catch is QuarkTVRefusal { throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again.")) }
+        catch is QuarkTVRefusal {
+            // The partner answered without tokens: a maintenance envelope looks like this, and the code may
+            // still be good. Keep asking until the code's own lifetime ends it (`pollTV`).
+            Diagnostics.shared.record(.warning, "cloud.signin", "\(service) tv approved code gave no login yet, asking again")
+            return .waiting
+        } catch let failure as TVError {
+            // A 5xx (or 429) from the partner says nothing about the approved code: ask again next poll.
+            guard case .http(let status) = failure, status == 429 || status >= 500 else { throw failure }
+            Diagnostics.shared.record(.warning, "cloud.signin", "\(service) tv token swap returned HTTP \(status), asking again")
+            return .waiting
+        }
         store(nil, account)
         Diagnostics.shared.record(.info, "cloud.signin", "\(service) tv signed in")
         return .approved

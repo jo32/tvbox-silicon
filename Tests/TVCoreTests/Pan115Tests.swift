@@ -85,6 +85,12 @@ import Testing
         let approved = Data(#"{"state":1,"data":{"user_id":1,"cookie":{"CID":"c1","KID":"k1","SEID":"s1","UID":"1_A1_2"}}}"#.utf8)
         #expect(CloudDriveQRLogin.pan115Cookie(approved) == "UID=1_A1_2; CID=c1; SEID=s1; KID=k1")
         #expect(CloudDriveQRLogin.pan115Cookie(Data(#"{"state":0,"error":"老乡验证失败！","errno":40101017}"#.utf8)) == nil)
+        // A gateway's answer is not the code's: 5xx and 429 keep the code waiting, the rest is the code's own.
+        let url = URL(string: "https://qrcodeapi.115.com/get/status/")!
+        for (status, transient) in [(200, false), (403, false), (429, true), (502, true), (503, true)] {
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+            #expect(CloudDriveQRLogin.transient(response) == transient)
+        }
     }
 
     @Test func aSavedSignInPuts115InCloudFiles() throws {

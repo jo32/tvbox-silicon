@@ -291,9 +291,15 @@ public struct CloudDriveQRLogin: Sendable {
             .map { URLQueryItem(name: $0.0, value: $0.1) }
         // The status request is held open until something happens, for up to about 30 seconds.
         let (data, response) = try await URLSession.shared.data(for: Self.pan115Request(components.url!, timeout: 45))
+        // A gateway's 5xx (or a 429) says nothing about the code, which may already be approved: ask again
+        // rather than throw it away. Only the status answer itself ends a code.
+        if Self.transient(response) { return .waiting }
         try Self.check(response)
         switch Self.pan115Status(data) {
-        case .some(2): return .signedIn(try await Self.complete115(token))
+        case .some(2):
+            // Approved: a transient failure completing the sign-in keeps the approval for the next poll.
+            guard let credentials = try await Self.complete115(token) else { return .waiting }
+            return .signedIn(credentials)
         case .some(let status) where status < 0: return .expired
         default: return .waiting
         }
@@ -307,7 +313,9 @@ public struct CloudDriveQRLogin: Sendable {
         return ((object["data"] as? [String: Any])?["status"] as? NSNumber)?.intValue
     }
 
-    private static func complete115(_ uid: String) async throws -> Credentials {
+    /// The approved code's credentials; nil when the sign-in request met a transient failure (5xx, 429) and
+    /// should be asked again on the next poll, while the approval stands.
+    private static func complete115(_ uid: String) async throws -> Credentials? {
         var request = pan115Request(URL(string: "https://passportapi.115.com/app/1.0/\(pan115App)/1.0/login/qrcode/")!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
@@ -316,6 +324,7 @@ public struct CloudDriveQRLogin: Sendable {
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: request)
+        if transient(response) { return nil }
         try check(response)
         guard let cookie = pan115Cookie(data) else {
             throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
@@ -523,6 +532,12 @@ public struct CloudDriveQRLogin: Sendable {
 
     private static let browser = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
     private static func milliseconds() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+    /// A failure that says nothing about the code: the drive's gateway, not the code, is having trouble.
+    static func transient(_ response: URLResponse) -> Bool {
+        guard let http = response as? HTTPURLResponse else { return false }
+        return http.statusCode == 429 || http.statusCode >= 500
+    }
 
     private static func check(_ response: URLResponse) throws {
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
