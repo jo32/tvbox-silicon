@@ -710,17 +710,27 @@ struct MangaComicGrid: View {
             if gen == generation { loading = false }
         }
         do {
-            let page = try await load(comics.isEmpty ? nil : next)
-            guard gen == generation else { return }
-            let known = Set(comics.map(\.id))
-            let fresh = page.comics.filter { !known.contains($0.id) }
-            if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
-            guard gen == generation else { return }
-            comics += fresh
-            next = page.next
-            // A page of nothing new ends paging too: some sources answer every page past the last with the same
-            // comics and a cursor, and following it would load forever.
-            finished = page.next == nil || fresh.isEmpty
+            var cursor = comics.isEmpty ? nil : next
+            // A page of nothing new (a source whose pages overlap, or an empty page with a cursor still
+            // to follow) doesn't end paging while the source says there is more: walk on a few pages.
+            // The cap keeps a source that answers every page past the last with the same comics and a
+            // cursor from loading forever, which is what ending on the first empty page guarded against.
+            var emptyPages = 0
+            while true {
+                let page = try await load(cursor)
+                guard gen == generation else { return }
+                let known = Set(comics.map(\.id))
+                let fresh = page.comics.filter { !known.contains($0.id) }
+                if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
+                guard gen == generation else { return }
+                comics += fresh
+                next = page.next
+                cursor = page.next
+                if page.next == nil { finished = true; break }
+                if !fresh.isEmpty { finished = false; break }
+                emptyPages += 1
+                if emptyPages >= 3 { finished = true; break }
+            }
         } catch is CancellationError {
         } catch {
             guard gen == generation, !Task.isCancelled else { return }
