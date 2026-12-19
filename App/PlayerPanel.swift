@@ -141,13 +141,14 @@ struct PlayerPanel: View {
 
     private var root: some View {
         form {
-            Section {
+            // The tiles are the rows' section header, not a row: a grouped list masks its rows to the card's rounded
+            // corners, which cut into the tiles at the grid's corners.
+            Section { rows } header: {
                 // Four across where the panel is wide enough (a docked panel is), else three; left-aligned.
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) { tiles }
+                    .textCase(nil)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
             }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-            Section { rows }
         }
     }
 
