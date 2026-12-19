@@ -491,7 +491,7 @@ public final class CloudDriveBridge implements AutoCloseable {
         if (accounts == null || original == null || !original.trim().startsWith("{")) return original;
         JSONObject ext = new JSONObject(original);
         boolean configured = false;
-        for (String key : List.of("quarkCookie", "ucCookie", "ucToken", "token")) if (!accounts.optString(key).isBlank()) configured = true;
+        for (String key : List.of("quarkCookie", "ucCookie", "ucToken", "token", "baiduCookie", "pan115Cookie")) if (!accounts.optString(key).isBlank()) configured = true;
         if (!configured) return original;
         if (ext.has("Cloud-drive")) {
             files.put("accounts", accounts.toString().getBytes(StandardCharsets.UTF_8));
@@ -674,11 +674,19 @@ public final class CloudDriveBridge implements AutoCloseable {
                 if (split > 0) fields.put(part.substring(0, split).trim(), part.substring(split + 1).trim());
             }
             String bduss = fields.getOrDefault("BDUSS", "");
+            String stoken = fields.getOrDefault("STOKEN", "");
+            String ptoken = fields.getOrDefault("PTOKEN", "");
             JSONObject current = readFty(saved);
             if (!bduss.isEmpty()) {
-                if (current == null || !bduss.equals(current.optString("bduss"))) {
+                // The same account signing in again keeps its BDUSS and rotates STOKEN/PTOKEN:
+                // comparing BDUSS alone would leave the plugin holding the dead tokens forever.
+                if (current == null || !bduss.equals(current.optString("bduss"))
+                        || (!stoken.isEmpty() && !stoken.equals(current.optString("stoken")))
+                        || (!ptoken.isEmpty() && !ptoken.equals(current.optString("ptoken")))) {
                     var value = new JSONObject().put("devuid", current == null ? "" : current.optString("devuid"))
-                        .put("stoken", fields.getOrDefault("STOKEN", "")).put("bduss", bduss).put("ptoken", fields.getOrDefault("PTOKEN", ""));
+                        .put("stoken", stoken.isEmpty() && current != null ? current.optString("stoken") : stoken)
+                        .put("bduss", bduss)
+                        .put("ptoken", ptoken.isEmpty() && current != null ? current.optString("ptoken") : ptoken);
                     Files.createDirectories(files);
                     Files.writeString(saved, com.github.catvod.spider.DexNative.encrypt(value.toString()), StandardCharsets.UTF_8);
                     System.err.println("CLOUD_ACCOUNT_RESTORED baidu");
