@@ -120,7 +120,10 @@ import Testing
                  "/tmp/rescue-123-550E8400-E29B-41D4-A716-446655440000.bin",
                  "/tmp/rescue-550E8400-E29B-41D4-A716-446655440000.bin",
                  "/Library/Caches/BufferAhead/123-550E8400-E29B-41D4-A716-446655440000.chunks",
-                 "/Library/Caches/BufferAhead/123-550E8400-E29B-41D4-A716-446655440000.hls/seg1.ts"] {
+                 "/Library/Caches/BufferAhead/123-550E8400-E29B-41D4-A716-446655440000.hls/seg1.ts",
+                 "/Library/Caches/NovelReadAloud/0123456789abcdef0123/kokoro-zf_xiaobei/0123456789abcdef0123456789abcdef.pcm",
+                 "/Library/Caches/SubtitleDownloads/ab/cd.srt", "/Library/Caches/SubtitleDownloads/index.json",
+                 "/Library/Caches/GeneratedSubtitles/0123456789abcdef0123456789abcdef.json"] {
         #expect(LocalCacheFiles.clears(home + path, bundleID: bundle), "\(path)")
     }
     for path in ["/Library/Caches/\(bundle)/WebKit/NetworkCache/x", "/Library/Caches/com.tvbox.yingxia/LXSources/a.js",
@@ -128,7 +131,9 @@ import Testing
                  "/Library/Caches/Snapshots/s.ktx", "/tmp/relay-123-abc.mp4", "/Library/Application Support/YingxiaMedia-v1/x",
                  "/tmp/rescue-notes.bin", "/tmp/rescue-0-550E8400-E29B-41D4-A716-446655440000.bin",
                  "/Library/Caches/rescue-123-550E8400-E29B-41D4-A716-446655440000.bin",
-                 "/Library/Caches/BufferAheadNotes/x", "/tmp/BufferAhead/x"] {
+                 "/Library/Caches/BufferAheadNotes/x", "/tmp/BufferAhead/x",
+                 "/Library/Caches/NovelReadAloudNotes/x.pcm", "/Library/Caches/SubtitleDownloads2/x.srt",
+                 "/Library/Caches/GeneratedSubtitlesOld/x.json", "/tmp/NovelReadAloud/x.pcm"] {
         #expect(!LocalCacheFiles.clears(home + path, bundleID: bundle), "\(path)")
     }
     #expect(!LocalCacheFiles.clears(home + "/Library/Caches/\(bundle)/Cache.db", bundleID: nil))

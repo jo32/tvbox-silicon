@@ -4340,7 +4340,7 @@
 "Play a voice's sample to hear it before you choose it." = "Play a voice's sample to hear it before you choose it.";
 "Play Sample" = "Play Sample";
 "Stop Sample" = "Stop Sample";
-"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept.";
+"Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded and generated subtitles and read-aloud voices. Playback history, subscriptions, pinned sources and skip settings are kept." = "Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded and generated subtitles and read-aloud voices. Playback history, subscriptions, pinned sources and skip settings are kept.";
 "Song Cache" = "Song Cache";
 "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here.";
 "Song Cache Size" = "Song Cache Size";
