@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
+import { Readable } from 'node:stream';
 import { createRequire } from 'node:module';
 import zlib from 'node:zlib';
 import readline from 'node:readline';
@@ -600,6 +601,15 @@ async function startCatPaw() {
     process.on('uncaughtException', error => log('CATPAW_UNCAUGHT', thrownText(error)));
     await new Promise(resolve => messages.listen(0, '127.0.0.1', resolve));
     globalThis.catDartServerPort = () => messages.address()?.port || 0;
+    // Readable.from() defaults to objectMode: true; clamp byte-sized highWaterMark values so slow
+    // readers cannot cause bundles to buffer gigabytes of off-heap ArrayBuffers.
+    const originalReadableFrom = Readable.from;
+    Readable.from = function (iterable, options) {
+        if (options && options.objectMode !== false && typeof options.highWaterMark === 'number' && options.highWaterMark >= 1024) {
+            options = { ...options, highWaterMark: 16 };
+        }
+        return originalReadableFrom.call(this, iterable, options);
+    };
     globalThis.catServerFactory = handler => {
         catServer = http.createServer((req, res) => {
             // Anything but the host's own calls is the player reading the bundle's media proxy.
