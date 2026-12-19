@@ -40,6 +40,21 @@ private func notice(_ text: String) throws -> [String: Any] {
     #expect(accounts.ucCookie == "__pus=uc")
 }
 
+/// A saved table that doesn't decode (a field of the wrong type, a newer build's shape) must never be
+/// saved over from an empty stand-in: that one whole-table save would clear every drive's sign-in.
+@Test func unreadableSavedAccountsAreNeverSavedOver() throws {
+    #expect(throws: CloudDriveAccounts.UnreadableSavedAccounts.self) {
+        try CloudDriveAccounts.refuseWipe(of: Data(#"{"quarkCookie":123,"ucCookie":"","ucToken":"","token":""}"#.utf8))
+    }
+    #expect(throws: CloudDriveAccounts.UnreadableSavedAccounts.self) {
+        try CloudDriveAccounts.refuseWipe(of: Data("not json".utf8))
+    }
+    // Nothing saved, and a table this build reads, save as before.
+    try CloudDriveAccounts.refuseWipe(of: nil)
+    try CloudDriveAccounts.refuseWipe(of: Data())
+    try CloudDriveAccounts.refuseWipe(of: Data(#"{"quarkCookie":"__pus=1","ucCookie":"","ucToken":"","token":""}"#.utf8))
+}
+
 /// Sign-in codes open in the drive's own app on this phone: Quark and UC on the code's page, Baidu Netdisk at its start.
 @Test func signInCodesOpenTheDrivesApp() throws {
     let page = "https://su.quark.cn/4_eMHBJ?token=a+b&client_id=532&uc_biz_str=S%3Acustom"

@@ -34,7 +34,12 @@ public struct CloudDriveAccounts: Codable, Sendable {
     /// use it. True when something changed.
     @discardableResult
     public static func adopt(_ offered: [String: Any]) -> Bool {
-        var accounts = (try? load()) ?? Self()
+        // No saved accounts loads as an empty table; saved accounts that can't be read or decoded throw,
+        // and adopting on an empty stand-in would save over every other drive's sign-in. Refuse instead.
+        guard var accounts = try? load() else {
+            Diagnostics.shared.record(.warning, "cloud.signin", "plugin sign-in not saved: saved accounts unreadable")
+            return false
+        }
         guard accounts.take(offered), (try? accounts.save()) != nil else { return false }
         Diagnostics.shared.record(.info, "cloud.signin", "saved a plugin sign-in for \(offered.keys.sorted().joined(separator: ","))")
         return true
@@ -81,8 +86,22 @@ public struct CloudDriveAccounts: Codable, Sendable {
         return try JSONDecoder().decode(Self.self, from: data)
     }
     public func save() throws {
+        // Never save over a saved table that can't be decoded: callers that loaded with `try?` and fell
+        // back to an empty table would otherwise wipe every drive's sign-in in one whole-table save.
+        // The unreadable copy stays where it is, for a build that can read it again.
+        try Self.refuseWipe(of: try Self.vault.read())
         try Self.vault.write(JSONEncoder().encode(self))
         NotificationCenter.default.post(name: CloudFiles.drivesChanged, object: nil)
+    }
+    /// Throws when `data` is a saved table this build can't decode; nothing saved (or an empty save) is fine.
+    static func refuseWipe(of data: Data?) throws {
+        guard let data, !data.isEmpty else { return }
+        do { _ = try JSONDecoder().decode(Self.self, from: data) }
+        catch { throw UnreadableSavedAccounts() }
+    }
+    /// The saved accounts exist but don't decode in this build, so a save would lose them.
+    struct UnreadableSavedAccounts: LocalizedError {
+        var errorDescription: String? { L10n.text("The saved cloud drive accounts couldn't be read, so nothing was saved over them.") }
     }
     /// Changes whenever the saved accounts do; empty when nothing is saved.
     public static var revision: String {
