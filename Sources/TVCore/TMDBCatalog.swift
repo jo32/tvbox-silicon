@@ -4,7 +4,7 @@ import Foundation
 public enum TMDBCatalog {
     public enum Feed: String, Codable, CaseIterable, Sendable {
         case trending, movies, television, onTheAir, nowPlaying, upcoming, topMovies, topTelevision, animation, chinese, korean, variety
-        case family, kids, netflix, disney, appleTV, hbo, warner, universal, paramount, sony
+        case family, kids, netflix, disney, appleTV, hbo, primeVideo, warner, universal, paramount, sony, waltDisney
         /// Discover's featured carousel: IMDb's popular charts mixed with Douban's hot lists, as TMDB titles (#631).
         case featured
     }
