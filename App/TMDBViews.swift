@@ -357,7 +357,8 @@ struct CatalogRatings: View {
     private func load(_ type: TMDBMatch.MediaType, id: Int, season: Int?) async {
         phase = .looking; step = .loading
         do {
-            let value = try await TMDBMatch.details(type, id: id, season: season)
+            // A dropped connection or a busy server is tried again by itself before the page gives up on TMDB.
+            let value = try await TransientRetry.retrying { try await TMDBMatch.details(type, id: id, season: season) }
             withAnimation(.smooth(duration: 0.35)) { details = value; phase = .matched }
         } catch {
             guard !Task.isCancelled else { return }
