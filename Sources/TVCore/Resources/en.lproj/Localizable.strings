@@ -1160,6 +1160,9 @@
 "Learn More" = "Learn More";
 "Messages" = "Messages";
 "No Messages" = "No Messages";
+"Clear Read Messages" = "Clear Read Messages";
+"Clear read messages?" = "Clear read messages?";
+"Read messages are removed from this page. Unread messages stay." = "Read messages are removed from this page. Unread messages stay.";
 "News and notices from Yingxia appear here." = "News and notices from Yingxia appear here.";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network.";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "Turn on Local Network for Yingxia in the Settings app, then try again.";
