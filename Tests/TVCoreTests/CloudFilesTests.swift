@@ -186,6 +186,21 @@ import Testing
         #expect(!QuarkStub.calls.contains { $0.hasPrefix("/1/clouddrive/share/sharepage/save") })
     }
 
+    /// The share listing gives E1.mkv no size, so no size can match its saved copy: the copy saved from the
+    /// first tap is remembered by share and file, and the second tap reuses it instead of saving another.
+    @Test func aQuarkShareWithoutSizesReusesItsSavedCopy() async throws {
+        let defaults = UserDefaults(suiteName: "CloudFilesTests-\(UUID().uuidString)")!
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" }, defaults: defaults)
+        let share = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
+        let line = try #require(QuarkShareLink(url: URL(string: share.address(file: "v1"))!))
+        QuarkStub.reset()
+        #expect(try await drive.saveSharedVideo(line).id == "mine-v1")
+        #expect(QuarkStub.calls.contains("/1/clouddrive/share/sharepage/save v1"))
+        QuarkStub.reset()
+        #expect(try await drive.saveSharedVideo(line).id == "mine-v1")
+        #expect(!QuarkStub.calls.contains { $0.hasPrefix("/1/clouddrive/share/sharepage/save") })
+    }
+
     @Test func aGuestThatMayNotBrowseSignsInOnce() async throws {
         AListStub.reset()
         let server = AListServer(id: "s", name: "Stub", address: "https://alist.test", username: "me", password: "pw")
@@ -716,14 +731,18 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
                 ["fid": "srt", "file_name": "E2.srt", "dir": false, "share_fid_token": "ts"],
                 ["fid": "v1", "file_name": "E1.mkv", "dir": false, "share_fid_token": "t1"]]]]
         case "/1/clouddrive/file/sort":
-            // A same-named file already sits in the top folder; only a size match makes it this share's copy.
-            answer = ["status": 200, "code": 0, "metadata": ["_total": 1], "data": ["list": [
-                ["fid": "old-e2", "file_name": "E2.mkv", "dir": false, "size": Self.rootCopySize]]]]
-        case "/1/clouddrive/share/sharepage/save" where Self.body(request)["fid_token_list"] as? [String] == ["t2"]:
-            answer = ["status": 200, "code": 0, "data": ["task_id": "task-1"]]
-        case "/1/clouddrive/task" where value("task_id") == "task-1":
+            // Same-named files already sit in the top folder; only a size match, or being the copy this share
+            // saved before, makes one of them this share's copy.
+            answer = ["status": 200, "code": 0, "metadata": ["_total": 2], "data": ["list": [
+                ["fid": "old-e2", "file_name": "E2.mkv", "dir": false, "size": Self.rootCopySize],
+                ["fid": "mine-v1", "file_name": "E1.mkv", "dir": false, "size": 123]]]]
+        case "/1/clouddrive/share/sharepage/save" where ["t1", "t2"].contains((Self.body(request)["fid_token_list"] as? [String])?.first ?? ""):
+            let fid = (Self.body(request)["fid_list"] as? [String])?.first ?? ""
+            answer = ["status": 200, "code": 0, "data": ["task_id": "task-" + fid]]
+        case "/1/clouddrive/task" where (value("task_id") ?? "").hasPrefix("task-"):
+            let fid = String((value("task_id") ?? "").dropFirst("task-".count))
             answer = value("retry_index") == "0" ? ["status": 200, "code": 0, "data": ["status": 0]]
-                : ["status": 200, "code": 0, "data": ["status": 2, "save_as": ["save_as_top_fids": ["mine-v2"]]]]
+                : ["status": 200, "code": 0, "data": ["status": 2, "save_as": ["save_as_top_fids": ["mine-" + fid]]]]
         case "/1/clouddrive/file/download":
             answer = ["status": 400, "code": 23018, "message": "download file size limit[0f72b19798924b5191194e364cf4265e]"]
         case "/1/clouddrive/file/search":

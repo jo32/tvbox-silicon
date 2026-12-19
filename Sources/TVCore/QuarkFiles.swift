@@ -18,9 +18,13 @@ actor QuarkFiles {
     private var jar = CookieJar()
     /// The drive signed in as its TV app, which hands free accounts the originals the web API won't.
     private let tv: QuarkTV
+    /// Where the copies saved from shares are remembered (`saveSharedVideo`).
+    private let defaults: UserDefaults
 
-    init(_ service: Service, session: URLSession? = nil, account: (@Sendable () -> String)? = nil, tv: QuarkTV? = nil) {
+    init(_ service: Service, session: URLSession? = nil, account: (@Sendable () -> String)? = nil, tv: QuarkTV? = nil,
+         defaults: UserDefaults = .standard) {
         self.service = service
+        self.defaults = defaults
         self.tv = tv ?? QuarkTV.shared(service == .quark ? .quark : .uc)
         self.session = session ?? {
             let configuration = URLSessionConfiguration.ephemeral
@@ -178,18 +182,37 @@ actor QuarkFiles {
         return (stoken, [])
     }
 
+    /// The copies saved from shares, by share and file id, so a copy is found again even when the share listing
+    /// gives no size to match it by. Only a hint: a remembered copy is reused only while it is still in the top
+    /// folder under the same name, so a deleted copy or another account simply saves afresh.
+    private var savedCopies: [String: String] {
+        get { defaults.dictionary(forKey: savedCopiesKey) as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: savedCopiesKey) }
+    }
+    private var savedCopiesKey: String { "shareSavedCopies." + (service == .quark ? "quark" : "uc") }
+
     /// Saves a shared video into the drive's top folder and returns the saved copy, ready for `stream`. A share is
     /// someone else's files, so it has to be in this account's drive before the drive's APIs play it. A copy saved
-    /// from an earlier tap is reused when name and size both match, so playing a line twice makes no duplicate,
-    /// while a same-named different film already in the top folder is never played in its place.
+    /// from an earlier tap is reused — remembered by share and file, or matched by name and size when the listing
+    /// gives one — so playing a line twice makes no duplicate, while a same-named different film already in the
+    /// top folder is never played in its place.
     func saveSharedVideo(_ link: QuarkShareLink) async throws -> CloudFile {
         let share = try await sharedVideos(link, signed: true)
         let wanted: SharedVideo? = if let fid = link.file { share.videos.first(where: { $0.fid == fid }) } else { share.videos.first }
         guard let video = wanted else { throw TVError.unsupported(L10n.text("This %@ share has no video Yingxia can play.", name)) }
-        if let saved = try? await list("0"), video.size > 0,
-           let copy = saved.first(where: { !$0.isFolder && $0.name == video.name && $0.size == video.size }) {
-            Diagnostics.shared.record(.info, "files", "\(service) share: reusing the saved copy")
-            return copy
+        let remembered = savedCopies[link.id + "|" + video.fid]
+        if let saved = try? await list("0") {
+            let copy = saved.first { !$0.isFolder && $0.name == video.name && ($0.id == remembered || (video.size > 0 && $0.size == video.size)) }
+            if let copy {
+                if copy.id != remembered {
+                    var copies = savedCopies
+                    if copies.count >= 500 { copies = [:] }
+                    copies[link.id + "|" + video.fid] = copy.id
+                    savedCopies = copies
+                }
+                Diagnostics.shared.record(.info, "files", "\(service) share: reusing the saved copy")
+                return copy
+            }
         }
         let task = try await call("/share/sharepage/save?\(query)", body: ["fid_list": [video.fid], "fid_token_list": [video.token],
                                                                          "to_pdir_fid": "0", "pwd_id": link.id, "stoken": share.stoken,
@@ -203,6 +226,10 @@ actor QuarkFiles {
             let data = answer["data"] as? [String: Any] ?? [:]
             if (data["status"] as? NSNumber)?.intValue == 2 {
                 guard let fid = ((data["save_as"] as? [String: Any])?["save_as_top_fids"] as? [String])?.first else { break }
+                var copies = savedCopies
+                if copies.count >= 500 { copies = [:] }
+                copies[link.id + "|" + video.fid] = fid
+                savedCopies = copies
                 Diagnostics.shared.record(.info, "files", "\(service) share: saved to the drive")
                 return CloudFile(id: fid, name: video.name, isFolder: false)
             }
