@@ -321,6 +321,10 @@ public enum NovelLocalBook {
                   element.attributes["linear"] != "no" else { continue }
             ordered.append(resolve(href))
         }
+        // A spine naming one file more than once (by fragment, for its sections) is that file once: read
+        // whole each time, it became the same chapter repeated.
+        var seenPaths = Set<String>()
+        ordered = ordered.filter { seenPaths.insert($0).inserted }
         if ordered.isEmpty {
             ordered = entries.filter { ["xhtml", "html", "htm"].contains(($0.path as NSString).pathExtension.lowercased()) }
                 .map(\.path)
