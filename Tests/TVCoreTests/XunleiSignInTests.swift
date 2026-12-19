@@ -27,7 +27,7 @@ private final class XunleiProtocol: URLProtocol, @unchecked Sendable {
                 ? #"{"errorCode":"0","sessionID":"signin-session"}"# : #"{"errorCode":"11","errorDesc":"验证码错误"}"#
         case "token":
             answer = body["signin_token"] as? String == "signin-session" && self.request.value(forHTTPHeaderField: "X-Client-Id") == "Xp6vsxz_7IYVw2BB"
-                ? #"{"access_token":"access","refresh_token":"refresh","token_type":"Bearer","sub":"42","expires_in":7200}"#
+                ? #"{"access_token":"access","refresh_token":"refresh","token_type":"Bearer","sub":42,"expires_in":7200}"#
                 : #"{"error":"invalid_grant"}"#
         default: answer = "{}"
         }
@@ -54,6 +54,8 @@ private final class XunleiProtocol: URLProtocol, @unchecked Sendable {
         let account = try await XunleiSignIn.signIn(challenge, code: " 246810 ", session: session)
         #expect(XunleiProtocol.bodies["smslogin"]?["devicesign"] as? String == "div101.server")
         #expect(account.accessToken == "access" && account.refreshToken == "refresh" && account.userId == "42")
+        // The saved sign is the server's, the one smslogin used, not the local one made before the code.
+        #expect(account.deviceSign == "div101.server")
         #expect(account.mobile == "13800138000")
         #expect(abs((account.expireTime ?? 0) / 1000 - Date().timeIntervalSince1970 - 7200) < 60)
         // The keys the bundle reads from /pan/thunder/config.

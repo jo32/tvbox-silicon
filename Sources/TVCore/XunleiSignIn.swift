@@ -59,7 +59,11 @@ public enum XunleiSignIn {
         body["mobile"] = mobile; body["register"] = "0"
         let answer = try await post("https://xluser-ssl.xunlei.com/xluser.core.login/v3/sendsms", body, agent: loginAgent, session: session)
         try check(answer)
-        return Challenge(account: account, creditKey: answer["creditkey"] as? String ?? "", token: answer["token"] as? String ?? "",
+        guard let creditKey = answer["creditkey"] as? String, !creditKey.isEmpty,
+              let token = answer["token"] as? String, !token.isEmpty else {
+            throw TVError.unsupported(L10n.text("Xunlei didn't send a code. Try again."))
+        }
+        return Challenge(account: account, creditKey: creditKey, token: token,
                          deviceSign: answer["deviceid"] as? String ?? answer["deviceId"] as? String)
     }
 
@@ -83,8 +87,11 @@ public enum XunleiSignIn {
                                       ?? L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
         }
         account.accessToken = access; account.refreshToken = refresh
+        // The sign the server issued for this device is the one smslogin used; save that one, not the local
+        // value made before the code was sent, so the bundles read the sign-in as the server registered it.
+        if let sign = challenge.deviceSign, !sign.isEmpty { account.deviceSign = sign }
         account.tokenType = tokens["token_type"] as? String
-        account.userId = tokens["user_id"] as? String ?? tokens["sub"] as? String
+        account.userId = Pan115Files.text(tokens["user_id"]) ?? Pan115Files.text(tokens["sub"])
         let lifetime = (tokens["expires_in"] as? NSNumber)?.doubleValue ?? 7200
         account.expireTime = (Date().timeIntervalSince1970 + lifetime) * 1000
         return account
@@ -130,9 +137,17 @@ public enum XunleiSignIn {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             throw TVError.unsupported(L10n.text("The source %@ returned HTTP %lld.", request.url?.host ?? "", status))
+        }
+        // A refusal can still be JSON, with no errorCode for check() to see: the status is what says it failed,
+        // and its own words are the ones worth showing.
+        guard (200..<300).contains(status) else {
+            let message = object["errorDesc"] as? String ?? object["errorMessage"] as? String
+                ?? object["error_description"] as? String ?? object["error"] as? String
+            throw TVError.unsupported(message.flatMap { $0.isEmpty ? nil : $0 }
+                                      ?? L10n.text("The source %@ returned HTTP %lld.", request.url?.host ?? "", status))
         }
         return object
     }
