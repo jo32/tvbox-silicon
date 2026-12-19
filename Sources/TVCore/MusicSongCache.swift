@@ -121,6 +121,11 @@ import Foundation
                 if kept != nil { try? FileManager.default.removeItem(at: root.appending(path: name)) }
                 return
             }
+            // Upgrading a lossy copy to lossless changes the extension (.mp3 -> .flac): the old file
+            // would otherwise be orphaned, uncounted by `size` and never reached by `evict()`.
+            if let replaced = self.entries[id], replaced.file != name {
+                try? FileManager.default.removeItem(at: root.appending(path: replaced.file))
+            }
             self.entries[id] = Entry(file: name, candidate: candidate, probe: probe, size: kept, used: Date())
             self.evict()
             self.save()
