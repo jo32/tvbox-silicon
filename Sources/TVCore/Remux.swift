@@ -254,28 +254,29 @@ public enum Remux {
     /// answered 502 (#7455), and an Emby server serving 115 refused all but two with HTTP 500 (#7471).
     /// `renewal` gives a fresh link to the same file once this one is refused (an expired signed link): the episode
     /// resolved again (`LinkRenewal`). Without it a refused link ended playback for good (`read offset=… HTTP 403`).
-    public static func httpSource(_ url: URL, headers: [String: String], renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async throws -> RemuxSource {
-        try await httpSource(url, headers: headers, configuration: RangeConnection.configuration, renewal: renewal)
+    public static func httpSource(_ url: URL, headers: [String: String], renewal: (@Sendable () async -> CloudStreams.Source?)? = nil, cache: Bool = false) async throws -> RemuxSource {
+        try await httpSource(url, headers: headers, configuration: RangeConnection.configuration, renewal: renewal, cache: cache)
     }
 
     static func httpSource(_ url: URL, headers: [String: String], configuration: URLSessionConfiguration,
-                           renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async throws -> RemuxSource {
+                           renewal: (@Sendable () async -> CloudStreams.Source?)? = nil, cache: Bool = false) async throws -> RemuxSource {
         let counter = CloudCounter()
         let probe = try await RangeConnection.open(url, headers: headers, from: 0, through: 1, configuration: configuration, counter: counter)
-        return try await streaming(url, headers: headers, probe: probe, configuration: configuration, counter: counter, renewal: renewal)
+        return try await streaming(url, headers: headers, probe: probe, configuration: configuration, counter: counter, renewal: renewal, cache: cache)
     }
 
     /// `StreamingRemuxSource` for a link whose first response is `probe`. A link that sent only the bytes asked for
     /// is asked again for the rest of the file, as a player asks; one that sends the rest whatever is asked goes on.
     private static func streaming(_ url: URL, headers: [String: String], probe: RangeConnection, configuration: URLSessionConfiguration,
-                                  counter: CloudCounter, renewal: (@Sendable () async -> CloudStreams.Source?)?) async throws -> RemuxSource {
+                                  counter: CloudCounter, renewal: (@Sendable () async -> CloudStreams.Source?)?, cache: Bool = false) async throws -> RemuxSource {
         var first = probe
-        if probe.last < probe.length - 1 {
+        let caching = cache && MediaPlaybackCache.shared.enabled
+        if probe.last < probe.length - 1, !caching {
             probe.close()
             first = try await RangeConnection.open(url, headers: headers, from: 0, configuration: configuration, counter: counter)
         }
         Diagnostics.shared.record(.info, "remux", "link read through one connection host=\(url.host() ?? "-") length=\(first.length) restOfFile=\(first === probe)")
-        return StreamingRemuxSource(url: url, headers: headers, configuration: configuration, counter: counter, first: first, renewal: renewal)
+        return StreamingRemuxSource(url: url, headers: headers, configuration: configuration, counter: counter, first: first, renewal: renewal, cache: caching)
     }
 
     /// Whether an address is a server inside this app that doesn't name the file it sends: a plugin's own
@@ -287,18 +288,18 @@ public enum Remux {
     /// The file behind a link when its first bytes are a container the repackager opens and AVPlayer doesn't
     /// (`handles`, or what `accepting` takes); nil for anything else, and for a link that answers no byte ranges.
     public static func sniffedSource(_ url: URL, headers: [String: String], accepting: (Data) -> Bool = handles(_:),
-                                     renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
-        await sniffedSource(url, headers: headers, configuration: RangeConnection.configuration, accepting: accepting, renewal: renewal)
+                                     renewal: (@Sendable () async -> CloudStreams.Source?)? = nil, cache: Bool = false) async -> RemuxSource? {
+        await sniffedSource(url, headers: headers, configuration: RangeConnection.configuration, accepting: accepting, renewal: renewal, cache: cache)
     }
 
     static func sniffedSource(_ url: URL, headers: [String: String], configuration: URLSessionConfiguration,
-                              accepting: (Data) -> Bool = handles(_:), renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) async -> RemuxSource? {
+                              accepting: (Data) -> Bool = handles(_:), renewal: (@Sendable () async -> CloudStreams.Source?)? = nil, cache: Bool = false) async -> RemuxSource? {
         let counter = CloudCounter()
         guard let probe = try? await RangeConnection.open(url, headers: headers, from: 0, through: 15, configuration: configuration, counter: counter) else { return nil }
         var head = Data()
         while head.count < 16, let data = try? await probe.read(at: Int64(head.count), count: 16 - head.count, readThrough: 0), !data.isEmpty { head.append(data) }
         guard accepting(head) else { probe.close(); return nil }
-        return try? await streaming(url, headers: headers, probe: probe, configuration: configuration, counter: counter, renewal: renewal)
+        return try? await streaming(url, headers: headers, probe: probe, configuration: configuration, counter: counter, renewal: renewal, cache: cache)
     }
 
     /// A file on this device.
@@ -367,15 +368,28 @@ final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
     private var closed = false
     /// When the link was last renewed: at most once a minute.
     private var renewedAt: Date?
+    private var playbackCache: MediaPlaybackCache.Handle?
+    private let cacheValidator: String?
+    private var validatesCacheVersion: Bool
 
     init(url: URL, headers: [String: String], configuration: URLSessionConfiguration, counter: CloudCounter, first: RangeConnection,
-         renewal: (@Sendable () async -> CloudStreams.Source?)? = nil) {
+         renewal: (@Sendable () async -> CloudStreams.Source?)? = nil, cache: Bool = false) {
         self.url = url; self.headers = headers; self.configuration = configuration; self.counter = counter; self.renewal = renewal
         length = first.length; connections = [first]
+        let validator = first.response.flatMap { MediaPlaybackCache.validator(for: $0) }
+        cacheValidator = validator
+        validatesCacheVersion = cache
+        if cache, let response = first.response {
+            playbackCache = MediaPlaybackCache.shared.open(url: url, headers: headers, response: response, length: first.length)
+        }
     }
 
     func read(at offset: Int64, count: Int) async throws -> Data {
-        guard offset < length else { return Data() }
+        try Task.checkCancellation()
+        guard offset >= 0, count >= 0 else { throw TVError.unsupported("Invalid range") }
+        guard offset < length, count > 0 else { return Data() }
+        guard !lock.withLock({ closed }) else { throw CancellationError() }
+        if let handle = lock.withLock({ playbackCache }), let bytes = MediaPlaybackCache.shared.data(for: handle, at: offset, count: count) { return bytes }
         var opened = 0
         while true {
             for connection in lock.withLock({ connections.reversed() }) {
@@ -384,6 +398,10 @@ final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
                     if let index = connections.firstIndex(where: { $0 === connection }), index != connections.count - 1 {
                         connections.append(connections.remove(at: index))
                     }
+                }
+                try Task.checkCancellation()
+                lock.withLock {
+                    if !closed, let handle = playbackCache { MediaPlaybackCache.shared.store(data, for: handle, at: offset) }
                 }
                 return data
             }
@@ -410,20 +428,34 @@ final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
         var backoff = Backoff(base: Self.retryBase, ceiling: 4, attempts: 3)
         while true {
             let (address, fields) = lock.withLock { (url, headers) }
-            do { return try await RangeConnection.open(address, headers: fields, from: offset, configuration: configuration, counter: counter) }
+            do {
+                let next = try await RangeConnection.open(address, headers: fields, from: offset, configuration: configuration, counter: counter)
+                guard next.length == length else { next.close(); throw TVError.unsupported("The file changed while it was playing.") }
+                if lock.withLock({ validatesCacheVersion }) {
+                    let validator = next.response.flatMap { MediaPlaybackCache.validator(for: $0) }
+                    let accepted = next.response.map(MediaPlaybackCache.accepts(response:)) ?? false
+                    if cacheValidator != nil, validator != cacheValidator {
+                        lock.withLock { discardPlaybackCacheLocked() }
+                        next.close()
+                        throw TVError.unsupported("The file changed while it was playing.")
+                    }
+                    if !accepted || cacheValidator == nil { lock.withLock { discardPlaybackCacheLocked() } }
+                }
+                return next
+            }
             catch {
                 if TransientRetry.isCancellation(error) || Task.isCancelled { throw error }
                 if TransientRetry.urlCode(error) == .cannotConnectToHost, EmbeddedJarHost.isPluginProxy(address),
                    let moved = try? await EmbeddedJarHost.shared.recoverProxy(address), moved != address {
                     Diagnostics.shared.record(.warning, "remux", "plugin proxy listens again port=\(moved.port ?? 0)")
-                    lock.withLock { url = moved }
+                    lock.withLock { url = moved; validatesCacheVersion = false; discardPlaybackCacheLocked() }
                     continue
                 }
                 if TransientRetry.isExpired(error), let renewal, lock.withLock({ renewedAt.map { Date().timeIntervalSince($0) > 60 } ?? true }) {
                     lock.withLock { renewedAt = Date() }
-                    if let fresh = await renewal(), Int64(fresh.length) == length, fresh.url != address {
+                    if let fresh = await renewal(), Int64(fresh.length) == length, (fresh.url != address || fresh.headers != fields) {
                         Diagnostics.shared.record(.info, "remux", "link renewed host=\(fresh.url.host() ?? "-")")
-                        lock.withLock { url = fresh.url; headers = fresh.headers }
+                        lock.withLock { url = fresh.url; headers = fresh.headers; validatesCacheVersion = false; discardPlaybackCacheLocked() }
                         continue
                     }
                     Diagnostics.shared.record(.warning, "remux", "link refused and not renewed host=\(address.host() ?? "-")")
@@ -440,9 +472,16 @@ final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
     func close() async {
         lock.withLock {
             closed = true
+            discardPlaybackCacheLocked()
             defer { connections = [] }
             return connections
         }.forEach { $0.close() }
+    }
+
+    /// Caller holds `lock`, so no read can store through this handle after it returns.
+    private func discardPlaybackCacheLocked() {
+        if let playbackCache { MediaPlaybackCache.shared.invalidate(playbackCache) }
+        playbackCache = nil
     }
 }
 
@@ -468,6 +507,7 @@ final class RangeConnection: NSObject, URLSessionDataDelegate, @unchecked Sendab
     /// The response's last byte and the file's length, from its Content-Range.
     private(set) var last: Int64 = 0
     private(set) var length: Int64 = 0
+    private(set) var response: HTTPURLResponse?
     private let counter: CloudCounter
     private let lock = NSLock()
     private var session: URLSession?
@@ -596,6 +636,7 @@ final class RangeConnection: NSObject, URLSessionDataDelegate, @unchecked Sendab
         }
         let opening = lock.withLock {
             last = end; length = total
+            self.response = response as? HTTPURLResponse
             defer { self.opening = nil }
             return self.opening
         }

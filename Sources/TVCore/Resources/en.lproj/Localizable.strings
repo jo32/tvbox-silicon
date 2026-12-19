@@ -4387,6 +4387,15 @@
 "Song Cache Size" = "Song Cache Size";
 "Song Cache Size: %@" = "Song Cache Size: %@";
 "Clear Song Cache" = "Clear Song Cache";
+"Clears artwork, episode lists, danmaku, address mappings, the song cache, the media playback cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept." = "Clears artwork, episode lists, danmaku, address mappings, the song cache, the media playback cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept.";
+"Media Playback Cache" = "Media Playback Cache";
+"Caches bytes from on-demand media as they are read during playback, including HLS. Live streams are excluded. This is separate from preloading and both limits are off by default. About 1 GB is a good starting point. If disk space is low, playback falls back to memory. Changes to either limit take effect on the next playback." = "Caches bytes from on-demand media as they are read during playback, including HLS. Live streams are excluded. This is separate from preloading and both limits are off by default. About 1 GB is a good starting point. If disk space is low, playback falls back to memory. Changes to either limit take effect on the next playback.";
+"Playback Cache Size: %@" = "Playback Cache Size: %@";
+"Wi-Fi Cache Limit: %@" = "Wi-Fi Cache Limit: %@";
+"Cellular Data Cache Limit: %@" = "Cellular Data Cache Limit: %@";
+"Wi-Fi Cache Limit" = "Wi-Fi Cache Limit";
+"Cellular Data Cache Limit" = "Cellular Data Cache Limit";
+"Clear Playback Cache" = "Clear Playback Cache";
 "Sort by Quality" = "Sort by Quality";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.";
 "Translate" = "Translate";

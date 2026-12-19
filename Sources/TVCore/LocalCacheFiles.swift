@@ -1,7 +1,8 @@
 import Foundation
 
 /// The files Settings › Local Cache › Clear Local Cache removes, by path: the media cache (`MediaCache`, artwork, danmaku,
-/// episode lists, address mappings), the song cache (`MusicSongCache`), the comic reader's page cache (`MangaImages`), the
+/// episode lists, address mappings), the song cache (`MusicSongCache`), the on-demand playback cache
+/// (`Caches/YingxiaPlayback-v1`), the comic reader's page cache (`MangaImages`), the
 /// system URL cache (`URLCache.shared`, Cache.db and fsCachedData in Caches/<bundle id>), playback's leftover rescue
 /// copies in tmp (`PlaybackRescue.removeLeftoverCopies`), Buffer Ahead's files in Caches/BufferAhead
 /// (`BufferAhead.removeLeftovers` for a dead process's; a playing video's own go when it stops), the read-aloud voice
@@ -15,6 +16,7 @@ import Foundation
 public enum LocalCacheFiles {
     public static func clears(_ path: String, bundleID: String? = Bundle.main.bundleIdentifier) -> Bool {
         if path.contains("/Library/Caches/YingxiaMedia-v1/") || path.contains("/Library/Caches/YingxiaMusic-v1/")
+            || path.contains("/Library/Caches/YingxiaPlayback-v1/")
             || path.contains("/com.tvbox.yingxia/MangaImages/")
             || path.contains("/Library/Caches/BufferAhead/")
             || path.contains("/Library/Caches/NovelReadAloud/")

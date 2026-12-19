@@ -7,6 +7,10 @@ struct CacheSettingsView: View {
     @State private var clearing = false
     @State private var pluginBytes: Int64 = 0
     @State private var songs = SongCacheSummary()
+    @State private var playbackCacheBytes: Int64 = 0
+    @State private var playbackWiFi: Int = MediaPlaybackCache.shared.wifiMegabytes
+    @State private var playbackCellular: Int = MediaPlaybackCache.shared.cellularMegabytes
+    @State private var clearingPlaybackCache = false
     @State private var confirmsPlugins = false
     @State private var clearingPlugins = false
     #if !os(tvOS)
@@ -23,12 +27,13 @@ struct CacheSettingsView: View {
                 SettingsRow(symbol: "list.bullet", tint: .purple, title: L10n.text("Episode lists: %lld", summary.catalogs))
                 SettingsRow(symbol: "link", tint: .gray, title: L10n.text("Recent work mappings: %lld / 20", summary.lookups))
             }
-            SettingsGroup(footer: L10n.text("Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept.")) {
+            SettingsGroup(footer: L10n.text("Clears artwork, episode lists, danmaku, address mappings, the song cache, the media playback cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept.")) {
                 SettingsActionRow(symbol: "trash", title: L10n.text(clearing ? "Clearing…" : "Clear local cache"), destructive: true) { confirmsClear = true }
                     .disabled(clearing).accessibilityIdentifier("cache.clear")
                     .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
             }
             songCache
+            mediaPlaybackCache
             pluginCache
             #if !os(tvOS)
             comics
@@ -38,6 +43,9 @@ struct CacheSettingsView: View {
         .task {
             summary = await Task.detached { MediaCache.shared.summary() }.value
             pluginBytes = await Task.detached { await PluginCache.bytes() }.value
+            playbackCacheBytes = await Task.detached { MediaPlaybackCache.shared.size }.value
+            playbackWiFi = MediaPlaybackCache.shared.wifiMegabytes
+            playbackCellular = MediaPlaybackCache.shared.cellularMegabytes
             #if !os(tvOS)
             books = await Task.detached { NovelBooks.savedText() }.value
             #endif
@@ -73,6 +81,73 @@ struct CacheSettingsView: View {
                 songs = SongCacheSummary()
             }
             .disabled(songs.count == 0).accessibilityIdentifier("cache.clearSongs")
+        }
+    }
+
+    /// Bytes read from on-demand media during playback; this is independent from Buffer Ahead.
+    private var mediaPlaybackCache: some View {
+        SettingsGroup(title: L10n.text("Media Playback Cache"), footer: L10n.text("Caches bytes from on-demand media as they are read during playback, including HLS. Live streams are excluded. This is separate from preloading and both limits are off by default. About 1 GB is a good starting point. If disk space is low, playback falls back to memory. Changes to either limit take effect on the next playback.")) {
+            SettingsRow(symbol: "internaldrive", tint: Brand.cyan,
+                        title: L10n.text("Playback Cache Size: %@", ByteCountFormatter.string(fromByteCount: playbackCacheBytes, countStyle: .file)))
+            #if os(tvOS)
+            SettingsActionRow(symbol: "wifi", title: L10n.text("Wi-Fi Cache Limit: %@", Self.title(playbackWiFi))) {
+                let choices = MediaPlaybackCache.choicesWiFi
+                setPlaybackWiFiLimit(choices[((choices.firstIndex(of: playbackWiFi) ?? 0) + 1) % choices.count])
+            }
+            .accessibilityIdentifier("cache.mediaPlayback.wifiLimit")
+            SettingsActionRow(symbol: "antenna.radiowaves.left.and.right", title: L10n.text("Cellular Data Cache Limit: %@", Self.title(playbackCellular))) {
+                let choices = MediaPlaybackCache.choicesCellular
+                setPlaybackCellularLimit(choices[((choices.firstIndex(of: playbackCellular) ?? 0) + 1) % choices.count])
+            }
+            .accessibilityIdentifier("cache.mediaPlayback.cellularLimit")
+            #else
+            Picker(selection: Binding(get: { playbackWiFi }, set: setPlaybackWiFiLimit)) {
+                ForEach(MediaPlaybackCache.choicesWiFi, id: \.self) { Text(Self.title($0)).tag($0) }
+            } label: {
+                FormLabel(symbol: "wifi", tint: .blue, title: L10n.text("Wi-Fi Cache Limit"))
+            }
+            .accessibilityIdentifier("cache.mediaPlayback.wifiLimit")
+            Picker(selection: Binding(get: { playbackCellular }, set: setPlaybackCellularLimit)) {
+                ForEach(MediaPlaybackCache.choicesCellular, id: \.self) { Text(Self.title($0)).tag($0) }
+            } label: {
+                FormLabel(symbol: "antenna.radiowaves.left.and.right", tint: .orange, title: L10n.text("Cellular Data Cache Limit"))
+            }
+            .accessibilityIdentifier("cache.mediaPlayback.cellularLimit")
+            #endif
+            SettingsActionRow(symbol: "trash", title: L10n.text(clearingPlaybackCache ? "Clearing…" : "Clear Playback Cache"), destructive: true) {
+                clearPlaybackCache()
+            }
+            .disabled(clearingPlaybackCache || playbackCacheBytes == 0)
+            .accessibilityIdentifier("cache.clearMediaPlayback")
+        }
+    }
+
+    private func setPlaybackWiFiLimit(_ megabytes: Int) {
+        MediaPlaybackCache.shared.wifiMegabytes = megabytes
+        playbackWiFi = MediaPlaybackCache.shared.wifiMegabytes
+        refreshPlaybackCacheSize()
+    }
+
+    private func setPlaybackCellularLimit(_ megabytes: Int) {
+        MediaPlaybackCache.shared.cellularMegabytes = megabytes
+        playbackCellular = MediaPlaybackCache.shared.cellularMegabytes
+        refreshPlaybackCacheSize()
+    }
+
+    private func refreshPlaybackCacheSize() {
+        Task {
+            playbackCacheBytes = await Task.detached { MediaPlaybackCache.shared.size }.value
+        }
+    }
+
+    private func clearPlaybackCache() {
+        clearingPlaybackCache = true
+        Task {
+            playbackCacheBytes = await Task.detached {
+                MediaPlaybackCache.shared.clear()
+                return MediaPlaybackCache.shared.size
+            }.value
+            clearingPlaybackCache = false
         }
     }
 
@@ -152,6 +227,7 @@ struct CacheSettingsView: View {
             // The comic reader's cached pages too (#4985); chapters cached to read offline live elsewhere and stay.
             await Task.detached {
                 MediaCache.shared.clear(); URLCache.shared.removeAllCachedResponses(); PlaybackRescue.removeLeftoverCopies()
+                MediaPlaybackCache.shared.clear()
                 BufferAhead.removeLeftovers()
                 MangaImages.clearCache()
                 // Not generated subtitle tracks (SpeechSubtitleCache): they take a long time to make again.
@@ -159,6 +235,7 @@ struct CacheSettingsView: View {
             }.value
             await SubtitleResourceCache.shared.clear()
             MusicSongCache.shared.clear()
+            playbackCacheBytes = await Task.detached { MediaPlaybackCache.shared.size }.value
             summary = MediaCache.shared.summary(); songs = SongCacheSummary(); clearing = false
         }
     }

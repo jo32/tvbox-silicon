@@ -4387,6 +4387,15 @@
 "Song Cache Size" = "歌曲缓存大小";
 "Song Cache Size: %@" = "歌曲缓存大小：%@";
 "Clear Song Cache" = "清除歌曲缓存";
+"Clears artwork, episode lists, danmaku, address mappings, the song cache, the media playback cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept." = "清理封面、剧集目录、弹幕、地址映射、歌曲缓存、媒体播放缓存、下载的字幕及朗读语音，保留播放历史、订阅、置顶源、跳过设置及生成的字幕。";
+"Media Playback Cache" = "媒体播放缓存";
+"Caches bytes from on-demand media as they are read during playback, including HLS. Live streams are excluded. This is separate from preloading and both limits are off by default. About 1 GB is a good starting point. If disk space is low, playback falls back to memory. Changes to either limit take effect on the next playback." = "仅缓存播放过程中读取的点播媒体（包括 HLS）。直播不缓存。此缓存独立于预加载，两个容量默认均关闭。建议从约 1 GB 开始。磁盘空间不足时，播放会回退到内存。两项上限的更改会在下次播放时生效。";
+"Playback Cache Size: %@" = "播放缓存大小：%@";
+"Wi-Fi Cache Limit: %@" = "Wi-Fi 播放缓存上限：%@";
+"Cellular Data Cache Limit: %@" = "蜂窝数据播放缓存上限：%@";
+"Wi-Fi Cache Limit" = "Wi-Fi 播放缓存上限";
+"Cellular Data Cache Limit" = "蜂窝数据播放缓存上限";
+"Clear Playback Cache" = "清除播放缓存";
 "Sort by Quality" = "按画质排序";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "选择侧边栏显示哪些栏目。按住栏目可以移动它。设置始终保留。";
 "Translate" = "翻译";

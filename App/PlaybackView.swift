@@ -701,6 +701,7 @@ import CoreAudio
     /// The episode plays from a download on this device, which no server or connection holds up.
     private var savedDownload = false
     private var automatic: URL?
+    @ObservationIgnored private var cachedMedia: (url: URL, value: MediaPlaybackAsset)?
     #if os(iOS)
     /// What `attach` opened last, to open again from `CastRelay` once AirPlay is chosen (`followAirPlay`).
     @ObservationIgnored private var attached: (channel: Channel, url: URL, generation: UUID)?
@@ -2558,6 +2559,7 @@ import CoreAudio
         }
     }
     private func configure(_ channel: Channel, url: URL, generation activeGeneration: UUID) {
+        if let cachedMedia, cachedMedia.url != url { cachedMedia.value.close(); self.cachedMedia = nil }
         clockMark = nil
         error = nil; errorDetails = nil
         #if !os(macOS)
@@ -2653,6 +2655,14 @@ import CoreAudio
         if onAirPlay {
             wasOnAirPlay = true; restoreAfterAirPlay = false
             airPlayRestore?.cancel(); airPlayRestore = nil; airPlayRestoreID = nil
+            if let cachedMedia, let attached, attached.generation == generation, player.currentItem === item {
+                let seconds = player.currentTime().seconds
+                if seconds.isFinite, seconds > 0, pendingResume == nil { pendingResume = seconds }
+                self.cachedMedia = nil; cachedMedia.value.close()
+                detachItem(); observation = nil
+                configure(attached.channel, url: attached.url, generation: attached.generation)
+                return
+            }
             followAirPlay()
         } else {
             if wasOnAirPlay { restoreAfterAirPlay = true }
@@ -2776,12 +2786,14 @@ import CoreAudio
 
     /// The item for a prepared stream, with the request headers and buffer its source needs. `relayed`: the address
     /// `CastRelay` serves the same stream from, for an AirPlay receiver (`followAirPlay`).
-    private func makeItem(_ channel: Channel, url: URL, fetchingFrom relayed: URL? = nil) -> AVPlayerItem {
+    private func makeItem(_ channel: Channel, url: URL, fetchingFrom relayed: URL? = nil, cached: MediaPlaybackAsset? = nil) -> AVPlayerItem {
         // Some providers require request headers. AVURLAsset's HTTP-header option is
         // best-effort and is not a guarantee for every redirected HLS segment.
         // A subscription `hosts` redirect names where the stream really comes from; the relay's
         // loopback address is already final and is never redirected.
-        let asset = CloudStreams.asset(for: url) ?? CENCStreams.asset(for: url) ?? DashStreams.asset(for: url) ?? LiveRepair.asset(for: url)
+        let cachedAsset = !isLive && channel.replay == nil && relayed == nil && !Self.airPlayRoute
+            ? cached ?? (cachedMedia?.url == url ? cachedMedia?.value : nil) : nil
+        let asset = CloudStreams.asset(for: url) ?? CENCStreams.asset(for: url) ?? DashStreams.asset(for: url) ?? LiveRepair.asset(for: url) ?? cachedAsset?.asset
             ?? AVURLAsset(url: relayed ?? HostRedirects.shared.rewrite(url), options: Self.assetOptions(headers: channel.headers)
                 .merging(MediaTypeHint.mimeType(for: url).map { [AVURLAssetOverrideMIMETypeKey: $0] } ?? [:]) { $1 })
         let item = AVPlayerItem(asset: asset)
@@ -3821,6 +3833,7 @@ import CoreAudio
         if let proxy { Task { await proxy.stop() } }
         proxy = nil; proxyOrigin = nil; canRetryDirectHLS = false
         observation = nil
+        cachedMedia?.value.close(); cachedMedia = nil
         clearTimeline()
         tracksObservation = nil; observedAudioTracks = []
         timeObservation = nil
@@ -4080,6 +4093,7 @@ extension PlaybackSession {
     /// A catalog stream made ready for AVPlayer. Its HLS adapter, if any, stops with the episode.
     fileprivate struct Prepared {
         var url: URL
+        var mediaCacheAsset: MediaPlaybackAsset?
         /// A cloud drive's original in a container AVPlayer can't open (MKV, AVI, ...) that couldn't be repackaged.
         var matroska = false
         /// Every byte passes through the plugin runtime.
@@ -4093,6 +4107,8 @@ extension PlaybackSession {
     }
 
     private func adoptHLSAdapter(_ prepared: Prepared, channel: Channel, generation active: UUID) {
+        if cachedMedia?.value !== prepared.mediaCacheAsset { cachedMedia?.value.close() }
+        cachedMedia = prepared.mediaCacheAsset.map { (prepared.url, $0) }
         if let proxy, proxy !== prepared.adapter { Task { await proxy.stop() } }
         proxy = prepared.adapter; proxyOrigin = prepared.adapterOrigin
         canRetryDirectHLS = prepared.canRetryDirectHLS
@@ -4108,6 +4124,8 @@ extension PlaybackSession {
             Remux.refusesDolbyVision = false
         }
         #endif
+        let cacheMedia = !liveChannel && !isLive && !startsFromLivePlaylist && channel.replay == nil && !LiveCatalog.isRoom(channel.url)
+        if cacheMedia { await MediaPlaybackCache.shared.prepare() }
         var address = channel.url
         do { address = try await EmbeddedJarHost.shared.recoverProxy(address) }
         catch {
@@ -4156,6 +4174,7 @@ extension PlaybackSession {
             prepared.pluginProxy = true
         }
         // MKV, AVI, FLV, WMV and RMVB from a drive play repackaged as HLS; AVPlayer opens none of them.
+        if cacheMedia { await CloudStreams.enablePlaybackCache(for: address) }
         if address.scheme == CloudStreams.scheme, await CloudStreams.needsRemux(address) {
             try Task.checkCancellation()
             note(Self.openingNote)
@@ -4206,7 +4225,7 @@ extension PlaybackSession {
             let source: RemuxSource?
             if address.isFileURL { source = try? Remux.fileSource(address) }
             else {
-                do { source = try await Remux.httpSource(address, headers: channel.headers, renewal: renewal(for: channel, length: nil, name: address.lastPathComponent)) }
+                do { source = try await Remux.httpSource(address, headers: channel.headers, renewal: renewal(for: channel, length: nil, name: address.lastPathComponent), cache: cacheMedia) }
                 catch {
                     // A stream that answers no byte ranges is live: an FLV one, whatever its name, plays as live HLS.
                     if error is Remux.NoByteRanges {
@@ -4236,7 +4255,7 @@ extension PlaybackSession {
         // On tvOS 27 the sound going to a HomePod (AirPlay) stops partway into an MP4 that AVPlayer reads itself, while
         // the player still plays (#2072, #1781); the same streams as local HLS keep it (Plozz #97). So on an AirPlay
         // route an MP4 is repackaged too, its picture copied. Experimental: when that can't be, it plays as before.
-        if prepared.url == address, !prepared.pluginProxy, Self.airPlayRoute, let source = await mp4Source(address, channel: channel) {
+        if prepared.url == address, !prepared.pluginProxy, Self.airPlayRoute, let source = await mp4Source(address, channel: channel, cacheMedia: cacheMedia) {
             if Task.isCancelled { await source.close(); throw CancellationError() }
             note(L10n.text("Repackaging the video for this device"))
             Diagnostics.shared.record(.info, "player", "airplay mp4 repackaged host=\(address.host() ?? "-")")
@@ -4251,7 +4270,7 @@ extension PlaybackSession {
         // takes the file over from the repackager (`startMPVIfConverting`). Once the engines failed on it, it plays here.
         let forEngine = !liveChannel && engineReadsDirectly(channel)
         if forEngine, prepared.url == address {
-            let source = address.scheme == CENCStreams.scheme ? await CENCStreams.remuxSource(for: address) : await mp4Source(address, channel: channel)
+            let source = address.scheme == CENCStreams.scheme ? await CENCStreams.remuxSource(for: address) : await mp4Source(address, channel: channel, cacheMedia: cacheMedia)
             if let source {
                 if Task.isCancelled { await source.close(); throw CancellationError() }
                 Diagnostics.shared.record(.info, "player", "mp4 repackaged for engine=\(PlayerEngine.effective.rawValue) host=\(address.host() ?? "-")")
@@ -4274,7 +4293,7 @@ extension PlaybackSession {
         // Script-owned live relays can regenerate segment paths on each reload. Keep their adapter even when
         // ad filtering is off or this is a live channel; its stable media sequence names are needed by AVPlayer.
         if prepared.url == address, HLSProxy.isLoopbackPlaylist(address), channel.url.scheme != DownloadLibrary.scheme {
-            let adapter = HLSProxy(headers: channel.headers.merging(CloudStreams.playlistHeaders(for: address) ?? [:]) { $1 })
+            let adapter = HLSProxy(headers: channel.headers.merging(CloudStreams.playlistHeaders(for: address) ?? [:]) { $1 }, cacheMedia: cacheMedia)
             do {
                 prepared.url = try await adapter.start(url: address)
                 prepared.adapter = adapter; prepared.adapterOrigin = address
@@ -4291,12 +4310,14 @@ extension PlaybackSession {
         var patience: HLSProxy.Patience? = !liveChannel ? (AdSkip.enabled && !Self.airPlayRoute && CastRelay.airPlayReach(address) == .direct ? .adFiltering : channel.replay != nil ? .probe : nil) : nil
         #endif
         let namesPlaylist = address.pathExtension.lowercased() == "m3u8"
+        let cacheOnlyAdapter = cacheMedia && MediaPlaybackCache.shared.enabled && !Self.airPlayRoute && namesPlaylist && patience == nil
+        if cacheOnlyAdapter { patience = .opening }
         // mpv and AetherEngine read an HLS stream on the loopback, so for them it goes through the adapter, as on the Mac.
         // So does an address that names no playlist, once its first answer is one (`adFiltering` turns the rest down).
         if forEngine { patience = namesPlaylist ? .opening : .adFiltering }
         if let patience, prepared.url == address, namesPlaylist || forEngine,
            ["http", "https"].contains(address.scheme), channel.url.scheme != DownloadLibrary.scheme {
-            let adapter = HLSProxy(headers: channel.headers.merging(CloudStreams.playlistHeaders(for: address) ?? [:]) { $1 })
+            let adapter = HLSProxy(headers: channel.headers.merging(CloudStreams.playlistHeaders(for: address) ?? [:]) { $1 }, cacheMedia: cacheMedia)
             do {
                 let proxied = try await adapter.start(url: address, patience: patience)
                 #if !os(macOS)
@@ -4305,11 +4326,11 @@ extension PlaybackSession {
                     await adapter.stop()
                 } else {
                     prepared.url = proxied; prepared.adapter = adapter; prepared.adapterOrigin = address
-                    prepared.canRetryDirectHLS = patience == .adFiltering
+                    prepared.canRetryDirectHLS = patience == .adFiltering || cacheOnlyAdapter
                 }
                 #else
                 prepared.url = proxied; prepared.adapter = adapter; prepared.adapterOrigin = address
-                prepared.canRetryDirectHLS = patience == .adFiltering
+                prepared.canRetryDirectHLS = patience == .adFiltering || cacheOnlyAdapter
                 #endif
             }
             catch let failure as HLSProxy.Failure {
@@ -4335,9 +4356,14 @@ extension PlaybackSession {
             }
             catch {
                 try Task.checkCancellation()
-                guard patience == .adFiltering || patience == .probe else { throw error }
+                guard cacheOnlyAdapter || patience == .adFiltering || patience == .probe else { throw error }
                 Diagnostics.shared.record(.info, "player", "hls proxy opening failed host=\(channel.url.host() ?? "-") \(Self.describe(error)); opening directly")
             }
+        }
+        if cacheMedia, prepared.url == address, prepared.adapter == nil, !prepared.pluginProxy, !Self.airPlayRoute {
+            prepared.mediaCacheAsset = await MediaPlaybackAsset.open(HostRedirects.shared.rewrite(address), headers: channel.headers,
+                renewal: renewal(for: channel, length: nil, name: address.lastPathComponent))
+            if Task.isCancelled { prepared.mediaCacheAsset?.close(); throw CancellationError() }
         }
         return prepared
     }
@@ -4388,7 +4414,7 @@ extension PlaybackSession {
     /// The MP4 file behind `address` (by its first bytes) for the repackager, read apart from the stream AVPlayer would
     /// open, so that the episode still plays as it is when repackaging declines it: on an AirPlay route (tvOS), and for
     /// mpv or AetherEngine picked (#7119).
-    private func mp4Source(_ address: URL, channel: Channel) async -> RemuxSource? {
+    private func mp4Source(_ address: URL, channel: Channel, cacheMedia: Bool = false) async -> RemuxSource? {
         switch address.scheme ?? "" {
         case "file":
             return ["mp4", "m4v", "mov"].contains(address.pathExtension.lowercased()) ? try? Remux.fileSource(address) : nil
@@ -4396,11 +4422,11 @@ extension PlaybackSession {
             // Not a drive that signs each request afresh: the repackager's own reads couldn't.
             guard let file = await CloudStreams.source(for: address), file.freshHeaders == nil else { return nil }
             return await Remux.sniffedSource(file.url, headers: file.headers, accepting: Remux.isMP4,
-                                             renewal: renewal(for: channel, length: file.length, name: file.name))
+                                             renewal: renewal(for: channel, length: file.length, name: file.name), cache: cacheMedia)
         case "http", "https":
             guard !Self.namesNoMP4.contains(address.pathExtension.lowercased()) else { return nil }
             return await Remux.sniffedSource(address, headers: channel.headers, accepting: Remux.isMP4,
-                                             renewal: renewal(for: channel, length: nil, name: address.lastPathComponent))
+                                             renewal: renewal(for: channel, length: nil, name: address.lastPathComponent), cache: cacheMedia)
         default:
             return nil
         }
@@ -4450,6 +4476,7 @@ extension PlaybackSession {
 
     /// The local HLS adapter, or repackager, of a stream that won't play after all.
     fileprivate static func stopAdapter(_ prepared: Prepared) {
+        prepared.mediaCacheAsset?.close()
         Remux.stop(prepared.url)
         if let adapter = prepared.adapter { Task { await adapter.stop() } }
     }
@@ -4482,7 +4509,7 @@ extension PlaybackSession {
                   !prepared.matroska, !prepared.pluginProxy, self.player.currentItem === item else {
                 return Self.release(next, prepared)
             }
-            let queued = self.makeItem(next, url: prepared.url)
+            let queued = self.makeItem(next, url: prepared.url, cached: prepared.mediaCacheAsset)
             guard self.player.canInsert(queued, after: item) else { return Self.release(next, prepared) }
             self.player.insert(queued, after: item)
             self.player.actionAtItemEnd = SleepTimer.shared.endsWithItem || self.sleepFadeRevision != nil ? .pause : .advance

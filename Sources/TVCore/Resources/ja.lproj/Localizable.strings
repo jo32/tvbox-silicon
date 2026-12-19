@@ -4387,6 +4387,15 @@
 "Song Cache Size" = "曲のキャッシュサイズ";
 "Song Cache Size: %@" = "曲のキャッシュサイズ：%@";
 "Clear Song Cache" = "曲のキャッシュを消去";
+"Clears artwork, episode lists, danmaku, address mappings, the song cache, the media playback cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept." = "画像・エピソード一覧・コメント・アドレス対応・曲のキャッシュ・メディア再生キャッシュ・ダウンロードした字幕・読み上げ音声を削除します。視聴履歴・購読・固定ソース・スキップ設定・生成した字幕は保持します。";
+"Media Playback Cache" = "メディア再生キャッシュ";
+"Caches bytes from on-demand media as they are read during playback, including HLS. Live streams are excluded. This is separate from preloading and both limits are off by default. About 1 GB is a good starting point. If disk space is low, playback falls back to memory. Changes to either limit take effect on the next playback." = "再生中に読み込んだオンデマンドメディアのみをキャッシュします（HLSを含む）。ライブ配信は除外されます。このキャッシュは先読みとは別で、両方の容量はデフォルトでオフです。まずは約1 GBがおすすめです。ディスク容量が少ない場合、再生はメモリにフォールバックします。いずれかの上限を変更すると、次回の再生から反映されます。";
+"Playback Cache Size: %@" = "再生キャッシュサイズ：%@";
+"Wi-Fi Cache Limit: %@" = "Wi-Fi再生キャッシュ上限：%@";
+"Cellular Data Cache Limit: %@" = "モバイルデータ通信再生キャッシュ上限：%@";
+"Wi-Fi Cache Limit" = "Wi-Fi再生キャッシュ上限";
+"Cellular Data Cache Limit" = "モバイルデータ通信再生キャッシュ上限";
+"Clear Playback Cache" = "再生キャッシュを消去";
 "Sort by Quality" = "画質順に並べる";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "サイドバーに表示するセクションを選びます。セクションを長押しすると移動できます。設定は常に表示されます。";
 "Translate" = "翻訳";

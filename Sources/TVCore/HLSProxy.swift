@@ -100,6 +100,13 @@ public actor HLSProxy {
     public private(set) var repairs: [String] = []
     private let token = UUID().uuidString
     private let headers: [String: String]
+    private let cacheMedia: Bool
+    /// Finished media playlists' ordinary segment URIs only; URI attributes such as keys and maps never enter this set.
+    private var cacheableSegmentsByPlaylist: [String: Set<String>] = [:]
+    private var liveSegmentKeys: Set<String> = []
+    private var nonMediaSegmentKeys: Set<String> = []
+    /// Media playlists named by a SUBTITLES rendition in a master playlist.
+    private var subtitlePlaylistKeys: Set<String> = []
     private let queue = DispatchQueue(label: "tvbox.hls")
     private var listener: NWListener?
     private var routes: [String: URL] = [:]
@@ -156,7 +163,7 @@ public actor HLSProxy {
     /// For tests: the minutes, in seconds, instead of the setting's.
     var bufferSeconds: Double?
     func setBufferSeconds(_ seconds: Double?) { bufferSeconds = seconds }
-    public init(headers: [String: String]) { self.headers = headers }
+    public init(headers: [String: String], cacheMedia: Bool = false) { self.headers = headers; self.cacheMedia = cacheMedia }
 
     /// Where a fresh address of the stream comes from when the server refuses a reload of a live playlist AVPlayer is
     /// reading (401, 403, 404, 410, or a short answer that isn't a playlist): the room's platform or the episode's
@@ -258,7 +265,8 @@ public actor HLSProxy {
         }
     }
     public func stop() {
-        listener?.cancel(); listener = nil; routes.removeAll(); keys.removeAll(); prefetched.removeAll()
+        listener?.cancel(); listener = nil; routes.removeAll(); keys.removeAll(); prefetched.removeAll(); cacheableSegmentsByPlaylist.removeAll()
+        liveSegmentKeys.removeAll(); nonMediaSegmentKeys.removeAll(); subtitlePlaylistKeys.removeAll()
         opening = nil; requestedPlaylists.removeAll()
         openingRequests.values.forEach { $0.cancel() }; openingRequests.removeAll()
         windows.removeAll(); renewedKeys.removeAll(); renewing?.cancel(); renewing = nil; renew = nil
@@ -288,6 +296,8 @@ public actor HLSProxy {
     enum Kind { case playlist, segment }
     /// Media names keep their extension, which AVPlayer may go by; anything else is called a transport stream.
     private static let mediaExtensions: Set<String> = ["ts", "m4s", "mp4", "m4a", "m4v", "aac", "mp3", "ac3", "ec3", "vtt", "webvtt", "key"]
+    private static let subtitleExtensions: Set<String> = ["vtt", "webvtt", "srt", "ass", "ssa", "ttml", "dfxp", "sub", "sbv", "smi", "lrc"]
+    private static func isSubtitle(_ url: URL) -> Bool { subtitleExtensions.contains(url.pathExtension.lowercased()) }
     private func register(_ url: URL, kind: Kind, identity: String? = nil) -> URL {
         if identity == nil, let key = keys[url] { return base!.appendingPathComponent(key) }
         let given = url.pathExtension.lowercased()
@@ -413,11 +423,15 @@ public actor HLSProxy {
 
     /// A segment's answer, up to its headers: two tries of 20 s for a connection that drops or a 502, 503 or 504.
     private func open(_ url: URL, range: String?) async throws -> (HTTPBytes, HTTPURLResponse) {
+        try await open(url, range: range, method: "GET")
+    }
+    private func open(_ url: URL, range: String?, method: String) async throws -> (HTTPBytes, HTTPURLResponse) {
         var attempt = 0
         while true {
             attempt += 1
             do {
                 var request = URLRequest(url: HostRedirects.shared.rewrite(url), timeoutInterval: 20)
+                request.httpMethod = method
                 headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
                 if let range { request.setValue(range, forHTTPHeaderField: "Range") }
                 let (stream, reply) = try await URLSession.shared.httpBytes(for: request)
@@ -493,7 +507,7 @@ public actor HLSProxy {
                 bufferAhead(after: key)
                 if await serveBuffered(connection, key: key, range: range, head: head) { return }
             }
-            await relay(connection, url: url, range: range, head: head)
+            await relay(connection, url: url, key: key, range: range, head: head)
             bufferAhead(after: key)
             return
         }
@@ -699,11 +713,11 @@ public actor HLSProxy {
     }
 
     /// A segment, passed on as it comes. Only an image prefix needs the full inspection window.
-    private func relay(_ connection: NWConnection, url: URL, range: String?, head: Bool) async {
+    private func relay(_ connection: NWConnection, url: URL, key: String, range: String?, head: Bool) async {
         // A segment's byte range (`#EXT-X-BYTERANGE`) is asked of the server: not the whole file each time.
         let forwarded = range == nil || range == "0-" ? nil : range.map { "bytes=" + $0 }
         let stream: HTTPBytes, response: HTTPURLResponse
-        do { (stream, response) = try await open(url, range: forwarded) }
+        do { (stream, response) = try await open(url, range: forwarded, method: head ? "HEAD" : "GET") }
         catch { fail(connection, url: url, error); return }
         let host = url.host()
         guard (200..<300).contains(response.statusCode) else {
@@ -711,6 +725,41 @@ public actor HLSProxy {
             stats.failed(host, status: response.statusCode, message: nil)
             send(connection, code: (400..<600).contains(response.statusCode) ? response.statusCode : 502, data: Data()); return
         }
+        let contentRange = response.value(forHTTPHeaderField: "Content-Range")
+        if head {
+            stream.task.cancel()
+            let total = response.expectedContentLength >= 0 && response.expectedContentLength <= Int64(Int.max)
+                ? Int(response.expectedContentLength) : nil
+            var code = response.statusCode == 206 ? 206 : 200
+            var length = total
+            var extra = code == 206 ? contentRange.map { "Content-Range: \($0)\r\n" } ?? "" : ""
+            if response.statusCode == 200, let range, let total, total > 0 {
+                let bounds = range.split(separator: "-", omittingEmptySubsequences: false)
+                if bounds.count == 2, let low = Int(bounds[0]), low >= 0, low < total {
+                    let high = bounds[1].isEmpty ? total - 1 : min(Int(bounds[1]) ?? (total - 1), total - 1)
+                    if high >= low {
+                        code = 206; length = high - low + 1
+                        extra = "Content-Range: bytes \(low)-\(high)/\(total)\r\n"
+                    }
+                }
+            }
+            guard await write(connection, Self.header(code: code, length: length,
+                                                       mime: response.mimeType ?? "application/octet-stream", extra: extra)) else { connection.cancel(); return }
+            finish(connection); return
+        }
+        let representationLength = response.expectedContentLength
+        let cacheable = cacheMedia && (range == nil || range == "0-") && response.statusCode == 200 && representationLength > 0
+            && response.mimeType?.lowercased().contains("mpegurl") != true
+            && !(response.mimeType?.lowercased().hasPrefix("text/") ?? false)
+            && !(response.mimeType?.lowercased().hasPrefix("image/") ?? false)
+            && !(response.mimeType?.lowercased().contains("ttml") ?? false)
+            && !(response.mimeType?.lowercased().contains("vtt") ?? false)
+            && !liveSegmentKeys.contains(key)
+            && !nonMediaSegmentKeys.contains(key)
+            && cacheableSegmentsByPlaylist.values.contains { $0.contains(key) }
+        let cacheHandle = cacheable ? segmentHandle(url: response.url ?? url, response: response, length: representationLength) : nil
+        if let cacheHandle, await serveCached(connection, handle: cacheHandle, length: representationLength, mime: response.mimeType ?? "application/octet-stream",
+                                              range: range, task: stream.task) { return }
         var iterator = stream.makeAsyncIterator()
         var first = Data()
         var ended = false
@@ -723,7 +772,6 @@ public actor HLSProxy {
             }
         } catch { stream.task.cancel(); fail(connection, url: url, error); return }
         stats.received(first.count, from: host)
-        let contentRange = response.value(forHTTPHeaderField: "Content-Range")
         let reply = { (data: Data) in Upstream(status: response.statusCode, data: data, mime: response.mimeType, url: response.url ?? url, contentRange: contentRange) }
         if Self.binary(first) == nil, Self.startsPlaylist(first) || response.mimeType?.lowercased().contains("mpegurl") == true {
             var data = first
@@ -763,13 +811,61 @@ public actor HLSProxy {
             }
         }
         let header = Self.header(code: code, length: length, mime: mime, extra: extra)
-        await pipe(connection, header: header, first: body, rest: ended ? nil : iterator, task: stream.task, skip: skip, limit: limit, head: head, host: host)
+        await pipe(connection, header: header, first: body, rest: ended ? nil : iterator, task: stream.task, skip: skip, limit: limit, head: head, host: host,
+                   cacheHandle: dropped == 0 && Self.cacheableSegmentBytes(first)
+                       && (range == nil || range == "0-") ? cacheHandle : nil, cacheKey: key)
+    }
+
+    /// Validator-free responses bypass this cache; only this GET response establishes the version before reuse.
+    private func segmentHandle(url: URL, response: HTTPURLResponse, length: Int64) -> MediaPlaybackCache.Handle? {
+        guard MediaPlaybackCache.accepts(response: response), MediaPlaybackCache.validator(for: response) != nil else { return nil }
+        return MediaPlaybackCache.shared.open(url: url, headers: headers, response: response, length: length)
+    }
+
+    /// Runs after each awaited send: a stopped proxy's retired route cannot write late bytes into the cache.
+    private func storeSegment(_ data: Data, for handle: MediaPlaybackCache.Handle, key: String?, at offset: Int64) {
+        guard !data.isEmpty, !Task.isCancelled, listener != nil, let key, routes[key] != nil,
+              !liveSegmentKeys.contains(key), !nonMediaSegmentKeys.contains(key),
+              cacheableSegmentsByPlaylist.values.contains(where: { $0.contains(key) }) else { return }
+        MediaPlaybackCache.shared.store(data, for: handle, at: offset)
+    }
+
+    /// A hit is usable only when the entire validated representation is covered. Probe by chunks because cache reads may
+    /// stop at a sparse boundary, then stream from disk without holding a media segment whole in memory.
+    private func serveCached(_ connection: NWConnection, handle: MediaPlaybackCache.Handle, length: Int64, mime: String, range: String?,
+                             task: URLSessionDataTask) async -> Bool {
+        guard length > 0, length <= Int64(Int.max), let prefix = MediaPlaybackCache.shared.data(for: handle, at: 0, count: min(1024, Int(length))),
+              prefix.count == min(1024, Int(length)), Self.cacheableSegmentBytes(prefix) else { return false }
+        let cache = MediaPlaybackCache.shared
+        var checked: Int64 = 0
+        while checked < length {
+            if Task.isCancelled { task.cancel(); connection.cancel(); return true }
+            let count = Int(min(Int64(MediaPlaybackCache.chunkSize), length - checked))
+            guard let bytes = cache.data(for: handle, at: checked, count: count), !bytes.isEmpty else { return false }
+            checked += Int64(bytes.count)
+        }
+        guard checked == length else { return false }
+        task.cancel()
+        let code = range == "0-" ? 206 : 200
+        let extra = code == 206 ? "Content-Range: bytes 0-\(length - 1)/\(length)\r\n" : ""
+        guard await write(connection, Self.header(code: code, length: Int(length), mime: mime, extra: extra)) else { connection.cancel(); return true }
+        var offset: Int64 = 0
+        while offset < length {
+            if Task.isCancelled { connection.cancel(); return true }
+            let count = Int(min(Int64(MediaPlaybackCache.chunkSize), length - offset))
+            guard let bytes = cache.data(for: handle, at: offset, count: count), !bytes.isEmpty else { connection.cancel(); return true }
+            guard await write(connection, bytes) else { connection.cancel(); return true }
+            offset += Int64(bytes.count)
+        }
+        finish(connection)
+        return true
     }
 
     /// Writes `header`, then `first` and the rest of the upstream body in 64 KB pieces, each after the last was taken,
     /// leaving out `skip` bytes and stopping after `limit`. A reader that went away stops the upstream transfer.
     private func pipe(_ connection: NWConnection, header: Data, first: Data, rest: URLSession.AsyncBytes.AsyncIterator?,
-                      task: URLSessionDataTask, skip: Int, limit: Int?, head: Bool, host: String?) async {
+                      task: URLSessionDataTask, skip: Int, limit: Int?, head: Bool, host: String?,
+                      cacheHandle: MediaPlaybackCache.Handle? = nil, cacheKey: String? = nil) async {
         guard await write(connection, header), !head else { task.cancel(); finish(connection); return }
         var skipping = skip, left = limit ?? Int.max
         func take(_ data: Data) -> Data {
@@ -781,6 +877,8 @@ public actor HLSProxy {
         }
         let opening = take(first)
         guard await write(connection, opening) else { task.cancel(); connection.cancel(); return }
+        var cacheOffset = Int64(opening.count)
+        if let cacheHandle { storeSegment(opening, for: cacheHandle, key: cacheKey, at: 0) }
         if var rest, left > 0 {
             var chunk = Data()
             chunk.reserveCapacity(64 << 10)
@@ -792,11 +890,16 @@ public actor HLSProxy {
                         let part = take(chunk)
                         chunk.removeAll(keepingCapacity: true)
                         guard await write(connection, part) else { task.cancel(); connection.cancel(); return }
+                        if let cacheHandle, !part.isEmpty {
+                            storeSegment(part, for: cacheHandle, key: cacheKey, at: cacheOffset)
+                            cacheOffset += Int64(part.count)
+                        }
                     }
                 }
                 stats.received(chunk.count, from: host)
                 let part = take(chunk)
                 guard await write(connection, part) else { task.cancel(); connection.cancel(); return }
+                if let cacheHandle { storeSegment(part, for: cacheHandle, key: cacheKey, at: cacheOffset) }
             } catch {
                 // The server dropped the segment midway: AVPlayer sees it end early and asks again.
                 stats.failed(host, status: nil, message: error.localizedDescription, code: (error as? URLError)?.code.rawValue)
@@ -820,6 +923,13 @@ public actor HLSProxy {
     /// The playlist with every http(s) address in it pointing here, and the names it gave them.
     private func rewrite(_ text: String, origin: URL, playlist: String?) -> (text: String, names: Set<String>, master: Bool) {
         let master = text.contains("#EXT-X-STREAM-INF")
+        let playlistLines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let finished = playlistLines.contains("#EXT-X-ENDLIST")
+        let hasByteRange = playlistLines.contains {
+            $0.hasPrefix("#EXT-X-BYTERANGE:") || ($0.hasPrefix("#") && HLSSanitizer.attribute("BYTERANGE", in: $0) != nil)
+        }
+        let subtitlePlaylist = playlist.map { subtitlePlaylistKeys.contains($0) } ?? false
+        if cacheMedia, let playlist { cacheableSegmentsByPlaylist[playlist] = nil }
         // A script can regenerate every segment path on each reload. AVPlayer rejects a changed URL for the same
         // media sequence (-12312), while FFmpeg reads it. Use the playlist, discontinuity and sequence as identity;
         // keep fetching its newest upstream URL. Masters, finished playlists and remote CDNs keep URL identity.
@@ -829,7 +939,8 @@ public actor HLSProxy {
         let numbered = first.map { $0 >= 0 } ?? false
         let window = numbered && Self.isLoopbackPlaylist(origin) ? LiveHLSRenewal.Window(text, origin: origin) : nil
         var sequence = window?.first ?? 0
-        var names = Set<String>(), lines: [String] = []
+        var names = Set<String>(), lines: [String] = [], cacheableSegments = Set<String>()
+        var mediaURI = false
         // The segments in order with their lengths, for Buffer Ahead (`bufferAhead(after:)`).
         var order: [(name: String, seconds: Double)] = [], length = 0.0
         for line in text.components(separatedBy: "\n") {
@@ -839,6 +950,7 @@ public actor HLSProxy {
             if value.isEmpty { lines.append(line); continue }
             if value.hasPrefix("#EXTINF:") {
                 length = Double(value.dropFirst(8).prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)) ?? 0
+                mediaURI = length > 0
             }
             if !value.hasPrefix("#") {
                 guard let url = Self.web(value, origin: origin) else { lines.append(line); continue }
@@ -848,18 +960,34 @@ public actor HLSProxy {
                 } else { identity = nil }
                 let address = register(url, kind: master ? .playlist : .segment, identity: identity)
                 sequence += 1
-                if !master { order.append((address.lastPathComponent, length)); length = 0 }
+                if !master {
+                    order.append((address.lastPathComponent, length)); length = 0
+                    if cacheMedia {
+                        if !finished { liveSegmentKeys.insert(address.lastPathComponent) }
+                        if hasByteRange || subtitlePlaylist || Self.isSubtitle(url) { nonMediaSegmentKeys.insert(address.lastPathComponent) }
+                        else if finished && mediaURI { cacheableSegments.insert(address.lastPathComponent) }
+                    }
+                }
+                mediaURI = false
                 names.insert(address.lastPathComponent); lines.append(address.absoluteString); continue
             }
             guard let address = HLSSanitizer.attribute("URI", in: value), let url = Self.web(address, origin: origin) else { lines.append(line); continue }
+            let subtitleRendition = value.hasPrefix("#EXT-X-MEDIA:") && HLSSanitizer.attribute("TYPE", in: value)?.uppercased() == "SUBTITLES"
             let kind: Kind = value.hasPrefix("#EXT-X-MEDIA:") || value.hasPrefix("#EXT-X-I-FRAME-STREAM-INF:") ? .playlist : .segment
             let local = register(url, kind: kind)
+            if cacheMedia {
+                nonMediaSegmentKeys.insert(local.lastPathComponent)
+                if subtitleRendition { subtitlePlaylistKeys.insert(local.lastPathComponent) }
+            }
             names.insert(local.lastPathComponent)
             lines.append(value.replacingOccurrences(of: "URI=\"\(address)\"", with: "URI=\"\(local.absoluteString)\""))
         }
         // Only a finished playlist (a film, an episode) of whole segments is read ahead: a live one has nothing ahead, and
         // byte ranges are parts of one file that AVPlayer asks for as it goes.
-        if let playlist, !master, text.contains("#EXT-X-ENDLIST"), !text.contains("#EXT-X-BYTERANGE") { noteOrder(order, of: playlist) }
+        if let playlist, !master {
+            if cacheMedia && finished && !hasByteRange && !subtitlePlaylist { cacheableSegmentsByPlaylist[playlist] = cacheableSegments }
+            if text.contains("#EXT-X-ENDLIST"), !text.contains("#EXT-X-BYTERANGE") { noteOrder(order, of: playlist) }
+        }
         return (lines.joined(separator: "\n"), names, master)
     }
 
@@ -876,7 +1004,10 @@ public actor HLSProxy {
         let forgotten = Set(retired.prefix(retired.count - Self.retiredLimit)).filter { !stillListed($0) }
         retired.removeFirst(retired.count - Self.retiredLimit)
         guard !forgotten.isEmpty else { return }
-        for name in forgotten { routes[name] = nil; prefetched[name] = nil }
+        for name in forgotten {
+            routes[name] = nil; prefetched[name] = nil
+            liveSegmentKeys.remove(name); nonMediaSegmentKeys.remove(name); subtitlePlaylistKeys.remove(name)
+        }
         keys = keys.filter { !forgotten.contains($0.value) }
     }
     /// How many addresses the proxy knows by name, for tests.
@@ -921,6 +1052,15 @@ public actor HLSProxy {
     }
 
     // MARK: Policy
+
+    /// Only binary media or recognizable packed-audio headers enter the byte cache. Text, playlists and image wrappers bypass it.
+    static func cacheableSegmentBytes(_ data: Data) -> Bool {
+        guard MediaPayload.imagePrefixLimit(data) == nil, !startsPlaylist(data) else { return false }
+        if binary(data) != nil { return true }
+        let bytes = [UInt8](data.prefix(3))
+        return bytes.starts(with: [0x49, 0x44, 0x33]) || bytes.starts(with: [0x0B, 0x77])
+            || (bytes.count >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0)
+    }
 
     /// What a body that should be text is, when its first bytes are a stream instead: nil for text.
     static func binary(_ data: Data) -> String? {

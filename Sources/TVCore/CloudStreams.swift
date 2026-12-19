@@ -37,6 +37,11 @@ public enum CloudStreams {
         CloudStreamStore.shared.add(CloudByteStream(source: source, session: session, parallel: parallel, refresh: refresh, renewal: renewal))
     }
 
+    /// Explicitly enabled only by the on-demand playback preparation path; previews and live streams never opt in.
+    public static func enablePlaybackCache(for url: URL) async {
+        await CloudStreamStore.shared.stream(url)?.enablePlaybackCache()
+    }
+
     /// Whether `url` plays a drive's transcoded copy rather than the file (Quark and UC give free accounts no large
     /// originals, Baidu streams its copy to accounts without SVIP): lower in resolution, and without the file's
     /// subtitles or other sound tracks (#1343, #1345).
@@ -468,6 +473,12 @@ actor CloudByteStream {
     private var sinceRefusal = 0
     /// Whether `playableSampleEntries` retags the bytes: for AVPlayer's own MP4 reading, not for `Remux`.
     private var rewritesSampleEntries: Bool
+    private var cachesPlayback = false
+    private var playbackCache: MediaPlaybackCache.Handle?
+    private var playbackResponse: (source: CloudStreams.Source, response: HTTPURLResponse)?
+    private var playbackIdentity: String?
+    private var playbackCacheInvalid = false
+    private var playbackCacheEpoch: UInt64 = 0
     /// When the stream opened or the player jumped elsewhere, until the reader has a few seconds of bytes ahead: it
     /// reads on up to `ceiling` connections, and the chunks it starts come in pieces on several at once. Then it drops
     /// back to `connections`. The picture comes sooner; a steady stream stays kind to the drive. Not for a stream held
@@ -495,6 +506,36 @@ actor CloudByteStream {
 
     var length: Int { source.length }
     var currentSource: CloudStreams.Source { source }
+    func enablePlaybackCache() {
+        cachesPlayback = true
+        if let value = playbackResponse { updatePlaybackCache(value.response, source: value.source) }
+    }
+    private func updatePlaybackCache(_ response: HTTPURLResponse, source current: CloudStreams.Source) {
+        playbackResponse = (current, response)
+        guard !playbackCacheInvalid else { return }
+        guard current.url == source.url, current.headers == source.headers, current.freshHeaders == nil,
+              MediaPlaybackCache.accepts(response: response), let validator = MediaPlaybackCache.validator(for: response) else {
+            invalidatePlaybackCache(); return
+        }
+        let representation = rewritesSampleEntries ? "playable-v1" : "original-v1"
+        let fields = current.headers.map { [$0.key.lowercased(), $0.value] }.sorted { $0.lexicographicallyPrecedes($1) }
+        let identity = ((try? JSONEncoder().encode([current.url.absoluteString, String(current.length), representation, validator,
+            ((try? JSONEncoder().encode(fields)) ?? Data()).base64EncodedString()])) ?? Data()).base64EncodedString()
+        if let previous = playbackIdentity, previous != identity { invalidatePlaybackCache(); return }
+        playbackIdentity = identity
+        guard cachesPlayback, playbackCache == nil else { return }
+        var headers = current.headers
+        // The AVPlayer retagging is not the original bytes the two other engines read.
+        headers["X-Yingxia-Cache-Representation"] = representation
+        playbackCache = MediaPlaybackCache.shared.open(url: current.url, headers: headers, response: response, length: Int64(current.length))
+    }
+    /// Parallel responses and link renewals must never relabel bytes already buffered by another task.
+    private func invalidatePlaybackCache() {
+        if let playbackCache { MediaPlaybackCache.shared.invalidate(playbackCache) }
+        playbackCache = nil
+        if !playbackCacheInvalid { playbackCacheEpoch &+= 1 }
+        playbackCacheInvalid = true
+    }
     nonisolated let sourceLength: Int
     private var chunks: Int { (source.length + Self.chunkSize - 1) / Self.chunkSize }
 
@@ -539,6 +580,10 @@ actor CloudByteStream {
     func keepSampleEntries() {
         guard rewritesSampleEntries else { return }
         rewritesSampleEntries = false
+        if let playbackCache { MediaPlaybackCache.shared.invalidate(playbackCache) }
+        playbackCache = nil; playbackIdentity = nil
+        playbackCacheEpoch &+= 1
+        if let value = playbackResponse { updatePlaybackCache(value.response, source: value.source) }
         cache.removeAll(); recent.removeAll(); disk?.removeAll()
     }
 
@@ -564,7 +609,13 @@ actor CloudByteStream {
         }
         lastReadEnd = offset
         updateBufferedAhead()
+        if cachesPlayback, let handle = playbackCache, let bytes = MediaPlaybackCache.shared.data(for: handle, at: Int64(offset), count: count) {
+            try Task.checkCancellation()
+            lastReadEnd = offset + bytes.count
+            return bytes
+        }
         let start = offset - index * Self.chunkSize
+        let cacheHandle = playbackCache, cacheEpoch = playbackCacheEpoch
         let bytes = try await available(index, from: start)
         considerEndingBurst(at: index)
         // Not for a reader dropped while this one waited (the player jumped elsewhere): that would fetch again the
@@ -572,6 +623,10 @@ actor CloudByteStream {
         if readers.contains(where: near) { prefetch(after: index) }
         // A copy, not a slice: AVFoundation misread slices of a cached chunk as damaged media.
         let result = Data(bytes[start..<min(bytes.count, start + count)])
+        try Task.checkCancellation()
+        if cachesPlayback, !playbackCacheInvalid, cacheEpoch == playbackCacheEpoch, let handle = cacheHandle {
+            MediaPlaybackCache.shared.store(result, for: handle, at: Int64(offset))
+        }
         lastReadEnd = offset + result.count
         updateBufferedAhead()
         return result
@@ -721,6 +776,10 @@ actor CloudByteStream {
                     status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     let answer = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/)
                     flowing = status == 206 && answer.flatMap { Int($0.1) } == range.lowerBound && answer.flatMap { Int($0.2) } == range.upperBound - 1
+                    if flowing, let http = response as? HTTPURLResponse {
+                        if answer.flatMap({ Int($0.3) }) != current.length { invalidatePlaybackCache() }
+                        updatePlaybackCache(http, source: current)
+                    }
                     if !flowing { task.cancel() }
                 case .data(let data):
                     guard flowing else { continue }
@@ -795,6 +854,21 @@ actor CloudByteStream {
             wake(index)
         }
         let first = index * Self.chunkSize, last = min(source.length, first + Self.chunkSize) - 1
+        if cachesPlayback, let handle = playbackCache {
+            var cached = Data()
+            while cached.count <= last - first, let part = MediaPlaybackCache.shared.data(for: handle, at: Int64(first + cached.count), count: last - first + 1 - cached.count), !part.isEmpty {
+                try Task.checkCancellation()
+                cached.append(part)
+            }
+            if cached.count == last - first + 1 {
+                partial[index] = nil
+                let reading = (lastReadEnd ?? 0) / Self.chunkSize
+                let onDisk = disk?.write(index, cached, reading: reading) ?? false
+                if !onDisk || waiting[index, default: 0] > 0 { keep(index, cached) }
+                updateBufferedAhead()
+                return cached
+            }
+        }
         var attempt = 0, cut = 0, refusals = 0
         // Dropped connections and a server's passing errors (502, 504...) are tried again, a little later each time.
         var transient = Backoff(base: Self.retryBase, ceiling: 4, attempts: 4)
@@ -832,6 +906,10 @@ actor CloudByteStream {
                             let range = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/)
                             end = range.flatMap { Int($0.2) }
                             flowing = status == 206 && range.flatMap { Int($0.1) } == from && (end ?? .max) <= stop
+                            if flowing, let http = response as? HTTPURLResponse {
+                                if range.flatMap({ Int($0.3) }) != current.length { invalidatePlaybackCache() }
+                                updatePlaybackCache(http, source: current)
+                            }
                             if flowing { served = true; firstBytes = firstBytes ?? Date() }
                             // A CDN that ignores Range answers 200 with the whole file: judged dead at the
                             // headers, so cancel now instead of downloading gigabytes to throw them away.
@@ -1055,6 +1133,7 @@ actor CloudByteStream {
         }
         refreshFailures = 0
         lastRefresh = (Date(), true)
+        invalidatePlaybackCache()
         source = next
         served = false
         Diagnostics.shared.record(.info, "cloud.stream", "refreshed host=\(next.url.host() ?? "-")")
@@ -1104,6 +1183,8 @@ actor CloudByteStream {
     }
 
     func clear() {
+        invalidatePlaybackCache()
+        cachesPlayback = false; playbackCache = nil; playbackResponse = nil; playbackIdentity = nil
         for task in inflight.values { task.cancel() }
         inflight.removeAll(); cache.removeAll(); recent.removeAll(); readers.removeAll(); waiting.removeAll(); partial.removeAll()
         // The video stopped: its buffer's file goes now, not when the stream is let go.
