@@ -199,6 +199,9 @@ struct CloudFolderView: View {
                 }
             }
             if let files, Self.hasTitles(files, drive) { ToolbarItem(placement: .primaryAction) { layoutButton } }
+            if let files, case let songs = MusicCloudFiles.tracks(files, in: drive), !songs.isEmpty {
+                ToolbarItem(placement: .primaryAction) { MusicPlaylistMenu(tracks: songs).accessibilityIdentifier("files.addSongs") }
+            }
         }
         #endif
         .task { if files == nil { await load() } }
@@ -288,6 +291,10 @@ struct CloudFolderView: View {
                         Button(L10n.text("Read as Comic"), menuIcon: "book") {
                             comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
                         }
+                        // The folder's audio files, listed when a playlist is picked (#7896).
+                        MusicPlaylistMenu(tracks: [], load: { [drive] in
+                            (try? await MusicCloudFiles.tracks(inFolder: file.id, of: drive)) ?? []
+                        })
                     }
                 }
         } else if file.isComicArchive {
@@ -313,7 +320,13 @@ struct CloudFolderView: View {
                 }
             }
             .fileRow()
-            .contextMenu { fileMenu(file) { pinButton(file); FavoriteMenuButton(item: item, name: file.name) } }
+            .contextMenu {
+                fileMenu(file) {
+                    pinButton(file); FavoriteMenuButton(item: item, name: file.name)
+                    // A song goes into the listener's playlists and plays from the drive from there (#7896).
+                    if MusicCloudFiles.isSong(file, in: drive) { MusicPlaylistMenu(tracks: [MusicCloudFiles.track(file, in: drive)]) }
+                }
+            }
             .accessibilityIdentifier("files.play." + file.name)
         } else {
             // Focusable on Apple TV all the same, or the remote couldn't scroll past these rows.
@@ -422,6 +435,15 @@ struct CloudFolderView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("files.readComic")
+            }
+            // This folder's songs, all of them, to a playlist (#7896).
+            if let files, case let songs = MusicCloudFiles.tracks(files, in: drive), !songs.isEmpty {
+                MusicPlaylistMenu(tracks: songs)
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 14).frame(height: 34)
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+                    .accessibilityIdentifier("files.addSongs")
             }
             if search {
                 HStack(spacing: 7) {

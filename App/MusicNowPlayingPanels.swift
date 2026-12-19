@@ -71,7 +71,12 @@ struct MusicNowPlayingLyrics: View {
         } else if music.lyricsLoading || music.busy {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            EmptyResults(symbol: "quote.bubble", title: L10n.text("No Lyrics"), message: L10n.text("None of the catalogs has lyrics for this song."), fills: true)
+            if music.lyricsInstrumental {
+                // A song with no words says so, rather than that its lyrics weren't found (#7417).
+                EmptyResults(symbol: "music.note", title: L10n.text("Instrumental Music"), message: L10n.text("This song has no vocals, so there are no lyrics."), fills: true)
+            } else {
+                EmptyResults(symbol: "quote.bubble", title: L10n.text("No Lyrics"), message: L10n.text("None of the catalogs has lyrics for this song."), fills: true)
+            }
         }
     }
 }
@@ -106,9 +111,9 @@ struct MusicUpNext: View {
         // How many songs are still to come, so a long queue reads at a glance (#1898).
         if upcoming > 0 { Text("\(upcoming)").font(.headline).monospacedDigit().foregroundStyle(.secondary) }
         Spacer()
-        mode("shuffle", label: L10n.text("Shuffle"), on: music.shuffled) { music.toggleShuffle() }
-            .disabled((music.queue?.tracks.count ?? 0) < 2)
-        mode(music.activeRepeat.symbol, label: music.activeRepeat.label, on: music.activeRepeat != .off) { music.cycleRepeat() }
+        mode(music.playOrder.symbol, label: music.playOrder.label, on: music.playOrder != .inOrder) { music.cyclePlayOrder() }
+            .disabled(!music.changesPlayOrder)
+        mode("repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), on: music.activeListRepeat) { music.toggleListRepeat() }
             .disabled(!music.offersRepeat)
     }
     .padding(.top, 12).padding(.bottom, 6)

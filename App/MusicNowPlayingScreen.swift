@@ -450,7 +450,7 @@ struct MusicNowPlayingScreen: View {
         .accessibilityLabel(L10n.text(label))
     }
 
-    /// Shuffle, Lyrics, AirPlay, Up Next and Repeat, evenly spaced (owner, 12-12): Shuffle and Repeat left the row over
+    /// Play Order, Lyrics, AirPlay, Up Next and Repeat, evenly spaced (owner, 12-12): Shuffle and Repeat left the row over
     /// the transport (#5783) for this one, where they are as big as its other buttons and lit the same way when on
     /// (#6253). The Up Next panel has both too, so while it is open they step aside, keeping their places. An
     /// audiobook has neither (#3907): the row is Lyrics, AirPlay and Up Next.
@@ -490,17 +490,23 @@ struct MusicNowPlayingScreen: View {
     }
 }
 
-/// Repeat Off, All or One: a submenu in Now Playing's menu (#3907).
+/// The play order (In Order, Shuffle or Repeat One) as a submenu, and the list's repeat as a switch, in Now Playing's menu
+/// (#3907, #7890).
 struct MusicRepeatPicker: View {
     let music: MusicPlaybackSession
 
     var body: some View {
-        Picker(selection: Binding(get: { music.repeatMode }, set: { music.setRepeat($0) })) {
-            ForEach(MusicRepeatMode.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
+        Picker(selection: Binding(get: { music.playOrder }, set: { music.setPlayOrder($0) })) {
+            ForEach(MusicPlayOrder.allCases.filter { $0 != .shuffle || (music.queue?.tracks.count ?? 0) > 1 }, id: \.self) {
+                Label($0.label, menuIcon: $0.symbol).tag($0)
+            }
         } label: {
-            Label(L10n.text("Repeat"), systemImage: music.repeatMode.symbol)
+            Label(L10n.text("Play Order"), menuIcon: music.playOrder.symbol)
         }
         .pickerStyle(.menu)
+        Toggle(isOn: Binding(get: { music.activeListRepeat }, set: { if $0 != music.activeListRepeat { music.toggleListRepeat() } })) {
+            Label(L10n.text("Repeat All"), menuIcon: "repeat")
+        }
     }
 }
 
@@ -562,47 +568,50 @@ private struct MusicBarStepAside: ViewModifier {
     }
 }
 
-/// Shuffle, at the start of the bottom row (#5783): the songs after this one in a random order, or back in the list's
-/// own. Lit when on (#6253; a pale disc first, from #6313). An audiobook keeps its chapters in order as it keeps its
-/// repeat (#3907), and one song has nothing to shuffle.
+/// The play order, at the start of the bottom row (#5783, #7890): a tap moves In Order to Shuffle to Repeat One and back.
+/// In Order is the shuffle arrows unlit; Shuffle and Repeat One are lit (#6253; a pale disc first, from #6313). An
+/// audiobook keeps its chapters in order as it keeps its repeat (#3907), and one song has nothing to shuffle.
 private struct MusicShuffleButton: View {
     let music: MusicPlaybackSession
     let tint: Color
 
     var body: some View {
-        Button { music.toggleShuffle() } label: {
-            MusicBarFace(on: music.shuffled, tint: tint) {
-                Image(systemName: "shuffle").font(.body.weight(.semibold))
+        let order = music.playOrder
+        Button { music.cyclePlayOrder() } label: {
+            MusicBarFace(on: order != .inOrder, tint: tint) {
+                Image(systemName: order.symbol).font(.body.weight(.semibold))
             }
         }
         .buttonStyle(.plain)
-        .disabled((music.queue?.tracks.count ?? 0) < 2)
-        .accessibilityLabel(L10n.text("Shuffle"))
-        .accessibilityValue(music.shuffled ? L10n.text("On") : L10n.text("Off"))
+        .disabled(!music.changesPlayOrder)
+        .accessibilityLabel(L10n.text("Play Order"))
+        .accessibilityValue(order.label)
+        .accessibilityHint(L10n.text("Switches to %@.", order.next(canShuffle: (music.queue?.tracks.count ?? 0) > 1, canRepeatOne: music.offersRepeat).label))
         .accessibilityIdentifier("music.shuffleBadge")
     }
 }
 
-/// The repeat mode, at the end of the bottom row: a tap moves Off to All to One and back to Off (#4871). Off is drawn
-/// as two arrows pointing right, so it reads apart from Repeat All; All and One are lit as Shuffle is (#6253).
+/// The list's repeat, at the end of the bottom row (#4871, #7890): a tap turns starting over after the last song on or off;
+/// Repeat One moved to the play order button. Off is drawn as two arrows pointing right, so it reads apart from Repeat
+/// All; on it is lit as the play order is (#6253).
 private struct MusicRepeatButton: View {
     private static let iconSize: CGFloat = 17
     let music: MusicPlaybackSession
     let tint: Color
 
     var body: some View {
-        Button { music.cycleRepeat() } label: {
-            MusicBarFace(on: music.activeRepeat != .off, tint: tint) { symbol }
+        Button { music.toggleListRepeat() } label: {
+            MusicBarFace(on: music.activeListRepeat, tint: tint) { symbol }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text("Repeat"))
-        .accessibilityValue(music.activeRepeat.label)
-        .accessibilityHint(L10n.text("Switches to %@.", music.activeRepeat.next.label))
+        .accessibilityValue(L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"))
+        .accessibilityHint(L10n.text("Switches to %@.", L10n.text(music.activeListRepeat ? "Repeat Off" : "Repeat All")))
         .accessibilityIdentifier("music.repeatBadge")
     }
 
     @ViewBuilder private var symbol: some View {
-        if music.activeRepeat == .off {
+        if !music.activeListRepeat {
             let arrowScale = Self.iconSize / 12
             Canvas { context, size in
                 let lineWidth = 1.34 * arrowScale
@@ -631,7 +640,7 @@ private struct MusicRepeatButton: View {
             }
             .frame(width: 13 * arrowScale, height: 12 * arrowScale)
         } else {
-            Image(systemName: music.activeRepeat.symbol)
+            Image(systemName: "repeat")
                 .font(.system(size: Self.iconSize, weight: .semibold))
         }
     }

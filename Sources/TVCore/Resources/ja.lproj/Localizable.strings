@@ -4445,3 +4445,7 @@
 "Its favorites stay in Favorites." = "中の項目はお気に入りに残ります。";
 "Add %@ to “%@”?" = "%1$@ を「%2$@」に追加しますか？";
 "Remove %@ from “%@”?" = "%1$@ を「%2$@」から外しますか？";
+"In Order" = "順番に再生";
+"Instrumental Music" = "インストゥルメンタル";
+"This song has no vocals, so there are no lyrics." = "この曲はボーカルのないインストゥルメンタルなので、歌詞はありません。";
+"No songs to add here." = "ここには追加できる曲がありません。";

@@ -4445,3 +4445,7 @@
 "Its favorites stay in Favorites." = "폴더 안의 항목은 즐겨찾기에 남습니다.";
 "Add %@ to “%@”?" = "%1$@을(를) ‘%2$@’에 추가할까요?";
 "Remove %@ from “%@”?" = "%1$@을(를) ‘%2$@’에서 빼까요?";
+"In Order" = "순서대로 재생";
+"Instrumental Music" = "연주곡";
+"This song has no vocals, so there are no lyrics." = "보컬이 없는 연주곡이라 가사가 없습니다.";
+"No songs to add here." = "여기에는 추가할 노래가 없습니다.";

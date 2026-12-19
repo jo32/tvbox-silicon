@@ -49,29 +49,19 @@ struct MusicPlaylistMenu: View {
     var moving: String?
     /// After a choice is made, as edit mode ends.
     var done: (() -> Void)?
+    /// The songs, found once a choice is made rather than before the menu opens: a Cloud Files folder's audio files
+    /// (#7896), listed from the drive then. `tracks` is then unused.
+    var load: (() async -> [MusicTrack])?
 
     var body: some View {
         Menu {
             Button {
-                store.playlistPrompt = MusicPlaylistPrompt(.create(tracks, moveFrom: moving))
-                done?()
+                choose(nil)
             } label: {
                 Label(L10n.text("New Playlist…"), menuIcon: "plus")
             }
             ForEach(store.playlists.playlists.filter { $0.id != excluding && $0.id != moving }) { playlist in
-                Button {
-                    if let moving {
-                        store.playlists.move(tracks, from: moving, to: playlist.id)
-                        if !tracks.isEmpty { MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", playlist.name)) }
-                    } else if !tracks.isEmpty {
-                        if store.playlists.add(tracks, to: playlist.id) > 0 {
-                            MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", playlist.name))
-                        } else {
-                            MusicPlaylistToast.shared.show(L10n.text("Already in “%@”", playlist.name), symbol: "info.circle.fill")
-                        }
-                    }
-                    done?()
-                } label: { Label(playlist.name, menuIcon: "music.note.list") }
+                Button { choose(playlist) } label: { Label(playlist.name, menuIcon: "music.note.list") }
             }
         } label: {
             if moving != nil {
@@ -80,6 +70,38 @@ struct MusicPlaylistMenu: View {
                 Label(L10n.text("Add to Playlist"), menuIcon: "text.badge.plus")
             }
         }
+    }
+
+    /// `playlist` nil: New Playlist…, which asks for a name.
+    private func choose(_ playlist: MusicPlaylist?) {
+        guard let load else { add(tracks, to: playlist); return }
+        Task { @MainActor in
+            let found = await load()
+            guard !found.isEmpty else {
+                MusicPlaylistToast.shared.show(L10n.text("No songs to add here."), symbol: "info.circle.fill")
+                return
+            }
+            add(found, to: playlist)
+        }
+    }
+
+    private func add(_ tracks: [MusicTrack], to playlist: MusicPlaylist?) {
+        guard let playlist else {
+            store.playlistPrompt = MusicPlaylistPrompt(.create(tracks, moveFrom: moving))
+            done?()
+            return
+        }
+        if let moving {
+            store.playlists.move(tracks, from: moving, to: playlist.id)
+            if !tracks.isEmpty { MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", playlist.name)) }
+        } else if !tracks.isEmpty {
+            if store.playlists.add(tracks, to: playlist.id) > 0 {
+                MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", playlist.name))
+            } else {
+                MusicPlaylistToast.shared.show(L10n.text("Already in “%@”", playlist.name), symbol: "info.circle.fill")
+            }
+        }
+        done?()
     }
 }
 

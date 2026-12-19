@@ -22,11 +22,11 @@ struct MusicMacBar: View {
         let music = store.music
         HStack(spacing: 8) {
             HStack(spacing: 0) {
-                MusicMacButton(symbol: "shuffle", label: "Shuffle", size: 11, on: music.shuffled) { music.toggleShuffle() }
+                MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 11, on: music.playOrder != .inOrder) { music.cyclePlayOrder() }
                 MusicMacButton(symbol: "backward.fill", label: "Previous", size: 14, prominent: true) { music.previous() }
                 MusicMacPlayButton(size: 19, frame: 34)
                 MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
-                MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 11, on: music.activeRepeat != .off) { music.cycleRepeat() }
+                MusicMacButton(symbol: "repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 11, on: music.activeListRepeat) { music.toggleListRepeat() }
                     .disabled(!music.offersRepeat)
             }
             song(music)
@@ -469,6 +469,8 @@ struct MusicMacNowPlaying: View {
         .background {
             // Escape closes; Close itself is in the window's toolbar (NowPlayingWindowChrome).
             Button(L10n.text("Close")) { music.presentsPlayer = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+            // ⌘W closes Now Playing too, not the window under it (#7404). Only while it shows, so ⌘W closes windows as before.
+            MusicCloseKeyCatcher { music.presentsPlayer = false }.frame(width: 0, height: 0).accessibilityHidden(true)
         }
         .environment(\.colorScheme, Self.scheme(for: showing, system: system))
         .task(id: music.track?.artwork) {
@@ -576,7 +578,7 @@ struct MusicMacNowPlaying: View {
     private var transport: some View {
         let music = store.music
         return HStack {
-            MusicMacButton(symbol: "shuffle", label: "Shuffle", size: 14, on: music.shuffled, frame: 36) { music.toggleShuffle() }
+            MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 14, on: music.playOrder != .inOrder, frame: 36) { music.cyclePlayOrder() }
             Spacer(minLength: 0)
             MusicMacButton(symbol: "backward.fill", label: "Previous", size: 20, prominent: true, frame: 44) { music.previous() }
             Spacer(minLength: 0)
@@ -584,7 +586,7 @@ struct MusicMacNowPlaying: View {
             Spacer(minLength: 0)
             MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)
             Spacer(minLength: 0)
-            MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 14, on: music.activeRepeat != .off, frame: 36) { music.cycleRepeat() }
+            MusicMacButton(symbol: "repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 14, on: music.activeListRepeat, frame: 36) { music.toggleListRepeat() }
                 .disabled(!music.offersRepeat)
         }
     }
@@ -630,5 +632,43 @@ struct MusicMacNowPlaying: View {
     static func byline(_ track: MusicTrack?) -> String { MusicSkinParts.byline(track) }
 
     static func credit(_ music: MusicPlaybackSession) -> String? { MusicSkinParts.credit(music) }
+}
+
+/// ⌘W while Now Playing covers the window: Now Playing closes, as Escape does (#7404), and the window stays. File › Close
+/// would close the whole window. A local key monitor sees the key before the menu does; it is installed only while Now
+/// Playing is on screen, and acts only for the window that shows it, so ⌘W anywhere else closes that window as before.
+struct MusicCloseKeyCatcher: NSViewRepresentable {
+    let close: () -> Void
+
+    func makeNSView(context: Context) -> CatcherView { CatcherView() }
+    func updateNSView(_ view: CatcherView, context: Context) { view.close = close }
+    static func dismantleNSView(_ view: CatcherView, coordinator: ()) { view.stop() }
+
+    final class CatcherView: NSView {
+        var close: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, event.window === window,
+                      Self.isCommandW(event) else { return event }
+                self.close?()
+                return nil
+            }
+        }
+
+        static func isCommandW(_ event: NSEvent) -> Bool {
+            event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command
+                && event.charactersIgnoringModifiers?.lowercased() == "w"
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
 }
 #endif

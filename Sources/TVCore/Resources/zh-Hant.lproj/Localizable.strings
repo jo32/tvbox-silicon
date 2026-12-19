@@ -4445,3 +4445,7 @@
 "Its favorites stay in Favorites." = "其中的項目仍留在收藏裡。";
 "Add %@ to “%@”?" = "將 %1$@ 加入「%2$@」？";
 "Remove %@ from “%@”?" = "將 %1$@ 移出「%2$@」？";
+"In Order" = "順序播放";
+"Instrumental Music" = "純音樂";
+"This song has no vocals, so there are no lyrics." = "這首歌是純音樂，沒有歌詞。";
+"No songs to add here." = "這裡沒有可加入的歌曲。";

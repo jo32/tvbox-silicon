@@ -1890,7 +1890,8 @@ import TVCore
         }
         let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
         playFile(cloud, in: CloudFilesFolder(drive: drive, id: file.folderID, name: file.folderName, files: [cloud]))
-        guard let channel = playing else { return }
+        // A song plays in the music player (#7896), which says itself when the file is gone.
+        guard !MusicCloudFiles.isSong(cloud, in: drive), let channel = playing else { return }
         let position = playbackHistory.entries.first { $0.context.episodeID == file.fileID && $0.context.episodeFlag == file.driveKey }?.position
         Task { [weak self] in
             guard let files = try? await CloudFiles.list(drive, folder: file.folderID), let self else { return }
@@ -2663,11 +2664,26 @@ extension Store {
     /// Plays a file from Cloud Files, where it was left if it was being watched; the folder's other
     /// files follow it.
     func playFile(_ file: CloudFile, in folder: CloudFilesFolder) {
+        // An audio file plays in the music player, with the folder's other audio files as its queue (#7896).
+        if MusicCloudFiles.isSong(file, in: folder.drive) { playSongs(from: file, in: folder); return }
         let channel = CloudFiles.channel(file, in: folder.drive, folder: folder.id, folderName: folder.name, subtitles: folder.subtitles)
         let saved = playbackHistory.entries.first { $0.id == channel.historyContext?.id && $0.context.episodeID == file.id && !$0.completed }
         filesFolder = folder
         playing = saved.map { CloudFiles.channel(file, in: folder.drive, folder: folder.id, folderName: folder.name, resumePosition: $0.resumePosition,
                                                  subtitles: folder.subtitles) } ?? channel
+    }
+
+    /// A Cloud Files folder's audio files in the music player, from `file` (#7896): each streams from the drive when its
+    /// turn comes. Opened as a listening source's chapter opens it on iPhone and iPad, where the page has no music strip.
+    func playSongs(from file: CloudFile, in folder: CloudFilesFolder) {
+        var files = folder.files.filter { MusicCloudFiles.isSong($0, in: folder.drive) }
+        if !files.contains(where: { $0.id == file.id }) { files = [file] }
+        let start = files.firstIndex { $0.id == file.id } ?? 0
+        Diagnostics.shared.record(.info, "music", "cloud files queue=\(files.count) drive=\(folder.drive.isAList ? "alist" : folder.drive.key)")
+        music.play(MusicQueue(tracks: MusicCloudFiles.tracks(files, in: folder.drive), start: start, source: folder.name))
+        #if os(iOS)
+        music.presentsPlayer = true
+        #endif
     }
 
     #if !os(tvOS)
