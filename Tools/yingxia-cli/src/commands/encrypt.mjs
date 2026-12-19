@@ -31,6 +31,13 @@ Upload the encrypted files with the new subscription; keep the plain sources, si
 again. Test the plain files first (yingxia run, yingxia check): the CLI can't run private scripts.
 The format is in Docs/PRIVATE_SCRIPTS.md.`;
 
+// Re-encrypting over an earlier private script is the normal edit-and-seal-again flow, but sealing over a
+// plain file destroys it: `encrypt a.py -o b.py` used to replace b.py's source with the sealed text, exit 0.
+function refusePlainOverwrite(target) {
+    if (fs.existsSync(target) && !header(fs.readFileSync(target, 'utf8')))
+        throw new Error(`${target} already exists and is not a private script; use -o to choose another name`);
+}
+
 export default async function encrypt(argv) {
     const { options, positional } = parse(argv, {
         boolean: ['check'], value: ['output', 'key', 'subscription', 'out-dir'],
@@ -46,7 +53,8 @@ export default async function encrypt(argv) {
     if (!positional.length) throw new Error('name the files to encrypt, or use --subscription (yingxia encrypt --help)');
     if (options.output && positional.length > 1) throw new Error('--output works with one file');
     for (const file of positional) {
-        const text = fs.readFileSync(file, 'utf8');
+        const bytes = fs.readFileSync(file);
+        const text = options.check ? bytes.toString('utf8') : decodeSource(bytes, file);
         const sealed = header(text);
         if (options.check) {
             out(sealed ? `${file}: private ${sealed.language === 'py' ? 'Python' : 'JavaScript'} script, key ${sealed.keyId}` : `${file}: not a private script`);
@@ -58,6 +66,7 @@ export default async function encrypt(argv) {
         if (!text.trim()) throw new Error(`${file} is empty`);
         const target = options.output ?? file.replace(/\.(py|m?js)$/i, '') + (language === 'py' ? '.yxpy' : '.yxjs');
         if (path.resolve(target) === path.resolve(file)) throw new Error('the output would replace the original');
+        refusePlainOverwrite(target);
         const result = seal(text, { language, keyId });
         fs.writeFileSync(target, result);
         out(`${bold(target)} ${dim(`${language === 'py' ? 'Python' : 'JavaScript'} · key ${keyId} · ${(result.length / 1024).toFixed(1)} KB`)}`);
@@ -133,9 +142,10 @@ async function encryptSubscription(options, keyId) {
             if (sniffRuntime(data.subarray(0, 256 * 1024)) === 'python') language = 'py';
         }
         if (!language) { skipped.push(String(site.key ?? site.name ?? '?')); continue; }
-        const text = data.toString('utf8');
+        const text = decodeSource(data, String(site.key ?? site.name ?? '?'));
         if (!text.trim()) throw new Error(`${site.key ?? site.name}: the script is empty`);
         const target = targetName(source.url, language, used);
+        refusePlainOverwrite(path.join(directory, target));
         fs.writeFileSync(path.join(directory, target), seal(text, { language, keyId }));
         const from = source.url.protocol === 'file:' ? fileURLToPath(source.url) : redact(source.url);
         changed.push({ key: site.key ?? site.name ?? '?', from, to: target });
@@ -156,4 +166,11 @@ async function encryptSubscription(options, keyId) {
     if (keyId === 'dev') err(yellow('note: dev scripts open only in debug builds of Yingxia; use the default key for your users.'));
     err(dim('Keep the plain sources and upload the private scripts with the new subscription.'));
     return 0;
+}
+
+// Private scripts hold UTF-8 source (Docs/PRIVATE_SCRIPTS.md). Decoding lossily would seal a GBK-encoded
+// spider with its Chinese strings already replaced by U+FFFD and still exit 0, so refuse it by name instead.
+function decodeSource(bytes, name) {
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+    catch { throw new Error(`${name}: not UTF-8; convert the source to UTF-8 before encrypting`); }
 }

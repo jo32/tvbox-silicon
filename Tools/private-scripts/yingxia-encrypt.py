@@ -64,8 +64,11 @@ def main():
     if args.output and len(args.files) > 1:
         parser.error('--output works with one file')
     for file in args.files:
-        with open(file, encoding='utf-8') as handle:
-            text = handle.read()
+        try:
+            with open(file, encoding='utf-8') as handle:
+                text = handle.read()
+        except UnicodeDecodeError:
+            sys.exit(f'{file}: not UTF-8; convert the source to UTF-8 before encrypting')
         if HEADER.match(text):
             sys.exit(f'{file} is already a private script')
         language = language_of(file)
@@ -76,6 +79,11 @@ def main():
         target = args.output or re.sub(r'\.(py|m?js)$', '', file, flags=re.I) + ('.yxpy' if language == 'py' else '.yxjs')
         if os.path.abspath(target) == os.path.abspath(file):
             sys.exit('the output would replace the original')
+        # Re-sealing over an earlier private script is fine; sealing over a plain file destroys it.
+        if os.path.exists(target):
+            with open(target, encoding='utf-8', errors='replace') as handle:
+                if not HEADER.match(handle.read()):
+                    sys.exit(f'{target} already exists and is not a private script; use -o to choose another name')
         result = seal(text, language, args.key)
         with open(target, 'w', encoding='utf-8') as handle:
             handle.write(result)

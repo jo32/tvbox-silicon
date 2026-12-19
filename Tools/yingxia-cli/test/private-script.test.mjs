@@ -54,6 +54,21 @@ test('yingxia encrypt writes .yxpy and .yxjs next to the sources and checks them
     assert.equal(open(fs.readFileSync(path.join(folder, 'dev.yxpy'), 'utf8')), source);
 });
 
+test('encrypt refuses to seal over a plain file, but re-sealing a private script works', t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-encrypt-overwrite-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(folder, 'a.py'), source);
+    fs.writeFileSync(path.join(folder, 'b.py'), 'name = "precious"\n');
+    const refused = spawnSync(process.execPath, [cli, 'encrypt', path.join(folder, 'a.py'), '-o', path.join(folder, 'b.py')], { encoding: 'utf8' });
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /already exists and is not a private script/);
+    assert.equal(fs.readFileSync(path.join(folder, 'b.py'), 'utf8'), 'name = "precious"\n', 'the plain file is untouched');
+    // The edit-and-seal-again flow: the default target is the earlier private script.
+    execFileSync(process.execPath, [cli, 'encrypt', path.join(folder, 'a.py'), '--key', 'dev'], { stdio: 'pipe' });
+    execFileSync(process.execPath, [cli, 'encrypt', path.join(folder, 'a.py'), '--key', 'dev'], { stdio: 'pipe' });
+    assert.equal(open(fs.readFileSync(path.join(folder, 'a.yxpy'), 'utf8')), source);
+});
+
 test('the standalone Python tool makes the same format', t => {
     const tool = fileURLToPath(new URL('../../private-scripts/yingxia-encrypt.py', import.meta.url));
     const python = ['python3', 'python'].find(name => spawnSync(name, ['-c', 'import cryptography'], { stdio: 'ignore' }).status === 0);
@@ -63,4 +78,17 @@ test('the standalone Python tool makes the same format', t => {
     fs.writeFileSync(path.join(folder, 'one.py'), source);
     execFileSync(python, [tool, path.join(folder, 'one.py'), '--key', 'dev'], { stdio: 'pipe' });
     assert.equal(open(fs.readFileSync(path.join(folder, 'one.yxpy'), 'utf8')), source);
+});
+
+test('yingxia encrypt refuses a source that is not UTF-8 instead of sealing it corrupted', t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-encrypt-gbk-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    // GBK-encoded Chinese, as older spiders are often saved: lossy UTF-8 decoding would
+    // turn the strings into U+FFFD and still exit 0 with a sealed, broken script.
+    const gbk = Buffer.from([0x6e, 0x61, 0x6d, 0x65, 0x20, 0x3d, 0x20, 0x22, 0xb5, 0xe7, 0xd3, 0xb0, 0x22, 0x0a]);
+    fs.writeFileSync(path.join(folder, 'gbk.py'), gbk);
+    const failed = spawnSync(process.execPath, [cli, 'encrypt', path.join(folder, 'gbk.py')], { encoding: 'utf8' });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stderr, /not UTF-8/);
+    assert.equal(fs.existsSync(path.join(folder, 'gbk.yxpy')), false, 'nothing is sealed');
 });
