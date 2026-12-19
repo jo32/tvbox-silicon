@@ -61,8 +61,8 @@ public actor NovelRuntime {
     }
 
     /// The table of contents (reads the book's page first when its `tocURL` isn't known yet).
-    public func chapters(_ source: NovelSource, book: NovelBook) async throws -> [NovelChapter] {
-        let value = try await readingCall(source, "toc", [Self.object(book)], budget: 90) as? [String: Any]
+    public func chapters(_ source: NovelSource, book: NovelBook, fresh: Bool = false) async throws -> [NovelChapter] {
+        let value = try await readingCall(source, "toc", [Self.object(book), fresh], budget: 90) as? [String: Any]
         return try decode([NovelChapter].self, value?["chapters"])
     }
 
