@@ -223,7 +223,7 @@ extension Store {
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: music.seekingTo ?? music.position,
             // An audiobook at 1.5x moves the Lock Screen's progress at 1.5x too, not ahead in jumps (#2540).
-            MPNowPlayingInfoPropertyPlaybackRate: music.phase == .playing ? music.playbackRate : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: music.isPlaying ? music.playbackRate : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: music.playbackRate,
         ]
         if let lyrics = music.lyrics?.plainText, !lyrics.isEmpty {
@@ -239,10 +239,13 @@ extension Store {
         if track.artwork != artworkURL { loadArtwork(track.artwork) }
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         center.nowPlayingInfo = info
-        center.playbackState = switch music.phase {
-        case .playing: .playing
-        case .idle: .stopped
-        default: .paused
+        center.playbackState = if music.isPlaying {
+            .playing
+        } else {
+            switch music.phase {
+            case .idle: .stopped
+            default: .paused
+            }
         }
     }
 
