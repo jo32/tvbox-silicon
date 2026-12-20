@@ -10,6 +10,8 @@ struct FeedView: View {
     @State private var store = FeedStore.shared
     /// The feed the list is narrowed to; nil is every feed together.
     @State private var selected: URL?
+
+    init(selected: URL? = nil) { _selected = State(initialValue: selected) }
     /// Which feeds the chips show: all, the ones whose last refresh failed, or the ones turned off.
     @State private var feedFilter: FeedFilter = .all
     @State private var adding = false
