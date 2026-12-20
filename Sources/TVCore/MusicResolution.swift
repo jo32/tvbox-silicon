@@ -564,7 +564,15 @@ public struct MusicResolver: Sendable {
                 }
             }
             @discardableResult func launch(force: Bool) -> Bool {
-                guard running.count < hedged, let next = queue.first, deadline.timeIntervalSinceNow > 0.5 else { return false }
+                guard running.count < hedged, deadline.timeIntervalSinceNow > 0.5 else { return false }
+                let nextIndex: Int
+                if strictOrder, !found.isEmpty, let available = queue.firstIndex(where: { !cooling.contains($0) }) {
+                    nextIndex = available
+                } else {
+                    nextIndex = 0
+                }
+                guard queue.indices.contains(nextIndex) else { return false }
+                let next = queue[nextIndex]
                 if strictOrder, !running.isEmpty { return false }
                 // A channel cooling down after failures is asked alone, and only when nothing else has played.
                 if cooling.contains(next), !running.isEmpty || !found.isEmpty { return false }
@@ -572,7 +580,7 @@ public struct MusicResolver: Sendable {
                 // Preparing the next song in the background, a source is asked only when the one before it failed.
                 if !force, !running.isEmpty,
                    strictOrder || !hedgeSlowLX || Date().timeIntervalSince(lastLaunch) < Self.headStart { return false }
-                queue.removeFirst()
+                queue.remove(at: nextIndex)
                 running[next.id] = next
                 lastLaunch = Date()
                 let asking = current, alone = running.count == 1, timeout = deadline.timeIntervalSinceNow
@@ -617,7 +625,8 @@ public struct MusicResolver: Sendable {
                         attempts.append(MusicAttempt(candidate: candidate, outcome: .playable(probe), seconds: seconds))
                         let item = Found(candidate: candidate, stream: stream, probe: probe, order: rank(candidate))
                         found.append(item)
-                        if wanted(item), settleBy == nil, running.values.contains(where: { rank($0) < item.order }) {
+                        if !strictOrder, wanted(item, ordered: strictOrder), settleBy == nil,
+                           running.values.contains(where: { rank($0) < item.order }) {
                             settleBy = Date().addingTimeInterval(Self.grace)
                             tick(after: Self.grace)
                         }
@@ -628,7 +637,7 @@ public struct MusicResolver: Sendable {
                 }
                 if let best = best() {
                     let higher = running.values.contains { rank($0) < best.order } || queue.contains { rank($0) < best.order && !cooling.contains($0) }
-                    if !higher || settleBy.map({ Date() >= $0 }) == true || deadline.timeIntervalSinceNow <= 0.5 {
+                    if !higher || !strictOrder && (settleBy.map({ Date() >= $0 }) == true || deadline.timeIntervalSinceNow <= 0.5) {
                         group.cancelAll()
                         return best
                     }

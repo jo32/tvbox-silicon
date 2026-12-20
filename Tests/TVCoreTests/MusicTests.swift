@@ -103,10 +103,11 @@ private func neteaseTrack(_ title: String, _ artists: [String], duration: Double
 private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealth = MusicHealth(file: nil), budget: TimeInterval = 15) -> MusicResolver {
     MusicResolver(routes: .test, providers: providers, prober: MusicProber(transport: audioTransport(), inspector: nil), health: health, budget: budget)
 }
-private func orderedResolver(_ providers: [any MusicStreamProvider], respectConfiguredOrder: Bool = true) -> MusicResolver {
-    let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.qq, .hyw)], primaries: 0)
+private func orderedResolver(_ providers: [any MusicStreamProvider], routes: MusicRoutes? = nil,
+                             respectConfiguredOrder: Bool = true, health: MusicHealth = MusicHealth(file: nil)) -> MusicResolver {
+    let routes = routes ?? MusicRoutes(order: [.init(.qq, .vkeys), .init(.qq, .hyw)], primaries: 0)
     return MusicResolver(routes: routes, providers: providers, prober: MusicProber(transport: audioTransport(), inspector: nil),
-                         health: MusicHealth(file: nil), respectConfiguredOrder: respectConfiguredOrder)
+                         health: health, respectConfiguredOrder: respectConfiguredOrder)
 }
 
 // MARK: - Identity and matching
@@ -1495,6 +1496,43 @@ private final class PlaylistOrigin: @unchecked Sendable {
                                                           onAttempts: { log.record($0) })
     }
     #expect(log.providers == [.vkeys, .hyw])
+}
+
+@Test func configuredLosslessOnlyContinuesFromLossyToLossless() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/mp3/257") }
+    let second = FakeProvider(id: .hyw, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let choice = try await orderedResolver([first, second]).select(track, preference: .losslessOnly, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .hyw)
+    #expect(choice.probe.format.isLossless)
+    #expect(choice.attempts.map(\.candidate.provider) == [.vkeys, .hyw])
+}
+
+@Test func configuredLosslessOnlyFailsWhenEverySourceIsLossy() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/mp3/257") }
+    let second = FakeProvider(id: .hyw, platforms: [.qq]) { _ in stream("/mp3/257") }
+    await #expect(throws: MusicProviderError.notLossless) {
+        try await orderedResolver([first, second]).select(track, preference: .losslessOnly, hedgeSlowLX: true)
+    }
+}
+
+@Test func configuredLosslessOnlySkipsACoolingSourceAfterALossyResult() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.qq, .gdstudio), .init(.qq, .hyw)], primaries: 0)
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/mp3/257") }
+    let cooling = FakeProvider(id: .gdstudio, platforms: [.qq]) { _ in
+        Issue.record("A cooling source must be skipped while a later source is available")
+        return stream("/flac/16/44100/257")
+    }
+    let last = FakeProvider(id: .hyw, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let health = MusicHealth(file: nil)
+    await health.record(MusicHealth.key(MusicProviderID.gdstudio.rawValue, .qq, .resolve),
+                        error: .rateLimited(until: Date().addingTimeInterval(60)))
+    let choice = try await orderedResolver([first, cooling, last], routes: routes, health: health)
+        .select(track, preference: .losslessOnly, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .hyw)
+    #expect(choice.probe.format.isLossless)
 }
 
 @Test func configuredOrderWithOneAvailableSourceKeepsThatSourceBehavior() async throws {
