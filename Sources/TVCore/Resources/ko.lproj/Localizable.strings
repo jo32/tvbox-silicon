@@ -4047,6 +4047,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python 및 JavaScript 소스는 ENV로 이 값을 읽습니다(예: 사이트의 쿠키). 한 구독의 값은 모든 구독의 값보다 우선하며, 둘 다 같은 이름의 드라이브 로그인 정보보다 우선합니다. JAR 소스는 읽지 않습니다.";
 "No subscription has Python or JavaScript sources." = "Python 또는 JavaScript 소스가 있는 구독이 없습니다.";
 "%lld sent to sources" = "소스에 %lld개 전송";
+"Removed subscription" = "삭제된 구독";
+"Delete All Values" = "모든 값 삭제";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "삭제된 이 구독의 변수, 쿠키, 드라이브 접근 답변을 삭제할까요?";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "이 구독의 소스는 ENV로 이 값을 읽습니다. 드라이브 로그인 정보는 허용한 경우에만 전송되며, 소스가 처음 읽을 때 묻습니다.";
 "Drive Access" = "드라이브 접근";
 "%@ sign-in" = "%@ 로그인 정보";

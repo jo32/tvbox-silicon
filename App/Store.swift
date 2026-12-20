@@ -1291,6 +1291,21 @@ import TVCore
         let removed = subscriptions.filter { addresses.contains($0.address) }
         guard !removed.isEmpty else { return }
         let removedLiveSources = removed.flatMap { documents[$0.address]?.lives ?? [] }
+        // What was saved for the removed subscriptions alone: their own Source Variables, cookies and drive
+        // answers are keyed by the config each site reads `ENV` under. A config another subscription still
+        // answers from keeps its values, and every subscription's values are never touched.
+        func configs(of entries: [SubscriptionEntry]) -> Set<String> {
+            var found: Set<String> = []
+            for entry in entries {
+                found.insert(entry.address)
+                if let document = documents[entry.address] {
+                    found.insert(document.origin.absoluteString)
+                    for site in document.sites { found.insert(site.origin(or: document.origin).absoluteString) }
+                }
+            }
+            return found
+        }
+        let orphaned = configs(of: removed).subtracting(configs(of: subscriptions.filter { !addresses.contains($0.address) }))
         subscriptions.removeAll { addresses.contains($0.address) }
         for entry in removed {
             documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
@@ -1298,6 +1313,11 @@ import TVCore
         }
         saveSubscriptionList()
         rebuildSubscription()
+        if !orphaned.isEmpty {
+            SourceVariables.forget(configs: orphaned)
+            SourceCookies.forget(configs: orphaned)
+            Task { await DriveAccess.shared.revoke(configs: orphaned) }
+        }
         pruneLiveFavorites(from: removedLiveSources)
     }
     /// Removing a live subscription must not leave its channels in Favorites: their addresses still play, so a stale

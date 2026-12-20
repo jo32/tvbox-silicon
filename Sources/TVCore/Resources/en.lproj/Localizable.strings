@@ -4047,6 +4047,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them.";
 "No subscription has Python or JavaScript sources." = "No subscription has Python or JavaScript sources.";
 "%lld sent to sources" = "%lld sent to sources";
+"Removed subscription" = "Removed subscription";
+"Delete All Values" = "Delete All Values";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "Delete this removed subscription's variables, cookies and drive access answers?";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one.";
 "Drive Access" = "Drive Access";
 "%@ sign-in" = "%@ sign-in";

@@ -4047,6 +4047,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python と JavaScript のソースは ENV でこれらを読み取ります（サイトの Cookie など）。1 つの配信設定用の値はすべて用の値より優先され、どちらも同じ名前のドライブのサインイン情報より優先されます。JAR ソースは読み取りません。";
 "No subscription has Python or JavaScript sources." = "Python または JavaScript のソースがある配信設定はありません。";
 "%lld sent to sources" = "%lld 件をソースに送信";
+"Removed subscription" = "削除された購読";
+"Delete All Values" = "すべての値を削除";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "この削除された購読の変数、Cookie、ドライブアクセスの回答を削除しますか？";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "この配信設定のソースは ENV でこれらを読み取ります。ドライブのサインイン情報は許可した場合にのみ送信され、ソースが初めて読み取るときに確認します。";
 "Drive Access" = "ドライブへのアクセス";
 "%@ sign-in" = "%@ のサインイン情報";
