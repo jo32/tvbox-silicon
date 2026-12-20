@@ -245,6 +245,9 @@ public actor NovelRuntime {
             let value = try await evaluate(session.script, "__legado.\(function)(\(list))", seconds: budget + 10)
             Diagnostics.shared.record(.info, "novel.call", "source=\(source.name) \(function) ok \(started.duration(to: .now))")
             return value
+        } catch is CancellationError {
+            // A search the viewer replaced or left: not the source's failure.
+            throw CancellationError()
         } catch {
             Diagnostics.shared.record(.error, "novel.call", "source=\(source.name) \(function) failed: \(error.localizedDescription.prefix(300))")
             throw error
@@ -259,6 +262,8 @@ public actor NovelRuntime {
     /// Evaluates a `__legado` call and unwraps its {value} or {error}.
     static func evaluate(_ script: ScriptSession, _ expression: String, seconds: Double) async throws -> Any? {
         let envelope = await script.evaluate("Promise.resolve(\(expression)).then(value => JSON.stringify(value))", within: seconds)
+        // A cancelled call answers "The script operation stopped", which is no failure of the source's.
+        try Task.checkCancellation()
         if let error = envelope["error"]?.string { throw TVError.unsupported(readable(error)) }
         guard let text = envelope["value"]?.string,
               let answer = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed]) as? [String: Any] else {
