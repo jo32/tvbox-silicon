@@ -467,7 +467,6 @@ import TVCore
         playbackDefaults = library.playback
         playbackHistory = library.history
         profileFolder = library.folder
-        bindDownloadRemoval()
         if defaults === UserDefaults.standard && !Self.isolated(defaults) {
             // Comics are each profile's too (#7714, #7700). A comic source's own data is the device's, by its key: it
             // stays while any profile still has the source.
@@ -547,6 +546,9 @@ import TVCore
         }
         ComicDownloadLibrary.shared.wake()
         #endif
+        // Removing a download drops its offline Continue Watching row from the open profile's history; once every
+        // stored property is set, as it reads `self`.
+        bindDownloadRemoval()
         setUpListening()
         // A liked song keeps the cover and catalogs found for it while it played (#3865).
         music.trackWidened = { [weak self] track in self?.favorites.widen(track) }
