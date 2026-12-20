@@ -6,8 +6,12 @@ import TVCore
 /// - `-qaMangaRepo 1` adds Venera's source list (`-qaMangaRepo <url>` another list, `-qaMangaRepoInstall <name,name>`
 ///   installs its entries, by name or key); `-qaMangaInstall <url,url>` installs those sources first.
 /// - `-qaMangaSource <key>` picks the source the page browses; `-qaMangaMode vertical|leftToRight|rightToLeft` the reader.
-/// - `-qaMangaPage sources|repo|search|results` opens that page (`-qaMangaQuery <text>` searches; results: one source's).
+/// - `-qaMangaPage sources|repo|search|results|categories` opens that page (`-qaMangaQuery <text>` searches; results and
+///   categories: one source's, `-qaMangaSource` or the current one).
 /// - `-qaMangaOpen <source>@<comic id>` opens a comic; with `-qaMangaRead 1 [-qaMangaChapter <n>] [-qaMangaStartPage <n>]` it reads; `-qaMangaChrome 1` keeps the reader bars up.
+/// - `-qaMangaFakeChapters <n>` gives the comic `-qaMangaOpen` opens n made-up chapters with titles and upload days, for
+///   the chapter list's scrolling (`<n>n`: titles that are only numbers, the tile grid).
+/// - `-qaMangaDetailScroll <0-1>`: the comic page opens scrolled that far down (1: its end), for its chapters.
 /// - `-qaMangaScrollTop 1` scrolls the vertical reader up to its Previous Chapter button after it opens.
 /// - `-qaMangaHTTPLog 1` (or MANGA_HTTP_LOG=1 for TVBoxProbe) logs each source request's status as `[mangahttp]`.
 /// - `-qaMangaLocal <folder>` reads the folder's pictures, by name, as one chapter (`-qaMangaStartPage <n>` to start
@@ -24,6 +28,22 @@ import TVCore
 @MainActor enum MangaQA {
     private static var started = false
     static let localSource = "qa-local"
+    static func fakeChapters(_ details: MangaDetails) -> MangaDetails {
+        guard var spec = UserDefaults.standard.string(forKey: "qaMangaFakeChapters") else { return details }
+        let numbers = spec.hasSuffix("n")
+        if numbers { spec.removeLast() }
+        guard let count = Int(spec), count > 0 else { return details }
+        var details = details
+        let chapters = (1...count).map { MangaChapter(id: "qa-\($0)", title: numbers ? "\($0)" : "Chapter \($0): A Title Long Enough to Need Room") }
+        details.groups = [MangaChapterGroup(title: "", chapters: chapters)]
+        details.chapterDates = numbers ? [:] : Dictionary(uniqueKeysWithValues: chapters.enumerated().map {
+            ($0.element.id, Date(timeIntervalSinceNow: -Double(count - $0.offset) * 86_400 * 3))
+        })
+        return details
+    }
+    static var detailAnchor: UnitPoint? {
+        UserDefaults.standard.string(forKey: "qaMangaDetailScroll").flatMap(Double.init).map { UnitPoint(x: 0.5, y: $0) }
+    }
     nonisolated static var failingChapter: Int? {
         UserDefaults.standard.object(forKey: "qaMangaFailChapter") == nil ? nil : UserDefaults.standard.integer(forKey: "qaMangaFailChapter")
     }
@@ -77,6 +97,9 @@ import TVCore
         case "results":
             let source = defaults.string(forKey: "qaMangaSource") ?? store.currentSource?.key ?? "", keyword = defaults.string(forKey: "qaMangaQuery") ?? ""
             openRoute(Route { AnyView(MangaSourceResults(source: source, keyword: keyword)) })
+        case "categories":
+            let source = defaults.string(forKey: "qaMangaSource") ?? store.currentSource?.key ?? ""
+            openRoute(Route { AnyView(MangaCategoriesView(source: source)) })
         default: break
         }
         if let target = defaults.string(forKey: "qaMangaOpen"), let at = target.firstIndex(of: "@") {

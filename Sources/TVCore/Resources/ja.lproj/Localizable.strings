@@ -4638,3 +4638,10 @@
 "Hello, this is a voice test." = "こんにちは、これは音声テストです。";
 "Expand Category Filters" = "カテゴリフィルターを展開";
 "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "ソースのカテゴリページで、各フィルターグループをメニューチップ1つにまとめず、選択肢の行として表示します。";
+"Ongoing" = "連載中";
+"Completed" = "完結";
+"On Hiatus" = "休載中";
+"Discontinued" = "連載中止";
+"Licensed" = "ライセンス取得済み";
+"Upcoming" = "連載予定";
+"This source lists no categories." = "このソースにはカテゴリがありません。";

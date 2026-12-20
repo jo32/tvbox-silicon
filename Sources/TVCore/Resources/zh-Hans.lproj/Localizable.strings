@@ -4636,3 +4636,10 @@
 "Hello, this is a voice test." = "你好，这是一次语音测试。";
 "Expand Category Filters" = "展开分类筛选";
 "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "在源的分类页把每组筛选展开成一行选项，而不是每组收成一个下拉菜单。";
+"Ongoing" = "连载中";
+"Completed" = "已完结";
+"On Hiatus" = "休刊中";
+"Discontinued" = "已停更";
+"Licensed" = "已获授权";
+"Upcoming" = "即将连载";
+"This source lists no categories." = "这个源没有列出分类。";

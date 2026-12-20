@@ -223,13 +223,35 @@ function describeOptions(list) {
     return (list || []).map(item => ({ type: item.type ?? 'select', label: item.label ?? '', default: plain(item.default ?? null),
         options: (item.options || []).map(String), showWhen: item.showWhen ?? null, notShowWhen: item.notShowWhen ?? null }));
 }
+// A category part's items: its `categories`, or for a "dynamic" part what its `loader` returns (Venera builds those
+// when the page opens; a loader that throws or answers a promise leaves the part empty instead of failing the source).
+function partItems(part) {
+    if (part.type === 'dynamic' && typeof part.loader === 'function') {
+        try { const items = part.loader(); return Array.isArray(items) ? items : []; }
+        catch (error) { log(`category loader failed: ${error?.message || error}`); return []; }
+    }
+    return part.categories || [];
+}
+// Where an item leads: Venera's `target` ({page, attributes}) or the older {action, keyword, param}.
+function itemTarget(c) { return typeof c === 'object' && c ? (c.target ?? null) : null; }
+function itemIsSearch(c) { const t = itemTarget(c); return (t?.page ?? t?.action) === 'search'; }
+function itemParam(c, part) {
+    if (typeof c !== 'object' || !c) return part.groupParam ?? null;
+    const t = itemTarget(c);
+    if (itemIsSearch(c)) return t?.attributes?.keyword ?? t?.attributes?.text ?? t?.keyword ?? null;
+    return t?.attributes?.param ?? t?.param ?? c.param ?? null;
+}
 function describe() {
     const s = source, has = path => typeof lookup(path).target === 'function';
     const category = s.category ? { title: s.category.title ?? '', enableRankingPage: !!s.category.enableRankingPage,
-        parts: (s.category.parts || []).map(part => ({ name: part.name ?? '', type: part.type ?? 'fixed', itemType: part.itemType ?? 'category',
-            categories: (part.categories || []).map(c => typeof c === 'object' ? String(c.label ?? c.title ?? c.name ?? '') : String(c)),
-            categoryParams: part.categoryParams ?? (part.categories || []).map(c => typeof c === 'object' ? (c.target?.attributes?.param ?? c.param ?? null) : (part.groupParam ?? null)),
-            randomNumber: part.randomNumber ?? null })) } : null;
+        parts: (s.category.parts || []).map(part => {
+            const items = partItems(part);
+            const searches = items.length > 0 && items.every(itemIsSearch);
+            return { name: part.name ?? '', type: part.type ?? 'fixed', itemType: part.itemType ?? (searches ? 'search' : 'category'),
+                categories: items.map(c => typeof c === 'object' && c ? String(c.label ?? c.title ?? c.name ?? '') : String(c)),
+                categoryParams: part.categoryParams ?? items.map(c => itemParam(c, part)),
+                randomNumber: part.randomNumber ?? null };
+        }) } : null;
     const settings = Object.entries(s.settings || {}).map(([key, item]) => ({ key, title: item.title ?? key, type: item.type ?? 'input',
         default: plain(declaredDefault(s.key, key, item)), options: (item.options || []).map(o => ({ value: String(o.value), text: String(o.text ?? o.value) })),
         validator: item.validator ?? null, buttonText: item.buttonText ?? null }));

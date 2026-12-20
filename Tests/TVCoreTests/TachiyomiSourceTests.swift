@@ -75,8 +75,8 @@ import Testing
         {"comic":{"id":"/manga/a","url":"/manga/a","title":"A","cover":"https://example.com/a.jpg"},
          "description":"About A","author":"Ann","artist":"Ann","status":"Ongoing",
          "genre":["Action","Drama"],"cover":"https://example.com/big.jpg",
-         "chapters":[{"id":"/c/2","url":"/c/2","name":"Chapter 2","number":2,"scanlator":"Team"},
-                     {"id":"/c/1","url":"/c/1","name":"","number":1}]}
+         "chapters":[{"id":"/c/2","url":"/c/2","name":"Chapter 2","number":2,"scanlator":"Team","date":1766000000000},
+                     {"id":"/c/1","url":"/c/1","name":"","number":1,"date":0}]}
         """)
         let details = try TachiyomiSource.details(value, id: "/manga/a", source: "pkg#1")
         #expect(details.comic.title == "A")
@@ -87,6 +87,10 @@ import Testing
         #expect(details.chapters.map(\.id) == ["/c/1", "/c/2"])
         #expect(details.chapters[1].title.hasSuffix("Team"))
         #expect(!details.isSingle)
+        // Upload dates by chapter (none for an unknown 0), and the newest one's day as the update time.
+        #expect(details.chapterDates["/c/2"] == Date(timeIntervalSince1970: 1_766_000_000))
+        #expect(details.chapterDates["/c/1"] == nil)
+        #expect(details.updateTime == MangaDetails.dayText(Date(timeIntervalSince1970: 1_766_000_000)))
     }
 
     @Test func mapsPagesAndHeaders() throws {

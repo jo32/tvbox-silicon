@@ -384,15 +384,21 @@ struct MangaJumpView: View {
 struct MangaCategoriesView: View {
     let source: String
     @State private var info: MangaSourceInfo?
+    @State private var failure: String?
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
                 if let info {
+                    // A part with nothing in it (a loader that found nothing) shows no lone heading.
+                    let parts = info.categoryParts.filter { !$0.categories.isEmpty }
                     if !info.rankingOptions.isEmpty {
                         RouteLink { MangaRankingView(source: source) } label: { Label(L10n.text("Ranking"), systemImage: "chart.bar.fill") }
                             .controlButton().padding(.horizontal, Layout.gutter)
                     }
-                    ForEach(Array(info.categoryParts.enumerated()), id: \.offset) { _, part in
+                    if parts.isEmpty, info.rankingOptions.isEmpty {
+                        EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Results"), message: L10n.text("This source lists no categories."))
+                    }
+                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
                             if !part.name.isEmpty { SectionHeader(title: info.text(part.name)) }
                             MangaFlow(spacing: 10) {
@@ -409,6 +415,10 @@ struct MangaCategoriesView: View {
                         .padding(.horizontal, Layout.gutter)
                         .tvFocusSection()
                     }
+                } else if let failure {
+                    // A source that fails to start says so, instead of a spinner that never ends.
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
+                                 action: L10n.text("Try Again")) { Task { await load() } }
                 } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
             }
             .padding(.vertical, Layout.gutter)
@@ -416,7 +426,12 @@ struct MangaCategoriesView: View {
         }
         .background { Backdrop() }
         .screenTitle(info.map { $0.text($0.categoryTitle ?? "") }.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Categories"))
-        .task { if info == nil { info = try? await MangaRuntime.shared.info(source) } }
+        .task { if info == nil { await load() } }
+    }
+
+    private func load() async {
+        failure = nil
+        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
     }
 }
 
@@ -877,9 +892,10 @@ enum MangaProgressText {
     }
 }
 
-/// Wrapping rows of chips.
+/// Wrapping rows of chips; `centered` centres each row (the creators under a centred title).
 struct MangaFlow: SwiftUI.Layout {
     var spacing: CGFloat = 8
+    var centered = false
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(proposal.width ?? .infinity, subviews)
         return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, rows.count - 1)))
@@ -887,9 +903,9 @@ struct MangaFlow: SwiftUI.Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in arrange(bounds.width, subviews) {
-            var x = bounds.minX
+            var x = bounds.minX + (centered ? max(0, (bounds.width - row.width) / 2) : 0)
             for index in row.items {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = Self.size(subviews[index], within: bounds.width)
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
@@ -900,7 +916,7 @@ struct MangaFlow: SwiftUI.Layout {
         var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
         var current: (items: [Int], width: CGFloat, height: CGFloat) = ([], 0, 0)
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = Self.size(subviews[index], within: width)
             if !current.items.isEmpty, current.width + spacing + size.width > width { rows.append(current); current = ([], 0, 0) }
             current.width += (current.items.isEmpty ? 0 : spacing) + size.width
             current.height = max(current.height, size.height)
@@ -908,6 +924,12 @@ struct MangaFlow: SwiftUI.Layout {
         }
         if !current.items.isEmpty { rows.append(current) }
         return rows
+    }
+    /// A chip's own size, or as wide as a row when it is longer (a long name truncates instead of running off).
+    private static func size(_ subview: LayoutSubview, within width: CGFloat) -> CGSize {
+        let size = subview.sizeThatFits(.unspecified)
+        guard width.isFinite, size.width > width else { return size }
+        return subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
     }
 }
 

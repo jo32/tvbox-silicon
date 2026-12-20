@@ -26,6 +26,8 @@ struct MangaDetailView: View {
     @State private var chapterFilter = "all"
     @State private var group = 0
     @State private var expanded = false
+    /// The hero's title in full: a long one stops at three lines until tapped.
+    @State private var titleExpanded = false
     /// A source switch is in flight.
     @State private var switchingSource = false
     #if !os(tvOS)
@@ -46,6 +48,8 @@ struct MangaDetailView: View {
     #if !os(tvOS)
     /// The cover, loaded once for the hero.
     @State private var heroCover: CGImage?
+    /// The cover at a dozen pixels: drawn screen-wide it is the page's glow, a blur that costs nothing to draw.
+    @State private var heroGlow: CGImage?
     #endif
 
     var body: some View {
@@ -99,7 +103,11 @@ struct MangaDetailView: View {
         // still reads as done (#7538).
         let shown = fresh ? details?.chapters.count : nil
         do {
+            #if DEBUG
+            let loaded = MangaQA.fakeChapters(try await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: fresh))
+            #else
             let loaded = try await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: fresh)
+            #endif
             details = loaded
             if let shown {
                 let added = loaded.chapters.count - shown
@@ -256,33 +264,24 @@ struct MangaDetailView: View {
             }
         }
     }
-    #elseif os(iOS)
-    /// Three lines, and More for the rest.
-    private var blurb: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(current.description).font(.callout).foregroundStyle(.secondary)
-                .lineLimit(expanded ? nil : 3)
-                .fixedSize(horizontal: false, vertical: true)
-            if !expanded, current.description.count > 60 {
-                Text(L10n.text("More")).font(.callout.weight(.semibold))
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.smooth) { expanded.toggle() } }
-    }
     #endif
 
     // MARK: Tags and chapters
 
+    #if os(tvOS)
     private func tags(_ details: MangaDetails) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(details.tags.enumerated()), id: \.offset) { _, tag in
+                let status = MangaTagKind(tag.name) == .status
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(ContentText.display(tag.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).frame(minWidth: 44, alignment: .leading)
                     MangaFlow(spacing: 8) {
                         ForEach(tag.values, id: \.self) { value in
-                            RouteLink { MangaTagResults(source: comic.sourceKey, namespace: tag.name, tag: value) } label: { Text(value).lineLimit(1) }
-                                .mangaPill()
+                            // A status word in the viewer's language ("ongoing" reads 连载中).
+                            RouteLink { MangaTagResults(source: comic.sourceKey, namespace: tag.name, tag: value) } label: {
+                                Text(status ? MangaStatus.text(value) : value).lineLimit(1)
+                            }
+                            .mangaPill()
                         }
                     }
                 }
@@ -290,11 +289,80 @@ struct MangaDetailView: View {
         }
         .tvFocusSection()
     }
+    #else
+    /// The comic's tags as one quiet set of chips with no label (a tap still goes where the source sends it, #8152); a
+    /// group the page doesn't know (a hentai site's "female", "parody") keeps its name as a small heading over its chips.
+    /// Authors, artists and the status are in the hero, not here.
+    @ViewBuilder private func tagSection(_ facts: MangaDetailFacts) -> some View {
+        if !facts.genres.isEmpty || !facts.groups.isEmpty {
+            VStack(alignment: .leading, spacing: 16) {
+                if !facts.genres.isEmpty {
+                    MangaFlow(spacing: 8) {
+                        ForEach(facts.genres, id: \.self) { tagChip($0.namespace, $0.value) }
+                    }
+                }
+                ForEach(Array(facts.groups.enumerated()), id: \.offset) { _, group in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(ContentText.display(group.name)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+                        MangaFlow(spacing: 8) {
+                            ForEach(group.values, id: \.self) { tagChip(group.name, $0) }
+                        }
+                    }
+                }
+            }
+            .accessibilityIdentifier("manga.tags")
+        }
+    }
+
+    private func tagChip(_ namespace: String, _ value: String) -> some View {
+        RouteLink { MangaTagResults(source: comic.sourceKey, namespace: namespace, tag: value) } label: {
+            Text(ContentText.display(value)).lineLimit(1)
+        }
+        .buttonStyle(MangaTagChipStyle())
+    }
+
+    /// Who made it, each name a link to what the source has by them (as a tag tap).
+    private func creatorLinks(_ creators: [MangaDetailFacts.Tag], centered: Bool) -> some View {
+        MangaFlow(spacing: 4, centered: centered) {
+            ForEach(Array(creators.enumerated()), id: \.offset) { index, creator in
+                RouteLink { MangaTagResults(source: comic.sourceKey, namespace: creator.namespace, tag: creator.value) } label: {
+                    Text(ContentText.display(creator.value)) + Text(index < creators.count - 1 ? "," : "")
+                }
+                .buttonStyle(.plain)
+                .lineLimit(1)
+            }
+        }
+        .accessibilityIdentifier("manga.creators")
+    }
+
+    /// One quiet line: the status (a coloured dot and the word in the viewer's language), how many chapters, the source and
+    /// the day it last updated.
+    private var factsText: Text {
+        var parts: [String] = []
+        if let details, !details.isSingle, !chapters.isEmpty { parts.append(L10n.text("%lld Chapters", chapters.count)) }
+        parts.append(store.name(of: comic.sourceKey))
+        if let update = details?.updateTime, !update.isEmpty { parts.append(L10n.text("Updated %@", update)) }
+        let rest = Text(parts.joined(separator: " · "))
+        guard let status = details?.facts.status else { return rest }
+        return Text(Image(systemName: "circle.fill")).font(.system(size: 7)).foregroundStyle(Self.statusColor(MangaStatus(status.value)))
+            + Text(" ") + Text(MangaStatus.text(status.value)).fontWeight(.semibold) + Text("  ·  ") + rest
+    }
+
+    private static func statusColor(_ status: MangaStatus) -> Color {
+        switch status {
+        case .ongoing: .green
+        case .completed: Color(red: 0.45, green: 0.68, blue: 1)
+        case .hiatus: .orange
+        case .discontinued: .red
+        default: .gray
+        }
+    }
+    #endif
 
     #if os(macOS)
-    private let chapterMinimum: CGFloat = 150
-    #else
-    private let chapterMinimum: CGFloat = 104
+    private let tileMinimum: CGFloat = 70
+    #elseif os(iOS)
+    private let tileMinimum: CGFloat = 58
     #endif
 
     #if os(tvOS)
@@ -357,90 +425,214 @@ struct MangaDetailView: View {
         .tvFocusSection()
     }
     #else
-    @ViewBuilder private func chapterList(_ details: MangaDetails) -> some View {
+    private enum ChapterStyle { case row, card, tile }
+
+    /// The chapters: a heading with the order, filter and cache buttons; the source's groups (volumes, languages) as a row
+    /// of small chips; then a list of rows with each chapter's title, upload day, read state, bookmark and cache badge, the
+    /// chapter being read lifted out with its page. A run whose titles are only numbers ("1", "2"…) is a compact grid of
+    /// number tiles instead. `columns`: rows side by side on a wide page; `gutter`: how far the group chips may run out to
+    /// the screen's edges. Lazy throughout: a 1,000-chapter run builds only the rows on screen, with no glass per row.
+    @ViewBuilder private func chapterList(_ details: MangaDetails, columns: Int = 1, gutter: CGFloat = 0) -> some View {
         let progress = store.progress(comic)
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 8) {
-                Text(details.isSingle ? L10n.text("Pages") : L10n.text("Chapters")).font(.title3.weight(.bold))
-                if !details.isSingle { Text("\(chapters.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
-                if chapters.count > 1 {
-                    // As Apple TV's episode lists: an arrow, up for the first chapter first, down for the newest; it turns
-                    // over and the chapters move to their new places.
-                    Button { withAnimation(.smooth(duration: 0.4)) { newestFirst.toggle() } } label: {
-                        Image(systemName: newestFirst ? "arrow.down" : "arrow.up")
-                            .font(.subheadline.weight(.bold))
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 34, height: 34)
-                            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.07), in: Circle())
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(L10n.text("Reverse Order"))
-                    .accessibilityLabel(L10n.text("Reverse Order"))
-                    .accessibilityAddTraits(newestFirst ? .isSelected : [])
-                    .accessibilityIdentifier("manga.chapters.reverse")
-                }
-                Spacer(minLength: 0)
-                if !details.isSingle, chapters.count > 1 { chapterFilterMenu }
-                MangaChapterCacheButton(comic: named, chapters: chapters, selection: $selection)
-            }
-            if details.groups.count > 1 {
-                SourceStrip(items: details.groups.indices.map { .init(id: "\($0)", name: details.groups[$0].title, count: details.groups[$0].chapters.count) },
-                            selection: "\(group)") { group = Int($0) ?? 0 }
-            }
+            chapterHeader(details)
+            if details.groups.count > 1 { groupStrip(details, gutter: gutter) }
             if details.isSingle {
-                Button { read(at: 0, page: progress?.page ?? 0) } label: { chapterLabel(L10n.text("Read"), last: progress != nil, cache: .some(nil)) }
-                    .buttonStyle(.plain).frame(maxWidth: 240)
-                    .contextMenu { MangaChapterCacheMenuItems(comic: named, chapter: nil, chapters: []) }
+                Button { read(at: 0, page: progress?.page ?? 0) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "book.fill").font(.footnote)
+                        Text(progress == nil ? L10n.text("Read") : L10n.text("Continue")).font(.subheadline.weight(.semibold))
+                        if let progress { Text(L10n.text("p. %d", progress.page + 1)).font(.footnote).foregroundStyle(.secondary) }
+                        MangaChapterCacheBadge(comic: comic, chapter: nil)
+                    }
+                    .padding(.horizontal, 18).frame(height: 44)
+                    .background(Capsule().fill(Color.white.opacity(0.1)))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .contextMenu { MangaChapterCacheMenuItems(comic: named, chapter: nil, chapters: []) }
             } else {
                 let shown = details.groups.indices.contains(group) ? details.groups[group].chapters : chapters
                 let visible = filtered(shown)
-                // Names longer than a chip holds get wider columns, as on tvOS above: at 104 a long name
-                // truncates to 「第十一话 千年…」, hiding the part that tells chapters apart (#7443).
-                let longNames = (shown.map(\.title.count).max() ?? 0) > 6
+                let ordered = newestFirst ? Array(visible.reversed()) : visible
+                let dates = details.chapterDates
                 if visible.isEmpty {
                     chapterFilterEmpty
-                }
-                GlassGroup(spacing: 10) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: longNames ? 160 : chapterMinimum), spacing: 10)], spacing: 10) {
-                        ForEach(newestFirst ? visible.reversed() : visible) { chapter in
-                            let last = chapter.id == progress?.chapterID
-                            let read = store.isChapterRead(chapter, of: comic)
-                            Button { if selection != nil { choose(chapter) } else { open(chapter, last: last) } } label: {
-                                chapterLabel(chapter.title, last: last, read: read, bookmarked: store.isBookmarked(chapter.id, of: comic),
-                                             cache: .some(chapter.id), selected: selection.map { $0.contains(chapter.id) })
-                            }
-                            .buttonStyle(.plain)
-                            .contextMenu { chapterMenu(chapter, read: read, in: shown) }
-                            .accessibilityLabel(accessibilityLabel(for: chapter, last: last, read: read))
+                } else if MangaChapterLayout.numbersOnly(shown, dates: dates) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: tileMinimum), spacing: 8)], spacing: 8) {
+                        ForEach(ordered) { chapter in chapterButton(chapter, in: shown, progress: progress, dates: dates, style: .tile) }
+                    }
+                } else if columns > 1 {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 8) {
+                        ForEach(ordered) { chapter in chapterButton(chapter, in: shown, progress: progress, dates: dates, style: .card) }
+                    }
+                } else {
+                    // One rounded panel with hairlines between the rows, as a grouped list.
+                    let lastID = ordered.last?.id
+                    LazyVStack(spacing: 0) {
+                        ForEach(ordered) { chapter in
+                            chapterButton(chapter, in: shown, progress: progress, dates: dates, style: .row)
+                                .overlay(alignment: .bottom) {
+                                    if chapter.id != lastID {
+                                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5).padding(.leading, 46).padding(.trailing, 14)
+                                    }
+                                }
                         }
                     }
+                    .padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.06)))
                 }
             }
         }
     }
 
-    /// A chapter as a glass capsule; the one last read is filled with the accent, a finished one is dimmed with a
-    /// small checkmark, as the novel list dims the chapters before the one being read. `cache`: the chapter whose cache
-    /// state shows at its end (nil inside for a one-shot comic); `selected`: chosen or not, while choosing chapters.
-    private func chapterLabel(_ title: String, last: Bool, read: Bool = false, bookmarked: Bool = false, cache: String?? = .none,
-                              selected: Bool? = nil) -> some View {
-        HStack(spacing: 5) {
-            if let selected {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle").font(.caption)
-                    .foregroundStyle(last ? AnyShapeStyle(Brand.onAccent) : selected ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
-            } else if last { Image(systemName: "book.fill").font(.caption2) }
-            else if read { Image(systemName: "checkmark").font(.caption2).foregroundStyle(.secondary) }
-            Text(title).lineLimit(1).minimumScaleFactor(0.85)
-            if bookmarked { Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(last ? AnyShapeStyle(Brand.onAccent) : AnyShapeStyle(Brand.accent)) }
-            if case .some(let chapter) = cache { MangaChapterCacheBadge(comic: comic, chapter: chapter, onAccent: last) }
+    /// "Chapters 8", and at the trailing end the order, the filter and the cache menu as one set of small round buttons.
+    private func chapterHeader(_ details: MangaDetails) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text(details.isSingle ? L10n.text("Pages") : L10n.text("Chapters")).font(.title3.weight(.bold))
+            if !details.isSingle { Text("\(chapters.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary) }
+            Spacer(minLength: 0)
+            if chapters.count > 1 {
+                // As Apple TV's episode lists: an arrow, up for the first chapter first, down for the newest; it turns
+                // over and the chapters move to their new places.
+                Button { withAnimation(.smooth(duration: 0.4)) { newestFirst.toggle() } } label: {
+                    Image(systemName: newestFirst ? "arrow.down" : "arrow.up")
+                        .font(.subheadline.weight(.bold))
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 34, height: 34)
+                        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.07), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.text("Reverse Order"))
+                .accessibilityLabel(L10n.text("Reverse Order"))
+                .accessibilityAddTraits(newestFirst ? .isSelected : [])
+                .accessibilityIdentifier("manga.chapters.reverse")
+            }
+            if !details.isSingle, chapters.count > 1 { chapterFilterMenu }
+            MangaChapterCacheButton(comic: named, chapters: chapters, selection: $selection)
         }
-        .font(.subheadline.weight(last ? .semibold : .regular))
-        .foregroundStyle(last ? Brand.onAccent : Color.primary.opacity(read ? 0.55 : 1))
-        .padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 42)
-        .glassOrFill(last ? .regular.tint(Brand.accent).interactive() : .regular.interactive(),
-                     last ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(Color.primary.opacity(0.07)), in: Capsule())
-        .contentShape(Capsule())
+    }
+
+    /// The source's chapter groups (volumes, languages, translations) as one scrolling row of small chips with their
+    /// counts, the chosen one white.
+    private func groupStrip(_ details: MangaDetails, gutter: CGFloat) -> some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(details.groups.indices, id: \.self) { index in
+                        let item = details.groups[index]
+                        let on = index == group
+                        Button { withAnimation(.smooth(duration: 0.25)) { group = index } } label: {
+                            HStack(spacing: 5) {
+                                Text(item.title.isEmpty ? L10n.text("Chapters") : ContentText.display(item.title)).lineLimit(1)
+                                Text("\(item.chapters.count)").monospacedDigit().opacity(0.55)
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(on ? Color.black : Color.white)
+                            .padding(.horizontal, 12).frame(height: 32)
+                            .background(Capsule().fill(on ? Color.white : Color.white.opacity(0.09)))
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .id(index)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, gutter)
+            }
+            .scrollIndicators(.hidden)
+            .padding(.horizontal, -gutter)
+            .onAppear { reader.scrollTo(group, anchor: .center) }
+        }
+        .accessibilityIdentifier("manga.chapters.groups")
+    }
+
+    private func chapterButton(_ chapter: MangaChapter, in shown: [MangaChapter], progress: MangaLibrary.Progress?,
+                               dates: [String: Date], style: ChapterStyle) -> some View {
+        let last = chapter.id == progress?.chapterID
+        let read = store.isChapterRead(chapter, of: comic)
+        let bookmarked = store.isBookmarked(chapter.id, of: comic)
+        let chosen = selection.map { $0.contains(chapter.id) }
+        return Button { if selection != nil { choose(chapter) } else { open(chapter, last: last) } } label: {
+            if style == .tile {
+                chapterTile(chapter, last: last, read: read, bookmarked: bookmarked, chosen: chosen)
+            } else {
+                chapterRow(chapter, last: last, read: read, bookmarked: bookmarked, chosen: chosen,
+                           page: last ? progress?.page : nil, date: dates[chapter.id], card: style == .card)
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu { chapterMenu(chapter, read: read, in: shown) }
+        .accessibilityLabel(accessibilityLabel(for: chapter, last: last, read: read))
+        .accessibilityAddTraits(chosen == true ? .isSelected : [])
+    }
+
+    /// A chapter as a list row: a mark for its state (the book for the one being read, a check once read, a circle while
+    /// choosing), the title, the page reached and the upload day under it, then the bookmark and cache badges. The
+    /// chapter being read sits on a lighter plate; read ones dim.
+    private func chapterRow(_ chapter: MangaChapter, last: Bool, read: Bool, bookmarked: Bool, chosen: Bool?, page: Int?,
+                            date: Date?, card: Bool) -> some View {
+        var notes: [String] = []
+        if let page { notes.append(L10n.text("p. %d", page + 1)) }
+        if let date { notes.append(MangaChapterDate.text(date)) }
+        let note = notes.isEmpty ? nil : notes.joined(separator: " · ")
+        return HStack(spacing: 12) {
+            ZStack {
+                if let chosen {
+                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle").font(.body)
+                        .foregroundStyle(chosen ? AnyShapeStyle(Color.white) : AnyShapeStyle(.tertiary))
+                } else if last {
+                    Image(systemName: "book.fill").font(.footnote.weight(.semibold))
+                } else if read {
+                    Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                }
+            }
+            .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(chapter.title).font(.subheadline.weight(last ? .semibold : .regular))
+                    .foregroundStyle(read && !last ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    .lineLimit(note == nil ? 2 : 1)
+                if let note { Text(note).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 8)
+            if bookmarked { Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(Brand.accent) }
+            MangaChapterCacheBadge(comic: comic, chapter: chapter.id)
+        }
+        .padding(.horizontal, 14).frame(minHeight: 52)
+        .background {
+            if last || card {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(last ? 0.13 : 0.06))
+                    .padding(card ? 0 : 4)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// A chapter whose title is just its number, as a tile: white for the one being read, dim once read, its bookmark and
+    /// cache badges in the corner.
+    private func chapterTile(_ chapter: MangaChapter, last: Bool, read: Bool, bookmarked: Bool, chosen: Bool?) -> some View {
+        Text(chapter.title).font(.subheadline.weight(last ? .bold : .medium)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .foregroundStyle(last ? Color.black : Color.white.opacity(read ? 0.38 : 0.95))
+            .padding(.horizontal, 6).frame(maxWidth: .infinity).frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(last ? Color.white : Color.white.opacity(chosen == true ? 0.24 : read ? 0.05 : 0.1)))
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: 2) {
+                    if bookmarked { Image(systemName: "bookmark.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Brand.accent) }
+                    MangaChapterCacheBadge(comic: comic, chapter: chapter.id)
+                }
+                .padding(4)
+            }
+            .overlay(alignment: .topLeading) {
+                if let chosen {
+                    Image(systemName: chosen ? "checkmark.circle.fill" : "circle").font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(last ? AnyShapeStyle(Color.black) : chosen ? AnyShapeStyle(Color.white) : AnyShapeStyle(.tertiary))
+                        .padding(4)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
     #endif
 
@@ -598,24 +790,26 @@ struct MangaDetailView: View {
     #endif
 
     #if os(iOS)
-    // MARK: The iPhone's page
+    // MARK: The iPhone's and iPad's page
 
-    /// The iPhone and iPad, as Discover's title page: the cover from the screen's top edge, and over its foot the title, one
-    /// line of facts, a wide Read or Continue with round plates beside it, and the blurb. Tags, chapters and related comics
-    /// follow on a dark page tinted by the cover.
+    /// The iPhone and iPad: the cover itself, sharp and whole, over a glow of its own colours; the title under it (beside
+    /// it on an iPad), who made it, one quiet line of status, chapters, source and update day, and a wide Read or Continue
+    /// with round plates beside it. The synopsis, tags, bookmarks and chapters follow on the dark page. Nothing sits under
+    /// the navigation bar's buttons: the page starts below them.
     private var phonePage: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let fills = width < 600
-            let height = fills ? width * 1.3 : min(640, width * 0.62)
+            let wide = width >= 700
+            let gutter: CGFloat = wide ? 40 : DiscoverLayout.gutter
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    phoneHero(height: height, fills: fills)
+                VStack(alignment: .leading, spacing: 28) {
+                    if wide { padHero(width: width) } else { phoneHero(width: width) }
                     Group {
+                        if !wide, !synopsisText.isEmpty { synopsis }
                         if let details {
-                            if !details.tags.isEmpty { tags(details) }
+                            tagSection(details.facts)
                             MangaBookmarkList(comic: comic, chapters: chapters) { read(at: $0, page: 0) }
-                            chapterList(details)
+                            chapterList(details, columns: wide ? 2 : 1, gutter: gutter)
                         } else if let failure {
                             EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
                                          action: L10n.text("Try Again")) { Task { await load(fresh: true) } }
@@ -623,23 +817,27 @@ struct MangaDetailView: View {
                             VStack(spacing: 14) { ProgressView(); MangaWaitNote() }.frame(maxWidth: .infinity).padding(40)
                         }
                     }
-                    .padding(.horizontal, DiscoverLayout.gutter)
-                    .frame(maxWidth: Layout.maxWidth, alignment: .leading)
+                    .padding(.horizontal, gutter)
+                    .frame(maxWidth: wide ? 1100 : Layout.maxWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                     if let details, !details.recommend.isEmpty {
                         MangaShelfRow(title: L10n.text("Related"), comics: details.recommend)
                     }
                 }
-                .padding(.bottom, 40)
+                // Clear of the tab bar and the mini player at the end.
+                .padding(.bottom, 56)
             }
             .scrollIndicators(.hidden)
+            #if DEBUG
+            .defaultScrollAnchor(MangaQA.detailAnchor)
+            #endif
             // Pull to re-ask the source: chapters are kept for 30 minutes, so a just-updated comic otherwise
             // shows its old chapter list with no way to sync it (#7169).
             .refreshable { await load(fresh: true) }
             .safeAreaInset(edge: .bottom, spacing: 0) { selectionBar }
         }
-        .background { MangaPageBackground(image: heroCover) }
+        .background { MangaDetailBackdrop(image: heroGlow) }
         .environment(\.colorScheme, .dark)
-        .ignoresSafeArea(edges: .top)
         .navigationTitle("")
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
@@ -647,69 +845,149 @@ struct MangaDetailView: View {
         .task(id: coverURL) { await loadHeroCover() }
     }
 
-    private func phoneHero(height: CGFloat, fills: Bool) -> some View {
-        let progress = store.progress(comic)
-        let saved = store.isFavorite(comic)
-        return VStack(spacing: 14) {
-            Text(ContentText.display(current.title)).font(.system(size: 28, weight: .bold)).multilineTextAlignment(.center)
-                .lineLimit(3).minimumScaleFactor(0.7).shadow(color: .black.opacity(0.4), radius: 10)
-            Text(phoneFacts).font(.system(size: 13)).multilineTextAlignment(.center).lineLimit(2).opacity(0.85)
-            HStack(spacing: 12) {
-                Button(action: readOn) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "book.fill")
-                        Text(progress == nil ? L10n.text("Read") : L10n.text("Continue"))
-                        if let progress { Text(MangaProgressText.short(progress)).fontWeight(.medium).opacity(0.55) }
-                    }
-                    .font(.system(size: 17, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 16).frame(maxWidth: .infinity).frame(height: 54)
-                    .background(Capsule().fill(.white))
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(details == nil).opacity(details == nil ? 0.6 : 1)
-                .accessibilityIdentifier("manga.read")
-                Button { withAnimation(.smooth) { store.toggleFavorite(current) } } label: {
-                    Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 21))
-                        .foregroundStyle(saved ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.white))
-                        .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 54, height: 54).glassSurface(.regular, in: Circle()).contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(saved ? L10n.text("Saved") : L10n.text("Favorite"))
-                .accessibilityAddTraits(saved ? .isSelected : [])
-                .accessibilityIdentifier("manga.favorite")
-                sourceSwitchMenu
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 19, weight: .medium)).foregroundStyle(.white)
-                    .frame(width: 54, height: 54).glassSurface(.regular, in: Circle()).contentShape(Circle())
-                    .buttonStyle(.plain)
-                if progress != nil, !chapters.isEmpty {
-                    Button { read(at: 0, page: 0) } label: {
-                        Image(systemName: "arrow.counterclockwise").font(.system(size: 19, weight: .medium)).foregroundStyle(.white)
-                            .frame(width: 54, height: 54).glassSurface(.regular, in: Circle()).contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.text("Start Over"))
-                    .accessibilityIdentifier("manga.startOver")
-                }
+    /// The iPhone's hero: the cover centred, then the title, creators and facts under it, centred too, and the actions.
+    private func phoneHero(width: CGFloat) -> some View {
+        let creators = details?.facts.creators ?? []
+        return VStack(spacing: 0) {
+            heroCoverArt(width: min(max(width * 0.42, 140), 196)).padding(.top, 8)
+            Text(ContentText.display(current.title)).font(.title2.weight(.bold)).multilineTextAlignment(.center)
+                .lineLimit(titleExpanded ? nil : 3).minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+                .onTapGesture { withAnimation(.smooth) { titleExpanded.toggle() } }
+                .padding(.top, 22)
+                .accessibilityAddTraits(.isHeader)
+            if showsSubtitle(creators) {
+                Text(ContentText.display(current.subtitle)).font(.subheadline).multilineTextAlignment(.center).lineLimit(1).opacity(0.7).padding(.top, 4)
             }
-            .frame(maxWidth: 520)
-            if !current.description.isEmpty { blurb.frame(maxWidth: 560) }
+            if !creators.isEmpty {
+                creatorLinks(creators, centered: true).font(.subheadline.weight(.semibold)).opacity(0.92).padding(.top, 8)
+            }
+            factsText.font(.footnote).multilineTextAlignment(.center).lineLimit(2).opacity(0.7).padding(.top, 8)
+            actionRow.frame(maxWidth: 520).padding(.top, 22)
         }
         .foregroundStyle(.white)
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity, minHeight: height, alignment: .bottom)
-        .background(alignment: .top) { MangaPhoneCover(image: heroCover, height: height, fills: fills) }
+        .padding(.horizontal, DiscoverLayout.gutter)
+        .frame(maxWidth: .infinity)
     }
 
-    /// The source, when it last updated and how many chapters.
-    private var phoneFacts: String {
-        var facts = [store.name(of: comic.sourceKey)]
-        if let update = details?.updateTime, !update.isEmpty { facts.append(L10n.text("Updated %@", update)) }
-        if let details, !details.isSingle, !chapters.isEmpty { facts.append("\(L10n.text("Chapters")) \(chapters.count)") }
-        return facts.joined(separator: " · ")
+    /// The iPad's hero, as the Mac's: the cover at the leading edge and everything else beside it, the synopsis too.
+    private func padHero(width: CGFloat) -> some View {
+        let creators = details?.facts.creators ?? []
+        return HStack(alignment: .top, spacing: 36) {
+            heroCoverArt(width: min(260, width * 0.26))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(ContentText.display(current.title)).font(.largeTitle.weight(.bold)).lineLimit(titleExpanded ? nil : 3).minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onTapGesture { withAnimation(.smooth) { titleExpanded.toggle() } }
+                    .accessibilityAddTraits(.isHeader)
+                if showsSubtitle(creators) {
+                    Text(ContentText.display(current.subtitle)).font(.title3).lineLimit(1).opacity(0.7).padding(.top, 4)
+                }
+                if !creators.isEmpty {
+                    creatorLinks(creators, centered: false).font(.headline).opacity(0.92).padding(.top, 10)
+                }
+                factsText.font(.subheadline).lineLimit(2).opacity(0.7).padding(.top, 8)
+                actionRow.frame(maxWidth: 440).padding(.top, 24)
+                if !synopsisText.isEmpty { synopsis.frame(maxWidth: 640, alignment: .leading).padding(.top, 24) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 40).padding(.top, 16)
+        .frame(maxWidth: 1100).frame(maxWidth: .infinity)
+    }
+
+    /// A subtitle that only repeats the author (a Tachiyomi extension sends the author as one) is left out.
+    private func showsSubtitle(_ creators: [MangaDetailFacts.Tag]) -> Bool {
+        !current.subtitle.isEmpty && current.subtitle != current.title && !creators.contains { $0.value == current.subtitle }
+    }
+
+    /// The cover itself at `width`, 2:3, rounded, with a soft shadow: the list's thumbnail at once, the sharper hero
+    /// decode over it when in.
+    private func heroCoverArt(width: CGFloat) -> some View {
+        Color.clear.frame(width: width, height: (width * 1.5).rounded())
+            .overlay {
+                ZStack {
+                    MangaCover(source: comic.sourceKey, url: coverURL)
+                    if let heroCover {
+                        Image(decorative: heroCover, scale: 1).resizable().scaledToFill().transition(.opacity)
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.45), radius: 22, y: 12)
+            .accessibilityHidden(true)
+    }
+
+    /// A wide Read or Continue (where reading stopped under it), the favorite plate, the source switch and Start Over.
+    private var actionRow: some View {
+        let progress = store.progress(comic)
+        let saved = store.isFavorite(comic)
+        return HStack(spacing: 10) {
+            Button(action: readOn) {
+                HStack(spacing: 10) {
+                    Image(systemName: "book.fill").font(.system(size: 17, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(progress == nil ? L10n.text("Read") : L10n.text("Continue")).font(.headline)
+                        if let progress { Text(MangaProgressText.short(progress)).font(.caption.weight(.medium)).opacity(0.6) }
+                    }
+                    .lineLimit(1)
+                }
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(.black)
+                .padding(.horizontal, 18).frame(maxWidth: .infinity).frame(minHeight: 52)
+                .background(Capsule().fill(.white))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(details == nil).opacity(details == nil ? 0.6 : 1)
+            .accessibilityIdentifier("manga.read")
+            Button { withAnimation(.smooth) { store.toggleFavorite(current) } } label: {
+                Image(systemName: saved ? "heart.fill" : "heart").font(.system(size: 20))
+                    .foregroundStyle(saved ? AnyShapeStyle(Brand.rose) : AnyShapeStyle(.white))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 52, height: 52).glassSurface(.regular, in: Circle()).contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(saved ? L10n.text("Saved") : L10n.text("Favorite"))
+            .accessibilityAddTraits(saved ? .isSelected : [])
+            .accessibilityIdentifier("manga.favorite")
+            if store.sources.contains(where: { $0.key != comic.sourceKey }) {
+                sourceSwitchMenu
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
+                    .frame(width: 52, height: 52).glassSurface(.regular, in: Circle()).contentShape(Circle())
+                    .buttonStyle(.plain)
+            }
+            if progress != nil, !chapters.isEmpty {
+                Button { read(at: 0, page: 0) } label: {
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
+                        .frame(width: 52, height: 52).glassSurface(.regular, in: Circle()).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("Start Over"))
+                .accessibilityIdentifier("manga.startOver")
+            }
+        }
+    }
+
+    private var synopsisText: String { current.description.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Four lines with room between them, and More for the rest.
+    private var synopsis: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(synopsisText).font(.subheadline).lineSpacing(4).foregroundStyle(.white.opacity(0.82))
+                .lineLimit(expanded ? nil : 4)
+                .fixedSize(horizontal: false, vertical: true)
+            if !expanded, synopsisText.count > 80 {
+                Text(L10n.text("More")).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.smooth) { expanded.toggle() } }
+        .accessibilityIdentifier("manga.synopsis")
     }
     #endif
 
@@ -728,7 +1006,7 @@ struct MangaDetailView: View {
                     Group {
                         if let details {
                             MangaBookmarkList(comic: comic, chapters: chapters) { read(at: $0, page: 0) }
-                            chapterList(details)
+                            chapterList(details, columns: geometry.size.width > 1250 ? 3 : 2, gutter: MacHeroMetrics.gutter)
                         } else if let failure {
                             EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
                                          action: L10n.text("Try Again")) { Task { await load(fresh: true) } }
@@ -764,24 +1042,19 @@ struct MangaDetailView: View {
                     if !current.subtitle.isEmpty {
                         Text(current.subtitle).font(.system(size: 16, weight: .medium)).lineLimit(1).opacity(0.85)
                     }
-                Text(macFacts).font(.system(size: 14, weight: .medium)).lineLimit(1).opacity(0.75)
+                if let creators = details?.facts.creators, !creators.isEmpty {
+                    creatorLinks(creators, centered: false).font(.system(size: 15, weight: .semibold)).opacity(0.9)
+                }
+                factsText.font(.system(size: 14, weight: .medium)).lineLimit(1).opacity(0.75)
             }
         } actions: {
             macActions
         } side: {
             VStack(alignment: .leading, spacing: 16) {
                 if !blurb.isEmpty { MacHeroSynopsis(text: blurb, lines: 4) }
-                if let details, !details.tags.isEmpty { tags(details) }
+                if let details { tagSection(details.facts) }
             }
         }
-    }
-
-    /// The source, when it last updated and how many chapters, in one line.
-    private var macFacts: String {
-        var facts = [store.name(of: comic.sourceKey)]
-        if let update = details?.updateTime, !update.isEmpty { facts.append(L10n.text("Updated %@", update)) }
-        if let details, !details.isSingle, !chapters.isEmpty { facts.append("\(L10n.text("Chapters")) \(chapters.count)") }
-        return facts.joined(separator: " · ")
     }
 
     /// Read, or Continue where reading stopped (and where that is), as wide as the plates under it.
@@ -843,7 +1116,8 @@ struct MangaDetailView: View {
               let data = try? await MangaImages.shared.data(source: comic.sourceKey, url: coverURL, kind: .cover) else { return }
         let decoded = await MangaDecodeGate.shared.decode(foreground: true) { MangaImages.bitmap(data, width: 1100) }
         guard !Task.isCancelled, let decoded else { return }
-        withAnimation(.easeInOut(duration: 0.4)) { heroCover = decoded }
+        let glow = MangaDetailBackdrop.glow(decoded)
+        withAnimation(.easeInOut(duration: 0.4)) { heroCover = decoded; heroGlow = glow }
     }
     #endif
 
@@ -936,9 +1210,6 @@ private struct MangaBookmarkList: View {
             VStack(alignment: .leading, spacing: 14) {
                 #if os(tvOS)
                 SectionHeader(title: L10n.text("Bookmarks"))
-                #else
-                Text(L10n.text("Bookmarks")).font(.title3.weight(.bold))
-                #endif
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                     ForEach(bookmarks) { bookmark in
                         item(bookmark)
@@ -949,6 +1220,20 @@ private struct MangaBookmarkList: View {
                             }
                     }
                 }
+                #else
+                Text(L10n.text("Bookmarks")).font(.title3.weight(.bold))
+                // Small chips, as the tags: a bookmark is a way in, not another chapter list.
+                MangaFlow(spacing: 8) {
+                    ForEach(bookmarks) { bookmark in
+                        item(bookmark)
+                            .contextMenu {
+                                Button(L10n.text("Remove Bookmark"), menuIcon: "bookmark.slash", role: .destructive) {
+                                    withAnimation(.smooth) { store.removeBookmark(bookmark) }
+                                }
+                            }
+                    }
+                }
+                #endif
             }
             #if os(tvOS)
             .tvFocusSection()
@@ -968,27 +1253,105 @@ private struct MangaBookmarkList: View {
             .disabled(chapters.isEmpty)
     }
     #else
-    #if os(macOS)
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 10)]
-    #else
-    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 10)]
-    #endif
     private func item(_ bookmark: MangaLibrary.Bookmark) -> some View {
         Button { if let index = index(bookmark) { open(index) } } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(Brand.accent)
-                Text(bookmark.chapterTitle).lineLimit(1).minimumScaleFactor(0.85)
+                Text(bookmark.chapterTitle).lineLimit(1)
             }
-            .font(.subheadline)
-            .padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 42)
-            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.07), in: Capsule())
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(Capsule().fill(Color.white.opacity(0.09)))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text("%@, bookmarked", bookmark.chapterTitle))
     }
     #endif
+
 }
+
+#if !os(tvOS)
+/// Under the iPhone's and iPad's comic page: near black, with the cover's colours glowing down from the top. The glow is
+/// the cover shrunk to a dozen pixels and stretched: as soft as a blur, with no blur to draw while the page scrolls
+/// over it.
+struct MangaDetailBackdrop: View {
+    let image: CGImage?
+
+    /// The cover shrunk to 12 × 18 pixels: stretched over the screen it is only its colours.
+    static func glow(_ image: CGImage) -> CGImage? {
+        guard let context = CGContext(data: nil, width: 12, height: 18, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 12, height: 18))
+        return context.makeImage()
+    }
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color(white: 0.05)
+            if let image {
+                GeometryReader { proxy in
+                    Image(decorative: image, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                        .frame(width: proxy.size.width, height: proxy.size.height * 0.8, alignment: .top)
+                        .clipped()
+                        .overlay(Color.black.opacity(0.4))
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.75), location: 0.35),
+                                                     .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                }
+                .transition(.opacity)
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+/// A tag on the comic page: a small, quiet capsule, so a dozen tags read as one set rather than a row of buttons.
+struct MangaTagChipStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.footnote.weight(.medium)).lineLimit(1)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 11).frame(minHeight: 28)
+            .background(Capsule().fill(Color.primary.opacity(configuration.isPressed ? 0.18 : 0.09)))
+            .contentShape(Capsule())
+    }
+}
+
+/// How a chapter run is laid out on the comic page.
+enum MangaChapterLayout {
+    /// Titles that are only numbers or as short ("1", "12.5", "第3话"), with no upload days to show: a grid of number tiles
+    /// says it all in a fraction of a list's height.
+    static func numbersOnly(_ chapters: [MangaChapter], dates: [String: Date]) -> Bool {
+        guard !chapters.isEmpty else { return false }
+        if !dates.isEmpty, chapters.contains(where: { dates[$0.id] != nil }) { return false }
+        return chapters.allSatisfy { $0.title.count <= 5 }
+    }
+}
+
+/// A chapter's upload day under its title: "2 days ago" in the last week, a date before that.
+@MainActor enum MangaChapterDate {
+    private static let relative: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        formatter.dateTimeStyle = .named
+        return formatter
+    }()
+    private static let day: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }()
+
+    static func text(_ date: Date, now: Date = Date()) -> String {
+        let age = now.timeIntervalSince(date)
+        if age >= 0, age < 7 * 86_400 { return relative.localizedString(for: date, relativeTo: now) }
+        return day.string(from: date)
+    }
+}
+#endif
 
 extension MangaComic {
     /// The details' copy, keeping what the list knew when the details leave it out.
