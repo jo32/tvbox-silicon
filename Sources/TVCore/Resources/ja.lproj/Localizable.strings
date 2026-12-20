@@ -4,6 +4,8 @@
 "Add Sources to %@" = "%@にソースを追加";
 "No sources available" = "追加できるソースはありません";
 "Sources in another group will be moved. Hidden sources stay hidden." = "別のグループのソースは移動されます。非表示のソースは非表示のままです。";
+"These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "これらのソースはこのグループに入っていますが、今は表示できません。購読がオフになっているか、ソースが非表示になっている可能性があります。グループには残り、購読をオンに戻すとここに表示されます。";
+"Sources already in this group aren't listed here." = "すでにこのグループに入っているソースはここに表示されません。";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ は検索が有効になっていません。管理者は AList の設定で検索インデックスを作成できます。";
 "My %@" = "マイ%@";
 "This folder has no videos Apple devices can play." = "このフォルダには Apple デバイスで再生できるビデオがありません。";
@@ -577,6 +579,7 @@
 "Cache Next" = "次にキャッシュ";
 "Waiting · #%lld in queue" = "待機中 · キューの %lld 番目";
 "Waiting" = "待機中";
+"Waiting for Wi-Fi" = "Wi-Fi 接続を待機中";
 "Finishing…" = "仕上げ中…";
 "Paused" = "一時停止中";
 "Caching failed" = "キャッシュに失敗しました";
@@ -585,6 +588,8 @@
 "Play %@" = "%@ を再生";
 "Cache Episodes" = "エピソードをキャッシュ";
 "Select All" = "すべて選択";
+"Expand All" = "すべて展開";
+"Collapse All" = "すべて折りたたむ";
 "Deselect All" = "選択をすべて解除";
 "Download Chapters" = "章をダウンロード";
 "Select Chapters to Download" = "ダウンロードする章を選択";
@@ -852,6 +857,37 @@
 "Length unconfirmed" = "長さは未確認";
 "Back 15 Seconds" = "15 秒戻る";
 "Forward 15 Seconds" = "15 秒進む";
+"Podcasts" = "ポッドキャスト";
+"Find shows and subscribe" = "番組を探して登録";
+"1 show" = "1 番組";
+"%lld shows" = "%lld 番組";
+"Search podcasts, or paste a feed link" = "ポッドキャストを検索、またはフィードのリンクを貼り付け";
+"All New Episodes" = "すべての新エピソード";
+"No Podcasts Yet" = "ポッドキャストはまだありません";
+"Search for a show above, or paste its RSS feed or Apple Podcasts link. New episodes show up here." = "上で番組を検索するか、RSS フィードまたは Apple Podcasts のリンクを貼り付けてください。新しいエピソードはここに表示されます。";
+"Your Shows" = "登録中の番組";
+"Unsubscribe" = "登録解除";
+"Open This Feed" = "このフィードを開く";
+"Couldn't Search Podcasts" = "ポッドキャストを検索できません";
+"No Podcasts Found" = "ポッドキャストが見つかりません";
+"Try another name, or paste the show's RSS feed link." = "別の名前で試すか、番組の RSS フィードのリンクを貼り付けてください。";
+"Apple Podcasts lists no feed for this show." = "Apple Podcasts にはこの番組のフィードがありません。";
+"Subscribed" = "登録済み";
+"Subscribe" = "登録";
+"Couldn't Load This Podcast" = "このポッドキャストを読み込めません";
+"No Episodes" = "エピソードがありません";
+"This feed lists no episodes to play." = "このフィードには再生できるエピソードがありません。";
+"Play Latest" = "最新エピソードを再生";
+"Mark All as Played" = "すべて再生済みにする";
+"All Caught Up" = "すべて聴きました";
+"New episodes of the shows you subscribe to show up here." = "登録した番組の新しいエピソードがここに表示されます。";
+"Unplayed" = "未再生";
+"Played" = "再生済み";
+"Mark as Played" = "再生済みにする";
+"Mark as Unplayed" = "未再生にする";
+"Forward 30 Seconds" = "30 秒進む";
+"You already subscribe to the podcast “%@”." = "ポッドキャスト「%@」はすでに登録しています。";
+"Subscribed to the podcast “%@”. Listen in Music › Podcasts." = "ポッドキャスト「%@」を登録しました。ミュージック › ポッドキャストで聴けます。";
 "Audio Source" = "音源";
 "Order of Use" = "使う順番";
 "Tried from the top. Drag ≡ to change the order." = "上から順に試します。≡ をドラッグして並べ替えできます。";
@@ -1122,6 +1158,7 @@
 "Enter the password for %@." = "「%@」のパスワードを入力してください。";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "サーバのアドレスです（例：AList なら http://192.168.1.10:5244、Emby・Jellyfin なら http://192.168.1.10:8096、飛牛 fnOS なら http://192.168.1.10:5666、Plex なら http://192.168.1.10:32400、NAS なら表示される WebDAV のアドレス、SMB 共有なら smb://192.168.1.10）。AList、WebDAV、SMB のアドレスの後ろにフォルダを付けると、そこから閲覧を始めます。Emby、Jellyfin、飛牛 fnOS では常にユーザ名が必要です。Plex ではパスワードの代わりにアクセストークンが必要です。それ以外は、ゲストに閲覧を許可していないサーバの場合のみ必要です。";
 "Address" = "アドレス";
+"Path (Optional)" = "パス（任意）";
 "Name (Optional)" = "名前（省略可）";
 "User Name (Optional)" = "ユーザ名（省略可）";
 "Password (Optional)" = "パスワード（省略可）";
@@ -1156,6 +1193,9 @@
 "Learn More" = "詳しく見る";
 "Messages" = "メッセージ";
 "No Messages" = "メッセージはありません";
+"Clear Read Messages" = "既読メッセージを消去";
+"Clear read messages?" = "既読メッセージを消去しますか？";
+"Read messages are removed from this page. Unread messages stay." = "既読メッセージはこのページから削除され、未読メッセージは残ります。";
 "News and notices from Yingxia appear here." = "映匣からのお知らせがここに表示されます。";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@ から応答がありません。映匣が開いていて、両方のデバイスが同じネットワークにあることを確認してください。";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "「設定」App で映匣の「ローカルネットワーク」をオンにしてから、もう一度お試しください。";
@@ -1477,7 +1517,7 @@
 "TV Movie" = "テレビ映画";
 
 "iCloud Sync" = "iCloud 同期";
-"Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device." = "同じ iCloud アカウントでサインインしているデバイス間で、お気に入り、視聴を続ける、配信設定、固定・非表示・並べ替えたソースに加え、音楽・マンガ・小説・ライブのソース、本棚と読書の位置を同期します。アカウント、パスワード、ダウンロードは各デバイスにのみ保存されます。";
+"Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, your music, comic, book and live sources, bookshelf and reading places, and your sign-ins the same on devices signed in to the same iCloud account. Sign-ins go through iCloud Keychain, end-to-end encrypted. Downloads stay on each device." = "同じ iCloud アカウントでサインインしているデバイス間で、お気に入り、視聴を続ける、配信設定、固定・非表示・並べ替えたソース、音楽・マンガ・小説・ライブのソース、本棚と読書の位置、そしてサインイン情報を同期します。サインイン情報は iCloud キーチェーンを通じてエンドツーエンドで暗号化されて同期されます。ダウンロードは各デバイスにのみ保存されます。";
 "Danmaku Area" = "弾幕の表示範囲";
 "One Line" = "1 行";
 "Top Quarter" = "上 1/4";
@@ -1593,6 +1633,7 @@
 "Comic Sources" = "コミックソース";
 "Comic source error: %@" = "コミックソースのエラー：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（venera-configs）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）または TVBox の Python スパイダー（.py）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
 "Comic title or author" = "作品名または作者";
 "Search this source by comic title or author." = "このソースを作品名または作者で検索します。";
 "Continue Reading" = "続きを読む";
@@ -1652,6 +1693,7 @@
 "This source has no login function." = "このソースには login 関数がありません。";
 "Source Lists" = "ソースリスト";
 "Source address (.js)" = "ソースのアドレス（.js）";
+"Source address (.js/.py)" = "ソースのアドレス（.js/.py）";
 "Source list address (index.json)" = "ソースリストのアドレス（index.json）";
 "The End" = "完";
 "The comic source returned nothing." = "コミックソースから何も返ってきませんでした。";
@@ -1662,8 +1704,16 @@
 "The source returned no details for this comic." = "ソースからこの作品の詳細が返ってきませんでした。";
 "The source sent something that is not an image." = "ソースから画像ではないデータが届きました。";
 "This address is not a Venera source list." = "このアドレスは Venera のソースリストではありません。";
+"Not Yet Supported" = "未対応";
+"Chapter %@" = "第%@話";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）、TVBox の Python スパイダー（.py）、または Tachiyomi/Mihon 拡張機能（.jar）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
+"Source address (.js/.py/.jar)" = "ソースのアドレス（.js/.py/.jar）";
+"Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon 拡張機能は Yingxia のプラグインランタイムで動作し、中の各ソースが個別にインストールされます。JAR ビルドのない拡張機能はインストールできません。";
+"This Tachiyomi/Mihon extension has no sources Yingxia can run." = "この Tachiyomi/Mihon 拡張機能には Yingxia で実行できるソースがありません。";
+"This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "これは Tachiyomi/Mihon 拡張機能パッケージ（APK）です。Yingxia がインストールするのは拡張機能の JAR ビルドです。リポジトリを追加してそこからインストールするか、JAR アドレスを貼り付けてください。";
 "This chapter has no pages." = "この話にはページがありません。";
 "This comic source is no longer installed." = "このコミックソースはもうインストールされていません。";
+"This comic source does not offer that." = "このコミックソースにはその機能がありません。";
 "This is not a Venera comic source." = "これは Venera のコミックソースではありません。";
 "This list has no sources." = "このリストにはソースがありません。";
 "This page could not be shown." = "このページを表示できません。";
@@ -1988,6 +2038,7 @@
 "This disc image's file system can't be read." = "このディスクイメージのファイルシステムを読み取れません。";
 "Artists" = "アーティスト";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "このソースの設定ページはこのデバイスでは開けません。「クラウドドライブのアカウント」でドライブにサインインすると、ソースはそのサインインを使います。";
+"Category" = "カテゴリ";
 "Year" = "年";
 "Genre" = "ジャンル";
 "Before 1980" = "1980年より前";
@@ -2378,6 +2429,8 @@
 "In %@ days" = "%@日後";
 "Other Seasons" = "ほかのシーズン";
 "No other seasons found on this source." = "このソースにほかのシーズンは見つかりませんでした。";
+"All Seasons' Episodes" = "全シーズンのエピソード";
+"Some seasons could not be loaded and are left out: %@." = "読み込めなかったシーズンは省かれています：%@";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "配信設定を並べ替え";
@@ -2581,6 +2634,8 @@
 "Save Frame" = "フレームを保存";
 "Saved to Pictures" = "「ピクチャ」に保存しました";
 "Couldn't save this frame" = "このフレームを保存できませんでした";
+"Save Page" = "このページを保存";
+"Couldn't save this page" = "このページを保存できませんでした";
 "Battery" = "バッテリー";
 "Battery, charging" = "バッテリー、充電中";
 "Intro %@" = "オープニング %@";
@@ -2662,6 +2717,7 @@
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "ピクチャ・イン・ピクチャがオンの場合、Appを離れても動画は小さなウインドウで再生を続けます。";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "ビデオタグは、フルスクリーン時にシークバーの上に表示される4KやH265などの短いラベルです。";
 "Show Video Tags" = "ビデオタグを表示";
+"Always Show Video Tags" = "ビデオタグを常に表示";
 "Battery Percentage" = "バッテリー残量（%）";
 "Always Show" = "常に表示";
 "Transparent Background" = "背景を透明にする";
@@ -3175,6 +3231,12 @@
 "Don't Search These Sources" = "これらのソースを検索しない";
 "Limited" = "限定中";
 "Sources to Search" = "検索対象";
+"New Search Group" = "新しい検索グループ";
+"Group Name" = "グループ名";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "現在チェックしたソースがこのグループとして保存されます。後でグループをタップすると、それらだけを検索します。";
+"Save Current Ticks as a Group" = "現在のチェックをグループとして保存";
+"All but %lld sources" = "%lld 件を除くすべて";
+"Update to Current Ticks" = "現在のチェックに更新";
 "Search Every Source" = "すべてのソースを検索";
 "New sources are searched automatically." = "新しいソースは自動で検索されます。";
 "New sources wait until you tick them." = "新しいソースはチェックするまで検索しません。";
@@ -3237,7 +3299,7 @@
 "Subscription or playlist address" = "配信設定またはプレイリストのアドレス";
 "Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab." = "配信設定、クラウドドライブ、プラットフォームのサインイン、ライブプラグインは「ソース」タブで追加・管理します。";
 "TVBox JSON" = "TVBox JSON";
-"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins." = "TVBox JSON、M3U・TXT プレイリスト、AList、Venera コミック、Legado ブックソース、LX Music、AngelLive プラグイン。";
+"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music, AngelLive plugins, RSS and podcasts." = "TVBox JSON、M3U・TXT プレイリスト、AList、Venera コミック、Legado ブックソース、LX Music、AngelLive プラグイン、RSS、ポッドキャスト。";
 "Type with the remote, or with your iPhone's keyboard when it offers to help." = "リモコンで入力するか、iPhone に表示される通知からキーボードで入力します。";
 "Venera comics" = "Venera コミック";
 "What You Can Add" = "追加できるもの";
@@ -3290,6 +3352,9 @@
 "This account can't open this folder on %@." = "このアカウントでは %@ のこのフォルダを開けません。";
 "%@ has no share named %@." = "%@ に %@ という名前の共有はありません。";
 "Media Badges" = "メディアバッジ";
+"Badge Kinds" = "バッジの種類";
+"Disc and Remux" = "ディスクとRemux";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "種類をオフにすると、そのバッジはどこにも表示されなくなります。他のバッジはそのままです。";
 "Icon Style" = "アイコンのスタイル";
 "System Symbols" = "システムシンボル";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "ファイル名やソースの備考に書かれているとき、エピソード、ファイル、ビデオのページに 4K、Dolby Vision、Dolby Atmos などのバッジを表示します。";
@@ -3333,6 +3398,7 @@
 "Paste" = "ペースト";
 "Double-Tap Zoom" = "ダブルタップ拡大";
 "Preload Pages" = "先読みページ数";
+"Pre-cache Next Chapter" = "次の話を事前にキャッシュ";
 "Page Performance" = "ページ性能";
 "Warmth" = "色温度";
 "Page Adjustments" = "ページ調整";
@@ -3418,8 +3484,12 @@
 "Couldn't read this video from Photos: %@" = "写真からこのビデオを読み込めませんでした：%@";
 "Cache Chapter" = "この話をキャッシュ";
 "Select Chapters" = "話を選択";
+"Select to Here" = "ここまで選択";
 "Cache All" = "すべてキャッシュ";
 "Cache Unread" = "未読の話をキャッシュ";
+"Cache Next Unread" = "次の未読をキャッシュ";
+"1 Chapter" = "1 話";
+"%lld Chapters" = "%lld 話";
 "Cached Chapters" = "キャッシュ済みの話";
 "%lld selected" = "%lld 件を選択";
 "Cached Comics" = "キャッシュ済みマンガ";
@@ -3473,6 +3543,14 @@
 "Drag a shelf to move it." = "棚をドラッグして並べ替えます。";
 "Play Music Video" = "MV を再生";
 "No music video was found for this song." = "この曲の MV は見つかりませんでした。";
+"Play Similar Songs" = "似た曲を再生";
+"Similar Songs" = "似た曲";
+"Finding similar songs…" = "似た曲を探しています…";
+"No more similar songs were found." = "これ以上似た曲は見つかりませんでした。";
+"Find Instrumental Version" = "インスト版を探す";
+"Looking for an instrumental version…" = "インスト版を探しています…";
+"No instrumental version of this song was found." = "この曲のインスト版は見つかりませんでした。";
+"Instrumental Versions" = "インスト版";
 
 /* Subtitle translation on the device (#3616) */
 "On-Device" = "デバイス上";
@@ -3482,7 +3560,7 @@
 "Couldn't translate on this device: %@" = "デバイス上で翻訳できませんでした：%@";
 "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "プレーヤーの「字幕」メニューで字幕を翻訳する方法です。「デバイス上」はこのデバイスの Apple 翻訳を使います。無料で、どこにも送信されず、各言語は最初に必要になったときに一度だけダウンロードされます。「アシスタント」は「設定 › アシスタント」で設定したモデルを使います。";
 "The assistant isn't set up, so subtitles are translated on this device for now." = "アシスタントが設定されていないため、当面はこのデバイス上で字幕を翻訳します。";
-"Move to Group" = "グループに移動";
+"Add to Group" = "グループに追加";
 "Move to “%@”" = "「%@」に移動";
 "New Group…" = "新規グループ…";
 "Remove from Group" = "グループから外す";
@@ -3563,6 +3641,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML歌詞";
 "Online TTML Lyrics" = "オンラインTTML歌詞";
+"Auto-Hide Controls in Lyrics" = "歌詞表示中にコントロールを自動で隠す";
+"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "再生中に歌詞を開いていると、3 秒操作しないとタイトル、再生バー、ボタンがフェードアウトします。タップすると戻ります。";
 "Lyrics in Now Playing" = "「再生中」に歌詞を表示";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "CarPlay とロック画面で、歌っている行をタイトルとして表示し、その下に曲名とアーティストを表示します。";
 "AMLL TTML DB Address" = "AMLL TTML DBのアドレス";
@@ -3657,7 +3737,7 @@
 "Each pattern keeps its own values." = "値はパターンごとに保存されます。";
 "Load Pictures and Info Through Yingxia" = "映匣経由で画像と情報を読み込む";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "TMDB と豆瓣の画像、豆瓣と IMDb の情報を Cloudflare 上の映匣のサーバー経由で取得するため、これらのサイトがブロックされたネットワークでも読み込めます。サーバーに接続できないときは直接読み込みます。動画は常に直接再生されます。";
-"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、または Python（.py）や JavaScript（.js）のスパイダー（複数まとめて選べます）。";
+"A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once." = "TVBox JSON 配信設定、M3U / TXT ライブ再生リスト、Python（.py）や JavaScript（.js）のスパイダー、またはローカル小説（TXT、EPUB、PDF）。複数まとめて選べます。";
 "Scrub Preview Thumbnails" = "シーク時のプレビュー画像";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "ビデオ上でスライドしたりバーをドラッグしたりしているあいだ、プログレスバーの上にその位置のフレームを表示します。";
 
@@ -3674,6 +3754,8 @@
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "プレーヤーのスタイル";
+"Left and Right Change Songs" = "左右で曲を切り替え";
+"Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds." = "再生中画面でリモコンの左右をクリックすると、10秒戻る／進む代わりに、Apple Musicと同じように前の曲／次の曲に移動します。";
 "Glass" = "ガラス";
 "Glass Tint in Light Mode" = "ライトモードのガラスの濃さ";
 "Glass Tint in Dark Mode" = "ダークモードのガラスの濃さ";
@@ -3733,6 +3815,8 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "このプレイリストは別のデバイスで作成され、iCloud で送れる曲数を超えているため、名前だけが同期されました。ここで追加した曲はこのデバイスにのみ保存されます。";
 "Date Added" = "追加日";
 "Custom Order" = "カスタム順";
+"Arrange Songs" = "曲を並べ替え";
+"Drag songs to reorder them. Songs you add go on top." = "曲をドラッグして並べ替えます。追加した曲はいちばん上に入ります。";
 "Unknown Artist" = "不明なアーティスト";
 "Unknown Album" = "不明なアルバム";
 "All Artists" = "すべてのアーティスト";
@@ -3998,6 +4082,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python と JavaScript のソースは ENV でこれらを読み取ります（サイトの Cookie など）。1 つの配信設定用の値はすべて用の値より優先され、どちらも同じ名前のドライブのサインイン情報より優先されます。JAR ソースは読み取りません。";
 "No subscription has Python or JavaScript sources." = "Python または JavaScript のソースがある配信設定はありません。";
 "%lld sent to sources" = "%lld 件をソースに送信";
+"Removed subscription" = "削除された購読";
+"Delete All Values" = "すべての値を削除";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "この削除された購読の変数、Cookie、ドライブアクセスの回答を削除しますか？";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "この配信設定のソースは ENV でこれらを読み取ります。ドライブのサインイン情報は許可した場合にのみ送信され、ソースが初めて読み取るときに確認します。";
 "Drive Access" = "ドライブへのアクセス";
 "%@ sign-in" = "%@ のサインイン情報";
@@ -4017,6 +4104,7 @@
 "Variables" = "変数";
 "Popular on Yingxia" = "映匣で人気";
 "Most Commented on Yingxia" = "映匣で話題のひとこと";
+"Notes on Yingxia" = "映匣のひとこと";
 "This private script can't be opened by this version of Yingxia. Update the app and try again." = "このバージョンの影匣ではこの非公開スクリプトを開けません。アプリをアップデートしてもう一度お試しください。";
 "This private script is damaged, or was changed after it was encrypted." = "この非公開スクリプトは壊れているか、暗号化された後に変更されています。";
 /* Show Who Watched (#5976) */
@@ -4077,6 +4165,8 @@
 "“%@” is already added; its articles were refreshed." = "「%@」は追加済みです。記事を更新しました。";
 "Added %lld RSS feeds from this list. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました。RSS で読めます。";
 "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました（%lld 件は追加済み）。RSS で読めます。";
+"Added %lld feeds from this list." = "このリストからフィードを %lld 件追加しました。";
+"Added %lld feeds from this list; %lld were already added." = "このリストからフィードを %lld 件追加しました（%lld 件は追加済み）。";
 "This address is now an RSS feed. Add it again to read it in RSS." = "このアドレスは RSS フィードになりました。追加し直すと RSS で読めます。";
 "This address is now a list of RSS feeds (OPML). Add it again to import them." = "このアドレスは RSS フィードのリスト（OPML）になりました。追加し直すと取り込めます。";
 /* RSS section (#6035) */
@@ -4155,6 +4245,7 @@
 "Show Who Watched on Title Pages" = "作品ページに視聴者を表示";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "「作品ページに視聴者を表示」をオフにすると、作品ページでも非表示になります。";
 "Plugin Cache" = "プラグインキャッシュ";
+"Prepared plugins & sign-ins — kept: %@" = "準備済みプラグインとサインイン（保持）: %@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "ソース用にダウンロードしたプラグインパッケージと、停止したプラグインが残したファイル。パッケージは次にソースが必要としたときに再ダウンロードされます。実行中・準備済みのプラグイン、音楽ソース、サインインは保持されます。";
 "Clear plugin cache" = "プラグインキャッシュを消去";
 "Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";
@@ -4247,7 +4338,7 @@
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "このリンクで追加されるソースはすべてこのグループに入ります。グループはソースページの「新規グループ」で作れます。";
 "Play Order" = "再生順";
 "Change the Order of All Sources" = "すべての音源の順番を変更";
-"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "サーバー、ローカル音楽、拡張機能は自身の曲だけを再生するため、ここには表示されません。";
+"Local Music and extensions play only their own songs, so they aren't listed." = "ローカル音楽と拡張機能は自身の曲だけを再生するため、ここには表示されません。";
 "The order every music source is tried in for a song's audio." = "曲の音声を探すときに、すべての音源を試す順番。";
 "On-Demand Source" = "オンデマンドソース";
 "N/A" = "対象外";
@@ -4336,7 +4427,7 @@
 "Play a voice's sample to hear it before you choose it." = "声を選ぶ前に、サンプルを再生して聴いてみましょう。";
 "Play Sample" = "サンプルを再生";
 "Stop Sample" = "サンプルを停止";
-"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "画像・エピソード一覧・コメント・アドレス対応・曲のキャッシュを削除します。視聴履歴・購読・固定ソース・スキップ設定は保持します。";
+"Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept." = "画像・エピソード一覧・コメント・アドレス対応・曲のキャッシュ・ダウンロードした字幕・読み上げ音声を削除します。視聴履歴・購読・固定ソース・スキップ設定・生成した字幕は保持します。";
 "Song Cache" = "曲のキャッシュ";
 "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "しばらく再生した曲はこのデバイスに保存され、次回はすぐに再生が始まり、オフラインでも再生できます。取得は Wi-Fi のみで、容量を超えると最も長く再生していない曲から削除されます。オフライン用にダウンロードした曲は含まれません。";
 "Song Cache Size" = "曲のキャッシュサイズ";
@@ -4345,6 +4436,10 @@
 "Sort by Quality" = "画質順に並べる";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "サイドバーに表示するセクションを選びます。セクションを長押しすると移動できます。設定は常に表示されます。";
 "Translate" = "翻訳";
+"Translate Page" = "このページを翻訳";
+"No text found on this page." = "このページに文字が見つかりませんでした。";
+"Translation timed out. Turn translation off and on to retry." = "翻訳がタイムアウトしました。翻訳をオフにしてからオンにすると再試行できます。";
+"Not enough text on this page to translate." = "このページの文字が少なすぎて翻訳できません。";
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";
 "What would you like to add?" = "追加したい内容を入力してください";
@@ -4406,3 +4501,142 @@
 "Update Yingxia on the other device to pick what to send and to send sign-ins." = "送信する内容を選んだりログイン情報を送ったりするには、もう一方のデバイスの映匣をアップデートしてください。";
 "Added %lld sign-ins." = "ログイン情報を %lld 件追加しました。";
 "The sign-ins sent with this setup couldn't be read. Sign in again on this device." = "この設定と一緒に送られたログイン情報を読み取れませんでした。このデバイスでもう一度ログインしてください。";
+
+/* Player: a picked engine can't take the playing video (#7689). */
+"This video stays with its current player engine. The choice applies to the next video it can play." = "この動画は現在の再生エンジンのまま再生します。選んだエンジンは、そのエンジンで再生できる次の動画から使われます。";
+"This video is AV1, so it's playing with AetherEngine." = "この動画は AV1 形式のため、AetherEngine で再生しています。";
+
+/* Cloud Files: a saved file its folder no longer holds (#7767). */
+"%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "「%@」はドライブの元のフォルダにありません。移動、名前の変更、または削除された可能性があります。";
+"%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "「%@」はドライブの元のフォルダにありません。移動、名前の変更、または削除された可能性があります。前回は %@ まで見ていました。";
+
+/* Recommend: the heading over the picture a recommendation shares. */
+"Card Preview" = "画像のプレビュー";
+
+/* Player panel (12-18): its rows and quick tiles. */
+"Source & Quality" = "ソースと画質";
+"On-Screen Info" = "画面上の情報";
+"Aspect Ratio" = "縦横比";
+"Smooth Motion" = "なめらか補間";
+"Video Info" = "ビデオ情報";
+/* Assistant: confirmation cards of the source group, favorites folder and pin tools. */
+"Create the group “%@”?" = "グループ「%@」を作成しますか？";
+"Rename the group “%@” to “%@”?" = "グループ「%1$@」の名前を「%2$@」に変更しますか？";
+"Delete the group “%@”?" = "グループ「%@」を削除しますか？";
+"Its sources go back under their subscriptions." = "中のソースはそれぞれのサブスクリプションに戻ります。";
+"Take %@ out of their group?" = "%@ をグループから外しますか？";
+"Move %@ to “%@”?" = "%1$@ を「%2$@」に移動しますか？";
+"Name: %@" = "名前：%@";
+"Note: %@" = "メモ：%@";
+"Change %@?" = "%@ を変更しますか？";
+"Pin %@?" = "%@ をピン留めしますか？";
+"Unpin %@?" = "%@ のピン留めを外しますか？";
+"Create the folder “%@”?" = "フォルダ「%@」を作成しますか？";
+"Rename the folder “%@” to “%@”?" = "フォルダ「%1$@」の名前を「%2$@」に変更しますか？";
+"Delete the folder “%@”?" = "フォルダ「%@」を削除しますか？";
+"Its favorites stay in Favorites." = "中の項目はお気に入りに残ります。";
+"Add %@ to “%@”?" = "%1$@ を「%2$@」に追加しますか？";
+"Remove %@ from “%@”?" = "%1$@ を「%2$@」から外しますか？";
+"In Order" = "順番に再生";
+"Instrumental Music" = "インストゥルメンタル";
+"This song has no vocals, so there are no lyrics." = "この曲はボーカルのないインストゥルメンタルなので、歌詞はありません。";
+"No songs to add here." = "ここには追加できる曲がありません。";
+
+/* Music on Yingxia: charts and shared playlists (#7893, #7590). */
+"Popular Songs on Yingxia" = "映匣で人気の曲";
+"Popular Albums on Yingxia" = "映匣で人気のアルバム";
+"Share Playlist…" = "プレイリストを共有…";
+"Share Playlist" = "プレイリストを共有";
+"Making the link…" = "リンクを作成中…";
+"Copy Link" = "リンクをコピー";
+"Stop Sharing" = "共有を停止";
+"The link no longer works." = "このリンクは無効になりました。";
+"Sign in under Settings › Account to share a playlist as a link." = "「設定 › アカウント」でサインインすると、プレイリストをリンクで共有できます。";
+"Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "リンクを知っている人は誰でもこのプレイリストの曲を見て、映匣に読み込めます。もう一度共有すると曲が更新され、リンクはそのままです。";
+"Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "音楽カタログから再生した曲は「ミュージック」ページの「映匣で人気の曲」に数えられ、カバーにあなたの名前と写真が表示されます。";
+"TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · ポッドキャスト";
+"This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "この番組は Apple Podcasts で公開フィードがないため、追加できません。Apple Podcasts でしか聴けない番組（サブスクライバー限定の番組など）は、ほかのアプリで登録できません。";
+"This podcast's host didn't send its episode list." = "ポッドキャストの配信元からエピソード一覧が届きませんでした。";
+"My Library" = "ライブラリ";
+"Expanded" = "展開済み";
+"Collapsed" = "折りたたみ済み";
+"Liked" = "お気に入り";
+"Albums & Playlists" = "アルバムとプレイリスト";
+/* Storage Cleanup: the breakdown by category and item, the per-item notes, and the confirmation and result messages. */
+"Storage Cleanup" = "ストレージの整理";
+"Choose what to remove. Only the items you check are cleared; everything else stays on this device." = "削除する項目を選択してください。チェックした項目だけが削除され、それ以外はこのデバイスに残ります。";
+"Temporary Files" = "一時ファイル";
+"Offline Content" = "オフラインコンテンツ";
+"Artwork" = "画像";
+"Episode Danmaku" = "各話のコメント";
+"Episode Lists" = "エピソード一覧";
+"Recent Work Mappings" = "最近の作品アドレス";
+"Comic Page Cache" = "マンガのページキャッシュ";
+"URL Cache" = "URL キャッシュ";
+"Playback Rescue Copies" = "再生救援コピー";
+"Posters and covers downloaded for lists and details. They load again when needed." = "一覧と詳細のためにダウンロードした画像。必要なときに再度読み込まれます。";
+"Comments saved for episodes. They are fetched again when the episode is opened." = "各話のために保存したコメント。その話を開くと再度取得されます。";
+"Episode lists kept for a few hours. They are requested again when a work is opened." = "数時間だけ保持するエピソード一覧。作品を開くと再度リクエストされます。";
+"The last 20 successful work address mappings. A work is resolved again when played." = "直近 20 件の作品アドレスの対応。再生時に再度解決されます。";
+"Songs kept so they start at once and play offline. They download again when played." = "すぐに再生したりオフラインで聴いたりするために保持する曲。再生時に再度ダウンロードされます。";
+"Pages the comic reader cached. They are fetched again as you read." = "マンガリーダーがキャッシュしたページ。読むときに再取得されます。";
+"Responses the system URL cache stored. They are requested again as needed." = "システムの URL キャッシュに保存された応答。必要に応じて再リクエストされます。";
+"Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept." = "プラグインのパッケージと待機中のスクリプトのコピー。ソースが必要としたときに再ダウンロードされます。実行中のプラグインとログイン情報は残ります。";
+"Video read-ahead files left by a player that stopped. A playing video's own files are kept." = "停止したプレイヤーが残した先読みファイル。再生中の動画のファイルは残ります。";
+"Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept." = "停止した再生の一時コピーのうち、誰も読んでいないもの。使用中のコピーは残ります。";
+"Chapters saved to read offline. They need to be cached again after removal." = "オフラインで読むために保存した章。削除後は再度キャッシュが必要です。";
+"Chapter text saved as you read. It is fetched again when the chapter is opened." = "読んでいる間に保存した章の本文。その章を開くと再取得されます。";
+"Estimated to Free" = "解放できる容量";
+"Clean Selected" = "選択項目を削除";
+"Clean %lld Items?" = "選択した %lld 項目を削除しますか？";
+"%@ can be freed. Unchecked items are kept." = "%@ を解放できます。チェックしていない項目は残ります。";
+"Cleanup Complete" = "削除が完了しました";
+"Freed %@ from %lld items. %@ is kept." = "%@ を解放しました（%lld 項目）。%@ は残っています。";
+"Nothing could be cleaned. The selected items were already empty, or their files are in use." = "何も削除できませんでした。選択項目は既に空か、ファイルが使用中です。";
+
+/* Music: MVs a music source provides (#7952). */
+"Music Videos" = "ミュージックビデオ";
+"Latest Music Videos" = "最新のミュージックビデオ";
+"Watch the MV of a liked or recently played song" = "お気に入りや最近再生した曲の MV を見る";
+"Tap a song to play its music video." = "曲をタップしてミュージックビデオを再生します。";
+"No Music Videos Yet" = "ミュージックビデオはまだありません";
+"Like a song or play one, and it will show here, ready to watch its MV." = "曲をお気に入りにするか再生すると、ここに表示され、MV を見られます。";
+"Episode Notes" = "エピソードのメモ";
+"Technology" = "テクノロジー";
+"Business" = "ビジネス";
+"History" = "歴史";
+"Turn this subscription on to see its sources." = "このサブスクリプションをオンにすると、ソースが表示されます。";
+"Its sources haven't loaded, or they're all in your groups or hidden." = "ソースがまだ読み込まれていないか、すべてグループに入っているか非表示になっています。";
+"%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@ は保存されたサインインを受け付けなくなりました。もう一度サインインすると、引き続きファイルを閲覧できます。";
+
+"AI Voice" = "AI 音声";
+"AI Voice Settings" = "AI 音声設定";
+"Endpoint" = "エンドポイント";
+"Service" = "サービス";
+"Test Voice" = "音声をテスト";
+"Saved. Pick AI Voice to read with this service." = "保存しました。AI 音声を選ぶとこのサービスで読み上げます。";
+"AI Voice settings cleared." = "AI 音声設定を消去しました。";
+"A key is saved on this device. Leave this blank to keep it." = "この端末にキーが保存されています。空欄のままにするとそのまま使用されます。";
+"Stored in the Keychain, never shared." = "キーチェーンに保存され、共有されません。";
+"Use your own API key to read with MiMo, Doubao, OpenAI or a compatible service." = "自分の API キーで MiMo、Doubao、OpenAI または互換サービス Reads します。";
+"Read with your own API key through MiMo, Doubao, OpenAI or a compatible service." = "MiMo、Doubao、OpenAI または互換サービスで自分の API キーにより読み上げます。";
+"Add an API key in AI Voice settings." = "AI 音声設定で API キーを入力してください。";
+"Check the AI Voice endpoint. Use https, or http only for localhost." = "AI 音声のエンドポイントを確認してください。https を使用し、http はローカルホストのみです。";
+"Add a model and voice in AI Voice settings." = "AI 音声設定でモデルと音声を入力してください。";
+"The speech service was given no text." = "音声サービスにテキストが渡されませんでした。";
+"Read in a natural, steady voice." = "自然で安定した声で読んでください。";
+"The API key was refused. Check it in AI Voice settings." = "API キーが拒否されました。AI 音声設定で確認してください。";
+"The service didn't accept this request. Check the endpoint, model and voice." = "サービスがこの要求を受け付けませんでした。エンドポイント、モデル、音声を確認してください。";
+"The service is busy or out of credit. Try again later." = "サービスが混み合っているか残高がありません。しばらくしてからお試しください。";
+"The speech service failed (%lld). Try again later." = "音声サービスが失敗しました（%lld）。しばらくしてからお試しください。";
+"The speech service answered in a format this app can't read. Check the model." = "音声サービスがこのアプリで読み取れない形式で応答しました。モデルを確認してください。";
+"The speech service refused the voice. Check the model and voice." = "音声サービスがこの音声を拒否しました。モデルと音声を確認してください。";
+"The service returned no audio." = "サービスから音声が返されませんでした。";
+"The service's audio could not be played on this device." = "この端末ではサービスの音声を再生できませんでした。";
+"Cancelled" = "キャンセル";
+"Couldn't reach the speech service. Check your connection." = "音声サービスに接続できません。接続を確認してください。";
+"Test succeeded. This service is ready to read your books." = "テストに成功しました。このサービスで書籍を読み上げられます。";
+"Set up AI Voice in the voice picker first." = "先に音声リストで AI 音声を設定してください。";
+"Hello, this is a voice test." = "こんにちは、これは音声テストです。";
+"Expand Category Filters" = "カテゴリフィルターを展開";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "ソースのカテゴリページで、各フィルターグループをメニューチップ1つにまとめず、選択肢の行として表示します。";
