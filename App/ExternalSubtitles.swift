@@ -12,6 +12,15 @@ import UniformTypeIdentifiers
 /// the primary file off. Secondary files leave the primary subtitles alone.
 @MainActor @Observable final class ExternalSubtitles {
     enum Slot: Hashable { case primary, secondary }
+    /// External subtitle state to restore only when the replacement stream is the same known episode.
+    struct QualitySwitchHandoff {
+        let identity: SubtitlePlaybackIdentity
+        let candidate: SubtitleCandidate?
+        let timing: SubtitleTiming
+        let timingAtBegin: SubtitleTiming
+        let remembersTiming: Bool
+        let manuallyTurnedOff: Bool
+    }
     struct Entry: Identifiable, Equatable {
         enum State: Equatable { case loading, ready(SubtitleDocument), failed(String) }
         let id: String
@@ -123,7 +132,7 @@ import UniformTypeIdentifiers
     init() { generated.subtitles = self }
 
     /// A new episode: its source's files, after the picture.
-    func begin(_ channel: Channel, playing url: URL) {
+    func begin(_ channel: Channel, playing url: URL, qualitySwitch: QualitySwitchHandoff? = nil) {
         stop()
         generated.begin(channel, address: url)
         let plain = Self.hint(for: channel)
@@ -148,6 +157,23 @@ import UniformTypeIdentifiers
         timingAtBegin = timing
         remembersTiming = true
         cues?.timing = timing
+        if let qualitySwitch,
+           let identity = SubtitlePlaybackIdentity(scope: scope, episode: episode),
+           qualitySwitch.identity == identity {
+            timing = qualitySwitch.timing
+            timingAtBegin = qualitySwitch.timingAtBegin
+            remembersTiming = qualitySwitch.remembersTiming
+            cues?.timing = timing
+            if let candidate = qualitySwitch.candidate {
+                SubtitleFileChoiceStore.remember(candidate, for: scope, episode: episode)
+                automatic = false
+                manuallyChoseFile = true
+            }
+            if qualitySwitch.manuallyTurnedOff {
+                automatic = false
+                manuallyChoseFile = true
+            }
+        }
         let included = Remux.subtitleSources(url)
         streamedSources = included
         // The title names the episode ("第02集", "S01E02") more often than a drive's address does.
@@ -176,6 +202,14 @@ import UniformTypeIdentifiers
         // The subtitle picked from a source's results for this episode last time comes back without another
         // search (#6044): beside the source's own files, where the viewer's pick still wins.
         restoreFileChoice()
+    }
+
+    func qualitySwitchHandoff() -> QualitySwitchHandoff? {
+        guard let identity = SubtitlePlaybackIdentity(scope: scope, episode: episode) else { return nil }
+        let candidate = selected.flatMap { id in entries.first { $0.id == id }?.candidate }
+        return QualitySwitchHandoff(identity: identity, candidate: candidate, timing: timing,
+                                    timingAtBegin: timingAtBegin, remembersTiming: remembersTiming,
+                                    manuallyTurnedOff: manuallyChoseFile && selected == nil)
     }
 
     /// Files the source names after the picture started (a Bilibili part's subtitles), joining those of `begin`.

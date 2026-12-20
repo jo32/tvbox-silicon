@@ -1,5 +1,17 @@
 import Foundation
 
+/// The title and episode an external subtitle belongs to, used for in-session handoffs that must not cross episodes.
+public struct SubtitlePlaybackIdentity: Hashable, Sendable {
+    public let scope: String
+    public let episode: String
+
+    public init?(scope: String?, episode: String?) {
+        guard let scope, !scope.isEmpty, let episode, !episode.isEmpty else { return nil }
+        self.scope = scope
+        self.episode = episode
+    }
+}
+
 /// A subtitle file the viewer picked from a source's results, kept for the episode it was picked for (#6044): the
 /// next time that episode plays, the file is fetched again instead of looked for again. What the source said about
 /// the file is kept, not the file: a source's address is often signed and short-lived, so the file is asked for

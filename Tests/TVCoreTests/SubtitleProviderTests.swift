@@ -418,6 +418,15 @@ private func temporaryCache() -> SubtitleResourceCache {
 
 /// A pick belongs to the file, not to the folder or show that shares its scope (#6044).
 @Suite struct SubtitleFileChoiceTests {
+    @Test func playbackIdentityIsScopedToTheSameKnownEpisode() {
+        let identity = SubtitlePlaybackIdentity(scope: "show", episode: "ep1")
+        #expect(identity == SubtitlePlaybackIdentity(scope: "show", episode: "ep1"))
+        #expect(identity != SubtitlePlaybackIdentity(scope: "show", episode: "ep2"))
+        #expect(identity != SubtitlePlaybackIdentity(scope: "other", episode: "ep1"))
+        #expect(SubtitlePlaybackIdentity(scope: "show", episode: nil) == nil)
+        #expect(SubtitlePlaybackIdentity(scope: nil, episode: "ep1") == nil)
+    }
+
     @Test func picksAreKeptPerEpisode() throws {
         let name = "SubtitleFileChoiceTests-" + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: name))

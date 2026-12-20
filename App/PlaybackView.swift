@@ -1743,6 +1743,7 @@ import CoreAudio
     /// The viewer picked another of the source's qualities in the player (`Store.switchQuality`): this stream stops,
     /// so its sound doesn't play on under the waiting screen, and the wait names the quality coming.
     func beginQualitySwitch(to name: String) {
+        subtitleQualitySwitch = externalSubtitles.qualitySwitchHandoff()
         player.pause()
         detachItem(); observation = nil
         beginLineSwitch(to: name)
@@ -2400,6 +2401,7 @@ import CoreAudio
     private var startsFromLivePlaylist = false
     /// The live channel whose lines `lines` are, for remembering the line the viewer chooses (`LiveLineMemory`).
     private var lineScope: String?
+    private var subtitleQualitySwitch: ExternalSubtitles.QualitySwitchHandoff?
     func start(_ channel: Channel, livePlaylist: Bool = false) {
         Self.current = self
         // The queue has already moved on to this episode by itself; never swallow an explicit restart after an error.
@@ -2418,7 +2420,9 @@ import CoreAudio
         let start = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: lines, defaults: skipDefaults) } ?? 0
         line = start; triedLines = [start]; slowLines = []
         // The remembered line, else the channel itself, unless Check Lines hid its first line.
-        open(lines.indices.contains(start) ? lines[start] : all.first ?? channel)
+        let handoff = subtitleQualitySwitch
+        subtitleQualitySwitch = nil
+        open(lines.indices.contains(start) ? lines[start] : all.first ?? channel, subtitleQualitySwitch: handoff)
     }
 
     /// Plays line `index` of the live channel, as the viewer chose: the others are there to fall back on again.
@@ -2470,7 +2474,7 @@ import CoreAudio
         return false
     }
 
-    private func open(_ channel: Channel) {
+    private func open(_ channel: Channel, subtitleQualitySwitch: ExternalSubtitles.QualitySwitchHandoff? = nil) {
         replayReopenPaused = false
         savedDownload = channel.url.scheme == DownloadLibrary.scheme
         stop(); error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; loading = true; showsPicture = false; pictureReadiness.reset(); openedAt = .now; sourceDanmaku = []; qualities = []; quality = nil; switchNotice = nil
@@ -2544,7 +2548,7 @@ import CoreAudio
             Diagnostics.shared.record(.info, "player", "prepared ms=\(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000)")
             self.configure(channel, url: address, generation: activeGeneration)
             self.playing = channel; self.automatic = address
-            self.externalSubtitles.begin(channel, playing: address)
+            self.externalSubtitles.begin(channel, playing: address, qualitySwitch: subtitleQualitySwitch)
             self.loadPartExtras(channel, generation: activeGeneration)
             self.qualities = liveQualities.isEmpty ? DashStreams.qualities(for: address) : liveQualities
             self.quality = liveQuality
