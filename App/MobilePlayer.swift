@@ -3209,10 +3209,18 @@ private final class AVKitParts: @unchecked Sendable {
         if let parked, parked.session !== session { end() }
         parked = Parked(channel: channel, session: session, pip: pip, landscape: PlayerOrientation.mask == .landscape)
         self.store = store
-        // The window plays on into the next episode as the player does (#1719, #2127), but nothing opens over the app:
-        // the queue moves on inside the window, and the window's return to the app opens the player on the episode it
-        // reached. An episode that can't be queued (one the player converts as it plays) ends there.
-        session.onPlaybackEnded = nil
+        install(session: session, store: store)
+    }
+
+    /// The window plays on into the next episode as the player does (#1719, #2127), but nothing opens over the app:
+    /// the queue moves on inside the window, and the window's return to the app opens the player on the episode it
+    /// reached. An episode that can't be queued (a Matroska original or a plugin-proxied stream, which the player
+    /// converts as it plays) is resolved at the end and started in the window instead (#8197); when there is none,
+    /// or auto-play is off, playback stops at the end as before.
+    private func install(session: PlaybackSession, store: Store) {
+        session.playsOn = { [weak self, weak store] in
+            self?.parked?.channel.replay == nil && store?.autoPlayNext == true
+        }
         session.upcomingEpisode = { [weak self, weak store] in
             guard let store, let channel = self?.parked?.channel else { return nil }
             return await store.upcomingEpisode(after: channel) { [weak self] in self?.parked?.channel == $0 }
@@ -3222,6 +3230,25 @@ private final class AVKitParts: @unchecked Sendable {
             store?.followFloating(to: next, from: parked.channel)
             self.parked = Parked(channel: next, session: parked.session, pip: parked.pip, landscape: parked.landscape)
             VideoNowPlaying.shared.update(title: next.name, session: parked.session)
+        }
+        session.onPlaybackEnded = { [weak self, weak store, weak session] in
+            guard let self, let store, let session, let parked = self.parked,
+                  parked.session === session, parked.channel.replay == nil else { return }
+            let channel = parked.channel
+            Task { @MainActor [weak self, weak store, weak session] in
+                guard let self, let store, let session,
+                      let next = await store.upcomingEpisode(after: channel, isCurrent: { [weak self] in
+                          self?.parked?.channel == $0
+                      }),
+                      let parked = self.parked, parked.session === session, parked.channel == channel else { return }
+                store.followFloating(to: next, from: channel)
+                self.parked = Parked(channel: next, session: parked.session, pip: parked.pip,
+                                     landscape: parked.landscape)
+                session.start(next)
+                // Starting stops the finished episode, which clears these links; put the window's back.
+                self.install(session: session, store: store)
+                VideoNowPlaying.shared.update(title: next.name, session: session)
+            }
         }
     }
 

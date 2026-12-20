@@ -1337,7 +1337,16 @@ private struct PlayerSurface: NSViewRepresentable {
         if let parked, parked.session !== session { end() }
         parked = Parked(channel: channel, session: session, controller: controller, coordinator: coordinator)
         self.store = store
-        session.onPlaybackEnded = nil
+        install(session: session, store: store)
+    }
+
+    /// As on iOS (#8197): the queue moves on inside the window, and an episode that can't be queued (a Matroska
+    /// original or a plugin-proxied stream) is resolved at the end and started in the window instead. When there
+    /// is none, or auto-play is off, playback stops at the end as before.
+    private func install(session: PlaybackSession, store: Store) {
+        session.playsOn = { [weak self, weak store] in
+            self?.parked?.channel.replay == nil && store?.autoPlayNext == true
+        }
         session.upcomingEpisode = { [weak self, weak store] in
             guard let store, let channel = self?.parked?.channel else { return nil }
             return await store.upcomingEpisode(after: channel) { [weak self] in self?.parked?.channel == $0 }
@@ -1348,6 +1357,26 @@ private struct PlayerSurface: NSViewRepresentable {
             self.parked = Parked(channel: next, session: parked.session, controller: parked.controller,
                                  coordinator: parked.coordinator, viewDisappeared: parked.viewDisappeared,
                                  sessionReclaimed: parked.sessionReclaimed, controllerReclaimed: parked.controllerReclaimed)
+        }
+        session.onPlaybackEnded = { [weak self, weak store, weak session] in
+            guard let self, let store, let session, let parked = self.parked,
+                  parked.session === session, parked.channel.replay == nil else { return }
+            let channel = parked.channel
+            Task { @MainActor [weak self, weak store, weak session] in
+                guard let self, let store, let session,
+                      let next = await store.upcomingEpisode(after: channel, isCurrent: { [weak self] in
+                          self?.parked?.channel == $0
+                      }),
+                      let parked = self.parked, parked.session === session, parked.channel == channel else { return }
+                store.followFloating(to: next, from: channel)
+                self.parked = Parked(channel: next, session: parked.session, controller: parked.controller,
+                                     coordinator: parked.coordinator, viewDisappeared: parked.viewDisappeared,
+                                     sessionReclaimed: parked.sessionReclaimed,
+                                     controllerReclaimed: parked.controllerReclaimed)
+                session.start(next)
+                // Starting stops the finished episode, which clears these links; put the window's back.
+                self.install(session: session, store: store)
+            }
         }
     }
 
