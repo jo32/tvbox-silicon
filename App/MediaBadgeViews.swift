@@ -34,7 +34,7 @@ struct MediaBadgeRow: View {
     var limit = Int.max
     /// Read as the row is drawn, as `EpisodeFileDetail` reads the master switch: badges worked out before a kind
     /// was turned off in Settings give it up at once, not at the next launch.
-    @AppStorage(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
+    @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
     var body: some View {
         let shown = Array(MediaBadgeSetting.shown(badges, hidden: MediaBadgeSetting.hidden(hiddenKinds)).prefix(limit))
         if !shown.isEmpty {
@@ -70,7 +70,7 @@ struct EpisodeFileDetail: View {
     /// Read as the line is drawn, not when the episode list was worked out: a list made before the setting was
     /// turned off kept its badges on the player's episodes until the app was started again (#6043).
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
-    @AppStorage(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
+    @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
     #if os(iOS)
     @ScaledMetric(relativeTo: .caption2) private var badgeSize: CGFloat = 9
     #else

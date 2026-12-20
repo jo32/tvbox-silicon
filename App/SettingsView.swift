@@ -3521,7 +3521,7 @@ struct AddSubscriptionSheet: View {
 /// Every kind is on until the viewer turns it off, so a kind added later arrives on, as with Rating Sources.
 struct MediaBadgesView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
-    @AppStorage(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
+    @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
 
     private func shows(_ kind: MediaBadge.Kind) -> Binding<Bool> {
         Binding(get: { !MediaBadgeSetting.hidden(hiddenKinds).contains(kind) }, set: { on in
@@ -3536,8 +3536,8 @@ struct MediaBadgesView: View {
         case .resolution: "4k.tv.fill"
         case .dynamicRange: "sun.max.fill"
         case .audio: "speaker.wave.2.fill"
-        case .frameRate: "gauge.open.with.lines.needle.33percent"
-        case .source: "opticaldisc.fill"
+        case .frameRate: "gauge.with.dots.needle.67percent"
+        case .source: "film.stack"
         case .codec: "film.fill"
         }
     }
