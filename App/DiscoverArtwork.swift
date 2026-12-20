@@ -282,7 +282,9 @@ struct DiscoverBackdrop: View {
                 else if plainFollowsScheme { ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark) }
                 else { Color(white: 0.06) }
             }
-            HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: width, height: heroHeight),
+            // The stage spans the bleed, as the art does: at the page's width its loading dots centred in the bleed
+            // and stopped short of the edge beside an iPad sidebar, a black band where the cover reaches (#7639).
+            HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: artWidth, height: heroHeight),
                            visible: scrollY < heroHeight, drift: -max(0, scrollY) * 0.78, enabled: heroCover) { paint in
                 if fitsWidth, paint.card {
                     // A landscape thumbnail: whole, as wide as the page, moved down to stand just above the title, clear of
@@ -290,7 +292,7 @@ struct DiscoverBackdrop: View {
                     let aspect = CGFloat(paint.image.width) / CGFloat(max(paint.image.height, 1))
                     let pictureHeight = artWidth / aspect
                     let top = max(0, heroHeight - 225 - pictureHeight)
-                    Color.clear.frame(width: width, height: heroHeight).overlay(alignment: .top) {
+                    Color.clear.frame(width: artWidth, height: heroHeight).overlay(alignment: .top) {
                         Image(decorative: paint.image, scale: 1).resizable()
                             .frame(width: artWidth, height: pictureHeight)
                             .overlay {
@@ -309,9 +311,9 @@ struct DiscoverBackdrop: View {
                 let fitByWidth = fitsWidth || landscapeArt
                 let pictureHeight = fitByWidth
                     ? max(artWidth * CGFloat(paint.image.height) / CGFloat(max(paint.image.width, 1)), heroHeight * 0.6) : heroHeight
-                // The page's width for layout, the whole bleed for the art: in an overlay, so the wider art doesn't
-                // widen the page under the side bars.
-                Color.clear.frame(width: width, height: heroHeight).overlay(alignment: .top) {
+                // The whole bleed for layout and art alike, in an overlay, so the wider art doesn't widen the
+                // page under the side bars.
+                Color.clear.frame(width: artWidth, height: heroHeight).overlay(alignment: .top) {
                     Image(decorative: paint.image, scale: 1).resizable().scaledToFill()
                         .frame(width: artWidth, height: pictureHeight)
                         // Fitting the width, pulling down stretches it from its top edge, which stays put.
