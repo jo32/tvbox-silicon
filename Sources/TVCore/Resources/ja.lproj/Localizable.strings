@@ -4565,3 +4565,4 @@
 "History" = "歴史";
 "Turn this subscription on to see its sources." = "このサブスクリプションをオンにすると、ソースが表示されます。";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "ソースがまだ読み込まれていないか、すべてグループに入っているか非表示になっています。";
+"%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@ は保存されたサインインを受け付けなくなりました。もう一度サインインすると、引き続きファイルを閲覧できます。";

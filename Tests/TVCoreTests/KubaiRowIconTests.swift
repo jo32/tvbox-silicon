@@ -184,7 +184,7 @@ private func blocks(_ opener: String, in text: String) -> [(offset: Int, body: S
                 "MenuIcon.kubai names m-\(name), which is missing from App/Assets.xcassets/KubaiMenu")
     }
     var count = 0
-    let call = try NSRegularExpression(pattern: #"(menuIcon:\s*|MenuIcon\.(?:image|uiImage)\(\s*)"#)
+    let call = try NSRegularExpression(pattern: #"(menuIcon:\s*|MenuIcon\.(?:image|uiImage|pageImage)\(\s*)"#)
     for (path, text) in try appSources() where path != "App/MenuIcons.swift" {
         let ns = text as NSString
         for match in call.matches(in: text, range: NSRange(location: 0, length: ns.length)) {

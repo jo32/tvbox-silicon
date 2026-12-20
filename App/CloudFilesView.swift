@@ -166,7 +166,7 @@ struct CloudFolderView: View {
                 FilesMessage(symbol: "exclamationmark.triangle", title: L10n.text("Couldn't Open This Folder"), message: failure.localizedDescription) {
                     Button(L10n.text("Retry")) { Task { await load() } }.controlButton(prominent: true)
                     if case CloudFilesError.signInRequired = failure, !drive.isAList {
-                        RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")) }.controlButton()
+                        RouteLink { CloudDriveView(expired: CloudProvider(rawValue: drive.key)) } label: { Text(L10n.text("Cloud Drive Accounts")) }.controlButton()
                     }
                     if case .alist(let server) = drive {
                         // A server adopted from another device arrives without its password (#2884),

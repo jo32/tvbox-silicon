@@ -15,24 +15,29 @@ struct CloudDriveView: View {
     @State private var error: String?
     @State private var saving = false
     @State private var showsManual = false
+    /// The drive whose saved sign-in it refused, opened from that drive's page (#8208): its row says so and offers Sign In
+    /// Again, which replaces the sign-in without signing out first. Cleared once a new one is saved.
+    @State private var expired: CloudProvider?
+    init(expired: CloudProvider? = nil) { _expired = State(initialValue: expired) }
     var body: some View {
         SettingsPage(title: L10n.text("Cloud Drive Accounts"), symbol: "externaldrive") {
             SettingsGroup(footer: store.extrasUnlocked ? L10n.text("Sign in to Quark and UC on their official page, and to Baidu and Aliyun by scanning a code with their phone app. Yingxia stores the login on this Mac and supplies it to the plugins you run.")
                             : L10n.text("Sign in to Quark and UC on their official page. Yingxia stores the login on this Mac.")) {
                 ForEach(CloudProvider.shown(store)) { provider in
                     let signedIn = provider.isSignedIn(accounts)
+                    let stale = signedIn && provider == expired
                     SettingsRow(symbol: provider.symbol, tint: provider.tint, title: provider.name,
-                                subtitle: L10n.text(signedIn ? "Signed In" : "Not Signed In")) {
-                        if signedIn {
+                                subtitle: stale ? L10n.text("Sign-In Expired") : L10n.text(signedIn ? "Signed In" : "Not Signed In")) {
+                        if stale {
+                            Button(L10n.text("Sign In Again")) { signIn(provider) }.settingsButton(prominent: true)
+                        } else if signedIn {
                             Button(L10n.text("Sign Out")) {
                                 provider.clear(&accounts)
                                 EmbeddedJarHost.forgetPluginSignIns(provider.pluginFiles)
                                 save()
                             }.settingsButton()
                         } else {
-                            Button(L10n.text("Sign In")) {
-                                if provider == .xunlei { texting = true } else if provider.signsInOnWeb { login = provider } else { scan = provider }
-                            }.settingsButton(prominent: true)
+                            Button(L10n.text("Sign In")) { signIn(provider) }.settingsButton(prominent: true)
                         }
                     }
                 }
@@ -66,11 +71,13 @@ struct CloudDriveView: View {
                 accounts = (try? CloudDriveAccounts.load()) ?? accounts
                 notice = L10n.text("Accounts saved. Retry the video source.")
                 error = nil
+                if expired == provider { expired = nil }
             }
         }
         .sheet(item: $scan) { provider in
             CloudCodeSignIn(provider: provider) {
                 accounts = (try? CloudDriveAccounts.load()) ?? accounts
+                if expired == provider { expired = nil }
                 save()
             }
         }
@@ -79,8 +86,12 @@ struct CloudDriveView: View {
                 accounts = (try? CloudDriveAccounts.load()) ?? accounts
                 notice = L10n.text("Accounts saved. Retry the video source.")
                 error = nil
+                if expired == .xunlei { expired = nil }
             }
         }
+    }
+    private func signIn(_ provider: CloudProvider) {
+        if provider == .xunlei { texting = true } else if provider.signsInOnWeb { login = provider } else { scan = provider }
     }
     private func save() {
         saving = true; notice = nil; error = nil
@@ -350,14 +361,27 @@ struct CloudDriveView: View {
     @State private var accounts = CloudDriveAccounts()
     @State private var login: CloudProvider?
     @State private var error: String?
+    /// The drive whose saved sign-in it refused, opened from that drive's page (#8208): its row says so and offers Sign In
+    /// Again, which replaces the sign-in without signing out first, and Apple TV focuses it. Cleared once a new one is saved.
+    @State private var expired: CloudProvider?
+    #if os(tvOS)
+    @FocusState private var focused: CloudProvider?
+    #endif
+    init(expired: CloudProvider? = nil) { _expired = State(initialValue: expired) }
     var body: some View {
         SettingsPage(title: L10n.text("Cloud Drive Accounts"), symbol: "externaldrive") {
             SettingsGroup(footer: footer) {
                 ForEach(CloudProvider.shown(store)) { provider in
                     let signedIn = provider.isSignedIn(accounts)
+                    let stale = signedIn && provider == expired
                     SettingsRow(symbol: provider.symbol, tint: provider.tint, title: provider.name,
-                                subtitle: L10n.text(signedIn ? "Signed In" : "Not Signed In")) {
-                        if signedIn {
+                                subtitle: stale ? L10n.text("Sign-In Expired") : L10n.text(signedIn ? "Signed In" : "Not Signed In")) {
+                        if stale {
+                            Button(L10n.text("Sign In Again")) { login = provider }.settingsButton(prominent: true)
+                                #if os(tvOS)
+                                .focused($focused, equals: provider)
+                                #endif
+                        } else if signedIn {
                             Button(L10n.text("Sign Out")) { signOut(provider) }.settingsButton()
                         } else {
                             Button(L10n.text("Sign In")) { login = provider }.settingsButton(prominent: true)
@@ -370,31 +394,39 @@ struct CloudDriveView: View {
             if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.rose) }
         }
         .task { reload() }
+        #if os(tvOS)
+        .defaultFocus($focused, expired)
+        #endif
         #if os(iOS)
         .sheet(item: $login) { provider in
-            if provider == .xunlei { XunleiSignInView(signedIn: reload) }
+            if provider == .xunlei { XunleiSignInView(signedIn: { signedIn(provider) }) }
             else if [.pan115, .tianyi, .pan123, .guangya].contains(provider) {
                 // 115, Tianyi Cloud, 123pan and Guangya have no sign-in page here, only the code to scan with their app on another phone.
                 NavigationStack {
-                    CloudCodeSignIn(provider: provider) { reload() }
+                    CloudCodeSignIn(provider: provider) { signedIn(provider) }
                         .navigationTitle(L10n.text("Sign In to %@", provider.name))
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { login = nil } } }
                 }
             } else if provider.qrDrive == nil {
-                WebSignInView(service: provider.webSignIn, signedIn: reload)
+                WebSignInView(service: provider.webSignIn, signedIn: { signedIn(provider) })
             } else {
-                WebSignInView(service: provider.webSignIn, signedIn: reload) {
-                    CloudCodeSignIn(provider: provider) { reload() }
+                WebSignInView(service: provider.webSignIn, signedIn: { signedIn(provider) }) {
+                    CloudCodeSignIn(provider: provider) { signedIn(provider) }
                 }
             }
         }
         #else
         .fullScreenCover(item: $login) { provider in
-            if provider == .xunlei { XunleiSignInView(signedIn: reload) }
-            else { CloudCodeSignIn(provider: provider) { reload() } }
+            if provider == .xunlei { XunleiSignInView(signedIn: { signedIn(provider) }) }
+            else { CloudCodeSignIn(provider: provider) { signedIn(provider) } }
         }
         #endif
+    }
+    /// A sign-in was saved: the row shows it, and an expired one no longer says so.
+    private func signedIn(_ provider: CloudProvider) {
+        if expired == provider { expired = nil }
+        reload()
     }
     private var footer: String {
         #if os(iOS)
@@ -417,6 +449,17 @@ struct CloudDriveView: View {
     }
 }
 #endif
+
+extension CloudProvider {
+    /// The account drive behind a drive source, to sign in to again when it refused the saved sign-in (#8208). Nil for
+    /// other sources and for servers (their password is kept with the server, not in Cloud Drive Accounts), and for a
+    /// drive this device's Cloud Drive Accounts doesn't list (China Mobile Cloud on Apple TV).
+    @MainActor static func expired(_ site: Site, _ store: Store) -> CloudProvider? {
+        guard let drive = CloudFilesSource.drive(of: site), drive.isAccount,
+              let provider = CloudProvider(rawValue: drive.key), shown(store).contains(provider) else { return nil }
+        return provider
+    }
+}
 
 enum CloudProvider: String, Identifiable, CaseIterable {
     case quark, uc, pan115, tianyi, pan123, guangya, yun139, baidu, aliyun, xunlei

@@ -4563,3 +4563,4 @@
 "History" = "歷史";
 "Turn this subscription on to see its sources." = "開啟此訂閱即可查看它的站點。";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "它的站點還沒有載入，或者都已放進你的分組或被隱藏。";
+"%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@不再接受已儲存的登入。重新登入後即可繼續瀏覽其中的檔案。";
