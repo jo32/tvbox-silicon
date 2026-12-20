@@ -180,7 +180,7 @@ struct PodcastsView: View {
                     .contextMenu {
                         Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { try? await library.refresh(show.feed) } }
                         Button(L10n.text(show.isOn ? "Turn Off" : "Turn On"),
-                               menuIcon: show.isOn ? "pause.circle" : "play.circle") {
+                               menuIcon: show.isOn ? "pause.fill" : "play.fill") {
                             library.setEnabled(show.feed, !show.isOn)
                         }
                         Divider()
@@ -312,7 +312,7 @@ struct PodcastsView: View {
                 .contextMenu {
                     Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { try? await library.refresh(show.feed) } }
                     Button(L10n.text(show.isOn ? "Turn Off" : "Turn On"),
-                           menuIcon: show.isOn ? "pause.circle" : "play.circle") {
+                           menuIcon: show.isOn ? "pause.fill" : "play.fill") {
                         library.setEnabled(show.feed, !show.isOn)
                     }
                     Divider()

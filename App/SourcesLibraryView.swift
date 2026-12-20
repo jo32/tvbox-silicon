@@ -1020,7 +1020,7 @@ struct SourcesLibraryView: View {
                     .contextMenu {
                         Button { feeds.setEnabled(feed, !feed.isOn) } label: {
                             Label(L10n.text(feed.isOn ? "Turn Off" : "Turn On"),
-                                  systemImage: feed.isOn ? "pause.circle" : "play.circle")
+                                  menuIcon: feed.isOn ? "pause.fill" : "play.fill")
                         }
                         Button(role: .destructive) { feeds.remove(feed) } label: {
                             Label(L10n.text("Remove"), menuIcon: "trash")
