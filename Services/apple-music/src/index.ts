@@ -7,8 +7,9 @@
 import { AppleMusic, UpstreamError } from "./apple.ts";
 import { album, artist, identify, playlist, STOREFRONTS } from "./catalog.ts";
 import { currentToken } from "./token.ts";
+import { clientAuth, type ClientAuthEnv } from "./client-auth.ts";
 
-interface Env {
+interface Env extends ClientAuthEnv {
   LIMITER: RateLimit;
   // Secrets (wrangler secret put): the AuthKey_XXXX.p8 text, its Key ID, and the team's ID.
   MUSICKIT_KEY: string;
@@ -67,6 +68,9 @@ export default {
     if (request.method !== "GET") return new Response(null, { status: 405 });
     const input = readInput(url);
     if (!input) return new Response(null, { status: url.pathname.startsWith("/v1/") ? 400 : 404 });
+    // The app's signature (src/client-auth.ts): counted, and refused without it only when CLIENT_AUTH is "enforce".
+    const refused = await clientAuth(request, env, { worker: "music", route: input.kind, appOnly: true });
+    if (refused) return refused;
     // The same question from anyone has the same answer: kept at the edge, before any rate limit or token.
     const cache = caches.default;
     const key = new Request(url.toString());

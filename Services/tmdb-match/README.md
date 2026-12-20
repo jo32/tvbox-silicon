@@ -201,28 +201,32 @@ reasons. A build makes at most about 30 outside requests (Workers Free allows 50
 
 Add the table to an existing database with `migrations/0005-calendars.sql`.
 
-## Server pass (App Attest), soft mode
+## Client check: App Attest pass + build key (count mode)
 
-`src/attest.ts` + `src/attest-routes.ts`, app side `Sources/TVCore/ServerPass.swift`. The app proves with App Attest
-that it is Yingxia signed by our team (WWNM49L69R + our bundle IDs) and gets a 14-day token it sends as
-`X-Yingxia-Pass`; renamed forks re-signed with another Apple ID can't get one. **Soft mode: nothing is refused.** Each
-request (1 in `ATTEST_LOG_SAMPLE`, pictures not counted) is only counted in `attest_stats` by what it carried:
+Renamed forks (Greasy TV, 影栗, XiMPlayer…) ship our app under another name and call our Workers. Two proofs tell the
+real app apart, app side `Sources/TVCore/ServerPass.swift`:
 
-- `absent`: no header (app versions before the pass, or a fork built from older source)
-- `none:<why>`: the app has no pass yet: `pending`, `unsupported` (simulator, or no App Attest on that device/OS),
-  `deferred` (`ATTEST_PERCENT`), `failed:<code>` (e.g. `failed:app-id:…` = Apple certified another App ID: a fork)
-- `ok:<p|d>:<bundle>`: a valid pass (p = production/TestFlight/release, d = development build)
-- `bad` / `expired`: a forged or old token
+- **App Attest pass** (`X-Yingxia-Pass`, this Worker only): `src/attest.ts` + `src/attest-routes.ts`. Apple certifies a
+  Secure Enclave key for our App ID (WWNM49L69R + our bundle IDs); we answer with a 14-day token. Can't be copied.
+  Outcomes per day in D1 `attest_events` (`app-id:<hash>` = certified for someone else's App ID: a fork).
+- **Build key** (`X-Yingxia-Sig`, every Worker): `src/client-auth.ts`, the same file in error-reports, apple-music,
+  yingxia-accounts and yingxia-sources (test/client-auth-copies.test.ts keeps the app repo's copies equal). Release and
+  device builds sign each request with an Ed25519 key that is in no repo: `~/.config/yingxia/script-keys/api1.key`,
+  embedded by Scripts/generate-script-vault.sh. Public half in each Worker's `CLIENT_KEYS`. Covers what App Attest can't
+  (Macs, devices without a Secure Enclave, our own IPAs re-signed); weaker, since it ships inside our builds.
 
-`X-Yingxia-Client` adds bundle ID, display name, version and platform; `ua` is the User-Agent's first word.
-Setup: `wrangler secret put ATTEST_SECRET` (random), `wrangler d1 execute yingxia-tmdb --remote --file migrations/0009-attest.sql`.
+`CLIENT_AUTH` per Worker: `count` (now: nothing refused) | `enforce` (app-only routes need a valid signature or pass;
+401 "please update" otherwise) | `off`. Before enforcing a Worker, check its counts: browsers (`ua` Mozilla) on
+app-only routes, and the share of `none` from current versions. Old versions without the key break when enforcing.
+
+Counts: Analytics Engine dataset `yingxia_client_auth`, blobs = worker, route, sig (ok/none/bad/stale/unknown-key),
+pass (tmdb only: absent/none:<why>/ok:<p|d>:<bundle>/bad/expired), bundle, name, ua, app|open. Query with the SQL API
+(`POST https://api.cloudflare.com/client/v4/accounts/<account>/analytics_engine/sql`, wrangler's OAuth token works):
 
 ```sql
--- Who calls, by pass, last 3 days
-SELECT pass, bundle, name, SUM(n) AS requests FROM attest_stats WHERE day >= date('now', '-3 days')
-GROUP BY pass, bundle, name ORDER BY requests DESC LIMIT 50;
--- Attestation outcomes (app-id:<hash> = certified for someone else's App ID)
-SELECT day, kind, result, n FROM attest_events ORDER BY day DESC, n DESC LIMIT 50;
+SELECT blob1 AS worker, blob3 AS sig, blob4 AS pass, blob6 AS name, blob7 AS ua, SUM(_sample_interval) AS requests
+FROM yingxia_client_auth WHERE timestamp > NOW() - INTERVAL '1' DAY
+GROUP BY worker, sig, pass, name, ua ORDER BY requests DESC LIMIT 50
 ```
 
-Enforcing later (not done): refuse `/v1/*` without `ok:` once the share of `absent` from current app versions is low.
+D1 `attest_stats` (soft-mode counts of the first deploy, 12-20) is no longer written.

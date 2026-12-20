@@ -22,10 +22,12 @@ import type { DoubanTitle } from "./douban.ts";
 import { forward, relayTarget } from "./proxy.ts";
 import { doubanTMDB, readItems } from "./douban-tmdb.ts";
 import { answer } from "./answers.ts";
-import { attestRoute, type AttestEnv, countPass } from "./attest-routes.ts";
+import { attestRoute, type AttestEnv } from "./attest-routes.ts";
+import { classify, routeGroup } from "./attest.ts";
+import { clientAuth, type ClientAuthEnv } from "./client-auth.ts";
 import { buildCalendar, type Calendar, calendarFor, type CalendarKind, type CalendarStore, coverSource, isRegion, servingCovers } from "./calendar.ts";
 
-interface Env extends AttestEnv {
+interface Env extends AttestEnv, ClientAuthEnv {
   DB: D1Database;
   GEMINI_RELAY: DurableObjectNamespace<GeminiRelay>;
   MATCH_LIMITER: RateLimit;
@@ -560,10 +562,16 @@ async function lookup(request: Request, env: Env, ctx: ExecutionContext): Promis
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
-    // Server pass (src/attest-routes.ts): its endpoints, and soft-mode counting of every other request.
+    // Server pass endpoints (src/attest-routes.ts), then the client check (src/client-auth.ts): the app's signature
+    // or its App Attest pass. Pictures (cover/proxy) are neither counted nor checked.
     const attest = await attestRoute(request, env, ctx, pathname);
     if (attest) return attest;
-    countPass(request, env, ctx, pathname);
+    const group = routeGroup(pathname);
+    if (group) {
+      const { pass } = await classify(request.headers, env.ATTEST_SECRET);
+      const refused = await clientAuth(request, env, { worker: "tmdb", route: group, appOnly: true, pass });
+      if (refused) return refused;
+    }
     if (pathname === "/v1/match" && request.method === "POST") return match(request, env, ctx);
     if (pathname === "/v1/details" && request.method === "GET") return lookup(request, env, ctx);
     if (pathname === "/v1/catalog/search" && request.method === "GET") return searchCatalog(request, env, ctx);
@@ -592,7 +600,6 @@ export default {
     await env.DB.prepare("DELETE FROM trakt_ratings WHERE expires < ?").bind(now).run().catch(() => undefined);
     await env.DB.prepare("DELETE FROM douban_tmdb WHERE checked < ?").bind(now - 60 * DAY).run().catch(() => undefined);
     const before = new Date((now - 60 * DAY) * 1000).toISOString().slice(0, 10);
-    await env.DB.prepare("DELETE FROM attest_stats WHERE day < ?").bind(before).run().catch(() => undefined);
     await env.DB.prepare("DELETE FROM attest_events WHERE day < ?").bind(before).run().catch(() => undefined);
   },
 } satisfies ExportedHandler<Env>;
