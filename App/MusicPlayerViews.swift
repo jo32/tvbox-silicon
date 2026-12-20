@@ -1458,6 +1458,22 @@ struct MusicScrubber: View {
         }, names: files.map(\.lastPathComponent))
     }
 
+    var updateCount: Int { sources.filter { $0.origin != nil }.count }
+
+    func reload() { sources = LXSourceLibrary.shared.sources }
+
+    func updateAll() {
+        guard !busy else { return }
+        busy = true; message = nil
+        Task {
+            let failures = await LXSourceLibrary.shared.refreshAll()
+            reload()
+            failed = failures > 0
+            message = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
+            busy = false
+        }
+    }
+
     func enabled(_ source: LXSource) -> Binding<Bool> {
         Binding(get: { self.sources.first { $0.id == source.id }?.enabled ?? false }, set: { on in
             LXSourceLibrary.shared.setEnabled(source.id, on)
@@ -1545,6 +1561,10 @@ struct MusicLXSourcesSection: View {
     @State private var address = ""
     var body: some View {
         TVSettingsSection(footer: [model.message, MusicLXSourcesModel.note].compactMap { $0 }.joined(separator: "\n\n")) {
+            if model.updateCount > 0 {
+                TVSettingsAction(title: L10n.text("Update All (%lld)", model.updateCount), busy: model.busy) { model.updateAll() }
+                    .disabled(model.busy)
+            }
             ForEach(model.sources) { source in
                 TVSettingsToggle(title: source.info.name, detail: MusicLXSourcesModel.detail(source), isOn: model.enabled(source))
                 if !model.isFirst(source) {
@@ -1564,6 +1584,7 @@ struct MusicLXSourcesSection: View {
                     address = ""
                 }
         }
+        .onReceive(NotificationCenter.default.publisher(for: LXSourceLibrary.changed)) { _ in model.reload() }
     }
 }
 #else
@@ -1678,6 +1699,41 @@ struct MusicLXSourcesSection: View {
         }, names: files.map(\.lastPathComponent))
     }
 
+    var updateCount: Int { items.filter { $0.origin != nil }.count }
+
+    func reload() { items = MusicExtensionLibrary.shared.extensions }
+
+    func updateAll() {
+        guard !busy else { return }
+        busy = true; message = nil
+        Task {
+            let failures = await MusicExtensionLibrary.shared.refreshAll()
+            reload()
+            failed = failures > 0
+            message = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
+            changed()
+            busy = false
+        }
+    }
+
+    func update(_ item: MusicExtension) {
+        guard item.origin != nil, !busy else { return }
+        busy = true; message = nil; failed = false
+        Task {
+            do {
+                let result = try await MusicExtensionLibrary.shared.update(item.id)
+                reload()
+                message = result.changed ? L10n.text("Updated “%@”.", result.item.name) : L10n.text("“%@” is up to date.", item.name)
+                if result.changed { changed() }
+            } catch {
+                SourceRefresh.failure("music extension", error)
+                failed = true
+                message = L10n.text("%@ could not be refreshed; its last copy stays in use.", item.name)
+            }
+            busy = false
+        }
+    }
+
     func enabled(_ item: MusicExtension) -> Binding<Bool> {
         Binding(get: { self.items.first { $0.id == item.id }?.enabled ?? false }, set: { on in
             MusicExtensionLibrary.shared.setEnabled(item.id, on)
@@ -1742,8 +1798,15 @@ struct MusicExtensionsSection: View {
     @State private var address = ""
     var body: some View {
         TVSettingsSection(footer: [model.message, MusicExtensionsModel.note].compactMap { $0 }.joined(separator: "\n\n")) {
+            if model.updateCount > 0 {
+                TVSettingsAction(title: L10n.text("Update All (%lld)", model.updateCount), busy: model.busy) { model.updateAll() }
+                    .disabled(model.busy)
+            }
             ForEach(model.items) { item in
                 TVSettingsToggle(title: item.name, detail: MusicExtensionsModel.detail(item), isOn: model.enabled(item))
+                if item.origin != nil {
+                    TVSettingsAction(title: L10n.text("Update “%@”", item.name)) { model.update(item) }.disabled(model.busy)
+                }
                 TVSettingsAction(title: L10n.text("Remove “%@”", item.name), destructive: true) { model.remove(item) }
             }
             // Apple TV has no files to pick: extensions come from an address.
@@ -1755,6 +1818,7 @@ struct MusicExtensionsSection: View {
                     address = ""
                 }
         }
+        .onReceive(NotificationCenter.default.publisher(for: MusicExtensionLibrary.changed)) { _ in model.reload() }
         .onAppear { model.changed = { [store] in Task { @MainActor in store.musicHomes.sourcesChanged(.ext) } } }
     }
 }

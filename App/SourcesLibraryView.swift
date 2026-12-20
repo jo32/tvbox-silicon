@@ -177,10 +177,10 @@ struct SourcesLibraryView: View {
                                     withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("library." + section, anchor: .top) }
                                 }
                             },
-                            refresh: store.subscriptions.isEmpty ? nil : { Task { await store.refreshSubscriptions() } })
+                            refresh: store.hasRefreshableSources ? { Task { await store.refreshSubscriptions() } } : nil)
                 .id("library.top")
                 // A failed add or refresh; a good one shows in the cards themselves.
-                if let message = store.importError { StatusNotice(text: message) }
+                if let message = store.importError ?? store.refreshNotice { StatusNotice(text: message) }
                 sections(groups: groups, collections: collections, sites: sites)
             }
             .pageContainer()
@@ -244,7 +244,7 @@ struct SourcesLibraryView: View {
         if shows(.novels), hasNovels { novelSection }
         if shows(.rss), hasFeeds { rssSection }
         // Manage holds mixed on/off actions; it belongs to everything or Subscriptions, not the switched-off view.
-        if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
+        if shows(.subscriptions), store.hasRefreshableSources || store.subscription != nil { manageSection(sites: sites) }
     }
     #endif
 
@@ -260,7 +260,7 @@ struct SourcesLibraryView: View {
             // The overview's and the Subscriptions page's: the other pages add from their own tiles.
             if page == nil || page == .subscriptions {
             #if os(macOS)
-            if !store.subscriptions.isEmpty {
+            if store.hasRefreshableSources {
                 ToolbarItem(placement: .primaryAction) {
                     Button { Task { await store.refreshSubscriptions() } } label: {
                         Label(L10n.text("Refresh All"), systemImage: "arrow.clockwise")
@@ -398,10 +398,10 @@ struct SourcesLibraryView: View {
                 } else {
                     OverviewHeader(sites: sites, subscriptionCount: store.subscriptions.count, importing: store.importing,
                                    browse: { open { SitesView() } },
-                                   refresh: store.subscriptions.isEmpty ? nil : { Task { await store.refreshSubscriptions() } },
+                                   refresh: store.hasRefreshableSources ? { Task { await store.refreshSubscriptions() } } : nil,
                                    add: openAdd)
                     // A failed add or refresh; a good one shows on the cards themselves.
-                    if let message = store.importError { StatusNotice(text: message) }
+                    if let message = store.importError ?? store.refreshNotice { StatusNotice(text: message) }
                     overviewSubscriptions.padding(.top, OverviewMetrics.sectionGap)
                     overviewLibrary(sourceCount: sites.count).padding(.top, OverviewMetrics.sectionGap)
                 }
@@ -449,6 +449,7 @@ struct SourcesLibraryView: View {
         libraryScroll(refreshes: page == .subscriptions || page == .off) {
             switch page {
             case .subscriptions, .off:
+                if let message = store.refreshNotice { StatusNotice(text: message) }
                 let groups = store.sourceGroups(includeHidden: false)
                 subscriptionSection(groups: groups, collections: libraryCollections(groups))
             case .drives: driveSection
@@ -487,7 +488,7 @@ struct SourcesLibraryView: View {
         #if os(iOS)
         // Unclipped so cards' shadows aren't cut. Refresh All by pulling, where the subscriptions show.
         if refreshes {
-            scroll.scrollClipDisabled().refreshable { if !store.subscriptions.isEmpty { await store.refreshSubscriptions() } }
+            scroll.scrollClipDisabled().refreshable { if store.hasRefreshableSources { await store.refreshSubscriptions() } }
                 .screenBackdrop()
         } else {
             scroll.scrollClipDisabled().screenBackdrop()
@@ -518,7 +519,7 @@ struct SourcesLibraryView: View {
         if !MangaStore.shared.repositories.isEmpty { pages.append(.manga) }
         if hasNovels { pages.append(.novels) }
         if hasFeeds { pages.append(.rss) }
-        if !store.subscriptions.isEmpty || store.subscription != nil { pages.append(.manage) }
+        if store.hasRefreshableSources || store.subscription != nil { pages.append(.manage) }
         return pages
     }
 
@@ -823,7 +824,7 @@ struct SourcesLibraryView: View {
     }
 
     private var refreshAllAction: (() -> Void)? {
-        if store.subscriptions.isEmpty || selecting { return nil }
+        if !store.hasRefreshableSources || selecting { return nil }
         return { Task { await store.refreshSubscriptions() } }
     }
 
@@ -1430,7 +1431,7 @@ struct SourcesLibraryView: View {
                     .tileButton()
                     .accessibilityIdentifier("sources.doh")
                 }
-                if !store.subscriptions.isEmpty {
+                if store.hasRefreshableSources {
                     let mode = SubscriptionAutoUpdate(rawValue: autoUpdateInterval) ?? .off
                     let row = LibraryRow(symbol: "k-rotate-cw-green", tint: .green, title: L10n.text("Auto Update Subscriptions"),
                                          value: mode.title, choice: true)
@@ -2141,10 +2142,10 @@ private struct OverviewHeader: View {
                     if !sites.isEmpty {
                         glassButton(L10n.text("Browse"), symbol: "square.grid.2x2", id: "sources.browseAll", action: browse)
                     }
-                    if let refresh {
-                        glassButton(L10n.text("Refresh All"), symbol: "arrow.clockwise", id: "sources.header.refreshAll", action: refresh)
-                            .disabled(importing)
-                    }
+                }
+                if let refresh {
+                    glassButton(L10n.text("Refresh All"), symbol: "arrow.clockwise", id: "sources.header.refreshAll", action: refresh)
+                        .disabled(importing)
                 }
             }
         }

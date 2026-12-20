@@ -11,6 +11,7 @@ public struct MangaRepositoryEntry: Codable, Hashable, Sendable, Identifiable {
     /// False for a Tachiyomi/Mihon extension with no JAR build: listed so the viewer can see
     /// what a repository holds, but only the JAR runs in Yingxia's plugin runtime, not the APK.
     public var installable: Bool = true
+    var repository: URL?
     public var id: String { key ?? address.absoluteString }
 }
 
@@ -22,6 +23,9 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     /// Where its script came from, for updates; nil when pasted or imported.
     public var origin: URL?
     public var installed: Date
+    /// The last successful check, on this profile. Old records use the installation date.
+    var checked: Date?
+    var repository: URL?
     /// The script's checksum: a changed script restarts the source's runtime.
     public var revision: String
     /// `"py"` for a TVBox Python spider read as a comic source (`ComicPythonSource`);
@@ -33,6 +37,7 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     public var isPython: Bool { kind == "py" }
     public var isTachiyomi: Bool { kind == "tachiyomi" }
     public var id: String { key }
+    var updateKey: String { isTachiyomi ? MangaSources.packageName(of: key) : key }
 }
 
 /// A comic source list the viewer subscribed to, with the name they gave it (#3501), as a book source
@@ -260,11 +265,11 @@ public final class MangaSources: @unchecked Sendable {
     }
 
     /// The sources a repository lists. Addresses are resolved against the index's own address.
-    public func entries(of repository: URL) async throws -> [MangaRepositoryEntry] {
-        let (data, origin) = try await HTTPClient().get(repository)
+    public func entries(of repository: URL, http: HTTPClient = HTTPClient()) async throws -> [MangaRepositoryEntry] {
+        let (data, origin) = try await http.get(repository, fresh: true)
         guard let items = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
             if let extensions = TachiyomiRepository.extensions(in: data) {
-                return extensions.map { $0.entry }
+                return extensions.map { var entry = $0.entry; entry.repository = repository; return entry }
             }
             throw TVError.unsupported(L10n.text("This address is not a Venera source list."))
         }
@@ -273,8 +278,81 @@ public final class MangaSources: @unchecked Sendable {
             let link = MangaValue.string(item["url"])
             guard let address = (link.flatMap { URL(string: $0) }) ?? file.flatMap({ URL(string: $0, relativeTo: origin)?.absoluteURL }) else { return nil }
             return MangaRepositoryEntry(name: MangaValue.string(item["name"]) ?? file ?? "", key: MangaValue.string(item["key"]), address: address,
-                                        version: MangaValue.string(item["version"]) ?? "", description: MangaValue.string(item["description"]) ?? "")
+                                        version: MangaValue.string(item["version"]) ?? "", description: MangaValue.string(item["description"]) ?? "", repository: repository)
         }
+    }
+
+    /// A repository is fetched once, and a multi-language JAR is checked and installed once.
+    /// Older installations recorded only the download URL. Match that URL (or a versioned JAR
+    /// from the same host) before trusting a list to replace an installed source.
+    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> Int {
+        let profile = root
+        let due = installed.filter { SourceSync.fetchable($0.origin) != nil && mode.isDue(fetched: $0.checked ?? $0.installed) }
+        guard !due.isEmpty else { return 0 }
+        let keys = Set(due.map(\.updateKey))
+        var listings: [String: [MangaRepositoryEntry]] = [:]
+        var unavailable = Set<URL>()
+        for url in repositories where SourceSync.fetchable(url) != nil && due.contains(where: { $0.repository == nil || $0.repository == url }) {
+            guard !Task.isCancelled, root == profile else { return 0 }
+            do {
+                for entry in try await entries(of: url, http: http) where entry.installable {
+                    if let key = entry.key, keys.contains(key) { listings[key, default: []].append(entry) }
+                }
+            } catch {
+                unavailable.insert(url)
+                SourceRefresh.failure("manga.index", error)
+            }
+        }
+        var failures = 0
+        var checked = Set<String>(), attempted = Set<String>()
+        for source in due {
+            guard !Task.isCancelled, root == profile else { break }
+            let key = source.updateKey
+            guard attempted.insert(key).inserted, installed(source.key) == source, let origin = source.origin else { continue }
+            let entry = listings[key]?.first {
+                guard ($0.address.pathExtension.lowercased() == "jar") == source.isTachiyomi else { return false }
+                if let repository = source.repository { return $0.repository == repository }
+                return $0.address == origin || (source.isTachiyomi && $0.address.host() == origin.host())
+            }
+            do {
+                if let entry {
+                    if hasUpdate(entry) {
+                        guard SourceSync.fetchable(entry.address) != nil else { throw TVError.invalidURL }
+                        try await install(from: entry.address, entry: entry, replacing: source, http: http)
+                    }
+                } else if source.repository.map(unavailable.contains) ?? !unavailable.isEmpty {
+                    failures += 1
+                    continue
+                } else if source.repository.map(repositories.contains) != true {
+                    // A standalone Venera script carries its own version. Python spiders have only their text.
+                    // JARs have no comparable version outside their repository.
+                    guard !source.isTachiyomi else { continue }
+                    try await install(from: origin, replacing: source, http: http)
+                }
+                checked.insert(key)
+            } catch { failures += SourceRefresh.failure("manga", error) }
+        }
+        recordChecks(checked, profile: profile)
+        return failures
+    }
+
+    private func recordChecks(_ keys: Set<String>, profile: URL) {
+        lock.withLock {
+            guard profile == root, !keys.isEmpty else { return }
+            let now = Date()
+            for index in list.indices where keys.contains(list[index].updateKey) && list[index].origin != nil {
+                list[index].checked = now
+            }
+            save()
+        }
+    }
+
+    /// A manual update from the installed row also counts as a check, including an unchanged script.
+    public func update(_ source: MangaInstalledSource) async throws {
+        guard let origin = SourceSync.fetchable(source.origin) else { throw TVError.invalidURL }
+        let profile = root
+        try await install(from: origin, replacing: source, manual: true)
+        recordChecks([source.updateKey], profile: profile)
     }
 
     // MARK: Sources
@@ -286,17 +364,26 @@ public final class MangaSources: @unchecked Sendable {
     /// itself: its key, name and version are the entry's, so the list recognises it installed and updated.
     @discardableResult
     public func install(from address: URL, entry: MangaRepositoryEntry? = nil) async throws -> MangaInstalledSource {
+        let current = entry?.key.flatMap { address.pathExtension.lowercased() == "jar" ? installedExtension($0) : installed($0) }
+        return try await install(from: address, entry: entry, replacing: current)
+    }
+
+    @discardableResult
+    private func install(from address: URL, entry: MangaRepositoryEntry? = nil, replacing current: MangaInstalledSource?,
+                         manual: Bool = false, http: HTTPClient = HTTPClient()) async throws -> MangaInstalledSource {
         if address.pathExtension.lowercased() == "apk" {
             throw TVError.unsupported(L10n.text("This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address."))
         }
         // Fresh: a host serving the script with a long max-age would otherwise lock installs and
         // updates to the cached copy for days, so an updated source never arrives.
-        let (data, _) = try await HTTPClient().get(address, fresh: true)
+        let (data, _) = try await http.get(address, fresh: true)
+        try Task.checkCancellation()
+        if let current, entry == nil, PluginChecksum.sha256(data) == current.revision { return current }
         if address.pathExtension.lowercased() == "jar" {
-            return try await install(data: data, entry: entry, origin: address)
+            return try await install(data: data, entry: entry, origin: address, replacing: current)
         }
         try PluginDownloads.refuseWebPageScript(data)
-        return try await install(code: String(decoding: data, as: UTF8.self), origin: address, entry: entry)
+        return try await install(code: String(decoding: data, as: UTF8.self), origin: address, entry: entry, replacing: current, manual: manual)
     }
 
     /// Installs a Tachiyomi/Mihon extension archive already downloaded, as a repository entry
@@ -308,23 +395,26 @@ public final class MangaSources: @unchecked Sendable {
     }
 
     @discardableResult
-    func install(data: Data, entry: MangaRepositoryEntry?, origin: URL?) async throws -> MangaInstalledSource {
+    func install(data: Data, entry: MangaRepositoryEntry?, origin: URL?, replacing current: MangaInstalledSource? = nil) async throws -> MangaInstalledSource {
         let probed = try await TachiyomiHost.probe(data: data)
         guard let packageName = probed.first?.packageName else {
             throw TVError.unsupported(L10n.text("This Tachiyomi/Mihon extension has no sources Yingxia can run."))
         }
         let infos = probed.filter { $0.packageName == packageName }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try data.write(to: folder.appendingPathComponent(packageName + ".jar"), options: .atomic)
+        if let current, !current.isTachiyomi || Self.packageName(of: current.key) != packageName { throw TVError.invalidConfiguration }
         let revision = PluginChecksum.sha256(data)
         let sources = infos.map { info in
             MangaInstalledSource(key: info.key,
                                  name: infos.count > 1 && !info.lang.isEmpty ? "\(info.name) (\(info.lang))" : info.name,
-                                 version: entry?.version ?? "", origin: origin, installed: Date(),
-                                 revision: revision, kind: "tachiyomi")
+                                 version: entry?.version ?? current?.version ?? "", origin: origin, installed: Date(),
+                                 repository: entry?.repository ?? current?.repository, revision: revision, kind: "tachiyomi")
         }
         var stale: [String] = []
-        lock.withLock {
+        try lock.withLock {
+            try Task.checkCancellation()
+            if let current, !list.contains(current) { throw CancellationError() }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: folder.appendingPathComponent(packageName + ".jar"), options: .atomic)
             // A source the new archive no longer holds goes with the old one.
             let keys = Set(sources.map(\.key))
             stale = list.filter { $0.isTachiyomi && Self.packageName(of: $0.key) == packageName
@@ -343,31 +433,50 @@ public final class MangaSources: @unchecked Sendable {
 
     @discardableResult
     public func install(code: String, origin: URL?, entry: MangaRepositoryEntry? = nil) async throws -> MangaInstalledSource {
+        try await install(code: code, origin: origin, entry: entry, replacing: nil, manual: false)
+    }
+
+    private func install(code: String, origin: URL?, entry: MangaRepositoryEntry?,
+                         replacing current: MangaInstalledSource?, manual: Bool) async throws -> MangaInstalledSource {
         // A Python spider does not describe itself; its name and key are read off the script
         // and where it came from (`ComicPythonSource.identity`), and it is kept as `.py`.
         let python = ComicPythonSource.isPython(code: code, origin: origin)
         let described: (key: String, name: String, version: String)
+        if let current, current.isTachiyomi || current.isPython != python { throw TVError.invalidConfiguration }
         if python {
+            if let current {
+                let reply = try await ComicPythonHost.shared.request(key: current.key, script: code, origin: origin, params: [:])
+                _ = try ComicPythonHost.result(reply)
+            }
             let identity = ComicPythonSource.identity(code: code, origin: origin)
             let listed = entry?.key.flatMap { $0.isEmpty || $0.contains("/") || $0 == "." || $0 == ".." ? nil : $0 }
-            described = (listed ?? identity.key,
+            described = (current?.key ?? listed ?? identity.key,
                          entry.flatMap { $0.name.isEmpty ? nil : $0.name } ?? identity.name,
-                         entry?.version ?? "")
+                         entry?.version ?? current?.version ?? "")
         } else {
             let info = try await MangaRuntime.shared.inspect(code: code)
+            if let current {
+                guard info.key == current.key else { throw TVError.invalidConfiguration }
+                if !manual, Self.compare(info.version, current.version) != .orderedDescending {
+                    if entry == nil { return current }
+                    throw TVError.invalidConfiguration
+                }
+            }
             described = (info.key, info.name, info.version)
         }
         let key = described.key
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(code.utf8).write(to: file(key, kind: python ? "py" : nil), options: .atomic)
-        // Replacing a source of the other kind under the same key leaves no script behind
-        // for a later read to pick up by mistake.
-        try? FileManager.default.removeItem(at: file(key, kind: python ? nil : "py"))
         let source = MangaInstalledSource(key: key, name: described.name, version: described.version,
-                                          origin: origin, installed: Date(),
+                                          origin: origin, installed: Date(), repository: entry?.repository ?? current?.repository,
                                           revision: PluginChecksum.sha256(Data(code.utf8)),
                                           kind: python ? "py" : nil)
-        lock.withLock {
+        try lock.withLock {
+            try Task.checkCancellation()
+            if let current, !list.contains(current) { throw CancellationError() }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(code.utf8).write(to: file(key, kind: python ? "py" : nil), options: .atomic)
+            // Replacing a source of the other kind under the same key leaves no script behind
+            // for a later read to pick up by mistake.
+            try? FileManager.default.removeItem(at: file(key, kind: python ? nil : "py"))
             if let index = list.firstIndex(where: { $0.key == source.key }) { list[index] = source } else { list.append(source) }
             save()
         }
@@ -413,7 +522,7 @@ public final class MangaSources: @unchecked Sendable {
         guard let key = entry.key else { return false }
         let current = ["jar", "apk"].contains(entry.address.pathExtension.lowercased())
             ? installedExtension(key) : installed(key)
-        guard let current else { return false }
+        guard let current, SourceSync.fetchable(current.origin) != nil else { return false }
         return Self.compare(entry.version, current.version) == .orderedDescending
     }
 

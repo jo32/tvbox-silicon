@@ -16,6 +16,19 @@ struct MangaSourcesView: View {
     @State private var updateMessage: String?
     @State private var filter = ""
 
+    private var canUpdate: Bool { store.sources.contains { $0.origin != nil } }
+
+    private func updateAll() {
+        guard !working else { return }
+        working = true; updateMessage = nil
+        Task {
+            let failures = await MangaSources.shared.refreshAll()
+            store.reloadSources()
+            updateMessage = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
+            working = false
+        }
+    }
+
     var body: some View {
         #if os(tvOS)
         tvBody
@@ -30,7 +43,10 @@ struct MangaSourcesView: View {
         SettingsPage(title: L10n.text("Comic Sources"), symbol: "books.vertical",
                      subtitle: L10n.text("Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own.")) {
             SettingsGroup(title: L10n.text("Installed"),
-                          footer: store.sources.isEmpty ? L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.") : nil) {
+                          footer: store.sources.isEmpty ? L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.") : updateMessage) {
+                if canUpdate {
+                    TVSettingsAction(title: L10n.text("Refresh All"), busy: working, action: updateAll).disabled(working)
+                }
                 ForEach(store.sources) { source in
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         TVSettingsRowLabel(title: source.name, detail: source.version.isEmpty ? nil : source.version,
@@ -83,6 +99,10 @@ struct MangaSourcesView: View {
         let shownRepositories = self.shownRepositories
         return List {
             Section {
+                if canUpdate {
+                    SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Refresh All"), busy: working, action: updateAll)
+                        .disabled(working)
+                }
                 if store.sources.isEmpty {
                     Text(L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.")).foregroundStyle(.secondary)
                 } else if shown.isEmpty {
@@ -105,8 +125,8 @@ struct MangaSourcesView: View {
                         // A source installed by address (or from a list) can be fetched again from where it
                         // came from; install replaces it in place, keeping its settings and place in the list.
                         // Pasted or imported sources have no origin, so they offer no update.
-                        if let origin = source.origin {
-                            Button(L10n.text("Update")) { update(source, from: origin) }
+                        if source.origin != nil {
+                            Button(L10n.text("Update")) { update(source) }
                                 .disabled(working)
                         }
                         Button(L10n.text("Remove"), role: .destructive) { Task { await store.remove(source.key) } }
@@ -191,12 +211,13 @@ struct MangaSourcesView: View {
 
     /// Fetches an installed source again from its origin. A failed fetch leaves the installed
     /// script untouched: `install(from:)` only replaces it after the new script inspects cleanly.
-    private func update(_ source: MangaInstalledSource, from origin: URL) {
+    private func update(_ source: MangaInstalledSource) {
         working = true; updateMessage = nil
         Task {
             defer { working = false }
             do {
-                try await store.install(origin)
+                try await MangaSources.shared.update(source)
+                store.reloadSources()
                 updateMessage = L10n.text("Updated “%@”.", source.name)
             } catch { updateMessage = error.mangaMessage }
         }

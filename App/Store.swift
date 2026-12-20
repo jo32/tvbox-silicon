@@ -77,11 +77,16 @@ import TVCore
     /// The movies favorited from Discover (#2782).
     private(set) var followedTitles: FollowedTitles
     var importing = false
+    @ObservationIgnored private var sourceRefresh: Task<Void, Never>?
     var error: String?
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
     /// iPhone and iPad that alert closed the Add Subscription sheet over it and took the viewer out of the form (#357).
     var importError: String?
-    var notice: String?
+    var notice: String? {
+        didSet { refreshNotice = nil }
+    }
+    /// The Sources status row shows refresh failures, never unrelated successful import messages.
+    private(set) var refreshNotice: String?
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
         didSet {
@@ -617,6 +622,7 @@ import TVCore
     /// profile it belongs to; RootView is rebuilt for the new profile, so no page of the last one stays on screen.
     func openProfile(_ target: Profile) {
         guard target.id != profile.id, switchesProfiles else { return }
+        sourceRefresh?.cancel()
         music.stop()
         playing = nil
         cancelEpisodeSelection(); cancelResume()
@@ -1172,16 +1178,43 @@ import TVCore
         guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
         return !Subscription.isLivePlaylist(Data(data.prefix(262_144)), origin: file)
     }
-    /// Fetches every enabled subscription again; one that fails keeps its last good copy.
-    func refreshSubscriptions() async { await refreshSubscriptions(subscriptions.filter(\.enabled)) }
-    func refreshSubscriptions(_ entries: [SubscriptionEntry]) async {
-        guard !importing else { return }
-        importing = true; importError = nil; notice = nil
-        defer { importing = false }
-        await fetch(entries)
-        await NovelStore.shared.refreshLists()
-        let failed = subscriptions.filter { $0.enabled && subscriptionErrors[$0.address] != nil && !ImportedFiles.isMissing($0.address) }.count
-        if failed > 0 { notice = L10n.text("%lld subscriptions could not be refreshed; their last copies stay in use.", failed) }
+    /// Sources can be updated even in a profile without video subscriptions.
+    var hasRefreshableSources: Bool {
+        !subscriptions.isEmpty || lxSources.contains { $0.origin != nil }
+            || MusicExtensionLibrary.shared.extensions.contains { $0.origin != nil }
+            || livePlugins.contains { $0.source != nil }
+            || !NovelStore.shared.lists.isEmpty || MangaStore.shared.sources.contains { $0.origin != nil }
+    }
+
+    func refreshSubscriptions() async { await refreshSubscriptions(mode: .onLaunch) }
+
+    private func refreshSubscriptions(mode: SubscriptionAutoUpdate) async {
+        guard !importing, !Task.isCancelled else { return }
+        sourceRefresh?.cancel()
+        let entries = subscriptions.filter { $0.enabled && mode.isDue(fetched: documents[$0.address]?.importedAt) }
+        if !entries.isEmpty || mode == .onLaunch {
+            importing = true; importError = nil; notice = nil
+            await fetch(entries)
+            importing = false
+        }
+        let failed = entries.filter { subscriptionErrors[$0.address] != nil && !ImportedFiles.isMissing($0.address) }.count
+        if failed > 0 {
+            notice = L10n.text("%lld subscriptions could not be refreshed; their last copies stay in use.", failed)
+            refreshNotice = notice
+        }
+
+        // A slow script or repository must not keep the video import spinner up or prevent switching profiles.
+        let before = notice
+        sourceRefresh = Task(priority: .utility) { [weak self] in
+            let extensions = MusicExtensionLibrary.shared.extensions
+            let extra = await SourceRefresh.run(mode)
+            guard !Task.isCancelled, let self else { return }
+            if extensions != MusicExtensionLibrary.shared.extensions { self.musicHomes.sourcesChanged(.ext) }
+            if extra > 0, self.notice == before {
+                self.notice = SourceRefresh.notice(failed + extra)
+                self.refreshNotice = self.notice
+            }
+        }
     }
     /// The key of Sources › Auto Update Subscriptions (a global setting, shared by profiles).
     static let autoUpdateIntervalKey = SubscriptionAutoUpdate.key
@@ -1199,9 +1232,7 @@ import TVCore
             try? await Task.sleep(for: .milliseconds(200))
             waited += 1
         }
-        guard mode != .onLaunch else { await refreshSubscriptions(); return }
-        let due = subscriptions.filter { $0.enabled && mode.isDue(fetched: documents[$0.address]?.importedAt) }
-        if !due.isEmpty { await refreshSubscriptions(due) }
+        await refreshSubscriptions(mode: mode)
     }
     /// Reloads one subscription on its own, leaving the others' copies untouched (#2198). Only an enabled
     /// one has a copy to replace; a switched-off one is fetched when it is switched on.
@@ -1212,6 +1243,7 @@ import TVCore
         await fetch([entry])
         if subscriptionErrors[entry.address] != nil, !ImportedFiles.isMissing(entry.address) {
             notice = L10n.text("%@ could not be refreshed; its last copy stays in use.", entry.title)
+            refreshNotice = notice
         }
     }
     func setSubscription(_ entry: SubscriptionEntry, enabled: Bool) async {

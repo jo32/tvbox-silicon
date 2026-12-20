@@ -9,6 +9,7 @@ import WebKit
 struct NovelSourcesView: View {
     @State private var store = NovelStore.shared
     @State private var refreshing = false
+    @State private var refreshNotice: String?
     @State private var adding: Set<URL> = []
     @State private var offerErrors: [URL: String] = [:]
     @State private var filter = ""
@@ -35,7 +36,7 @@ struct NovelSourcesView: View {
                 }
             }
             if !store.lists.isEmpty {
-                SettingsGroup {
+                SettingsGroup(footer: refreshNotice) {
                     TVSettingsAction(title: L10n.text("Refresh All"), busy: refreshing) { refresh() }.disabled(refreshing)
                 }
             }
@@ -91,7 +92,10 @@ struct NovelSourcesView: View {
                             .font(.footnote.weight(.semibold)).textCase(nil).tint(.secondary)
                     }
                 }
-            } footer: { Text(about) }
+            } footer: {
+                if let refreshNotice { Text(refreshNotice) }
+                Text(about)
+            }
             if !shownOffers.isEmpty {
                 Section {
                     ForEach(shownOffers) { offer in offerRow(offer) }
@@ -157,7 +161,7 @@ struct NovelSourcesView: View {
 
     private func refresh() {
         refreshing = true
-        Task { await store.refreshLists(); refreshing = false }
+        Task { refreshNotice = SourceRefresh.notice(await store.refreshLists()); refreshing = false }
     }
 }
 

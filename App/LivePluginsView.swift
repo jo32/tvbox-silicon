@@ -31,6 +31,10 @@ struct LivePluginsView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: LivePlugins.changed).receive(on: RunLoop.main)) { _ in
                 installed = LivePlugins.shared.installed; sources = LivePlugins.shared.sources
+                updates = updates.filter { id, entry in
+                    guard let plugin = installed.first(where: { $0.id == id }) else { return false }
+                    return LivePlugins.hasUpdate(entry, for: plugin)
+                }
             }
     }
 
@@ -153,14 +157,16 @@ struct LivePluginsView: View {
         guard !updating else { return }
         updating = true
         Task {
+            var failed = 0
             for (id, entry) in updates {
+                guard let current = LivePlugins.shared.installed(id), let source = current.source,
+                      LivePlugins.hasUpdate(entry, for: current) else { continue }
                 do {
-                    try await LivePlugins.shared.install(entry, from: LivePlugins.shared.installed(id)?.source)
+                    try await LivePlugins.shared.install(entry, from: source)
                     updates[id] = nil
-                } catch {
-                    failure = L10n.text("%@ wasn't updated. %@", entry.name, error.localizedDescription)
-                }
+                } catch { failed += SourceRefresh.failure("plugins", error) }
             }
+            failure = SourceRefresh.notice(failed)
             updating = false
         }
     }
@@ -246,7 +252,7 @@ struct LivePluginOfferSection: View {
 
     private func state(_ entry: LivePlugins.Entry) -> State {
         guard let current = LivePlugins.shared.installed(entry.pluginId) else { return .available }
-        return current.version == entry.version && (entry.sha256.isEmpty || entry.sha256 == current.sha256) ? .installed : .update
+        return current.source != nil && LivePlugins.hasUpdate(entry, for: current) ? .update : .installed
     }
 
     private func label(_ entry: LivePlugins.Entry) -> String {
