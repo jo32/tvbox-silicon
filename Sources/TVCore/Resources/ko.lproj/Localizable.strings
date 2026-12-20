@@ -4397,6 +4397,7 @@
 "Translate" = "번역";
 "Translate Page" = "이 페이지 번역";
 "No text found on this page." = "이 페이지에서 글자를 찾지 못했습니다.";
+"Translation timed out. Turn translation off and on to retry." = "번역 시간이 초과되었습니다. 번역을 껐다가 다시 켜면 재시도합니다.";
 "Not enough text on this page to translate." = "이 페이지의 글자가 너무 적어 번역할 수 없습니다.";
 "Show Original" = "원문 보기";
 "Add Details" = "내용 추가";
