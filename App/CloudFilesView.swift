@@ -589,8 +589,6 @@ struct CloudFolderView: View {
     }
 }
 
-/// Adding or editing an AList server, a WebDAV or SMB share or an Emby or Jellyfin server: its address, and
-/// an account for servers that keep guests out. The server is checked before it is saved.
 /// A comic archive as a poster: its first page as the cover, asked for only while the card is on screen.
 private struct CloudComicPoster: View {
     let file: CloudFile
@@ -610,6 +608,8 @@ private struct CloudComicPoster: View {
     }
 }
 
+/// Adding or editing an AList server, a WebDAV or SMB share or an Emby or Jellyfin server: its address, and
+/// an account for servers that keep guests out. The server is checked before it is saved.
 struct AListServerForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var server: AListServer
