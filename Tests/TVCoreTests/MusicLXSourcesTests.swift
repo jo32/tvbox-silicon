@@ -409,7 +409,10 @@ func lxParallelCatalogSpendsOneRequestAndRequiresVerifiedLossless(codec: MusicCo
     // Obfuscated sources keep only the header readable.
     let obfuscated = "\u{FEFF}/*!\n * @name 独家音源\n * @version 5\n */\nglobalThis['SERVER_SCRIPT_CONFIG'] = {};(function(_0x1){})()"
     #expect(LXSourceLibrary.script(in: Data(obfuscated.utf8)) != nil)
-    for other in ["{\"sites\": []}", "/*\n * @name Radio\n */\nasync function getSongInfo() {}", "/* no name */ const a = 1", "var rule = {}"] {
+    // Mentioning `getSongInfo` in an endpoint is not defining it: some catalogs serve `getSongInfo.php`.
+    let endpoint = "/*\n * @name Endpoint\n */\nconst api = 'https://m.kugou.com/app/i/getSongInfo.php'"
+    #expect(LXSourceLibrary.script(in: Data(endpoint.utf8)) == endpoint)
+    for other in ["{\"sites\": []}", "/*\n * @name Radio\n */\nasync function getSongInfo() {}", "/*\n * @name Radio\n */\ngetSongInfo = async () => {}", "/* no name */ const a = 1", "var rule = {}"] {
         #expect(LXSourceLibrary.script(in: Data(other.utf8)) == nil)
     }
     let folder = FileManager.default.temporaryDirectory.appending(path: "lx-\(UUID().uuidString)")
