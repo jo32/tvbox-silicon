@@ -45,7 +45,7 @@ struct SourceVariablesView: View {
                     .contextMenu {
                         if !current.contains(config) {
                             Button(role: .destructive) { deleting = config } label: {
-                                Label(L10n.text("Delete All Values"), systemImage: "trash")
+                                Label(L10n.text("Delete All Values"), menuIcon: "trash")
                             }
                         }
                     }
