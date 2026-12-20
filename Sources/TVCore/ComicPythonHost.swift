@@ -43,9 +43,10 @@ actor ComicPythonHost {
             .appendingPathComponent("com.tvbox.yingxia/ComicPython", isDirectory: true)
     }
 
-    /// One TVBox call (`params` as the video host takes them), answering the spider's result
-    /// object. The script is the installed one, read by the caller from the sources folder.
-    func request(key: String, script: String, origin: URL?, params: [String: String]) async throws -> [String: Any] {
+    /// One TVBox call (`params` as the video host takes them), answering the host's envelope; `result(_:)` reads the
+    /// spider's result object out of it on the caller's side (a `[String: Any]` can't cross actors). The script is the
+    /// installed one, read by the caller from the sources folder.
+    func request(key: String, script: String, origin: URL?, params: [String: String]) async throws -> [String: JSONValue] {
         try Task.checkCancellation()
         let source = Source(key: key, script: script)
         #if os(macOS)
@@ -61,7 +62,7 @@ actor ComicPythonHost {
             search: params["wd"] != nil)
         #endif
         try Task.checkCancellation()
-        return try Self.result(envelope)
+        return envelope
     }
 
     static func result(_ envelope: [String: JSONValue]) throws -> [String: Any] {

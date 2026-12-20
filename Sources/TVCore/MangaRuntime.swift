@@ -81,7 +81,8 @@ public actor MangaRuntime {
             throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
         }
         let code = try await MangaSources.shared.fetchedCode(key)
-        return try await ComicPythonHost.shared.request(key: key, script: code, origin: installed.origin, params: params)
+        let envelope = try await ComicPythonHost.shared.request(key: key, script: code, origin: installed.origin, params: params)
+        return try ComicPythonHost.result(envelope)
     }
 
     /// Drops a running source, e.g. after it was updated or removed.

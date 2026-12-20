@@ -25,12 +25,13 @@ enum ComicPythonSource {
     static func identity(code: String, origin: URL?) -> (key: String, name: String) {
         let declared = declaredName(code)
         let file = origin.map { $0.deletingPathExtension().lastPathComponent }
-        let name = declared ?? file.flatMap { $0.isEmpty ? nil : $0 } ?? "Python"
-        let cleaned = String(name.unicodeScalars.filter {
+        let named = declared ?? file.flatMap { $0.isEmpty ? nil : $0 }
+        // Only a real name makes the key: every unnamed spider keyed "Python" would replace the one before it.
+        let cleaned = String((named ?? "").unicodeScalars.filter {
             CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_"
         })
         let key = cleaned.isEmpty ? "py_" + String(PluginChecksum.sha256(Data(code.utf8)).prefix(16)) : cleaned
-        return (key, name)
+        return (key, named ?? "Python")
     }
 
     /// The string literal a spider's `getName` returns, when it returns one outright.
