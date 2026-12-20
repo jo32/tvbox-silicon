@@ -755,6 +755,8 @@ struct MacPlaybackMenu: View {
             if !Task.isCancelled { await Task.detached(priority: .utility) { EmbeddedJarHost.releaseIdle() }.value }
             // CatPawOpen bundles: each runs in a worker with its own heap, and devices of 5 GB or more keep any number.
             if !Task.isCancelled { await EmbeddedNodeHost.shared.releaseIdle() }
+            // Comic sources: a QuickJS runtime each, on its own large-stack thread (#8116).
+            if !Task.isCancelled { await MangaRuntime.shared.releaseIdle() }
             end(id)
         }
     }

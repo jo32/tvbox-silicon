@@ -60,6 +60,65 @@ import Testing
     }
 }
 
+/// One Global Search over ~150 comic sources kept ~150 script runtimes open for the life of the app, each a QuickJS heap
+/// on a thread with a 16 MB stack, and an iPad ran out of address space (#8116). Idle runtimes past the limit close,
+/// least recently used first; one a call is using never does.
+@Suite struct MangaRuntimeShelfTests {
+    @Test func idleRuntimesPastTheLimitCloseLeastRecentFirst() {
+        var shelf = MangaRuntimeShelf(limit: 3)
+        for key in ["a", "b", "c", "d", "e"] { shelf.touch(key) }
+        shelf.hold("b")
+        #expect(shelf.overflow() == ["a", "c"])
+        #expect(shelf.recent == ["b", "d", "e"])
+        #expect(shelf.overflow().isEmpty)
+    }
+
+    @Test func aRuntimeInUseStaysOpenAndClosesOnceItsLastCallEnds() {
+        var shelf = MangaRuntimeShelf(limit: 2)
+        for key in ["a", "b", "c"] { shelf.hold(key); shelf.touch(key) }
+        shelf.hold("a")
+        #expect(shelf.overflow().isEmpty, "a wide search holds more than the limit for a while")
+        shelf.letGo("a")
+        #expect(shelf.inUse("a"))
+        #expect(shelf.overflow().isEmpty)
+        shelf.letGo("a")
+        #expect(!shelf.inUse("a"))
+        #expect(shelf.overflow() == ["a"])
+        shelf.letGo("b"); shelf.letGo("c")
+        #expect(shelf.overflow().isEmpty)
+        #expect(shelf.recent == ["b", "c"])
+    }
+
+    @Test func usingARuntimeAgainKeepsItLongest() {
+        var shelf = MangaRuntimeShelf(limit: 2)
+        for key in ["a", "b", "c"] { shelf.touch(key) }
+        shelf.touch("a")
+        #expect(shelf.overflow() == ["b"])
+        #expect(shelf.recent == ["c", "a"])
+    }
+
+    @Test func goingToTheBackgroundClosesEveryIdleRuntime() {
+        var shelf = MangaRuntimeShelf(limit: 8)
+        for key in ["a", "b", "c"] { shelf.touch(key) }
+        shelf.hold("b")
+        #expect(shelf.idle() == ["a", "c"])
+        #expect(shelf.recent == ["b"])
+        // A source closed by reset is no longer counted.
+        shelf.remove("b")
+        #expect(shelf.recent.isEmpty)
+        // Letting go more often than held never counts a source as in use.
+        shelf.letGo("b"); shelf.letGo("b")
+        #expect(!shelf.inUse("b"))
+    }
+
+    @Test func theLimitFollowsTheDevicesMemory() {
+        #expect(MangaRuntime.maximumSessions(physicalMemory: 2 << 30) == 4)
+        #expect(MangaRuntime.maximumSessions(physicalMemory: 6 << 30) == 6)
+        #expect(MangaRuntime.maximumSessions(physicalMemory: 8 << 30) == 8)
+        #expect(MangaRuntime.maximumSessions(physicalMemory: 16 << 30) == 12)
+    }
+}
+
 /// Test pages: 4 bands of 10 rows, every row a different shade of red, and the page's number in green.
 private enum UnscramblePage {
     static let width = 6, height = 40

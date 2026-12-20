@@ -28,6 +28,20 @@ public actor MangaRuntime {
     }
     private var sessions: [String: Session] = [:]
     private var starting: [String: Task<Session, Error>] = [:]
+    /// Which sources' runtimes are in use, and which idle ones close first. Each runtime is a QuickJS heap holding its
+    /// source's script, on a thread with a 16 MB stack, and they used to stay open for the life of the app: one search
+    /// over ~150 comic sources kept ~150 of them, and an iPad ran out of address space (#8116).
+    private var shelf: MangaRuntimeShelf
+
+    /// How many sources' runtimes stay open when idle: one per GB of memory, 4 to 12. One in use is never closed to
+    /// make room (its call would stop); a search asking more sources at once holds more for a while, and they close
+    /// as their calls end. A closed source starts again on its next call.
+    static let maximumSessions = maximumSessions(physicalMemory: ProcessInfo.processInfo.physicalMemory)
+    static func maximumSessions(physicalMemory: UInt64) -> Int { min(max(Int(physicalMemory >> 30), 4), 12) }
+
+    init(maximumSessions: Int = MangaRuntime.maximumSessions) {
+        shelf = MangaRuntimeShelf(limit: maximumSessions)
+    }
 
     /// Loads a source's script on its own and describes it, without keeping it (for installing).
     public func inspect(code: String) async throws -> MangaSourceInfo {
@@ -41,6 +55,7 @@ public actor MangaRuntime {
     /// Drops a running source, e.g. after it was updated or removed.
     public func reset(_ key: String) {
         sessions.removeValue(forKey: key)?.script.close()
+        shelf.remove(key)
         starting.removeValue(forKey: key)?.cancel()
         pageLists = pageLists.filter { !$0.key.hasPrefix(key + "|") }
         detailsKept = detailsKept.filter { !$0.key.hasPrefix(key + "|") }
@@ -49,7 +64,7 @@ public actor MangaRuntime {
 
     func session(_ key: String) async throws -> Session {
         guard let installed = MangaSources.shared.installed(key) else { throw TVError.unsupported(L10n.text("This comic source is no longer installed.")) }
-        if let session = sessions[key], session.revision == installed.revision { return session }
+        if let session = sessions[key], session.revision == installed.revision { shelf.touch(key); return session }
         if let task = starting[key] { return try await task.value }
         sessions.removeValue(forKey: key)?.script.close()
         let task = Task { () throws -> Session in
@@ -61,7 +76,33 @@ public actor MangaRuntime {
         defer { starting[key] = nil }
         let session = try await task.value
         sessions[key] = session
+        shelf.touch(key)
+        closeIdleOverflow()
         return session
+    }
+
+    /// Keeps a source's runtime open while `body` runs: a search asks `info` and then `search`, and a runtime closed
+    /// in between to make room would have to start again.
+    public func holding<T: Sendable>(_ key: String, _ body: @Sendable () async throws -> T) async rethrows -> T {
+        shelf.hold(key)
+        defer { letGo(key) }
+        return try await body()
+    }
+
+    private func letGo(_ key: String) {
+        shelf.letGo(key)
+        closeIdleOverflow()
+    }
+
+    /// Closes the least recently used idle runtimes past `maximumSessions`.
+    private func closeIdleOverflow() {
+        for key in shelf.overflow() { sessions.removeValue(forKey: key)?.script.close() }
+    }
+
+    /// Closes every runtime no call is using, for an app gone to the background (BackgroundMemory). Their sources
+    /// start again on their next call.
+    public func releaseIdle() {
+        for key in shelf.idle() { sessions.removeValue(forKey: key)?.script.close() }
     }
 
     static func start(key: String, code: String, revision: String, profile: URL? = nil) async throws -> Session {
@@ -108,6 +149,8 @@ public actor MangaRuntime {
 
     /// Calls the source's function at `path` with JSON-able arguments.
     public func call(_ key: String, _ path: String, _ arguments: [Any?], seconds: Double = 60) async throws -> Any? {
+        shelf.hold(key)
+        defer { letGo(key) }
         let session = try await session(key)
         let started = ContinuousClock.now, since = Date()
         do {
@@ -129,7 +172,9 @@ public actor MangaRuntime {
     }
 
     func raw(_ key: String, _ expression: String, seconds: Double = 30) async throws -> Any? {
-        try await Self.call(try await session(key).script, expression, seconds: seconds)
+        shelf.hold(key)
+        defer { letGo(key) }
+        return try await Self.call(try await session(key).script, expression, seconds: seconds)
     }
 
     func host(_ key: String) async throws -> MangaHost { try await session(key).host }
@@ -297,12 +342,18 @@ extension MangaRuntime {
         var onLoadFailed: Bool
     }
 
+    /// The source's runtime stays open until `release(_:config:)`: the config lives there, and the page's onResponse,
+    /// modifyImage and onLoadFailed scripts run there later.
     func imageConfig(_ key: String, kind: String, url: String, comic: String?, chapter: String?) async throws -> ImageConfig {
+        shelf.hold(key)
+        var kept = false
+        defer { if !kept { letGo(key) } }
         let value = try await raw(key, "__venera.imageConfig(\(Self.json(kind)), \(Self.json(url)), \(Self.json(comic)), \(Self.json(chapter)))") as? [String: Any] ?? [:]
         let address = MangaValue.string(value["url"]) ?? url
         guard let target = URL(string: address) ?? address.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)) else {
             throw TVError.unsupported(L10n.text("The page address is invalid."))
         }
+        kept = true
         var request = MangaHTTP.Request(url: target, method: MangaValue.string(value["method"]) ?? "GET")
         request.headers = (value["headers"] as? [String: Any] ?? [:]).compactMapValues { MangaValue.string($0) }
         if let body = value["body"] as? String { request.body = Data(base64Encoded: body) }
@@ -325,7 +376,9 @@ extension MangaRuntime {
 
     /// Runs the config's modifyImage script on the decoded page.
     func modify(_ key: String, config: Int, image: CGImage) async throws -> CGImage {
-        try await modify(in: session(key), config: config, image: image)
+        shelf.hold(key)
+        defer { letGo(key) }
+        return try await modify(in: session(key), config: config, image: image)
     }
 
     /// One page at a time per source: the scripts' images share the source's store, which is emptied after each
@@ -349,7 +402,53 @@ extension MangaRuntime {
         return bitmaps.image(output) ?? image
     }
 
+    /// Lets go of what `imageConfig` held. A runtime that closed since (reset) took its configs with it: none starts
+    /// just to release one.
     func release(_ key: String, config: Int) async {
-        _ = try? await raw(key, "__venera.release(\(config))", seconds: 5)
+        defer { letGo(key) }
+        guard let session = sessions[key] else { return }
+        _ = try? await Self.call(session.script, "__venera.release(\(config))", seconds: 5)
+    }
+}
+
+/// The comic runtimes' bookkeeping (MangaRuntime): which sources are in use, and which idle runtimes close first.
+struct MangaRuntimeShelf {
+    let limit: Int
+    /// Sources with an open runtime, least recently used first.
+    private(set) var recent: [String] = []
+    /// Calls using each source, by key.
+    private var busy: [String: Int] = [:]
+
+    init(limit: Int) { self.limit = max(1, limit) }
+
+    mutating func touch(_ key: String) {
+        recent.removeAll { $0 == key }
+        recent.append(key)
+    }
+
+    mutating func remove(_ key: String) { recent.removeAll { $0 == key } }
+    mutating func hold(_ key: String) { busy[key, default: 0] += 1 }
+    mutating func letGo(_ key: String) {
+        let left = busy[key, default: 1] - 1
+        busy[key] = left > 0 ? left : nil
+    }
+    func inUse(_ key: String) -> Bool { busy[key] != nil }
+
+    /// The idle runtimes to close so that no more than `limit` stay open, least recently used first. Ones in use stay
+    /// open however many there are.
+    mutating func overflow() -> [String] {
+        var closing: [String] = [], index = 0
+        while recent.count > limit, index < recent.count {
+            if busy[recent[index]] != nil { index += 1; continue }
+            closing.append(recent.remove(at: index))
+        }
+        return closing
+    }
+
+    /// Every idle runtime, to close.
+    mutating func idle() -> [String] {
+        let closing = recent.filter { busy[$0] == nil }
+        recent.removeAll { busy[$0] == nil }
+        return closing
     }
 }
