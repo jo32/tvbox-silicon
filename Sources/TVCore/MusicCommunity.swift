@@ -244,7 +244,7 @@ public enum MusicCommunity {
     /// The answer's body, or the failure its status means; `notFound` for a 404.
     private static func send(_ request: URLRequest, session: URLSession, notFound: any Error = AccountService.Failure.failed) async throws -> Data {
         let data: Data, response: URLResponse
-        do { (data, response) = try await session.data(for: request) } catch { throw AccountService.Failure.failed }
+        do { (data, response) = try await session.data(for: ServerPass.signed(request)) } catch { throw AccountService.Failure.failed }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         switch status {
         case 200..<300: return data

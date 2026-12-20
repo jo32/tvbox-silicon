@@ -8,7 +8,9 @@
 // Pictures and videos added to feedback, and the app's diagnostic log, are uploaded first
 // (/v1/feedback/uploads) to the R2 bucket behind download.getmegaportal.com.
 
-interface Env {
+import { clientAuth, type ClientAuthEnv } from "./client-auth.ts";
+
+interface Env extends ClientAuthEnv {
   DB: D1Database;
   LIMITER: RateLimit;
   FEEDBACK_LIMITER: RateLimit;
@@ -575,10 +577,14 @@ const ROUTES: Record<string, [string, (request: Request, env: Env) => Promise<Re
 
 export default {
   async fetch(request, env) {
-    const route = ROUTES[new URL(request.url).pathname];
+    const { pathname } = new URL(request.url);
+    const route = ROUTES[pathname];
     if (!route) return new Response(null, { status: 404 });
     const [method, handle] = route;
     if (request.method !== method) return new Response(null, { status: 405, headers: { allow: method } });
+    // The app's signature (src/client-auth.ts): counted, and refused without it only when CLIENT_AUTH is "enforce".
+    const refused = await clientAuth(request, env, { worker: "reports", route: pathname.replace(/^\/v1\//, ""), appOnly: pathname !== "/v1/contributors" });
+    if (refused) return refused;
     return handle(request, env);
   },
   async scheduled(controller, env) {
