@@ -124,7 +124,15 @@ struct PodcastsView: View {
             }
         }
         #endif
+        // On iOS 26+ a second `.searchable` drawer pushed from Music's hid both pages' search capsules until the
+        // push or the pop finished, so the field popped in late each way (#8128); the pinned field Liked Songs uses
+        // for the same reason (#2443) stays put. Its return key searches at once, as the drawer's did.
+        #if os(iOS)
+        .musicLikedSearch(text: $query, prompt: L10n.text("Search podcasts, or paste a feed link"))
+        .onSubmit(of: .text) { runSearch(immediately: true) }
+        #else
         .catalogSearchable(text: $query, prompt: L10n.text("Search podcasts, or paste a feed link"))
+        #endif
         .onSearchSubmit { runSearch(immediately: true) }
         #if !os(tvOS)
         // On Apple TV the results wait for the search button: rows replaced under the keyboard take its focus.

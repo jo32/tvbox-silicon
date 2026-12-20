@@ -120,6 +120,8 @@ public final class MusicServerLibrary: @unchecked Sendable {
     }
 
     private func notify() {
+        // Songs found on a server (or not) as it was: its address, account or library may be another now (#8264).
+        Task { await MusicServerMatches.shared.forget() }
         DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
     }
 

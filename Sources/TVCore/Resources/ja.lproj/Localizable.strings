@@ -3635,6 +3635,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML歌詞";
 "Online TTML Lyrics" = "オンラインTTML歌詞";
+"Auto-Hide Controls in Lyrics" = "歌詞表示中にコントロールを自動で隠す";
+"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "再生中に歌詞を開いていると、3 秒操作しないとタイトル、再生バー、ボタンがフェードアウトします。タップすると戻ります。";
 "Lyrics in Now Playing" = "「再生中」に歌詞を表示";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "CarPlay とロック画面で、歌っている行をタイトルとして表示し、その下に曲名とアーティストを表示します。";
 "AMLL TTML DB Address" = "AMLL TTML DBのアドレス";
@@ -4328,7 +4330,7 @@
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "このリンクで追加されるソースはすべてこのグループに入ります。グループはソースページの「新規グループ」で作れます。";
 "Play Order" = "再生順";
 "Change the Order of All Sources" = "すべての音源の順番を変更";
-"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "サーバー、ローカル音楽、拡張機能は自身の曲だけを再生するため、ここには表示されません。";
+"Local Music and extensions play only their own songs, so they aren't listed." = "ローカル音楽と拡張機能は自身の曲だけを再生するため、ここには表示されません。";
 "The order every music source is tried in for a song's audio." = "曲の音声を探すときに、すべての音源を試す順番。";
 "On-Demand Source" = "オンデマンドソース";
 "N/A" = "対象外";
@@ -4598,5 +4600,35 @@
 "Turn this subscription on to see its sources." = "このサブスクリプションをオンにすると、ソースが表示されます。";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "ソースがまだ読み込まれていないか、すべてグループに入っているか非表示になっています。";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@ は保存されたサインインを受け付けなくなりました。もう一度サインインすると、引き続きファイルを閲覧できます。";
+
+"AI Voice" = "AI 音声";
+"AI Voice Settings" = "AI 音声設定";
+"Endpoint" = "エンドポイント";
+"Service" = "サービス";
+"Test Voice" = "音声をテスト";
+"Saved. Pick AI Voice to read with this service." = "保存しました。AI 音声を選ぶとこのサービスで読み上げます。";
+"AI Voice settings cleared." = "AI 音声設定を消去しました。";
+"A key is saved on this device. Leave this blank to keep it." = "この端末にキーが保存されています。空欄のままにするとそのまま使用されます。";
+"Stored in the Keychain, never shared." = "キーチェーンに保存され、共有されません。";
+"Use your own API key to read with MiMo, Doubao, OpenAI or a compatible service." = "自分の API キーで MiMo、Doubao、OpenAI または互換サービス Reads します。";
+"Read with your own API key through MiMo, Doubao, OpenAI or a compatible service." = "MiMo、Doubao、OpenAI または互換サービスで自分の API キーにより読み上げます。";
+"Add an API key in AI Voice settings." = "AI 音声設定で API キーを入力してください。";
+"Check the AI Voice endpoint. Use https, or http only for localhost." = "AI 音声のエンドポイントを確認してください。https を使用し、http はローカルホストのみです。";
+"Add a model and voice in AI Voice settings." = "AI 音声設定でモデルと音声を入力してください。";
+"The speech service was given no text." = "音声サービスにテキストが渡されませんでした。";
+"Read in a natural, steady voice." = "自然で安定した声で読んでください。";
+"The API key was refused. Check it in AI Voice settings." = "API キーが拒否されました。AI 音声設定で確認してください。";
+"The service didn't accept this request. Check the endpoint, model and voice." = "サービスがこの要求を受け付けませんでした。エンドポイント、モデル、音声を確認してください。";
+"The service is busy or out of credit. Try again later." = "サービスが混み合っているか残高がありません。しばらくしてからお試しください。";
+"The speech service failed (%lld). Try again later." = "音声サービスが失敗しました（%lld）。しばらくしてからお試しください。";
+"The speech service answered in a format this app can't read. Check the model." = "音声サービスがこのアプリで読み取れない形式で応答しました。モデルを確認してください。";
+"The speech service refused the voice. Check the model and voice." = "音声サービスがこの音声を拒否しました。モデルと音声を確認してください。";
+"The service returned no audio." = "サービスから音声が返されませんでした。";
+"The service's audio could not be played on this device." = "この端末ではサービスの音声を再生できませんでした。";
+"Cancelled" = "キャンセル";
+"Couldn't reach the speech service. Check your connection." = "音声サービスに接続できません。接続を確認してください。";
+"Test succeeded. This service is ready to read your books." = "テストに成功しました。このサービスで書籍を読み上げられます。";
+"Set up AI Voice in the voice picker first." = "先に音声リストで AI 音声を設定してください。";
+"Hello, this is a voice test." = "こんにちは、これは音声テストです。";
 "Expand Category Filters" = "カテゴリフィルターを展開";
 "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "ソースのカテゴリページで、各フィルターグループをメニューチップ1つにまとめず、選択肢の行として表示します。";

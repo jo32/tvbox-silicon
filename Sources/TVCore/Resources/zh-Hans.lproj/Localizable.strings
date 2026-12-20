@@ -3641,6 +3641,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML 歌词";
 "Online TTML Lyrics" = "在线 TTML 歌词";
+"Auto-Hide Controls in Lyrics" = "歌词界面自动隐藏控件";
+"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "播放时打开歌词，3 秒没有操作后，标题、进度条和按钮会淡出。点一下即可恢复。";
 "Lyrics in Now Playing" = "在“正在播放”中显示歌词";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "在 CarPlay 和锁定屏幕上，用正在唱的那句歌词作为标题，歌名和歌手显示在它下面。";
 "AMLL TTML DB Address" = "AMLL TTML DB 地址";
@@ -4334,7 +4336,7 @@
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "这个链接带来的所有来源都会放进这个分组。可以用“来源”页的“新建分组”来新建分组。";
 "Play Order" = "播放顺序";
 "Change the Order of All Sources" = "调整所有音源的顺序";
-"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "音乐服务器、本地音乐和扩展只播放自己的歌曲，不在此列。";
+"Local Music and extensions play only their own songs, so they aren't listed." = "本地音乐和扩展只播放自己的歌曲，不在此列。";
 "The order every music source is tried in for a song's audio." = "查找歌曲音频时，所有音源依次尝试的顺序。";
 "On-Demand Source" = "点播源";
 "N/A" = "不适用";
@@ -4596,5 +4598,35 @@
 "Turn this subscription on to see its sources." = "开启此订阅即可查看它的站点。";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "它的站点还没有载入，或者都已放进你的分组或被隐藏。";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@不再接受已保存的登录。重新登录后即可继续浏览其中的文件。";
+
+"AI Voice" = "AI 语音";
+"AI Voice Settings" = "AI 语音设置";
+"Endpoint" = "接口地址";
+"Service" = "服务商";
+"Test Voice" = "测试语音";
+"Saved. Pick AI Voice to read with this service." = "已保存。选择 AI 语音即可用该服务朗读。";
+"AI Voice settings cleared." = "已清除 AI 语音设置。";
+"A key is saved on this device. Leave this blank to keep it." = "本机已保存密钥。留空则保持不变。";
+"Stored in the Keychain, never shared." = "保存在钥匙串，不会外传。";
+"Use your own API key to read with MiMo, Doubao, OpenAI or a compatible service." = "用你自己的 API Key 通过小米 MiMo、豆包、OpenAI 或兼容服务朗读。";
+"Read with your own API key through MiMo, Doubao, OpenAI or a compatible service." = "通过小米 MiMo、豆包、OpenAI 或兼容服务，用你自己的 API Key 朗读。";
+"Add an API key in AI Voice settings." = "请在 AI 语音设置中填写 API Key。";
+"Check the AI Voice endpoint. Use https, or http only for localhost." = "请检查 AI 语音接口地址。使用 https，http 仅限本机。";
+"Add a model and voice in AI Voice settings." = "请在 AI 语音设置中填写模型和音色。";
+"The speech service was given no text." = "语音服务没有收到文本。";
+"Read in a natural, steady voice." = "用自然平稳的语调朗读。";
+"The API key was refused. Check it in AI Voice settings." = "API Key 被拒绝，请在 AI 语音设置中检查。";
+"The service didn't accept this request. Check the endpoint, model and voice." = "服务拒绝了此请求，请检查接口地址、模型和音色。";
+"The service is busy or out of credit. Try again later." = "服务繁忙或余额不足，请稍后重试。";
+"The speech service failed (%lld). Try again later." = "语音服务失败（%lld），请稍后重试。";
+"The speech service answered in a format this app can't read. Check the model." = "语音服务返回了本应用无法读取的格式，请检查模型。";
+"The speech service refused the voice. Check the model and voice." = "语音服务拒绝了该音色，请检查模型和音色。";
+"The service returned no audio." = "服务未返回音频。";
+"The service's audio could not be played on this device." = "此设备无法播放服务返回的音频。";
+"Cancelled" = "已取消";
+"Couldn't reach the speech service. Check your connection." = "无法连接语音服务，请检查网络。";
+"Test succeeded. This service is ready to read your books." = "测试成功。该服务已可用于朗读。";
+"Set up AI Voice in the voice picker first." = "请先在音色列表中设置 AI 语音。";
+"Hello, this is a voice test." = "你好，这是一次语音测试。";
 "Expand Category Filters" = "展开分类筛选";
 "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "在源的分类页把每组筛选展开成一行选项，而不是每组收成一个下拉菜单。";

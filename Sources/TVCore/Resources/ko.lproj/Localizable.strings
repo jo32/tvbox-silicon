@@ -3635,6 +3635,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML 가사";
 "Online TTML Lyrics" = "온라인 TTML 가사";
+"Auto-Hide Controls in Lyrics" = "가사 화면에서 컨트롤 자동 숨기기";
+"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "재생 중 가사를 열어 두면 3초 동안 조작이 없을 때 제목, 진행 막대, 버튼이 사라집니다. 탭하면 다시 나타납니다.";
 "Lyrics in Now Playing" = "지금 재생 중에 가사 표시";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "CarPlay와 잠금 화면에서 지금 부르는 가사 한 줄을 제목으로 표시하고, 그 아래에 곡명과 아티스트를 표시합니다.";
 "AMLL TTML DB Address" = "AMLL TTML DB 주소";
@@ -4328,7 +4330,7 @@
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "이 링크로 추가되는 모든 소스가 이 그룹에 들어갑니다. 그룹은 소스 페이지의 ‘새 그룹’으로 만들 수 있습니다.";
 "Play Order" = "재생 순서";
 "Change the Order of All Sources" = "모든 음원 순서 변경";
-"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "서버, 로컬 음악, 확장 프로그램은 자체 곡만 재생하므로 여기에 표시되지 않습니다.";
+"Local Music and extensions play only their own songs, so they aren't listed." = "로컬 음악과 확장 프로그램은 자체 곡만 재생하므로 여기에 표시되지 않습니다.";
 "The order every music source is tried in for a song's audio." = "곡의 음원을 찾을 때 모든 음원을 시도하는 순서.";
 "On-Demand Source" = "주문형 소스";
 "N/A" = "해당 없음";
@@ -4598,5 +4600,35 @@
 "Turn this subscription on to see its sources." = "이 구독을 켜면 소스를 볼 수 있습니다.";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "소스가 아직 로드되지 않았거나, 모두 그룹에 넣었거나 숨겨져 있습니다.";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@에서 저장된 로그인을 더 이상 받지 않습니다. 다시 로그인하면 계속 파일을 탐색할 수 있습니다.";
+
+"AI Voice" = "AI 음성";
+"AI Voice Settings" = "AI 음성 설정";
+"Endpoint" = "엔드포인트";
+"Service" = "서비스";
+"Test Voice" = "음성 테스트";
+"Saved. Pick AI Voice to read with this service." = "저장했습니다. AI 음성을 선택하면 이 서비스로 읽습니다.";
+"AI Voice settings cleared." = "AI 음성 설정을 지웠습니다.";
+"A key is saved on this device. Leave this blank to keep it." = "이 기기에 키가 저장되어 있습니다. 비워 두면 그대로 유지됩니다.";
+"Stored in the Keychain, never shared." = "키체인에 저장되며 공유되지 않습니다.";
+"Use your own API key to read with MiMo, Doubao, OpenAI or a compatible service." = "자체 API 키로 MiMo, Doubao, OpenAI 또는 호환 서비스를 사용해 읽습니다.";
+"Read with your own API key through MiMo, Doubao, OpenAI or a compatible service." = "MiMo, Doubao, OpenAI 또는 호환 서비스로 자체 API 키를 사용해 읽습니다.";
+"Add an API key in AI Voice settings." = "AI 음성 설정에서 API 키를 입력하세요.";
+"Check the AI Voice endpoint. Use https, or http only for localhost." = "AI 음성 엔드포인트를 확인하세요. https를 사용하고 http는 로컬호스트만 허용됩니다.";
+"Add a model and voice in AI Voice settings." = "AI 음성 설정에서 모델과 음성을 입력하세요.";
+"The speech service was given no text." = "음성 서비스에 텍스트가 전달되지 않았습니다.";
+"Read in a natural, steady voice." = "자연스럽고 안정된 목소리로 읽어 주세요.";
+"The API key was refused. Check it in AI Voice settings." = "API 키가 거부되었습니다. AI 음성 설정에서 확인하세요.";
+"The service didn't accept this request. Check the endpoint, model and voice." = "서비스가 요청을 거부했습니다. 엔드포인트, 모델, 음성을 확인하세요.";
+"The service is busy or out of credit. Try again later." = "서비스가 바쁘거나 크레딧이 부족합니다. 나중에 다시 시도하세요.";
+"The speech service failed (%lld). Try again later." = "음성 서비스가 실패했습니다(%lld). 나중에 다시 시도하세요.";
+"The speech service answered in a format this app can't read. Check the model." = "음성 서비스가 앱에서 읽을 수 없는 형식으로 응답했습니다. 모델을 확인하세요.";
+"The speech service refused the voice. Check the model and voice." = "음성 서비스가 음성을 거부했습니다. 모델과 음성을 확인하세요.";
+"The service returned no audio." = "서비스에서 오디오가 반환되지 않았습니다.";
+"The service's audio could not be played on this device." = "이 기기에서 서비스 오디오를 재생할 수 없습니다.";
+"Cancelled" = "취소됨";
+"Couldn't reach the speech service. Check your connection." = "음성 서비스에 연결할 수 없습니다. 연결을 확인하세요.";
+"Test succeeded. This service is ready to read your books." = "테스트에 성공했습니다. 이 서비스로 책을 읽을 수 있습니다.";
+"Set up AI Voice in the voice picker first." = "먼저 음성 목록에서 AI 음성을 설정하세요.";
+"Hello, this is a voice test." = "안녕하세요, 음성 테스트입니다.";
 "Expand Category Filters" = "카테고리 필터 펼치기";
 "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "소스의 카테고리 페이지에서 각 필터 그룹을 메뉴 칩 하나로 접지 않고 선택지 행으로 표시합니다。";

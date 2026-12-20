@@ -16,6 +16,8 @@ struct MusicNowPlayingScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var panel: Panel?
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    /// Music Settings › Auto-Hide Controls in Lyrics (#8165): off unless switched on.
+    @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
     @State private var showsSongInfo = false
@@ -28,6 +30,10 @@ struct MusicNowPlayingScreen: View {
     @State private var showsTiming = false
     /// The song's music video, once found (#3715).
     @State private var video: MusicVideo?
+    /// With the lyrics open and the song playing, the title, the scrubber and the buttons fade after a few seconds
+    /// untouched, leaving the lines alone (#8165); a tap anywhere brings them back.
+    @State private var lyricsAlone = false
+    @State private var lyricsIdle: Task<Void, Never>?
     @Namespace private var cover
 
     var body: some View {
@@ -121,7 +127,7 @@ struct MusicNowPlayingScreen: View {
             } else {
                 VStack(spacing: 0) {
                     if let panel {
-                        header(music, compact: true)
+                        header(music, compact: true).modifier(MusicChromeFade(hidden: lyricsAlone))
                         panelView(panel, music)
                     } else {
                         Spacer(minLength: 12)
@@ -129,11 +135,19 @@ struct MusicNowPlayingScreen: View {
                         Spacer(minLength: 12)
                         header(music, compact: false)
                     }
-                    controls(music)
+                    VStack(spacing: 0) { controls(music) }.modifier(MusicChromeFade(hidden: lyricsAlone))
                 }
             }
         }
-        .overlay { artwork(music) }
+        .overlay { artwork(music).opacity(lyricsAlone ? 0 : 1) }
+        // Any touch on the page wakes the faded controls, the buttons under it still taking theirs.
+        .simultaneousGesture(TapGesture().onEnded { wakeLyrics() })
+        .onChange(of: panel) { _, _ in wakeLyrics() }
+        .onChange(of: music.isPlaying) { _, _ in wakeLyrics() }
+        .onChange(of: showsTiming) { _, _ in wakeLyrics() }
+        .onChange(of: music.lyrics?.lines.count) { _, _ in wakeLyrics() }
+        .onChange(of: lyricsAutoHide) { _, _ in wakeLyrics() }
+        .onDisappear { lyricsIdle?.cancel() }
         // The full-screen close button sits in the top overlay (8pt + 40pt). A sideways cover, or the small cover
         // beside the title with a panel open, starts at the very top of the content, so both must clear that row:
         // otherwise the button lands on the artwork (#4532). The upright large cover has a spacer above it and the
@@ -181,6 +195,7 @@ struct MusicNowPlayingScreen: View {
                     controls(music)
                 }
                 .frame(maxWidth: .infinity)
+                .modifier(MusicChromeFade(hidden: lyricsAlone))
                 panelView(panel, music)
             } else {
                 coverPlace(music)
@@ -203,7 +218,7 @@ struct MusicNowPlayingScreen: View {
                 // scroll puts it away.
                 MusicNowPlayingLyrics()
                     .simultaneousGesture(TapGesture().onEnded { hideTiming() })
-                    .onUserScroll { hideTiming() }
+                    .onUserScroll { hideTiming(); wakeLyrics() }
                     .overlay(alignment: .bottom) {
                         if showsTiming, music.lyrics?.synced == true {
                             MusicLyricsTimingBar(music: music, isPresented: $showsTiming)
@@ -223,9 +238,37 @@ struct MusicNowPlayingScreen: View {
     /// AirPlay device set the volume, and the space went to the cover and the row.
     @ViewBuilder private func controls(_ music: MusicPlaybackSession) -> some View {
         MusicScrubber().padding(.top, 16)
+        if panel == .lyrics {
+            // Reserve the row while the format is unavailable so the scrubber and controls stay put.
+            ZStack {
+                if let format = MusicSkinParts.format(music) {
+                    Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(.white.opacity(0.14), in: Capsule())
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 22)
+        }
         playbackStatus(music)
         transport(music)
         bottomBar(music).padding(.top, 18)
+    }
+
+    /// Shows the controls again and, with the lyrics open and the song playing, fades them after three seconds
+    /// untouched (#8165). Only with lines to read; never with VoiceOver, which reads the controls, nor while the timing
+    /// bar is up.
+    private func wakeLyrics() {
+        lyricsIdle?.cancel()
+        if lyricsAlone { withAnimation(.smooth(duration: 0.3)) { lyricsAlone = false } }
+        guard lyricsAutoHide, panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming,
+              !UIAccessibility.isVoiceOverRunning else { return }
+        lyricsIdle = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, lyricsAutoHide, panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming else { return }
+            withAnimation(.smooth(duration: 0.6)) { lyricsAlone = true }
+        }
     }
 
     private func hideTiming() {
@@ -291,9 +334,8 @@ struct MusicNowPlayingScreen: View {
                 }
                 MusicTrackLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                     .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
-                // What the channel is sending (#6644): the style's other looks print the codec and rate under the
-                // title, and this one said nothing about the quality being played.
-                if let format = MusicSkinParts.format(music) {
+                // What the channel is sending (#6644); in the lyrics panel it moves below the scrubber.
+                if panel != .lyrics, let format = MusicSkinParts.format(music) {
                     Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(.white.opacity(0.14), in: Capsule())
@@ -990,6 +1032,21 @@ private extension View {
         } else {
             self
         }
+    }
+}
+
+/// Whether the title, scrubber and buttons fade over the lyrics while a song plays (#8165). Off by default: the
+/// controls stay as they always were until the listener switches it on in Music Settings.
+enum MusicLyricsAutoHide {
+    static let key = "musicLyricsAutoHide"
+}
+
+/// The title, scrubber and buttons beside the lyrics, faded while the lines are left alone (#8165): they keep their
+/// places, so the lines don't jump, and take no touches while hidden.
+private struct MusicChromeFade: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        content.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
     }
 }
 #endif

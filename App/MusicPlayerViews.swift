@@ -884,10 +884,11 @@ struct MusicLevelGlyph: View {
         orderChanged = resolved != nil && resolved != MusicSearchOrder.providers(in: .current)
     }
 
-    /// A source the listener has: a listed channel, an LX Music source in the library, a source marked music.
+    /// A source the listener has: a listed channel, an LX Music source in the library, a source marked music, a server.
     private static func exists(_ source: MusicProviderID) -> Bool {
         if let id = source.lxSourceID { return LXSourceLibrary.shared.sources.contains { $0.id == id } }
         if let id = source.spiderID { return MusicSpiders.shared.item(id) != nil }
+        if let id = source.serverID { return MusicServerLibrary.shared.server(id) != nil }
         return CloudMusic.current?.channel(source) != nil
     }
 
@@ -902,7 +903,8 @@ struct MusicLevelGlyph: View {
             off = !preferences.enabled(source)
         }
         if off { return L10n.text("Turned off in Play Order.") }
-        let named = catalogs.filter { $0 != .spider }.map(\.name)
+        // A source marked music or a server finds the song by name: it has no catalog of its own to name.
+        let named = catalogs.filter { $0 != .spider && $0 != .server }.map(\.name)
         if named.isEmpty { return L10n.text("This source doesn't have this song.") }
         return L10n.text("No %@ version of this song was found.", named.joined(separator: " / "))
     }
@@ -927,6 +929,7 @@ struct MusicLevelGlyph: View {
     static func kind(_ provider: MusicProviderID, platform: MusicPlatform? = nil) -> String {
         if provider.isLX { return L10n.text("LX Music Source") }
         if provider.isSpider { return L10n.text("On-Demand Source") }
+        if provider.serverID != nil { return L10n.text("Music Server") }
         switch provider {
         case .extension: return L10n.text("Music Extension")
         default:
@@ -1038,6 +1041,7 @@ struct MusicSettingsView: View {
     #elseif os(iOS)
     @StoredSetting(MusicRemoteControl.lyricLineKey) private var lyricsInNowPlaying = false
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
+    @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
     #endif
 
     private static var qualityNote: String {
@@ -1169,6 +1173,13 @@ struct MusicSettingsView: View {
                     Text(L10n.text("Font, size, colors, line spacing, the next line and floating lyrics."))
                 }
                 #if os(iOS)
+                // #8165: the lyrics left alone while a song plays. Off unless switched on.
+                Section {
+                    Toggle(L10n.text("Auto-Hide Controls in Lyrics"), isOn: $lyricsAutoHide).settingsSwitch()
+                        .accessibilityIdentifier("music.lyricsAutoHide")
+                } footer: {
+                    Text(L10n.text("With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back."))
+                }
                 // #5249: the car's Now Playing screen has no lyrics of its own. Off unless switched on.
                 Section {
                     Toggle(L10n.text("Lyrics in Now Playing"), isOn: $lyricsInNowPlaying).settingsSwitch()
