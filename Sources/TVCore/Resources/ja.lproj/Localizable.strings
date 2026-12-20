@@ -3459,6 +3459,9 @@
 "Select to Here" = "ここまで選択";
 "Cache All" = "すべてキャッシュ";
 "Cache Unread" = "未読の話をキャッシュ";
+"Cache Next Unread" = "次の未読をキャッシュ";
+"1 Chapter" = "1 話";
+"%lld Chapters" = "%lld 話";
 "Cached Chapters" = "キャッシュ済みの話";
 "%lld selected" = "%lld 件を選択";
 "Cached Comics" = "キャッシュ済みマンガ";

@@ -3459,6 +3459,9 @@
 "Select to Here" = "Select to Here";
 "Cache All" = "Cache All";
 "Cache Unread" = "Cache Unread";
+"Cache Next Unread" = "Cache Next Unread";
+"1 Chapter" = "1 Chapter";
+"%lld Chapters" = "%lld Chapters";
 "Cached Chapters" = "Cached Chapters";
 "%lld selected" = "%lld selected";
 "Cached Comics" = "Cached Comics";

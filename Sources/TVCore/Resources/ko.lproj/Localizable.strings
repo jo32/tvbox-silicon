@@ -3459,6 +3459,9 @@
 "Select to Here" = "여기까지 선택";
 "Cache All" = "모두 캐시";
 "Cache Unread" = "읽지 않은 챕터 캐시";
+"Cache Next Unread" = "다음 읽지 않은 챕터 캐시";
+"1 Chapter" = "1개 챕터";
+"%lld Chapters" = "%lld개 챕터";
 "Cached Chapters" = "캐시된 챕터";
 "%lld selected" = "%lld개 선택됨";
 "Cached Comics" = "캐시된 만화";
