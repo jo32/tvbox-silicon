@@ -3338,6 +3338,9 @@
 "This account can't open this folder on %@." = "此账户无法打开 %@ 上的这个文件夹。";
 "%@ has no share named %@." = "%@ 上没有名为 %@ 的共享。";
 "Media Badges" = "媒体徽章";
+"Badge Kinds" = "徽章种类";
+"Disc and Remux" = "原盘与 Remux";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "关闭某一类后，这类徽章在所有位置都不再显示；其余徽章不受影响。";
 "Icon Style" = "图标样式";
 "System Symbols" = "系统图标";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "当文件名或片源备注中写有相关信息时，在剧集、文件和视频页上显示 4K、杜比视界、杜比全景声等徽章。";
