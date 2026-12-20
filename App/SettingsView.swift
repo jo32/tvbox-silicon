@@ -3517,83 +3517,6 @@ struct AddSubscriptionSheet: View {
 }
 #endif
 
-/// Settings › Appearance & Tab Bar › Media Badges: the master switch, and which kinds of badge show under it.
-/// Every kind is on until the viewer turns it off, so a kind added later arrives on, as with Rating Sources.
-struct MediaBadgesView: View {
-    @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
-    @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
-
-    private func shows(_ kind: MediaBadge.Kind) -> Binding<Bool> {
-        Binding(get: { !MediaBadgeSetting.hidden(hiddenKinds).contains(kind) }, set: { on in
-            var hidden = MediaBadgeSetting.hidden(hiddenKinds)
-            if on { hidden.remove(kind) } else { hidden.insert(kind) }
-            hiddenKinds = MediaBadgeSetting.text(hidden)
-        })
-    }
-
-    private static func symbol(_ kind: MediaBadge.Kind) -> String {
-        switch kind {
-        case .resolution: "4k.tv.fill"
-        case .dynamicRange: "sun.max.fill"
-        case .audio: "speaker.wave.2.fill"
-        case .frameRate: "gauge.with.dots.needle.67percent"
-        case .source: "film.stack"
-        case .codec: "film.fill"
-        }
-    }
-
-    private static func tint(_ kind: MediaBadge.Kind) -> Color {
-        switch kind {
-        case .resolution: .orange
-        case .dynamicRange: .yellow
-        case .audio: .purple
-        case .frameRate: .teal
-        case .source: .indigo
-        case .codec: .blue
-        }
-    }
-
-    var body: some View {
-        #if os(tvOS)
-        TVSettingsSubpage(title: L10n.text("Media Badges")) {
-            TVSettingsSection(footer: MediaBadgeSetting.note) {
-                TVSettingsToggle(title: L10n.text("Media Badges"), isOn: $showsMediaBadges)
-                    .accessibilityIdentifier("settings.mediaBadges.master")
-            }
-            TVSettingsSection(title: L10n.text("Badge Kinds"),
-                              footer: L10n.text("Turn off a kind to hide those badges everywhere; the rest stay as they are.")) {
-                ForEach(MediaBadge.Kind.allCases) { kind in
-                    TVSettingsToggle(title: kind.title, detail: kind.sample, isOn: shows(kind))
-                        .disabled(!showsMediaBadges)
-                        .accessibilityIdentifier("settings.mediaBadges." + kind.rawValue)
-                }
-            }
-        }
-        #else
-        SettingsPage(title: L10n.text("Media Badges"), symbol: "4k.tv.fill", glassCards: true) {
-            SettingsGroup(footer: MediaBadgeSetting.note) {
-                Toggle(isOn: $showsMediaBadges) {
-                    FormLabel(symbol: "4k.tv.fill", tint: .orange, title: L10n.text("Media Badges"))
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.mediaBadges.master")
-            }
-            SettingsGroup(title: L10n.text("Badge Kinds"),
-                          footer: L10n.text("Turn off a kind to hide those badges everywhere; the rest stay as they are.")) {
-                ForEach(MediaBadge.Kind.allCases) { kind in
-                    Toggle(isOn: shows(kind)) {
-                        FormLabel(symbol: Self.symbol(kind), tint: Self.tint(kind), title: kind.title, subtitle: kind.sample)
-                    }
-                    .settingsSwitch()
-                    .disabled(!showsMediaBadges)
-                    .accessibilityIdentifier("settings.mediaBadges." + kind.rawValue)
-                }
-            }
-        }
-        #endif
-    }
-}
-
 #if !os(tvOS)
 /// Settings › Appearance › Rating Sources (#5393): the sites a title's page and the posters behind it take scores
 /// from. Every site the app knows is on until the viewer turns it off, so a new one arrives on.
@@ -5805,5 +5728,83 @@ struct ICloudSyncSection: View {
             }
         }
         return lines.joined(separator: "\n\n")
+    }
+}
+
+// Outside the file's iOS and Mac sections: Apple TV's settings open it too.
+/// Settings › Appearance & Tab Bar › Media Badges: the master switch, and which kinds of badge show under it.
+/// Every kind is on until the viewer turns it off, so a kind added later arrives on, as with Rating Sources.
+struct MediaBadgesView: View {
+    @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
+
+    private func shows(_ kind: MediaBadge.Kind) -> Binding<Bool> {
+        Binding(get: { !MediaBadgeSetting.hidden(hiddenKinds).contains(kind) }, set: { on in
+            var hidden = MediaBadgeSetting.hidden(hiddenKinds)
+            if on { hidden.remove(kind) } else { hidden.insert(kind) }
+            hiddenKinds = MediaBadgeSetting.text(hidden)
+        })
+    }
+
+    private static func symbol(_ kind: MediaBadge.Kind) -> String {
+        switch kind {
+        case .resolution: "4k.tv.fill"
+        case .dynamicRange: "sun.max.fill"
+        case .audio: "speaker.wave.2.fill"
+        case .frameRate: "gauge.with.dots.needle.67percent"
+        case .source: "film.stack"
+        case .codec: "film.fill"
+        }
+    }
+
+    private static func tint(_ kind: MediaBadge.Kind) -> Color {
+        switch kind {
+        case .resolution: .orange
+        case .dynamicRange: .yellow
+        case .audio: .purple
+        case .frameRate: .teal
+        case .source: .indigo
+        case .codec: .blue
+        }
+    }
+
+    var body: some View {
+        #if os(tvOS)
+        TVSettingsSubpage(title: L10n.text("Media Badges")) {
+            TVSettingsSection(footer: MediaBadgeSetting.note) {
+                TVSettingsToggle(title: L10n.text("Media Badges"), isOn: $showsMediaBadges)
+                    .accessibilityIdentifier("settings.mediaBadges.master")
+            }
+            TVSettingsSection(title: L10n.text("Badge Kinds"),
+                              footer: L10n.text("Turn off a kind to hide those badges everywhere; the rest stay as they are.")) {
+                ForEach(MediaBadge.Kind.allCases) { kind in
+                    TVSettingsToggle(title: kind.title, detail: kind.sample, isOn: shows(kind))
+                        .disabled(!showsMediaBadges)
+                        .accessibilityIdentifier("settings.mediaBadges." + kind.rawValue)
+                }
+            }
+        }
+        #else
+        SettingsPage(title: L10n.text("Media Badges"), symbol: "4k.tv.fill", glassCards: true) {
+            SettingsGroup(footer: MediaBadgeSetting.note) {
+                Toggle(isOn: $showsMediaBadges) {
+                    FormLabel(symbol: "4k.tv.fill", tint: .orange, title: L10n.text("Media Badges"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.mediaBadges.master")
+            }
+            SettingsGroup(title: L10n.text("Badge Kinds"),
+                          footer: L10n.text("Turn off a kind to hide those badges everywhere; the rest stay as they are.")) {
+                ForEach(MediaBadge.Kind.allCases) { kind in
+                    Toggle(isOn: shows(kind)) {
+                        FormLabel(symbol: Self.symbol(kind), tint: Self.tint(kind), title: kind.title, subtitle: kind.sample)
+                    }
+                    .settingsSwitch()
+                    .disabled(!showsMediaBadges)
+                    .accessibilityIdentifier("settings.mediaBadges." + kind.rawValue)
+                }
+            }
+        }
+        #endif
     }
 }
