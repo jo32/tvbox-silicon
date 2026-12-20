@@ -1121,12 +1121,14 @@ struct FavoritesView: View {
     }
 }
 
-/// Opens a saved film on its detail page, or reports that the source is gone.
+/// Opens a saved film on its detail page; with the source gone from the subscription, offers the other sources'
+/// copies of the title or a search by its name (#8305).
 struct FavoriteVideoOpener<Label: View>: View {
     @Environment(Store.self) private var store
     @Environment(\.stripDrag) private var drag
     private let video: FavoriteVideo
     private let label: Label
+    @State private var recovering = false
 
     init(video: FavoriteVideo, @ViewBuilder label: () -> Label) {
         self.video = video
@@ -1139,10 +1141,23 @@ struct FavoriteVideoOpener<Label: View>: View {
                 .buttonStyle(IgnoreStripDragCardStyle(drag: drag))
         } else {
             Button {
-                if drag?.active != true { store.reportMissingFavoriteSource() }
+                if drag?.active != true { recover() }
             } label: { label }
             .cardButton()
+            #if !os(tvOS)
+            .sheet(isPresented: $recovering) { FavoriteSourceRecoverySheet(favorite: video).environment(store) }
+            #endif
         }
+    }
+
+    /// Apple TV has no Change Source list here: it searches every source at once. iPhone, iPad and the Mac list the
+    /// other sources' copies first, with Search Other Sources below them.
+    private func recover() {
+        #if os(tvOS)
+        store.searchMissingFavoriteSource(video)
+        #else
+        recovering = true
+        #endif
     }
 }
 
@@ -1199,6 +1214,7 @@ private struct FavoriteEpisodeCard: View {
     @Environment(Store.self) private var store
     let episode: FavoriteEpisode
     @State private var hovering = false
+    @State private var recovering = false
     private var heartRevealed: Bool {
         #if os(macOS)
         hovering
@@ -1209,7 +1225,7 @@ private struct FavoriteEpisodeCard: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Button { store.play(episode) } label: {
+            Button { play() } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     if let listing = episode.video.listingVideo() {
                         PosterCard(video: listing)
@@ -1232,6 +1248,18 @@ private struct FavoriteEpisodeCard: View {
         #if !os(tvOS)
         .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
+        .sheet(isPresented: $recovering) { FavoriteSourceRecoverySheet(favorite: episode.video).environment(store) }
+        #endif
+    }
+
+    /// Plays the saved episode, or with its source gone from the subscription offers the other sources' copies of
+    /// the title and a search by its name (#8305).
+    private func play() {
+        guard store.catalogClient(for: episode.video) == nil else { store.play(episode); return }
+        #if os(tvOS)
+        store.searchMissingFavoriteSource(episode.video)
+        #else
+        recovering = true
         #endif
     }
 

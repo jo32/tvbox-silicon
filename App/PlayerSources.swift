@@ -182,4 +182,56 @@ struct DetailSourcesSheet: View {
             .onDisappear { sources.stop() }
     }
 }
+
+/// A saved film whose source is no longer in the current subscription (#8305): Change Source's sheet over the
+/// favorites page, searching every source for the saved title so another source's copy is a tap away, with Search
+/// Other Sources below for a copy listed under another name. What was chosen happens once the sheet has gone, as on a
+/// title's page (`VideoDetailView.finishSourceChoice`). Kept beside `SourceMatchesSheet` so it can use its init.
+struct FavoriteSourceRecoverySheet: View {
+    let favorite: FavoriteVideo
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openRoute) private var openRoute
+    @State private var sources = PlayerSources()
+    @State private var pending: Pending?
+
+    private enum Pending {
+        case source(SourceTitleMatch.Candidate)
+        case searchAll
+    }
+
+    var body: some View {
+        SourceMatchesSheet(sources: sources, choose: { match in
+            pending = .source(match)
+            dismiss()
+        }, searchAll: {
+            pending = .searchAll
+            dismiss()
+        })
+        .task {
+            let name = FavoriteSourceRecovery.query(for: favorite)
+            guard !name.isEmpty else { return }
+            sources.start(store, name: name, year: favorite.year, playing: "")
+        }
+        .onDisappear {
+            sources.stop()
+            finish()
+        }
+    }
+
+    /// Another source's page for the title opens on top of the favorites page, or Search searches every source.
+    private func finish() {
+        guard let pending else { return }
+        self.pending = nil
+        let query = FavoriteSourceRecovery.query(for: favorite)
+        switch pending {
+        case .searchAll:
+            store.searchVideos(query)
+        case .source(let match):
+            guard let config = store.subscription, let openRoute else { store.searchVideos(query); return }
+            let client = CatalogClient(site: match.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
+            openRoute(Route { AnyView(CatalogDestination(video: match.video, client: client)) })
+        }
+    }
+}
 #endif

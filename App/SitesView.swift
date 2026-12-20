@@ -4106,6 +4106,9 @@ struct VideoDetailView: View {
                         message: shown.message,
                         details: shown.details,
                         retry: detail == nil ? { startRequest { await loadDetail() } } : nil,
+                        // A source that can't load the title (it moved or is down): another source, or a search by the
+                        // title, is the way on (#8305).
+                        alternate: detail == nil ? (title: L10n.text("Change Source"), symbol: "magnifyingglass", perform: { changeSource() }) : nil,
                         goBack: { dismiss() },
                         busy: busy,
                         backTitle: L10n.text("Go back")

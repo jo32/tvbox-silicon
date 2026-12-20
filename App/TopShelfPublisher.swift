@@ -133,7 +133,7 @@ import UniformTypeIdentifiers
             store.resume(entry)
         case .favorite(let id, _):
             guard case .video(let video)? = store.favorites.items.first(where: { $0.key == id }) else { return }
-            guard let listing = video.listingVideo(), let client = store.catalogClient(for: video) else { return store.reportMissingFavoriteSource() }
+            guard let listing = video.listingVideo(), let client = store.catalogClient(for: video) else { return store.searchMissingFavoriteSource(video) }
             try? await AgentNavigator.push(Route { AnyView(VideoDetailView(video: listing, client: client)) }, in: .home, store: store)
         }
     }
