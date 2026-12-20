@@ -167,11 +167,16 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
         private var accessories: [NSTitlebarAccessoryViewController] = []
         private weak var toolbarView: NSView?
         private var titlebarWasTransparent = false
+        /// Watches the hidden toolbar: SwiftUI showed it again when it next refreshed the items (a search field
+        /// taking focus, a page's toolbar changing), and the pages' toolbar came back over the player (#8078).
+        private var toolbarWatch: NSKeyValueObservation?
+        private var covering = false
 
         func cover(_ window: NSWindow, store: Store) {
+            covering = true
+            // Every update, not only the first: the toolbar's view can be a new one by now.
+            hideToolbar(of: window)
             guard accessories.isEmpty else { return }
-            toolbarView = window.contentView?.superview.flatMap(Self.toolbarView)
-            toolbarView?.isHidden = true
             if #unavailable(macOS 26) {
                 titlebarWasTransparent = window.titlebarAppearsTransparent
                 window.titlebarAppearsTransparent = true
@@ -187,12 +192,45 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
         }
 
         func uncover(_ window: NSWindow) {
+            covering = false
             guard !accessories.isEmpty else { return }
             accessories.forEach { $0.removeFromParent() }
             accessories = []
+            toolbarWatch = nil
             toolbarView?.isHidden = false
             if #unavailable(macOS 26) { window.titlebarAppearsTransparent = titlebarWasTransparent }
             window.titleVisibility = .visible
+        }
+
+        /// Hides the pages' toolbar and keeps it hidden while covered; a search field in it gives up the keyboard, so
+        /// typing doesn't go to a field no one can see.
+        private func hideToolbar(of window: NSWindow) {
+            let found = Self.toolbarView(of: window)
+            if found !== toolbarView {
+                toolbarWatch = nil
+                toolbarView = found
+                toolbarWatch = found?.observe(\.isHidden, options: [.new]) { [weak self] view, _ in
+                    MainActor.assumeIsolated {
+                        guard let self, self.covering, !view.isHidden else { return }
+                        view.isHidden = true
+                    }
+                }
+            }
+            guard let bar = toolbarView else { return }
+            bar.isHidden = true
+            if let responder = window.firstResponder as? NSView, responder.isDescendant(of: bar) { window.makeFirstResponder(nil) }
+        }
+
+        /// The window's toolbar view: in its frame view, or, in full screen, in the separate window AppKit moves the
+        /// toolbar into at the top of the screen.
+        private static func toolbarView(of window: NSWindow) -> NSView? {
+            if let found = window.contentView?.superview.flatMap(toolbarView(in:)) { return found }
+            for other in NSApp.windows where other !== window && NSStringFromClass(type(of: other)).contains("FullScreen") {
+                if let found = other.contentView?.superview.flatMap(toolbarView(in:)) ?? other.contentView.flatMap(toolbarView(in:)) {
+                    return found
+                }
+            }
+            return nil
         }
 
         /// AppKit's view drawing the toolbar's items, inside the window's frame view.
