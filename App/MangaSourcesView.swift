@@ -12,6 +12,7 @@ struct MangaSourcesView: View {
     @State private var working = false
     @State private var importingFile = false
     @State private var message: String?
+    @State private var filter = ""
 
     var body: some View {
         #if os(tvOS)
@@ -64,13 +65,28 @@ struct MangaSourcesView: View {
     #endif
 
     #if !os(tvOS)
+    /// The installed sources the filter shows (#2740), as a list's own page filters its sources.
+    private var shown: [MangaInstalledSource] {
+        guard !filter.isEmpty else { return store.sources }
+        return store.sources.filter { $0.name.localizedCaseInsensitiveContains(filter) || $0.key.localizedCaseInsensitiveContains(filter) }
+    }
+
+    private var shownRepositories: [URL] {
+        guard !filter.isEmpty else { return store.repositories }
+        return store.repositories.filter { MangaSources.title(of: $0).localizedCaseInsensitiveContains(filter) || $0.absoluteString.localizedCaseInsensitiveContains(filter) }
+    }
+
     private var listBody: some View {
-        List {
+        let shown = self.shown
+        let shownRepositories = self.shownRepositories
+        return List {
             Section {
                 if store.sources.isEmpty {
                     Text(L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.")).foregroundStyle(.secondary)
+                } else if shown.isEmpty {
+                    Text(L10n.text("No results")).foregroundStyle(.secondary)
                 }
-                ForEach(store.sources) { source in
+                ForEach(shown) { source in
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         HStack {
                             FormLabel(symbol: "book.closed.fill", tint: .orange, title: source.name,
@@ -97,21 +113,22 @@ struct MangaSourcesView: View {
                 }
                 #if !os(tvOS)
                 .onDelete { offsets in
-                    let keys = offsets.map { store.sources[$0].key }
+                    let keys = offsets.map { shown[$0].key }
                     Task { for key in keys { await store.remove(key) } }
                 }
-                .onMove { store.move($0, $1) }
+                // Reordering is by the full list's places, so it waits until the filter is cleared.
+                .onMove(perform: filter.isEmpty ? { offsets, destination in store.move(offsets, destination) } : nil)
                 #endif
             } header: { Text(L10n.text("Installed")) } footer: {
                 #if !os(tvOS)
                 if let message { Text(message) }
-                if store.sources.count > 1 { Text(L10n.text("Drag to reorder. Search lists sources in this order.")) }
+                if filter.isEmpty, store.sources.count > 1 { Text(L10n.text("Drag to reorder. Search lists sources in this order.")) }
                 #endif
             }
 
-            if !store.repositories.isEmpty {
+            if !shownRepositories.isEmpty {
                 Section {
-                    ForEach(store.repositories, id: \.self) { url in
+                    ForEach(shownRepositories, id: \.self) { url in
                         RouteLink { MangaRepositoryView(url: url) } label: {
                             FormLabel(symbol: "books.vertical.fill", tint: .orange, title: MangaSources.title(of: url))
                         }
@@ -125,7 +142,7 @@ struct MangaSourcesView: View {
                     }
                     #if !os(tvOS)
                     .onDelete { offsets in
-                        let urls = offsets.map { store.repositories[$0] }
+                        let urls = offsets.map { shownRepositories[$0] }
                         for url in urls { store.removeRepository(url) }
                     }
                     #endif
@@ -150,6 +167,7 @@ struct MangaSourcesView: View {
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } header: { Text(L10n.text("Add by Address")) }
         }
+        .pageSearchable(text: $filter, prompt: L10n.text("Filter comic sources"))
         .screenTitle(L10n.text("Comic Sources"))
         .onAppear { store.reloadSources() }
         // The copying picker, as every other import uses: in a sideloaded app run inside another one
