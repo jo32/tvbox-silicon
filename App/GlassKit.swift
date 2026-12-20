@@ -236,6 +236,27 @@ extension View {
 }
 #endif
 
+#if !os(tvOS)
+/// `topBar`'s bar, following the app's resolved colour scheme (#8051): on OS 26 `safeAreaBar` is system-hosted
+/// and its plain text resolved `.primary` by the system's appearance, black on the dark page when the app was
+/// dark and the system light. The scheme is captured where the modifier is applied and re-applied to the bar,
+/// as the tab bar accessory does (#5883).
+private struct TopBarModifier<Bar: View>: ViewModifier {
+    let hardEdge: Bool
+    @ViewBuilder let bar: () -> Bar
+    @Environment(\.colorScheme) private var colorScheme
+
+    @ViewBuilder func body(content: Content) -> some View {
+        let bar = bar().environment(\.colorScheme, colorScheme)
+        if #available(macOS 26, iOS 26, *) {
+            content.scrollEdgeEffectStyle(hardEdge ? .hard : .soft, for: .top).safeAreaBar(edge: .top, spacing: 0) { bar }
+        } else {
+            content.safeAreaInset(edge: .top, spacing: 0) { bar.background(.bar) }
+        }
+    }
+}
+#endif
+
 extension View {
     /// Apple TVs without Liquid Glass on tvOS 26 take the material path too: there the glass dropped its tint, so a
     /// focused chip's white plate never showed and its black label sat on a dark capsule (#214).
@@ -268,13 +289,8 @@ extension View {
     #if !os(tvOS)
     /// A bar pinned to the top that content scrolls under: a soft scroll edge on OS 26, a bar material before.
     /// `hardEdge` for a tall bar, which content must not show through.
-    @ViewBuilder func topBar<Bar: View>(hardEdge: Bool = false, @ViewBuilder _ bar: () -> Bar) -> some View {
-        let bar = bar()
-        if #available(macOS 26, iOS 26, *) {
-            scrollEdgeEffectStyle(hardEdge ? .hard : .soft, for: .top).safeAreaBar(edge: .top, spacing: 0) { bar }
-        } else {
-            safeAreaInset(edge: .top, spacing: 0) { bar.background(.bar) }
-        }
+    func topBar<Bar: View>(hardEdge: Bool = false, @ViewBuilder _ bar: () -> Bar) -> some View {
+        modifier(TopBarModifier(hardEdge: hardEdge, bar: bar))
     }
     #endif
 
