@@ -3453,6 +3453,9 @@ struct VideoDetailView: View {
     /// Play Automatically opened this page's video in the player already (iPad, the Mac, Apple TV): coming back to the
     /// page doesn't start it again.
     @State private var autoPlayed = false
+    /// The watch page already resumed its Continue Watching entry on first appearing (iPhone): coming back to it
+    /// resumes again only with Play Automatically on (#8137).
+    @State private var resumed = false
     @State private var requestTask: Task<Void, Never>?
     @State private var detail: Video?
     /// Short labels (第1集) for lines whose episode names are file names, by episode id (#318). Display only.
@@ -3618,9 +3621,13 @@ struct VideoDetailView: View {
             #if os(iOS)
             // From Continue Watching the watch page resumes at once, resolving its own details. Where the title was
             // left last, not where it was when the page opened: back on the page after Search Other Sources or another
-            // tab, the episodes played since then count (#4691).
+            // tab, the episodes played since then count (#4691). Back on the page, though, it resumes only with Play
+            // Automatically on; with it off the cover waits for Play (#8137).
             let continues = watchLayout && watchChannel == nil && store.resumingHistoryID == nil
-            if continues, let resume { store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume) }
+            if continues, let resume, PageAutoPlay.resumes(returning: resumed, autoPlays: autoPlays) {
+                resumed = true
+                store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume)
+            }
             #endif
             if detail == nil { await loadDetail(keptForPage: true) }
             // Play Automatically, once the source has answered with something to play. Not for a page left while its
