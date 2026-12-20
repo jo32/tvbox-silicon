@@ -4205,6 +4205,7 @@
 "Show Who Watched on Title Pages" = "作品ページに視聴者を表示";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "「作品ページに視聴者を表示」をオフにすると、作品ページでも非表示になります。";
 "Plugin Cache" = "プラグインキャッシュ";
+"Prepared plugins & sign-ins — kept: %@" = "準備済みプラグインとサインイン（保持）: %@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "ソース用にダウンロードしたプラグインパッケージと、停止したプラグインが残したファイル。パッケージは次にソースが必要としたときに再ダウンロードされます。実行中・準備済みのプラグイン、音楽ソース、サインインは保持されます。";
 "Clear plugin cache" = "プラグインキャッシュを消去";
 "Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";

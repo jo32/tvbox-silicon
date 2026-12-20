@@ -4205,6 +4205,7 @@
 "Show Who Watched on Title Pages" = "Show Who Watched on Title Pages";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "Turn off Show Who Watched on Title Pages to hide them on a title's own page too.";
 "Plugin Cache" = "Plugin Cache";
+"Prepared plugins & sign-ins — kept: %@" = "Prepared plugins & sign-ins — kept: %@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.";
 "Clear plugin cache" = "Clear plugin cache";
 "Clear the plugin cache?" = "Clear the plugin cache?";

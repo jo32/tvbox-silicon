@@ -6,6 +6,7 @@ struct CacheSettingsView: View {
     @State private var confirmsClear = false
     @State private var clearing = false
     @State private var pluginBytes: Int64 = 0
+    @State private var pluginKeptBytes: Int64 = 0
     @State private var songs = SongCacheSummary()
     @State private var confirmsPlugins = false
     @State private var clearingPlugins = false
@@ -44,6 +45,7 @@ struct CacheSettingsView: View {
         .task {
             summary = await Task.detached { MediaCache.shared.summary() }.value
             pluginBytes = await Task.detached { await PluginCache.bytes() }.value
+            pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
             #if !os(tvOS)
             books = await Task.detached { NovelBooks.savedText() }.value
             #endif
@@ -96,6 +98,7 @@ struct CacheSettingsView: View {
         clearingPlugins = true
         Task {
             pluginBytes = await Task.detached { await PluginCache.clear() }.value
+            pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
             clearingPlugins = false
         }
     }
@@ -107,6 +110,13 @@ struct CacheSettingsView: View {
         SettingsGroup(title: L10n.text("Plugin Cache"), footer: L10n.text("Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.")) {
             SettingsRow(symbol: "puzzlepiece.extension", tint: .purple,
                         title: ByteCountFormatter.string(fromByteCount: pluginBytes, countStyle: .file))
+            // The rest of the storage card's Plugins slice, which clearing never touches (#8063): shown so the
+            // two numbers add up instead of the kept gigabyte being invisible.
+            if pluginKeptBytes > 0 {
+                SettingsRow(symbol: "lock", tint: .purple,
+                            title: L10n.text("Prepared plugins & sign-ins — kept: %@",
+                                             ByteCountFormatter.string(fromByteCount: pluginKeptBytes, countStyle: .file)))
+            }
             SettingsActionRow(symbol: "trash", title: L10n.text(clearingPlugins ? "Clearing…" : "Clear plugin cache"), destructive: true) { confirmsPlugins = true }
                 .disabled(clearingPlugins || pluginBytes == 0).accessibilityIdentifier("cache.clearPlugins")
                 #if !os(tvOS)
