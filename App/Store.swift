@@ -2161,6 +2161,22 @@ import TVCore
         hiddenSources.contains(site, origin: origin) || !searchSources.includes(site, origin: origin)
     }
 
+    // Resolve all folders once per merge or membership change, even when all subscriptions are off.
+    @ObservationIgnored private var folderCache: (subscription: Int, folders: Int, keys: [String: Set<String>])?
+
+    func sourceFolderKeys(_ id: String) -> Set<String> {
+        if let cache = folderCache, cache.subscription == subscriptionRevision, cache.folders == sourceFolders.revision {
+            return cache.keys[id] ?? []
+        }
+        let keys = SourceFolders.memberKeys(in: sourceFolders.folders, merged: subscription, entries: subscriptions, documents: documents)
+        folderCache = (subscriptionRevision, sourceFolders.revision, keys)
+        return keys[id] ?? []
+    }
+
+    func sourceCount(in group: SourceGroup) -> Int {
+        group.folderID.map { sourceFolderKeys($0).count } ?? group.sites.count
+    }
+
     /// The sources page's sections: pinned, built-in, then one per subscription.
     func sourceGroups(includeHidden: Bool) -> [SourceGroup] {
         let stamp = currentSiteListStamp()

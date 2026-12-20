@@ -127,7 +127,7 @@ struct SourceFolderPicker: View {
     /// stay out: they belong to Recommended while their subscription is on, under a different key.
     private var groups: [SourceGroup] {
         guard let target = store.sourceFolders.folder(id: folder.id) else { return [] }
-        let alreadyIn = Set(target.keys)
+        let alreadyIn = store.sourceFolderKeys(target.id)
         // Once per group, not once overall: a source in another of the viewer's groups is in its subscription's too, and
         // both list it (owner, 12-20). Picking it in either picks the same key.
         var seen = Set<String>()
