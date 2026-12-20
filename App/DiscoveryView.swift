@@ -1746,6 +1746,7 @@ struct RecommendationsView: View {
                                                 if candidate.key == site.key { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
                                             }
                                             .frame(maxWidth: .infinity)
+                                            .contentShape(Rectangle())
                                         }
                                         .glassRow()
                                         .contextMenu { sourceActions(candidate) { afterPicker = $0; choosingSource = false } }

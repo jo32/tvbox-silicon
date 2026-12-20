@@ -418,6 +418,7 @@ struct NovelExploreSourcePicker: View {
                                 Spacer()
                                 if item.key == current { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
