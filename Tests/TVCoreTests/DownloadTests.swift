@@ -335,8 +335,8 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(item("Movie", "").displayName == "Movie")
 }
 
-/// #960: a saved episode plays under the history entry it has online, so its progress and Continue Watching are the
-/// same either way; once its source leaves the subscription it has none.
+/// #960/#7949: a saved episode plays under the history entry it has online, so its progress and Continue Watching are the
+/// same either way. Once its source leaves the subscription, it keeps a stable offline-only entry.
 @Test func savedEpisodesShareTheirOnlineHistoryEntry() throws {
     let origin = try #require(URL(string: "https://example.org/tv.json"))
     let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
@@ -352,8 +352,38 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(saved.videoName == "Show" && saved.poster == poster && saved.sourceName == "S")
     let entry = PlaybackHistoryEntry(context: online, position: 600, duration: 1500, updatedAt: Date())
     #expect(entry.resumePosition(for: item.source.episode) == 600)
-    #expect(item.historyContext(in: Subscription(origin: origin, importedAt: Date(), sites: [], lives: [], raw: [:])) == nil)
-    #expect(item.historyContext(in: nil) == nil)
+    let offline = try #require(item.historyContext(in: Subscription(origin: origin, importedAt: Date(), sites: [], lives: [], raw: [:])))
+    #expect(offline.origin.scheme == "tvbox-offline")
+    #expect(offline.id == item.offlineHistoryContext.id)
+    #expect(offline.videoName == "Show")
+    #expect(item.historyContext(in: nil)?.id == item.offlineHistoryContext.id)
+    let channel = DownloadLibrary.shared.channel(for: item, context: offline, resumePosition: 600)
+    #expect(channel.url.scheme == DownloadLibrary.scheme)
+    #expect(channel.url.host() == "e2")
+    #expect(channel.historyContext?.id == offline.id)
+    #expect(channel.resumePosition == 600)
+}
+
+@MainActor @Test func cachedEpisodeCanBeFoundFromItsOnlineHistoryAfterItsSourceDisappears() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let origin = URL(string: "https://example.org/tv.json")!
+    let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
+    let episode = Episode(id: "2", name: "第 2 集", address: "https://example.com/2.mp4", flag: "line")
+    let item = DownloadItem(id: "e2", title: "Show", episode: episode.name, poster: nil, posterHeaders: [:],
+                            source: DownloadSource(site: site, videoID: "v", episode: episode), created: Date(),
+                            status: .completed, media: "media.mp4")
+    try FileManager.default.createDirectory(at: root.appending(path: "e2"), withIntermediateDirectories: true)
+    try Data().write(to: root.appending(path: "e2").appending(path: "media.mp4"))
+    try JSONEncoder().encode([item]).write(to: root.appending(path: "downloads.json"))
+    let library = DownloadLibrary(root: root)
+    let onlineContext = PlaybackHistoryContext(origin: origin, site: site, video: Video(id: "v", name: "Show"), episode: episode)
+    let cached = try #require(library.completedItem(for: onlineContext))
+    #expect(cached.id == item.id)
+    let channel = library.channel(for: cached, context: cached.offlineHistoryContext, resumePosition: 600)
+    #expect(channel.url.scheme == DownloadLibrary.scheme)
+    #expect(channel.url.host() == item.id)
+    #expect(channel.resumePosition == 600)
 }
 
 /// #4484: a cached show's Play goes on from the episode watched last, or the one after it once that is finished, as
@@ -431,7 +461,10 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     }
     library.recordPlayback(id: "e2", profile: "guest", position: 120, duration: 120)
     library.recordPlayback(id: "e2", profile: "main", position: 15, duration: 120)
+    var removedIDs: [String] = []
+    library.onRemove = { removed in removedIDs = removed.map(\.id) }
     library.remove(["e1", "e3"])
+    #expect(removedIDs == ["e1", "e3"])
     let restored = DownloadLibrary(root: root)
     #expect(restored.items.map(\.id) == ["e2"])
     let kept = try #require(restored.item(id: "e2"))
