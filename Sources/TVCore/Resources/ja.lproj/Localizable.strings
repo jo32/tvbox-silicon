@@ -1703,6 +1703,7 @@
 "The source returned no details for this comic." = "ソースからこの作品の詳細が返ってきませんでした。";
 "The source sent something that is not an image." = "ソースから画像ではないデータが届きました。";
 "This address is not a Venera source list." = "このアドレスは Venera のソースリストではありません。";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "このアドレスは単一のソースではなく、コミックソースリスト（%lld 件）です。「インストール元」に追加しました。そこからインストールするソースを選んでください。";
 "Not Yet Supported" = "未対応";
 "Chapter %@" = "第%@話";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）、TVBox の Python スパイダー（.py）、または Tachiyomi/Mihon 拡張機能（.jar）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";

@@ -378,6 +378,13 @@ public final class MangaSources: @unchecked Sendable {
         // updates to the cached copy for days, so an updated source never arrives.
         let (data, _) = try await http.get(address, fresh: true)
         try Task.checkCancellation()
+        // A source list's address pasted here (a Tachiyomi repository's `index.pb`/`index.json`,
+        // a Venera `index.json`) is not one source: add it as a list, where its sources are
+        // chosen, instead of failing to read the index as a script.
+        if entry == nil, let count = Self.listedCount(data) {
+            addRepository(address)
+            throw TVError.unsupported(L10n.text("This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there.", count))
+        }
         if let current, entry == nil, PluginChecksum.sha256(data) == current.revision { return current }
         if address.pathExtension.lowercased() == "jar" {
             return try await install(data: data, entry: entry, origin: address, replacing: current)

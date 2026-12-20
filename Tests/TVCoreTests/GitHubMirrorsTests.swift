@@ -98,3 +98,18 @@ private final class BlockedGitHubProtocol: URLProtocol, @unchecked Sendable {
     let plugin = try await PluginDownloads(directory: nil).data(at: jar, http: http)
     #expect(String(decoding: plugin, as: UTF8.self) == "plugin bytes")
 }
+
+@Test func aGitHubFilePageIsFetchedAsTheRawFileNotThePage() async throws {
+    // A `blob` page answers 200 with HTML; taken as the file, a Tachiyomi repository's
+    // `index.json` pasted from the browser never imports. A `raw` page only redirects.
+    let hosts = Hosts()
+    let load: @Sendable (URL, TimeInterval) async throws -> String = { url, _ in
+        await hosts.add(url)
+        return url.absoluteString
+    }
+    #expect(try await GitHubMirrors().fetch(URL(string: "https://github.com/keiyoushi/extensions/blob/repo/index.json")!, timeout: 25, load)
+            == "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json")
+    #expect(try await GitHubMirrors().fetch(URL(string: "https://github.com/keiyoushi/extensions/raw/repo/index.pb")!, timeout: 25, load)
+            == "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb")
+    #expect(await hosts.list == ["raw.githubusercontent.com", "raw.githubusercontent.com"])
+}

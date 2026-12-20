@@ -1703,6 +1703,7 @@
 "The source returned no details for this comic." = "소스에서 이 만화의 상세 정보를 반환하지 않았습니다.";
 "The source sent something that is not an image." = "소스에서 이미지가 아닌 데이터를 보냈습니다.";
 "This address is not a Venera source list." = "이 주소는 Venera 소스 목록이 아닙니다.";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "이 주소는 하나의 소스가 아니라 만화 소스 목록(%lld개)입니다. ‘설치 출처’에 추가했으니 거기서 설치할 소스를 선택하세요.";
 "Not Yet Supported" = "아직 지원 안 함";
 "Chapter %@" = "%@화";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(.js), TVBox Python 스파이더(.py) 또는 Tachiyomi/Mihon 확장(.jar)입니다. 각 소스는 하나의 웹사이트를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";

@@ -1703,6 +1703,7 @@
 "The source returned no details for this comic." = "漫畫源沒有回傳這部漫畫的詳情。";
 "The source sent something that is not an image." = "漫畫源回傳的不是圖片。";
 "This address is not a Venera source list." = "此網址不是 Venera 源列表。";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "此網址是漫畫源列表（%lld 個源），不是單個源。已新增到「安裝來源」，請在那裡選擇要安裝的源。";
 "Not Yet Supported" = "暫不支援";
 "Chapter %@" = "第 %@ 話";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（.js）、TVBox Python 蜘蛛（.py）或 Tachiyomi/Mihon 擴充功能（.jar），每個源讀取一個網站，內容歸該網站所有。";
