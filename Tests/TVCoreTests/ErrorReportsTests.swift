@@ -338,6 +338,20 @@ import Testing
     for (message, line) in expected { #expect(ErrorReports.groupKey("c", message) == "c\n" + line) }
 }
 
+/// Watchdog kills carry only SwiftUI's frames, so the report of a launch that ended on screen names the screen it was on, on
+/// the line that groups it: each page's hangs are a group of their own (89fbca661070, 2592843cd275, c4e766ef8d1d).
+@Test func quitReportsNameTheScreenTheLaunchWasOn() throws {
+    var context = QuitContext(launch: "a", started: 0, saved: 600, footprint: 300, available: 2_000)
+    context.screen = "Sources > SitesView"
+    let report = try #require(QuitContext.report(context, bootTime: 0))
+    #expect(report.hasPrefix("Quit unexpectedly while on screen (not low on memory, browsing) on Sources > SitesView\n"))
+    #expect(ErrorReports.groupKey("app", report) == "app\nQuit unexpectedly while on screen (not low on memory, browsing) on Sources > SitesView")
+    // Saved by a build that didn't keep it: the group it always had.
+    let older = try JSONDecoder().decode(QuitContext.self, from: Data(#"{"launch":"a","started":0,"saved":600}"#.utf8))
+    #expect(older.screen == nil)
+    #expect(QuitContext.report(older, bootTime: 0)?.hasPrefix("Quit unexpectedly while on screen (not low on memory, browsing)\n") == true)
+}
+
 @Test func quitReportsSayWhyALaunchEndedOnScreen() throws {
     let playback = QuitContext.Playback(live: false, format: "m3u8", source: "csp_Test", since: 1_000, danmaku: true, sharper: false)
     let squeezed = QuitContext(launch: "a", started: 0, saved: 3_040, footprint: 812, available: 300, pressure: 3_020, pressureLevel: "critical",

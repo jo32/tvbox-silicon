@@ -346,9 +346,20 @@ struct SourcesLibraryView: View {
                 try? await Task.sleep(for: .seconds(1))
                 open { SourceCheckView() }
             }
-            // `-qaBrowseSources 1` opens the sources list with its health summary; `check` also checks every source.
+            // `-qaBrowseSources 1` opens the sources list with its health summary; `check` also checks every source;
+            // `only:<title>` opens one subscription's or group's sources, as its card does.
             if let browse = defaults.string(forKey: "qaBrowseSources") {
                 try? await Task.sleep(for: .seconds(1))
+                if browse.hasPrefix("only:") {
+                    let title = String(browse.dropFirst(5))
+                    for _ in 0..<120 where !store.sourceGroups(includeHidden: false).contains(where: { $0.title == title }) {
+                        try? await Task.sleep(for: .milliseconds(500))
+                    }
+                    if let group = store.sourceGroups(includeHidden: false).first(where: { $0.title == title }) {
+                        open { SitesView(only: group.id) }
+                    }
+                    return
+                }
                 if browse == "check" {
                     // A QA subscription is still importing at launch: wait for its sources.
                     for _ in 0..<120 where store.sourceGroups(includeHidden: false).isEmpty { try? await Task.sleep(for: .milliseconds(500)) }
@@ -1481,7 +1492,7 @@ struct SourcesLibraryView: View {
     }
 
     private func open<V: View>(@ViewBuilder _ page: @escaping @MainActor () -> V) {
-        let route = Route { AnyView(page()) }
+        let route = Route(page: V.self) { AnyView(page()) }
         if let openRoute { openRoute(route) } else { pushed = route }
     }
 

@@ -491,11 +491,14 @@ struct RootView: View {
             })) {
                 content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
-                    .navigationDestination(for: AppSection.self) { content($0).tvDefaultControls().blendingTabBar() }
+                    .navigationDestination(for: AppSection.self) { section in
+                        content(section).tvDefaultControls().blendingTabBar().onAppear { ScreenTrail.inMore(section) }
+                    }
             }
             .environment(\.openRoute, moreStack.opener)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
             .onAppear { moreShown = true }
+            .onChange(of: moreStack.path.isEmpty) { _, empty in if empty { ScreenTrail.inMore(nil) } }
         } else { RouteStack(section: item, stack: sectionPaths.path(for: item)) { content(item).tvDefaultControls() } }
     }
 
@@ -1005,9 +1008,64 @@ struct SidebarStatus: View {
 struct Route: Hashable, @unchecked Sendable {
     /// The page's place on its stack: the same while it stays pushed, however often SwiftUI builds it (`routePage`).
     let id = UUID()
+    /// The page's view type, named for error reports when the page shows (`ScreenTrail`); nil when unknown.
+    var page: Any.Type? = nil
     let build: @MainActor () -> AnyView
     static func == (lhs: Route, rhs: Route) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    /// The page's type name without its generic arguments, past the wrappers a `@ViewBuilder` destination comes in, e.g.
+    /// "SitesView". Worked out only when the page shows, not for every link a list builds.
+    var name: String {
+        guard let page else { return "" }
+        var text = Substring(String(describing: page))
+        let wrappers = ["ModifiedContent<", "_ConditionalContent<", "Optional<", "Group<"]
+        while let wrapper = wrappers.first(where: { text.hasPrefix($0) }) { text = text.dropFirst(wrapper.count) }
+        return String(text.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+    }
+}
+
+/// Where the viewer is, for the report of a launch that ends on screen (`ErrorReports.screen`): the section, the section
+/// opened inside More, and the kind of page pushed on top, e.g. "More > Sources > SitesView". Watchdog kills leave only
+/// SwiftUI's frames, which never say which page hung (89fbca661070, 2592843cd275, c4e766ef8d1d). Names only, never what a
+/// page shows.
+@MainActor enum ScreenTrail {
+    private static var section = AppSection.home
+    /// The section pushed on More's stack (iPhone, Apple TV). Kept while another tab shows, as More's stack is.
+    private static var inMore: String?
+    private static var page: String?
+
+    /// Another tab or section. Its top page names itself again as it shows (`page`).
+    static func section(_ section: AppSection) {
+        self.section = section
+        page = nil
+        note()
+    }
+
+    /// A section's page shows on More's stack, or nil once that stack is back at the More list. Set from the stack's
+    /// path, not the list's `onAppear`: at launch the list appears again after a section already pushed on it.
+    static func inMore(_ section: AppSection?) {
+        inMore = section?.rawValue
+        page = nil
+        note()
+    }
+
+    /// A stack's own first page shows again.
+    static func root() {
+        page = nil
+        note()
+    }
+
+    /// A pushed page shows: its kind (`Route.name`).
+    static func page(_ name: String) {
+        page = name.isEmpty ? "page" : name
+        note()
+    }
+
+    private static func note() {
+        let parts = [section.rawValue, section == .more ? inMore : nil, page]
+        ErrorReports.shared.screen(parts.compactMap { $0 }.joined(separator: " > "))
+    }
 }
 
 /// Drop-in for `NavigationLink(destination:label:)` that pushes through the stack's path.
@@ -1021,7 +1079,7 @@ struct RouteLink<Label: View>: View {
     @Environment(\.openRoute) private var openRoute
     #endif
     init<Destination: View>(@ViewBuilder destination: @escaping @MainActor () -> Destination, @ViewBuilder label: () -> Label) {
-        route = Route { AnyView(destination()) }
+        route = Route(page: Destination.self) { AnyView(destination()) }
         self.label = label()
     }
     var body: some View {
@@ -1116,8 +1174,9 @@ extension View {
 private struct PhoneRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
     func body(content: Content) -> some View {
-        content.navigationDestination(for: Route.self) {
-            $0.build().environment(\.openRoute, openRoute).environment(\.routePage, $0.id).assistantPushedPage().blendingTabBar()
+        content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
+            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
+                .onAppear { ScreenTrail.page(route.name) }
         }
     }
 }
@@ -1134,7 +1193,9 @@ private struct MacRouteDestinations: ViewModifier {
             $0.build().musicBar().environment(\.openRoute, openRoute).environment(\.routePage, $0.id).assistantPushedPage()
         }
         #else
-        content.navigationDestination(for: Route.self) { $0.build().environment(\.openRoute, openRoute).environment(\.routePage, $0.id) }
+        content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
+            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id).onAppear { ScreenTrail.page(route.name) }
+        }
         #endif
     }
 }

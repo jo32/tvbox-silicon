@@ -29,6 +29,9 @@ struct QuitContext: Codable, Equatable, Sendable {
     /// Which installed copy of the app saved it (`ErrorReports.install`): an update or a reinstall from Xcode ends a
     /// launch on screen too, and the next launch is a new copy.
     var install: String?
+    /// Where the launch was (`ErrorReports.screen`): the section, and the kind of page pushed in it, e.g.
+    /// "Sources > SitesView". Names only, never what the page shows. Nil from builds before it was kept.
+    var screen: String?
 
     /// Megabytes left at the last sample below which a launch counts as ended for memory.
     static let lowMemory = 64
@@ -42,7 +45,10 @@ struct QuitContext: Codable, Equatable, Sendable {
         if bootTime > context.saved { return nil }
         let pressured = context.pressure.map { context.saved - $0 <= 60 } ?? false
         let low = pressured || (context.available.map { $0 <= lowMemory } ?? false)
-        var lines = ["Quit unexpectedly while on screen (\(low ? "low on memory" : "not low on memory"), \(context.playback == nil ? "browsing" : "during playback"))"]
+        // The screen is on the first line, which names the group: hangs and kills on one page group together, apart from
+        // the others' (watchdog stacks are only SwiftUI's and never say which page was being laid out).
+        let place = context.screen.map { " on " + $0 } ?? ""
+        var lines = ["Quit unexpectedly while on screen (\(low ? "low on memory" : "not low on memory"), \(context.playback == nil ? "browsing" : "during playback"))" + place]
         var memory = "memory: footprint=\(context.footprint.map { "\($0)MB" } ?? "-") available=\(context.available.map { "\($0)MB" } ?? "-")"
         if let pressure = context.pressure, let level = context.pressureLevel {
             memory += " pressure=\(level) \(context.saved - pressure)s before the last sample"
