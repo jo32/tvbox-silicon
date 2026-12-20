@@ -18,6 +18,34 @@ private struct SubscriptionDragPayload: Codable, Transferable {
     }
 }
 
+/// When the viewer last used each subscription, by its list's origin: opening its sources' page or one of its sources is
+/// noted here (per profile); playing from it is in the playback history already. The Sources shelf leads with the latest.
+enum SubscriptionUse {
+    private static let key = "sources.subscriptionUsed"
+    private static let limit = 64
+
+    @MainActor static func note(_ origin: URL?, now: Date = Date()) {
+        guard let origin else { return }
+        let defaults = Profiles.shared.currentDefaults
+        var opened = defaults.dictionary(forKey: key) as? [String: Double] ?? [:]
+        opened[origin.absoluteString] = now.timeIntervalSince1970
+        if opened.count > limit {
+            for (old, _) in opened.sorted(by: { $0.value < $1.value }).prefix(opened.count - limit) { opened[old] = nil }
+        }
+        defaults.set(opened, forKey: key)
+    }
+
+    @MainActor static func latest(history: [PlaybackHistoryEntry]) -> [String: Date] {
+        let opened = Profiles.shared.currentDefaults.dictionary(forKey: key) as? [String: Double] ?? [:]
+        var latest = opened.mapValues { Date(timeIntervalSince1970: $0) }
+        for entry in history {
+            let origin = entry.context.origin.absoluteString
+            if latest[origin].map({ $0 < entry.updatedAt }) ?? true { latest[origin] = entry.updatedAt }
+        }
+        return latest
+    }
+}
+
 // MARK: The Sources tab
 
 /// The Sources tab: everything that brings videos, live TV, music, comics and books into the app, and every account
@@ -2358,34 +2386,6 @@ private struct SubscriptionCover: View {
     /// Its first letter or character, as texture.
     private var monogram: String {
         entry.title.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "·"
-    }
-}
-
-/// When the viewer last used each subscription, by its list's origin: opening its sources' page or one of its sources is
-/// noted here (per profile); playing from it is in the playback history already. The Sources shelf leads with the latest.
-enum SubscriptionUse {
-    private static let key = "sources.subscriptionUsed"
-    private static let limit = 64
-
-    @MainActor static func note(_ origin: URL?, now: Date = Date()) {
-        guard let origin else { return }
-        let defaults = Profiles.shared.currentDefaults
-        var opened = defaults.dictionary(forKey: key) as? [String: Double] ?? [:]
-        opened[origin.absoluteString] = now.timeIntervalSince1970
-        if opened.count > limit {
-            for (old, _) in opened.sorted(by: { $0.value < $1.value }).prefix(opened.count - limit) { opened[old] = nil }
-        }
-        defaults.set(opened, forKey: key)
-    }
-
-    @MainActor static func latest(history: [PlaybackHistoryEntry]) -> [String: Date] {
-        let opened = Profiles.shared.currentDefaults.dictionary(forKey: key) as? [String: Double] ?? [:]
-        var latest = opened.mapValues { Date(timeIntervalSince1970: $0) }
-        for entry in history {
-            let origin = entry.context.origin.absoluteString
-            if latest[origin].map({ $0 < entry.updatedAt }) ?? true { latest[origin] = entry.updatedAt }
-        }
-        return latest
     }
 }
 
