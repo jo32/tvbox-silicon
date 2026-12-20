@@ -255,6 +255,10 @@ struct MusicView: View {
             if search.query.isEmpty { await store.musicHomes.model(home).load() }
         }
         .tabTitle(L10n.text("Music"))
+        #if os(macOS)
+        // The sidebar already names the page; a title over the shelves only covers the artwork (owner, 12-20).
+        .toolbar(removing: .title)
+        #endif
         #if !os(tvOS)
         .toolbar {
             // Player Style is a row of Music Settings, not a button here too: one way in (#5218).
