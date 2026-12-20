@@ -780,6 +780,8 @@ import CoreAudio
     @ObservationIgnored private var silentStall = SilentStall()
     /// How long the player has waited at one position while the video kept coming in (`leaveIfStuck`, #4716).
     @ObservationIgnored private var stuckPlayback = StuckPlayback()
+    /// Since when the opening item has been unready with a failure in its log (`reopenIfOpeningStuck`, #5624).
+    @ObservationIgnored private var openingStuckSince: ContinuousClock.Instant?
     /// Remembers whether playback was already paused when a reconnect started, so it stays paused (#1641).
     private var recoveryPause = PlaybackRecoveryPause()
     /// Whether AVPlayer shows the picture of the file it just opened is being checked; the saved position waits.
@@ -1439,6 +1441,44 @@ import CoreAudio
             try? await Task.sleep(for: delay)
             guard let self, self.generation == active, !Task.isCancelled else { return }
             if current > 1 { self.pendingResume = current }
+            self.configure(channel, url: url, generation: active)
+        }
+        return true
+    }
+
+    /// An opening that never becomes ready while AVFoundation keeps retrying inside the item (#5624): bytes may
+    /// still arrive, so `SilentStall` (no bytes, ready item) and `StuckPlayback` (ready item) never fire, and a
+    /// single line has no `LineWait` to give way to — the spinner ran for good. Once the item has been unready
+    /// with a failure in its log for `LineWait.limit`, the episode opens again as after a dropped connection,
+    /// counted with those; once the reopenings are used up the next line is tried, else the error shows.
+    private func reopenIfOpeningStuck(_ item: AVPlayerItem, failure: String?, channel: Channel, url: URL, generation active: UUID) -> Bool {
+        guard !isLive, !savedDownload, !url.isFileURL, item.status != .readyToPlay, item.status != .failed,
+              failure != nil, pendingResume == nil, !restoringPosition else { openingStuckSince = nil; return false }
+        guard let since = openingStuckSince else { openingStuckSince = .now; return false }
+        guard since.duration(to: .now) >= .seconds(LineWait.limit) else { return false }
+        openingStuckSince = nil
+        let current = player.currentTime().seconds
+        let position = current.isFinite ? current : 0
+        let host = transfer.host ?? url.host() ?? "-"
+        guard let delay = dropRecovery.delayAfterStall(position: position) else {
+            Diagnostics.shared.record(.warning, "player", "opening stuck host=\(host) not ready for \(Int(LineWait.limit))s with \(failure ?? "-"); reopened \(dropRecovery.attempts) times already")
+            if tryNextLine(after: nil) { return true }
+            if tryCatalogFallback(after: TVError.unsupported("the video never became ready to play"), channel: channel) { return true }
+            player.pause(); loading = false
+            errorSymbol = "play.slash.fill"
+            error = L10n.text("The video kept loading but didn't play on this device. Try another line.")
+            return true
+        }
+        reopenedAfterDrop = true; retrying(via: "opening-stuck")
+        detachItem(); observation = nil; loading = true
+        Diagnostics.shared.record(.warning, "player", "opening stuck host=\(host) not ready for \(Int(LineWait.limit))s with \(failure ?? "-") attempt=\(dropRecovery.attempts); reopening")
+        note(L10n.text("The connection dropped. Reconnecting"))
+        preparation = Task { [weak self] in
+            let report = await CloudStreams.restart(url) ?? "-"
+            Diagnostics.shared.record(.warning, "player", "opening stuck restart host=\(host) \(report)")
+            try? await Task.sleep(for: delay)
+            guard let self, self.generation == active, !Task.isCancelled else { return }
+            if position > 1 { self.pendingResume = position }
             self.configure(channel, url: url, generation: active)
         }
         return true
@@ -2481,7 +2521,7 @@ import CoreAudio
         attempt = PlayAttempt(live: live || channel.historyContext == nil, address: channel.url)
         liveRoom = LiveCatalog.isRoom(channel.url) ? channel : nil; liveReopen = LiveReopen(); liveRetrying = false; rangeRetried = false; rung = nil; rungTried = false; rescues = 0; pictureLookedAt = false; refusalRenewedAt = nil
         stopRescue(); rescueAttempt = PlaybackRescue.Attempt()
-        loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset(); stuckPlayback.reset()
+        loopbackRecovered = nil; dropRecovery = PlaybackDropRecovery(); reopenedAfterDrop = false; recoveryPause.clear(); silentStall.reset(); stuckPlayback.reset(); openingStuckSince = nil
         ErrorReports.shared.playing(live: isLive, format: channel.url.pathExtension, source: channel.historyContext?.sourceKey,
                                     danmaku: UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil || UserDefaults.standard.bool(forKey: DanmakuPreference.key),
                                     sharper: UserDefaults.standard.bool(forKey: VideoEnhancement.upscaleKey))
@@ -3686,6 +3726,7 @@ import CoreAudio
             if (400..<600).contains(error.errorStatusCode) { next.httpStatus = error.errorStatusCode }
             next.failure = error.errorComment ?? "\(error.errorDomain) \(error.errorStatusCode)"
         }
+        if reopenIfOpeningStuck(item, failure: next.failure, channel: channel, url: url, generation: activeGeneration) { return false }
         if reopenIfSilent(item, received: next.received, channel: channel, url: url, generation: activeGeneration) { return false }
         if leaveIfStuck(item, received: next.received, required: next.required, channel: channel) { return false }
         if !showsPicture || next.received == 0 { next.loaded = startEarlyIfKeepingUp(item, streamed: cloud != nil && liveTransfer == nil) }
