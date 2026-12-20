@@ -375,10 +375,14 @@ struct RootView: View {
     /// player handle their own, and Back from a page still moves to the sidebar (#404). An empty handler would keep the
     /// press too, so on Watch Now there is none (`nil`) and Back leaves as usual. The modifier stays in place rather than
     /// in an `if`: swapping views would rebuild the tab view and every section's state with it when moving to or from
-    /// Watch Now. The tab bar with More on tvOS 17 and 18 is left as it was.
+    /// Watch Now. tvOS 17 and 18 have UIKit's tab bar along the top instead, and Back with focus on it never reaches
+    /// `onExitCommand`: it left the app from any section, even right after choosing one there (tg 37641). `TopTabBarBack`
+    /// hears it there. It is installed rather than drawn: a view added around the tab view, even a background, made
+    /// `onExitCommand` hear Back from the pages too, and Back from a page went to Watch Now instead of up to the bar.
     @ViewBuilder private var rootTabs: some View {
         #if os(tvOS)
         tabView.onExitCommand(perform: sidebarBack)
+            .onAppear { if #unavailable(tvOS 26) { TopTabBarBack.shared.install { tabsBack } } }
         #else
         tabView
         #endif
@@ -389,8 +393,9 @@ struct RootView: View {
     /// returns to the page under it: going to Watch Now instead left no way back to the section's own first page, since
     /// choosing the section again shows the pushed page again (Discover's title page, 1.8.47). The stack is read when
     /// Back comes, not here, so a push or pop doesn't redraw the root.
-    private var sidebarBack: (() -> Void)? {
-        guard tvMore.isEmpty else { return nil }
+    private var sidebarBack: (() -> Void)? { tvMore.isEmpty ? tabsBack : nil }
+    /// `sidebarBack` with More in the tab bar too, for `TopTabBarBack`.
+    private var tabsBack: (() -> Void)? {
         let paths = sectionPaths
         if backStaysInApp {
             let launch = store.openingSection
@@ -401,6 +406,8 @@ struct RootView: View {
         }
         // Watch Now, or where the app opens once Watch Now is switched off in Settings › Sidebar.
         let home = sections.contains(.home) ? AppSection.home : store.openingSection
+        // A section in the top bar's More shows as More: with Watch Now moved in there, Back could never leave.
+        guard !tvMore.contains(home) else { return nil }
         return store.section == home ? nil : {
             let stack = paths.path(for: store.section)
             if !stack.path.isEmpty { stack.path.removeLast() } else { store.section = home }
@@ -683,6 +690,64 @@ private struct TVMoreView: View {
         .frame(maxWidth: .infinity)
         .background { Backdrop() }
         .navigationTitle(AppSection.more.title)
+    }
+}
+
+/// Back with focus on tvOS 17 and 18's tab bar along the top, which is UIKit's: SwiftUI's `onExitCommand` never hears
+/// it there, so the press left the app from any section (tg 37641). A recognizer takes it when the bar has focus and
+/// `RootView` has somewhere to go back to; with nowhere (Watch Now) it lets the press through and Back leaves as usual.
+/// Presses from the pages are left alone, so Back there still moves up to the bar.
+@MainActor private final class TopTabBarBack: NSObject, UIGestureRecognizerDelegate {
+    static let shared = TopTabBarBack()
+    /// Where Back goes now, asked when it comes (`RootView.tabsBack`).
+    private var action: () -> (() -> Void)? = { nil }
+    private var taken: (() -> Void)?
+    private let back = UITapGestureRecognizer()
+    private weak var bar: UITabBar?
+
+    override private init() {
+        super.init()
+        back.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
+        back.delegate = self
+        back.addTarget(self, action: #selector(pressedBack))
+    }
+
+    func install(_ action: @escaping () -> (() -> Void)?) {
+        self.action = action
+        attach()
+        // The tab bar controller can join the window after the tab view appears.
+        DispatchQueue.main.async { self.attach() }
+    }
+
+    private func attach() {
+        guard bar == nil else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                guard let tabs = Self.tabBarController(in: window.rootViewController) else { continue }
+                tabs.tabBar.addGestureRecognizer(back)
+                bar = tabs.tabBar
+                return
+            }
+        }
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
+        guard let bar, let focused = UIFocusSystem.focusSystem(for: bar)?.focusedItem as? UIView,
+              focused.isDescendant(of: bar) else { return false }
+        taken = action()
+        return taken != nil
+    }
+
+    @objc private func pressedBack() {
+        taken?()
+        taken = nil
+    }
+
+    private static func tabBarController(in controller: UIViewController?) -> UITabBarController? {
+        guard let controller else { return nil }
+        if let tabs = controller as? UITabBarController { return tabs }
+        for child in controller.children { if let tabs = tabBarController(in: child) { return tabs } }
+        return nil
     }
 }
 #endif
