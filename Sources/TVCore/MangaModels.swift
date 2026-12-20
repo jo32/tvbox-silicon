@@ -223,14 +223,14 @@ public struct MangaSourceInfo: Sendable {
          categoryParts: [CategoryPart] = [], categoryOptions: [Option] = [], rankingOptions: [(value: String, text: String)] = [],
          hasCategoryComics: Bool = false, canSearch: Bool = false, searchPaged: Bool = true, searchOptions: [Option] = [],
          settings: [Setting] = [], canSignIn: Bool = false, cookieFields: [String] = [], signInPage: String? = nil,
-         hasImageConfig: Bool = false, hasThumbnailConfig: Bool = false, hasThumbnails: Bool = false,
+         hasClickTag: Bool = false, hasImageConfig: Bool = false, hasThumbnailConfig: Bool = false, hasThumbnails: Bool = false,
          translation: [String: String] = [:]) {
         self.name = name; self.key = key; self.version = version; self.explore = explore
         self.categoryTitle = categoryTitle; self.categoryParts = categoryParts; self.categoryOptions = categoryOptions
         self.rankingOptions = rankingOptions; self.hasCategoryComics = hasCategoryComics; self.canSearch = canSearch
         self.searchPaged = searchPaged; self.searchOptions = searchOptions; self.settings = settings
         self.canSignIn = canSignIn; self.cookieFields = cookieFields; self.signInPage = signInPage
-        self.hasImageConfig = hasImageConfig; self.hasThumbnailConfig = hasThumbnailConfig
+        self.hasClickTag = hasClickTag; self.hasImageConfig = hasImageConfig; self.hasThumbnailConfig = hasThumbnailConfig
         self.hasThumbnails = hasThumbnails; self.translation = translation
     }
 
