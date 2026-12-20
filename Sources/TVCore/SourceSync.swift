@@ -528,6 +528,12 @@ extension NovelLibrary {
         Dictionary(shelf.map { ($0.id, synced($0)) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// Two copies of a shelf book that changed on different devices (#8254): the reading place of `place` (the copy
+    /// read more recently) with the bookmarks and chapter updates of `edits`.
+    public static func combining(_ place: ShelfBook, _ edits: ShelfBook) -> ShelfBook {
+        edits.takingPlace(of: place)
+    }
+
     /// The shelf merged with other devices', most recently read first, and the books it no longer holds. A book still read
     /// from the same source keeps this device's blurb and source variables.
     public static func adopt(_ items: [CloudSyncItem<ShelfBook>], into shelf: [ShelfBook]) -> (shelf: [ShelfBook], removed: [ShelfBook]) {

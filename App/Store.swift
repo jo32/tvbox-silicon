@@ -1596,9 +1596,10 @@ import TVCore
                       apply: { MangaStore.shared.adoptFavorites($0) })
         sync.register("mangaHistory", delay: .seconds(30), modifiedAt: { $0.updated }, current: { MangaLibrary.syncValues(MangaStore.shared.history) },
                       apply: { MangaStore.shared.adoptHistory($0) })
-        // A book's place orders by when it moved; its bookmarks by when they were noticed (`CloudSyncLedger.note`).
-        sync.register("novelShelf", delay: .seconds(30), movedAt: { $0.updated }, current: { NovelLibrary.syncValues(NovelStore.shared.shelf) },
-                      apply: { NovelStore.shared.adoptShelf($0) })
+        // A book's place orders by when it moved; its bookmarks by when they were noticed, keeping the newer place
+        // (`CloudSyncLedger.note`).
+        sync.register("novelShelf", delay: .seconds(30), movedAt: { $0.updated }, combining: NovelLibrary.combining,
+                      current: { NovelLibrary.syncValues(NovelStore.shared.shelf) }, apply: { NovelStore.shared.adoptShelf($0) })
         guard sourceSyncObservers.isEmpty else { return }
         let kinds: [(Notification.Name, [String])] = [
             (EpisodeSkipSettings.changed, ["episodeSkipTimes"]),
