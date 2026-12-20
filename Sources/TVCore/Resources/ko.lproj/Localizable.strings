@@ -3527,7 +3527,7 @@
 "Couldn't translate on this device: %@" = "기기에서 번역하지 못했습니다: %@";
 "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "플레이어의 자막 메뉴에서 자막을 번역하는 방식입니다. ‘기기에서’는 이 기기의 Apple 번역을 사용합니다. 무료이고 어디로도 전송되지 않으며, 각 언어는 처음 필요할 때 한 번만 다운로드됩니다. ‘어시스턴트’는 설정 › 어시스턴트에서 설정한 모델을 사용합니다.";
 "The assistant isn't set up, so subtitles are translated on this device for now." = "어시스턴트가 설정되지 않아 당분간 이 기기에서 자막을 번역합니다.";
-"Move to Group" = "그룹으로 이동";
+"Move to Group" = "그룹에 추가";
 "Move to “%@”" = "‘%@’(으)로 이동";
 "New Group…" = "새 그룹…";
 "Remove from Group" = "그룹에서 빼기";

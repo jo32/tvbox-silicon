@@ -3527,7 +3527,7 @@
 "Couldn't translate on this device: %@" = "Couldn't translate on this device: %@";
 "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant.";
 "The assistant isn't set up, so subtitles are translated on this device for now." = "The assistant isn't set up, so subtitles are translated on this device for now.";
-"Move to Group" = "Move to Group";
+"Move to Group" = "Add to Group";
 "Move to “%@”" = "Move to “%@”";
 "New Group…" = "New Group…";
 "Remove from Group" = "Remove from Group";

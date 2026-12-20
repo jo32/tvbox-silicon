@@ -46,9 +46,9 @@ public struct SourceGroup: Equatable, Sendable, Identifiable {
 }
 
 public enum SourceGroups {
-    /// `folders` are the viewer's own groups (#3670), and `folderKey` a source's key in them: a source in one leaves
-    /// Recommended, Drives & Servers, Telegram, its subscription's group or Pinned for it (#5187); taking it back
-    /// out returns it, pin and all.
+    /// `folders` are the viewer's own groups (#3670), and `folderKey` a source's key in them. A group is like a playlist:
+    /// a source in one shows there too, and stays where it was as well (Recommended, Drives & Servers, Telegram, its
+    /// subscription's group or Pinned). Owner, 12-20: a source vanishing from its subscription once grouped read as lost.
     public static func make(entries: [SubscriptionEntry], documents: [String: Subscription], builtIns: [Site], builtInOrigin: URL, mergedSites: [Site], pinOrder: [Site], userHidden: (Site) -> Bool, includeHidden: Bool, jarURL: URL?,
                             folders: [SourceFolder] = [], folderKey: (Site) -> String = { _ in "" }) -> [SourceGroup] {
         func isPinned(_ site: Site, fallback: URL) -> Bool {
@@ -65,13 +65,13 @@ public enum SourceGroups {
         }
         func filed(_ site: Site) -> Bool { !filing.isEmpty && filing[folderKey(site)] != nil }
         var groups: [SourceGroup] = []
-        let pinnedSites = pinOrder.filter { eligible($0) && !filed($0) }
+        let pinnedSites = pinOrder.filter { eligible($0) }
         if !pinnedSites.isEmpty { groups.append(SourceGroup(kind: .pinned, title: "Pinned Group", sites: pinnedSites)) }
-        let telegramSites = builtIns.filter { $0.isTelegram && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
+        let telegramSites = builtIns.filter { $0.isTelegram && eligible($0) && !isPinned($0, fallback: builtInOrigin) }
         // Drives and media servers stay built-in sources (searched, run in-process), but they are the viewer's own, not
         // sources included with Yingxia: they get their own group right after Recommended.
-        let builtInSites = builtIns.filter { !$0.isTelegram && !$0.isCloudFiles && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
-        let cloudFilesSites = builtIns.filter { $0.isCloudFiles && eligible($0) && !isPinned($0, fallback: builtInOrigin) && !filed($0) }
+        let builtInSites = builtIns.filter { !$0.isTelegram && !$0.isCloudFiles && eligible($0) && !isPinned($0, fallback: builtInOrigin) }
+        let cloudFilesSites = builtIns.filter { $0.isCloudFiles && eligible($0) && !isPinned($0, fallback: builtInOrigin) }
         if !builtInSites.isEmpty { groups.append(SourceGroup(kind: .builtIn, title: "Recommended", sites: builtInSites)) }
         if !cloudFilesSites.isEmpty { groups.append(SourceGroup(kind: .cloudFiles, title: "Drives & Servers", sites: cloudFilesSites)) }
         if !telegramSites.isEmpty { groups.append(SourceGroup(kind: .telegram, title: "Telegram", sites: telegramSites)) }
@@ -94,7 +94,7 @@ public enum SourceGroups {
         }
         for entry in entries where entry.enabled {
             guard let origin = documents[entry.address]?.origin else { continue }
-            let own = (byOrigin[origin] ?? []).filter { !isPinned($0, fallback: origin) && eligible($0) && !filed($0) }
+            let own = (byOrigin[origin] ?? []).filter { !isPinned($0, fallback: origin) && eligible($0) }
             let arranged = SourceStrategy.arrange(own, where: { _ in true })
             if !arranged.isEmpty { groups.append(SourceGroup(kind: .subscription(entry.address), title: entry.title, sites: arranged)) }
         }
@@ -114,9 +114,10 @@ public enum SourceGroups {
     /// built-in sources too, as it does the sources page and search (#4255). Sources it hasn't seen keep their places
     /// after the ones it has.
     public static func homeRow(pinned: [Site], builtIn: [Site], groups: [SourceGroup], arrange: (([Site]) -> [Site])? = nil) -> [Site] {
-        let placed = Set((pinned + builtIn).map(\.id))
+        // A source in one of the viewer's groups is in its own place too: the row takes it once, where it comes first.
+        var placed = Set((pinned + builtIn).map(\.id))
         let directory = groups.filter { $0.kind != .hidden }.flatMap(\.sites)
-        let row = pinned + builtIn + directory.filter { !placed.contains($0.id) }
+        let row = pinned + builtIn + directory.filter { placed.insert($0.id).inserted }
         return arrange?(row) ?? row
     }
 }

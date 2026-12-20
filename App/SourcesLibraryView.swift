@@ -709,13 +709,9 @@ struct SourcesLibraryView: View {
                              action: L10n.text("Add a Source"), perform: openAdd)
         } else {
             // Selecting lists subscriptions alone: the cards the app makes itself aren't ones to turn off or remove.
-            // A subscription whose sources all went into the viewer's own groups shows as those groups (#3670).
-            // In the off view every switched-off subscription shows, even one filed into a group, so the chip
-            // lists all of them and its menu can turn them back on.
-            // Selecting, every subscription shows, even one filed into a group, so all of them can be chosen.
-            let away = off || selecting ? [] : store.filedAway(subscriptions, groups: groups)
+            // Every subscription keeps its card: a source in one of the viewer's groups stays in its subscription too.
             let items = (!off && !selecting ? collections.map(SubscriptionsItem.collection) : [])
-                + subscriptions.filter { !away.contains($0.address) }.map(SubscriptionsItem.subscription)
+                + subscriptions.map(SubscriptionsItem.subscription)
             LibraryLazyGrid(items: items, minimum: LibraryMetrics.cardMin, kind: subscriptionsKind) { item in
                 switch item {
                 case .collection(let group):

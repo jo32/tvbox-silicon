@@ -103,9 +103,11 @@ struct SitesView: View {
     private var duplicateSources: [Site] {
         guard let config = store.subscription else { return [] }
         var seen = Set<String>()
+        var listed = Set<Site.ID>()
         var later: [Site] = []
         for group in store.sourceGroups(includeHidden: false) {
-            for site in group.sites {
+            // A source in one of the viewer's groups is listed there and in its subscription: the same source, not a copy.
+            for site in group.sites where listed.insert(site.id).inserted {
                 guard let key = site.duplicateKey(origin: site.origin(or: config.origin)) else { continue }
                 if seen.contains(key) { later.append(site) } else { seen.insert(key) }
             }
@@ -2043,7 +2045,7 @@ struct HiddenSourcesEditor: View {
 
     var body: some View {
         let groups = store.sourceGroups(includeHidden: true)
-        let hiddenCount = groups.flatMap(\.sites).filter(isHidden).count
+        let hiddenCount = hiddenOnly(groups).count
         let shownTotal = shownCount(groups)
         let failing = notWorking(groups)
         let hiddenSites = hiddenOnly(groups)
