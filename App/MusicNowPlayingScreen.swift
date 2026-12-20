@@ -386,7 +386,6 @@ struct MusicNowPlayingScreen: View {
         }
         .menuOrder(.fixed)
         .accessibilityLabel(L10n.text("More"))
-        .environment(\.openRoute, .underNowPlaying(store))
     }
 
     /// The current playback status and sleep timer take up the same row without exposing format metadata.
@@ -751,12 +750,12 @@ extension View {
     @ViewBuilder func musicNowPlaying(isPresented: Binding<Bool>, zoom: Namespace.ID) -> some View {
         if #available(iOS 26, *), MusicNowPlayingScreen.coversScreen {
             fullScreenCover(isPresented: isPresented) {
-                MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                MusicNowPlayingStack()
                     .navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom))
             }
             .environment(\.nowPlayingZoom, zoom)
         } else {
-            sheet(isPresented: isPresented) { MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize() }
+            sheet(isPresented: isPresented) { MusicNowPlayingStack().nowPlayingSheetSize() }
         }
     }
 
@@ -772,6 +771,21 @@ extension View {
     /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).
     @ViewBuilder fileprivate func nowPlayingSheetSize() -> some View {
         if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
+    }
+}
+
+/// Now Playing with a stack of its own (#7915): Go to Artist and Go to Album push onto it, so Back returns to the
+/// player instead of closing it and landing on the section underneath. The player itself keeps no navigation bar;
+/// a pushed page shows its own.
+private struct MusicNowPlayingStack: View {
+    @State private var path: [Route] = []
+    var body: some View {
+        NavigationStack(path: $path) {
+            MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                .toolbar(.hidden, for: .navigationBar)
+                .routeDestinations()
+        }
+        .environment(\.openRoute, RouteOpener { path.append($0) })
     }
 }
 

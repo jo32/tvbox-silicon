@@ -937,7 +937,7 @@ struct MusicTrackLink<Face: View>: View {
     @Environment(\.musicAlbumOnScreen) private var albumOnScreen
     let target: Target
     let track: MusicTrack?
-    /// In a song list: the page goes onto the list's own stack; else Now Playing closes over the section's.
+    /// In a song list: the page goes onto the list's own stack; in Now Playing, onto the player's own stack on iOS.
     let inList: Bool
     @ViewBuilder let face: () -> Face
     @State private var hovering = false
@@ -948,7 +948,13 @@ struct MusicTrackLink<Face: View>: View {
 
     var body: some View {
         let artists = track?.source == nil ? track?.separateArtists ?? [] : []
+        #if os(iOS)
+        // In Now Playing this is its own stack's opener (#7915), so Back returns to the player; in a list, the
+        // list's. Only a page with no stack at all falls back to closing the player over the section underneath.
+        let opener = openRoute ?? .underNowPlaying(store)
+        #else
         let opener = inList ? openRoute : .underNowPlaying(store)
+        #endif
         if let track, let opener, target == .album, MusicAlbumLookup.canLook(track),
            !inList || albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
             Button { opener(Route { AnyView(MusicTrackAlbumView(track: track)) }) } label: { label }
