@@ -20,12 +20,27 @@ public struct PodcastShow: Codable, Hashable, Sendable, Identifiable {
     /// The show's ID in Apple's directory, when it was found there (search, an Apple Podcasts link): its episodes come
     /// from the directory when the feed itself can't be read. Synced with the subscription.
     public var appleID: Int?
+    /// The OPML package this show came from, when it was imported as part of one; nil for a show
+    /// subscribed on its own. The package keeps a master switch over its members.
+    public var package: URL?
+    /// False while the listener has turned this show off: it is not refreshed and leaves the
+    /// newest episodes, but its episodes and places stay. Nil in a list saved before shows
+    /// could be turned off, which means on.
+    public var enabled: Bool?
+    /// False while the package's master switch is off; nil when there is no package or it is on.
+    public var packageEnabled: Bool?
     public var id: String { feed.absoluteString }
+    /// This show's own switch, ignoring its package's.
+    public var isOn: Bool { enabled ?? true }
+    /// Whether the show is live: its own switch and its package's both on.
+    public var isEnabled: Bool { isOn && (packageEnabled ?? true) }
 
     public init(feed: URL, title: String, author: String? = nil, summary: String? = nil, image: URL? = nil, link: URL? = nil,
-                added: Date = Date(), fetched: Date? = nil, latest: Date? = nil, appleID: Int? = nil) {
+                added: Date = Date(), fetched: Date? = nil, latest: Date? = nil, appleID: Int? = nil,
+                package: URL? = nil, enabled: Bool? = nil, packageEnabled: Bool? = nil) {
         self.feed = feed; self.title = title; self.author = author; self.summary = summary; self.image = image; self.link = link
         self.added = added; self.fetched = fetched; self.latest = latest; self.appleID = appleID
+        self.package = package; self.enabled = enabled; self.packageEnabled = packageEnabled
     }
 
     /// What iCloud carries: no description and no fetch times, so a refresh is never a change to send.
@@ -366,11 +381,14 @@ public final class PodcastStore: @unchecked Sendable {
     /// A place was saved or an episode marked (not after `adoptProgress`), for iCloud sync.
     @ObservationIgnored public var onProgressChange: (@MainActor () -> Void)?
     @ObservationIgnored private let store: PodcastStore?
+    /// The OPML packages these shows may belong to, for the removed-by-hand note.
+    @ObservationIgnored public let packages: FeedPackageLibrary
     @ObservationIgnored private var fetchedAt: [String: Date] = [:]
 
     /// `store`: where to keep it all; nil keeps it in memory only (isolated QA data).
-    public init(store: PodcastStore?) {
+    public init(store: PodcastStore?, packages: FeedPackageLibrary = .shared) {
         self.store = store
+        self.packages = packages
         // Read at once: iCloud sync asks for the list at launch, and an empty list then would read as every show removed.
         do {
             shows = try store?.loadShows() ?? []
@@ -401,12 +419,64 @@ public final class PodcastStore: @unchecked Sendable {
         onShowsChange?()
     }
 
-    public func unsubscribe(_ feed: URL) {
+    /// Unsubscribes a show. A package member removed by hand is noted on its package, so a
+    /// package refresh does not bring it back; `tombstone: false` is the package itself
+    /// dropping or losing the member.
+    public func unsubscribe(_ feed: URL, tombstone: Bool = true) {
         guard isSubscribed(feed) else { return }
+        if tombstone { packages.noteRemoved(feed) }
         shows.removeAll { $0.feed == feed }
         forget(feed)
         store?.save(shows: shows)
         onShowsChange?()
+    }
+
+    /// Turns a show on or off. An off show is not refreshed and its episodes leave the newest
+    /// list; they stay saved, and its page still opens.
+    public func setEnabled(_ feed: URL, _ enabled: Bool) {
+        guard let index = shows.firstIndex(where: { $0.feed == feed }) else { return }
+        shows[index].enabled = enabled
+        if !enabled { recent.removeAll { $0.feed == feed } }
+        store?.save(shows: shows)
+        onShowsChange?()
+    }
+
+    /// A package's master switch, mirrored onto its members. Their own switches are untouched.
+    public func setPackageEnabled(_ package: URL, _ enabled: Bool) {
+        var changed = false
+        for index in shows.indices where shows[index].package == package {
+            shows[index].packageEnabled = enabled
+            changed = true
+        }
+        guard changed else { return }
+        if !enabled {
+            let members = Set(shows.filter { $0.package == package }.map(\.feed))
+            recent.removeAll { members.contains($0.feed) }
+        }
+        store?.save(shows: shows)
+        onShowsChange?()
+    }
+
+    /// Adds the shows an OPML package names, without fetching them: each carries the list's
+    /// name until its first refresh, as an OPML article feed does. A show already subscribed
+    /// keeps its episodes and places and gains the package; returns how many were new.
+    @discardableResult
+    public func addPackageShows(_ outlines: [FeedOutline], package: URL, packageEnabled: Bool = true) -> Int {
+        var added = 0
+        for outline in outlines {
+            if let index = shows.firstIndex(where: { $0.feed == outline.address }) {
+                shows[index].package = package
+                shows[index].packageEnabled = packageEnabled
+                continue
+            }
+            shows.append(PodcastShow(feed: outline.address, title: outline.title,
+                                     package: package, packageEnabled: packageEnabled))
+            added += 1
+        }
+        sortShows()
+        store?.save(shows: shows)
+        if added > 0 { onShowsChange?() }
+        return added
     }
 
     private func forget(_ feed: URL) {
@@ -434,7 +504,7 @@ public final class PodcastStore: @unchecked Sendable {
     /// The newest episodes across the subscriptions, read again from the saved episodes.
     public func reloadRecent(limit: Int = 100) async {
         guard let store else { return }
-        let feeds = Set(shows.map(\.id))
+        let feeds = Set(shows.filter(\.isEnabled).map(\.id))
         let saved = await Task.detached(priority: .userInitiated) { (try? store.recentEpisodes(limit: limit)) ?? [] }.value
         recent = saved.filter { feeds.contains($0.feed.absoluteString) }
     }
@@ -480,6 +550,9 @@ public final class PodcastStore: @unchecked Sendable {
             guard let index = shows.firstIndex(where: { $0.feed == feed }) else { return parsed }
             var show = parsed.show
             show.added = shows[index].added
+            show.package = shows[index].package
+            show.enabled = shows[index].enabled
+            show.packageEnabled = shows[index].packageEnabled
             let learned = shows[index].appleID != show.appleID
             shows[index] = show
             sortShows()
@@ -500,7 +573,7 @@ public final class PodcastStore: @unchecked Sendable {
     /// Fetches the subscriptions not fetched in the last `refreshInterval` (all of them when `force`), four at a time.
     public func refreshAll(force: Bool = false, http: HTTPClient = HTTPClient()) async {
         let now = Date()
-        let due = shows.map(\.feed).filter { feed in
+        let due = shows.filter(\.isEnabled).map(\.feed).filter { feed in
             force || fetchedAt[feed.absoluteString].map { now.timeIntervalSince($0) > Self.refreshInterval } ?? true
         }
         guard !due.isEmpty else { return }
@@ -565,6 +638,8 @@ public final class PodcastStore: @unchecked Sendable {
             guard seen.insert(item.value.id).inserted else { return nil }
             guard var mine = local[item.value.id] else { return item.value }
             if mine.appleID == nil { mine.appleID = item.value.appleID }
+            if mine.package == nil { mine.package = item.value.package; mine.packageEnabled = item.value.packageEnabled }
+            if mine.enabled == nil { mine.enabled = item.value.enabled }
             return mine
         }
         for show in shows where !seen.contains(show.id) { forget(show.feed) }

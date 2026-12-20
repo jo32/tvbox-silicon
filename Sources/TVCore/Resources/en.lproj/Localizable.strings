@@ -4159,6 +4159,8 @@
 "“%@” is already added; its articles were refreshed." = "“%@” is already added; its articles were refreshed.";
 "Added %lld RSS feeds from this list. Read them in RSS." = "Added %lld RSS feeds from this list. Read them in RSS.";
 "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS.";
+"Added %lld feeds from this list." = "Added %lld feeds from this list.";
+"Added %lld feeds from this list; %lld were already added." = "Added %lld feeds from this list; %lld were already added.";
 "This address is now an RSS feed. Add it again to read it in RSS." = "This address is now an RSS feed. Add it again to read it in RSS.";
 "This address is now a list of RSS feeds (OPML). Add it again to import them." = "This address is now a list of RSS feeds (OPML). Add it again to import them.";
 /* RSS section (#6035) */

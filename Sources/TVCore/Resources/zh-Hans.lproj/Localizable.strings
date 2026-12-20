@@ -4165,6 +4165,8 @@
 "“%@” is already added; its articles were refreshed." = "“%@”已添加，文章已刷新。";
 "Added %lld RSS feeds from this list. Read them in RSS." = "已从该列表添加 %lld 个 RSS 订阅。在“RSS”中阅读。";
 "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "已从该列表添加 %lld 个 RSS 订阅，另有 %lld 个此前已添加。在“RSS”中阅读。";
+"Added %lld feeds from this list." = "已从该列表添加 %lld 个订阅源。";
+"Added %lld feeds from this list; %lld were already added." = "已从该列表添加 %lld 个订阅源，另有 %lld 个此前已添加。";
 "This address is now an RSS feed. Add it again to read it in RSS." = "该地址现在是 RSS 订阅。重新添加即可在“RSS”中阅读。";
 "This address is now a list of RSS feeds (OPML). Add it again to import them." = "该地址现在是 RSS 订阅列表（OPML）。重新添加即可导入。";
 /* RSS section (#6035) */

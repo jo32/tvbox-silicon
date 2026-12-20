@@ -184,8 +184,13 @@ struct PodcastsView: View {
                         PodcastShowTile(show: show, failed: library.failures[show.id] != nil && library.episodes[show.id] == nil && show.fetched == nil)
                     }
                     .buttonStyle(.plain)
+                    .opacity(show.isEnabled ? 1 : 0.45)
                     .contextMenu {
                         Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { try? await library.refresh(show.feed) } }
+                        Button(L10n.text(show.isOn ? "Turn Off" : "Turn On"),
+                               menuIcon: show.isOn ? "pause.fill" : "play.fill") {
+                            library.setEnabled(show.feed, !show.isOn)
+                        }
                         Divider()
                         Button(L10n.text("Unsubscribe"), menuIcon: "minus.circle", role: .destructive) { library.unsubscribe(show.feed) }
                     }
@@ -311,8 +316,13 @@ struct PodcastsView: View {
                                      failed: library.failures[show.id] != nil && library.episodes[show.id] == nil && show.fetched == nil)
                 }
                 .glassRow()
+                .opacity(show.isEnabled ? 1 : 0.45)
                 .contextMenu {
                     Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { try? await library.refresh(show.feed) } }
+                    Button(L10n.text(show.isOn ? "Turn Off" : "Turn On"),
+                           menuIcon: show.isOn ? "pause.fill" : "play.fill") {
+                        library.setEnabled(show.feed, !show.isOn)
+                    }
                     Divider()
                     Button(L10n.text("Unsubscribe"), menuIcon: "minus.circle", role: .destructive) { library.unsubscribe(show.feed) }
                 }
