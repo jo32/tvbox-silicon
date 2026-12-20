@@ -4438,6 +4438,10 @@
 "No text found on this page." = "No text found on this page.";
 "Translation timed out. Turn translation off and on to retry." = "Translation timed out. Turn translation off and on to retry.";
 "Not enough text on this page to translate." = "Not enough text on this page to translate.";
+"Translating page %d" = "Translating page %d";
+"Translating page %d · %d waiting" = "Translating page %d · %d waiting";
+"Apple Translation" = "Apple Translation";
+"AI" = "AI";
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";
 "What would you like to add?" = "What would you like to add?";

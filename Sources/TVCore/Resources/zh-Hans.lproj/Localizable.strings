@@ -4444,6 +4444,10 @@
 "No text found on this page." = "本页没有识别到文字。";
 "Translation timed out. Turn translation off and on to retry." = "翻译超时。关闭翻译再打开可重试。";
 "Not enough text on this page to translate." = "本页文字太少，无法翻译。";
+"Translating page %d" = "正在翻译第 %d 页";
+"Translating page %d · %d waiting" = "正在翻译第 %d 页 · 还有 %d 页";
+"Apple Translation" = "Apple 翻译";
+"AI" = "AI";
 "Show Original" = "显示原文";
 "Add Details" = "补充说明";
 "What would you like to add?" = "还想补充什么？";
