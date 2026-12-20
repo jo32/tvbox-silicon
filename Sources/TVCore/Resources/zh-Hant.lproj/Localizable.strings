@@ -4648,3 +4648,6 @@
 "Licensed" = "已獲授權";
 "Upcoming" = "即將連載";
 "This source lists no categories." = "這個來源沒有列出分類。";
+"Hide from Playback History" = "從播放記錄中隱藏";
+"Show in Playback History" = "在播放記錄中顯示";
+"Sources in History" = "播放記錄中的來源";

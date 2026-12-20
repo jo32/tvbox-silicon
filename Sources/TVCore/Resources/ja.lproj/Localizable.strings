@@ -4650,3 +4650,6 @@
 "Licensed" = "ライセンス取得済み";
 "Upcoming" = "連載予定";
 "This source lists no categories." = "このソースにはカテゴリがありません。";
+"Hide from Playback History" = "再生履歴から隠す";
+"Show in Playback History" = "再生履歴に表示";
+"Sources in History" = "再生履歴のソース";

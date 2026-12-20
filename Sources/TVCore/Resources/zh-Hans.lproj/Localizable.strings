@@ -4648,3 +4648,6 @@
 "Licensed" = "已获授权";
 "Upcoming" = "即将连载";
 "This source lists no categories." = "这个源没有列出分类。";
+"Hide from Playback History" = "从播放历史中隐藏";
+"Show in Playback History" = "在播放历史中显示";
+"Sources in History" = "播放历史中的源";

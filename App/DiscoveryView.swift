@@ -2128,6 +2128,7 @@ struct RecommendationsView: View {
     /// the tvOS picker passes one that closes its sheet first.
     @ViewBuilder private func sourceActions(_ candidate: Site, leave: @escaping (@escaping () -> Void) -> Void = { $0() }) -> some View {
         HideSourceButton(site: candidate, origin: config.origin)
+        HideHistorySourceButton(site: candidate, origin: config.origin)
         WatchNowRowButton(site: candidate, origin: config.origin)
         Button {
             leave {

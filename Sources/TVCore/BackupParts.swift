@@ -71,7 +71,7 @@ extension BackupDocument {
 extension ProfileBackup {
     /// The profile's source choices, counted for the sending page.
     var sourceSettingsCount: Int {
-        pinnedSources.count + hiddenSources.count + hiddenLiveSources.count + searchSources.count + sourceOrder.count
+        pinnedSources.count + hiddenSources.count + (hiddenHistorySources?.count ?? 0) + hiddenLiveSources.count + searchSources.count + sourceOrder.count
             + (sourceGroups?.count ?? 0) + (sourceAliases?.count ?? 0) + (pinnedTabs?.count ?? 0) + (hiddenTabs?.count ?? 0)
             + (watchNowHidden?.count ?? 0)
     }
@@ -89,6 +89,7 @@ extension ProfileBackup {
         if picked.contains(.followed) { copy.followedShows = followedShows; copy.followedTitles = followedTitles }
         if picked.contains(.sourceSettings) {
             copy.pinnedSources = pinnedSources; copy.hiddenSources = hiddenSources
+            copy.hiddenHistorySources = hiddenHistorySources
             copy.searchSourcesMode = searchSourcesMode; copy.searchSources = searchSources
             copy.hiddenLiveSources = hiddenLiveSources; copy.sourceOrder = sourceOrder; copy.sourceOrderOn = sourceOrderOn
             copy.watchNowRows = watchNowRows; copy.watchNowHidden = watchNowHidden

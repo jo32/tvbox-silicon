@@ -589,6 +589,7 @@ struct SitesView: View {
                     if group.kind == .pinned { MovePinnedSourceButton(site: site, origin: config.origin) }
                     WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin)
+                    HideHistorySourceButton(site: site, origin: config.origin)
                     #if !os(tvOS)
                     SourceAliasButton(site: site) { naming = $0 }
                     #endif
@@ -1069,6 +1070,7 @@ struct SourceSearchMatches: View {
             MovePinnedSourceButton(site: site, origin: config.origin)
             WatchNowRowButton(site: site, origin: config.origin)
             HideSourceButton(site: site, origin: config.origin)
+            HideHistorySourceButton(site: site, origin: config.origin)
             SourceAliasButton(site: site) { naming = $0 }
             SourceMediaKindMenu(site: site, origin: config.origin)
         }
@@ -1598,6 +1600,21 @@ struct HideSourceButton: View {
         Button { store.hiddenSources.toggle(site, origin: origin) } label: {
             Label(L10n.text(hidden ? "Unhide Source" : "Hide Source"), systemImage: hidden ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.hide." + site.key)
+    }
+}
+
+/// Keeps a source's titles out of Playback History and Continue Watching while the source stays in Watch Now, search
+/// and the Sources page (#4497, with #4915, #2538 and #8288).
+struct HideHistorySourceButton: View {
+    @Environment(Store.self) private var store
+    let site: Site
+    let origin: URL
+    var body: some View {
+        let hidden = store.hiddenHistorySources.contains(site, origin: origin)
+        Button { store.hiddenHistorySources.toggle(site, origin: origin) } label: {
+            Label(L10n.text(hidden ? "Show in Playback History" : "Hide from Playback History"),
+                  systemImage: hidden ? "clock.arrow.circlepath" : "clock.badge.xmark")
+        }.accessibilityIdentifier("source.hideHistory." + site.key)
     }
 }
 

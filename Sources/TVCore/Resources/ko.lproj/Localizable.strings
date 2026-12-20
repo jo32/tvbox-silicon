@@ -4650,3 +4650,6 @@
 "Licensed" = "정식 라이선스";
 "Upcoming" = "연재 예정";
 "This source lists no categories." = "이 소스에는 카테고리가 없습니다.";
+"Hide from Playback History" = "재생 기록에서 숨기기";
+"Show in Playback History" = "재생 기록에 표시";
+"Sources in History" = "재생 기록의 소스";
