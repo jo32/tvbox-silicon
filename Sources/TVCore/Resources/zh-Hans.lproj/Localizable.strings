@@ -4560,3 +4560,5 @@
 "Technology" = "科技";
 "Business" = "商业";
 "History" = "历史";
+"Turn this subscription on to see its sources." = "开启此订阅即可查看它的站点。";
+"Its sources haven't loaded, or they're all in your groups or hidden." = "它的站点还没有载入，或者都已放进你的分组或被隐藏。";

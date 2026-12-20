@@ -4562,3 +4562,5 @@
 "Technology" = "기술";
 "Business" = "비즈니스";
 "History" = "역사";
+"Turn this subscription on to see its sources." = "이 구독을 켜면 소스를 볼 수 있습니다.";
+"Its sources haven't loaded, or they're all in your groups or hidden." = "소스가 아직 로드되지 않았거나, 모두 그룹에 넣었거나 숨겨져 있습니다.";

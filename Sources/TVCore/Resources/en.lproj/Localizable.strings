@@ -4562,3 +4562,5 @@
 "Technology" = "Technology";
 "Business" = "Business";
 "History" = "History";
+"Turn this subscription on to see its sources." = "Turn this subscription on to see its sources.";
+"Its sources haven't loaded, or they're all in your groups or hidden." = "Its sources haven't loaded, or they're all in your groups or hidden.";

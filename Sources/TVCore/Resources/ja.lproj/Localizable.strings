@@ -4562,3 +4562,5 @@
 "Technology" = "テクノロジー";
 "Business" = "ビジネス";
 "History" = "歴史";
+"Turn this subscription on to see its sources." = "このサブスクリプションをオンにすると、ソースが表示されます。";
+"Its sources haven't loaded, or they're all in your groups or hidden." = "ソースがまだ読み込まれていないか、すべてグループに入っているか非表示になっています。";

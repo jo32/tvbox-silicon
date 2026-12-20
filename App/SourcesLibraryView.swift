@@ -915,13 +915,18 @@ struct SourcesLibraryView: View {
                 .tint(.red)
     }
 
-    /// Where a subscription's card or row goes: a list that's on and loaded opens on its sources; one that's off, failed or
-    /// empty on its settings.
+    /// Where a subscription's card or row goes: its sources. One that's off, failed or empty opens its sources' page too,
+    /// which says why there are none and offers Turn On or Refresh; its settings are that page's slider button. Apple TV
+    /// keeps its settings page for those, where its sources' page has no such state.
     @MainActor @ViewBuilder static func destination(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
         if entry.enabled, let group = opening?.opens, !group.sites.isEmpty {
             SitesView(only: group.id)
         } else {
+            #if os(tvOS)
             settingsPage(entry)
+            #else
+            SitesView(only: entry.address)
+            #endif
         }
     }
 
@@ -2294,13 +2299,12 @@ private struct HeaderCanvas: View {
     }
 }
 
-/// A subscription's cover on the shelf, in the Library tiles' quiet style: the page's panel with a pale wash of a colour
-/// of its own (from its address, the same on every launch and device), its first letter large and faint as texture, and
-/// its title and health at the bottom. One that's off is greyed, dimmed and tagged Off.
+/// A subscription's cover on the shelf: a two-colour gradient of its own (from its address, the same on every launch and
+/// device), its first letter large and faint as texture, and its title and health in white at the bottom. One that's off
+/// is greyed, dimmed and tagged Off.
 private struct SubscriptionCover: View {
     @Environment(Store.self) private var store
     @Environment(\.overviewRoomy) private var roomy
-    @Environment(\.colorScheme) private var scheme
     let entry: SubscriptionEntry
     let sites: [Site]
     var body: some View {
@@ -2310,45 +2314,44 @@ private struct SubscriptionCover: View {
         let (dot, status, problem) = SubscriptionStatus.of(entry, copy: copy, failing: sites.filter(store.isFailing).count, store: store)
         // "83 sources · Updated 11 min. ago"; a problem on its own, so it isn't cut off.
         let detail = copy == nil || problem ? status : SubscriptionText.counts(copy) + " · " + status
-        let tint = CoverPalette.tint(for: entry.address)
-        let dark = scheme == .dark
         ZStack(alignment: .bottomLeading) {
-            LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.coverRadius)
-            LinearGradient(colors: [tint.opacity(dark ? 0.28 : 0.16), tint.opacity(dark ? 0.06 : 0.03)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: CoverPalette.colors(for: entry.address), startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(monogram)
                 .font(.system(size: size.height * 0.92, weight: .heavy, design: .rounded))
-                .foregroundStyle(tint.opacity(dark ? 0.22 : 0.14))
+                .foregroundStyle(.white.opacity(0.14))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .offset(x: size.height * 0.06, y: -size.height * 0.18)
                 .accessibilityHidden(true)
+            LinearGradient(colors: [.clear, .black.opacity(0.34)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 4) {
                 Text(entry.title)
                     .font(LibraryFont.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
                     .lineLimit(2).multilineTextAlignment(.leading)
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
                 HStack(spacing: 5) {
                     Circle().fill(dot).frame(width: 6, height: 6)
                     Text(detail).lineLimit(1)
                 }
                 .font(LibraryFont.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.white.opacity(0.84))
             }
+            .foregroundStyle(.white)
             .padding(12)
             if !entry.enabled {
                 Text(L10n.text("Off"))
-                    .font(LibraryFont.caption.weight(.bold)).foregroundStyle(.secondary)
+                    .font(LibraryFont.caption.weight(.bold)).foregroundStyle(.white)
                     .padding(.horizontal, 8).frame(height: 20)
-                    .background(.quaternary, in: Capsule())
+                    .background(.black.opacity(0.32), in: Capsule())
                     .padding(10)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(tint.opacity(dark ? 0.26 : 0.16), lineWidth: 1) }
+        .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) }
         .saturation(entry.enabled ? 1 : 0)
         .opacity(entry.enabled ? 1 : 0.6)
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
         #if os(iOS)
         .contentShape(.contextMenuPreview, shape)
         #endif
@@ -2390,32 +2393,32 @@ enum SubscriptionUse {
     }
 }
 
-/// A cover's colour, from a stable hash of the subscription's address: one of a set of calm hues (no muddy yellow-greens,
-/// nothing neon), nudged a little so neighbours differ. Only ever drawn as a pale wash, as the Library tiles' colours are.
+/// A cover's two colours, from a stable hash of the subscription's address: one of a set of calm hues (no muddy
+/// yellow-greens, nothing neon), nudged a little so neighbours differ, running from a lighter tone to a deeper one.
 enum CoverPalette {
     private static let hues: [Double] = [0.58, 0.62, 0.67, 0.72, 0.78, 0.84, 0.92, 0.97, 0.03, 0.07, 0.42, 0.47, 0.52, 0.36]
-    static func tint(for key: String) -> Color {
+    static func colors(for key: String) -> [Color] {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
         let base = hues[Int(hash % UInt64(hues.count))]
         let nudge = (Double((hash >> 16) % 21) - 10) / 1000
         let hue = (base + nudge + 1).truncatingRemainder(dividingBy: 1)
-        return Color(hue: hue, saturation: 0.55, brightness: 0.78)
+        let deep = (hue + 0.06).truncatingRemainder(dividingBy: 1)
+        return [Color(hue: hue, saturation: 0.48, brightness: 0.72), Color(hue: deep, saturation: 0.62, brightness: 0.42)]
     }
 }
 
-/// A part of the library as a tile: its Kubai artwork large over a glow of the part's colour, a wash of that colour across
-/// the card, its name and a count. A fixed height, so the grid never jumps.
+/// A part of the library as a tile: its Kubai artwork on the page's plain panel, its name and a count. A fixed height, so
+/// the grid never jumps.
 private struct LibraryTile: View {
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.overviewRoomy) private var roomy
     let symbol: String
+    /// The part's colour; the tile itself stays plain (owner, 12-20: the washes were too colourful).
     let tint: Color
     let title: String
     var value: String? = nil
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: OverviewMetrics.tileRadius, style: .continuous)
-        let dark = scheme == .dark
         let icon = OverviewMetrics.tileIcon(roomy: roomy)
         VStack(alignment: .leading, spacing: 0) {
             GlyphTile(symbol: symbol, tint: .primary, size: icon)
@@ -2427,19 +2430,8 @@ private struct LibraryTile: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: OverviewMetrics.tileHeight(roomy: roomy), alignment: .topLeading)
-        .background {
-            ZStack {
-                LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius)
-                LinearGradient(colors: [tint.opacity(dark ? 0.30 : 0.17), tint.opacity(dark ? 0.06 : 0.03)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                    .clipShape(shape)
-                // A glow behind the artwork.
-                RadialGradient(colors: [tint.opacity(dark ? 0.42 : 0.26), .clear],
-                               center: UnitPoint(x: 0.16, y: 0.2), startRadius: 0, endRadius: icon * 2.2)
-                    .clipShape(shape)
-            }
-        }
-        .overlay { shape.strokeBorder(tint.opacity(dark ? 0.28 : 0.16), lineWidth: 1) }
+        // The page's plain panel: the Kubai artwork carries the colour, as on the Manage row under the tiles.
+        .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
         .contentShape(shape)
         .accessibilityElement(children: .combine)
     }
