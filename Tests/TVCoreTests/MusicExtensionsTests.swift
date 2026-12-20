@@ -470,3 +470,43 @@ private func songs(_ runtime: MusicExtensionRuntime, _ item: MusicExtension, _ s
     #expect(asked.all.isEmpty)
     #expect(await access.answer(for: item.id) == .asks)
 }
+
+@Test func musicExtensionUpdatesOnlyItsOwnValidatedScript() async throws {
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let runtime = MusicExtensionRuntime(library: library, lx: MusicExtensionNoLX())
+    let newer = fakeExtension.replacingOccurrences(of: "v1.2.0", with: "v2.0")
+    // A file with the very text the server will return must not steal the address or be switched on.
+    let file = try await library.add(script: newer, origin: nil, runtime: runtime)
+    let item = try await library.add(script: fakeExtension, origin: URL(string: "https://example.org/music.js"), runtime: runtime)
+    library.setEnabled(file.id, false)
+    library.setEnabled(item.id, false)
+    let same = try await library.update(item.id, runtime: runtime, transport: ScriptedTransport { _ in Data(fakeExtension.utf8) })
+    #expect(!same.changed && !same.item.enabled)
+    let update = try await library.update(item.id, runtime: runtime, transport: ScriptedTransport { _ in Data(newer.utf8) })
+    #expect(update.changed && update.item.id == item.id && !update.item.enabled && update.item.version == "v2.0")
+    #expect(library.item(file.id)?.enabled == false && library.item(file.id)?.origin == nil)
+    let broken = ScriptedTransport { _ in Data("function getConfig() {}".utf8) }
+    await #expect(throws: TVError.self) { try await library.update(item.id, runtime: runtime, transport: broken) }
+    #expect(library.item(item.id) == update.item)
+    #expect(try await library.script(for: update.item) == newer)
+}
+
+@Test func musicdlUpdatesInspectOnlyChangedText() async throws {
+    let (library, folder) = try library()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let python = TestMusicPython()
+    let runtime = MusicExtensionRuntime(library: library, python: python)
+    let script = "class ExampleMusicClient(BaseMusicClient): pass"
+    let item = try await library.add(script: script, origin: URL(string: "https://example.org/music.py"), runtime: runtime)
+    library.setEnabled(item.id, false)
+    let same = try await library.update(item.id, runtime: runtime, transport: ScriptedTransport { _ in Data(script.utf8) })
+    #expect(!same.changed)
+    #expect(await python.calls == ["describe"])
+    let replacement = script + "\n# changed"
+    let result = try await library.update(item.id, runtime: runtime, transport: ScriptedTransport { _ in Data(replacement.utf8) })
+    #expect(result.changed && !result.item.enabled && result.item.format == .musicdl)
+    let bad = ScriptedTransport { _ in Data("class BadMusicClient(BaseMusicClient): pass".utf8) }
+    await #expect(throws: (any Error).self) { try await library.update(item.id, runtime: runtime, transport: bad) }
+    #expect(try await library.script(for: result.item) == replacement)
+}

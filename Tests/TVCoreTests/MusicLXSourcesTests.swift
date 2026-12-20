@@ -496,6 +496,11 @@ private struct ScriptTransport: MusicTransport {
     let updated = try await library.update(first.id, runtime: runtime, transport: ScriptTransport(script: newer))
     #expect(updated.changed && updated.source.id == first.id && updated.source.info.version == "v1.3.0")
     #expect(library.sources.map(\.id) == [first.id] && library.sources.first?.enabled == false)
+    await #expect(throws: TVError.self) {
+        try await library.update(first.id, runtime: runtime, transport: ScriptTransport(script: "throw Error('bad')"))
+    }
+    #expect(try await library.script(for: updated.source) == newer)
+    #expect(library.sources.first == updated.source)
     let file = try await library.add(script: fakeSource + "\n// file\n", origin: nil, runtime: runtime)
     await #expect(throws: TVError.self) { try await library.update(file.id, runtime: runtime, transport: ScriptTransport(script: newer)) }
 }

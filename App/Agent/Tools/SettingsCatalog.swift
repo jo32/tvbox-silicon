@@ -259,7 +259,7 @@ import TVCore
                          changed: { store, on in store.cloudSync?.setEnabled(on) }))
         list.append(integers("update_subscriptions_on_launch", Store.autoUpdateIntervalKey, "Auto Update Subscriptions", page: general, standard: 0,
                          choices: { SubscriptionAutoUpdate.allCases.map { ($0.rawValue, $0.title) } },
-                         keywords: ["subscription", "refresh", "订阅", "更新"], available: { !$0.subscriptions.isEmpty }))
+                         keywords: ["subscription", "refresh", "订阅", "更新"], available: { $0.hasRefreshableSources }))
 
         // Watch Now
         for section in HomeSection.available {

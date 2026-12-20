@@ -182,12 +182,16 @@ public final class LXSourceLibrary: @unchecked Sendable {
     /// Starts `script`, keeps it when it declares at least one catalog the app searches, and returns it.
     @discardableResult
     public func add(script: String, origin: URL?, runtime: LXSourceRuntime = .shared) async throws -> LXSource {
+        try await install(script: script, origin: origin, runtime: runtime, replacing: nil)
+    }
+
+    private func install(script: String, origin: URL?, runtime: LXSourceRuntime, replacing target: LXSource?) async throws -> LXSource {
         guard !script.isEmpty, script.utf8.count <= Self.scriptLimit else { throw TVError.unsupported(L10n.text("This file is not an LX Music source.")) }
         // Adding a source again keeps one entry (#1177: people added the same file three times). The same text only turns
         // it back on; a newer text from the address it came from replaces it in its place.
-        let previous = existing(script: script, origin: origin)
+        let previous = target ?? existing(script: script, origin: origin)
         if let previous, (try? Data(contentsOf: file(previous.id))) == Data(script.utf8) {
-            if !previous.enabled { setEnabled(previous.id, true) }
+            if target == nil, !previous.enabled { setEnabled(previous.id, true) }
             return sources.first { $0.id == previous.id } ?? previous
         }
         let info = LXSourceInfo(script: script)
@@ -200,11 +204,27 @@ public final class LXSourceLibrary: @unchecked Sendable {
             await runtime.close(source.id)
             throw TVError.unsupported(L10n.text("This source plays none of the catalogs Yingxia searches (QQ Music, NetEase Cloud Music, Kuwo, Migu)."))
         }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(script.utf8).write(to: file(source.id), options: .atomic)
-        update { list in
-            if let index = list.firstIndex(where: { $0.id == source.id }) { list[index] = source } else { list.append(source) }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try update { list in
+                try Task.checkCancellation()
+                let index = list.firstIndex { $0.id == source.id }
+                if let target {
+                    // Never resurrect a removal, replace a different origin, or undo a switch made during the fetch.
+                    guard let index, list[index].origin == target.origin, list[index].checksum == target.checksum else {
+                        throw CancellationError()
+                    }
+                    source.enabled = list[index].enabled
+                }
+                try Data(script.utf8).write(to: file(source.id), options: .atomic)
+                if let index { list[index] = source } else { list.append(source) }
+            }
+        } catch {
+            await runtime.close(source.id)
+            throw error
         }
+        if !source.enabled { await runtime.close(source.id) }
+        if origin != nil { defaults.set(Date(), forKey: checkKey(source.id)) }
         Diagnostics.shared.record(.info, "music", "lx source added: \(source.sources.keys.sorted().joined(separator: ","))")
         return source
     }
@@ -235,6 +255,7 @@ public final class LXSourceLibrary: @unchecked Sendable {
     }
 
     public func remove(_ id: String) {
+        defaults.removeObject(forKey: checkKey(id))
         update { $0.removeAll { $0.id == id } }
         try? FileManager.default.removeItem(at: file(id))
         Task { await LXSourceRuntime.shared.close(id) }
@@ -246,17 +267,30 @@ public final class LXSourceLibrary: @unchecked Sendable {
     @discardableResult
     public func update(_ id: String, runtime: LXSourceRuntime = .shared,
                        transport: MusicTransport = URLSessionMusicTransport()) async throws -> (source: LXSource, changed: Bool) {
-        guard let source = sources.first(where: { $0.id == id }), let origin = source.origin else {
+        guard let current = sources.first(where: { $0.id == id }), let origin = SourceSync.fetchable(current.origin) else {
             throw TVError.unsupported(L10n.text("This source was imported from a file, so there is no address to update it from."))
         }
         let script = try await Self.download(origin, transport: transport)
-        // The same text: nothing to do (and a source switched off stays off).
-        guard (try? Data(contentsOf: file(id))) != Data(script.utf8) else { return (source, false) }
-        // `add` with the same origin replaces the entry in place, re-runs it, and rewrites the file. A newer text that
-        // fails to start throws and leaves the old copy in place.
-        var updated = try await add(script: script, origin: origin, runtime: runtime)
-        if !source.enabled, updated.enabled { setEnabled(id, false); updated.enabled = false }
-        return (updated, true)
+        try Task.checkCancellation()
+        if (try? Data(contentsOf: file(id))) == Data(script.utf8) {
+            defaults.set(Date(), forKey: checkKey(id))
+            return (current, false)
+        }
+        return (try await install(script: script, origin: origin, runtime: runtime, replacing: current), true)
+    }
+
+    private func checkKey(_ id: String) -> String { Self.defaultsKey + ".checked." + id }
+
+    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch,
+                           transport: MusicTransport = URLSessionMusicTransport()) async -> Int {
+        var failures = 0
+        for current in sources {
+            if Task.isCancelled { break }
+            guard SourceRefresh.due(mode, address: current.origin, defaults: defaults, key: checkKey(current.id), installed: current.added) else { continue }
+            do { try await update(current.id, transport: transport) }
+            catch { failures += SourceRefresh.failure("LXSource", error) }
+        }
+        return failures
     }
 
     /// The script, fetched again from its origin when the system cleared the copy.
@@ -282,10 +316,10 @@ public final class LXSourceLibrary: @unchecked Sendable {
 
     func file(_ id: String) -> URL { folder.appending(path: id + ".js") }
 
-    func update(_ change: (inout [LXSource]) -> Void) {
-        lock.withLock {
+    func update(_ change: (inout [LXSource]) throws -> Void) rethrows {
+        try lock.withLock {
             var list = cached ?? defaults.data(forKey: Self.defaultsKey).flatMap { try? JSONDecoder().decode([LXSource].self, from: $0) } ?? []
-            change(&list)
+            try change(&list)
             cached = list
             if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Self.defaultsKey) }
         }

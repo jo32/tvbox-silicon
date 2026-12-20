@@ -254,16 +254,20 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
     /// and returns it.
     @discardableResult
     public func add(script: String, origin: URL?, runtime: MusicExtensionRuntime = .shared) async throws -> MusicExtension {
+        try await install(script: script, origin: origin, runtime: runtime, replacing: nil)
+    }
+
+    private func install(script: String, origin: URL?, runtime: MusicExtensionRuntime, replacing target: MusicExtension?) async throws -> MusicExtension {
         guard !script.isEmpty, script.utf8.count <= Self.scriptLimit else { throw TVError.unsupported(L10n.text("This file is not a music extension.")) }
         // Adding an extension again keeps one entry: the same text only turns it back on; a newer text from the address it
         // came from replaces it in its place.
-        let previous = existing(script: script, origin: origin)
+        let previous = target ?? existing(script: script, origin: origin)
         if let previous, (try? Data(contentsOf: file(previous.id))) == Data(script.utf8) {
-            if !previous.enabled { setEnabled(previous.id, true) }
+            if target == nil, !previous.enabled { setEnabled(previous.id, true) }
             return extensions.first { $0.id == previous.id } ?? previous
         }
         let header = MusicExtension.header(script)
-        var item = MusicExtension(id: previous?.id ?? UUID().uuidString, name: header["name"] ?? L10n.text("Music Extension"),
+        var item = MusicExtension(id: previous?.id ?? UUID().uuidString, name: header["name"] ?? target?.name ?? L10n.text("Music Extension"),
                                   summary: header["description"] ?? "", version: header["version"] ?? "", author: header["author"] ?? "",
                                   origin: origin ?? previous?.origin, added: previous?.added ?? Date(),
                                   checksum: PluginChecksum.sha256(Data(script.utf8)))
@@ -283,15 +287,32 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
             await runtime.close(item.id)
             throw TVError.unsupported(L10n.text("This file is not a music extension."))
         }
-        if header["name"] == nil, item.has("getConfig"),
+        // Calling getConfig can ask for access to variables and cookies. An update keeps the old name instead.
+        if target == nil, header["name"] == nil, item.has("getConfig"),
            let config = try? await runtime.call(item, "getConfig", "{}", seconds: 10), let name = MusicExtensionItems.json(config)?["name"]?.string, !name.isEmpty {
             item.name = String(name.prefix(60))
         }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(script.utf8).write(to: file(item.id), options: .atomic)
-        update { list in
-            if let index = list.firstIndex(where: { $0.id == item.id }) { list[index] = item } else { list.append(item) }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try update { list in
+                try Task.checkCancellation()
+                let index = list.firstIndex { $0.id == item.id }
+                if let target {
+                    // Never resurrect a removal, replace a different origin, or undo a switch made during the fetch.
+                    guard let index, list[index].origin == target.origin, list[index].checksum == target.checksum else {
+                        throw CancellationError()
+                    }
+                    item.enabled = list[index].enabled
+                }
+                try Data(script.utf8).write(to: file(item.id), options: .atomic)
+                if let index { list[index] = item } else { list.append(item) }
+            }
+        } catch {
+            await runtime.close(item.id)
+            throw error
         }
+        if !item.enabled { await runtime.close(item.id) }
+        if origin != nil { defaults.set(Date(), forKey: checkKey(item.id)) }
         Diagnostics.shared.record(.info, "music", "extension added: \(item.functions.joined(separator: ","))")
         return item
     }
@@ -304,10 +325,40 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
     }
 
     public func remove(_ id: String) {
+        defaults.removeObject(forKey: checkKey(id))
         update { $0.removeAll { $0.id == id } }
         try? FileManager.default.removeItem(at: file(id))
         Task { await MusicExtensionRuntime.shared.close(id) }
         Task { await MusicExtensionAccess.shared.forget(id) }
+    }
+
+    @discardableResult
+    public func update(_ id: String, runtime: MusicExtensionRuntime = .shared,
+                       transport: MusicTransport = URLSessionMusicTransport()) async throws -> (item: MusicExtension, changed: Bool) {
+        guard let current = extensions.first(where: { $0.id == id }), let origin = SourceSync.fetchable(current.origin) else {
+            throw TVError.unsupported(L10n.text("This source was imported from a file, so there is no address to update it from."))
+        }
+        let script = try await Self.download(origin, transport: transport)
+        try Task.checkCancellation()
+        if (try? Data(contentsOf: file(id))) == Data(script.utf8) {
+            defaults.set(Date(), forKey: checkKey(id))
+            return (current, false)
+        }
+        return (try await install(script: script, origin: origin, runtime: runtime, replacing: current), true)
+    }
+
+    private func checkKey(_ id: String) -> String { Self.defaultsKey + ".checked." + id }
+
+    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch,
+                           transport: MusicTransport = URLSessionMusicTransport()) async -> Int {
+        var failures = 0
+        for current in extensions {
+            if Task.isCancelled { break }
+            guard SourceRefresh.due(mode, address: current.origin, defaults: defaults, key: checkKey(current.id), installed: current.added) else { continue }
+            do { try await update(current.id, transport: transport) }
+            catch { failures += SourceRefresh.failure("MusicExtension", error) }
+        }
+        return failures
     }
 
     /// The script, fetched again from its origin when the system cleared the copy.
@@ -343,10 +394,10 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
         }
     }
 
-    func update(_ change: (inout [MusicExtension]) -> Void) {
-        lock.withLock {
+    func update(_ change: (inout [MusicExtension]) throws -> Void) rethrows {
+        try lock.withLock {
             var list = cached ?? defaults.data(forKey: Self.defaultsKey).flatMap { try? JSONDecoder().decode([MusicExtension].self, from: $0) } ?? []
-            change(&list)
+            try change(&list)
             cached = list
             if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: Self.defaultsKey) }
         }
