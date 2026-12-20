@@ -88,6 +88,24 @@ private func source(_ key: String) -> Site {
     #expect(other.mode == .except && !other.isLimited)
 }
 
+/// #6214: the source list puts sources that answered with results first, most results first; ties keep their order,
+/// sources still waiting (`nil`) follow those with results in their own order, and sources with nothing come last.
+@Test func searchSourceListIsOrderedByResultCount() {
+    let counts: [(name: String, count: Int?)] = [("zero", 0), ("five", 5), ("twelve", 12)]
+    #expect(SearchSources.byResultCount(counts) { $0.count }.map(\.name) == ["twelve", "five", "zero"])
+
+    let ties: [(name: String, count: Int?)] = [("a", 3), ("b", 5), ("c", 3), ("d", 3), ("e", 5)]
+    #expect(SearchSources.byResultCount(ties) { $0.count }.map(\.name) == ["b", "e", "a", "c", "d"])
+
+    let waiting: [(name: String, count: Int?)] = [("first", nil), ("results", 4), ("second", nil), ("nothing", 0), ("third", nil)]
+    #expect(SearchSources.byResultCount(waiting) { $0.count }.map(\.name)
+            == ["results", "first", "second", "third", "nothing"])
+
+    #expect(SearchSources.byResultCount([String]()) { _ in nil }.isEmpty)
+    #expect(SearchSources.byResultCount(["a", "b", "c"]) { _ in 0 } == ["a", "b", "c"])
+    #expect(SearchSources.byResultCount(["a", "b", "c"]) { _ in nil } == ["a", "b", "c"])
+}
+
 /// A chip chosen in an earlier search comes back only where the page shows chips (by source) or the choice is the whole
 /// search; by title has no chips, and a kept choice hid every other source's results there (#5065, #5075, #5107).
 @Test @MainActor func aChosenSourceCarriesOverOnlyWhereThePageShowsIt() throws {
