@@ -130,6 +130,9 @@ struct Waifu2xDenoisePicker: View {
     var body: some View {
         let current = Waifu2xDenoise(rawValue: stored) ?? .low
         let selection = Binding(get: { current }, set: { Waifu2xDenoise.choose($0) })
+        #if os(tvOS)
+        plain(selection)
+        #else
         if settingsRow {
             Picker(selection: selection) {
                 ForEach(Waifu2xDenoise.allCases) { Text($0.title).tag($0) }
@@ -137,9 +140,14 @@ struct Waifu2xDenoisePicker: View {
                 FormLabel(symbol: "dial.medium", tint: .purple, title: L10n.text("Denoise"))
             }
         } else {
-            Picker(L10n.text("Denoise"), selection: selection) {
-                ForEach(Waifu2xDenoise.allCases) { Text($0.title).tag($0) }
-            }
+            plain(selection)
+        }
+        #endif
+    }
+
+    private func plain(_ selection: Binding<Waifu2xDenoise>) -> some View {
+        Picker(L10n.text("Denoise"), selection: selection) {
+            ForEach(Waifu2xDenoise.allCases) { Text($0.title).tag($0) }
         }
     }
 }
