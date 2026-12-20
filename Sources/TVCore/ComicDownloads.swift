@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Network
 import Observation
 
 /// A comic's chapter kept for reading without a connection (#3700): its page addresses as the source listed them and
@@ -278,6 +279,9 @@ public enum ComicDownloadRetry {
     }
     /// Comics with cached chapters, most recently added first.
     public private(set) var comics: [ComicDownloadedComic] = []
+    /// Chapters are waiting because Cache on Wi-Fi Only is on and this device is off Wi-Fi; they go on by
+    /// themselves when Wi-Fi is back, as episode downloads do.
+    public private(set) var waitingForWifi = false
     public let root: URL
     /// Called each time a chapter starts. The iOS app uses it to keep downloads going in the background.
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
@@ -286,6 +290,15 @@ public enum ComicDownloadRetry {
 
     @ObservationIgnored let index: ComicDownloadIndex
     @ObservationIgnored private let fetcher: ComicDownloadFetcher
+    /// Where the Cache on Wi-Fi Only switch is read from: the same key episode downloads keep it under.
+    @ObservationIgnored private let defaults: UserDefaults
+    /// A test's stand-in for the network monitor: whether the network is one Wi-Fi Only waits out.
+    @ObservationIgnored private let offWifiStandIn: (@Sendable () -> Bool)?
+    /// The monitor's last word; unknown counts as off Wi-Fi, so nothing starts on mobile data in the moment
+    /// before its first update when Wi-Fi Only is on.
+    @ObservationIgnored private var offWifiNow = true
+    @ObservationIgnored private var monitor: NWPathMonitor?
+    @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var positions: [String: Int] = [:]
     @ObservationIgnored private var running: [String: (run: UUID, task: Task<Void, Never>)] = [:]
     /// Pages saved by running chapters, shown once a second rather than on every page.
@@ -299,9 +312,12 @@ public enum ComicDownloadRetry {
     @ObservationIgnored private let chapterRows = ComicDownloadPaths.chapterRows()
     @ObservationIgnored private let comicRows = ComicDownloadPaths.comicRows()
 
-    public init(root: URL = ComicDownloadLibrary.defaultRoot, fetcher: ComicDownloadFetcher = .live, index: ComicDownloadIndex? = nil, starts: Bool = true) {
+    public init(root: URL = ComicDownloadLibrary.defaultRoot, fetcher: ComicDownloadFetcher = .live, index: ComicDownloadIndex? = nil, starts: Bool = true,
+                defaults: UserDefaults = .standard, offWifi: (@Sendable () -> Bool)? = nil) {
         self.root = root
         self.fetcher = fetcher
+        self.defaults = defaults
+        self.offWifiStandIn = offWifi
         self.index = index ?? (root == Self.defaultRoot ? .shared : ComicDownloadIndex(root: root))
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         #if os(iOS)
@@ -309,6 +325,24 @@ public enum ComicDownloadRetry {
         var folder = root; try? folder.setResourceValues(values)
         #endif
         load()
+        if offWifiStandIn == nil {
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { [weak self] path in
+                // The networks episode downloads' Wi-Fi Only session refuses: cellular, and a personal
+                // hotspot (an "expensive" network); no connection at all waits too, as its
+                // waitsForConnectivity does.
+                let offWifi = path.status != .satisfied || path.isExpensive || path.usesInterfaceType(.cellular)
+                Task { @MainActor in self?.pathChanged(offWifi: offWifi) }
+            }
+            monitor.start(queue: DispatchQueue(label: "ComicDownloadLibrary", qos: .utility))
+            self.monitor = monitor
+        }
+        // The switch lives in Settings and is written through `DownloadLibrary`; hearing the defaults
+        // change is what stops chapters already running when it is turned on off Wi-Fi, and starts the
+        // waiting ones when it is turned off.
+        defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults, queue: nil) { [weak self] _ in
+            Task { @MainActor in self?.schedule() }
+        }
         if starts { Task { @MainActor in self.schedule() } }
     }
 
@@ -439,7 +473,30 @@ public enum ComicDownloadRetry {
 
     // MARK: Running
 
+    /// Whether Cache on Wi-Fi Only holds the queue right now.
+    private var heldForWifi: Bool { defaults.bool(forKey: "downloadsWifiOnly") && (offWifiStandIn?() ?? offWifiNow) }
+
+    private func pathChanged(offWifi: Bool) {
+        guard offWifi != offWifiNow else { return }
+        offWifiNow = offWifi
+        schedule()
+    }
+
     private func schedule() {
+        if heldForWifi {
+            // Pages come through the reader's own requests (`MangaImages`), whose session is shared, so
+            // unlike episode downloads there is no session rule to switch: the queue itself waits.
+            // Chapters already running go back to waiting and go on from their next missing page.
+            if !running.isEmpty {
+                for id in Array(running.keys) { stop(id); update(id) { $0.status = .queued } }
+                save()
+            }
+            let waiting = items.contains { $0.status == .queued }
+            if waitingForWifi != waiting { waitingForWifi = waiting }
+            ticker?.cancel(); ticker = nil
+            return
+        }
+        if waitingForWifi { waitingForWifi = false }
         for item in items where item.status == .queued {
             guard running.count < Self.chaptersAtOnce else { break }
             start(item.id)

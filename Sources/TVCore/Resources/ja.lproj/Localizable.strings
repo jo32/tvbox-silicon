@@ -579,6 +579,7 @@
 "Cache Next" = "次にキャッシュ";
 "Waiting · #%lld in queue" = "待機中 · キューの %lld 番目";
 "Waiting" = "待機中";
+"Waiting for Wi-Fi" = "Wi-Fi 接続を待機中";
 "Finishing…" = "仕上げ中…";
 "Paused" = "一時停止中";
 "Caching failed" = "キャッシュに失敗しました";

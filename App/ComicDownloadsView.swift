@@ -343,7 +343,7 @@ private struct ComicPendingRow: View {
 
     private var status: String {
         switch item.status {
-        case .queued: L10n.text("Waiting")
+        case .queued: ComicDownloadLibrary.shared.waitingForWifi ? L10n.text("Waiting for Wi-Fi") : L10n.text("Waiting")
         case .paused: L10n.text("Paused")
         case .downloading: item.pages.isEmpty ? L10n.text("Getting the page list…") : L10n.text("%lld of %lld pages", item.saved, item.pages.count)
         case .finishing: L10n.text("Finishing…")

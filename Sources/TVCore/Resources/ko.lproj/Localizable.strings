@@ -580,6 +580,7 @@
 "Cache Next" = "다음으로 캐시";
 "Waiting · #%lld in queue" = "대기 중 · 대기열 %lld번째";
 "Waiting" = "대기 중";
+"Waiting for Wi-Fi" = "Wi-Fi 대기 중";
 "Finishing…" = "마무리하는 중…";
 "Paused" = "일시 정지됨";
 "Caching failed" = "캐시 실패";

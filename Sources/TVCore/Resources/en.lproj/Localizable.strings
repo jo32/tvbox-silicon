@@ -580,6 +580,7 @@
 "Cache Next" = "Cache Next";
 "Waiting · #%lld in queue" = "Waiting · #%lld in queue";
 "Waiting" = "Waiting";
+"Waiting for Wi-Fi" = "Waiting for Wi-Fi";
 "Finishing…" = "Finishing…";
 "Paused" = "Paused";
 "Caching failed" = "Caching failed";
