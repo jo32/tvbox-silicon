@@ -71,3 +71,18 @@ test('subscription JSON tolerance matches the app', async () => {
         loadSubscription(write('directory.json', { urls: [{ name: 'other', url: 'https://example.com/other.json' }] })),
         /lists subscriptions/);
 });
+
+test('a single spider at its own address wraps as a one-site subscription', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yx-single-'));
+    const file = path.join(dir, 'comicbox.js');
+    fs.writeFileSync(file, 'class ComicBox extends ComicSource {}');
+    const loaded = await loadSubscription(pathToFileURL(file).href);
+    assert.equal(loaded.config.sites.length, 1);
+    assert.equal(loaded.config.sites[0].key, 'comicbox');
+    assert.equal(loaded.config.sites[0].api, pathToFileURL(file).href);
+    // A subscription document at a .js address still loads as a subscription.
+    const doc = path.join(dir, 'sub.js');
+    fs.writeFileSync(doc, JSON.stringify({ sites: [{ key: 'a', type: 1, api: 'https://x/api' }] }));
+    const asSub = await loadSubscription(pathToFileURL(doc).href);
+    assert.deepEqual(asSub.config.sites.map(site => site.key), ['a']);
+});

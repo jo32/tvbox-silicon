@@ -216,6 +216,20 @@ struct MangaSourceBrowse: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("manga.source.open")
+                // The capsule above also opens categories, but nothing on it says so; a labelled
+                // chip beside it is the discoverable way in, as the tvOS header already has.
+                if hasCategories {
+                    Button { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) } label: {
+                        Label(info.flatMap { $0.text($0.categoryTitle ?? "") }.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Categories"),
+                              systemImage: "square.grid.2x2")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+                            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("manga.source.categories")
+                }
                 // Search this source alone, not every installed one (#4098).
                 Button { openRoute?(Route { AnyView(MangaSourceSearchView(source: source)) }) } label: {
                     Image(systemName: "magnifyingglass").font(.subheadline.weight(.semibold))

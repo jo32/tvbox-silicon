@@ -43,6 +43,13 @@ public actor MangaRuntime {
         shelf = MangaRuntimeShelf(limit: maximumSessions)
     }
 
+    /// A Python spider's `homeContent`, mapped (`ComicPythonSource.Home`), kept while its
+    /// script is unchanged: it names the categories and filters every other call needs, and
+    /// asking again would make the spider fetch its home page for every screen.
+    private var pythonHomes: [String: (revision: String, home: ComicPythonSource.Home)] = [:]
+
+    private func isPython(_ key: String) -> Bool { MangaSources.shared.installed(key)?.isPython == true }
+
     /// Loads a source's script on its own and describes it, without keeping it (for installing).
     public func inspect(code: String) async throws -> MangaSourceInfo {
         let session = try await Self.start(key: "inspect-" + UUID().uuidString.prefix(8), code: code, revision: "")
@@ -50,13 +57,42 @@ public actor MangaRuntime {
         return session.info
     }
 
-    public func info(_ key: String) async throws -> MangaSourceInfo { try await session(key).info }
+    public func info(_ key: String) async throws -> MangaSourceInfo {
+        if isPython(key) { return try await pythonHome(key).info }
+        return try await session(key).info
+    }
+
+    /// A Python spider's mapped `homeContent`, asking the spider once per script revision.
+    private func pythonHome(_ key: String) async throws -> ComicPythonSource.Home {
+        guard let installed = MangaSources.shared.installed(key) else {
+            throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
+        }
+        if let kept = pythonHomes[key], kept.revision == installed.revision { return kept.home }
+        let value = try await pythonRequest(key, params: [:])
+        let home = ComicPythonSource.home(value, key: key, name: installed.name)
+        // Fetching a synced source's script records its revision.
+        pythonHomes[key] = (MangaSources.shared.installed(key)?.revision ?? installed.revision, home)
+        return home
+    }
+
+    /// One TVBox call to a Python spider, with its installed script.
+    private func pythonRequest(_ key: String, params: [String: String]) async throws -> [String: Any] {
+        guard let installed = MangaSources.shared.installed(key) else {
+            throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
+        }
+        let code = try await MangaSources.shared.fetchedCode(key)
+        let envelope = try await ComicPythonHost.shared.request(key: key, script: code, origin: installed.origin, params: params)
+        return try ComicPythonHost.result(envelope)
+    }
 
     /// Drops a running source, e.g. after it was updated or removed.
     public func reset(_ key: String) {
         sessions.removeValue(forKey: key)?.script.close()
         shelf.remove(key)
         starting.removeValue(forKey: key)?.cancel()
+        if pythonHomes.removeValue(forKey: key) != nil || isPython(key) {
+            Task { await ComicPythonHost.shared.close(key: key) }
+        }
         pageLists = pageLists.filter { !$0.key.hasPrefix(key + "|") }
         detailsKept = detailsKept.filter { !$0.key.hasPrefix(key + "|") }
         exploreKept = exploreKept.filter { !$0.key.hasPrefix(key + "|") }
@@ -64,6 +100,12 @@ public actor MangaRuntime {
 
     func session(_ key: String) async throws -> Session {
         guard let installed = MangaSources.shared.installed(key) else { throw TVError.unsupported(L10n.text("This comic source is no longer installed.")) }
+        // A Python spider has no QuickJS session; the typed calls above answer for it, and
+        // anything only a Venera script can do (sign-in, settings, image callbacks) is not
+        // offered for it, as its info says.
+        guard !installed.isPython else {
+            throw TVError.unsupported(L10n.text("This comic source does not offer that."))
+        }
         if let session = sessions[key], session.revision == installed.revision { shelf.touch(key); return session }
         if let task = starting[key] { return try await task.value }
         sessions.removeValue(forKey: key)?.script.close()
@@ -192,6 +234,11 @@ extension MangaRuntime {
     }
 
     private func exploreAfresh(_ key: String, page index: Int, cursor: MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage) {
+        if isPython(key) {
+            // The home list `homeContent` answered with; it does not page.
+            guard index == 0, cursor == nil else { return ([], MangaPage(comics: [], next: nil)) }
+            return ([], MangaPage(comics: try await pythonHome(key).comics, next: nil))
+        }
         let info = try await info(key)
         guard info.explore.indices.contains(index) else { return ([], MangaPage(comics: [], next: nil)) }
         let page = info.explore[index]
@@ -245,17 +292,44 @@ extension MangaRuntime {
     }
 
     public func search(_ key: String, keyword: String, options: [String?], cursor: MangaCursor?) async throws -> MangaPage {
+        if isPython(key) {
+            var number = 1
+            if case .page(let value) = cursor { number = value }
+            let value = try await pythonRequest(key, params: ["wd": keyword, "pg": String(number)])
+            return ComicPythonSource.page(value, source: key, requested: number)
+        }
         let info = try await info(key)
         guard info.canSearch else { return MangaPage(comics: [], next: nil) }
         return try await list(key, info.searchPaged ? "search.load" : "search.loadNext", cursor: cursor, paged: info.searchPaged) { [keyword, options.map { value -> Any in value ?? NSNull() }] + $0 }
     }
 
     public func category(_ key: String, name: String, param: String?, options: [String], cursor: MangaCursor?) async throws -> MangaPage {
-        try await list(key, "categoryComics.load", cursor: cursor, paged: true) { [name, param ?? NSNull(), options] + $0 }
+        if isPython(key) {
+            let home = try await pythonHome(key)
+            // The category's id rides as its param; a jump that only named it is matched by name.
+            let tid = param ?? home.categories.first { $0.name == name }?.id ?? name
+            var number = 1
+            if case .page(let value) = cursor { number = value }
+            let extend = ComicPythonSource.extend(options: options, filterKeys: home.filterKeys)
+            let filters = String(decoding: try JSONSerialization.data(withJSONObject: extend), as: UTF8.self)
+            let value = try await pythonRequest(key, params: ["t": tid, "pg": String(number), "filters": filters])
+            return ComicPythonSource.page(value, source: key, requested: number)
+        }
+        return try await list(key, "categoryComics.load", cursor: cursor, paged: true) { [name, param ?? NSNull(), options] + $0 }
+    }
+
+    /// Where a detail-page tag leads, as the source's `comic.onClickTag` decides; nil when the
+    /// source has no handler (or it answers nothing usable), and the caller searches the tag text.
+    public func clickTag(_ key: String, namespace: String, tag: String) async -> MangaJump? {
+        guard (try? await info(key))?.hasClickTag == true else { return nil }
+        let value = try? await call(key, "comic.onClickTag", [namespace, tag], seconds: 30)
+        return MangaJump(value ?? nil)
     }
 
     public func ranking(_ key: String, option: String, cursor: MangaCursor?) async throws -> MangaPage {
-        try await list(key, "categoryComics.ranking.load", cursor: cursor, paged: true) { [option] + $0 }
+        // A Python spider has no ranking; its info offers none, so this is not reached for one.
+        if isPython(key) { return MangaPage(comics: [], next: nil) }
+        return try await list(key, "categoryComics.ranking.load", cursor: cursor, paged: true) { [option] + $0 }
     }
 
     public func details(_ key: String, id: String, fresh: Bool = false) async throws -> MangaDetails {
@@ -273,7 +347,12 @@ extension MangaRuntime {
         if ComicFiles.handles(key) { return try await ComicFiles.details(id) }
         let kept = "\(key)|\(id)"
         if !fresh, let entry = detailsKept[kept], Date().timeIntervalSince(entry.date) < 30 * 60 { return entry.details }
-        let details = try MangaDetails(try await call(key, "comic.loadInfo", [id], seconds: 120), id: id, source: key)
+        let details: MangaDetails
+        if isPython(key) {
+            details = try ComicPythonSource.details(try await pythonRequest(key, params: ["ids": id]), id: id, source: key)
+        } else {
+            details = try MangaDetails(try await call(key, "comic.loadInfo", [id], seconds: 120), id: id, source: key)
+        }
         if detailsKept.count > 60 { detailsKept = detailsKept.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
         detailsKept[kept] = (Date(), details)
         return details
@@ -286,9 +365,17 @@ extension MangaRuntime {
         if ComicFiles.handles(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter) }
         let id = "\(key)|\(comic)|\(chapter ?? "")"
         if let kept = pageLists[id], Date().timeIntervalSince(kept.date) < 30 * 60 { return kept.pages }
-        // Long enough for a site's waits: 拷贝漫画's script sleeps 40 s per "too many requests".
-        let value = try await call(key, "comic.loadEp", [comic, chapter ?? NSNull()], seconds: 180) as? [String: Any]
-        let images = MangaValue.strings(value?["images"])
+        let images: [String]
+        if isPython(key) {
+            // The chapter carries its play line; a one-shot comic plays by its own id.
+            let parts = chapter.map(ComicPythonSource.chapterParts) ?? (flag: "", value: comic)
+            let value = try await pythonRequest(key, params: ["flag": parts.flag, "play": parts.value])
+            images = ComicPythonSource.pics(value)
+        } else {
+            // Long enough for a site's waits: 拷贝漫画's script sleeps 40 s per "too many requests".
+            let value = try await call(key, "comic.loadEp", [comic, chapter ?? NSNull()], seconds: 180) as? [String: Any]
+            images = MangaValue.strings(value?["images"])
+        }
         guard !images.isEmpty else { throw TVError.unsupported(L10n.text("This chapter has no pages.")) }
         if pageLists.count > 40 { pageLists = pageLists.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
         pageLists[id] = (Date(), images)
@@ -324,7 +411,8 @@ extension MangaRuntime {
 
     /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad.
     public func thumbnailRequests(_ key: String, urls: [String]) async -> [String: (url: String, headers: [String: String])] {
-        guard (try? await info(key))?.hasThumbnailConfig == true, !urls.isEmpty else { return [:] }
+        // A Python spider's covers load as they come, through its proxy when it made them so.
+        guard !isPython(key), (try? await info(key))?.hasThumbnailConfig == true, !urls.isEmpty else { return [:] }
         guard let value = try? await raw(key, "__venera.thumbnailHeaders(\(Self.json(urls)))") as? [String: Any] else { return [:] }
         var out: [String: (url: String, headers: [String: String])] = [:]
         for (url, item) in value {
@@ -345,6 +433,15 @@ extension MangaRuntime {
     /// The source's runtime stays open until `release(_:config:)`: the config lives there, and the page's onResponse,
     /// modifyImage and onLoadFailed scripts run there later.
     func imageConfig(_ key: String, kind: String, url: String, comic: String?, chapter: String?) async throws -> ImageConfig {
+        if isPython(key) {
+            // No image callback: the page address loads as it came, through the spider's
+            // proxy when it made it so. Its `playerContent` header is not wired up yet.
+            guard let target = URL(string: url) else {
+                throw TVError.unsupported(L10n.text("The page address is invalid."))
+            }
+            return ImageConfig(id: 0, request: MangaHTTP.Request(url: target), onResponse: false,
+                               modifyImage: false, onLoadFailed: false)
+        }
         shelf.hold(key)
         var kept = false
         defer { if !kept { letGo(key) } }

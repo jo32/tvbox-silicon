@@ -580,6 +580,7 @@
 "Cache Next" = "Cache Next";
 "Waiting · #%lld in queue" = "Waiting · #%lld in queue";
 "Waiting" = "Waiting";
+"Waiting for Wi-Fi" = "Waiting for Wi-Fi";
 "Finishing…" = "Finishing…";
 "Paused" = "Paused";
 "Caching failed" = "Caching failed";
@@ -1156,6 +1157,7 @@
 "Enter the password for %@." = "Enter the password for %@.";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.";
 "Address" = "Address";
+"Path (Optional)" = "Path (Optional)";
 "Name (Optional)" = "Name (Optional)";
 "User Name (Optional)" = "User Name (Optional)";
 "Password (Optional)" = "Password (Optional)";
@@ -1632,6 +1634,7 @@
 "Comic Sources" = "Comic Sources";
 "Comic source error: %@" = "Comic source error: %@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own.";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own.";
 "Comic title or author" = "Comic title or author";
 "Search this source by comic title or author." = "Search this source by comic title or author.";
 "Continue Reading" = "Continue Reading";
@@ -1691,6 +1694,7 @@
 "This source has no login function." = "This source has no login function.";
 "Source Lists" = "Source Lists";
 "Source address (.js)" = "Source address (.js)";
+"Source address (.js/.py)" = "Source address (.js/.py)";
 "Source list address (index.json)" = "Source list address (index.json)";
 "The End" = "The End";
 "The comic source returned nothing." = "The comic source returned nothing.";
@@ -1701,8 +1705,12 @@
 "The source returned no details for this comic." = "The source returned no details for this comic.";
 "The source sent something that is not an image." = "The source sent something that is not an image.";
 "This address is not a Venera source list." = "This address is not a Venera source list.";
+"Not Yet Supported" = "Not Yet Supported";
+"This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts." = "This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts.";
+"This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts.";
 "This chapter has no pages." = "This chapter has no pages.";
 "This comic source is no longer installed." = "This comic source is no longer installed.";
+"This comic source does not offer that." = "This comic source does not offer that.";
 "This is not a Venera comic source." = "This is not a Venera comic source.";
 "This list has no sources." = "This list has no sources.";
 "This page could not be shown." = "This page could not be shown.";
@@ -2027,6 +2035,7 @@
 "This disc image's file system can't be read." = "This disc image's file system can't be read.";
 "Artists" = "Artists";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins.";
+"Category" = "Category";
 "Year" = "Year";
 "Genre" = "Genre";
 "Before 1980" = "Before 1980";
@@ -2622,6 +2631,8 @@
 "Save Frame" = "Save Frame";
 "Saved to Pictures" = "Saved to Pictures";
 "Couldn't save this frame" = "Couldn't save this frame";
+"Save Page" = "Save Page";
+"Couldn't save this page" = "Couldn't save this page";
 "Battery" = "Battery";
 "Battery, charging" = "Battery, charging";
 "Intro %@" = "Intro %@";
@@ -3381,6 +3392,7 @@
 "Another import or refresh is running. Try again when it finishes." = "Another import or refresh is running. Try again when it finishes.";
 "Double-Tap Zoom" = "Double-Tap Zoom";
 "Preload Pages" = "Preload Pages";
+"Pre-cache Next Chapter" = "Pre-cache Next Chapter";
 "Page Performance" = "Page Performance";
 "Warmth" = "Warmth";
 "Page Adjustments" = "Page Adjustments";
@@ -3466,8 +3478,12 @@
 "Couldn't read this video from Photos: %@" = "Couldn't read this video from Photos: %@";
 "Cache Chapter" = "Cache Chapter";
 "Select Chapters" = "Select Chapters";
+"Select to Here" = "Select to Here";
 "Cache All" = "Cache All";
 "Cache Unread" = "Cache Unread";
+"Cache Next Unread" = "Cache Next Unread";
+"1 Chapter" = "1 Chapter";
+"%lld Chapters" = "%lld Chapters";
 "Cached Chapters" = "Cached Chapters";
 "%lld selected" = "%lld selected";
 "Cached Comics" = "Cached Comics";
@@ -4412,6 +4428,7 @@
 "Translate" = "Translate";
 "Translate Page" = "Translate Page";
 "No text found on this page." = "No text found on this page.";
+"Translation timed out. Turn translation off and on to retry." = "Translation timed out. Turn translation off and on to retry.";
 "Not enough text on this page to translate." = "Not enough text on this page to translate.";
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";

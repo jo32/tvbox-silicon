@@ -1,4 +1,5 @@
 import Foundation
+import Compression
 
 /// A source listed by a Venera repository (`index.json` of github.com/venera-app/venera-configs or a copy).
 public struct MangaRepositoryEntry: Codable, Hashable, Sendable, Identifiable {
@@ -7,6 +8,9 @@ public struct MangaRepositoryEntry: Codable, Hashable, Sendable, Identifiable {
     public var address: URL
     public var version: String
     public var description: String
+    /// False for a Tachiyomi/Mihon extension: listed so the viewer can see what a repository holds,
+    /// but Yingxia does not provide the Tachiyomi source API its package runs against, yet.
+    public var installable: Bool = true
     public var id: String { key ?? address.absoluteString }
 }
 
@@ -20,6 +24,10 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     public var installed: Date
     /// The script's checksum: a changed script restarts the source's runtime.
     public var revision: String
+    /// `"py"` for a TVBox Python spider read as a comic source (`ComicPythonSource`); nil for
+    /// a Venera script, as every source installed before Python spiders were read was.
+    public var kind: String? = nil
+    public var isPython: Bool { kind == "py" }
     public var id: String { key }
 }
 
@@ -142,7 +150,11 @@ public final class MangaSources: @unchecked Sendable {
         try String(contentsOf: file(key), encoding: .utf8)
     }
 
-    func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".js") }
+    func file(_ key: String) -> URL { file(key, kind: installed(key)?.kind) }
+
+    func file(_ key: String, kind: String?) -> URL {
+        folder.appendingPathComponent(key + (kind == "py" ? ".py" : ".js"))
+    }
 
     /// The source's script, downloaded again from where it came from when this device has none: a source another
     /// device installed arrives through iCloud sync as its name and address only.
@@ -193,14 +205,16 @@ public final class MangaSources: @unchecked Sendable {
         return trimmed
     }
 
-    /// How many sources a Venera source list holds, or nil when the data isn't one: a JSON array whose
-    /// items name a script (`fileName` or a `.js` url) and a `key`.
+    /// How many sources a comic source list holds, or nil when the data isn't one: a JSON array whose
+    /// items name a script (`fileName` or a `.js`/`.py` url) and a `key`.
     public static func listedCount(_ data: Data) -> Int? {
+        if let extensions = TachiyomiRepository.extensions(in: data), !extensions.isEmpty { return extensions.count }
         guard let items = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]], !items.isEmpty else { return nil }
         let scripts = items.filter { item in
             let file = MangaValue.string(item["fileName"]) ?? MangaValue.string(item["filename"])
             let link = MangaValue.string(item["url"])
-            return item["key"] != nil && (file?.hasSuffix(".js") == true || link?.hasSuffix(".js") == true)
+            return item["key"] != nil && (file?.hasSuffix(".js") == true || file?.hasSuffix(".py") == true
+                                          || link?.hasSuffix(".js") == true || link?.hasSuffix(".py") == true)
         }
         return scripts.count * 2 >= items.count ? items.count : nil
     }
@@ -209,6 +223,9 @@ public final class MangaSources: @unchecked Sendable {
     public func entries(of repository: URL) async throws -> [MangaRepositoryEntry] {
         let (data, origin) = try await HTTPClient().get(repository)
         guard let items = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
+            if let extensions = TachiyomiRepository.extensions(in: data) {
+                return extensions.map { $0.entry }
+            }
             throw TVError.unsupported(L10n.text("This address is not a Venera source list."))
         }
         return items.compactMap { item in
@@ -223,26 +240,52 @@ public final class MangaSources: @unchecked Sendable {
     // MARK: Sources
 
     /// Downloads a source script and installs it, replacing an installed source with the same key.
+    /// A source list's entry names a Python spider, which does not describe itself: its key,
+    /// name and version are the entry's, so the list recognises it installed and updated.
     @discardableResult
-    public func install(from address: URL) async throws -> MangaInstalledSource {
-        let (data, _) = try await HTTPClient().get(address)
+    public func install(from address: URL, entry: MangaRepositoryEntry? = nil) async throws -> MangaInstalledSource {
+        if ["apk", "jar"].contains(address.pathExtension.lowercased()) {
+            throw TVError.unsupported(L10n.text("This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts."))
+        }
+        // Fresh: a host serving the script with a long max-age would otherwise lock installs and
+        // updates to the cached copy for days, so an updated source never arrives.
+        let (data, _) = try await HTTPClient().get(address, fresh: true)
         try PluginDownloads.refuseWebPageScript(data)
-        return try await install(code: String(decoding: data, as: UTF8.self), origin: address)
+        return try await install(code: String(decoding: data, as: UTF8.self), origin: address, entry: entry)
     }
 
     @discardableResult
-    public func install(code: String, origin: URL?) async throws -> MangaInstalledSource {
-        let info = try await MangaRuntime.shared.inspect(code: code)
+    public func install(code: String, origin: URL?, entry: MangaRepositoryEntry? = nil) async throws -> MangaInstalledSource {
+        // A Python spider does not describe itself; its name and key are read off the script
+        // and where it came from (`ComicPythonSource.identity`), and it is kept as `.py`.
+        let python = ComicPythonSource.isPython(code: code, origin: origin)
+        let described: (key: String, name: String, version: String)
+        if python {
+            let identity = ComicPythonSource.identity(code: code, origin: origin)
+            let listed = entry?.key.flatMap { $0.isEmpty || $0.contains("/") || $0 == "." || $0 == ".." ? nil : $0 }
+            described = (listed ?? identity.key,
+                         entry.flatMap { $0.name.isEmpty ? nil : $0.name } ?? identity.name,
+                         entry?.version ?? "")
+        } else {
+            let info = try await MangaRuntime.shared.inspect(code: code)
+            described = (info.key, info.name, info.version)
+        }
+        let key = described.key
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(code.utf8).write(to: file(info.key), options: .atomic)
-        let source = MangaInstalledSource(key: info.key, name: info.name, version: info.version, origin: origin, installed: Date(),
-                                          revision: PluginChecksum.sha256(Data(code.utf8)))
+        try Data(code.utf8).write(to: file(key, kind: python ? "py" : nil), options: .atomic)
+        // Replacing a source of the other kind under the same key leaves no script behind
+        // for a later read to pick up by mistake.
+        try? FileManager.default.removeItem(at: file(key, kind: python ? nil : "py"))
+        let source = MangaInstalledSource(key: key, name: described.name, version: described.version,
+                                          origin: origin, installed: Date(),
+                                          revision: PluginChecksum.sha256(Data(code.utf8)),
+                                          kind: python ? "py" : nil)
         lock.withLock {
             if let index = list.firstIndex(where: { $0.key == source.key }) { list[index] = source } else { list.append(source) }
             save()
         }
-        await MangaRuntime.shared.reset(info.key)
-        Diagnostics.shared.record(.info, "manga.install", "source=\(info.key) version=\(info.version)")
+        await MangaRuntime.shared.reset(key)
+        Diagnostics.shared.record(.info, "manga.install", "source=\(key) version=\(source.version)")
         return source
     }
 
@@ -251,7 +294,8 @@ public final class MangaSources: @unchecked Sendable {
             list.removeAll { $0.key == key }
             save()
         }
-        try? FileManager.default.removeItem(at: file(key))
+        try? FileManager.default.removeItem(at: file(key, kind: nil))
+        try? FileManager.default.removeItem(at: file(key, kind: "py"))
         await forgetData(key)
         await MangaRuntime.shared.reset(key)
     }
@@ -281,5 +325,192 @@ public final class MangaSources: @unchecked Sendable {
             if l != r { return l < r ? .orderedAscending : .orderedDescending }
         }
         return .orderedSame
+    }
+}
+
+/// A Tachiyomi/Mihon extension repository index (`index.pb`, or the same index as `index.json`),
+/// as keiyoushi publishes. Its extensions are Android packages (APK, and a JAR for desktop
+/// clients) written against the Tachiyomi source API. Yingxia already embeds a JVM for TVBox
+/// JAR spiders, but it does not provide that API (the `eu.kanade.tachiyomi.source` classes,
+/// OkHttp/RxJava surface and Android stubs an extension links against), so extensions cannot
+/// be installed or run here yet. The index is still worth reading: a viewer who pastes such
+/// an address can see which extensions the repository holds, in which languages, for which
+/// sites, instead of a bare "not a Venera source list".
+enum TachiyomiRepository {
+    struct Extension {
+        var name: String
+        var packageName: String
+        var packageURL: URL
+        var version: String
+        var languages: [String]
+        var home: String
+
+        var entry: MangaRepositoryEntry {
+            let detail = [languages.joined(separator: ", "), home].filter { !$0.isEmpty }.joined(separator: " · ")
+            return MangaRepositoryEntry(name: name, key: packageName, address: packageURL, version: version,
+                                        description: detail, installable: false)
+        }
+    }
+
+    /// The extensions an index holds, or nil when the data is not one.
+    static func extensions(in data: Data) -> [Extension]? {
+        if let json = jsonExtensions(in: data) { return json }
+        guard let raw = gunzipped(data) else { return nil }
+        return protobufExtensions(in: raw)
+    }
+
+    // MARK: index.json
+
+    private static func jsonExtensions(in data: Data) -> [Extension]? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let list = root["extensionList"] as? [String: Any],
+              let items = list["extensions"] as? [[String: Any]], !items.isEmpty else { return nil }
+        let extensions = items.compactMap { item -> Extension? in
+            let resources = item["resources"] as? [String: Any]
+            guard let name = MangaValue.string(item["name"]),
+                  let packageName = MangaValue.string(item["packageName"]),
+                  let package = (MangaValue.string(resources?["jarUrl"]) ?? MangaValue.string(resources?["apkUrl"]))
+                      .flatMap({ URL(string: $0) }) else { return nil }
+            let sources = item["sources"] as? [[String: Any]] ?? []
+            var languages: [String] = []
+            for source in sources {
+                if let language = MangaValue.string(source["language"]), !languages.contains(language) { languages.append(language) }
+            }
+            return Extension(name: name, packageName: packageName, packageURL: package,
+                             version: MangaValue.string(item["versionName"]) ?? "",
+                             languages: languages,
+                             home: MangaValue.string(sources.first?["homeUrl"]) ?? "")
+        }
+        return extensions.count * 2 >= items.count ? extensions : nil
+    }
+
+    // MARK: index.pb (gzip-compressed protobuf)
+
+    /// The index message: field 101 is the extension list, whose field 1 repeats per extension
+    /// (1 name, 2 package name, 3 resources {1 apkUrl, 501 jarUrl}, 6 version name, 8 sources
+    /// {2 name, 3 language, 4 homeUrl}). Only those fields are read; the rest is skipped.
+    private static func protobufExtensions(in data: Data) -> [Extension]? {
+        var top = Reader(data)
+        var list: Data?
+        while let field = top.next() {
+            if field.number == 101 { list = field.bytes }
+        }
+        guard let list else { return nil }
+        var reader = Reader(list)
+        var extensions: [Extension] = []
+        while let field = reader.next() {
+            guard field.number == 1, let bytes = field.bytes, let ext = protobufExtension(bytes) else { continue }
+            extensions.append(ext)
+        }
+        return extensions.isEmpty ? nil : extensions
+    }
+
+    private static func protobufExtension(_ data: Data) -> Extension? {
+        var reader = Reader(data)
+        var name = "", packageName = "", version = "", home = ""
+        var apk: URL?
+        var jar: URL?
+        var languages: [String] = []
+        while let field = reader.next() {
+            switch field.number {
+            case 1: name = field.text ?? name
+            case 2: packageName = field.text ?? packageName
+            case 6: version = field.text ?? version
+            case 3:
+                guard let bytes = field.bytes else { continue }
+                var resources = Reader(bytes)
+                while let resource = resources.next() {
+                    if resource.number == 1 { apk = resource.text.flatMap { URL(string: $0) } }
+                    if resource.number == 501 { jar = resource.text.flatMap { URL(string: $0) } }
+                }
+            case 8:
+                guard let bytes = field.bytes else { continue }
+                var source = Reader(bytes)
+                while let part = source.next() {
+                    if part.number == 3, let language = part.text, !languages.contains(language) { languages.append(language) }
+                    if part.number == 4, home.isEmpty { home = part.text ?? "" }
+                }
+            default: continue
+            }
+        }
+        guard !name.isEmpty, !packageName.isEmpty, let packageURL = jar ?? apk else { return nil }
+        return Extension(name: name, packageName: packageName, packageURL: packageURL, version: version, languages: languages, home: home)
+    }
+
+    /// Just enough protobuf to walk length-delimited and varint fields; anything else ends the walk.
+    private struct Reader {
+        let bytes: [UInt8]
+        var index = 0
+        init(_ data: Data) { bytes = [UInt8](data) }
+
+        struct Field {
+            var number: Int
+            var bytes: Data?
+            var text: String? { bytes.map { String(decoding: $0, as: UTF8.self) } }
+        }
+
+        mutating func varint() -> UInt64? {
+            var value: UInt64 = 0, shift: UInt64 = 0
+            while index < bytes.count, shift < 64 {
+                let byte = bytes[index]; index += 1
+                value |= UInt64(byte & 0x7f) << shift
+                if byte & 0x80 == 0 { return value }
+                shift += 7
+            }
+            return nil
+        }
+
+        mutating func next() -> Field? {
+            guard let tag = varint() else { return nil }
+            let number = Int(tag >> 3)
+            switch tag & 7 {
+            case 0:
+                return varint() == nil ? nil : Field(number: number, bytes: nil)
+            case 2:
+                guard let length = varint(), length <= UInt64(bytes.count - index) else { return nil }
+                defer { index += Int(length) }
+                return Field(number: number, bytes: Data(bytes[index..<(index + Int(length))]))
+            case 5:
+                guard index + 4 <= bytes.count else { return nil }
+                index += 4
+                return Field(number: number, bytes: nil)
+            case 1:
+                guard index + 8 <= bytes.count else { return nil }
+                index += 8
+                return Field(number: number, bytes: nil)
+            default:
+                return nil
+            }
+        }
+    }
+
+    /// A gzip member's payload, inflated with the system Compression framework. The index is
+    /// served as a gzip file (not a content encoding), so the header and trailer are walked here.
+    private static func gunzipped(_ data: Data) -> Data? {
+        let bytes = [UInt8](data)
+        guard bytes.count > 18, bytes[0] == 0x1f, bytes[1] == 0x8b, bytes[2] == 8 else { return nil }
+        let flags = bytes[3]
+        var index = 10
+        if flags & 0x04 != 0 {
+            guard index + 2 <= bytes.count else { return nil }
+            index += 2 + Int(bytes[index]) + (Int(bytes[index + 1]) << 8)
+        }
+        if flags & 0x08 != 0 { while index < bytes.count, bytes[index] != 0 { index += 1 }; index += 1 }
+        if flags & 0x10 != 0 { while index < bytes.count, bytes[index] != 0 { index += 1 }; index += 1 }
+        if flags & 0x02 != 0 { index += 2 }
+        guard index < bytes.count - 8 else { return nil }
+        let size = Int(bytes[bytes.count - 4]) | Int(bytes[bytes.count - 3]) << 8
+            | Int(bytes[bytes.count - 2]) << 16 | Int(bytes[bytes.count - 1]) << 24
+        guard size > 0, size <= 64 * 1024 * 1024 else { return nil }
+        var out = Data(count: size)
+        let written = out.withUnsafeMutableBytes { destination in
+            bytes.withUnsafeBufferPointer { source in
+                compression_decode_buffer(destination.baseAddress!.assumingMemoryBound(to: UInt8.self), size,
+                                          source.baseAddress! + index, bytes.count - 8 - index,
+                                          nil, COMPRESSION_ZLIB)
+            }
+        }
+        guard written == size else { return nil }
+        return out
     }
 }

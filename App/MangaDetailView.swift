@@ -22,6 +22,8 @@ struct MangaDetailView: View {
     @State private var failure: String?
     @State private var reading: MangaReading?
     @State private var newestFirst = false
+    /// Which chapters the list shows: "all", "unread", "cached" (not on Apple TV) or "bookmarked".
+    @State private var chapterFilter = "all"
     @State private var group = 0
     @State private var expanded = false
     /// A source switch is in flight.
@@ -29,6 +31,8 @@ struct MangaDetailView: View {
     #if !os(tvOS)
     /// Chapters chosen to cache (#3700); nil when not choosing.
     @State private var selection: Set<String>?
+    /// The last chapter tapped while choosing: where a "Select to Here" range starts (#6539).
+    @State private var selectionAnchor: String?
     #endif
     @Environment(\.openRoute) private var openRoute
 
@@ -277,7 +281,7 @@ struct MangaDetailView: View {
                     Text(ContentText.display(tag.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).frame(minWidth: 44, alignment: .leading)
                     MangaFlow(spacing: 8) {
                         ForEach(tag.values, id: \.self) { value in
-                            RouteLink { MangaSourceResults(source: comic.sourceKey, keyword: value) } label: { Text(value).lineLimit(1) }
+                            RouteLink { MangaTagResults(source: comic.sourceKey, namespace: tag.name, tag: value) } label: { Text(value).lineLimit(1) }
                                 .mangaPill()
                         }
                     }
@@ -314,6 +318,7 @@ struct MangaDetailView: View {
                     SectionHeader(title: details.isSingle ? L10n.text("Pages") : L10n.text("Chapters"))
                 }
                 Spacer()
+                if chapters.count > 1 { chapterFilterMenu }
             }
             if details.groups.count > 1 {
                 ChipRow {
@@ -328,11 +333,15 @@ struct MangaDetailView: View {
                 Button { read(at: 0, page: progress?.page ?? 0) } label: { Label(L10n.text("Read"), systemImage: "book") }.controlButton()
             } else {
                 let shown = details.groups.indices.contains(group) ? details.groups[group].chapters : chapters
+                let visible = filtered(shown)
                 // The video page's episode chips: Liquid Glass capsules that turn white under focus, the chapter last read
                 // shown selected. Names longer than a chip holds get wider columns, as episode names get rows there.
                 let longNames = (shown.map(\.title.count).max() ?? 0) > 6
+                if visible.isEmpty {
+                    chapterFilterEmpty
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: longNames ? 320 : 170), spacing: 8)], spacing: 8) {
-                    ForEach(newestFirst ? shown.reversed() : shown) { chapter in
+                    ForEach(newestFirst ? visible.reversed() : visible) { chapter in
                         let last = chapter.id == progress?.chapterID
                         let read = store.isChapterRead(chapter, of: comic)
                         Chip(title: chapter.title, selected: last, fill: true, symbol: store.isBookmarked(chapter.id, of: comic) ? "bookmark.fill" : nil,
@@ -372,6 +381,7 @@ struct MangaDetailView: View {
                     .accessibilityIdentifier("manga.chapters.reverse")
                 }
                 Spacer(minLength: 0)
+                if !details.isSingle, chapters.count > 1 { chapterFilterMenu }
                 MangaChapterCacheButton(comic: named, chapters: chapters, selection: $selection)
             }
             if details.groups.count > 1 {
@@ -384,12 +394,16 @@ struct MangaDetailView: View {
                     .contextMenu { MangaChapterCacheMenuItems(comic: named, chapter: nil, chapters: []) }
             } else {
                 let shown = details.groups.indices.contains(group) ? details.groups[group].chapters : chapters
+                let visible = filtered(shown)
                 // Names longer than a chip holds get wider columns, as on tvOS above: at 104 a long name
                 // truncates to 「第十一话 千年…」, hiding the part that tells chapters apart (#7443).
                 let longNames = (shown.map(\.title.count).max() ?? 0) > 6
+                if visible.isEmpty {
+                    chapterFilterEmpty
+                }
                 GlassGroup(spacing: 10) {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: longNames ? 160 : chapterMinimum), spacing: 10)], spacing: 10) {
-                        ForEach(newestFirst ? shown.reversed() : shown) { chapter in
+                        ForEach(newestFirst ? visible.reversed() : visible) { chapter in
                             let last = chapter.id == progress?.chapterID
                             let read = store.isChapterRead(chapter, of: comic)
                             Button { if selection != nil { choose(chapter) } else { open(chapter, last: last) } } label: {
@@ -437,12 +451,87 @@ struct MangaDetailView: View {
         return chapter.title
     }
 
+    /// The chapters the filter keeps: every chapter, or only the unread, cached or bookmarked ones, as Mihon and
+    /// Aidoku filter a chapter list. Cached is the download library's completed state, the badge's own test.
+    private func filtered(_ shown: [MangaChapter]) -> [MangaChapter] {
+        switch chapterFilter {
+        case "unread":
+            return shown.filter { !store.isChapterRead($0, of: comic) }
+        case "cached":
+            #if os(tvOS)
+            return shown
+            #else
+            return shown.filter { ComicDownloadLibrary.shared.item(comic, chapter: $0.id)?.status == .completed }
+            #endif
+        case "bookmarked":
+            return shown.filter { store.isBookmarked($0.id, of: comic) }
+        default:
+            return shown
+        }
+    }
+
+    /// The chapter list's filter, beside the reverse-order button: All, Unread, Cached and Bookmarks, one at a
+    /// time. Apple TV keeps no chapter cache, so it is not offered there. The filled icon says a filter is on.
+    private var chapterFilterMenu: some View {
+        Menu {
+            Picker(L10n.text("Filter"), menuIcon: "line.3.horizontal.decrease", selection: $chapterFilter) {
+                Label(L10n.text("All"), menuIcon: "list.bullet").tag("all")
+                Label(L10n.text("Unread"), menuIcon: "book.closed").tag("unread")
+                #if !os(tvOS)
+                Label(L10n.text("Cached"), menuIcon: "arrow.down.circle.fill").tag("cached")
+                #endif
+                Label(L10n.text("Bookmarks"), menuIcon: "bookmark").tag("bookmarked")
+            }
+            .pickerStyle(.inline)
+        } label: {
+            #if os(tvOS)
+            Label(L10n.text("Filter"),
+                  systemImage: chapterFilter == "all" ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+            #else
+            Image(systemName: chapterFilter == "all" ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                .font(.subheadline.weight(.bold))
+                .frame(width: 34, height: 34)
+                .glassOrFill(.regular.interactive(), Color.primary.opacity(0.07), in: Circle())
+                .contentShape(Circle())
+            #endif
+        }
+        #if os(tvOS)
+        .menuStyle(.button)
+        .glassPill(selected: chapterFilter != "all")
+        #else
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .help(L10n.text("Filter"))
+        #endif
+        .accessibilityLabel(L10n.text("Filter"))
+        .accessibilityAddTraits(chapterFilter == "all" ? [] : [.isSelected])
+        .accessibilityIdentifier("manga.chapters.filter")
+    }
+
+    /// A filter that keeps no chapter says so, with the way back to every chapter.
+    private var chapterFilterEmpty: some View {
+        EmptyResults(symbol: "line.3.horizontal.decrease", title: L10n.text("No Results"),
+                     message: L10n.text("Try another title or change your filters."),
+                     action: L10n.text("Reset Filters"), actionSymbol: "line.3.horizontal.decrease") {
+            withAnimation(.smooth) { chapterFilter = "all" }
+        }
+    }
+
     /// The comic as the details name it, for what the shelf keeps (Continue Reading, bookmarks).
     private var named: MangaComic { details.map { $0.comic.merged(comic) } ?? comic }
 
     /// A chapter's long-press menu: mark it read or unread, mark it and those before it in its group read (#3720), and
     /// bookmark it (#3721).
     @ViewBuilder private func chapterMenu(_ chapter: MangaChapter, read: Bool, in list: [MangaChapter]) -> some View {
+        #if !os(tvOS)
+        // While choosing chapters to cache, long-pressing another chapter can take the whole span from the
+        // last one tapped to this one (#6539), instead of tapping every chapter between them.
+        if let selection, let anchor = selectionAnchor, anchor != chapter.id, selection.contains(anchor),
+           list.contains(where: { $0.id == anchor }) {
+            Button(L10n.text("Select to Here"), menuIcon: "checkmark.circle") {
+                withAnimation(.smooth) { selectRange(to: chapter, in: list) }
+            }
+        }
+        #endif
         Button(read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
                systemImage: read ? "xmark.circle" : "checkmark.circle") {
             store.toggleChapterRead(chapter, of: comic)
@@ -464,21 +553,39 @@ struct MangaDetailView: View {
     }
 
     #if !os(tvOS)
-    /// Chooses a chapter to cache, or unchooses it.
+    /// Chooses a chapter to cache, or unchooses it. Choosing one also anchors a range there (#6539).
     private func choose(_ chapter: MangaChapter) {
         guard var chosen = selection else { return }
         // An already-cached chapter is not selectable: it would only inflate the count.
-        if chosen.remove(chapter.id) == nil,
-           ComicDownloadLibrary.shared.item(named, chapter: chapter.id)?.status != .completed {
+        if chosen.remove(chapter.id) != nil {
+            if selectionAnchor == chapter.id { selectionAnchor = nil }
+        } else if ComicDownloadLibrary.shared.item(named, chapter: chapter.id)?.status != .completed {
             chosen.insert(chapter.id)
+            selectionAnchor = chapter.id
         }
         selection = chosen
     }
 
-    /// The chapters of the group shown, which Select All picks.
+    /// Chooses every chapter from the last one tapped to this one, both ends included (#6539);
+    /// already-cached chapters stay out, as when tapped one by one. The anchor stays put, so
+    /// long-pressing a farther chapter extends the span from the same start. Under a chapter filter only the chapters
+    /// it shows are taken, as Select All does: the hidden ones between would be cached unseen.
+    private func selectRange(to chapter: MangaChapter, in list: [MangaChapter]) {
+        guard var chosen = selection, let anchor = selectionAnchor,
+              let start = list.firstIndex(where: { $0.id == anchor }),
+              let end = list.firstIndex(of: chapter) else { return }
+        let shown = Set(filtered(list).map(\.id))
+        for entry in list[min(start, end)...max(start, end)]
+        where shown.contains(entry.id) && ComicDownloadLibrary.shared.item(named, chapter: entry.id)?.status != .completed {
+            chosen.insert(entry.id)
+        }
+        selection = chosen
+    }
+
+    /// The chapters of the group shown, as the filter leaves them, which Select All picks.
     private var shownChapters: [MangaChapter] {
         guard let details else { return [] }
-        return details.groups.indices.contains(group) ? details.groups[group].chapters : chapters
+        return filtered(details.groups.indices.contains(group) ? details.groups[group].chapters : chapters)
     }
 
     /// Cache and Select All under the chapters while choosing some.
@@ -891,5 +998,30 @@ extension MangaComic {
         if comic.cover.isEmpty { comic.cover = list.cover }
         if comic.subtitle.isEmpty { comic.subtitle = list.subtitle }
         return comic
+    }
+}
+
+/// A tapped tag: the source's `comic.onClickTag` decides where it leads (a category, usually);
+/// a source without the handler keeps the plain tag search this used to hard-code.
+struct MangaTagResults: View {
+    let source: String
+    let namespace: String
+    let tag: String
+    @State private var jump: MangaJump?
+    @State private var resolved = false
+    var body: some View {
+        Group {
+            if let jump {
+                MangaJumpView(source: source, jump: jump, title: tag)
+            } else if resolved {
+                MangaSourceResults(source: source, keyword: tag)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task {
+            jump = await MangaRuntime.shared.clickTag(source, namespace: namespace, tag: tag)
+            resolved = true
+        }
     }
 }

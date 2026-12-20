@@ -60,7 +60,8 @@ enum ComicDownloadSupport {
     }
 }
 
-/// The chapter list's cache button: Select Chapters, Cache All and Cache Unread; Done while choosing chapters.
+/// The chapter list's cache button: Select Chapters, Cache All, Cache Unread and Cache Next Unread; Done while
+/// choosing chapters.
 struct MangaChapterCacheButton: View {
     let comic: MangaComic
     let chapters: [MangaChapter]
@@ -104,6 +105,18 @@ struct MangaChapterCacheButton: View {
             let unread = chapters.filter { !store.isChapterRead($0, of: comic) }
             Button(L10n.text("Cache Unread"), menuIcon: "arrow.down.circle.dotted") { library.download(unread, of: comic, in: chapters) }
                 .disabled(unread.isEmpty)
+            // The next few unread chapters only, for reading on without caching the whole run: chapters already
+            // cached don't count toward the number, so 5 queues five new chapters (fewer at the run's end). The
+            // chapter being read is unread until finished, so it is the first of them.
+            let next = unread.filter { library.item(comic, chapter: $0.id)?.status != .completed }
+            Menu(L10n.text("Cache Next Unread"), menuIcon: "arrow.down.circle.dotted") {
+                ForEach([1, 5, 10], id: \.self) { count in
+                    Button(count == 1 ? L10n.text("1 Chapter") : L10n.text("%lld Chapters", count)) {
+                        library.download(Array(next.prefix(count)), of: comic, in: chapters)
+                    }
+                }
+            }
+            .disabled(next.isEmpty)
         }
         if library.comic(id: comic.identity) != nil {
             Divider()
@@ -330,7 +343,7 @@ private struct ComicPendingRow: View {
 
     private var status: String {
         switch item.status {
-        case .queued: L10n.text("Waiting")
+        case .queued: ComicDownloadLibrary.shared.waitingForWifi ? L10n.text("Waiting for Wi-Fi") : L10n.text("Waiting")
         case .paused: L10n.text("Paused")
         case .downloading: item.pages.isEmpty ? L10n.text("Getting the page list…") : L10n.text("%lld of %lld pages", item.saved, item.pages.count)
         case .finishing: L10n.text("Finishing…")

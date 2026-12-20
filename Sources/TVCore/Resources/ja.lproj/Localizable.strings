@@ -579,6 +579,7 @@
 "Cache Next" = "次にキャッシュ";
 "Waiting · #%lld in queue" = "待機中 · キューの %lld 番目";
 "Waiting" = "待機中";
+"Waiting for Wi-Fi" = "Wi-Fi 接続を待機中";
 "Finishing…" = "仕上げ中…";
 "Paused" = "一時停止中";
 "Caching failed" = "キャッシュに失敗しました";
@@ -1155,6 +1156,7 @@
 "Enter the password for %@." = "「%@」のパスワードを入力してください。";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "サーバのアドレスです（例：AList なら http://192.168.1.10:5244、Emby・Jellyfin なら http://192.168.1.10:8096、飛牛 fnOS なら http://192.168.1.10:5666、Plex なら http://192.168.1.10:32400、NAS なら表示される WebDAV のアドレス、SMB 共有なら smb://192.168.1.10）。AList、WebDAV、SMB のアドレスの後ろにフォルダを付けると、そこから閲覧を始めます。Emby、Jellyfin、飛牛 fnOS では常にユーザ名が必要です。Plex ではパスワードの代わりにアクセストークンが必要です。それ以外は、ゲストに閲覧を許可していないサーバの場合のみ必要です。";
 "Address" = "アドレス";
+"Path (Optional)" = "パス（任意）";
 "Name (Optional)" = "名前（省略可）";
 "User Name (Optional)" = "ユーザ名（省略可）";
 "Password (Optional)" = "パスワード（省略可）";
@@ -1629,6 +1631,7 @@
 "Comic Sources" = "コミックソース";
 "Comic source error: %@" = "コミックソースのエラー：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（venera-configs）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）または TVBox の Python スパイダー（.py）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
 "Comic title or author" = "作品名または作者";
 "Search this source by comic title or author." = "このソースを作品名または作者で検索します。";
 "Continue Reading" = "続きを読む";
@@ -1688,6 +1691,7 @@
 "This source has no login function." = "このソースには login 関数がありません。";
 "Source Lists" = "ソースリスト";
 "Source address (.js)" = "ソースのアドレス（.js）";
+"Source address (.js/.py)" = "ソースのアドレス（.js/.py）";
 "Source list address (index.json)" = "ソースリストのアドレス（index.json）";
 "The End" = "完";
 "The comic source returned nothing." = "コミックソースから何も返ってきませんでした。";
@@ -1698,8 +1702,12 @@
 "The source returned no details for this comic." = "ソースからこの作品の詳細が返ってきませんでした。";
 "The source sent something that is not an image." = "ソースから画像ではないデータが届きました。";
 "This address is not a Venera source list." = "このアドレスは Venera のソースリストではありません。";
+"Not Yet Supported" = "未対応";
+"This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts." = "これは Tachiyomi/Mihon 拡張機能リポジトリです。Yingxia はまだ Tachiyomi ソース API を提供していないため、拡張機能はインストールも実行もできません。リポジトリの内容を確認できるよう一覧表示しています。ここのコミックソースは Venera スクリプトです。";
+"This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "これは Tachiyomi/Mihon 拡張機能パッケージです。Yingxia はまだ Tachiyomi ソース API を提供していないためインストールできません。ここのコミックソースは Venera スクリプトです。";
 "This chapter has no pages." = "この話にはページがありません。";
 "This comic source is no longer installed." = "このコミックソースはもうインストールされていません。";
+"This comic source does not offer that." = "このコミックソースにはその機能がありません。";
 "This is not a Venera comic source." = "これは Venera のコミックソースではありません。";
 "This list has no sources." = "このリストにはソースがありません。";
 "This page could not be shown." = "このページを表示できません。";
@@ -2024,6 +2032,7 @@
 "This disc image's file system can't be read." = "このディスクイメージのファイルシステムを読み取れません。";
 "Artists" = "アーティスト";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "このソースの設定ページはこのデバイスでは開けません。「クラウドドライブのアカウント」でドライブにサインインすると、ソースはそのサインインを使います。";
+"Category" = "カテゴリ";
 "Year" = "年";
 "Genre" = "ジャンル";
 "Before 1980" = "1980年より前";
@@ -2619,6 +2628,8 @@
 "Save Frame" = "フレームを保存";
 "Saved to Pictures" = "「ピクチャ」に保存しました";
 "Couldn't save this frame" = "このフレームを保存できませんでした";
+"Save Page" = "このページを保存";
+"Couldn't save this page" = "このページを保存できませんでした";
 "Battery" = "バッテリー";
 "Battery, charging" = "バッテリー、充電中";
 "Intro %@" = "オープニング %@";
@@ -3381,6 +3392,7 @@
 "Paste" = "ペースト";
 "Double-Tap Zoom" = "ダブルタップ拡大";
 "Preload Pages" = "先読みページ数";
+"Pre-cache Next Chapter" = "次の話を事前にキャッシュ";
 "Page Performance" = "ページ性能";
 "Warmth" = "色温度";
 "Page Adjustments" = "ページ調整";
@@ -3466,8 +3478,12 @@
 "Couldn't read this video from Photos: %@" = "写真からこのビデオを読み込めませんでした：%@";
 "Cache Chapter" = "この話をキャッシュ";
 "Select Chapters" = "話を選択";
+"Select to Here" = "ここまで選択";
 "Cache All" = "すべてキャッシュ";
 "Cache Unread" = "未読の話をキャッシュ";
+"Cache Next Unread" = "次の未読をキャッシュ";
+"1 Chapter" = "1 話";
+"%lld Chapters" = "%lld 話";
 "Cached Chapters" = "キャッシュ済みの話";
 "%lld selected" = "%lld 件を選択";
 "Cached Comics" = "キャッシュ済みマンガ";
@@ -4412,6 +4428,7 @@
 "Translate" = "翻訳";
 "Translate Page" = "このページを翻訳";
 "No text found on this page." = "このページに文字が見つかりませんでした。";
+"Translation timed out. Turn translation off and on to retry." = "翻訳がタイムアウトしました。翻訳をオフにしてからオンにすると再試行できます。";
 "Not enough text on this page to translate." = "このページの文字が少なすぎて翻訳できません。";
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";

@@ -580,6 +580,7 @@
 "Cache Next" = "다음으로 캐시";
 "Waiting · #%lld in queue" = "대기 중 · 대기열 %lld번째";
 "Waiting" = "대기 중";
+"Waiting for Wi-Fi" = "Wi-Fi 대기 중";
 "Finishing…" = "마무리하는 중…";
 "Paused" = "일시 정지됨";
 "Caching failed" = "캐시 실패";
@@ -1156,6 +1157,7 @@
 "Enter the password for %@." = "‘%@’의 암호를 입력하세요.";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "서버 주소입니다(예: AList는 http://192.168.1.10:5244, Emby 또는 Jellyfin은 http://192.168.1.10:8096, fnOS는 http://192.168.1.10:5666, Plex는 http://192.168.1.10:32400, NAS에 표시되는 WebDAV 주소, SMB 공유는 smb://192.168.1.10). AList, WebDAV 또는 SMB 주소 뒤에 폴더를 추가하면 해당 폴더에서 시작합니다. Emby, Jellyfin 및 fnOS는 항상 사용자 이름이 필요하고, Plex는 비밀번호 대신 액세스 토큰이 필요하며, 나머지는 게스트 탐색을 허용하지 않는 경우에만 필요합니다.";
 "Address" = "주소";
+"Path (Optional)" = "경로 (선택)";
 "Name (Optional)" = "이름(선택 사항)";
 "User Name (Optional)" = "사용자 이름(선택 사항)";
 "Password (Optional)" = "암호(선택 사항)";
@@ -1629,6 +1631,7 @@
 "Comic Sources" = "만화 소스";
 "Comic source error: %@" = "만화 소스 오류: %@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(venera-configs)입니다. 각 스크립트는 하나의 웹사이트를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(.js) 또는 TVBox Python 스파이더(.py)입니다. 각 소스는 하나의 웹사이트를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";
 "Comic title or author" = "만화 제목 또는 작가";
 "Search this source by comic title or author." = "이 소스에서 만화 제목 또는 작가로 검색합니다.";
 "Continue Reading" = "이어서 읽기";
@@ -1688,6 +1691,7 @@
 "This source has no login function." = "이 소스에는 로그인 함수(login)가 없습니다.";
 "Source Lists" = "소스 목록";
 "Source address (.js)" = "소스 주소(.js)";
+"Source address (.js/.py)" = "소스 주소(.js/.py)";
 "Source list address (index.json)" = "소스 목록 주소(index.json)";
 "The End" = "끝";
 "The comic source returned nothing." = "만화 소스가 아무것도 반환하지 않았습니다.";
@@ -1698,8 +1702,12 @@
 "The source returned no details for this comic." = "소스에서 이 만화의 상세 정보를 반환하지 않았습니다.";
 "The source sent something that is not an image." = "소스에서 이미지가 아닌 데이터를 보냈습니다.";
 "This address is not a Venera source list." = "이 주소는 Venera 소스 목록이 아닙니다.";
+"Not Yet Supported" = "아직 지원 안 함";
+"This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts." = "Tachiyomi/Mihon 확장 저장소입니다. Yingxia가 아직 Tachiyomi 소스 API를 제공하지 않아 확장을 설치하거나 실행할 수 없습니다. 저장소에 무엇이 있는지 볼 수 있도록 목록만 표시합니다. 이곳의 만화 소스는 Venera 스크립트입니다.";
+"This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "Tachiyomi/Mihon 확장 패키지입니다. Yingxia가 아직 Tachiyomi 소스 API를 제공하지 않아 설치할 수 없습니다. 이곳의 만화 소스는 Venera 스크립트입니다.";
 "This chapter has no pages." = "이 화에는 페이지가 없습니다.";
 "This comic source is no longer installed." = "이 만화 소스는 더 이상 설치되어 있지 않습니다.";
+"This comic source does not offer that." = "이 만화 소스에는 해당 기능이 없습니다.";
 "This is not a Venera comic source." = "Venera 만화 소스가 아닙니다.";
 "This list has no sources." = "이 목록에는 소스가 없습니다.";
 "This page could not be shown." = "이 페이지를 표시할 수 없습니다.";
@@ -2024,6 +2032,7 @@
 "This disc image's file system can't be read." = "이 디스크 이미지의 파일 시스템을 읽을 수 없습니다.";
 "Artists" = "아티스트";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "이 소스의 설정 페이지는 이 기기에서 열 수 없습니다. ‘클라우드 드라이브 계정’에서 드라이브에 로그인하면 소스가 해당 로그인 정보를 사용합니다.";
+"Category" = "카테고리";
 "Year" = "연도";
 "Genre" = "장르";
 "Before 1980" = "1980년 이전";
@@ -2619,6 +2628,8 @@
 "Save Frame" = "프레임 저장";
 "Saved to Pictures" = "‘사진’ 폴더에 저장됨";
 "Couldn't save this frame" = "이 프레임을 저장할 수 없음";
+"Save Page" = "페이지 저장";
+"Couldn't save this page" = "이 페이지를 저장할 수 없음";
 "Battery" = "배터리";
 "Battery, charging" = "배터리, 충전 중";
 "Intro %@" = "오프닝 %@";
@@ -3381,6 +3392,7 @@
 "Paste" = "붙여넣기";
 "Double-Tap Zoom" = "더블 탭 확대";
 "Preload Pages" = "미리 로드 페이지";
+"Pre-cache Next Chapter" = "다음 챕터 미리 캐시";
 "Page Performance" = "페이지 성능";
 "Warmth" = "색온도";
 "Page Adjustments" = "페이지 조정";
@@ -3466,8 +3478,12 @@
 "Couldn't read this video from Photos: %@" = "사진에서 이 비디오를 읽을 수 없음: %@";
 "Cache Chapter" = "챕터 캐시";
 "Select Chapters" = "챕터 선택";
+"Select to Here" = "여기까지 선택";
 "Cache All" = "모두 캐시";
 "Cache Unread" = "읽지 않은 챕터 캐시";
+"Cache Next Unread" = "다음 읽지 않은 챕터 캐시";
+"1 Chapter" = "1개 챕터";
+"%lld Chapters" = "%lld개 챕터";
 "Cached Chapters" = "캐시된 챕터";
 "%lld selected" = "%lld개 선택됨";
 "Cached Comics" = "캐시된 만화";
@@ -4412,6 +4428,7 @@
 "Translate" = "번역";
 "Translate Page" = "이 페이지 번역";
 "No text found on this page." = "이 페이지에서 글자를 찾지 못했습니다.";
+"Translation timed out. Turn translation off and on to retry." = "번역 시간이 초과되었습니다. 번역을 껐다가 다시 켜면 재시도합니다.";
 "Not enough text on this page to translate." = "이 페이지의 글자가 너무 적어 번역할 수 없습니다.";
 "Show Original" = "원문 보기";
 "Add Details" = "내용 추가";

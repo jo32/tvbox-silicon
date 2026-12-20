@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if !os(tvOS)
+import UniformTypeIdentifiers
+#endif
 
 /// Installed comic sources, the source lists they come from, and adding one by its address.
 struct MangaSourcesView: View {
@@ -7,7 +10,11 @@ struct MangaSourcesView: View {
     @State private var address = ""
     @State private var repository = ""
     @State private var working = false
+    @State private var importingFile = false
     @State private var message: String?
+    /// What updating an installed source from its address came to, under the Installed list.
+    @State private var updateMessage: String?
+    @State private var filter = ""
 
     var body: some View {
         #if os(tvOS)
@@ -21,7 +28,7 @@ struct MangaSourcesView: View {
     /// Apple TV: a Settings subpage like the others under Settings, with glass rows rather than the system's list.
     private var tvBody: some View {
         SettingsPage(title: L10n.text("Comic Sources"), symbol: "books.vertical",
-                     subtitle: L10n.text("Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own.")) {
+                     subtitle: L10n.text("Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own.")) {
             SettingsGroup(title: L10n.text("Installed"),
                           footer: store.sources.isEmpty ? L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.") : nil) {
                 ForEach(store.sources) { source in
@@ -41,7 +48,7 @@ struct MangaSourcesView: View {
             }
             SettingsGroup(title: L10n.text("Add by Address"), footer: message) {
                 // A plain field: an alert or sheet on a pushed page hangs tvOS 27 (#272).
-                TextField(L10n.text("Source address (.js)"), text: $address)
+                TextField(L10n.text("Source address (.js/.py)"), text: $address)
                     .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onSubmit(installAddress)
                     .padding(.horizontal, 12)
@@ -60,13 +67,28 @@ struct MangaSourcesView: View {
     #endif
 
     #if !os(tvOS)
+    /// The installed sources the filter shows (#2740), as a list's own page filters its sources.
+    private var shown: [MangaInstalledSource] {
+        guard !filter.isEmpty else { return store.sources }
+        return store.sources.filter { $0.name.localizedCaseInsensitiveContains(filter) || $0.key.localizedCaseInsensitiveContains(filter) }
+    }
+
+    private var shownRepositories: [URL] {
+        guard !filter.isEmpty else { return store.repositories }
+        return store.repositories.filter { MangaSources.title(of: $0).localizedCaseInsensitiveContains(filter) || $0.absoluteString.localizedCaseInsensitiveContains(filter) }
+    }
+
     private var listBody: some View {
-        List {
+        let shown = self.shown
+        let shownRepositories = self.shownRepositories
+        return List {
             Section {
                 if store.sources.isEmpty {
                     Text(L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.")).foregroundStyle(.secondary)
+                } else if shown.isEmpty {
+                    Text(L10n.text("No results")).foregroundStyle(.secondary)
                 }
-                ForEach(store.sources) { source in
+                ForEach(shown) { source in
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         HStack {
                             FormLabel(symbol: "book.closed.fill", tint: .orange, title: source.name,
@@ -79,25 +101,36 @@ struct MangaSourcesView: View {
                         }
                     }
                     #if !os(tvOS)
-                    .contextMenu { Button(L10n.text("Remove"), role: .destructive) { Task { await store.remove(source.key) } } }
+                    .contextMenu {
+                        // A source installed by address (or from a list) can be fetched again from where it
+                        // came from; install replaces it in place, keeping its settings and place in the list.
+                        // Pasted or imported sources have no origin, so they offer no update.
+                        if let origin = source.origin {
+                            Button(L10n.text("Update")) { update(source, from: origin) }
+                                .disabled(working)
+                        }
+                        Button(L10n.text("Remove"), role: .destructive) { Task { await store.remove(source.key) } }
+                    }
                     #endif
                 }
                 #if !os(tvOS)
                 .onDelete { offsets in
-                    let keys = offsets.map { store.sources[$0].key }
+                    let keys = offsets.map { shown[$0].key }
                     Task { for key in keys { await store.remove(key) } }
                 }
-                .onMove { store.move($0, $1) }
+                // Reordering is by the full list's places, so it waits until the filter is cleared.
+                .onMove(perform: filter.isEmpty ? { offsets, destination in store.move(offsets, destination) } : nil)
                 #endif
             } header: { Text(L10n.text("Installed")) } footer: {
                 #if !os(tvOS)
-                if store.sources.count > 1 { Text(L10n.text("Drag to reorder. Search lists sources in this order.")) }
+                if let updateMessage { Text(updateMessage) }
+                if filter.isEmpty, store.sources.count > 1 { Text(L10n.text("Drag to reorder. Search lists sources in this order.")) }
                 #endif
             }
 
-            if !store.repositories.isEmpty {
+            if !shownRepositories.isEmpty {
                 Section {
-                    ForEach(store.repositories, id: \.self) { url in
+                    ForEach(shownRepositories, id: \.self) { url in
                         RouteLink { MangaRepositoryView(url: url) } label: {
                             FormLabel(symbol: "books.vertical.fill", tint: .orange, title: MangaSources.title(of: url))
                         }
@@ -111,17 +144,17 @@ struct MangaSourcesView: View {
                     }
                     #if !os(tvOS)
                     .onDelete { offsets in
-                        let urls = offsets.map { store.repositories[$0] }
+                        let urls = offsets.map { shownRepositories[$0] }
                         for url in urls { store.removeRepository(url) }
                     }
                     #endif
                 } header: { Text(L10n.text("Install From")) } footer: {
-                    Text(L10n.text("Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own."))
+                    Text(L10n.text("Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own."))
                 }
             }
 
             Section {
-                TextField(L10n.text("Source address (.js)"), text: $address)
+                TextField(L10n.text("Source address (.js/.py)"), text: $address)
                     .textContentType(.URL)
                     #if os(iOS)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -129,11 +162,22 @@ struct MangaSourcesView: View {
                     .onSubmit(installAddress)
                 SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install"), busy: working, action: installAddress)
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
+                // A script already on the device (sent from a chat app, say) installs from the file itself,
+                // the way music sources do; `.data` too, so a script the picker doesn't type isn't greyed out.
+                SettingsActionRow(symbol: "doc.badge.plus", title: L10n.text("Add from File…"), busy: working) { importingFile = true }
+                    .disabled(working)
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } header: { Text(L10n.text("Add by Address")) }
         }
+        .pageSearchable(text: $filter, prompt: L10n.text("Filter comic sources"))
         .screenTitle(L10n.text("Comic Sources"))
         .onAppear { store.reloadSources() }
+        // The copying picker, as every other import uses: in a sideloaded app run inside another one
+        // (LiveContainer) the plain picker greys local files out, or Open does nothing (#3608, #3683).
+        .copyingFileImporter(isPresented: $importingFile, allowedContentTypes: [.javaScript, .plainText, .data],
+                             allowsMultipleSelection: true) { result in
+            if case .success(let files) = result, !files.isEmpty { installFiles(files) }
+        }
     }
     #endif
 
@@ -143,6 +187,39 @@ struct MangaSourcesView: View {
         }
         store.addRepository(url)
         repository = ""
+    }
+
+    /// Fetches an installed source again from its origin. A failed fetch leaves the installed
+    /// script untouched: `install(from:)` only replaces it after the new script inspects cleanly.
+    private func update(_ source: MangaInstalledSource, from origin: URL) {
+        working = true; updateMessage = nil
+        Task {
+            defer { working = false }
+            do {
+                try await store.install(origin)
+                updateMessage = L10n.text("Updated “%@”.", source.name)
+            } catch { updateMessage = error.mangaMessage }
+        }
+    }
+
+    /// Installs each picked script file in turn, with no origin — like a pasted one, it has no address to
+    /// update from. A file that doesn't inspect cleanly is reported and the rest still install.
+    private func installFiles(_ files: [URL]) {
+        working = true; message = nil
+        Task {
+            defer { working = false }
+            var installed = 0
+            var failure: String?
+            for file in files {
+                do {
+                    let code = try String(contentsOf: file, encoding: .utf8)
+                    try await MangaSources.shared.install(code: code, origin: nil)
+                    installed += 1
+                } catch { failure = error.mangaMessage }
+            }
+            store.reloadSources()
+            message = failure ?? (installed > 0 ? L10n.text("Installed.") : nil)
+        }
     }
 
     private func installAddress() {
@@ -191,7 +268,9 @@ struct MangaRepositoryView: View {
         TVSettingsSubpage(symbol: "books.vertical", title: MangaSources.title(of: url),
                           subtitle: entries.map { L10n.text("%lld sources", $0.count) }) {
             if let entries, !entries.isEmpty {
-                SettingsGroup { ForEach(entries) { tvRow($0) } }
+                SettingsGroup(footer: entries.contains { !$0.installable }
+                    ? L10n.text("This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts.")
+                    : nil) { ForEach(entries) { tvRow($0) } }
                 SettingsGroup {
                     TVSettingsAction(title: L10n.text("Remove Source List"), destructive: true) { store.removeRepository(url); dismiss() }
                 }
@@ -213,10 +292,12 @@ struct MangaRepositoryView: View {
         let update = MangaSources.shared.hasUpdate(entry)
         let working = busy.contains(entry.id)
         let error = errors[entry.id]
-        let status = update ? L10n.text("Update") : installed ? L10n.text("Installed") : L10n.text("Install")
-        let symbol = update ? "arrow.triangle.2.circlepath" : installed ? "checkmark" : "arrow.down.circle"
+        let status = !entry.installable ? L10n.text("Not Yet Supported")
+            : update ? L10n.text("Update") : installed ? L10n.text("Installed") : L10n.text("Install")
+        let symbol = !entry.installable ? "info.circle"
+            : update ? "arrow.triangle.2.circlepath" : installed ? "checkmark" : "arrow.down.circle"
         let detail = error ?? [entry.version, entry.description].filter { !$0.isEmpty }.joined(separator: " · ")
-        return Button { if !installed || update { install(entry) } } label: {
+        return Button { if entry.installable, !installed || update { install(entry) } } label: {
             TVSettingsRowLabel(title: entry.name, detail: detail.isEmpty ? nil : detail, value: working ? nil : status,
                                warning: error != nil, busy: working) {
                 if !working {
@@ -236,6 +317,12 @@ struct MangaRepositoryView: View {
             if let entries, !entries.isEmpty {
                 List {
                     ForEach(shown) { entry in row(entry) }
+                    if entries.contains(where: { !$0.installable }) {
+                        Section {
+                            Text(L10n.text("This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                     Section {
                         SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source List"), destructive: true) {
                             store.removeRepository(url); dismiss()
@@ -271,6 +358,8 @@ struct MangaRepositoryView: View {
             Spacer(minLength: 8)
             if busy.contains(entry.id) {
                 ProgressView()
+            } else if !entry.installable {
+                Label(L10n.text("Not Yet Supported"), systemImage: "info.circle").font(.callout).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             } else if installed != nil, !update {
                 Label(L10n.text("Installed"), systemImage: "checkmark").font(.callout).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             } else {
@@ -287,7 +376,7 @@ struct MangaRepositoryView: View {
         busy.insert(entry.id); errors[entry.id] = nil
         Task {
             defer { busy.remove(entry.id) }
-            do { try await store.install(entry.address) }
+            do { try await store.install(entry) }
             catch { errors[entry.id] = error.mangaMessage }
         }
     }

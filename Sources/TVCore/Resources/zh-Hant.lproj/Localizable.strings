@@ -579,6 +579,7 @@
 "Cache Next" = "優先快取";
 "Waiting · #%lld in queue" = "等待中 · 佇列第 %lld 位";
 "Waiting" = "等待中";
+"Waiting for Wi-Fi" = "等待 Wi-Fi";
 "Finishing…" = "正在完成…";
 "Paused" = "已暫停";
 "Caching failed" = "快取失敗";
@@ -1155,6 +1156,7 @@
 "Enter the password for %@." = "輸入「%@」的密碼。";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "伺服器的網址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飛牛 fnOS 的 http://192.168.1.10:5666、Plex 的 http://192.168.1.10:32400、NAS 顯示的 WebDAV 網址，或 SMB 共享的 smb://192.168.1.10。在 AList、WebDAV 或 SMB 網址後面加上檔案夾即可從那裡開始瀏覽。Emby、Jellyfin 和飛牛 fnOS 總是需要使用者名稱；Plex 伺服器需要用存取權杖代替密碼；其他伺服器僅在不允許訪客瀏覽時需要。";
 "Address" = "網址";
+"Path (Optional)" = "路徑（可選）";
 "Name (Optional)" = "名稱（選填）";
 "User Name (Optional)" = "使用者名稱（選填）";
 "Password (Optional)" = "密碼（選填）";
@@ -1629,6 +1631,7 @@
 "Comic Sources" = "漫畫源";
 "Comic source error: %@" = "漫畫源出錯：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（venera-configs），每個腳本讀取一個網站，內容歸該網站所有。";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（.js）或 TVBox Python 蜘蛛（.py），每個源讀取一個網站，內容歸該網站所有。";
 "Comic title or author" = "漫畫名或作者";
 "Search this source by comic title or author." = "在此漫畫源中按漫畫名或作者搜尋。";
 "Continue Reading" = "繼續閱讀";
@@ -1688,6 +1691,7 @@
 "This source has no login function." = "此書源沒有登入函式（login）。";
 "Source Lists" = "源列表";
 "Source address (.js)" = "漫畫源網址（.js）";
+"Source address (.js/.py)" = "漫畫源網址（.js/.py）";
 "Source list address (index.json)" = "源列表網址（index.json）";
 "The End" = "完";
 "The comic source returned nothing." = "漫畫源沒有回傳內容。";
@@ -1698,8 +1702,12 @@
 "The source returned no details for this comic." = "漫畫源沒有回傳這部漫畫的詳情。";
 "The source sent something that is not an image." = "漫畫源回傳的不是圖片。";
 "This address is not a Venera source list." = "此網址不是 Venera 源列表。";
+"Not Yet Supported" = "暫不支援";
+"This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts." = "這是 Tachiyomi/Mihon 擴充功能倉庫。映匣還沒有提供 Tachiyomi 源 API，所以裡面的擴充功能暫時無法安裝或執行；列出來只是讓你看清這個倉庫有什麼。這裡的漫畫源是 Venera 腳本。";
+"This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "這是 Tachiyomi/Mihon 擴充功能包。映匣還沒有提供 Tachiyomi 源 API，暫時無法安裝；這裡的漫畫源是 Venera 腳本。";
 "This chapter has no pages." = "這一話沒有頁面。";
 "This comic source is no longer installed." = "此漫畫源已被移除。";
+"This comic source does not offer that." = "這個漫畫源不提供該功能。";
 "This is not a Venera comic source." = "這不是 Venera 漫畫源。";
 "This list has no sources." = "此列表中沒有漫畫源。";
 "This page could not be shown." = "無法顯示此頁。";
@@ -2024,6 +2032,7 @@
 "This disc image's file system can't be read." = "無法讀取這個光碟映像的檔案系統。";
 "Artists" = "歌手";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "此片源的設定頁面無法在此裝置上打開。請在「網盤帳號」中登入網盤，片源會使用這些登入。";
+"Category" = "分類";
 "Year" = "年份";
 "Genre" = "曲風";
 "Before 1980" = "1980 年以前";
@@ -2619,6 +2628,8 @@
 "Save Frame" = "截圖";
 "Saved to Pictures" = "已儲存到「圖片」檔案夾";
 "Couldn't save this frame" = "無法儲存此畫面";
+"Save Page" = "儲存本頁";
+"Couldn't save this page" = "無法儲存本頁";
 "Battery" = "電池";
 "Battery, charging" = "電池，正在充電";
 "Intro %@" = "片頭 %@";
@@ -3381,6 +3392,7 @@
 "Paste" = "貼上";
 "Double-Tap Zoom" = "雙擊縮放";
 "Preload Pages" = "預載入頁數";
+"Pre-cache Next Chapter" = "預先快取下一章";
 "Page Performance" = "頁面效能";
 "Warmth" = "色溫";
 "Page Adjustments" = "頁面調節";
@@ -3466,8 +3478,12 @@
 "Couldn't read this video from Photos: %@" = "無法從照片讀取這個影片：%@";
 "Cache Chapter" = "快取本章";
 "Select Chapters" = "選擇章節";
+"Select to Here" = "選到此章";
 "Cache All" = "全部快取";
 "Cache Unread" = "快取未讀章節";
+"Cache Next Unread" = "快取接下來未讀章節";
+"1 Chapter" = "1 章";
+"%lld Chapters" = "%lld 章";
 "Cached Chapters" = "已快取章節";
 "%lld selected" = "已選擇 %lld 項";
 "Cached Comics" = "已快取漫畫";
@@ -4418,6 +4434,7 @@
 "Translate" = "翻譯";
 "Translate Page" = "翻譯本頁";
 "No text found on this page." = "本頁沒有辨識到文字。";
+"Translation timed out. Turn translation off and on to retry." = "翻譯逾時。關閉翻譯再開啟可重試。";
 "Not enough text on this page to translate." = "本頁文字太少，無法翻譯。";
 "Show Original" = "顯示原文";
 "Add Details" = "補充說明";

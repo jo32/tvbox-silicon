@@ -23,9 +23,13 @@ import Vision
     private(set) var phase: Phase = .idle
     /// The translation is on the page (the button then hides it).
     private(set) var showing = false
-    /// The page asked for, by its address: the page image that shows it does the reading, so the words are
-    /// found on the picture as shown (trimmed, or the half of a spread on screen), and line up with it.
-    private(set) var requestedURL: String?
+    /// Pages that failed, by key, with why: shown once, and retried when translation is turned on again
+    /// instead of spinning on "Translating…" for good.
+    private var failures: [String: String] = [:]
+    /// Pages waiting their turn, in the order they came on screen. One translator runs at a time: starting
+    /// a second page used to stop the first page's translator, which then never finished.
+    @ObservationIgnored private var queue: [(key: String, title: String)] = []
+    @ObservationIgnored private var timeout: Task<Void, Never>?
     /// What each page part read, by `key(url:part:trim:)`.
     private var pages: [String: [Block]] = [:]
     /// Page parts being read or translated now, so a page shown twice (upscaled, say) isn't read twice.
@@ -43,7 +47,7 @@ import Vision
     }
 
     /// The device's translation session is wanted while it translates (`subtitleTranslation(active:)`).
-    var needsSession: Bool { phase == .translating && (translator?.isOnDevice ?? false) }
+    var needsSession: Bool { showing && SubtitleTranslationEngine.current == .onDevice }
 
     /// What the reader says under the page while this works, or when it couldn't.
     var message: String? {
@@ -58,17 +62,24 @@ import Vision
 
     /// The blocks to draw on this page part, while the translation shows.
     func blocks(url: String, part: MangaPiece.Part, trim: Bool) -> [Block] {
-        showing && requestedURL == url ? pages[key(url: url, part: part, trim: trim)] ?? [] : []
+        showing ? pages[key(url: url, part: part, trim: trim)] ?? [] : []
     }
 
-    /// Translate Page tapped for the page at `url`; tapped again while it shows, it hides.
+    /// Translate tapped: every page that comes on screen is read and translated while it is on, so turning
+    /// a page needs no second tap; tapped again, it hides and the queue stops. Pages already done stay
+    /// cached for the sitting, and a page that failed is retried on the next turn-on.
     func toggle(url: String) {
-        if showing, requestedURL == url {
+        if showing {
             showing = false
             phase = .idle
+            queue = []
+            timeout?.cancel()
+            translator?.stop()
+            translator = nil
+            translatingKey = nil
             return
         }
-        requestedURL = url
+        failures = [:]
         showing = true
         phase = .reading
     }
@@ -77,24 +88,35 @@ import Vision
     /// `image` is the picture as shown, so the blocks line up with what the reader sees.
     func pageShown(url: String, part: MangaPiece.Part, trim: Bool, title: String, image: CGImage) {
         let key = key(url: url, part: part, trim: trim)
-        guard showing, requestedURL == url, pages[key] == nil, !working.contains(key) else { return }
+        guard showing, pages[key] == nil, failures[key] == nil, !working.contains(key) else { return }
         working.insert(key)
         phase = .reading
         Task {
             let blocks = await Self.read(image)
             working.remove(key)
-            guard showing, requestedURL == url else { return }
+            guard showing else { return }
             guard !blocks.isEmpty else {
-                phase = .failed(L10n.text("No text found on this page."))
+                failures[key] = L10n.text("No text found on this page.")
+                phase = .failed(failures[key] ?? "")
                 return
             }
             pages[key] = blocks
-            translate(key: key, title: title)
+            queue.append((key, title))
+            next()
         }
     }
 
     /// The page's lines through the subtitle engines, as a video page's title and synopsis go
     /// (`DetailTranslation`): the lines are cues at time zero, and each shows translated as its answer lands.
+    private func next() {
+        guard translatingKey == nil, let first = queue.first else {
+            if translatingKey == nil, phase == .reading || phase == .translating { phase = .shown }
+            return
+        }
+        queue.removeFirst()
+        translate(key: first.key, title: first.title)
+    }
+
     private func translate(key: String, title: String) {
         guard let blocks = pages[key] else { return }
         let originals = blocks.map(\.original)
@@ -102,15 +124,18 @@ import Vision
         // assistant's model needs neither.
         if SubtitleTranslationEngine.current == .onDevice,
            SubtitleAITranslation.language(ofTexts: originals) == nil {
-            phase = .failed(L10n.text("Not enough text on this page to translate."))
+            failures[key] = L10n.text("Not enough text on this page to translate.")
+            phase = .failed(failures[key] ?? "")
+            next()
             return
         }
         let cues = SubtitleAITranslation.cues(originals)
         guard let translator = AssistantSubtitles.translator(title: title, cues: { _, _ in cues }) else {
-            phase = .failed(L10n.text("No text found on this page."))
+            failures[key] = L10n.text("No text found on this page.")
+            phase = .failed(failures[key] ?? "")
+            next()
             return
         }
-        self.translator?.stop()
         self.translator = translator
         translatingKey = key
         translator.linesChanged = { [weak self] in self?.update() }
@@ -119,6 +144,19 @@ import Vision
         Diagnostics.shared.record(.info, "translate", "manga page lines=\(cues.count) target=\(translator.target)")
         translator.advance(to: 0)
         update()
+        // An engine that never answers (a model that hangs, a language download that never starts) must
+        // not leave the page on "Translating…" for good.
+        timeout?.cancel()
+        timeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(90))
+            guard !Task.isCancelled, let self, self.translatingKey == key else { return }
+            self.failures[key] = L10n.text("Translation timed out. Turn translation off and on to retry.")
+            self.phase = .failed(self.failures[key] ?? "")
+            self.translator?.stop()
+            self.translator = nil
+            self.translatingKey = nil
+            self.next()
+        }
     }
 
     private func update() {
@@ -130,12 +168,26 @@ import Vision
         pages[key] = blocks
         switch translator.state {
         case .translating: phase = .translating
-        case .failed(let message): phase = .failed(message)
-        case .sameLanguage: phase = .failed(AssistantSubtitles.status(.sameLanguage) ?? "")
+        case .failed, .sameLanguage:
+            let message: String
+            if case .failed(let text) = translator.state { message = text } else { message = AssistantSubtitles.status(.sameLanguage) ?? "" }
+            failures[key] = message
+            phase = .failed(message)
+            finish(key)
         // Ready after `advance` means the batch is done (or every line was already kept): a line the engine
         // copied as it was (a name, a number) simply has no label.
-        case .ready: phase = .shown
+        case .ready:
+            phase = .shown
+            finish(key)
         }
+    }
+
+    private func finish(_ key: String) {
+        guard translatingKey == key else { return }
+        timeout?.cancel()
+        translator = nil
+        translatingKey = nil
+        next()
     }
 
     /// The words on a page picture, line by line, with where each sits. Vision reads the languages manga is
@@ -145,8 +197,8 @@ import Vision
         await Task.detached(priority: .userInitiated) {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-            request.automaticallyDetectsLanguage = true
+            request.usesLanguageCorrection = false
+            request.automaticallyDetectsLanguage = false
             let wanted = ["ja-JP", "ko-KR", "zh-Hans", "zh-Hant", "en-US"]
             if let supported = try? request.supportedRecognitionLanguages() {
                 let languages = wanted.filter { language in supported.contains { $0.hasPrefix(String(language.prefix(2))) } }
@@ -156,7 +208,7 @@ import Vision
             guard (try? handler.perform([request])) != nil, let observations = request.results else { return [] }
             var blocks: [Block] = []
             for observation in observations {
-                guard let candidate = observation.topCandidates(1).first, candidate.confidence >= 0.3 else { continue }
+                guard let candidate = observation.topCandidates(1).first, candidate.confidence >= 0.2 else { continue }
                 let text = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty else { continue }
                 // Vision's boxes count from the bottom left; the reader draws from the top.
