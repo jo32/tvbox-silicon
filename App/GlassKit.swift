@@ -236,6 +236,23 @@ extension View {
 }
 #endif
 
+#if !os(tvOS)
+/// Reads the page's color scheme and hands it to the bar content explicitly (#8051).
+fileprivate struct TopBarModifier<Bar: View>: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let hardEdge: Bool
+    let bar: Bar
+    func body(content: Content) -> some View {
+        let themedBar = bar.environment(\.colorScheme, colorScheme)
+        if #available(macOS 26, iOS 26, *) {
+            content.scrollEdgeEffectStyle(hardEdge ? .hard : .soft, for: .top).safeAreaBar(edge: .top, spacing: 0) { themedBar }
+        } else {
+            content.safeAreaInset(edge: .top, spacing: 0) { themedBar.background(.bar) }
+        }
+    }
+}
+#endif
+
 extension View {
     /// Apple TVs without Liquid Glass on tvOS 26 take the material path too: there the glass dropped its tint, so a
     /// focused chip's white plate never showed and its black label sat on a dark capsule (#214).
@@ -269,12 +286,9 @@ extension View {
     /// A bar pinned to the top that content scrolls under: a soft scroll edge on OS 26, a bar material before.
     /// `hardEdge` for a tall bar, which content must not show through.
     @ViewBuilder func topBar<Bar: View>(hardEdge: Bool = false, @ViewBuilder _ bar: () -> Bar) -> some View {
-        let bar = bar()
-        if #available(macOS 26, iOS 26, *) {
-            scrollEdgeEffectStyle(hardEdge ? .hard : .soft, for: .top).safeAreaBar(edge: .top, spacing: 0) { bar }
-        } else {
-            safeAreaInset(edge: .top, spacing: 0) { bar.background(.bar) }
-        }
+        // On OS 26 the safe-area bar can miss the page's color scheme and draw .primary text dark on a
+        // dark page (#8051), so the modifier reads the scheme at page level and re-applies it to the bar.
+        modifier(TopBarModifier(hardEdge: hardEdge, bar: bar()))
     }
     #endif
 
