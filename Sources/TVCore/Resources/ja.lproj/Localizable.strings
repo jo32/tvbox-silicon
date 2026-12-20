@@ -4562,3 +4562,5 @@
 "Technology" = "テクノロジー";
 "Business" = "ビジネス";
 "History" = "歴史";
+"Expand Category Filters" = "カテゴリフィルターを展開";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "ソースのカテゴリページで、各フィルターグループをメニューチップ1つにまとめず、選択肢の行として表示します。";

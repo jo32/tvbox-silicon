@@ -4560,3 +4560,5 @@
 "Technology" = "科技";
 "Business" = "商業";
 "History" = "歷史";
+"Expand Category Filters" = "展開分類篩選";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "在來源的分類頁把每組篩選展開成一行選項，而不是每組收成一個下拉選單。";

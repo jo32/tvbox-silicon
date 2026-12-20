@@ -2696,15 +2696,27 @@ private struct SiteRecentSearches: View {
 }
 #endif
 
+/// Settings › Appearance & Tab Bar › Expand Category Filters (#2113): off (the default) a category's filters
+/// are one menu chip per group, as they have always been; on, each group is a row of its choices, as other
+/// TVBox clients lay multi-level filters out. iPhone and iPad only for now: the Mac's popovers and Apple TV's
+/// focus-driven menus keep the chips.
+enum CategoryFilterRows {
+    static let key = "showsCategoryFilterRows"
+}
+
 /// A category's filters (TVBox `filters`: 类型, 地区, 年份…) drawn as Discover's catalog search draws its own: one
 /// "地区：全部 ⌄" chip per filter. On the Mac a chip opens a popover of choices, on iPhone, iPad and Apple TV a
-/// menu. Each choice reloads the category from its first page.
+/// menu; on iPhone and iPad the viewer can instead expand each group into a row of its choices (#2113). Each
+/// choice reloads the category from its first page.
 struct CategoryFilterBar: View {
     let filters: [CategoryFilter]
     let choices: [String: String]
     let choose: ([String: String]) -> Void
     #if os(macOS)
     @State private var open: String?
+    #endif
+    #if os(iOS)
+    @AppStorage(CategoryFilterRows.key) private var expandsRows = false
     #endif
 
     private func value(_ filter: CategoryFilter) -> String { choices[filter.key] ?? filter.initial }
@@ -2766,25 +2778,68 @@ struct CategoryFilterBar: View {
         .scrollIndicators(.hidden).scrollClipDisabled().focusSection()
         .accessibilityIdentifier("site.filters")
         #else
-        ScrollView(.horizontal) {
-            GlassGroup(spacing: 8) {
-                HStack(spacing: 8) {
-                    ForEach(filters) { filter in
-                        Menu { picker(filter) } label: { FilterChipLabel(title: title(filter)) }
-                            .accessibilityIdentifier("site.filter.\(filter.key)")
-                    }
-                    if anyChanged {
-                        Button(action: reset) { Image(systemName: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle()) }
-                            .accessibilityLabel(L10n.text("Reset Filters")).accessibilityIdentifier("site.filters.reset")
+        if expandsRows {
+            expandedRows
+        } else {
+            ScrollView(.horizontal) {
+                GlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(filters) { filter in
+                            Menu { picker(filter) } label: { FilterChipLabel(title: title(filter)) }
+                                .accessibilityIdentifier("site.filter.\(filter.key)")
+                        }
+                        if anyChanged {
+                            Button(action: reset) { Image(systemName: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle()) }
+                                .accessibilityLabel(L10n.text("Reset Filters")).accessibilityIdentifier("site.filters.reset")
+                        }
                     }
                 }
             }
+            .scrollIndicators(.hidden).scrollClipDisabled().frame(height: 38)
+            .tint(.primary)
+            .accessibilityIdentifier("site.filters")
         }
-        .scrollIndicators(.hidden).scrollClipDisabled().frame(height: 38)
-        .tint(.primary)
-        .accessibilityIdentifier("site.filters")
         #endif
     }
+
+    #if os(iOS)
+    /// The expanded form (#2113): one row per filter group — its name, then its choices as chips in a strip
+    /// that scrolls sideways, the chosen one filled — as other TVBox clients draw multi-level filters, so
+    /// every choice is in sight without opening a menu per group. A tap picks through the same `pick` the
+    /// menus use, and the strip keeps the chosen chip in view, as the category strip does.
+    private var expandedRows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(filters) { filter in
+                HStack(spacing: 8) {
+                    if !filter.name.isEmpty {
+                        Text(filter.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            .lineLimit(1).frame(width: 56, alignment: .leading)
+                    }
+                    ChipRow(scrollTo: value(filter)) {
+                        GlassGroup(spacing: 8) {
+                            HStack(spacing: 8) {
+                                ForEach(filter.options, id: \.value) { option in
+                                    Chip(title: option.name, selected: value(filter) == option.value) { pick(filter, option.value) }
+                                        .id(option.value)
+                                }
+                            }
+                        }.padding(.vertical, 4)
+                    }
+                }
+                .accessibilityIdentifier("site.filter.\(filter.key)")
+            }
+            if anyChanged {
+                Button(action: reset) {
+                    Label(L10n.text("Reset Filters"), systemImage: "xmark").font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityIdentifier("site.filters.reset")
+            }
+        }
+        .tint(.primary)
+        .accessibilityIdentifier("site.filters")
+    }
+    #endif
 
     #if os(macOS)
     /// The filter's choices as Discover's filter popovers lay them out; a long list (years) scrolls.

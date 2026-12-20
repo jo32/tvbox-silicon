@@ -4562,3 +4562,5 @@
 "Technology" = "Technology";
 "Business" = "Business";
 "History" = "History";
+"Expand Category Filters" = "Expand Category Filters";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group.";

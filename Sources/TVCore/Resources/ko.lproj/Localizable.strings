@@ -4562,3 +4562,5 @@
 "Technology" = "기술";
 "Business" = "비즈니스";
 "History" = "역사";
+"Expand Category Filters" = "카테고리 필터 펼치기";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "소스의 카테고리 페이지에서 각 필터 그룹을 메뉴 칩 하나로 접지 않고 선택지 행으로 표시합니다。";
