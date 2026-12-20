@@ -4468,6 +4468,7 @@
 
 /* Player: a picked engine can't take the playing video (#7689). */
 "This video stays with its current player engine. The choice applies to the next video it can play." = "這個影片繼續使用目前的播放核心。所選核心會用於下一個它能播放的影片。";
+"This video is AV1, so it's playing with AetherEngine." = "此影片為 AV1 格式，已改用 AetherEngine 播放。";
 
 /* Cloud Files: a saved file its folder no longer holds (#7767). */
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "「%@」已不在網盤的原資料夾中，可能已被移動、重新命名或刪除。";

@@ -122,6 +122,13 @@ public enum Remux {
         return track.toneMap && track.stream.doviProfile != 5
     }
 
+    /// Whether the picture behind `url` is AV1 that is converted, as AVPlayer here can't show it as it is
+    /// (`RemuxPlan.Track.convertsAV1`): AetherEngine plays it instead (`AV1Playback`).
+    public static func convertsAV1Picture(_ url: URL) -> Bool {
+        guard let track = session(url)?.plan?.tracks.first, track.kind == .video else { return false }
+        return track.convertsAV1
+    }
+
     /// Stops repackaging the file behind `url` and returns its source, still open, for the mpv engine to play;
     /// nil when the repackager doesn't serve that file. Whoever takes it closes it.
     public static func handOff(_ url: URL) -> RemuxSource? {

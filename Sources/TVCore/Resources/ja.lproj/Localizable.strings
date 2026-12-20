@@ -4462,6 +4462,7 @@
 
 /* Player: a picked engine can't take the playing video (#7689). */
 "This video stays with its current player engine. The choice applies to the next video it can play." = "この動画は現在の再生エンジンのまま再生します。選んだエンジンは、そのエンジンで再生できる次の動画から使われます。";
+"This video is AV1, so it's playing with AetherEngine." = "この動画は AV1 形式のため、AetherEngine で再生しています。";
 
 /* Cloud Files: a saved file its folder no longer holds (#7767). */
 "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "「%@」はドライブの元のフォルダにありません。移動、名前の変更、または削除された可能性があります。";
