@@ -225,9 +225,9 @@ struct CloudFolderView: View {
     private var showsPosters: Bool { posters ?? CloudFilesLayout.posters(drive, folder: folder) ?? inheritsPosters }
     private var posterParent: String { MediaName(name, isFile: false).isSeasonOnly ? (parentTitle ?? name) : name }
 
-    /// Whether the folder holds anything a poster suits: a folder, or a video that plays here.
+    /// Whether the folder holds anything a poster suits: a folder, a video that plays here, or a comic archive.
     static func hasTitles(_ files: [CloudFile], _ drive: CloudFilesDrive) -> Bool {
-        files.contains { $0.isFolder || ($0.kind == .video && drive.plays($0)) }
+        files.contains { $0.isFolder || $0.isComicArchive || ($0.kind == .video && drive.plays($0)) }
     }
 
     private var layoutButton: some View {
@@ -246,9 +246,9 @@ struct CloudFolderView: View {
         .accessibilityIdentifier("files.layout")
     }
 
-    /// The folder's folders and videos as posters; its other files stay in the list.
+    /// The folder's folders, videos and comic archives as posters; its other files stay in the list.
     private func posterGrid(_ files: [CloudFile], shown arranged: [CloudFile]) -> some View {
-        let shown = arranged.filter { $0.isFolder || ($0.kind == .video && drive.plays($0)) }
+        let shown = arranged.filter { $0.isFolder || $0.isComicArchive || ($0.kind == .video && drive.plays($0)) }
         let client = CloudFilesSource.client(drive, origin: store.subscription?.origin ?? URL(string: "\(CloudFiles.scheme)://\(drive.key)")!)
         let parent = posterParent
         return ScrollView {
@@ -260,8 +260,17 @@ struct CloudFolderView: View {
                 #endif
                 LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
                     ForEach(shown) { file in
-                        CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }) {
-                            CloudFolderView(drive: drive, folder: file.id, name: file.name, parentTitle: parent, inheritsPosters: true)
+                        if file.isComicArchive {
+                            // A comic archive's poster is its first page; tapping reads it, as its row does.
+                            Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(archive: file, in: drive, folder: folder)) } label: {
+                                CloudComicPoster(file: file, drive: drive, folder: folder)
+                            }
+                            .cardButton()
+                            .accessibilityIdentifier("files.poster." + file.name)
+                        } else {
+                            CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }) {
+                                CloudFolderView(drive: drive, folder: file.id, name: file.name, parentTitle: parent, inheritsPosters: true)
+                            }
                         }
                     }
                 }
@@ -582,6 +591,25 @@ struct CloudFolderView: View {
 
 /// Adding or editing an AList server, a WebDAV or SMB share or an Emby or Jellyfin server: its address, and
 /// an account for servers that keep guests out. The server is checked before it is saved.
+/// A comic archive as a poster: its first page as the cover, asked for only while the card is on screen.
+private struct CloudComicPoster: View {
+    let file: CloudFile
+    let drive: CloudFilesDrive
+    let folder: String
+    @State private var comic: MangaComic?
+
+    var body: some View {
+        MangaCard(comic: comic ?? ComicFiles.comic(archive: file, in: drive, folder: folder),
+                  caption: file.size > 0 ? ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file) : "")
+            .task(id: file.id) {
+                let bare = ComicFiles.comic(archive: file, in: drive, folder: folder)
+                if let details = try? await MangaRuntime.shared.details(bare.sourceKey, id: bare.id), !Task.isCancelled {
+                    comic = details.comic
+                }
+            }
+    }
+}
+
 struct AListServerForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var server: AListServer
