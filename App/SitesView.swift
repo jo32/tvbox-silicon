@@ -261,6 +261,13 @@ struct SitesView: View {
                     arranging = true
                 }
                 #endif
+            } else if pick == nil, let folder = openFolder {
+                // With every subscription off there is no merged config, but the folder still has members.
+                emptyFolder(folder)
+                    #if !os(tvOS)
+                    .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
+                    .sourceFolderNaming($namingFolder)
+                    #endif
             } else {
                 #if !os(tvOS)
                 // Every subscription off: the one opened from its card still offers Turn On.
@@ -408,7 +415,7 @@ struct SitesView: View {
     @ViewBuilder private func emptyFolder(_ folder: SourceFolder) -> some View {
         // Sources filed from a turned-off subscription are in the group but show nowhere until it is back on
         // (#7886); saying the group is empty left the viewer unable to tell the filing had worked (#8077).
-        let filed = folder.keys.count
+        let filed = store.sourceFolderKeys(folder.id).count
         #if os(tvOS)
         EmptyResults(symbol: "folder",
                      title: filed == 0 ? L10n.text("No Sources in This Group") : L10n.text("%lld sources", filed),
@@ -513,7 +520,7 @@ struct SitesView: View {
             #else
             let filtering = pick == nil && query.isEmpty
             if filtering {
-                SourceHealthSummary(sites: group.sites, filter: $healthFilter, wide: !listed)
+                SourceHealthSummary(sites: group.sites, totalCount: store.sourceCount(in: group), filter: $healthFilter, wide: !listed)
                     .onGeometryChange(for: KeepsScrollPosition.Lead.self) { [id = group.id] in .init(id: id, height: $0.size.height) } action: { summary = $0 }
             }
             let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
@@ -679,7 +686,7 @@ struct SitesView: View {
 
     private func groupChips(_ groups: [SourceGroup]) -> some View {
         let subscriptions = groups.filter { if case .subscription = $0.kind { true } else { false } }.map(\.id)
-        return SourceStrip(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: $0.sites.count) },
+        return SourceStrip(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: pick == nil ? store.sourceCount(in: $0) : $0.sites.count) },
                            selection: current(groups), select: { choose($0) }, actions: pick != nil ? nil : { id in
             // A subscription's chip moves it along, as dragging its header did: earlier subscriptions win duplicates.
             let index = subscriptions.firstIndex(of: id)
@@ -746,7 +753,7 @@ struct SitesView: View {
         } label: {
             HStack(spacing: 8) {
                 Text(L10n.text(group.title)).font(.headline).lineLimit(1)
-                Text("\(group.sites.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                Text("\(pick == nil && query.isEmpty ? store.sourceCount(in: group) : group.sites.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 // One chevron that turns, rather than two symbols swapped.
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
@@ -1184,6 +1191,8 @@ struct SiteList<Row: View>: View {
 struct SourceHealthSummary: View {
     @Environment(Store.self) private var store
     let sites: [Site]
+    /// The folder total includes hidden and switched-off members. Only visible sites have health rows to filter.
+    let totalCount: Int
     @Binding var filter: SourceHealth.Status?
     /// Above a grid of cards (iPad, Mac): the total, counts, the not-responding link and Check All on one line when
     /// they fit, with the bar under them; a narrow window gets the phone's stacked layout.
@@ -1223,7 +1232,7 @@ struct SourceHealthSummary: View {
 
     private var total: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("\(sites.count)").font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
+            Text("\(totalCount)").font(.system(size: 30, weight: .bold, design: .rounded)).monospacedDigit()
             Text(L10n.text("Sources")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
         }
         .fixedSize()
