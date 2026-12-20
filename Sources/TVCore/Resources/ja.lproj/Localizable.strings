@@ -1700,6 +1700,9 @@
 "The source returned no details for this comic." = "ソースからこの作品の詳細が返ってきませんでした。";
 "The source sent something that is not an image." = "ソースから画像ではないデータが届きました。";
 "This address is not a Venera source list." = "このアドレスは Venera のソースリストではありません。";
+"Not Yet Supported" = "未対応";
+"This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts." = "これは Tachiyomi/Mihon 拡張機能リポジトリです。Yingxia はまだ Tachiyomi ソース API を提供していないため、拡張機能はインストールも実行もできません。リポジトリの内容を確認できるよう一覧表示しています。ここのコミックソースは Venera スクリプトです。";
+"This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "これは Tachiyomi/Mihon 拡張機能パッケージです。Yingxia はまだ Tachiyomi ソース API を提供していないためインストールできません。ここのコミックソースは Venera スクリプトです。";
 "This chapter has no pages." = "この話にはページがありません。";
 "This comic source is no longer installed." = "このコミックソースはもうインストールされていません。";
 "This is not a Venera comic source." = "これは Venera のコミックソースではありません。";

@@ -266,7 +266,9 @@ struct MangaRepositoryView: View {
         TVSettingsSubpage(symbol: "books.vertical", title: MangaSources.title(of: url),
                           subtitle: entries.map { L10n.text("%lld sources", $0.count) }) {
             if let entries, !entries.isEmpty {
-                SettingsGroup { ForEach(entries) { tvRow($0) } }
+                SettingsGroup(footer: entries.contains { !$0.installable }
+                    ? L10n.text("This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts.")
+                    : nil) { ForEach(entries) { tvRow($0) } }
                 SettingsGroup {
                     TVSettingsAction(title: L10n.text("Remove Source List"), destructive: true) { store.removeRepository(url); dismiss() }
                 }
@@ -288,10 +290,12 @@ struct MangaRepositoryView: View {
         let update = MangaSources.shared.hasUpdate(entry)
         let working = busy.contains(entry.id)
         let error = errors[entry.id]
-        let status = update ? L10n.text("Update") : installed ? L10n.text("Installed") : L10n.text("Install")
-        let symbol = update ? "arrow.triangle.2.circlepath" : installed ? "checkmark" : "arrow.down.circle"
+        let status = !entry.installable ? L10n.text("Not Yet Supported")
+            : update ? L10n.text("Update") : installed ? L10n.text("Installed") : L10n.text("Install")
+        let symbol = !entry.installable ? "info.circle"
+            : update ? "arrow.triangle.2.circlepath" : installed ? "checkmark" : "arrow.down.circle"
         let detail = error ?? [entry.version, entry.description].filter { !$0.isEmpty }.joined(separator: " · ")
-        return Button { if !installed || update { install(entry) } } label: {
+        return Button { if entry.installable, !installed || update { install(entry) } } label: {
             TVSettingsRowLabel(title: entry.name, detail: detail.isEmpty ? nil : detail, value: working ? nil : status,
                                warning: error != nil, busy: working) {
                 if !working {
@@ -311,6 +315,12 @@ struct MangaRepositoryView: View {
             if let entries, !entries.isEmpty {
                 List {
                     ForEach(shown) { entry in row(entry) }
+                    if entries.contains(where: { !$0.installable }) {
+                        Section {
+                            Text(L10n.text("This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                     Section {
                         SettingsActionRow(symbol: "trash", title: L10n.text("Remove Source List"), destructive: true) {
                             store.removeRepository(url); dismiss()
@@ -346,6 +356,8 @@ struct MangaRepositoryView: View {
             Spacer(minLength: 8)
             if busy.contains(entry.id) {
                 ProgressView()
+            } else if !entry.installable {
+                Label(L10n.text("Not Yet Supported"), systemImage: "info.circle").font(.callout).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             } else if installed != nil, !update {
                 Label(L10n.text("Installed"), systemImage: "checkmark").font(.callout).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             } else {
