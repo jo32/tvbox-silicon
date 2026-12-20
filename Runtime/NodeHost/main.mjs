@@ -350,13 +350,15 @@ async function shareAccounts(instance, accountsFile, profile, operation) {
     let stamp;
     try { stamp = fs.statSync(accountsFile).mtimeMs; } catch { return; }
     if (stamp === instance.accountsStamp) return;
-    instance.accountsStamp = stamp;
+    // The stamp is only consumed once every drive settled below: a refusal or a throw leaves it
+    // unconsumed, so the next call retries the drives that were not given (the given digests skip
+    // the rest) instead of one transient failure leaving the bundle signed out for good.
     const accounts = JSON.parse(fs.readFileSync(accountsFile, 'utf8'));
     const givenFile = `${profile}/yingxia-accounts.json`;
     let given = {};
     try { given = JSON.parse(fs.readFileSync(givenFile, 'utf8')); } catch { }
     const digest = text => crypto.createHash('sha256').update(text).digest('hex');
-    let changed = false;
+    let changed = false, refused = false;
     // The bundle's layout is the first that takes a cookie; until then each is tried in turn.
     for (const layout of instance.cookieLayout ? [instance.cookieLayout] : cookieRoutes) {
         let missing = false, unsure = false;
@@ -369,7 +371,8 @@ async function shareAccounts(instance, accountsFile, profile, operation) {
             let answer;
             try { answer = JSON.parse(text); } catch { }
             if (!(status >= 200 && status < 300 && answer?.code === 0)) {
-                if (optional || (status !== 404 && answer?.code !== undefined)) continue;
+                if (optional) continue;
+                if (status !== 404 && answer?.code !== undefined) { refused = true; continue; }
                 // A later drive missing from a bundle whose layout is known is skipped; before that, it may be the
                 // other layout's, or a bundle without that drive, so the next layout is tried but the bundle keeps
                 // its accounts.
@@ -383,6 +386,7 @@ async function shareAccounts(instance, accountsFile, profile, operation) {
         if (instance.cookieLayout || layout === cookieRoutes.at(-1)) { if (missing) instance.takesAccounts = false; break; }
     }
     if (changed) fs.writeFileSync(givenFile, JSON.stringify(given));
+    if (!refused) instance.accountsStamp = stamp;
 }
 // Bundles keep their sites' connections open in their own keep-alive agents (the 9280.kstore.vip bundle's shared axios,
 // used by its 秒播 sites), and reuse one the far end has since dropped: a server's idle timeout, or a proxy or NAT

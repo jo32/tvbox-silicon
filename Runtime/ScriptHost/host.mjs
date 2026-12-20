@@ -666,13 +666,15 @@ async function shareCatPawAccounts(port) {
     let stamp;
     try { stamp = fs.statSync(input.cloudAccounts).mtimeMs; } catch { return; }
     if (stamp === catAccountsStamp) return;
-    catAccountsStamp = stamp;
+    // The stamp is only consumed once every drive settled below: a refusal or a throw leaves it
+    // unconsumed, so the next call retries the drives that were not given (the given digests skip
+    // the rest) instead of one transient failure leaving the bundle signed out for good.
     const accounts = JSON.parse(fs.readFileSync(input.cloudAccounts, 'utf8'));
     const givenFile = path.join(profile, 'yingxia-accounts.json');
     let given = {};
     try { given = JSON.parse(fs.readFileSync(givenFile, 'utf8')); } catch { }
     const digest = text => crypto.createHash('sha256').update(text).digest('hex');
-    let changed = false;
+    let changed = false, refused = false;
     // The bundle's layout is the first that takes a cookie; until then each is tried in turn.
     for (const layout of catCookieLayout ? [catCookieLayout] : cookieRoutes) {
         let missing = false, unsure = false;
@@ -686,7 +688,8 @@ async function shareCatPawAccounts(port) {
             let answer;
             try { answer = JSON.parse(await response.text()); } catch { }
             if (!(response.ok && answer?.code === 0)) {
-                if (optional || (response.status !== 404 && answer?.code !== undefined)) continue;
+                if (optional) continue;
+                if (response.status !== 404 && answer?.code !== undefined) { refused = true; continue; }
                 // A later drive missing from a bundle whose layout is known is skipped; before that, it may be the
                 // other layout's, or a bundle without that drive, so the next layout is tried but the bundle keeps
                 // its accounts.
@@ -700,6 +703,7 @@ async function shareCatPawAccounts(port) {
         if (catCookieLayout || layout === cookieRoutes.at(-1)) { if (missing) catTakesAccounts = false; break; }
     }
     if (changed) writeJSON(givenFile, given);
+    if (!refused) catAccountsStamp = stamp;
 }
 // Bundles keep their sites' connections open in their own keep-alive agents (the 9280.kstore.vip bundle's shared axios,
 // used by its 秒播 sites), and reuse one the far end has since dropped: a server's idle timeout, or a proxy or NAT
