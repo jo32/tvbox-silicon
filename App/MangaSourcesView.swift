@@ -12,6 +12,8 @@ struct MangaSourcesView: View {
     @State private var working = false
     @State private var importingFile = false
     @State private var message: String?
+    /// What updating an installed source from its address came to, under the Installed list.
+    @State private var updateMessage: String?
     @State private var filter = ""
 
     var body: some View {
@@ -121,7 +123,7 @@ struct MangaSourcesView: View {
                 #endif
             } header: { Text(L10n.text("Installed")) } footer: {
                 #if !os(tvOS)
-                if let message { Text(message) }
+                if let updateMessage { Text(updateMessage) }
                 if filter.isEmpty, store.sources.count > 1 { Text(L10n.text("Drag to reorder. Search lists sources in this order.")) }
                 #endif
             }
@@ -162,7 +164,7 @@ struct MangaSourcesView: View {
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
                 // A script already on the device (sent from a chat app, say) installs from the file itself,
                 // the way music sources do; `.data` too, so a script the picker doesn't type isn't greyed out.
-                SettingsActionRow(symbol: "doc.badge.plus", title: L10n.text("Add from File"), busy: working) { importingFile = true }
+                SettingsActionRow(symbol: "doc.badge.plus", title: L10n.text("Add from File…"), busy: working) { importingFile = true }
                     .disabled(working)
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } header: { Text(L10n.text("Add by Address")) }
@@ -190,13 +192,13 @@ struct MangaSourcesView: View {
     /// Fetches an installed source again from its origin. A failed fetch leaves the installed
     /// script untouched: `install(from:)` only replaces it after the new script inspects cleanly.
     private func update(_ source: MangaInstalledSource, from origin: URL) {
-        working = true; message = nil
+        working = true; updateMessage = nil
         Task {
             defer { working = false }
             do {
                 try await store.install(origin)
-                message = L10n.text("Updated “%@”.", source.name)
-            } catch { message = error.mangaMessage }
+                updateMessage = L10n.text("Updated “%@”.", source.name)
+            } catch { updateMessage = error.mangaMessage }
         }
     }
 
