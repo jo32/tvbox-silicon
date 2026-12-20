@@ -119,14 +119,19 @@ public struct MusicRoutes: Sendable {
     /// The recommended order, rearranged by source as the listener chose (`MusicSearchOrder`).
     public static var current: MusicRoutes { recommended.arranged(MusicSearchOrder.saved()) }
 
-    /// The subscription's order, then the LX Music sources the listener imported, each on its own in the library's
-    /// order: third-party scripts, asked when the channels before them found nothing better.
+    /// The listener's music servers, then the subscription's order, then the LX Music sources the listener imported, each
+    /// on its own in the library's order: third-party scripts, asked when the channels before them found nothing better.
     public static var recommended: MusicRoutes {
-        recommended(channels: CloudMusic.current?.routes, lx: LXSourceLibrary.shared.sources, spiders: MusicSpiders.shared.all.map(\.id))
+        recommended(channels: CloudMusic.current?.routes, lx: LXSourceLibrary.shared.sources, spiders: MusicSpiders.shared.all.map(\.id),
+                    servers: MusicServerLibrary.shared.servers.map(\.id))
     }
 
-    static func recommended(channels: MusicRoutes?, lx: [LXSource], spiders: [String]) -> MusicRoutes {
+    static func recommended(channels: MusicRoutes?, lx: [LXSource], spiders: [String], servers: [String] = []) -> MusicRoutes {
         var routes = channels ?? MusicRoutes(order: [], primaries: 0)
+        // The listener's own servers first (#8264): their own library is what they want when it has the song. A catalog
+        // song is looked up there by title and artist (`MusicServerProvider`).
+        routes.order.insert(contentsOf: servers.map { Route(.server, .server($0)) }, at: 0)
+        routes.primaries += servers.count
         for source in lx {
             routes.order += [MusicPlatform.qq, .netease, .kuwo, .migu].filter(source.platforms.contains).map { Route($0, .lxSource(source.id)) }
         }

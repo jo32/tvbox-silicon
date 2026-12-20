@@ -31,6 +31,8 @@ public struct MusicProber: Sendable {
         }
         let total = Self.totalLength(response)
         var result = Self.sniff(response.body, totalLength: total)
+        // A music server's transcode streams with no length in its header; the server lists it (#8264).
+        if result?.duration == nil, let stated = stream.statedDuration, stated > 0 { result?.duration = stated }
         let settled = result.map { $0.format.codec != .unknown && $0.duration != nil } ?? false
         if !settled, let inspector {
             let left = Self.timeout - Date().timeIntervalSince(start)
@@ -417,6 +419,8 @@ public struct MusicResolver: Sendable {
         }
         let spiders = preferences.enabled(.spider) ? MusicSpiders.shared.all.compactMap { MusicSpiderProvider(only: $0.id) } : []
         list += spiders
+        // Each music server the listener left on, for catalog songs it has too (#8264).
+        list += MusicServerLibrary.shared.servers.map(\.id).filter { preferences.enabled(.server($0)) }.map { MusicServerProvider(serverID: $0) }
         self.init(providers: list, prober: MusicProber(transport: transport), health: health,
                   companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)
                                                    + (spiders.isEmpty ? [] : [MusicSpiderCatalog()])))
@@ -429,7 +433,9 @@ public struct MusicResolver: Sendable {
     public func candidates(for track: MusicTrack) -> [MusicCandidate] {
         let listed = routes.order.compactMap { route -> MusicCandidate? in
             let platform = route.platform, provider = route.provider
-            guard let songID = track.ids[platform], let resolver = providers[provider], resolver.platforms.contains(platform),
+            // A music server looks a catalog song up by its title and artist, under the song's own ID (#8264).
+            guard let songID = platform == .server ? track.serverLookupID : track.ids[platform], let resolver = providers[provider],
+                  resolver.platforms.contains(platform),
                   resolver.serves(songID, platform: platform),
                   !ownSongsOnly.contains(provider) || track.id == platform.rawValue + ":" + songID else { return nil }
             return MusicCandidate(platform: platform, songID: songID, provider: provider)

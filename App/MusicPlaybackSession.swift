@@ -1448,7 +1448,9 @@ typealias MusicTrack = TVCore.MusicTrack
         let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
         let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings, apiSettings: lyricsAPISettings)
         let track = selection.track.forLyrics(playbackDuration: duration)
-        let platform = selection.candidate.platform, revision = lyricsChoiceRevision
+        // A catalog song a music server plays keeps the catalogs' lyrics, none of them preferred (#8264).
+        let platform: MusicPlatform? = selection.candidate.platform == .server && !selection.track.isOwn ? nil : selection.candidate.platform
+        let revision = lyricsChoiceRevision
         lyricsTask = Task {
             // Lyrics the listener picked come first, even before a saved song's own (#3995).
             if let chosen = await self.chosenLyrics(for: songID) {

@@ -4303,7 +4303,7 @@
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "这个链接带来的所有来源都会放进这个分组。可以用“来源”页的“新建分组”来新建分组。";
 "Play Order" = "播放顺序";
 "Change the Order of All Sources" = "调整所有音源的顺序";
-"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "音乐服务器、本地音乐和扩展只播放自己的歌曲，不在此列。";
+"Local Music and extensions play only their own songs, so they aren't listed." = "本地音乐和扩展只播放自己的歌曲，不在此列。";
 "The order every music source is tried in for a song's audio." = "查找歌曲音频时，所有音源依次尝试的顺序。";
 "On-Demand Source" = "点播源";
 "N/A" = "不适用";
