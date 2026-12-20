@@ -4698,6 +4698,10 @@ struct PlayerTitleLogo: View {
         .allowsHitTesting(false)
         .task(id: store.catalog(for: channel)?.video.id) {
             keptLogo = nil
+            // A fresh lookup for each video: the last one's match stayed (its phase kept a new lookup from running,
+            // and a video without a catalog or a match left it alone), so the player showed the logo of something
+            // played before (#8245).
+            tmdb = TMDBLookup()
             guard let catalog = store.catalog(for: channel), TMDBLookup.applies(to: catalog.client.site) else { return }
             let key = TMDBMatchStore.key(source: catalog.client.site.key, video: catalog.video.id)
             guard !(await tmdb.prepare(key: key)) else { return }

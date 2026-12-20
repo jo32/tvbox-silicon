@@ -1,6 +1,8 @@
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 
 /// Menu pictures in the Kubai line style (owner, 12-14): the app's ⋯, context and pull-down menus use Kubai line
@@ -148,6 +150,20 @@ enum MenuIcon {
         "waveform": "audio-waveform",
         "xmark": "x",
     ]
+
+    /// Edit Watch Now's toolbar button (#8204).
+    static var editWatchNow: Image { toolbarImage("slider.horizontal.3") }
+
+    /// A toolbar button's picture. On the Mac, SwiftUI draws a custom symbol named by `Image(_:)` as nothing in the
+    /// window's toolbar, only the button's empty glass circle (#8138, #8204; macOS 27), while the same symbol handed
+    /// over as an NSImage draws as the SF Symbols beside it do. Toolbars only: as an NSImage the symbol keeps its own
+    /// size instead of following `.font`, which pictures in a page rely on.
+    static func toolbarImage(_ symbol: String) -> Image {
+        #if os(macOS)
+        if let name = kubai[symbol], let image = NSImage(named: "m-" + name) { return Image(nsImage: image) }
+        #endif
+        return image(symbol)
+    }
 
     /// The Kubai symbol for an SF Symbol name, or the SF Symbol itself when Kubai has no fitting icon.
     static func image(_ symbol: String) -> Image {
