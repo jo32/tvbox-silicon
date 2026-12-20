@@ -6,6 +6,19 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Yingxia</title>
         <item>
+            <title>1.8.59</title>
+            <pubDate>Mon, 21 Dec 2026 04:11:08 +0800</pubDate>
+            <sparkle:version>98</sparkle:version>
+            <sparkle:shortVersionString>1.8.59</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://download.getmegaportal.com/yingxia/1.8.59/Yingxia-1.8.59-macos-x86_64.dmg" length="291942903" type="application/octet-stream" sparkle:edSignature="/kZXkjQZaGPb+84HaaLTKvpaXmAuuljPjn7ZMqBkeyTvnQ2rIzQM3o19zfZPQEryNSKJ7Az7y4J4m7dsQ8xgDQ=="/>
+            <sparkle:deltas>
+                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.59/Yingxia98-97-x86_64.delta" sparkle:deltaFrom="97" length="17631938" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="479392" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="IEFty4bk6mCwzPSlEhlgckPJ1vtwn528uR77sMbdPsxEVVxKa0OL/UPl7drlQo1lIXlFGa6oB3ZG0seAyc1iCA=="/>
+                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.59/Yingxia98-96-x86_64.delta" sparkle:deltaFrom="96" length="19476618" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="479392" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="P1Ly1AqI/9f/5t1RWOKU/XQUhdw//5+rPu21GuVFFCyvJaGfg6SZxPdPWvzlROj4xhGl0Qm+LTTQ89G4f1QJDA=="/>
+                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.59/Yingxia98-95-x86_64.delta" sparkle:deltaFrom="95" length="19907058" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="479392" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="de/GY2+mpXIlvlieXU/JEkO0S6vlx3dCamamJ79uqvBGwYJIWws/9R+7/98zn2HdKNJnb+tyxYqVzi99rxJrBw=="/>
+            </sparkle:deltas>
+        </item>
+        <item>
             <title>1.8.58</title>
             <pubDate>Sun, 20 Dec 2026 03:39:26 +0800</pubDate>
             <sparkle:version>97</sparkle:version>
@@ -31,22 +44,9 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
                 <enclosure url="https://download.getmegaportal.com/yingxia/1.8.57/Yingxia96-93-x86_64.delta" sparkle:deltaFrom="93" length="13677214" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="479392" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ZWTait21JX4WXDrtPOgsPVDTC7uUYfF0Mywds5P0FImSDdwN+LEblvWUFOx15Slye+ucFaZnQ+b3Qv/RQQgnAQ=="/>
             </sparkle:deltas>
         </item>
-        <item>
-            <title>1.8.56</title>
-            <pubDate>Sat, 19 Dec 2026 03:08:33 +0800</pubDate>
-            <sparkle:version>95</sparkle:version>
-            <sparkle:shortVersionString>1.8.56</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://download.getmegaportal.com/yingxia/1.8.56/Yingxia-1.8.56-macos-x86_64.dmg" length="287909081" type="application/octet-stream" sparkle:edSignature="MPiHhCJ8mm3DWKTucvR9ba3g1m341f0NFjdkc3xkuQL4Qbhv8ggT1++9YbnlNaCyrPUjJa31a1SS8X64/S7EDw=="/>
-            <sparkle:deltas>
-                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.56/Yingxia95-94-x86_64.delta" sparkle:deltaFrom="94" length="10855286" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="479392" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="R8CAnebeRqp5SPyJ5JvubLsdH419f/MEmy0wZGh/CDKKutPmnAXs3oZA/DzSvsrBHKADu5IQ6l/26yO2/29pAQ=="/>
-                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.56/Yingxia95-93-x86_64.delta" sparkle:deltaFrom="93" length="13416042" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="479392" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="U/rNK/3LZT2+33RNrk30Mhci1ULcFLpzSAjpbRqXtI4mJfVZ4B8oKY24K2GtQcP/kBiYdaG/aIfaazO6B+noAQ=="/>
-                <enclosure url="https://download.getmegaportal.com/yingxia/1.8.56/Yingxia95-92-x86_64.delta" sparkle:deltaFrom="92" length="15749090" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="479392" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="gBWFox6TH9rzp3sJoA4zCYZFYtCYd5jhlFbiqf80z5rYh5x/D+fZvrNb8NaxGIpT2qdoyulGERk9lVzxAOnxAg=="/>
-            </sparkle:deltas>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: RZLoAAu2CEX6dMEmSVDcInVBs91eQwKH5YWMERwCbjOEPY3EqO+sngwaeWHGITbxbLQb9+D1sSGpJyZlW3jDDQ==
+edSignature: D81IPRn1A4xsZRh3VrzNBPzK6ip6wCOOVYEsJPimV9dG1M6LOPPwcxV23T2jnIbbhIU1nTVgwsxSX4hFNGr2BQ==
 length: 6027
 -->
