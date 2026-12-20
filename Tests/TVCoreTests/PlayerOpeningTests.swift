@@ -54,6 +54,13 @@ struct PlayerOpeningTests {
         #expect(!PageAutoPlay.seriesStandard)
     }
 
+    @Test func continueWatchingResumesOnReturnOnlyWithPlayAutomatically() {
+        #expect(PageAutoPlay.resumes(returning: false, autoPlays: false))
+        #expect(PageAutoPlay.resumes(returning: false, autoPlays: true))
+        #expect(!PageAutoPlay.resumes(returning: true, autoPlays: false))
+        #expect(PageAutoPlay.resumes(returning: true, autoPlays: true))
+    }
+
     private func episodes(_ flag: String, _ count: Int) -> [Episode] {
         (1...count).map { Episode(id: "\(flag)-\($0)", name: "第 \($0) 集", address: "https://media.example/\(flag)/\($0).mp4", flag: flag, videoID: "v1") }
     }
