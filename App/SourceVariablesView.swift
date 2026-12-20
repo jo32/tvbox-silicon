@@ -44,7 +44,14 @@ struct SourceVariablesView: View {
                     .accessibilityIdentifier("sourceVariables.subscription")
                     .contextMenu {
                         if !current.contains(config) {
-                            Button(role: .destructive) { deleting = config } label: {
+                            // Apple TV deletes at once: a dialog over a pushed page there never goes away (tvOS 27).
+                            Button(role: .destructive) {
+                                #if os(tvOS)
+                                deleteAll(config)
+                                #else
+                                deleting = config
+                                #endif
+                            } label: {
                                 Label(L10n.text("Delete All Values"), menuIcon: "trash")
                             }
                         }
@@ -57,6 +64,7 @@ struct SourceVariablesView: View {
         .onReceive(NotificationCenter.default.publisher(for: SourceVariables.changed).receive(on: RunLoop.main)) { _ in Task { await reload() } }
         .onReceive(NotificationCenter.default.publisher(for: SourceCookies.changed).receive(on: RunLoop.main)) { _ in Task { await reload() } }
         .onReceive(NotificationCenter.default.publisher(for: DriveAccess.changed).receive(on: RunLoop.main)) { _ in Task { await reload() } }
+        #if !os(tvOS)
         .confirmationDialog(L10n.text("Delete this removed subscription's variables, cookies and drive access answers?"),
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible) {
@@ -66,6 +74,7 @@ struct SourceVariablesView: View {
             }
             Button(L10n.text("Cancel"), role: .cancel) { deleting = nil }
         }
+        #endif
     }
 
     /// A removed subscription's leftovers, all at once: its variables, its cookies and its drive answers.
@@ -89,7 +98,7 @@ struct SourceVariablesView: View {
             }
         }
         // Every subscription still in the list, enabled or not, keeps its row unmarked.
-        var live = Set(found)
+        var live = Set(found).union(store.subscriptions.map(\.address))
         for (address, document) in store.documents {
             live.insert(address)
             live.insert(document.origin.absoluteString)
