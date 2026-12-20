@@ -20,15 +20,18 @@ import UniformTypeIdentifiers
     #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: .zero, mode: .standard) == nil)
 }
 
-/// The curl reader keeps a double-sided leaf: UIKit requires two view controllers (front and the blank
-/// back of the page turning away). Passing one after #7892 raises NSInvalidArgumentException; passing two
-/// while UIKit has reset `isDoubleSided` to false during the min spine raised it before that fix.
+/// The curl reader keeps a double-sided leaf. With the edge spine UIKit takes the front alone when the page is
+/// set without a turn, and the front with the blank back of the leaf turning away for an animated turn; two
+/// without a turn (builds 95 and 97, opening a book) and one with a turn (build 96) both raised
+/// NSInvalidArgumentException (#7892, #8149). Measured on the iOS 27.2 simulator with a bare UIPageViewController.
 @Test func novelCurlPageSetMatchesTheReaderLeaf() {
     #expect(NovelCurlPageSet.reader == .leafWithBack)
     #expect(NovelCurlPageSet.reader.isDoubleSided)
-    #expect(NovelCurlPageSet.reader.viewControllerCount == 2)
+    #expect(NovelCurlPageSet.reader.viewControllerCount(animated: false) == 1)
+    #expect(NovelCurlPageSet.reader.viewControllerCount(animated: true) == 2)
     #expect(NovelCurlPageSet.single.isDoubleSided == false)
-    #expect(NovelCurlPageSet.single.viewControllerCount == 1)
+    #expect(NovelCurlPageSet.single.viewControllerCount(animated: false) == 1)
+    #expect(NovelCurlPageSet.single.viewControllerCount(animated: true) == 1)
 }
 
 /// #1007: chapters shown in the script the reader picks, phrases converted as phrases.
