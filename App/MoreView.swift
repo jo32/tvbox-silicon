@@ -455,7 +455,7 @@ struct TabBarEditorPage: View {
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
             TabBarEditor(tabs: PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections),
-                         slots: slots) { tabs in
+                         slots: slots, hiding: store.hiddenSections) { tabs in
                 // A bar left shorter than this screen's places stays that short (#3488).
                 var tabs = tabs
                 tabs.trimmed = tabs.bar.count < slots
@@ -482,11 +482,13 @@ private struct TabBarEditor: View {
     private let standard: PhoneTabs
     private let save: (PhoneTabs) -> Void
 
-    init(tabs: PhoneTabs, slots: Int, save: @escaping (PhoneTabs) -> Void) {
+    init(tabs: PhoneTabs, slots: Int, hiding hidden: [AppSection] = [], save: @escaping (PhoneTabs) -> Void) {
         _tabs = State(initialValue: tabs)
         self.slots = slots
         sidebar = false
-        standard = PhoneTabs.standard.arranged(slots: slots)
+        // Reset must not resurrect sections More never lists (Cloud Files always, Novels/Manga/Music
+        // while hidden, #6090): the sidebar editor already filters its standard by the visible order.
+        standard = PhoneTabs.standard.arranged(slots: slots, hiding: hidden)
         self.save = save
     }
 
