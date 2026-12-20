@@ -4257,9 +4257,22 @@ extension Store {
         || UserDefaults.standard.bool(forKey: DanmakuPreference.key)
     if !resuming { session.start(channel, livePlaylist: store.liveLineup?.position(of: channel) != nil) }
     session.onPlaybackEnded = { [weak store] in
-        guard channel.replay == nil, let store, store.autoPlayNext else { return }
-        if let file = store.nextFile(after: channel) { store.playing = file }
-        else if let next = store.nextEpisode(after: channel) { store.selectEpisode(next, from: channel) }
+        guard channel.replay == nil, let store else { return }
+        let file = store.nextFile(after: channel)
+        let next = store.nextEpisode(after: channel)
+        #if os(tvOS)
+        let leaves = true
+        #else
+        let leaves = false
+        #endif
+        switch PlaybackEnd.decision(hasNextFile: file != nil, hasNextEpisode: next != nil,
+                                    autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves) {
+        case .nextFile: if let file { store.playing = file }
+        case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
+        // Apple TV: the last episode ended, so return to the page the player opened from (the detail page, #8293).
+        case .exit: store.playing = nil
+        case .stay: break
+        }
     }
     // Near the end the next episode is resolved and queued, so it plays on without stopping to load.
     session.playsOn = { [weak store] in channel.replay == nil && store?.autoPlayNext == true }

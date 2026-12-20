@@ -116,6 +116,8 @@ import CoreAudio
     private(set) var sourceSkips: [PlaybackSkip] = []
     private(set) var skipOffer: PlaybackSkip?
     private var skippedSource = Set<PlaybackSkip>()
+    /// Offers a source's Skip Intro / Outro button for a short window instead of the whole credits stretch (#8293).
+    private var skipOfferWindow = PlaybackSkipOfferWindow()
     @ObservationIgnored var skipMatchKey: ((Channel) -> String?)?
     @ObservationIgnored private var skipLookup: Task<Void, Never>?
     @ObservationIgnored private var skipLookupRevision = UUID()
@@ -259,10 +261,13 @@ import CoreAudio
     private func updateSourceSkip(time: Double) {
         // A source's own markers take priority for each kind. Online markers only fill what it did not supply.
         let online = remoteSkips.filter { skip in !sourceSkips.contains { $0.kind == skip.kind } }
-        let current = PlaybackSkip.current(sourceSkips + online, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
-        if current != skipOffer { skipOffer = current }
+        let markers = sourceSkips + online
+        let playing = PlaybackSkip.current(markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
+        // The offer is shown for a short window at the start of the stretch instead of its whole length (#8293).
+        let offered = skipOfferWindow.offer(in: markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
+        if offered != skipOffer { skipOffer = offered }
         // Only the source's own markers skip by themselves; online ones are crowd-sourced, so they offer Skip (#2653).
-        guard let current, sourceSkips.contains(current), player.rate > 0, skipSettings.enabled, skipSettings.introEnd == 0,
+        guard let playing, sourceSkips.contains(playing), player.rate > 0, skipSettings.enabled, skipSettings.introEnd == 0,
               skipSettings.outroLength == 0 else { return }
         skipSourceSegment()
     }
@@ -1172,7 +1177,7 @@ import CoreAudio
             }
             if position > 0 { pendingResume = position }
             // A renewed source can add or replace native markers for this same episode.
-            sourceSkips = reopened.skips; skipOffer = nil
+            sourceSkips = reopened.skips; skipOffer = nil; skipOfferWindow.reset()
             adoptHLSAdapter(prepared, channel: reopened, generation: active)
             playing = reopened; automatic = prepared.url
             configure(reopened, url: prepared.url, generation: active)
@@ -3820,7 +3825,7 @@ import CoreAudio
         position = 0; duration = 0; editingSkip = false; resumeAfterEditing = false; seekingSegment = false
         skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
         skipLookupStarted = false; skipChannel = nil; remoteSkips = []; skipLookupNotBefore = .distantPast; onlineSkipStatus = .off
-        sourceSkips = []; skipOffer = nil; skippedSource = []; chapters = []; bilibiliPart = nil
+        sourceSkips = []; skipOffer = nil; skipOfferWindow.reset(); skippedSource = []; chapters = []; bilibiliPart = nil
         onPlaybackEnded = nil; onUnplayableFile = nil; onFallbackLine = nil
         if player.currentItem != nil {
             let seconds = player.currentTime().seconds
@@ -3996,7 +4001,7 @@ import CoreAudio
         skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
         skipLookupStarted = false; skipChannel = live ? nil : channel; remoteSkips = []; skipLookupNotBefore = .distantPast
         onlineSkipStatus = looksUpSkipsOnline && !live ? .waiting : .off
-        sourceSkips = channel.skips; skipOffer = nil; skippedSource = []; chapters = []
+        sourceSkips = channel.skips; skipOffer = nil; skipOfferWindow.reset(); skippedSource = []; chapters = []
         bilibiliPart = channel.bilibiliPart
         traktSession = TraktScrobbleSession()
         traktPlayback = live || !scrobblesToTrakt || !Trakt.isAvailable ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
