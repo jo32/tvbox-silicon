@@ -321,7 +321,8 @@ public struct DanmakuResolver: Sendable {
             if Self.serverFailed(error) { throw error }
             return nil
         }
-        guard let matched, Self.agrees(matched.episode.title, with: context.episodeName) else { return nil }
+        guard let matched, Self.agrees(matched.episode.title, with: context.episodeName),
+              Self.seasonAgrees(matched.animeTitle, with: context.videoName) else { return nil }
         let comments = try await client.comments(matched.episode)
         try Task.checkCancellation()
         Diagnostics.shared.record(.debug, "danmaku", "file match comments=\(comments.count)")
@@ -335,6 +336,18 @@ public struct DanmakuResolver: Sendable {
         guard let asked = CatalogDanmakuMatcher.explicitEpisodeNumber(episodeName),
               let found = CatalogDanmakuMatcher.explicitEpisodeNumber(matched) else { return true }
         return asked == found
+    }
+
+    /// A file match naming the same work in a different season is another season's comments, however sure the
+    /// server is of the file (#8084): title search compares work and season, and the filename fallback must not
+    /// bypass that. Only an explicit season on both sides can contradict — a catalog alias or a title that omits
+    /// its season still passes, as does a different work altogether (a drive folder's name is not the title).
+    static func seasonAgrees(_ matchedTitle: String, with videoName: String) -> Bool {
+        let matched = CatalogDanmakuMatcher.workKey(matchedTitle)
+        let asked = CatalogDanmakuMatcher.workKey(videoName)
+        guard !matched.base.isEmpty, matched.base == asked.base,
+              let matchedSeason = matched.season, let askedSeason = asked.season else { return true }
+        return matchedSeason == askedSeason
     }
 
     /// The episode's official page from the source, when it is one of the platforms the viewer prefers.
