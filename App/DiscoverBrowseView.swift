@@ -114,30 +114,7 @@ struct DiscoverBrowseView: View {
         #endif
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Menu(L10n.text("Genres")) {
-                        ForEach(DiscoverGenres.ids(for: filter.kind), id: \.self) { id in
-                            Button {
-                                filter.genres = filter.genres.contains(id) ? [] : [id]
-                            } label: {
-                                if filter.genres.contains(id) { Label(L10n.text(DiscoverGenres.names[id] ?? ""), menuIcon: "checkmark") }
-                                else { Text(L10n.text(DiscoverGenres.names[id] ?? "")) }
-                            }
-                        }
-                    }
-                    if filter.company.isEmpty {
-                        Picker(L10n.text("Content Type"), selection: $filter.kind) {
-                            Text(L10n.text("Movies")).tag(TMDBCatalog.SearchKind.movie)
-                            Text(L10n.text("Series")).tag(TMDBCatalog.SearchKind.tv)
-                        }
-                    }
-                    Divider()
-
-                    Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { layout = layout == "grid" ? "list" : "grid" } } label: {
-                        Label(L10n.text(layout == "grid" ? "List View" : "Grid View"), menuIcon: layout == "grid" ? "list.bullet" : "square.grid.3x3")
-                    }
-                } label: { Image(systemName: "ellipsis") }
-                    .accessibilityIdentifier("discover.browse.layout")
+                DiscoverBrowseMenu(filter: $filter, layout: $layout, reduceMotion: reduceMotion).equatable()
             }
         }
         .onChange(of: filter.kind) { _, kind in filter.genres.formIntersection(DiscoverGenres.ids(for: kind)) }
@@ -204,6 +181,57 @@ struct DiscoverBrowseView: View {
         } catch { if token == generation && !Task.isCancelled { failed = true } }
     }
 }
+
+
+#if !os(tvOS)
+/// The page's ⋯ menu: Genres, Content Type, and Grid or List. Built only from what it shows: as part of the page it was
+/// built again each time results arrived (Load More, the first pages), which put an open Genres list back at its top
+/// while it was being scrolled (#7515).
+private struct DiscoverBrowseMenu: View, Equatable {
+    @Binding var filter: TMDBCatalog.Filter
+    @Binding var layout: String
+    let reduceMotion: Bool
+    /// What the menu is built from, as plain values for `==`.
+    private let shown: TMDBCatalog.Filter
+    private let shownLayout: String
+
+    init(filter: Binding<TMDBCatalog.Filter>, layout: Binding<String>, reduceMotion: Bool) {
+        _filter = filter; _layout = layout; self.reduceMotion = reduceMotion
+        shown = filter.wrappedValue; shownLayout = layout.wrappedValue
+    }
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.shown == b.shown && a.shownLayout == b.shownLayout && a.reduceMotion == b.reduceMotion
+    }
+
+    var body: some View {
+        Menu {
+            Menu(L10n.text("Genres")) {
+                ForEach(DiscoverGenres.ids(for: filter.kind), id: \.self) { id in
+                    Button {
+                        filter.genres = filter.genres.contains(id) ? [] : [id]
+                    } label: {
+                        if filter.genres.contains(id) { Label(L10n.text(DiscoverGenres.names[id] ?? ""), menuIcon: "checkmark") }
+                        else { Text(L10n.text(DiscoverGenres.names[id] ?? "")) }
+                    }
+                }
+            }
+            if filter.company.isEmpty {
+                Picker(L10n.text("Content Type"), selection: $filter.kind) {
+                    Text(L10n.text("Movies")).tag(TMDBCatalog.SearchKind.movie)
+                    Text(L10n.text("Series")).tag(TMDBCatalog.SearchKind.tv)
+                }
+            }
+            Divider()
+
+            Button { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { layout = layout == "grid" ? "list" : "grid" } } label: {
+                Label(L10n.text(layout == "grid" ? "List View" : "Grid View"), menuIcon: layout == "grid" ? "list.bullet" : "square.grid.3x3")
+            }
+        } label: { Image(systemName: "ellipsis") }
+            .accessibilityIdentifier("discover.browse.layout")
+    }
+}
+#endif
 
 extension TMDBCatalog.Filter {
     static func genre(_ id: Int, type: TMDBMatch.MediaType) -> Self {

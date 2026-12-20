@@ -98,7 +98,7 @@ public struct SubtitleFileHash: Sendable, Equatable {
         var request = URLRequest(url: url, timeoutInterval: 6)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         request.setValue("bytes=\(from)-\(from + Int64(count) - 1)", forHTTPHeaderField: "Range")
-        guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
+        guard let (bytes, response) = try? await session.httpBytes(for: request) else { return nil }
         guard let http = response as? HTTPURLResponse, http.statusCode == 206,
               let range = http.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+)$/),
               Int64(range.1) == from, let total = Int64(range.3) else {

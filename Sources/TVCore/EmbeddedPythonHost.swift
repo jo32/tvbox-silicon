@@ -37,10 +37,14 @@ public actor EmbeddedPythonHost {
         }
     }
 
+    /// Whether a source or music channel asked Python for something since the app started: Python runs then.
+    private var used = false
+
     public func request(site: Site, scriptURL: URL, params: [String: String], http: HTTPClient, origin: URL) async throws -> [String: JSONValue] {
         guard Self.available, let resources = Bundle.main.resourcePath else {
             throw TVError.unsupported(L10n.text("This source requires a Python runtime, which is not available on this platform."))
         }
+        used = true
         let data = try await PluginDownloads.shared.data(at: scriptURL, http: http)
         try PluginDownloads.refuseWebPageScript(data)
         // A private script's source goes to the host in the request, never to a file (PrivateScript).
@@ -94,9 +98,20 @@ public actor EmbeddedPythonHost {
 
     /// Music uses the same bounded worker, request IDs and cooperative cancellation as spiders.
     func requestMusic(_ input: [String: JSONValue], search: Bool) async throws -> [String: JSONValue] {
+        try await requestGeneric(input, search: search)
+    }
+
+    /// A comic spider (`ComicPythonHost`) too: it names its own session, profile and script,
+    /// and its calls are the TVBox params a video spider answers.
+    func requestManga(_ input: [String: JSONValue], search: Bool) async throws -> [String: JSONValue] {
+        try await requestGeneric(input, search: search)
+    }
+
+    private func requestGeneric(_ input: [String: JSONValue], search: Bool) async throws -> [String: JSONValue] {
         guard Self.available, let resources = Bundle.main.resourcePath else {
             throw TVError.unsupported(L10n.text("This source requires a Python runtime, which is not available on this platform."))
         }
+        used = true
         var input = input
         input["proxy"] = EmbeddedNodeHost.systemProxy()
         input["cloudflare"] = await CloudflareRelay.shared.settings()
@@ -112,6 +127,18 @@ public actor EmbeddedPythonHost {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         let identity = Data((scriptURL.absoluteString + "\n" + site.key + "\n" + site.api + "\n" + origin.absoluteString).utf8) + (try encoder.encode(site.raw))
         return PluginChecksum.sha256(identity)
+    }
+
+    /// Closes every source with no request under way and nothing played through its proxy in the last five minutes
+    /// (host.py `trim`); each one's next request opens it again, its profile kept. For an app that has left the screen
+    /// (BackgroundMemory): each source keeps its spider, its modules and the last response its proxy sent (up to 512 MB)
+    /// in the app's one interpreter while the app is suspended. Never starts Python.
+    public func releaseIdle() async {
+        guard used, let resources = Bundle.main.resourcePath,
+              let response = try? await worker.immediate(resources: resources, json: #"{"command":"trim"}"#),
+              let envelope = try? JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8)),
+              case .number(let closed)? = envelope["result"], closed > 0 else { return }
+        Diagnostics.shared.record(.info, "python", "closed \(Int(closed)) idle source(s) in the background")
     }
 
     /// Closes the source's spider when no request uses it, so that its next request opens it afresh and its script runs

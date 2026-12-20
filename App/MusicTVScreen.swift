@@ -28,10 +28,18 @@ struct MusicPlayerScreen: View {
                         MusicSoundController.shared.summary, MusicAudioSources(music).revision, music.failure ?? "", String(music.busy)]
             .joined(separator: "|")
         MusicNativePlayer(store: store, showsLyrics: $showsLyrics, video: video, revision: revision).modifier(MusicPlaylistToastHost(bottomPadding: 160))
+            .musicInstrumentalChoices()
             .ignoresSafeArea()
             .onChange(of: music.track == nil) { _, gone in if gone { dismiss() } }
             .musicVideoLookup(music.track, into: $video)
     }
+}
+
+/// Clicking left or right on the remote in Now Playing: back and ahead 10 seconds, as everywhere on Apple TV, or, with
+/// this on, the previous and next song, as in Apple Music (#4397). Off until turned on in Music Settings.
+enum MusicRemoteSkipsSongs {
+    static let key = "music.remoteSkipsSongs"
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
 }
 
 /// AVKit lays its bottom controls into the TV's overscan margin when told there is no safe area;
@@ -52,12 +60,20 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
     @Binding var showsLyrics: Bool
     let video: MusicVideo?
     let revision: String
-    final class Coordinator { var host: UIHostingController<AnyView>? }
+    @MainActor final class Coordinator: NSObject, @preconcurrency AVPlayerViewControllerDelegate {
+        var host: UIHostingController<AnyView>?
+        weak var store: Store?
+        // AVKit asks these when its skipping behavior is `.skipItem` (Left and Right Change Songs).
+        func skipToNextItem(for playerViewController: AVPlayerViewController) { store?.music.next() }
+        func skipToPreviousItem(for playerViewController: AVPlayerViewController) { store?.music.previous() }
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = MusicPlayerController()
         controller.player = store.music.player
+        context.coordinator.store = store
+        controller.delegate = context.coordinator
         let host = UIHostingController(rootView: overlay)
         host.view.backgroundColor = .clear
         host.view.isUserInteractionEnabled = false
@@ -79,11 +95,17 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
         let music = store.music
         if controller.player !== music.player { controller.player = music.player }
         context.coordinator.host?.rootView = overlay
+        let skipsSongs = MusicRemoteSkipsSongs.isOn
+        if controller.skippingBehavior != (skipsSongs ? .skipItem : .default) { controller.skippingBehavior = skipsSongs ? .skipItem : .default }
+        if skipsSongs, let queue = music.queue {
+            controller.isSkipForwardEnabled = queue.nextIndex(repeat: music.queueRepeat) != nil
+            controller.isSkipBackwardEnabled = !queue.tracks.isEmpty
+        }
         var items: [UIMenuElement] = []
         if let queue = music.queue, queue.tracks.count > 1 {
             // With the whole queue repeating, the last song is followed by the first, and the first goes back to the last.
-            let previous = queue.previousIndex(repeat: music.activeRepeat).map { queue.tracks[$0].title }
-            let next = queue.nextIndex(repeat: music.activeRepeat).map { queue.tracks[$0].title }
+            let previous = queue.previousIndex(repeat: music.queueRepeat).map { queue.tracks[$0].title }
+            let next = queue.nextIndex(repeat: music.queueRepeat).map { queue.tracks[$0].title }
             items.append(UIAction(title: L10n.text("Previous"), subtitle: previous, image: UIImage(systemName: "backward.end.fill")) { _ in music.previous() })
             items.append(UIAction(title: L10n.text("Next"), subtitle: next, image: UIImage(systemName: "forward.end.fill"),
                                   attributes: next == nil ? [.disabled] : []) { _ in music.next() })
@@ -115,16 +137,31 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
                     open(Route { AnyView(MusicTrackAlbumView(track: track)) })
                 })
             }
+            // Similar Songs (#7286) and the song's instrumental version (#7432), as in the song's menu elsewhere.
+            if track.source == nil {
+                items.append(UIAction(title: L10n.text("Play Similar Songs"), image: MenuIcon.uiImage("dot.radiowaves.left.and.right")) { _ in
+                    music.startRadio(from: track)
+                })
+            }
+            if MusicInstrumental.canLook(track) {
+                items.append(UIAction(title: L10n.text("Find Instrumental Version"), image: MenuIcon.uiImage("mic.slash")) { _ in
+                    MusicInstrumentalSearch.start(track, music: music)
+                })
+            }
         }
         // Repeat is for songs; an audiobook's chapters go on to the next (#3907).
         if let queue = music.queue, !queue.tracks.isEmpty, music.offersRepeat {
-            let repeats = MusicRepeatMode.allCases.map { mode in
-                UIAction(title: mode.label, state: music.repeatMode == mode ? .on : .off) { _ in music.setRepeat(mode) } as UIMenuElement
+            // How songs are picked, then whether the list starts over (#7890): Repeat One left the repeat choices for
+            // the play order, beside In Order and Shuffle.
+            let orders = MusicPlayOrder.allCases.filter { $0 != .shuffle || queue.tracks.count > 1 }.map { order in
+                UIAction(title: order.label, image: MenuIcon.uiImage(order.symbol), state: music.playOrder == order ? .on : .off) { _ in
+                    music.setPlayOrder(order)
+                } as UIMenuElement
             }
-            items.append(UIMenu(title: music.repeatMode.label, image: UIImage(systemName: music.repeatMode.symbol), children: repeats))
-            if queue.tracks.count > 1 {
-                items.append(UIAction(title: L10n.text("Shuffle"), image: UIImage(systemName: "shuffle"), state: music.shuffled ? .on : .off) { _ in music.toggleShuffle() })
-            }
+            items.append(UIMenu(title: music.playOrder.label, image: MenuIcon.uiImage(music.playOrder.symbol), children: orders))
+            items.append(UIAction(title: L10n.text("Repeat All"), image: MenuIcon.uiImage("repeat"), state: music.activeListRepeat ? .on : .off) { _ in
+                music.toggleListRepeat()
+            })
         }
         if let video, let track = music.track {
             let store = store

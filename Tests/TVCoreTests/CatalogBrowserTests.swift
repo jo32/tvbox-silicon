@@ -43,6 +43,23 @@ private func page(_ names: [String], pageCount: Int) -> CatalogPage {
     #expect(model.videos.first?.name == "recovered")
 }
 
+/// Issue #8208: a drive source whose sign-in expired says so beside the words, so its page can offer Cloud
+/// Drive Accounts as the drive's folder page does; any other failure, and a later success, clear it.
+@MainActor @Test func catalogDriveSignInFailureIsKeptBesideTheError() async {
+    let model = CatalogBrowser()
+    await model.load(.home) { _ in throw CloudFilesError.signInRequired("Xunlei") }
+    #expect(model.error != nil)
+    #expect(model.errorNeedsDriveSignIn)
+    await model.load(.home) { _ in throw URLError(.timedOut) }
+    #expect(model.error != nil)
+    #expect(!model.errorNeedsDriveSignIn)
+    await model.load(.home) { _ in throw CloudFilesError.signInRequired("UC") }
+    #expect(model.errorNeedsDriveSignIn)
+    await model.load(.home) { _ in page("recovered") }
+    #expect(model.error == nil)
+    #expect(!model.errorNeedsDriveSignIn)
+}
+
 /// Issue #513: scrolling past the last cover appends the category's next page instead of stopping at a pager.
 @MainActor @Test func catalogLoadMoreAppendsPagesUntilTheSourceRunsOut() async {
     let model = CatalogBrowser()

@@ -24,6 +24,8 @@ import CoreAudio
     @ObservationIgnored private var mpvByChoice = false
     /// Automatic plays this file in AetherEngine for its Dolby Vision 7 FEL (`DolbyVisionFEL.playsInAether`).
     @ObservationIgnored private var aetherForFEL = false
+    /// This file plays in AetherEngine for its AV1 picture, which AVPlayer can't show here (`AV1Playback`, #8060).
+    @ObservationIgnored private var aetherForAV1 = false
     /// The video player's volume, remembered across launches. Every change goes through the KVO observer below:
     /// AVKit's own slider, the Mac wheel and arrow keys, and the Sleep Timer's fade (which restores its starting level).
     private static func storedVolume() -> Float {
@@ -713,6 +715,8 @@ import CoreAudio
     @ObservationIgnored private var wasOnAirPlay = false
     @ObservationIgnored private var restoreAfterAirPlay = false
     @ObservationIgnored private var routeObserver: NSObjectProtocol?
+    @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
+    @ObservationIgnored private var wasPlayingBeforeInterruption = false
     @ObservationIgnored private var externalObservation: NSKeyValueObservation?
     @ObservationIgnored private var loggedRoute: String?
     #elseif os(tvOS)
@@ -723,23 +727,26 @@ import CoreAudio
     @ObservationIgnored private var airPlaySpeaker: Task<Void, Never>?
     #endif
     /// The drive plays its transcoded copy, which has none of the file's subtitles (#1343).
-    var playsDriveCopy: Bool { automatic.map(CloudStreams.isDriveCopy) ?? false }
-    /// That copy, with why the drive didn't hand over the file.
-    var driveCopy: CloudStreams.DriveCopy? { automatic.flatMap(CloudStreams.driveCopy) }
-    /// What the drive gave instead of the file, said once as the copy's picture first shows (`DriveCopyNotice`): a
-    /// transcode loses what the file had (Dolby Vision, HDR, its other tracks), and the player can't tell that otherwise.
-    private(set) var driveCopyNotice: String?
+    var playsDriveCopy: Bool { driveCopy != nil }
+    /// That copy, with why the drive didn't hand over the file. Through the HLS adapter (the Mac, or mpv and
+    /// AetherEngine reading it, #7119) the episode plays the adapter's address, and the copy is the one it reads.
+    var driveCopy: CloudStreams.DriveCopy? { automatic.flatMap(CloudStreams.driveCopy) ?? proxyOrigin.flatMap(CloudStreams.driveCopy) }
+    /// A line said once at the top of the picture for a few seconds (`DriveCopyNotice`): what
+    /// the drive gave instead of the file, or why a picked engine can't take this video.
+    private(set) var playerNotice: String?
     @ObservationIgnored private var driveCopyNoticed: URL?
-    private func noticeDriveCopy() {
-        guard let url = automatic, url != driveCopyNoticed, let copy = CloudStreams.driveCopy(url) else { return }
-        driveCopyNoticed = url
-        let notice = copy.notice
-        driveCopyNotice = notice
-        Diagnostics.shared.record(.info, "player", "drive copy refused=\(copy.refused) reason=\(copy.reason != nil)")
+    private func showNotice(_ notice: String) {
+        playerNotice = notice
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(8))
-            if self?.driveCopyNotice == notice { self?.driveCopyNotice = nil }
+            if self?.playerNotice == notice { self?.playerNotice = nil }
         }
+    }
+    private func noticeDriveCopy() {
+        guard let url = automatic, url != driveCopyNoticed, let copy = driveCopy else { return }
+        driveCopyNoticed = url
+        Diagnostics.shared.record(.info, "player", "drive copy refused=\(copy.refused) reason=\(copy.reason != nil)")
+        showNotice(copy.notice)
     }
     /// The live room playing (at the quality chosen), when it opens again with a fresh address (`LiveReopen`), and
     /// when its stream last became ready.
@@ -838,8 +845,14 @@ import CoreAudio
     func togglePlayback() {
         cancelSleepFade()
         if let mpv {
+            // Resuming an engine re-activates the audio session as AVPlayer's path does (#7396):
+            // after a pause or a stall the session can be inactive, and AirPods then play silence.
+            if mpv.paused { reactivateAudioSession() }
             mpv.toggle()
             paused = mpv.paused
+            #if os(macOS)
+            displayAwake.hold(!paused)
+            #endif
             return
         }
         if player.timeControlStatus == .paused {
@@ -850,22 +863,28 @@ import CoreAudio
             }
             replayReopenPaused = false
             recoveryPause.clear()
-            #if !os(macOS)
-            // A muted preview may have left the session mixing (`MutedPreviewAudio`) while this player was paused.
-            let session = AVAudioSession.sharedInstance()
-            if session.category != .playback {
-                try? session.setCategory(.playback, mode: .moviePlayback)
-            }
-            try? session.setActive(true)
-            // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
-            // the system actually applied, for logs the viewer sends from Settings.
-            Diagnostics.shared.record(.info, "player",
-                "audio start category=\(session.category.rawValue) mode=\(session.mode.rawValue) output=\(session.outputVolume) player=\(player.volume) route=\(Self.audioRoute())")
-            #endif
+            reactivateAudioSession()
             player.play()
         } else { player.pause() }
         // The button follows the tap at once; the player's status (observed below) confirms it a moment later.
         paused = player.rate == 0
+    }
+
+    /// The audio session as playback needs it, re-activated on every resume: a muted preview may have
+    /// left it mixing (`MutedPreviewAudio`) while this player was paused, and an interruption or a
+    /// stall can leave it inactive, which AirPods answer with silence (#7396).
+    private func reactivateAudioSession() {
+        #if !os(macOS)
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playback {
+            try? session.setCategory(.playback, mode: .moviePlayback)
+        }
+        try? session.setActive(true)
+        // Reports of video far louder than music on iPad + wired EarPods (#5314, #5768): record what
+        // the system actually applied, for logs the viewer sends from Settings.
+        Diagnostics.shared.record(.info, "player",
+            "audio start category=\(session.category.rawValue) mode=\(session.mode.rawValue) output=\(session.outputVolume) player=\(player.volume) route=\(Self.audioRoute())")
+        #endif
     }
 
     func skip(_ seconds: Double) {
@@ -1822,6 +1841,13 @@ import CoreAudio
         boost = throttle.map { Float($0.rate) }
         boostWanted = boost.flatMap { rate in boostAsked.flatMap { $0 > rate ? $0 : nil } }
         boostAtLimit = boostWanted != nil && throttle?.limited == false
+        // mpv and AetherEngine play in AVPlayer's place, whose rate stays 0, so a hold never sped them up (#7887): the
+        // hold's speed is theirs, and the chosen speed again once it ends.
+        if let mpv {
+            let rate = boost ?? chosenSpeed
+            if mpv.speed != rate { mpv.setSpeed(rate) }
+            return
+        }
         guard player.rate != 0 else { return }
         let rate = boost ?? player.defaultRate
         // With video buffered ahead, straight on at the new speed (#1457): a plain `rate` lets AVPlayer first wait
@@ -1854,7 +1880,7 @@ import CoreAudio
         guard keepingUp, !showsPicture, !openingBuffer, !isLive, !streamed, item.preferredForwardBufferDuration == 0 else { return openingStart.loaded }
         openingBuffer = true
         item.preferredForwardBufferDuration = OpeningStart.buffer
-        Diagnostics.shared.record(.info, "player", String(format: "opening buffer=%.0fs loaded=%.1fs pace=%.2fx", OpeningStart.buffer, ahead, openingStart.pace ?? 0))
+        Diagnostics.shared.record(.info, "player", String(format: "opening buffer=%.0fs loaded=%.1fs pace=%.2fx", OpeningStart.buffer, ahead, openingStart.pace ?? 0.0))
         return openingStart.loaded
     }
     /// Back to AVPlayer's own buffer choice once the early start plays: the short one would keep it from reading ahead.
@@ -1863,7 +1889,11 @@ import CoreAudio
         openingBuffer = false
         item?.preferredForwardBufferDuration = 0
     }
-    private func clearBoost() { throttle = nil; boostAsked = nil; boost = nil; boostWanted = nil; boostAtLimit = false }
+    private func clearBoost() {
+        throttle = nil; boostAsked = nil; boost = nil; boostWanted = nil; boostAtLimit = false
+        // mpv and AetherEngine keep the hold's speed until told otherwise (`applyBoost`).
+        if let mpv, mpv.speed != chosenSpeed { mpv.setSpeed(chosenSpeed) }
+    }
     /// Once a second while a hold plays faster than normal: slower before the buffered video runs out, and faster
     /// again while the download keeps up.
     private func throttleBoost(_ item: AVPlayerItem) {
@@ -2024,6 +2054,29 @@ import CoreAudio
                 self.airPlayRouteChanged()
             }
         }
+        // A call pauses the player and deactivates the session; nothing resumed it afterwards, in
+        // picture-in-picture above all (#7424). Music and read-aloud already listen; video did not.
+        interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            // The notification isn't Sendable: its values are read here, before the main-actor closure.
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            MainActor.assumeIsolated {
+                guard let self, self.player.currentItem != nil,
+                      let raw, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                switch type {
+                case .began:
+                    self.wasPlayingBeforeInterruption = self.player.timeControlStatus != .paused
+                case .ended:
+                    if self.wasPlayingBeforeInterruption, options.contains(.shouldResume),
+                       self.player.timeControlStatus == .paused {
+                        try? AVAudioSession.sharedInstance().setActive(true)
+                        self.player.play()
+                    }
+                    self.wasPlayingBeforeInterruption = false
+                @unknown default: break
+                }
+            }
+        }
         externalObservation = player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] player, _ in
             let active = player.isExternalPlaybackActive
             Task { @MainActor [weak self] in
@@ -2070,6 +2123,7 @@ import CoreAudio
         secondarySubtitles.videoTitle = title
         subtitles.secondary = secondarySubtitles
         externalSubtitles.player = player
+        externalSubtitles.engineNativeShowing = { [weak self] in self?.mpv.map { $0.selectedSubtitle != nil } }
         externalSubtitles.changed = { [weak self] in self?.followSubtitleDelay() }
         // Generate Subtitles listens ahead of wherever playback is, in whichever engine plays (#6337).
         externalSubtitles.generated.position = { [weak self] in self?.currentSeconds }
@@ -2331,6 +2385,8 @@ import CoreAudio
     private var observation: NSKeyValueObservation?
     private var tracksObservation: NSKeyValueObservation?
     @ObservationIgnored private var observedAudioTracks: [CMPersistentTrackID] = []
+    /// The legible options the late subtitle restore last ran for, per generation (#7713).
+    @ObservationIgnored private var lateSubtitleRestore: (generation: UUID, options: [String])?
     private var failureObserver: NSObjectProtocol?
     private var preparation: Task<Void, Never>?
     /// The local HLS proxy the stream plays through, including ad filtering and recovery.
@@ -2495,8 +2551,14 @@ import CoreAudio
             self.qualities = liveQualities.isEmpty ? DashStreams.qualities(for: address) : liveQualities
             self.quality = liveQuality
             applyRememberedQuality()
-            if DanmakuSource.has(channel.url), let comments = await DanmakuSource.comments(for: channel.url),
-               self.generation == activeGeneration { self.sourceDanmaku = comments }
+            if DanmakuSource.has(channel.url) {
+                let comments = await DanmakuSource.comments(for: channel.url) ?? []
+                if self.generation == activeGeneration {
+                    self.sourceDanmaku = comments
+                    // None in the source's feed: automatic matching takes over (#7760).
+                    if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
+                }
+            }
             #if DEBUG
             if QADanmaku.rate > 0 { self.sourceDanmaku = QADanmaku.comments(rate: QADanmaku.rate) }
             #endif
@@ -2735,6 +2797,7 @@ import CoreAudio
             Task { if let seconds = try? await asset.load(.duration).seconds { CloudStreams.setDuration(seconds, for: url) } }
         }
         if url.scheme == CENCStreams.scheme { item.preferredForwardBufferDuration = CENCStreams.forwardBufferDuration }
+        else if !isLive, Remux.readsOnDevice(url) { item.preferredForwardBufferDuration = Remux.forwardBufferDuration() }
         item.textStyleRules = Self.subtitleRules()
         subtitles.attach(item)
         #if DEBUG
@@ -3227,6 +3290,23 @@ import CoreAudio
         if force || !audioChoices.isEmpty, UngroupedAudio.playOne(item, keeping: audioChoice, avoiding: ungroupedUnplayable) {
             Diagnostics.shared.record(.info, "player", "ungrouped audio tracks; playing one")
         }
+        // Subtitle tracks can arrive after the audio ones (#7713): restore the remembered pick whenever the
+        // legible options change, not only when the audio ids do — the gate below returns first otherwise.
+        if !force, item.status == .readyToPlay {
+            Task { [weak self] in
+                guard let self, self.item === item else { return }
+                await self.mediaTracks.load(item)
+                guard self.generation == activeGeneration, self.item === item, !self.externalSubtitles.manuallyChoseFile else { return }
+                let options = self.mediaTracks.legible?.options.map(\.displayName) ?? []
+                guard self.lateSubtitleRestore?.generation != activeGeneration
+                        || self.lateSubtitleRestore?.options != options else { return }
+                self.lateSubtitleRestore = (activeGeneration, options)
+                if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope, source: self.trackSource) {
+                    self.externalSubtitles.nativeChosen()
+                }
+                self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
+            }
+        }
         let ids = UngroupedAudio.trackIDs(item)
         guard force || ids != observedAudioTracks else { return }
         observedAudioTracks = ids
@@ -3244,17 +3324,6 @@ import CoreAudio
                 Diagnostics.shared.record(.info, "player", "audio track that decodes chosen")
             }
             self.audioChoice = choices.isEmpty ? nil : UngroupedAudio.playing(item)
-        }
-        if !force, item.status == .readyToPlay {
-            Task { [weak self] in
-                guard let self, self.item === item else { return }
-                await self.mediaTracks.load(item)
-                guard self.generation == activeGeneration, self.item === item, !self.externalSubtitles.manuallyChoseFile else { return }
-                if self.restoreSubtitleChoice(item, tracks: self.mediaTracks.legible, scope: self.subtitleScope, source: self.trackSource) {
-                    self.externalSubtitles.nativeChosen()
-                }
-                self.restoreSecondarySubtitleChoice(scope: self.subtitleScope)
-            }
         }
     }
 
@@ -3375,6 +3444,15 @@ import CoreAudio
                         }
                         guard self.checkingPicture else { return }
                         let refused = format.refused
+                        // AV1 that AVPlayer can't decode plays its sound alone: repackaged, AetherEngine takes the file
+                        // over and decodes it with dav1d (`AV1Playback`, #8060).
+                        if AV1Playback.refused(refused),
+                           AV1Playback.playsInAether(unplayable: true, engine: PlayerEngine.effective,
+                                                     aetherRuns: AetherEngineLoader.isAvailable, failed: self.failedEngines) {
+                            Diagnostics.shared.record(.info, "player", "av1 refused by AVPlayer; repackaging for AetherEngine")
+                            self.repackage(item, channel: channel, url: url, generation: activeGeneration)
+                            return
+                        }
                         // While it is repackaged, `checkingPicture` stays on: the once-a-second resume would otherwise
                         // jump to the saved position and play this item's sound with no picture until then (#515).
                         if Remux.showsPicture(refused) { self.repackage(item, channel: channel, url: url, generation: activeGeneration); return }
@@ -4181,7 +4259,7 @@ extension PlaybackSession {
         // On tvOS 27 the sound going to a HomePod (AirPlay) stops partway into an MP4 that AVPlayer reads itself, while
         // the player still plays (#2072, #1781); the same streams as local HLS keep it (Plozz #97). So on an AirPlay
         // route an MP4 is repackaged too, its picture copied. Experimental: when that can't be, it plays as before.
-        if prepared.url == address, !prepared.pluginProxy, Self.airPlayRoute, let source = await airPlayMP4Source(address, channel: channel) {
+        if prepared.url == address, !prepared.pluginProxy, Self.airPlayRoute, let source = await mp4Source(address, channel: channel) {
             if Task.isCancelled { await source.close(); throw CancellationError() }
             note(L10n.text("Repackaging the video for this device"))
             Diagnostics.shared.record(.info, "player", "airplay mp4 repackaged host=\(address.host() ?? "-")")
@@ -4192,6 +4270,23 @@ extension PlaybackSession {
             try Task.checkCancellation()
         }
         #endif
+        // mpv or AetherEngine picked (#7119): an MP4 AVPlayer would read itself is repackaged like an MKV, and the engine
+        // takes the file over from the repackager (`startMPVIfConverting`). Once the engines failed on it, it plays here.
+        let forEngine = !liveChannel && engineReadsDirectly(channel)
+        if forEngine, prepared.url == address {
+            let source = address.scheme == CENCStreams.scheme ? await CENCStreams.remuxSource(for: address) : await mp4Source(address, channel: channel)
+            if let source {
+                if Task.isCancelled { await source.close(); throw CancellationError() }
+                Diagnostics.shared.record(.info, "player", "mp4 repackaged for engine=\(PlayerEngine.effective.rawValue) host=\(address.host() ?? "-")")
+                if let url = try await Self.remux(source, channel: channel) {
+                    // The drive's stream AVPlayer would have read lets go: the repackager reads the file itself.
+                    if address.scheme == CloudStreams.scheme { CloudStreams.stop(address) }
+                    prepared.url = url
+                    return prepared
+                }
+                try Task.checkCancellation()
+            }
+        }
         if address.pathExtension.lowercased() == "mpd", ["http", "https"].contains(address.scheme),
            let master = await ContainerRescue.dashManifest(address, headers: channel.headers) {
             try Task.checkCancellation()
@@ -4214,11 +4309,15 @@ extension PlaybackSession {
         }
         #endif
         #if os(macOS)
-        let patience: HLSProxy.Patience? = .opening
+        var patience: HLSProxy.Patience? = .opening
         #else
-        let patience: HLSProxy.Patience? = !liveChannel ? (AdSkip.enabled && !Self.airPlayRoute && CastRelay.airPlayReach(address) == .direct ? .adFiltering : channel.replay != nil ? .probe : nil) : nil
+        var patience: HLSProxy.Patience? = !liveChannel ? (AdSkip.enabled && !Self.airPlayRoute && CastRelay.airPlayReach(address) == .direct ? .adFiltering : channel.replay != nil ? .probe : nil) : nil
         #endif
-        if let patience, prepared.url == address, address.pathExtension.lowercased() == "m3u8",
+        let namesPlaylist = address.pathExtension.lowercased() == "m3u8"
+        // mpv and AetherEngine read an HLS stream on the loopback, so for them it goes through the adapter, as on the Mac.
+        // So does an address that names no playlist, once its first answer is one (`adFiltering` turns the rest down).
+        if forEngine { patience = namesPlaylist ? .opening : .adFiltering }
+        if let patience, prepared.url == address, namesPlaylist || forEngine,
            ["http", "https"].contains(address.scheme), channel.url.scheme != DownloadLibrary.scheme {
             let adapter = HLSProxy(headers: channel.headers.merging(CloudStreams.playlistHeaders(for: address) ?? [:]) { $1 })
             do {
@@ -4241,7 +4340,7 @@ extension PlaybackSession {
                     // Some replay providers name a continuous transport stream .m3u8. AVPlayer may sit on its
                     // sound for 30 seconds without reporting the range error, so adapt the detected bytes now.
                     do {
-                        let stream = try await TSLive.open(address, headers: channel.headers)
+                        let stream = try await TSLive.open(address, headers: channel.headers, renew: liveRenewal(for: channel))
                         if Task.isCancelled { Remux.stop(stream); throw CancellationError() }
                         // Some devices reject the explicit HLG variant before requesting any media. Replay
                         // streams are opened afresh on every seek, so start with the compatible master while
@@ -4309,10 +4408,10 @@ extension PlaybackSession {
         }
     }
 
-    #if os(tvOS)
-    /// The MP4 file behind `address` (by its first bytes) for the repackager on an AirPlay route, read apart from the
-    /// stream AVPlayer would open, so that the episode still plays as it is when repackaging declines it.
-    private func airPlayMP4Source(_ address: URL, channel: Channel) async -> RemuxSource? {
+    /// The MP4 file behind `address` (by its first bytes) for the repackager, read apart from the stream AVPlayer would
+    /// open, so that the episode still plays as it is when repackaging declines it: on an AirPlay route (tvOS), and for
+    /// mpv or AetherEngine picked (#7119).
+    private func mp4Source(_ address: URL, channel: Channel) async -> RemuxSource? {
         switch address.scheme ?? "" {
         case "file":
             return ["mp4", "m4v", "mov"].contains(address.pathExtension.lowercased()) ? try? Remux.fileSource(address) : nil
@@ -4330,6 +4429,10 @@ extension PlaybackSession {
         }
     }
 
+    /// Extensions that name no MP4, whose first bytes aren't worth a request.
+    private static let namesNoMP4: Set<String> = ["m3u8", "m3u", "mpd", "ts", "m2ts", "mts", "flv", "mp3", "m4a", "aac", "flac", "wav"]
+
+    #if os(tvOS)
     /// The sound went to an AirPlay speaker (a HomePod) after the episode was prepared. The route is known only once the
     /// player's audio session is active, so the first episode after the app opened was checked too early: its MP4
     /// played as it is, which loses the sound partway on tvOS 27 (#6434, #2072), while later episodes were repackaged.
@@ -4344,7 +4447,7 @@ extension PlaybackSession {
         airPlaySpeaker = Task { [weak self] in
             guard let self else { return }
             defer { if self.generation == active { self.airPlaySpeaker = nil } }
-            guard let source = await self.airPlayMP4Source(address, channel: channel) else { return }
+            guard let source = await self.mp4Source(address, channel: channel) else { return }
             guard !Task.isCancelled, self.generation == active, self.automatic == address else { await source.close(); return }
             guard let url = try? await Self.remux(source, channel: channel, copyingPicture: true) else { return }
             guard !Task.isCancelled, self.generation == active, self.automatic == address, self.player.currentItem === current else {
@@ -4366,9 +4469,6 @@ extension PlaybackSession {
             if address.scheme == CloudStreams.scheme { CloudStreams.stop(address) }
         }
     }
-
-    /// Extensions that name no MP4, whose first bytes aren't worth a request.
-    private static let namesNoMP4: Set<String> = ["m3u8", "m3u", "mpd", "ts", "m2ts", "mts", "flv", "mp3", "m4a", "aac", "flac", "wav"]
     #endif
 
     /// The local HLS adapter, or repackager, of a stream that won't play after all.
@@ -4474,7 +4574,18 @@ extension PlaybackSession {
         guard sleepFadeRevision != SleepTimer.shared.revision else { return }
         sleepFadeRevision = SleepTimer.shared.revision
         player.actionAtItemEnd = .pause
-        sleepFade.start(player) { [weak self] in self?.player.pause() }
+        guard let mpv else {
+            sleepFade.start(player) { [weak self] in self?.player.pause() }
+            return
+        }
+        // mpv/AetherEngine plays instead of `player`, which stays empty: the AVPlayer fade above would
+        // pause at once and pause only the empty player, so the video played on. Fade the player's
+        // volume instead — the sound observer forwards it to the engine — and pause the engine itself.
+        sleepFade.start(volume: { [weak self] in self?.player.volume ?? 0 },
+                        isCurrent: { [weak self, weak mpv] in self?.mpv === mpv },
+                        shouldContinue: { [weak mpv] in mpv?.paused == false },
+                        setVolume: { [weak self] in self?.player.volume = $0 },
+                        pause: { [weak self] in self?.pausePlayback() })
     }
 
     private func cancelSleepFade() {
@@ -4547,8 +4658,10 @@ extension PlaybackSession {
         #endif
         if DanmakuSource.has(channel.url) {
             Task { [weak self] in
-                guard let comments = await DanmakuSource.comments(for: channel.url), let self, self.generation == activeGeneration else { return }
+                let comments = await DanmakuSource.comments(for: channel.url) ?? []
+                guard let self, self.generation == activeGeneration else { return }
                 self.sourceDanmaku = comments
+                if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
             }
         }
         if upcomingSkippedIntro { showIntroSkipped(from: 0) }
@@ -5165,29 +5278,60 @@ extension PlaybackSession {
         if !restored.isEmpty { Diagnostics.shared.record(.info, "mpv", "tracks restored \(restored.joined(separator: " "))") }
     }
 
+    /// mpv or AetherEngine picked, and not failed on this episode yet: it plays the MP4s and HLS streams AVPlayer would
+    /// open itself too (#7119). Not live TV or a replay: reopening them, renewing their addresses and the replay's seeks
+    /// work on AVPlayer's item, and their HLS adapter serves AVPlayer.
+    private func engineReadsDirectly(_ channel: Channel) -> Bool {
+        MPVPlayback.enabled && PlayerEngine.effective.readsDirectly(failed: failedEngines) && !isLive && channel.replay == nil
+    }
+
+    /// Whether mpv and AetherEngine can read the HLS stream at `url` themselves: one the app serves on this device's
+    /// loopback, which sends the source's headers and cookies with every request and needs no TLS of the engine. The
+    /// episode's HLS adapter (`prepare` starts one for them), a stream the repackager serves (not a live one), or a
+    /// download's. A DASH stream (Bilibili, `.mpd`) has no such address: AVFoundation alone reads `DashStreams`.
+    private func engineReadsStream(_ url: URL, channel: Channel) -> Bool {
+        proxy?.serves(url) == true || Remux.isSegmented(url) && Remux.liveTransfer(for: url) == nil
+            || channel.url.scheme == DownloadLibrary.scheme && HLSProxy.isLoopbackPlaylist(url)
+    }
+
     fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard MPVPlayback.enabled, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
-        // Read before the hand-off, which forgets the file: what the tags say of its Dolby Vision, whichever engine plays.
-        let vision = Remux.dolbyVisionSource(url)
-        // Dolby Vision 7 with a full enhancement layer: Automatic plays it in AetherEngine, which composes both layers.
-        let fel = DolbyVisionFEL.playsInAether(vision, engine: PlayerEngine.effective, isOn: DolbyVisionFEL.isOn(),
+        let file = Remux.isRemuxed(url) && !Remux.isSegmented(url)
+        // An AV1 picture AVPlayer can't show here: AetherEngine plays it, also with AVPlayer picked (#8060).
+        let av1 = file && AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: PlayerEngine.effective,
+                                                    aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
+        guard MPVPlayback.enabled || av1 else { return false }
+        let input: MPVPlayback.Input, engine: PlayerEngine
+        var vision: DolbyVisionSource?, fel = false, converts = false
+        if file {
+            // Read before the hand-off, which forgets the file: what the tags say of its Dolby Vision, whichever engine plays.
+            vision = Remux.dolbyVisionSource(url)
+            // Dolby Vision 7 with a full enhancement layer: Automatic plays it in AetherEngine, which composes both layers.
+            fel = DolbyVisionFEL.playsInAether(vision, engine: PlayerEngine.effective, isOn: DolbyVisionFEL.isOn(),
                                                aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
-        guard let engine = fel ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
-        let converts = Remux.convertsHDRPicture(url)
-        guard MPVPlayback.forced || converts || fel, let source = Remux.handOff(url) else { return false }
-        mpvByChoice = !converts && !fel
+            guard let chosen = fel || av1 ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
+            converts = Remux.convertsHDRPicture(url)
+            guard MPVPlayback.forced || converts || fel || av1, let source = Remux.handOff(url) else { return false }
+            engine = chosen; input = .file(source, name: channel.url.lastPathComponent)
+        } else {
+            // An HLS stream AVPlayer would read itself, with mpv or AetherEngine picked (#7119): the engine reads it.
+            guard engineReadsDirectly(channel), engineReadsStream(url, channel: channel),
+                  let chosen = PlayerEngine.effective.engine(after: failedEngines) else { return false }
+            engine = chosen; input = .stream(url)
+        }
+        mpvByChoice = !converts && !fel && !av1
         aetherForFEL = fel
+        aetherForAV1 = av1
         stopMPV()
-        // Player Engine set to AetherEngine: every file the repackager opens plays there (mpv once it failed); otherwise mpv.
+        // Player Engine set to AetherEngine: every video it reads plays there (mpv once it failed); otherwise mpv.
         let playback = MPVPlayback(engine: engine)
         playback.dolbyVision = vision
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
-        Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(fel ? "dv7-fel" : converts ? "hdr-to-sdr" : "chosen") resume=\(Int(start ?? 0))s")
+        let reason = fel ? "dv7-fel" : av1 ? "av1" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
+        Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(reason) resume=\(Int(start ?? 0))s")
         do {
-            try playback.start(source, name: channel.url.lastPathComponent, start: start, speed: chosenSpeed,
-                               volume: player.volume, muted: player.isMuted)
+            try playback.start(input, start: start, speed: chosenSpeed, volume: player.volume, muted: player.isMuted)
         } catch {
             Diagnostics.shared.failure(playback.engine.rawValue, "start", error)
             fallBackFromMPV(channel, reason: (error as? LocalizedError)?.errorDescription ?? "\(error)", generation: active,
@@ -5195,7 +5339,15 @@ extension PlaybackSession {
             return true
         }
         mpv = playback
-        paused = false; buffering = true
+        // A reopen that must stay paused (an engine switch or a reconnect while paused) pauses the
+        // engine it just started; a fresh start consumes nothing and plays.
+        if recoveryPause.consumeStayPaused() { playback.pause(); paused = true } else { paused = false }
+        #if os(macOS)
+        // The engine plays with `player` empty, so its timeControlStatus observer — the only other
+        // hold on the display — never fires for it, and the Mac could sleep mid-film (#8038).
+        displayAwake.hold(!paused)
+        #endif
+        buffering = true
         playback.onTracks = { [weak self, weak playback] in
             guard let self, let playback, self.mpv === playback, self.generation == active else { return }
             self.restoreMPVChoices(playback)
@@ -5226,6 +5378,7 @@ extension PlaybackSession {
             guard !self.showsPicture else { return }
             self.showsPicture = true
             self.noticeDriveCopy()
+            if self.aetherForAV1 { self.showNotice(AV1Playback.notice) }
             self.releaseSound()
             self.countPlay(.started)
             let waited = Date().timeIntervalSince(self.openedAt)
@@ -5287,6 +5440,9 @@ extension PlaybackSession {
                     // A file: the seek bar shows once its length is known.
                     if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
                     self.paused = mpv.paused
+                    #if os(macOS)
+                    self.displayAwake.hold(!mpv.paused)
+                    #endif
                 }
                 if tick % 20 == 0 { self.saveHistory() }
                 tick += 1
@@ -5300,7 +5456,9 @@ extension PlaybackSession {
     /// length need. AVPlayer's logs have nothing while an engine plays, so the wait said the server hadn't answered
     /// at all, also while the bytes came in or the engine itself stood still (12-17).
     private func sampleEngineTransfer(_ mpv: MPVPlayback, history: inout [(date: Date, bytes: Int64)]) {
-        guard let bytes = mpv.transfer else { transfer = Transfer(); return }
+        // A stream the engine reads through the HLS adapter: the adapter counts its bytes.
+        let adapter = proxy.map { (received: $0.stats.snapshot.received, host: $0.stats.snapshot.host) }
+        guard let bytes = mpv.transfer ?? adapter else { transfer = Transfer(); return }
         let now = Date()
         var next = Transfer(received: bytes.received)
         history.append((now, bytes.received))
@@ -5317,7 +5475,12 @@ extension PlaybackSession {
     var currentSeconds: Double { mpv?.position ?? player.currentTime().seconds }
 
     func pausePlayback() {
-        if let mpv { mpv.pause(); paused = true } else { player.pause() }
+        if let mpv {
+            mpv.pause(); paused = true
+            #if os(macOS)
+            displayAwake.hold(false)
+            #endif
+        } else { player.pause() }
     }
 
     /// A seek in whichever engine plays, landing up to `tolerance` seconds either side (exact at 0).
@@ -5379,7 +5542,17 @@ extension PlaybackSession {
     func switchEngine(to engine: PlayerEngine) {
         guard engine != PlayerEngine.current else { return }
         PlayerEngine.current = engine
-        guard let channel = playing, !isLive, changesEngine(to: engine) else { return }
+        guard let channel = playing else { return }
+        guard changesEngine(to: engine) else {
+            // The choice is kept for the next video, but this one can't move: say so instead
+            // of leaving the viewer with a ticked menu and no change (#7119). Live TV and replays
+            // stay with AVPlayer (`engineReadsDirectly`).
+            noticeEngineKept(engine)
+            return
+        }
+        // Switching while paused stays paused: the reopened item (either engine) must not start
+        // playing by itself. The AVPlayer paths consume this where they would play; mpv's start does.
+        recoveryPause.noteReconnect(currentlyPaused: paused, fromFailure: false, at: ProcessInfo.processInfo.systemUptime)
         let resume = currentSeconds
         let active = generation
         Diagnostics.shared.record(.info, "player", "engine switched to=\(engine.rawValue) at=\(Int(resume))s")
@@ -5402,21 +5575,37 @@ extension PlaybackSession {
             self.adoptHLSAdapter(prepared, channel: channel, generation: active)
             self.configure(channel, url: prepared.url, generation: active)
             self.automatic = prepared.url
+            // AVPlayer opened it again after all: `prepare` found nothing mpv or AetherEngine reads (a DASH stream,
+            // an address that sends no playlist and no MP4).
+            if self.mpv == nil, self.item != nil, PlayerEngine.effective.readsDirectly(failed: []) { self.noticeEngineKept(engine) }
         }
     }
 
-    /// Whether `engine` would play the episode in the other engine: a file mpv can't take (HLS, MP4 AVPlayer opens
-    /// itself) stays with AVPlayer, and Automatic keeps whichever already plays it for its own reason.
+    /// The picked engine can't take the episode playing: the choice is kept for the next video (#7119).
+    private func noticeEngineKept(_ engine: PlayerEngine) {
+        Diagnostics.shared.record(.info, "player", "engine pick kept for next video to=\(engine.rawValue)")
+        showNotice(L10n.text("This video stays with its current player engine. The choice applies to the next video it can play."))
+    }
+
+    /// Whether `engine` would play the episode in the other engine. Automatic keeps whichever already plays it for its
+    /// own reason. HLS and MP4 that AVPlayer opens itself go to mpv or AetherEngine too (#7119), not live TV or a replay
+    /// (`engineReadsDirectly`), nor DASH (only AVFoundation reads `DashStreams`); `switchEngine` says so, also when
+    /// `prepare` found nothing the engine reads after all.
     private func changesEngine(to engine: PlayerEngine) -> Bool {
         if let mpv {
             switch engine {
-            case .avPlayer: return true
+            // AV1 that AVPlayer can't show stays in AetherEngine with either (`AV1Playback`).
+            case .avPlayer: return !aetherForAV1
             // Automatic plays in mpv only a file it would convert (`mpvByChoice` false).
-            case .automatic: return aetherForFEL ? false : mpvByChoice || mpv.engine != .mpv
+            case .automatic: return aetherForFEL || aetherForAV1 ? false : mpvByChoice || mpv.engine != .mpv
             case .mpv, .aether: return mpv.engine != engine
             }
         }
-        guard let url = automatic, Remux.isRemuxed(url), !Remux.isSegmented(url) else { return false }
+        guard let url = automatic else { return false }
+        guard Remux.isRemuxed(url), !Remux.isSegmented(url) else {
+            guard let channel = playing, url.scheme != DashStreams.scheme else { return false }
+            return PlayerEngine.effective.readsDirectly(failed: []) && MPVPlayback.enabled && !isLive && channel.replay == nil
+        }
         switch engine {
         case .avPlayer: return false
         case .mpv: return true
@@ -5425,6 +5614,8 @@ extension PlaybackSession {
             return !failedEngines.contains(.mpv) && Remux.convertsHDRPicture(url)
                 || DolbyVisionFEL.playsInAether(Remux.dolbyVisionSource(url), engine: .automatic, isOn: DolbyVisionFEL.isOn(),
                                                 aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
+                || AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: .automatic,
+                                             aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
         }
     }
 

@@ -122,6 +122,8 @@ if [ -n "$PROFILE" ]; then
   [ "${APP_ID:-$(pb ':Entitlements:application-identifier' "$PROFILE_PLIST")}" = "$TEAM.$BUNDLE" ] || problems+=("not for $BUNDLE")
   [ "$(pb ':ProvisionsAllDevices' "$PROFILE_PLIST")" = true ] || problems+=("not a Developer ID profile")
   [[ -n $ALLOWED_KVS && $KVS == $ALLOWED_KVS ]] || problems+=("no iCloud key-value storage for $KVS (allows '$ALLOWED_KVS')")
+  # Sign-ins sync through iCloud Keychain in the group every Yingxia app shares (Sources/TVCore/SecretStore.swift).
+  [ "$(pb ':Entitlements:keychain-access-groups:0' "$PROFILE_PLIST")" = "$TEAM.*" ] || problems+=("no keychain access groups $TEAM.*")
   EXPIRES=$(plutil -extract ExpirationDate raw "$PROFILE_PLIST" 2>/dev/null || true)
   [ "$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$EXPIRES" +%s 2>/dev/null || echo 0)" -gt "$(date +%s)" ] || problems+=("expired ($EXPIRES)")
   # The signing certificate must be one of the profile's.
@@ -144,6 +146,11 @@ if [ -n "$PROFILE" ]; then
 	<string>$TEAM</string>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
 	<string>$KVS</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$TEAM.$BUNDLE</string>
+		<string>$TEAM.com.jo32.yingxia.shared</string>
+	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>$GROUP</string>

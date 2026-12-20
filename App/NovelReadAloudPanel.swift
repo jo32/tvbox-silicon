@@ -165,6 +165,8 @@ struct NovelReadAloudPanel: View {
                     Section(L10n.text("English")) { ForEach(NovelVoice.kokoroEnglish) { Text($0.title).tag($0) } }
                 }
                 Text(NovelVoice.system.title).tag(NovelVoice.system)
+                // Configured on iPhone/Mac (Settings isn't available on Apple TV); the choice still works if set there.
+                if NovelAISpeechSettings.stored != nil { Text(NovelVoice.ai.title).tag(NovelVoice.ai) }
             }
         } label: {
             Label(reading.voice.title, systemImage: "person.wave.2").font(.footnote).lineLimit(1)
@@ -322,6 +324,7 @@ struct NovelReadAloudPanel: View {
 struct NovelVoicePicker: View {
     @State private var reading = NovelReadAloud.shared
     @State private var kokoro = KokoroModel.shared
+    @State private var showsAISettings = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -338,9 +341,36 @@ struct NovelVoicePicker: View {
                     } footer: {
                         Text(L10n.text("Play a voice's sample to hear it before you choose it."))
                     }
+                    Section {
+                        HStack(spacing: 12) {
+                            Button { reading.voice = .ai } label: {
+                                HStack {
+                                    Text(NovelVoice.ai.title).foregroundStyle(Color.primary)
+                                    Spacer(minLength: 8)
+                                    if reading.voice == .ai {
+                                        Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Brand.accent)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(reading.voice == .ai ? .isSelected : [])
+                            .accessibilityIdentifier("novel.voice.ai")
+                            Button { showsAISettings = true } label: {
+                                Image(systemName: "gearshape").font(.body)
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(Brand.accent)
+                            .accessibilityLabel(L10n.text("AI Voice Settings"))
+                            .accessibilityIdentifier("novel.aiSpeech.settings")
+                        }
+                    } footer: {
+                        Text(L10n.text("Read with your own API key through MiMo, Doubao, OpenAI or a compatible service."))
+                    }
                 }
                 .onAppear { scroller.scrollTo(reading.voice.id, anchor: .center) }
             }
+            .sheet(isPresented: $showsAISettings) { NovelAISpeechSettingsView() }
             .navigationTitle(L10n.text("Voice"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

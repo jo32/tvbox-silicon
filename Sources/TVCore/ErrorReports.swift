@@ -140,6 +140,13 @@ public final class ErrorReports: @unchecked Sendable {
 
     public func stoppedPlaying() { note { $0.playback = nil } }
 
+    /// Where the app is, for a later "quit unexpectedly" report: a short fixed name (a section, a kind of page), never
+    /// anything the page shows.
+    public func screen(_ name: String) {
+        guard lock.withLock({ context.screen != name }) else { return }
+        note { $0.screen = name }
+    }
+
     private func startSampling() {
         lock.lock(); defer { lock.unlock() }
         guard sampler == nil else { return }
@@ -329,7 +336,7 @@ public final class ErrorReports: @unchecked Sendable {
                                                                  build: part[0].1.build ?? buildNumber, platform: Self.platform,
                                                                  os: Self.osVersion, model: Self.model, lang: L10n.resolvedLanguage(),
                                                                  items: part.map(\.1)))
-            let status = (try? await URLSession.shared.data(for: request)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode } ?? 0
+            let status = (try? await URLSession.shared.data(for: ServerPass.signed(request))).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode } ?? 0
             // Accepted, or rejected for good (malformed, too large): either way these are done.
             guard (200..<300).contains(status) || status == 400 || status == 413 else {
                 lock.withLock { retryAfter = Date().addingTimeInterval(1800) }

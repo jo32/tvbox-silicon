@@ -8,9 +8,10 @@ public enum PlayerEngine: String, CaseIterable, Sendable {
     case automatic
     /// AVPlayer for everything, as before mpv: such files play converted.
     case avPlayer = "avplayer"
-    /// mpv for every file the app repackages (MKV and the other formats AVPlayer can't open itself).
+    /// mpv for every video but live TV: the files the app repackages (MKV and the other formats AVPlayer can't open
+    /// itself), and since #7119 also the MP4 files and HLS streams AVPlayer would open itself (`readsDirectly`).
     case mpv
-    /// AetherEngine for every file the app repackages (`Docs/aether-engine.md`): FFmpeg reads the file, VideoToolbox
+    /// AetherEngine for the same videos as mpv (`Docs/aether-engine.md`): FFmpeg reads the file, VideoToolbox
     /// decodes and AVFoundation shows it, so Dolby Vision, HDR and Atmos keep the system's own handling. Only where
     /// the YXAether framework runs (iOS and tvOS 17.4, every Mac, builds with it): the app's `PlayerEngine.offered`.
     /// Elsewhere mpv plays those files, except on Apple TVs below tvOS 17.4 (`applying(aetherRuns:mpvStandsIn:)`).
@@ -45,6 +46,14 @@ public enum PlayerEngine: String, CaseIterable, Sendable {
         case .aether where !failed.contains(.aether): .aether
         case .automatic, .mpv, .aether: failed.contains(.mpv) ? nil : .mpv
         }
+    }
+
+    /// Whether this choice, as it applies, plays a video AVPlayer would open itself (an MP4, an HLS stream, a drive's
+    /// transcoded copy) in another engine: only mpv or AetherEngine picked, until each engine it falls back to failed
+    /// on the video. Picking one did nothing for such videos before (#7119). Automatic leaves them with AVPlayer, so
+    /// Dolby Vision, Atmos and AirPlay keep working as before.
+    public func readsDirectly(failed: Set<PlayerEngine>) -> Bool {
+        [.mpv, .aether].contains(self) && engine(after: failed) != nil
     }
 
     public var title: String {
@@ -114,4 +123,26 @@ public enum DolbyVisionFEL {
 
     /// Settings shows the switch only where it does something: AetherEngine runs and decodes HEVC in hardware.
     public static func offered(aetherRuns: Bool) -> Bool { aetherRuns && decodesHEVCInHardware }
+}
+
+/// AV1 the system player can't show (no AV1 hardware: iPhones and iPads before the A17 Pro and M4, Macs before the
+/// M3, every Apple TV) played its sound alone in an MP4 (#8060). Such a video plays in AetherEngine instead, which
+/// decodes it with dav1d, and says so; only this playback, the Player Engine setting stays as it is.
+public enum AV1Playback {
+    /// AVFoundation's codes of an AV1 picture: plain, and Dolby Vision on an AV1 base.
+    static let codes: Set<String> = ["av01", "dav1"]
+
+    /// Whether the codes of a picture AVPlayer refused (its video tracks not playable) are all AV1's.
+    public static func refused(_ codecs: [String]) -> Bool { !codecs.isEmpty && codecs.allSatisfy(codes.contains) }
+
+    /// Whether a video whose picture is AV1 the system player can't show as it is (`unplayable`: AVPlayer refused it, or
+    /// the repackager would convert it, `Remux.convertsAV1Picture`) plays in AetherEngine: with Automatic or AVPlayer
+    /// picked, which would leave it to AVPlayer, where AetherEngine runs and hasn't failed on it. mpv decodes AV1
+    /// itself, and AetherEngine picked plays it there anyway.
+    public static func playsInAether(unplayable: Bool, engine: PlayerEngine, aetherRuns: Bool, failed: Set<PlayerEngine>) -> Bool {
+        unplayable && [.automatic, .avPlayer].contains(engine) && aetherRuns && !failed.contains(.aether)
+    }
+
+    /// The player's notice once AetherEngine shows the picture.
+    public static var notice: String { L10n.text("This video is AV1, so it's playing with AetherEngine.") }
 }

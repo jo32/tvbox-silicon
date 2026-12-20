@@ -22,11 +22,20 @@ struct MusicMacBar: View {
         let music = store.music
         HStack(spacing: 8) {
             HStack(spacing: 0) {
-                MusicMacButton(symbol: "shuffle", label: "Shuffle", size: 11, on: music.shuffled) { music.toggleShuffle() }
-                MusicMacButton(symbol: "backward.fill", label: "Previous", size: 14, prominent: true) { music.previous() }
+                MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 11, on: music.playOrder != .inOrder) { music.cyclePlayOrder() }
+                // A podcast skips within the episode (#7406).
+                if music.isPodcast {
+                    MusicMacButton(symbol: "gobackward.15", label: "Back 15 Seconds", size: 14, prominent: true) { music.skip(by: -15) }
+                } else {
+                    MusicMacButton(symbol: "backward.fill", label: "Previous", size: 14, prominent: true) { music.previous() }
+                }
                 MusicMacPlayButton(size: 19, frame: 34)
-                MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
-                MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 11, on: music.activeRepeat != .off) { music.cycleRepeat() }
+                if music.isPodcast {
+                    MusicMacButton(symbol: "goforward.30", label: "Forward 30 Seconds", size: 14, prominent: true) { music.skip(by: 30) }
+                } else {
+                    MusicMacButton(symbol: "forward.fill", label: "Next", size: 14, prominent: true) { music.next() }.disabled(!music.canAdvance)
+                }
+                MusicMacButton(symbol: "repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 11, on: music.activeListRepeat) { music.toggleListRepeat() }
                     .disabled(!music.offersRepeat)
             }
             song(music)
@@ -158,11 +167,16 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
         private var accessories: [NSTitlebarAccessoryViewController] = []
         private weak var toolbarView: NSView?
         private var titlebarWasTransparent = false
+        /// Watches the hidden toolbar: SwiftUI showed it again when it next refreshed the items (a search field
+        /// taking focus, a page's toolbar changing), and the pages' toolbar came back over the player (#8078).
+        private var toolbarWatch: NSKeyValueObservation?
+        private var covering = false
 
         func cover(_ window: NSWindow, store: Store) {
+            covering = true
+            // Every update, not only the first: the toolbar's view can be a new one by now.
+            hideToolbar(of: window)
             guard accessories.isEmpty else { return }
-            toolbarView = window.contentView?.superview.flatMap(Self.toolbarView)
-            toolbarView?.isHidden = true
             if #unavailable(macOS 26) {
                 titlebarWasTransparent = window.titlebarAppearsTransparent
                 window.titlebarAppearsTransparent = true
@@ -178,12 +192,45 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
         }
 
         func uncover(_ window: NSWindow) {
+            covering = false
             guard !accessories.isEmpty else { return }
             accessories.forEach { $0.removeFromParent() }
             accessories = []
+            toolbarWatch = nil
             toolbarView?.isHidden = false
             if #unavailable(macOS 26) { window.titlebarAppearsTransparent = titlebarWasTransparent }
             window.titleVisibility = .visible
+        }
+
+        /// Hides the pages' toolbar and keeps it hidden while covered; a search field in it gives up the keyboard, so
+        /// typing doesn't go to a field no one can see.
+        private func hideToolbar(of window: NSWindow) {
+            let found = Self.toolbarView(of: window)
+            if found !== toolbarView {
+                toolbarWatch = nil
+                toolbarView = found
+                toolbarWatch = found?.observe(\.isHidden, options: [.new]) { [weak self] view, _ in
+                    MainActor.assumeIsolated {
+                        guard let self, self.covering, !view.isHidden else { return }
+                        view.isHidden = true
+                    }
+                }
+            }
+            guard let bar = toolbarView else { return }
+            bar.isHidden = true
+            if let responder = window.firstResponder as? NSView, responder.isDescendant(of: bar) { window.makeFirstResponder(nil) }
+        }
+
+        /// The window's toolbar view: in its frame view, or, in full screen, in the separate window AppKit moves the
+        /// toolbar into at the top of the screen.
+        private static func toolbarView(of window: NSWindow) -> NSView? {
+            if let found = window.contentView?.superview.flatMap(toolbarView(in:)) { return found }
+            for other in NSApp.windows where other !== window && NSStringFromClass(type(of: other)).contains("FullScreen") {
+                if let found = other.contentView?.superview.flatMap(toolbarView(in:)) ?? other.contentView.flatMap(toolbarView(in:)) {
+                    return found
+                }
+            }
+            return nil
         }
 
         /// AppKit's view drawing the toolbar's items, inside the window's frame view.
@@ -340,6 +387,7 @@ struct MusicMacMenu: View {
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
                 MusicVideoMenuItem(track: track)
+                MusicSongFindMenuItems(track: track)
                 Divider()
             }
             if music.sourceStream != nil {
@@ -469,6 +517,8 @@ struct MusicMacNowPlaying: View {
         .background {
             // Escape closes; Close itself is in the window's toolbar (NowPlayingWindowChrome).
             Button(L10n.text("Close")) { music.presentsPlayer = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+            // ⌘W closes Now Playing too, not the window under it (#7404). Only while it shows, so ⌘W closes windows as before.
+            MusicCloseKeyCatcher { music.presentsPlayer = false }.frame(width: 0, height: 0).accessibilityHidden(true)
         }
         .environment(\.colorScheme, Self.scheme(for: showing, system: system))
         .task(id: music.track?.artwork) {
@@ -576,15 +626,23 @@ struct MusicMacNowPlaying: View {
     private var transport: some View {
         let music = store.music
         return HStack {
-            MusicMacButton(symbol: "shuffle", label: "Shuffle", size: 14, on: music.shuffled, frame: 36) { music.toggleShuffle() }
+            MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 14, on: music.playOrder != .inOrder, frame: 36) { music.cyclePlayOrder() }
             Spacer(minLength: 0)
-            MusicMacButton(symbol: "backward.fill", label: "Previous", size: 20, prominent: true, frame: 44) { music.previous() }
+            if music.isPodcast {
+                MusicMacButton(symbol: "gobackward.15", label: "Back 15 Seconds", size: 20, prominent: true, frame: 44) { music.skip(by: -15) }
+            } else {
+                MusicMacButton(symbol: "backward.fill", label: "Previous", size: 20, prominent: true, frame: 44) { music.previous() }
+            }
             Spacer(minLength: 0)
             MusicMacPlayButton(size: 28, frame: 52)
             Spacer(minLength: 0)
-            MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)
+            if music.isPodcast {
+                MusicMacButton(symbol: "goforward.30", label: "Forward 30 Seconds", size: 20, prominent: true, frame: 44) { music.skip(by: 30) }
+            } else {
+                MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)
+            }
             Spacer(minLength: 0)
-            MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 14, on: music.activeRepeat != .off, frame: 36) { music.cycleRepeat() }
+            MusicMacButton(symbol: "repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 14, on: music.activeListRepeat, frame: 36) { music.toggleListRepeat() }
                 .disabled(!music.offersRepeat)
         }
     }
@@ -630,5 +688,43 @@ struct MusicMacNowPlaying: View {
     static func byline(_ track: MusicTrack?) -> String { MusicSkinParts.byline(track) }
 
     static func credit(_ music: MusicPlaybackSession) -> String? { MusicSkinParts.credit(music) }
+}
+
+/// ⌘W while Now Playing covers the window: Now Playing closes, as Escape does (#7404), and the window stays. File › Close
+/// would close the whole window. A local key monitor sees the key before the menu does; it is installed only while Now
+/// Playing is on screen, and acts only for the window that shows it, so ⌘W anywhere else closes that window as before.
+struct MusicCloseKeyCatcher: NSViewRepresentable {
+    let close: () -> Void
+
+    func makeNSView(context: Context) -> CatcherView { CatcherView() }
+    func updateNSView(_ view: CatcherView, context: Context) { view.close = close }
+    static func dismantleNSView(_ view: CatcherView, coordinator: ()) { view.stop() }
+
+    final class CatcherView: NSView {
+        var close: (() -> Void)?
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, let window = self.window, event.window === window,
+                      Self.isCommandW(event) else { return event }
+                self.close?()
+                return nil
+            }
+        }
+
+        static func isCommandW(_ event: NSEvent) -> Bool {
+            event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock) == .command
+                && event.charactersIgnoringModifiers?.lowercased() == "w"
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
 }
 #endif

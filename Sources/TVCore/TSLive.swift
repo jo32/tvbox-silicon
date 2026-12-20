@@ -7,14 +7,20 @@ import Foundation
 /// as `FLVLive` does with an FLV stream (`FLVLiveSession`), sound AVPlayer can't decode (MP2) converted on the way.
 public enum TSLive {
     /// Starts reading the stream and returns the address of its HLS master playlist once its first run is repackaged.
-    /// `trusting` accepts the server's certificate whatever it is, for a link AVPlayer refused over it.
-    public static func open(_ url: URL, headers: [String: String], trusting: Bool = false) async throws -> URL {
-        try await open(url, headers: headers, trusting: trusting, store: .shared)
+    /// `trusting` accepts the server's certificate whatever it is, for a link AVPlayer refused over it. With
+    /// `renew`, a stream whose connection ends after it played goes on from the address it gives in the same
+    /// playlist, as `FLVLive.open` does; without it the playlist stops growing and the player waits for good.
+    /// `renewsAtEnd` false renews only after the network dropped, not when the server ended the response.
+    public static func open(_ url: URL, headers: [String: String], trusting: Bool = false,
+                            renew: FLVLive.Renew? = nil, renewsAtEnd: Bool = true) async throws -> URL {
+        try await open(url, headers: headers, trusting: trusting, renew: renew, renewsAtEnd: renewsAtEnd, store: .shared)
     }
 
-    static func open(_ url: URL, headers: [String: String], trusting: Bool = false, store: RemuxStore) async throws -> URL {
+    static func open(_ url: URL, headers: [String: String], trusting: Bool = false, renew: FLVLive.Renew? = nil,
+                     renewsAtEnd: Bool = true, store: RemuxStore) async throws -> URL {
         try Task.checkCancellation()
-        let session = FLVLiveSession(url: url, headers: headers, device: RemuxSession.device(), cutter: TSCutter(), trusting: trusting)
+        let session = FLVLiveSession(url: url, headers: headers, device: RemuxSession.device(), cutter: TSCutter(),
+                                     trusting: trusting, renew: renew, renewsAtEnd: renewsAtEnd)
         store.add(session)
         return try await withTaskCancellationHandler {
             do {

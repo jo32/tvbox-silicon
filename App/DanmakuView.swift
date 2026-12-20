@@ -12,9 +12,19 @@ struct DanmakuOverlay: View {
     let comments: [Danmaku]
     var opacity = 0.9
     var revision = ""
+    /// The mpv/AetherEngine playback, while it plays the file instead of AVPlayer (#7156): the player's item is
+    /// nil then (Apple TV's stand-in aside), so the comments follow the engine's clock, not the player's.
+    var engine: MPVPlayback? = nil
     @State private var jumps = 0
     /// The clock runs: paused or waiting for the download, the comments stand still and nothing needs drawing again.
     @State private var running = true
+    @State private var engineClock = DanmakuEngineClock()
+
+    /// Whether the clock the comments follow is moving: the engine's while it plays, else AVPlayer's.
+    private var clockRunning: Bool {
+        if let engine { return engine.started && !engine.paused && !engine.buffering }
+        return running
+    }
 
     var body: some View {
         drawing
@@ -23,15 +33,26 @@ struct DanmakuOverlay: View {
                 jumps += 1
             }
             .onReceive(player.publisher(for: \.timeControlStatus).receive(on: RunLoop.main)) { status in
+                guard engine == nil else { return }
                 let next = status == .playing
                 if next != running { running = next }
             }
     }
 
     @ViewBuilder private var drawing: some View {
-        #if os(tvOS) || os(iOS)
+        #if os(tvOS)
+        // The stand-in item keeps the layers' stage on the engine's time, so Apple TV draws as it always has.
         if !Self.drawsCanvas {
-            DanmakuLayers(player: player, comments: comments, opacity: opacity, revision: revision, jumps: jumps, running: running)
+            DanmakuLayers(player: player, comments: comments, opacity: opacity, revision: revision, jumps: jumps, running: clockRunning)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        } else {
+            canvas
+        }
+        #elseif os(iOS)
+        // The layers' stage keeps the player item's time, and there is no item while an engine plays: the canvas
+        // follows the engine's clock instead (#7156).
+        if engine == nil && !Self.drawsCanvas {
+            DanmakuLayers(player: player, comments: comments, opacity: opacity, revision: revision, jumps: jumps, running: clockRunning)
                 .allowsHitTesting(false).accessibilityHidden(true)
         } else {
             canvas
@@ -42,9 +63,17 @@ struct DanmakuOverlay: View {
     }
 
     private var canvas: some View {
-        DanmakuCanvas(comments: comments, revision: revision, opacity: opacity, jumps: jumps, running: running,
-                      clockAt: { [player] host in Self.time(of: player, at: host) },
-                      rate: { [player] in Double(player.rate) }) { player.currentTime().seconds }
+        if let engine {
+            DanmakuCanvas(comments: comments, revision: revision, opacity: opacity, jumps: jumps, running: clockRunning,
+                          clockAt: { [engineClock] host in engineClock.time(of: engine, at: host) },
+                          rate: { engine.paused || engine.buffering ? 0 : Double(engine.speed) }) {
+                engineClock.time(of: engine, at: CACurrentMediaTime())
+            }
+        } else {
+            DanmakuCanvas(comments: comments, revision: revision, opacity: opacity, jumps: jumps, running: clockRunning,
+                          clockAt: { [player] host in Self.time(of: player, at: host) },
+                          rate: { [player] in Double(player.rate) }) { player.currentTime().seconds }
+        }
     }
 
     /// `-qaDanmakuCanvas 1` (debug builds) draws the player's comments the old way, one picture a frame, to compare (#3612).
@@ -61,6 +90,34 @@ struct DanmakuOverlay: View {
         guard let timebase = player.currentItem?.timebase else { return player.currentTime().seconds }
         let time = CMSyncConvertTime(CMTime(seconds: host, preferredTimescale: 1_000_000_000), from: CMClockGetHostTimeClock(), to: timebase)
         return time.isNumeric ? time.seconds : player.currentTime().seconds
+    }
+}
+
+/// The engine's clock for the comments (#7156): `MPVPlayback.position` is sampled four times a second, so between
+/// samples the time is carried forward at the engine's speed from the last sample that agreed with it. A seek (or
+/// drift past a third of a second) re-anchors on the sample; a speed change re-anchors where the comments are.
+@MainActor final class DanmakuEngineClock {
+    private var sample = -1.0
+    private var anchor = 0.0
+    private var anchorHost: CFTimeInterval = 0
+    private var anchorSpeed: Float = 1
+
+    func time(of engine: MPVPlayback, at host: CFTimeInterval) -> Double {
+        let position = engine.position
+        if engine.paused || engine.buffering || !engine.started {
+            sample = position; anchor = position; anchorHost = host; anchorSpeed = engine.speed
+            return position
+        }
+        let carried = anchor + (host - anchorHost) * Double(anchorSpeed)
+        if engine.speed != anchorSpeed {
+            anchor = max(carried, position); anchorHost = host; anchorSpeed = engine.speed; sample = position
+        } else if position != sample {
+            sample = position
+            if sample < 0 || abs(carried - position) > 0.35 {
+                anchor = position; anchorHost = host
+            }
+        }
+        return anchor + (host - anchorHost) * Double(anchorSpeed)
     }
 }
 
@@ -381,7 +438,7 @@ struct DanmakuDisplaySettings: View {
     var body: some View {
         Picker(selection: $area) {
             ForEach(DanmakuArea.allCases, id: \.self) { Text($0.title).tag($0) }
-        } label: { Label(L10n.text("Danmaku Area"), systemImage: "rectangle.tophalf.inset.filled") }
+        } label: { Label(L10n.text("Danmaku Area"), menuIcon: "rectangle.tophalf.inset.filled") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.area")
         DanmakuTextStylePickers(fontSize: $fontSize, opacity: $opacity)
@@ -399,18 +456,6 @@ struct DanmakuStylePickers: View {
         DanmakuMotionPickers()
     }
 }
-
-/// The same pickers, fed by values frozen when the player menu opened instead of the live model: a comment
-/// arriving while the menu is open churns the model and rebuilds the menu list (#2571).
-struct DanmakuStyleSnapshotPickers: View {
-    var fontSize: Binding<Double>
-    var opacity: Binding<Double>
-
-    var body: some View {
-        DanmakuTextStylePickers(fontSize: fontSize, opacity: opacity)
-        DanmakuMotionPickers()
-    }
-}
 #endif
 
 private struct DanmakuTextStylePickers: View {
@@ -420,12 +465,12 @@ private struct DanmakuTextStylePickers: View {
     var body: some View {
         Picker(selection: $fontSize) {
             ForEach(DanmakuStyle.fontSizes(including: fontSize), id: \.self) { Text(verbatim: "\(Int($0.rounded()))").tag($0) }
-        } label: { Label(L10n.text("Text Size"), systemImage: "textformat.size") }
+        } label: { Label(L10n.text("Text Size"), menuIcon: "textformat.size") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.fontSize")
         Picker(selection: $opacity) {
             ForEach(DanmakuStyle.opacities(including: opacity), id: \.self) { Text(verbatim: "\(Int(($0 * 100).rounded()))%").tag($0) }
-        } label: { Label(L10n.text("Opacity"), systemImage: "circle.lefthalf.filled") }
+        } label: { Label(L10n.text("Opacity"), menuIcon: "circle.lefthalf.filled") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.opacity")
     }
@@ -443,17 +488,17 @@ private struct DanmakuMotionPickers: View {
     var body: some View {
         Picker(selection: Binding(get: { DanmakuStyle.clampedSpeed(speed) }, set: { speed = $0 })) {
             ForEach(DanmakuStyle.speeds(including: speed), id: \.self) { Text(verbatim: "\($0.formatted(.number.precision(.fractionLength(0...2))))×").tag($0) }
-        } label: { Label(L10n.text("Scroll Speed"), systemImage: "speedometer") }
+        } label: { Label(L10n.text("Scroll Speed"), menuIcon: "speedometer") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.speed")
         Picker(selection: Binding(get: { DanmakuStyle.lineSpacing(spacing) }, set: { spacing = $0 })) {
             ForEach(DanmakuStyle.spacings, id: \.self) { Text(DanmakuStyle.spacingTitle($0)).tag($0) }
-        } label: { Label(L10n.text("Line Spacing"), systemImage: "arrow.up.and.down") }
+        } label: { Label(L10n.text("Line Spacing"), menuIcon: "arrow.up.and.down") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.spacing")
         Picker(selection: $density) {
             ForEach(DanmakuDensity.allCases, id: \.self) { Text($0.title).tag($0) }
-        } label: { Label(L10n.text("Density"), systemImage: "line.3.horizontal.decrease") }
+        } label: { Label(L10n.text("Density"), menuIcon: "line.3.horizontal.decrease") }
         .pickerStyle(.menu)
         .accessibilityIdentifier("danmaku.density")
         Toggle(L10n.text("Scrolling Comments"), isOn: $scroll).settingsSwitch().accessibilityIdentifier("danmaku.scroll")

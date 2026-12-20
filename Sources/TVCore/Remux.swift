@@ -98,6 +98,25 @@ public enum Remux {
     /// positions match its subtitle menu; bitmap tracks and translated twins are left to their own renderers.
     public static func textSubtitles(_ url: URL) -> [RemuxTextSubtitleTrack] { session(url)?.textSubtitles ?? [] }
 
+    /// How far ahead AVPlayer is asked to buffer a repackaged file whose bytes are all on this device (`readsOnDevice`),
+    /// in seconds, sized to the device's memory. Loopback HTTP runs at gigabit speed, so leaving
+    /// `preferredForwardBufferDuration` at 0 lets AVPlayer pull 100+ seconds of 4K segments into `mediaplaybackd` /
+    /// `videocodecd` / `mediaparserd` (>1.5 GB on a 3 GB Apple TV), pushing the device into Jetsam OOM during
+    /// multi-episode playback (#8261).
+    public static func forwardBufferDuration(physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> Double {
+        #if os(macOS)
+        return 60
+        #else
+        return physicalMemory <= 4 << 30 ? 20 : 30
+        #endif
+    }
+
+    /// Whether `url` is the repackager serving a file whose bytes are all on this device (`RemuxSource.isOnDevice`).
+    /// Only there is AVPlayer's read-ahead capped (`forwardBufferDuration`): whatever it gives up is made again at
+    /// once from the disk. A file read from a link, a drive or a plugin's server keeps the system's read-ahead, which
+    /// carries playback over the network's slow stretches; capped there, a slow stretch stalls the picture sooner.
+    public static func readsOnDevice(_ url: URL) -> Bool { session(url)?.source.isOnDevice ?? false }
+
     /// Whether `url` is served by the repackager: a file (`open`) or an HLS stream (`HLSRemux`).
     public static func isRemuxed(_ url: URL) -> Bool { identifier(url).map(RemuxStore.shared.contains) ?? false }
 
@@ -120,6 +139,13 @@ public enum Remux {
     public static func convertsHDRPicture(_ url: URL) -> Bool {
         guard let track = session(url)?.plan?.tracks.first, track.kind == .video else { return false }
         return track.toneMap && track.stream.doviProfile != 5
+    }
+
+    /// Whether the picture behind `url` is AV1 that is converted, as AVPlayer here can't show it as it is
+    /// (`RemuxPlan.Track.convertsAV1`): AetherEngine plays it instead (`AV1Playback`).
+    public static func convertsAV1Picture(_ url: URL) -> Bool {
+        guard let track = session(url)?.plan?.tracks.first, track.kind == .video else { return false }
+        return track.convertsAV1
     }
 
     /// Stops repackaging the file behind `url` and returns its source, still open, for the mpv engine to play;
@@ -336,6 +362,7 @@ public final class SharedRemuxSource: RemuxSource, @unchecked Sendable {
     public var length: Int64 { base.length }
     public func read(at offset: Int64, count: Int) async throws -> Data { try await base.read(at: offset, count: count) }
     public var transfer: (received: Int64, host: String?)? { base.transfer }
+    public var isOnDevice: Bool { base.isOnDevice }
     public func learned(duration seconds: Double) async { await base.learned(duration: seconds) }
     /// The repackaged file plays now: closing it closes the stream.
     public func adopt() { lock.withLock { adopted = true } }
@@ -461,6 +488,8 @@ final class RangeConnection: NSObject, URLSessionDataDelegate, @unchecked Sendab
     /// About two seconds of a drive's speed ahead, and what FFmpeg may jump back over: at most 16 MB each.
     static let ahead = 8 << 20
     static let behind: Int64 = 4 << 20
+    /// How far a response that was paused may still run ahead before it is let go (`cut`).
+    static let cutAhead = 32 << 20
 
     let first: Int64
     /// The response's last byte and the file's length, from its Content-Range.
@@ -522,8 +551,9 @@ final class RangeConnection: NSObject, URLSessionDataDelegate, @unchecked Sendab
                     let start = buffer.startIndex + Int(offset - base)
                     let data = Data(buffer[start..<min(buffer.endIndex, start + count)])
                     position = max(position, offset + Int64(data.count))
-                    // Drop what lies well behind the reader, keeping `behind` for jumps back.
-                    let keep = position - Self.behind
+                    // Drop what lies well behind the reader, keeping `behind` for jumps back. A read that skipped ahead
+                    // and was let go before its bytes came leaves `position` past what arrived: count from the end then.
+                    let keep = min(position, end) - Self.behind
                     if keep - base > Self.behind {
                         buffer.removeSubrange(buffer.startIndex..<buffer.startIndex + Int(keep - base))
                         base = keep
@@ -603,11 +633,24 @@ final class RangeConnection: NSObject, URLSessionDataDelegate, @unchecked Sendab
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         counter.add(data.count)
+        var cut = false, at: Int64 = 0
         let waiters: [CheckedContinuation<Void, Never>] = lock.withLock {
+            guard !finished else { return [] }
             buffer.append(data)
-            if !paused, base + Int64(buffer.count) - position > Int64(Self.ahead) { paused = true; dataTask.suspend() }
+            let ahead = base + Int64(buffer.count) - position
+            if !paused, ahead > Int64(Self.ahead) { paused = true; dataTask.suspend() }
+            // Paused and still arriving: the suspension didn't hold. A task resumed once may let `suspend()` pass and
+            // send on at the line's speed (seen on macOS 27 from a server on this Mac: the whole 4 GB file in seconds),
+            // and an Apple TV repackaging a drive's 4.7 GB episode for an AirPlay speaker was quit for memory within
+            // minutes (#7715). The response is let go here, its bytes kept; reading past them opens another at that
+            // place (`StreamingRemuxSource`), so it costs one request per `cutAhead` read, and memory stays bounded.
+            else if paused, ahead > Int64(Self.cutAhead) { cut = true; finished = true; at = base + Int64(buffer.count) }
             defer { self.waiters = [:] }
             return Array(self.waiters.values)
+        }
+        if cut {
+            Diagnostics.shared.record(.debug, "remux", "link ran on while paused; let go at=\(at)")
+            dataTask.cancel()
         }
         waiters.forEach { $0.resume() }
     }
@@ -633,6 +676,7 @@ final class FileRemuxSource: RemuxSource, @unchecked Sendable {
         }
     }
     var transfer: (received: Int64, host: String?)? { nil }
+    var isOnDevice: Bool { true }
     func close() async { lock.withLock { try? handle.close() } }
 }
 

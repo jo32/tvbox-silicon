@@ -64,3 +64,16 @@ test('the standalone Python tool makes the same format', t => {
     execFileSync(python, [tool, path.join(folder, 'one.py'), '--key', 'dev'], { stdio: 'pipe' });
     assert.equal(open(fs.readFileSync(path.join(folder, 'one.yxpy'), 'utf8')), source);
 });
+
+test('yingxia encrypt refuses a source that is not UTF-8 instead of sealing it corrupted', t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yingxia-encrypt-gbk-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    // GBK-encoded Chinese, as older spiders are often saved: lossy UTF-8 decoding would
+    // turn the strings into U+FFFD and still exit 0 with a sealed, broken script.
+    const gbk = Buffer.from([0x6e, 0x61, 0x6d, 0x65, 0x20, 0x3d, 0x20, 0x22, 0xb5, 0xe7, 0xd3, 0xb0, 0x22, 0x0a]);
+    fs.writeFileSync(path.join(folder, 'gbk.py'), gbk);
+    const failed = spawnSync(process.execPath, [cli, 'encrypt', path.join(folder, 'gbk.py')], { encoding: 'utf8' });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stderr, /not UTF-8/);
+    assert.equal(fs.existsSync(path.join(folder, 'gbk.yxpy')), false, 'nothing is sealed');
+});

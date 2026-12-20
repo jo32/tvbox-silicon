@@ -25,6 +25,7 @@ public struct HTTPClient: Sendable {
             request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
             if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
             for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+            ServerPass.signIfOurs(&request)
             let data: Data, response: URLResponse
             do {
                 // The status before the size: a refused request with a large error page reports the refusal.

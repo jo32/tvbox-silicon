@@ -72,6 +72,9 @@ public enum MusicBrowse {
 @MainActor @Observable public final class MusicBrowseModel {
     public private(set) var sections: [MusicBrowseSection] = []
     public private(set) var loading = false
+    /// A load has finished at least once: empty sections then mean the source has no lists, not
+    /// that nothing has been asked yet.
+    public private(set) var loaded = false
     /// A catalog failed last time; its shelves are missing.
     public private(set) var incomplete = false
     private let sources: [any MusicBrowseSource]
@@ -93,7 +96,7 @@ public enum MusicBrowse {
         guard !loading else { return }
         let stale = refresh || loadedAt.map { now.timeIntervalSince($0) > Self.lifetime } == true
         let wanted = sources.indices.filter { stale || answers[$0] == nil }
-        guard !wanted.isEmpty else { return }
+        guard !wanted.isEmpty else { loaded = true; return }
         loading = true
         defer { loading = false }
         var failed = false
@@ -110,6 +113,7 @@ public enum MusicBrowse {
         }
         // Leaving the page cancels the fetch; that is not a failure, and the next visit finishes it.
         guard !Task.isCancelled else { return }
+        loaded = true
         incomplete = failed
         // The clock runs from the last time every catalog was asked, not from a retry of one.
         if wanted.count == sources.count { loadedAt = now }

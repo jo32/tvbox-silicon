@@ -222,7 +222,7 @@ extension Feedback {
         var request = URLRequest(url: address, timeoutInterval: 60)
         request.httpMethod = "POST"
         request.setValue(attachment.type, forHTTPHeaderField: "Content-Type")
-        let (data, response) = try await URLSession.shared.upload(for: request, fromFile: attachment.file, delegate: UploadProgress(sent))
+        let (data, response) = try await URLSession.shared.upload(for: ServerPass.signed(request), fromFile: attachment.file, delegate: UploadProgress(sent))
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300:
             struct Body: Decodable { let id: String }

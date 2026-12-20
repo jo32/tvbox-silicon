@@ -1,6 +1,7 @@
 import AVFoundation
 import CommonCrypto
 import Foundation
+import Network
 import os
 import Testing
 import VideoToolbox
@@ -688,6 +689,107 @@ import VideoToolbox
 
     // MARK: - Links
 
+    /// A server on this Mac that answers a range with the rest of a large file (or the bytes asked for) as fast as it
+    /// can, as a drive's server on a fast line does. A real connection: `RangeServer` (a URLProtocol) never showed the
+    /// response running on while paused.
+    final class FastFileServer: @unchecked Sendable {
+        let port: UInt16
+        private let listener: NWListener
+        private init(_ listener: NWListener, port: UInt16) { self.listener = listener; self.port = port }
+
+        /// `stallAfter`: each response sends that many bytes and then nothing more, the connection left open, as a drive
+        /// that stopped sending does.
+        static func start(size: Int64, stallAfter: Int64? = nil) async throws -> FastFileServer {
+            let listener = try NWListener(using: .tcp)
+            let queue = DispatchQueue(label: "fast.file.server")
+            let piece = Data(repeating: 0x5A, count: 1 << 20)
+            listener.newConnectionHandler = { connection in
+                connection.start(queue: queue)
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { request, _, _, _ in
+                    let text = String(decoding: request ?? Data(), as: UTF8.self)
+                    let range = text.firstMatch(of: /[Rr]ange: bytes=(\d+)-(\d*)/)
+                    let from = range.flatMap { Int64($0.1) } ?? 0
+                    let through = range.flatMap { Int64($0.2) }.map { min($0, size - 1) } ?? size - 1
+                    let head = Data(("HTTP/1.1 206 Partial Content\r\nContent-Type: video/mp4\r\nContent-Length: \(through - from + 1)\r\n"
+                        + "Content-Range: bytes \(from)-\(through)/\(size)\r\nConnection: close\r\n\r\n").utf8)
+                    let stop = stallAfter.map { through - from + 1 - $0 } ?? 0
+                    func send(_ data: Data, left: Int64) {
+                        connection.send(content: data, completion: .contentProcessed { error in
+                            guard error == nil, connection.state == .ready, left > 0 else { connection.cancel(); return }
+                            guard left > stop else { return }
+                            let count = min(Int64(piece.count), left - stop)
+                            send(piece.prefix(Int(count)), left: left - count)
+                        })
+                    }
+                    send(head, left: through - from + 1)
+                }
+            }
+            let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
+                final class Flag: @unchecked Sendable { var done = false }
+                let resumed = Flag()
+                listener.stateUpdateHandler = { state in
+                    guard !resumed.done else { return }
+                    if case .ready = state, let port = listener.port?.rawValue { resumed.done = true; continuation.resume(returning: port) }
+                    if case .failed(let error) = state { resumed.done = true; continuation.resume(throwing: error) }
+                }
+                listener.start(queue: queue)
+            }
+            return FastFileServer(listener, port: port)
+        }
+
+        var url: URL { URL(string: "http://127.0.0.1:\(port)/film.mp4")! }
+        func stop() { listener.cancel() }
+    }
+
+    /// A link read slowly from a fast server keeps only a few megabytes ahead of its reader, however often it was paused
+    /// and went on: URLSession let a resumed task's `suspend()` pass, and the rest of the file came into memory at the
+    /// line's speed (an Apple TV quit for memory repackaging a 4.7 GB episode, #7715). The bytes all read right.
+    @Test(.timeLimit(.minutes(1))) func aLinkReadSlowlyStaysAFewMegabytesAhead() async throws {
+        let size: Int64 = 2 << 30
+        let server = try await FastFileServer.start(size: size)
+        defer { server.stop() }
+        let source = try await Remux.httpSource(server.url, headers: [:], configuration: RangeConnection.configuration)
+        #expect(source is StreamingRemuxSource)
+        var offset: Int64 = 0
+        // Each round reads the window down past half, which lets the response go on, and gives it time to run ahead.
+        for _ in 0..<24 {
+            try await Task.sleep(for: .milliseconds(60))
+            let target = offset + Int64(RangeConnection.ahead)
+            while offset < target {
+                let data = try await source.read(at: offset, count: 65536)
+                try #require(!data.isEmpty)
+                #expect(data.allSatisfy { $0 == 0x5A })
+                offset += Int64(data.count)
+            }
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        let received = source.transfer?.received ?? 0
+        await source.close()
+        #expect(received < offset + 3 * Int64(RangeConnection.cutAhead), "received \(received >> 20) MB for \(offset >> 20) MB read")
+    }
+
+    /// A read that skipped ahead of what arrived, and was let go before the bytes came (a seek, a closed player), left
+    /// the reader's place past the end of the bytes kept. The next read further back dropped more than was kept, and
+    /// the app stopped on the out-of-range removal (RangeConnection.read, b94 iPhone and Mac, crash a124dfb8c617).
+    @Test(.timeLimit(.minutes(1))) func aReadAheadThatWasLetGoLeavesTheKeptBytesReadable() async throws {
+        let size: Int64 = 64 << 20
+        let server = try await FastFileServer.start(size: size, stallAfter: 1 << 20)
+        defer { server.stop() }
+        let source = try await Remux.httpSource(server.url, headers: [:], configuration: RangeConnection.configuration)
+        defer { Task { await source.close() } }
+        #expect(source is StreamingRemuxSource)
+        var first = Data()
+        while first.count < 65536 { first.append(try await source.read(at: Int64(first.count), count: 65536 - first.count)) }
+        // Within the eight megabytes a response is waited for past what arrived, and more than `behind` past it.
+        let ahead = Task { try await source.read(at: 17 << 19, count: 65536) }
+        try await Task.sleep(for: .milliseconds(200))
+        ahead.cancel()
+        _ = try? await ahead.value
+        let data = try await source.read(at: 65536, count: 65536)
+        #expect(data.count == 65536 && data.allSatisfy { $0 == 0x5A })
+        #expect(try await source.read(at: 0, count: 16).count == 16)
+    }
+
     @Test func aLinkThatSendsTheRestOfTheFileIsReadThroughOneResponse() async throws {
         let size = 12 << 20
         var bytes = Data(count: size)
@@ -737,6 +839,20 @@ import VideoToolbox
         #expect(RangeServer.requests(name) == 2 && RangeServer.refusals(name) == 0)
         let matroska = RangeServer.add("exact-\(UUID().uuidString).mkv", try Data(contentsOf: fixture("remux-copy.mkv")))
         #expect(Remux.handles(try await Remux.httpSource(matroska, headers: [:], configuration: RangeServer.configuration).read(at: 0, count: 4)))
+    }
+
+    /// AVPlayer's read-ahead is capped only for a file on this device (#8261's cap, kept local): a file read from a
+    /// link keeps the system's read-ahead, which rides out the network's slow stretches.
+    @Test func onlyAFileOnThisDeviceReadsOnDevice() async throws {
+        let local = try await Remux.open(try Remux.fileSource(fixture("remux-copy.mkv")))
+        defer { Remux.stop(local) }
+        #expect(Remux.isRemuxed(local) && Remux.readsOnDevice(local))
+        let link = RangeServer.add("on-device-\(UUID().uuidString).mkv", try Data(contentsOf: fixture("remux-copy.mkv")))
+        let remote = try await Remux.open(try await Remux.httpSource(link, headers: [:], configuration: RangeServer.configuration),
+                                          subtitles: [], headers: [:], session: RangeServer.session, translator: nil)
+        defer { Remux.stop(remote) }
+        #expect(Remux.isRemuxed(remote) && !Remux.readsOnDevice(remote))
+        #expect(!Remux.readsOnDevice(URL(string: "http://127.0.0.1:1/none/master.m3u8")!))
     }
 
     @Test func aPluginServerThatNamesNoFileIsRepackagedByItsFirstBytes() async throws {
@@ -1027,6 +1143,98 @@ import VideoToolbox
         #expect(HLSRemux.targetDuration("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:5.5,\na.ts") == 6)
         #expect(HLSRemux.segments("#EXTM3U\n#EXT-X-MAP:URI=\"i.mp4\"\n#EXTINF:1,\na.m4s\n#EXT-X-ENDLIST", base: base) == nil)
         #expect(HLSRemux.segments("#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n#EXTINF:1,\na.ts\n#EXT-X-ENDLIST", base: base) == nil)
+    }
+
+    @Test func encryptedHLSByteRangesAreFetchedAndRepackaged() async throws {
+        let key = Data(repeating: 0x2A, count: kCCKeySizeAES128)
+        let prefix = Data(repeating: 0x89, count: 892)
+        func encrypted(_ name: String) throws -> (url: URL, length: Int) {
+            let encrypted = try aes128(Data(contentsOf: fixture(name)), key: key)
+            return (RangeServer.add("byterange-\(name)", prefix + encrypted), encrypted.count)
+        }
+        let first = try encrypted("remux-hevc-ts-0.ts")
+        let second = try encrypted("remux-hevc-ts-1.ts")
+        _ = RangeServer.add("byterange.key", key)
+        let media = RangeServer.add("byterange.m3u8", Data("""
+        #EXTM3U
+        #EXT-X-TARGETDURATION:2
+        #EXT-X-MEDIA-SEQUENCE:0
+        #EXT-X-KEY:METHOD=AES-128,URI="byterange.key",IV=0x00000000000000000000000000000000
+        #EXTINF:2,
+        #EXT-X-BYTERANGE:\(first.length)@\(prefix.count)
+        \(first.url.absoluteString)
+        #EXTINF:2,
+        #EXT-X-BYTERANGE:\(second.length)@\(prefix.count)
+        \(second.url.absoluteString)
+        #EXT-X-ENDLIST
+        """.utf8))
+        #expect(HLSRemux.segments("#EXTM3U\n#EXT-X-BYTERANGE:10@4\nfirst.ts\n#EXT-X-BYTERANGE:20\nfirst.ts", base: URL(string: "https://cdn.test/index.m3u8")!)?.map(\.range) == [
+            .init(offset: 4, length: 10), .init(offset: 14, length: 20)
+        ])
+        let master = try await HLSRemux.open(media, headers: [:], network: RangeServer.session)
+        defer { Remux.stop(master) }
+        let video = try await self.playlist(master, track: 0)
+        #expect(video.segments == ["0-0.m4s", "0-1.m4s"] && abs(video.seconds - 4) < 0.01)
+        for name in video.segments {
+            let segment = try await fetch(master.deletingLastPathComponent().appending(path: name))
+            #expect(segment.count > 200 && segment.subdata(in: 4..<8) == Data("moof".utf8), Comment(rawValue: name))
+        }
+        #expect(RangeServer.starts("byterange-remux-hevc-ts-0.ts") == [prefix.count])
+        #expect(RangeServer.starts("byterange-remux-hevc-ts-1.ts") == [prefix.count])
+    }
+
+    /// AES-128 with a zero IV and PKCS7 padding, as an HLS server encrypts a segment.
+    private func aes128(_ clear: Data, key: Data) throws -> Data {
+        var encrypted = Data(count: clear.count + kCCBlockSizeAES128)
+        var written = 0
+        let capacity = encrypted.count
+        let status = encrypted.withUnsafeMutableBytes { output in
+            clear.withUnsafeBytes { input in
+                key.withUnsafeBytes { key in
+                    Data(repeating: 0, count: kCCBlockSizeAES128).withUnsafeBytes { iv in
+                        CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionPKCS7Padding),
+                                key.baseAddress, kCCKeySizeAES128, iv.baseAddress, input.baseAddress, clear.count,
+                                output.baseAddress, capacity, &written)
+                    }
+                }
+            }
+        }
+        #expect(status == kCCSuccess)
+        return Data(encrypted.prefix(written))
+    }
+
+    /// #7568: the picture is read ahead from an encrypted segment only when byte ranges cut it out of another file,
+    /// and then only its first 64 KB and the key, decrypted on their own. Ordinary AES-128 HLS isn't read ahead.
+    @Test func encryptedSegmentsAreReadAheadOnlyInByteRanges() async throws {
+        let key = Data(repeating: 0x2B, count: kCCKeySizeAES128)
+        let prefix = Data(repeating: 0x89, count: 3000)
+        // Longer than the 64 KB read ahead, so those are decrypted without the padding at the end.
+        let segment = try Data(contentsOf: fixture("remux-hevc-ts-0.ts")) + Data(contentsOf: fixture("remux-hevc-ts-1.ts"))
+            + Data(contentsOf: fixture("remux-hevc-ts-0.ts"))
+        let encrypted = try aes128(segment, key: key)
+        #expect(encrypted.count > 65_536)
+        let image = RangeServer.add("ahead-image.png", prefix + encrypted)
+        let plain = RangeServer.add("ahead-plain.ts", encrypted)
+        _ = RangeServer.add("ahead.key", key)
+        func playlist(_ name: String, segment: String) -> URL {
+            RangeServer.add(name, Data("""
+            #EXTM3U
+            #EXT-X-VERSION:3
+            #EXT-X-TARGETDURATION:2
+            #EXT-X-KEY:METHOD=AES-128,URI="ahead.key",IV=0x00000000000000000000000000000000
+            #EXTINF:2.0,
+            \(segment)
+            #EXT-X-ENDLIST
+            """.utf8))
+        }
+        let ranged = playlist("ahead-ranged.m3u8", segment: "#EXT-X-BYTERANGE:\(encrypted.count)@\(prefix.count)\n\(image.absoluteString)")
+        #expect(await HLSPicture.hevcInTransportStream(ranged, headers: [:], network: RangeServer.session))
+        #expect(RangeServer.starts("ahead-image.png") == [prefix.count])
+        #expect(RangeServer.requests("ahead.key") == 1)
+        let ordinary = playlist("ahead-ordinary.m3u8", segment: plain.absoluteString)
+        let ordinaryReadAhead = await HLSPicture.hevcInTransportStream(ordinary, headers: [:], network: RangeServer.session)
+        #expect(!ordinaryReadAhead)
+        #expect(RangeServer.requests("ahead-plain.ts") == 0 && RangeServer.requests("ahead.key") == 1)
     }
 
     @Test func hevcInTransportStreamHLSPlaysRepackaged() async throws {
@@ -1512,4 +1720,15 @@ private final class TricklingSource: RemuxSource, @unchecked Sendable {
     // A busy first segment still counts, with room above it.
     #expect(HLSRemuxSession.bandwidth(bytes: 10_000_000, seconds: 10, width: 1280, height: 720) == 12_000_000)
     #expect(HLSRemuxSession.bandwidth(bytes: 0, seconds: 0, width: 0, height: 0) == 8_000_000)
+}
+
+@Test func remuxForwardBufferDurationCapsLoopbackReadAhead() {
+    #if os(macOS)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 3 << 30) == 60)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 16 << 30) == 60)
+    #else
+    #expect(Remux.forwardBufferDuration(physicalMemory: 3 << 30) == 20)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 4 << 30) == 20)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 6 << 30) == 30)
+    #endif
 }

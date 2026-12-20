@@ -208,8 +208,9 @@ public struct BackupReport: Sendable, Equatable {
 
 /// The sources added for the whole app (music, books, comics, live plugins, subtitles) and the Cloud Files servers.
 public enum BackupSources {
-    /// Reads them into `document`. Off the main thread: it reads every script file.
-    public static func snapshot(into document: inout BackupDocument) async {
+    /// Reads them into `document`. Off the main thread: it reads every script file. `comics`: the main profile's comic
+    /// sources, which the document's own fields hold (#7700); another profile's go in its `ProfileBackup.comics`.
+    public static func snapshot(into document: inout BackupDocument, comics: MangaSources = .shared) async {
         document.servers = AListServers.load().map(BackupServer.init)
         let lx = LXSourceLibrary.shared
         document.musicSources = lx.sources.map { source in
@@ -227,7 +228,6 @@ public enum BackupSources {
             if on == source.disabledByList { switches[source.key] = on }
         }
         document.bookSwitches = switches
-        let comics = MangaSources.shared
         document.comicRepositories = comics.namedRepositories
         document.comicSources = comics.installed.map { source in
             BackupScript(name: source.name, key: source.key, origin: source.origin, script: try? comics.code(source.key))
@@ -258,11 +258,12 @@ public enum BackupSources {
     /// Adds what the backup lists and this device lacks; Replace also removes what it doesn't list. Sources are added as
     /// their pages add them, so each runs its script once to be checked; one that fails is named in the report.
     /// Only the parts the backup holds: one sent with some left out leaves those as they are here, even on Replace.
-    public static func restore(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
+    /// `comics`: the main profile's comic sources, where the document's own go (#7700).
+    public static func restore(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, comics: MangaSources = .shared) async {
         if document.includes(.servers) { restoreServers(document.servers, mode: mode, report: &report) }
         if document.includes(.musicSources) { await restoreMusic(document, mode: mode, report: &report) }
         if document.includes(.bookSources) { await restoreBooks(document, mode: mode, report: &report) }
-        if document.includes(.comicSources) { await restoreComics(document, mode: mode, report: &report) }
+        if document.includes(.comicSources) { await restoreComics(document.mainComics, into: comics, mode: mode, report: &report) }
         if document.includes(.liveSources) { await restoreLivePlugins(document, mode: mode, report: &report) }
         if document.includes(.danmakuServers) { restoreDanmakuServers(document, mode: mode, report: &report) }
         if document.includes(.subtitleSources) { await restoreSubtitleSources(document, mode: mode, report: &report) }
@@ -373,11 +374,11 @@ public enum BackupSources {
         for (on, keys) in Dictionary(grouping: document.bookSwitches, by: \.value) { books.setEnabled(on, for: keys.map(\.key)) }
     }
 
-    static func restoreComics(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
-        let comics = MangaSources.shared
-        for repository in document.comicRepositories { comics.addRepository(repository.address, name: repository.name) }
+    /// A profile's comic sources and source lists (#7700), into that profile's `comics`.
+    public static func restoreComics(_ backup: ProfileComics, into comics: MangaSources, mode: BackupMode, report: inout BackupReport) async {
+        for repository in backup.repositories { comics.addRepository(repository.address, name: repository.name) }
         let installed = Set(comics.installed.map(\.key))
-        for item in document.comicSources where !installed.contains(item.key ?? "") {
+        for item in backup.sources where !installed.contains(item.key ?? "") {
             guard let code = await script(item) else { report.failed.append(item.name); continue }
             do {
                 _ = try await comics.install(code: code, origin: item.origin)
@@ -387,7 +388,7 @@ public enum BackupSources {
             }
         }
         if mode == .replace {
-            let repositories = Set(document.comicRepositories.map(\.address)), keys = Set(document.comicSources.compactMap(\.key))
+            let repositories = Set(backup.repositories.map(\.address)), keys = Set(backup.sources.compactMap(\.key))
             for repository in comics.repositories where !repositories.contains(repository) { comics.removeRepository(repository) }
             for source in comics.installed where !keys.contains(source.key) { await comics.remove(source.key) }
         }
@@ -469,8 +470,9 @@ public enum BackupSources {
     }
 }
 
-/// The bookshelf and the comic shelf after a restore (#2165, #2983). They are the app's, not a profile's, and their stores
-/// live in the app, which saves what these return.
+/// The bookshelf and the comic shelf after a restore (#2165, #2983). The bookshelf is the app's, not a profile's; the
+/// comic shelf is each profile's (#7714, `MangaShelfState.restore`). Their stores live in the app, which saves what
+/// these return.
 public enum BackupShelves {
     /// What a backup carries of the bookshelf: as iCloud sync carries it.
     public static func books(_ shelf: [NovelLibrary.ShelfBook]) -> [NovelLibrary.ShelfBook] { shelf.map(NovelLibrary.synced) }

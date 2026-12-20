@@ -163,23 +163,74 @@ enum MangaHTTP {
         }
     }
 
+    /// A Cloudflare check page, as the relay recognises it for Python sources, or a redirect onto one.
+    static func isChallenge(_ http: HTTPURLResponse, _ data: Data) -> Bool {
+        if http.url?.path.contains("challenge") == true || http.value(forHTTPHeaderField: "cf-mitigated") == "challenge" { return true }
+        var fields: [String: String] = [:]
+        for (field, value) in http.allHeaderFields { fields[String(describing: field)] = String(describing: value) }
+        return CloudflareRelay.isChallenge(status: http.statusCode, headers: fields, body: data)
+    }
+
+    /// Puts a clearance on a request: its cookies go in the jar, and the request names the User-Agent they were
+    /// issued to, since Cloudflare honours `cf_clearance` only with that agent. A ticket the source named itself
+    /// in its Cookie header gives way to the earned one.
+    static func applyClearance(_ clearance: CloudflareClearance, to request: inout Request, jar: MangaCookieJar = .shared) {
+        for key in request.headers.keys where key.lowercased() == "user-agent" { request.headers.removeValue(forKey: key) }
+        request.headers["User-Agent"] = clearance.userAgent
+        for key in request.headers.keys where key.lowercased() == "cookie" {
+            let kept = (request.headers[key] ?? "").split(separator: ";")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { part in
+                    guard let name = part.split(separator: "=", maxSplits: 1).first else { return false }
+                    return clearance.cookies[String(name)] == nil
+                }
+            if kept.isEmpty { request.headers.removeValue(forKey: key) } else { request.headers[key] = kept.joined(separator: "; ") }
+        }
+        jar.add(clearance.cookies.compactMap { name, value in
+            var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: value, .domain: clearance.domain,
+                                                            .path: "/", .expires: clearance.expires]
+            if request.url.scheme == "https" { properties[.secure] = "TRUE" }
+            return HTTPCookie(properties: properties)
+        })
+    }
+
     private static func answer(_ request: Request, maximumBytes: Int?) async throws -> (Data, HTTPURLResponse) {
         var request = request
         if let answer = signedOutFavorite(request) { return answer }
         let chosenAgent = request.headers.keys.contains { $0.lowercased() == "user-agent" }
-        let host = request.url.host ?? ""
-        if !chosenAgent, plainHosts.contains(host) { request.headers["User-Agent"] = plainUserAgent }
+        let host = request.url.host?.lowercased() ?? ""
+        // A clearance earned earlier (for a Python source, or a comic page before) only works with its own
+        // User-Agent, so a request to that site carries both from the start (#7926).
+        var cleared = false
+        if !host.isEmpty, let clearance = await CloudflareRelay.shared.clearance(for: host) {
+            applyClearance(clearance, to: &request)
+            cleared = true
+        }
+        if !cleared, !chosenAgent, plainHosts.contains(host) { request.headers["User-Agent"] = plainUserAgent }
         var (data, response) = try await read(request.urlRequest(), maximumBytes: maximumBytes)
         guard var http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         MangaCookieJar.shared.store(http, for: http.url ?? request.url)
-        let challenged = http.url?.path.contains("challenge") == true || http.value(forHTTPHeaderField: "cf-mitigated") == "challenge"
-        if challenged, !chosenAgent, request.headers["User-Agent"] != plainUserAgent {
+        if isChallenge(http, data), !cleared, !chosenAgent, request.headers["User-Agent"] != plainUserAgent {
             plainHosts.insert(host)
             request.headers["User-Agent"] = plainUserAgent
             (data, response) = try await read(request.urlRequest(), maximumBytes: maximumBytes)
             guard let retried = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             http = retried
             MangaCookieJar.shared.store(http, for: http.url ?? request.url)
+        }
+        // Still the check: earn a clearance the way Python sources do — out of sight first, brought forward when
+        // the viewer must tap — and ask once more with it. No solver (Apple TV) or a refused check keeps the
+        // answer as it was; the relay itself holds off re-asking a site that refused (#7926).
+        if isChallenge(http, data), !host.isEmpty {
+            let page = request.method == "GET" ? request.url
+                : URL(string: (request.url.scheme ?? "https") + "://" + host + "/") ?? request.url
+            if let clearance = await CloudflareRelay.shared.solve(host: host, url: page) {
+                applyClearance(clearance, to: &request)
+                (data, response) = try await read(request.urlRequest(), maximumBytes: maximumBytes)
+                guard let retried = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+                http = retried
+                MangaCookieJar.shared.store(http, for: http.url ?? request.url)
+            }
         }
         #if DEBUG
         if ProcessInfo.processInfo.environment["MANGA_HTTP_LOG"] != nil || UserDefaults.standard.bool(forKey: "qaMangaHTTPLog") {

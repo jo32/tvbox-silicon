@@ -15,9 +15,12 @@ differs in that it never encodes the picture again and does Dolby Vision Profile
 ## How the app uses it
 
 - **Which files.** Picked in the Player Engine menu (iPhone, iPad, Mac: the player's menu; Apple TV: More). Like
-  mpv, AetherEngine plays every file the app repackages (MKV and the other formats AVPlayer can't open itself);
-  HLS and MP4 that AVPlayer opens directly stay on AVPlayer. Automatic and the default are unchanged (Automatic
-  never picks AetherEngine).
+  mpv, AetherEngine plays every file the app repackages (MKV and the other formats AVPlayer can't open itself), and
+  since #7119 also what AVPlayer would open itself: an MP4 is repackaged and handed over like an MKV, and an HLS stream
+  (a drive's transcoded copy too) is read from the episode's HLS adapter on the loopback (`startStream`, where the
+  engine picks its own route). Not live TV or a replay, and not DASH (`DashStreams` exists only for AVFoundation):
+  those stay on AVPlayer, and the player says so. Automatic and the default are unchanged (Automatic never picks
+  AetherEngine but for Dolby Vision 7 FEL).
 - **Bytes.** The repackager hands over its source (`Remux.handOff`, as for mpv), and `AetherRemuxSource` gives it to
   the engine as a custom `IOReader`, so drive links, request headers, cookies, link renewal and the cloud
   read-ahead stay as they are. Each reader cursor (the engine opens more for subtitles) reads the same source.

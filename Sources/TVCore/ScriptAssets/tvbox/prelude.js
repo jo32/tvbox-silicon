@@ -425,6 +425,8 @@ globalThis.__tvbox = {
             if ('play' in params) { method = 'play'; args = [params.flag || '', params.play, []]; }
             // Yingxia extension: a source that takes a sign-in answers `account(request, input)` (SourceAccount.swift).
             else if ('account' in params) { method = 'account'; args = [params.account, params.input ? JSON.parse(params.input) : {}]; }
+            // Yingxia extension: the recommended music script lists songs like a song, `similar(flag, id)` (MusicRadio.swift).
+            else if ('similar' in params) { method = 'similar'; args = [params.flag || '', params.similar]; }
             else if ('ids' in params) { method = 'detail'; args = [params.ids]; }
             else if ('wd' in params) { method = 'search'; args = [params.wd, false, params.pg || '1']; }
             else if ('t' in params) { method = 'category'; args = [params.t, params.pg || '1', true, params.filters ? JSON.parse(params.filters) : {}]; }

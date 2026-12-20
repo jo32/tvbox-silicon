@@ -103,9 +103,11 @@ struct SitesView: View {
     private var duplicateSources: [Site] {
         guard let config = store.subscription else { return [] }
         var seen = Set<String>()
+        var listed = Set<Site.ID>()
         var later: [Site] = []
         for group in store.sourceGroups(includeHidden: false) {
-            for site in group.sites {
+            // A source in one of the viewer's groups is listed there and in its subscription: the same source, not a copy.
+            for site in group.sites where listed.insert(site.id).inserted {
                 guard let key = site.duplicateKey(origin: site.origin(or: config.origin)) else { continue }
                 if seen.contains(key) { later.append(site) } else { seen.insert(key) }
             }
@@ -179,6 +181,9 @@ struct SitesView: View {
                         if pick == nil, query.isEmpty, let folder = openFolder, visibleGroups.isEmpty {
                             emptyFolder(folder)
                         }
+                        #if !os(tvOS)
+                        if pick == nil, query.isEmpty, visibleGroups.isEmpty, let entry = onlySubscription { emptySubscription(entry) }
+                        #endif
                         ForEach(visibleGroups) { group in
                             groupHeader(group)
                             if !folded.contains(group.id) {
@@ -256,7 +261,16 @@ struct SitesView: View {
                     arranging = true
                 }
                 #endif
-            } else { EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription from the + on the Sources tab."), fills: true) }
+            } else {
+                #if !os(tvOS)
+                // Every subscription off: the one opened from its card still offers Turn On.
+                if pick == nil, let entry = onlySubscription { emptySubscription(entry) } else {
+                    EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription from the + on the Sources tab."), fills: true)
+                }
+                #else
+                EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription from the + on the Sources tab."), fills: true)
+                #endif
+            }
         }
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Find a source"))
@@ -344,6 +358,8 @@ struct SitesView: View {
         .onAppear {
             covered = false
             if let only { onlyWasSubscription = onlyWasSubscription || store.subscriptions.contains { $0.address == only } }
+            // A subscription's sources opened: it moves to the front of the Sources shelf.
+            if pick == nil, let only, let copy = store.documents[only] { SubscriptionUse.note(copy.origin) }
             if leavesForSubscription { dismiss() }
             else { updatePageAvailability() }
         }
@@ -380,7 +396,7 @@ struct SitesView: View {
                 leavingEmptyPage = true
                 dismiss()
             }
-        } else if onlyWasSubscription, store.documents[only] != nil,
+        } else if onlyWasSubscription, store.documents[only] != nil, leavesWhenEmpty,
                   !store.sourceGroups(includeHidden: true).contains(where: { $0.id == only }) {
             leavingEmptyPage = true
             dismiss()
@@ -390,12 +406,19 @@ struct SitesView: View {
     /// A group of the viewer's own with no sources yet: how to fill it, and (not on Apple TV, where a sheet over a pushed
     /// page never settles, #272) the picker that adds several at once.
     @ViewBuilder private func emptyFolder(_ folder: SourceFolder) -> some View {
+        // Sources filed from a turned-off subscription are in the group but show nowhere until it is back on
+        // (#7886); saying the group is empty left the viewer unable to tell the filing had worked (#8077).
+        let filed = folder.keys.count
         #if os(tvOS)
-        EmptyResults(symbol: "folder", title: L10n.text("No Sources in This Group"),
-                     message: L10n.text("Choose this group when you add a source, or move a source in from its menu."))
+        EmptyResults(symbol: "folder",
+                     title: filed == 0 ? L10n.text("No Sources in This Group") : L10n.text("%lld sources", filed),
+                     message: filed == 0 ? L10n.text("Choose this group when you add a source, or move a source in from its menu.")
+                         : L10n.text("These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on."))
         #else
-        EmptyResults(symbol: "folder", title: L10n.text("No Sources in This Group"),
-                     message: L10n.text("Add sources here, choose this group when you add a source, or move a source in from its menu."),
+        EmptyResults(symbol: "folder",
+                     title: filed == 0 ? L10n.text("No Sources in This Group") : L10n.text("%lld sources", filed),
+                     message: filed == 0 ? L10n.text("Add sources here, choose this group when you add a source, or move a source in from its menu.")
+                         : L10n.text("These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on."),
                      action: L10n.text("Add Sources…"), actionSymbol: "folder.badge.plus") { addingToFolder = folder }
             .accessibilityIdentifier("sources.group.empty")
         #endif
@@ -411,11 +434,54 @@ struct SitesView: View {
         #endif
     }
 
-    /// The page's subscription was switched off or removed (#4036), so the page would be blank.
+    /// The page's subscription was switched off or removed (#4036), so the page would be blank. On iPhone, iPad and Mac a
+    /// subscription's card always opens here, so one that's off stays and says so, with Turn On; only removing it leaves.
     private var leavesForSubscription: Bool {
         guard let only, onlyWasSubscription else { return false }
+        #if os(tvOS)
         return store.subscriptions.first(where: { $0.address == only })?.enabled != true
+        #else
+        return !store.subscriptions.contains { $0.address == only }
+        #endif
     }
+
+    /// The subscription this page shows alone, if it shows one.
+    private var onlySubscription: SubscriptionEntry? {
+        guard let only else { return nil }
+        return store.subscriptions.first { $0.address == only }
+    }
+
+    #if !os(tvOS)
+    /// A subscription's page with no sources to list: it's off (Turn On), or on with none loaded, failed, or every source
+    /// filed into the viewer's groups or hidden (Refresh, and the reason when it failed).
+    @ViewBuilder private func emptySubscription(_ entry: SubscriptionEntry) -> some View {
+        if !entry.enabled {
+            EmptyResults(symbol: "pause.circle", title: L10n.text("Turned Off"),
+                         message: L10n.text("Turn this subscription on to see its sources."),
+                         action: L10n.text("Turn On"), actionSymbol: "play.circle") {
+                Task { await store.setSubscription(entry, enabled: true) }
+            }
+            .disabled(store.importing)
+            .accessibilityIdentifier("sources.subscription.off")
+        } else {
+            EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"),
+                         message: store.subscriptionErrors[entry.address]
+                            ?? L10n.text("Its sources haven't loaded, or they're all in your groups or hidden."),
+                         action: L10n.text("Refresh")) {
+                Task { await store.refreshSubscription(entry) }
+            }
+            .disabled(store.importing)
+            .accessibilityIdentifier("sources.subscription.empty")
+        }
+    }
+    #endif
+
+    /// Apple TV leaves a subscription's page once it has nothing to list; elsewhere the page stays and says why.
+    #if os(tvOS)
+    private let leavesWhenEmpty = true
+    #else
+    private let leavesWhenEmpty = false
+    #endif
 
     /// The page of the subscription a source came from (#1064): a source that stopped working is turned off or removed
     /// with its subscription there, without going to Settings and finding it.
@@ -453,7 +519,9 @@ struct SitesView: View {
             let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
             if listed {
                 #if os(iOS)
-                if twoAcross {
+                // A subscription's own page is always the list: Two Columns is All Sources' choice, and its switch isn't
+                // on this page, so a subscription opened from its card can't land in a grid with no way back.
+                if twoAcross, only == nil {
                     // Two fixed columns rather than `Layout.cardColumns`: its 280-point minimum leaves a phone one
                     // column, which is the list this choice is for (#5792).
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -787,11 +855,12 @@ private struct GroupSwipe: UIViewRepresentable {
     }
 }
 
-/// Scrolls Arrange Sources while a source being dragged is held at the top or bottom edge (#3033). The list's own
+/// Scrolls Arrange Sources (and Arrange Songs, #7862: a list built the same way, its rows in the last section) while a
+/// source being dragged is held at the top or bottom edge (#3033). The list's own
 /// edge scrolling often never started after a quick drag: from a row partway down the list, or with the finger
 /// stopped below the last row, over the Reset bar, the list stayed where it was however long the source was held.
 /// UIKit's own scrolling, when it does start, is left alone.
-private struct ReorderAutoscroll: UIViewRepresentable {
+struct ReorderAutoscroll: UIViewRepresentable {
     func makeUIView(context: Context) -> Anchor { Anchor() }
     func updateUIView(_ anchor: Anchor, context: Context) {}
 
@@ -1976,7 +2045,7 @@ struct HiddenSourcesEditor: View {
 
     var body: some View {
         let groups = store.sourceGroups(includeHidden: true)
-        let hiddenCount = groups.flatMap(\.sites).filter(isHidden).count
+        let hiddenCount = hiddenOnly(groups).count
         let shownTotal = shownCount(groups)
         let failing = notWorking(groups)
         let hiddenSites = hiddenOnly(groups)
@@ -2233,6 +2302,8 @@ struct SiteView: View {
     #endif
     /// Whether the list has been scrolled down: the back-to-top button shows then (#3156).
     @State private var scrolled = false
+    /// Bumped by pulling the Bilibili source's page down: its rows are asked again (`BilibiliShelves`).
+    @State private var bilibiliRefresh = 0
     private static let pageTop = "site.top"
     /// The Bilibili login this page loaded with; signing in or out reloads it with the account's lists.
     @State private var bilibiliLogin = BilibiliAccount.load().cookie
@@ -2332,7 +2403,14 @@ struct SiteView: View {
                         // The Bilibili source's home (#256): rows of the account's lists, live rooms and popular videos above
                         // the recommendations.
                         if site.isBilibili, folder == nil, browser.query.isEmpty, browser.category.isEmpty {
-                            BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty, login: bilibiliLogin) { id in
+                            BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty, login: bilibiliLogin,
+                                            onRefresh: {
+                                                // The refreshed rows sit further down the page: go back to the top, where
+                                                // they are seen (#7491). The recommendations under the heading are asked
+                                                // again too, as the button beside them says.
+                                                withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                                                startRequest { await home() }
+                                            }, refreshToken: bilibiliRefresh) { id in
                                 startRequest { await browser.load(.list(category: id, query: "", page: 1), client: client) }
                             }
                         }
@@ -2346,15 +2424,26 @@ struct SiteView: View {
                         if initialLoading { PosterSkeletonGrid().loadingFocus { dismiss() } }
                         if let error = browser.error {
                             let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Try again, or choose another source to keep watching."))
+                            // A drive that refused its saved sign-in says so and leads to signing in again (#8208); a
+                            // server's password isn't kept in Cloud Drive Accounts, so servers keep the plain error.
+                            let expired = browser.errorNeedsDriveSignIn ? CloudProvider.expired(site, store) : nil
                             ErrorState(
-                                title: L10n.text("Unable to load this source"),
-                                message: shown.message,
+                                title: expired == nil ? L10n.text("Unable to load this source") : L10n.text("Sign-In Expired"),
+                                message: expired.map { L10n.text("%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files.", $0.name) } ?? shown.message,
                                 details: shown.details,
+                                symbol: expired == nil ? "exclamationmark.triangle.fill" : "person.crop.circle.badge.exclamationmark.fill",
                                 retry: { startRequest { await browser.load(browser.request, client: client) } },
                                 goBack: { dismiss() },
-                                busy: browser.busy
+                                busy: browser.busy,
+                                signInAgain: expired
                             )
                             .padding(.vertical, browser.videos.isEmpty ? 24 : 8)
+                            // Signing in again saves the drive's accounts: the page loads again behind Cloud Drive
+                            // Accounts, so coming back shows the files.
+                            .onReceive(NotificationCenter.default.publisher(for: CloudFiles.drivesChanged)) { _ in
+                                guard browser.errorNeedsDriveSignIn, !browser.busy else { return }
+                                startRequest { await browser.load(browser.request, client: client) }
+                            }
                         }
                         if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil { EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching.")) }
                         let landscape = showsBilibiliTiles
@@ -2394,6 +2483,22 @@ struct SiteView: View {
                 }
                 .scrolledDown(past: 120, into: $scrolled)
                 #if !os(tvOS)
+                // Pull the Bilibili source's page down for new recommendations (#7491), as the button by their heading
+                // does: the rows and the recommendations on its home, or the list a category or search shows.
+                // The pull's own task is cancelled once the page empties for the new answer (the scroll view's content
+                // changes under it): the load stopped there and the skeleton stayed for good. The load runs on the
+                // page's request task instead, and the pull's spinner waits for it.
+                .refreshable(if: site.isBilibili) {
+                    startRequest {
+                        if folder == nil, browser.query.isEmpty, browser.category.isEmpty {
+                            bilibiliRefresh += 1
+                            await home()
+                        } else {
+                            await browser.load(browser.request, client: client)
+                        }
+                    }
+                    await requestTask?.value
+                }
                 // A floating back-to-top button once scrolled down (#3156). Not on tvOS: a button appearing
                 // in the corner would steal the remote's focus while scrolling.
                 .overlay(alignment: .bottomTrailing) {
@@ -2447,6 +2552,8 @@ struct SiteView: View {
         }
         .screenBackdrop()
         .onAppear {
+            // Its subscription moves to the front of the Sources shelf.
+            SubscriptionUse.note(site.provenance?.origin ?? origin)
             guard site.isBilibili, browser.loaded else { return }
             let login = BilibiliAccount.load().cookie
             if login != bilibiliLogin { bilibiliLogin = login; query = ""; startRequest { await home(); await browser.loadCategories(client: client) } }
@@ -2663,15 +2770,27 @@ private struct SiteRecentSearches: View {
 }
 #endif
 
+/// Settings › Appearance & Tab Bar › Expand Category Filters (#2113): off (the default) a category's filters
+/// are one menu chip per group, as they have always been; on, each group is a row of its choices, as other
+/// TVBox clients lay multi-level filters out. iPhone and iPad only for now: the Mac's popovers and Apple TV's
+/// focus-driven menus keep the chips.
+enum CategoryFilterRows {
+    static let key = "showsCategoryFilterRows"
+}
+
 /// A category's filters (TVBox `filters`: 类型, 地区, 年份…) drawn as Discover's catalog search draws its own: one
 /// "地区：全部 ⌄" chip per filter. On the Mac a chip opens a popover of choices, on iPhone, iPad and Apple TV a
-/// menu. Each choice reloads the category from its first page.
+/// menu; on iPhone and iPad the viewer can instead expand each group into a row of its choices (#2113). Each
+/// choice reloads the category from its first page.
 struct CategoryFilterBar: View {
     let filters: [CategoryFilter]
     let choices: [String: String]
     let choose: ([String: String]) -> Void
     #if os(macOS)
     @State private var open: String?
+    #endif
+    #if os(iOS)
+    @AppStorage(CategoryFilterRows.key) private var expandsRows = false
     #endif
 
     private func value(_ filter: CategoryFilter) -> String { choices[filter.key] ?? filter.initial }
@@ -2733,25 +2852,68 @@ struct CategoryFilterBar: View {
         .scrollIndicators(.hidden).scrollClipDisabled().focusSection()
         .accessibilityIdentifier("site.filters")
         #else
-        ScrollView(.horizontal) {
-            GlassGroup(spacing: 8) {
-                HStack(spacing: 8) {
-                    ForEach(filters) { filter in
-                        Menu { picker(filter) } label: { FilterChipLabel(title: title(filter)) }
-                            .accessibilityIdentifier("site.filter.\(filter.key)")
-                    }
-                    if anyChanged {
-                        Button(action: reset) { Image(systemName: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle()) }
-                            .accessibilityLabel(L10n.text("Reset Filters")).accessibilityIdentifier("site.filters.reset")
+        if expandsRows {
+            expandedRows
+        } else {
+            ScrollView(.horizontal) {
+                GlassGroup(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(filters) { filter in
+                            Menu { picker(filter) } label: { FilterChipLabel(title: title(filter)) }
+                                .accessibilityIdentifier("site.filter.\(filter.key)")
+                        }
+                        if anyChanged {
+                            Button(action: reset) { Image(systemName: "xmark").frame(width: 38, height: 38).glassSurface(.regular, in: Circle()) }
+                                .accessibilityLabel(L10n.text("Reset Filters")).accessibilityIdentifier("site.filters.reset")
+                        }
                     }
                 }
             }
+            .scrollIndicators(.hidden).scrollClipDisabled().frame(height: 38)
+            .tint(.primary)
+            .accessibilityIdentifier("site.filters")
         }
-        .scrollIndicators(.hidden).scrollClipDisabled().frame(height: 38)
-        .tint(.primary)
-        .accessibilityIdentifier("site.filters")
         #endif
     }
+
+    #if os(iOS)
+    /// The expanded form (#2113): one row per filter group — its name, then its choices as chips in a strip
+    /// that scrolls sideways, the chosen one filled — as other TVBox clients draw multi-level filters, so
+    /// every choice is in sight without opening a menu per group. A tap picks through the same `pick` the
+    /// menus use, and the strip keeps the chosen chip in view, as the category strip does.
+    private var expandedRows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(filters) { filter in
+                HStack(spacing: 8) {
+                    if !filter.name.isEmpty {
+                        Text(filter.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            .lineLimit(1).frame(width: 56, alignment: .leading)
+                    }
+                    ChipRow(scrollTo: value(filter)) {
+                        GlassGroup(spacing: 8) {
+                            HStack(spacing: 8) {
+                                ForEach(filter.options, id: \.value) { option in
+                                    Chip(title: option.name, selected: value(filter) == option.value) { pick(filter, option.value) }
+                                        .id(option.value)
+                                }
+                            }
+                        }.padding(.vertical, 4)
+                    }
+                }
+                .accessibilityIdentifier("site.filter.\(filter.key)")
+            }
+            if anyChanged {
+                Button(action: reset) {
+                    Label(L10n.text("Reset Filters"), systemImage: "xmark").font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityIdentifier("site.filters.reset")
+            }
+        }
+        .tint(.primary)
+        .accessibilityIdentifier("site.filters")
+    }
+    #endif
 
     #if os(macOS)
     /// The filter's choices as Discover's filter popovers lay them out; a long list (years) scrolls.
@@ -3420,6 +3582,9 @@ struct VideoDetailView: View {
     /// Play Automatically opened this page's video in the player already (iPad, the Mac, Apple TV): coming back to the
     /// page doesn't start it again.
     @State private var autoPlayed = false
+    /// The watch page already resumed its Continue Watching entry on first appearing (iPhone): coming back to it
+    /// resumes again only with Play Automatically on (#8137).
+    @State private var resumed = false
     @State private var requestTask: Task<Void, Never>?
     @State private var detail: Video?
     /// Short labels (第1集) for lines whose episode names are file names, by episode id (#318). Display only.
@@ -3433,6 +3598,8 @@ struct VideoDetailView: View {
     @State private var busy = false
     @State private var pendingPlan: PlaybackPlan?
     @State private var pendingEpisode: Episode?
+    /// The season title `pendingEpisode` belongs to when it came from the merged seasons list; nil for this page's own.
+    @State private var pendingVideo: Video?
     @State private var choosingQuality = false
     #if !os(tvOS)
     /// Change Source's list over the page (`changeSource`), and what was chosen in it, done once the list has gone.
@@ -3457,9 +3624,6 @@ struct VideoDetailView: View {
     #if os(macOS)
     /// Scrolled past the hero, so the toolbar shows the title the hero showed.
     @State private var macPastHero = false
-    /// The backdrop's sampled colour, so the toolbar's back chevron stays legible over a bright cover (#3713):
-    /// dark art keeps the dark toolbar, bright art takes the light one, as Discover's title page does.
-    @State private var macPaint: DiscoverPaint?
     #endif
     @State private var containerWidth: CGFloat = 0
     /// The cover's width over height once it loads; landscape covers are common (Bilibili, short dramas).
@@ -3588,9 +3752,13 @@ struct VideoDetailView: View {
             #if os(iOS)
             // From Continue Watching the watch page resumes at once, resolving its own details. Where the title was
             // left last, not where it was when the page opened: back on the page after Search Other Sources or another
-            // tab, the episodes played since then count (#4691).
+            // tab, the episodes played since then count (#4691). Back on the page, though, it resumes only with Play
+            // Automatically on; with it off the cover waits for Play (#8137).
             let continues = watchLayout && watchChannel == nil && store.resumingHistoryID == nil
-            if continues, let resume { store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume) }
+            if continues, let resume, PageAutoPlay.resumes(returning: resumed, autoPlays: autoPlays) {
+                resumed = true
+                store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume)
+            }
             #endif
             if detail == nil { await loadDetail(keptForPage: true) }
             // Play Automatically, once the source has answered with something to play. Not for a page left while its
@@ -4541,7 +4709,7 @@ struct VideoDetailView: View {
                         if items.count > 1 { episodeOrderButton }
                         #endif
                         if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
-                            SeasonsButton(video: video, client: client)
+                            SeasonsButton(video: video, client: client, play: playSeasonEpisode)
                         }
                         Spacer(minLength: 8)
                         if flags.count == 1, !activeFlag.isEmpty {
@@ -4726,12 +4894,17 @@ struct VideoDetailView: View {
         DownloadLibrary.shared.item(for: DownloadSource(site: client.site, videoID: video.id, episode: episode))
     }
     /// `asking`: the episode menu's Choose Quality, which asks even when a quality would play by itself.
-    private func play(_ episode: Episode, asking: Bool = false) async {
+    /// `seasonVideo`: the season title the episode belongs to when it was picked from the merged seasons list
+    /// (`SeasonsSheet`), so history keeps that season, not this page's; nil for this page's own episodes.
+    private func play(_ episode: Episode, asking: Bool = false, from seasonVideo: Video? = nil) async {
         guard !busy else { return }
-        // Picking the episode watched last picks it up where it stopped; any other starts at 0 (#593).
-        let resume = resumePosition(for: episode)
-        // A downloaded episode plays from the device: no link to fetch, and it works offline.
-        if let saved = download(episode), saved.status == .completed {
+        let owner = seasonVideo ?? currentVideo()
+        // Picking the episode watched last picks it up where it stopped; any other starts at 0 (#593). Another
+        // season's episode names repeat this one's, so its resume is not read off this page's history.
+        let resume = seasonVideo == nil ? resumePosition(for: episode) : nil
+        // A downloaded episode plays from the device: no link to fetch, and it works offline. The cache is keyed
+        // by this page's video, so another season's episode never takes that shortcut.
+        if seasonVideo == nil, let saved = download(episode), saved.status == .completed {
             offeredSignIn = nil
             store.playing = store.savedChannel(saved)
             return
@@ -4753,21 +4926,21 @@ struct VideoDetailView: View {
                         let playback = store.subscription.map { client.applying($0) } ?? client
                         let resolved = try await playback.resolvePlayback(plan, choice: choice)
                         try Task.checkCancellation()
-                        store.playing = store.catalogChannel(resolved, video: currentVideo(), episode: episode, client: playback, resumePosition: resume)
+                        store.playing = store.catalogChannel(resolved, video: owner, episode: episode, client: playback, resumePosition: resume)
                     } catch {
                         if error is CancellationError { throw error }
                         // That quality no longer plays: forget it and ask which to use instead.
                         RememberedQuality.forget(for: client.site.key)
-                        pendingPlan = plan; pendingEpisode = episode; choosingQuality = true
+                        pendingPlan = plan; pendingEpisode = episode; pendingVideo = seasonVideo; choosingQuality = true
                     }
                 } else {
-                    pendingPlan = plan; pendingEpisode = episode; choosingQuality = true
+                    pendingPlan = plan; pendingEpisode = episode; pendingVideo = seasonVideo; choosingQuality = true
                 }
             } else {
                 let playback = store.subscription.map { client.applying($0) } ?? client
                 let resolved = try await playback.resolvePlayback(plan, choice: plan.choices[0])
                 try Task.checkCancellation()
-                store.playing = store.catalogChannel(resolved, video: currentVideo(), episode: episode, client: playback, resumePosition: resume)
+                store.playing = store.catalogChannel(resolved, video: owner, episode: episode, client: playback, resumePosition: resume)
             }
         } catch { fail(episode, error); return }
         // It plays (or a quality is being chosen, whose resolve settles it): no sign-in is owed any more.
@@ -4784,16 +4957,21 @@ struct VideoDetailView: View {
     }
     private func resolve(_ plan: PlaybackPlan, choice: PlaybackChoice, episode: Episode) async {
         busy = true; loadingEpisode = episode.id
-        defer { busy = false; pendingPlan = nil; pendingEpisode = nil; loadingEpisode = nil }
+        defer { busy = false; pendingPlan = nil; pendingEpisode = nil; pendingVideo = nil; loadingEpisode = nil }
         do {
             let playback = store.subscription.map { client.applying($0) } ?? client
             let resolved = try await playback.resolvePlayback(plan, choice: choice)
             try Task.checkCancellation()
-            store.playing = store.catalogChannel(resolved, video: currentVideo(), episode: episode, client: playback,
-                                                 resumePosition: resumePosition(for: episode))
+            store.playing = store.catalogChannel(resolved, video: pendingVideo ?? currentVideo(), episode: episode, client: playback,
+                                                 resumePosition: pendingVideo == nil ? resumePosition(for: episode) : nil)
             RememberedQuality.remember(choice.name, for: client.site.key)
             offeredSignIn = nil
         } catch { fail(episode, error) }
+    }
+    /// An episode picked from the merged seasons list plays as this page's own do, under its season's title;
+    /// this season's own episodes keep this page's resume and cache.
+    private func playSeasonEpisode(_ seasonVideo: Video, _ episode: Episode) {
+        startRequest { await play(episode, from: seasonVideo.id == video.id ? nil : seasonVideo) }
     }
     private func retryAfterSignIn() {
         // Signed in: a further failure is a new one, not the kept sign-in's to answer.
@@ -5323,7 +5501,7 @@ extension VideoDetailView {
         if let seasonControl = embed?.seasonControl {
             seasonControl
         } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
-            SeasonsButton(video: video, client: client, capsule: true, appColorScheme: embed?.appColorScheme)
+            SeasonsButton(video: video, client: client, capsule: true, appColorScheme: embed?.appColorScheme, play: playSeasonEpisode)
         }
     }
 
@@ -5763,6 +5941,11 @@ extension VideoDetailView {
                 withAnimation(.smooth(duration: 0.2)) { queuedNotice = count }
                 Task { try? await Task.sleep(for: .seconds(6)); withAnimation(.smooth(duration: 0.2)) { queuedNotice = nil } }
             }
+            #if !os(tvOS)
+            // The page's white text is inherited by the sheet, whose background follows the app: in light
+            // mode the title and episodes were white on white (#7606). As All Episodes, the app's look back.
+            .modifier(AppColorScheme(scheme: embed.appColorScheme))
+            #endif
         }
         .overlay { qualityDialog }
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
@@ -5820,7 +6003,7 @@ extension VideoDetailView {
                 if let seasonControl = embed.seasonControl {
                     seasonControl
                 } else if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
-                    SeasonsButton(video: video, client: client, appColorScheme: embed.appColorScheme)
+                    SeasonsButton(video: video, client: client, appColorScheme: embed.appColorScheme, play: playSeasonEpisode)
                 }
                 // Cache, as on the source's own page: the embed had no way to it (#1777).
                 if detail?.episodes.isEmpty == false {
@@ -5886,16 +6069,47 @@ struct DetailEmbed {
 #if !os(tvOS)
 /// A sheet from a page that forced its own light or dark look gets the app's back (`DetailEmbed.appColorScheme`).
 /// `Color.primary`, not `.primary`: that is the inherited style's first level, the page's white.
-private struct AppColorScheme: ViewModifier {
+struct AppColorScheme: ViewModifier {
     let scheme: ColorScheme?
     func body(content: Content) -> some View {
         if let scheme {
             content.foregroundStyle(Color.primary).environment(\.colorScheme, scheme).preferredColorScheme(scheme)
+                #if os(macOS)
+                .background { SheetWindowAppearance(scheme: scheme) }
+                #endif
         } else {
             content
         }
     }
 }
+
+#if os(macOS)
+/// The Mac sheet's own window in the app's look too. Over a page in a light look (bright art) the sheet window took
+/// Aqua while its list drew dark, so the bottom bar with Done came out white in Dark Mode.
+private struct SheetWindowAppearance: NSViewRepresentable {
+    let scheme: ColorScheme
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) { view.scheme = scheme }
+
+    final class Probe: NSView {
+        var scheme: ColorScheme = .light { didSet { apply() } }
+        private var watch: NSKeyValueObservation?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // SwiftUI sets the window's appearance again after this view is in it; it is put back each time.
+            watch = window?.observe(\.appearance) { [weak self] _, _ in MainActor.assumeIsolated { self?.apply() } }
+            apply()
+        }
+
+        private func apply() {
+            guard let window else { return }
+            let wanted: NSAppearance.Name = scheme == .dark ? .darkAqua : .aqua
+            if window.appearance?.name != wanted { window.appearance = NSAppearance(named: wanted) }
+        }
+    }
+}
+#endif
 
 /// Opens a scroll view of episodes at one of them (#1173). `scrollTo` from the sheet's onAppear, or its first task,
 /// came before the sheet had laid out its lazy grid and left it at the top. The position is this modifier's own
@@ -6757,16 +6971,11 @@ extension VideoDetailView {
             if client.site.isBilibili && BilibiliAPI.isVideo(video.id) { bilibiliMacPage } else { macDetailPage }
         }
         .navigationTitle(macPastHero ? (detail?.name ?? video.name) : "")
-        .artUnderToolbar((macPaint?.isDark ?? true) ? .dark : .light)
-        .task(id: macBackdropURL) {
-            guard let url = macBackdropURL else { macPaint = nil; return }
-            macPaint = await DiscoverPainter.shared.paint(url, headers: macBackdropHeaders)
-        }
+        // Always dark, as the comic and novel pages (#7755): the hero darkens its leading edge to 80% black under the
+        // back chevron whatever the cover, so a bright cover's light toolbar drew a black chevron on black on macOS 15,
+        // whose toolbar buttons have no platter.
+        .artUnderToolbar()
     }
-
-    /// The picture under the Mac toolbar — TMDB's backdrop, else the source's cover — the same picture the hero shows.
-    private var macBackdropURL: URL? { tmdb.details?.backdrop ?? video.poster }
-    private var macBackdropHeaders: [String: String] { tmdb.details?.backdrop == nil ? video.posterHeaders : [:] }
 
     private var bilibiliMacPage: some View {
         let current = currentVideo()
@@ -7073,6 +7282,9 @@ struct SeasonsButton: View {
     /// The app's light or dark look when the page forces its own (Discover detail): the sheet's rows otherwise
     /// inherit the page's white text while the sheet background follows the app, going white on white (#2536).
     var appColorScheme: ColorScheme? = nil
+    /// Plays an episode picked from the merged seasons list, as the page's own episodes play, under the season
+    /// title it belongs to. Nil leaves the merged entry out of the sheet.
+    var play: ((Video, Episode) -> Void)? = nil
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @State private var showsSeasons = false
@@ -7110,7 +7322,7 @@ struct SeasonsButton: View {
         #endif
         .sheet(isPresented: $showsSeasons) {
             // Pushed on the page's own stack; with none to push on, inside the sheet.
-            SeasonsSheet(video: video, client: client, appColorScheme: appColorScheme, open: openRoute.map { openRoute in
+            SeasonsSheet(video: video, client: client, appColorScheme: appColorScheme, play: play, open: openRoute.map { openRoute in
                 { found in
                     showsSeasons = false
                     openRoute(Route { AnyView(CatalogDestination(video: found.video, client: client)) })
@@ -7136,6 +7348,7 @@ private struct SeasonsSheet: View {
     /// The app's look: a Discover page paints itself in its artwork's colours, so the sheet's inherited text would
     /// otherwise be white against the app-coloured background (#2536). Mirrors All Episodes' `AppColorScheme`.
     let appColorScheme: ColorScheme?
+    let play: ((Video, Episode) -> Void)?
     let open: ((SeasonTitles.Found) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var found: [SeasonTitles.Found]?
@@ -7182,6 +7395,17 @@ private struct SeasonsSheet: View {
 
     private func list(_ found: [SeasonTitles.Found]) -> some View {
         List {
+            // Every season's episodes on one page, grouped by season, for a series whose seasons are separate
+            // titles on the source: picking a season above still opens its own page.
+            if found.count >= 2, let play {
+                Section {
+                    NavigationLink {
+                        MergedSeasonsView(seasons: found, client: client, play: play, close: { dismiss() })
+                    } label: {
+                        Label(L10n.text("All Seasons' Episodes"), systemImage: "square.stack")
+                    }
+                }
+            }
             Section {
                 ForEach(found) { item in
                     let current = item.video.id == video.id
@@ -7266,6 +7490,118 @@ private struct SeasonsSheet: View {
     }
 }
 
+/// Every season's episodes on one page, grouped by season. The seasons are separate titles on the source, so each
+/// one's details are asked for here, only when this page opens, three at a time as the seasons search asks for the
+/// seasons it skipped (#1627). One line per season — the first that can play, as a season's own page opens — and a
+/// season whose details fail, or come back with no episodes, is left out and named below the list. Picking an
+/// episode closes the sheet and plays it as the page behind would, under its own season's title.
+private struct MergedSeasonsView: View {
+    let seasons: [SeasonTitles.Found]
+    let client: CatalogClient
+    let play: (Video, Episode) -> Void
+    /// Closes the seasons sheet itself, not just this page of it, so the player behind it shows.
+    let close: () -> Void
+    @State private var groups: [SeasonGroup]?
+    @State private var missing: [Int] = []
+
+    private struct SeasonGroup: Identifiable {
+        let season: Int
+        let video: Video
+        let episodes: [Episode]
+        var id: Int { season }
+    }
+
+    var body: some View {
+        Group {
+            if let groups, !groups.isEmpty {
+                List {
+                    ForEach(groups) { group in
+                        Section {
+                            ForEach(Array(group.episodes.enumerated()), id: \.offset) { _, episode in
+                                Button {
+                                    close()
+                                    play(group.video, episode)
+                                } label: {
+                                    Text(ContentText.display(episode.name)).lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                }
+                                #if !os(tvOS)
+                                .buttonStyle(.plain)
+                                #endif
+                            }
+                        } header: {
+                            Text(L10n.text("Season %@", String(group.season)))
+                        }
+                    }
+                    if !missing.isEmpty {
+                        Section {
+                        } footer: {
+                            Text(L10n.text("Some seasons could not be loaded and are left out: %@.",
+                                           missing.map { String($0) }.joined(separator: ", ")))
+                        }
+                    }
+                }
+            } else if groups != nil {
+                Text(L10n.text("Some seasons could not be loaded and are left out: %@.",
+                               missing.map { String($0) }.joined(separator: ", ")))
+                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text(L10n.text("Loading…")).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .navigationTitle(L10n.text("All Seasons' Episodes"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard groups == nil else { return }
+        let client = client
+        let loaded = await withTaskGroup(of: (Int, Video?).self) { group in
+            var pending = seasons.makeIterator()
+            var answers: [Int: Video] = [:]
+            for _ in 0..<3 {
+                if let item = pending.next() {
+                    group.addTask { (item.season, try? await client.detail(item.video.id)) }
+                }
+            }
+            while let (season, detail) = await group.next() {
+                if let detail { answers[season] = detail }
+                if let item = pending.next() {
+                    group.addTask { (item.season, try? await client.detail(item.video.id)) }
+                }
+            }
+            return answers
+        }
+        guard !Task.isCancelled else { return }
+        var groups: [SeasonGroup] = []
+        var missing: [Int] = []
+        for item in seasons {
+            guard let detail = loaded[item.season], !detail.episodes.isEmpty else {
+                missing.append(item.season)
+                continue
+            }
+            var flags: [String] = []
+            for episode in detail.episodes where !flags.contains(episode.flag) { flags.append(episode.flag) }
+            let flag = CloudDrive.preferredFlag(flags) ?? flags.first ?? ""
+            // The details may answer under another id than the season was found by; history keeps the found one,
+            // as a season's own page keeps the id it was opened with.
+            groups.append(SeasonGroup(season: item.season, video: detail.opened(as: item.video.id),
+                                episodes: detail.episodes.filter { $0.flag == flag }))
+        }
+        self.missing = missing
+        self.groups = groups
+    }
+}
+
 extension View {
     /// Tells the page whether it has scrolled further down than `offset` (the back-to-top button, #3156). Scroll
     /// geometry needs iOS 18 and tvOS 18; on iOS 17 the flag stays false, and the page has no button.
@@ -7292,3 +7628,13 @@ private struct PlateSpinner: View {
         #endif
     }
 }
+
+#if !os(tvOS)
+extension View {
+    /// Pull to refresh on a page that offers it; any other page keeps the plain scroll, with no spinner that does nothing.
+    /// `enabled` must not change while the view lives: the scroll view would be made anew.
+    @ViewBuilder func refreshable(if enabled: Bool, action: @escaping @MainActor @Sendable () async -> Void) -> some View {
+        if enabled { refreshable { await action() } } else { self }
+    }
+}
+#endif

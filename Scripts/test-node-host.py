@@ -220,9 +220,22 @@ exports.start = async () => {
             assert stream.read() == b'x' * 20
             assert slow('slow1') == port, 'the streaming bundle was ended'
             assert process.poll() is None, (job / 'host.log').read_text()
+            # Leaving the screen (BackgroundMemory) ends every idle bundle at once; one streaming through its media proxy
+            # stays, and an ended bundle starts again on its next call.
+            slow('slow2')
+            stream = urllib.request.urlopen(f'http://127.0.0.1:{port}/stream', timeout=30)
+            time.sleep(.1)
+            assert send({'trim': True}) == {'result': 1}
+            assert stream.read() == b'x' * 20
+            assert slow('slow1') == port, 'the streaming bundle was ended'
+            assert send({'trim': True}) == {'result': 1}
+            assert send({'trim': True}) == {'result': 0}
+            slow('slow2')
+            assert process.poll() is None, (job / 'host.log').read_text()
         finally:
             process.terminate()
             process.wait(timeout=5)
 print('Embedded Node host checks passed: HTTP and HTTPS source requests reuse upstream connections; '
       'a bundle that runs out of memory ends alone and starts again; logging never ends a bundle; '
-      'a refused media proxy restarts the bundle behind it; two workers run at a time, never ending a busy one.')
+      'a refused media proxy restarts the bundle behind it; two workers run at a time, never ending a busy one; '
+      'leaving the screen ends the idle bundles.')

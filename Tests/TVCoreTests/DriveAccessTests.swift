@@ -121,6 +121,19 @@ struct DriveAccessTests {
         #expect(asked.value.count == 2)
     }
 
+    @Test func revokingConfigsForgetsOnlyThoseSubscriptions() async {
+        let accounts = Box(signedIn()), asked = Box<[DriveAccessRequest]>([])
+        let access = access(accounts, asked: asked, answer: true)
+        for url in [config, other] {
+            let call = await access.begin(config: url)
+            call.absorb(["driveRequests": .array([.string("quark_cookie")])])
+            _ = await access.finish(call, source: "Spider")
+        }
+        #expect(await access.grants().count == 2)
+        await access.revoke(configs: [config.absoluteString])
+        #expect(await access.grants().map(\.config) == [other.absoluteString])
+    }
+
     @Test func drivesWithoutASignInAndUnansweredQuestionsRecordNothing() async {
         let accounts = Box(CloudDriveAccounts()), asked = Box<[DriveAccessRequest]>([])
         let access = access(accounts, asked: asked, answer: true)

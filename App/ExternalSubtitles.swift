@@ -594,8 +594,15 @@ import UniformTypeIdentifiers
         changed()
     }
 
+    /// Whether an engine's own subtitles show now, asked of the session (`MPVPlayback.selectedSubtitle`):
+    /// nil while AVPlayer plays, where the item answers below. Set by the session.
+    @ObservationIgnored var engineNativeShowing: (() -> Bool?)?
+
     /// Whether the item shows one of its own subtitles now; nil when it has none.
     private func nativeShowing() async -> Bool? {
+        // mpv/AetherEngine: the AVPlayer item is empty, so it always answered nil and a source's file
+        // came on over the embedded track already showing, turning it off.
+        if let showing = engineNativeShowing?() { return showing }
         guard let item = player?.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return nil }
         return item.currentMediaSelection.selectedMediaOption(in: group).map { !$0.hasMediaCharacteristic(.containsOnlyForcedSubtitles) } ?? false
     }

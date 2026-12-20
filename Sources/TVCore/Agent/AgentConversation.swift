@@ -23,8 +23,15 @@ public protocol AgentDescribedTool: AgentTool {
 /// One conversation with the assistant: sends the viewer's words, streams the answer, runs the tools the model asks
 /// for (asking first where `AgentToolEffect` says so), and loops until the model answers in words.
 @MainActor @Observable public final class AgentConversation {
-    /// Tool rounds one message may take before the loop stops and says so.
-    nonisolated public static let maxRounds = 12
+    /// The tool budget of one message: rounds (a model reply with tool calls, then their results), calls in all, and
+    /// calls in one round. Calls past it aren't run; their results say why. Once it is spent the model gets one more
+    /// turn to answer in words with what it found, and if it still calls tools the loop stops and says so.
+    nonisolated public static let maxRounds = 10
+    nonisolated public static let maxCalls = 30
+    nonisolated public static let maxCallsPerRound = 8
+    /// A tool result from an earlier message longer than this (UTF-8 bytes) is shortened before it goes to the model
+    /// again: paging through a long list once kept tens of thousands of tokens in every later request (12-19 log).
+    nonisolated public static let pastResultLimit = 1500
     /// A tool result longer than this (UTF-8 bytes) is cut before it goes to the model.
     nonisolated public static let resultLimit = 8192
 
@@ -94,6 +101,8 @@ public protocol AgentDescribedTool: AgentTool {
         stop()
         messages = []; streamingText = ""; failure = nil
         store?.delete()
+        // The kept conversation's ids go with it.
+        if store != nil { AgentIDTable.shared.removeAll() }
     }
 
     // MARK: The loop
@@ -109,7 +118,8 @@ public protocol AgentDescribedTool: AgentTool {
     private func current(_ run: Int) -> Bool { run == generation && !Task.isCancelled }
 
     private func run(_ run: Int) async {
-        var rounds = 0
+        var rounds = 0, used = 0
+        var wrappingUp = false
         while current(run) {
             let started = Date()
             streamingText = ""
@@ -137,17 +147,36 @@ public protocol AgentDescribedTool: AgentTool {
             if !text.isEmpty || !calls.isEmpty { append(AgentMessage(role: .assistant, text: text, toolCalls: calls)) }
             Diagnostics.shared.record(.info, "assistant", "turn round=\(rounds) tools=\(calls.map(\.name).joined(separator: ",")) \(AgentHTTP.elapsed(started))")
             if calls.isEmpty { return end() }
-            if rounds >= Self.maxRounds {
-                for call in calls { appendResult(call, ["error": "Stopped: too many tool rounds for one message."]) }
-                append(AgentMessage(role: .assistant, text: L10n.text("I stopped after %@ tool steps. Send a message to let me go on.", "\(Self.maxRounds)")))
-                Diagnostics.shared.record(.warning, "assistant", "turn stopped at max rounds=\(Self.maxRounds)")
+            if wrappingUp {
+                for call in calls { appendResult(call, ["error": "Stopped: this message has used its tool budget."]) }
+                append(AgentMessage(role: .assistant, text: L10n.text("I stopped after %@ tool steps. Send a message to let me go on.", "\(rounds)")))
+                Diagnostics.shared.record(.warning, "assistant", "turn stopped rounds=\(rounds) calls=\(used)")
                 return end()
             }
+            if rounds >= Self.maxRounds || used >= Self.maxCalls {
+                // Nothing more runs; one more request lets the model answer with what it has.
+                wrappingUp = true
+                let note = "Not run: this message has used its tool budget (\(Self.maxCalls) calls in \(Self.maxRounds) steps). "
+                    + "Don't call tools now: answer with what you have, and say what is left so the viewer can ask you to go on."
+                for call in calls { appendResult(call, ["error": .string(note)]) }
+                Diagnostics.shared.record(.warning, "assistant", "turn budget spent rounds=\(rounds) calls=\(used)")
+                continue
+            }
             rounds += 1
-            for call in calls {
+            let allowed = min(calls.count, Self.maxCallsPerRound, Self.maxCalls - used)
+            if allowed < calls.count {
+                Diagnostics.shared.record(.info, "assistant", "turn skipped calls=\(calls.count - allowed) of=\(calls.count)")
+            }
+            for (index, call) in calls.enumerated() {
+                guard index < allowed else {
+                    appendResult(call, ["error": .string("Not run: at most \(Self.maxCallsPerRound) tool calls at once and \(Self.maxCalls) per message. "
+                        + "Do more in one call (most tools take many ids), or call it again in the next step if it's still needed.")])
+                    continue
+                }
                 guard let result = await runTool(call, run: run), current(run) else { return }
                 appendResult(call, result)
             }
+            used += allowed
         }
     }
 
@@ -225,10 +254,12 @@ public protocol AgentDescribedTool: AgentTool {
     // MARK: Helpers the clients share
 
     /// `text` cut to `limit` UTF-8 bytes (on a character boundary), with a note saying so.
-    nonisolated static func cut(_ text: String, limit: Int = resultLimit) -> String {
+    nonisolated static func cut(_ text: String, limit: Int = resultLimit,
+                                note: String = "ask for less, e.g. a smaller range or a narrower search") -> String {
         let total = text.utf8.count
         guard total > limit else { return text }
-        let budget = limit - 100
+        // Room for the note and the size in it.
+        let budget = limit - note.utf8.count - 48
         var used = 0
         var end = text.startIndex
         for character in text {
@@ -237,11 +268,12 @@ public protocol AgentDescribedTool: AgentTool {
             used += size
             end = text.index(after: end)
         }
-        return String(text[..<end]) + "\n[cut: the result was \(total) bytes; ask for less, e.g. a smaller range or a narrower search]"
+        return String(text[..<end]) + "\n[cut: the result was \(total) bytes; \(note)]"
     }
 
     /// The messages as a model may see them: every tool call followed by one result (a missing one, from a stopped
-    /// turn, reads `{"cancelled":true}`), results without their call dropped, and empty turns left out.
+    /// turn, reads `{"cancelled":true}`), results without their call dropped, and empty turns left out. Long results
+    /// from before the viewer's last message are shortened (`pastResultLimit`).
     nonisolated static func wireMessages(_ messages: [AgentMessage]) -> [AgentMessage] {
         var wire: [AgentMessage] = []
         var open: [String] = []
@@ -266,6 +298,12 @@ public protocol AgentDescribedTool: AgentTool {
             }
         }
         close()
+        if let last = wire.lastIndex(where: { $0.role == .user }) {
+            for index in wire.indices where index < last && wire[index].role == .tool && wire[index].text.utf8.count > pastResultLimit {
+                wire[index].text = cut(wire[index].text, limit: pastResultLimit,
+                                       note: "shortened, from an earlier message; call the tool again if you need all of it")
+            }
+        }
         return wire
     }
 }
@@ -284,6 +322,8 @@ public struct AgentConversationStore: Sendable {
         let location: FileManager.SearchPathDirectory = .applicationSupportDirectory
         #endif
         let folder = FileManager.default.urls(for: location, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/Assistant", isDirectory: true)
+        // The handles the conversation's ids stand for live beside it.
+        AgentIDTable.shared.persist(in: folder)
         return AgentConversationStore(file: folder.appendingPathComponent("conversation.json"))
     }
 

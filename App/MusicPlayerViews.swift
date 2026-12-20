@@ -300,6 +300,7 @@ struct MusicNowPlaying: View {
             #endif
             if let track = music.track {
                 MusicVideoMenuItem(track: track)
+                MusicSongFindMenuItems(track: track)
                 MusicDownloadMenuItems(tracks: [track])
             }
             Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
@@ -381,6 +382,9 @@ struct MusicLyricsView: View {
                     lines(lyrics, current: music.currentLyric)
                 } else if music.lyricsLoading || music.busy {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if music.lyricsInstrumental {
+                    // A song with no words says so, rather than that its lyrics weren't found (#7417).
+                    EmptyResults(symbol: "music.note", title: L10n.text("Instrumental Music"), message: L10n.text("This song has no vocals, so there are no lyrics."), fills: true)
                 } else {
                     EmptyResults(symbol: "quote.bubble", title: L10n.text("No Lyrics"), message: L10n.text("Neither catalog has lyrics for this song."), fills: true)
                 }
@@ -451,6 +455,8 @@ struct MusicLyricLines: View {
     let size: CGFloat
     let translationSize: CGFloat
     @State private var scrolled: Int?
+    /// The list's height, for the room under the last line (below).
+    @State private var listHeight: CGFloat = 0
 
     var body: some View {
         let activeIndices = store.music.currentLyricIndices
@@ -485,6 +491,11 @@ struct MusicLyricLines: View {
             .padding(.horizontal, Layout.gutter * 1.5).padding(.vertical, 40)
         }
         .scrollPosition(id: $scrolled, anchor: .center)
+        // Room under the last line, so it (and its translation) can reach the centre anchor
+        // instead of stopping at the foot; the fixed 40 pt could not at a large text size
+        // (#6581, #6737), as in Now Playing's own lyrics panel.
+        .contentMargins(.bottom, listHeight * 0.5, for: .scrollContent)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
         // Once the lines are laid out: set as the view appeared, the position was dropped, and
         // reopening the player left the lyrics at the top until the next line.
         .task { try? await Task.sleep(for: .milliseconds(60)); scrolled = current }
@@ -744,9 +755,11 @@ struct MusicSourceTag: View {
 struct MusicLevelGlyph: View {
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The timeline stops while the app is off screen (`ScenePhase.hidesApp`), as the skins' do.
+    @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         let moving = active && !reduceMotion
-        TimelineView(.animation(minimumInterval: nil, paused: !moving)) { context in
+        TimelineView(.animation(minimumInterval: nil, paused: !moving || scenePhase.hidesApp)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             Canvas { canvas, size in
                 let gap = size.width * 0.2, width = (size.width - gap * 2) / 3
@@ -871,10 +884,11 @@ struct MusicLevelGlyph: View {
         orderChanged = resolved != nil && resolved != MusicSearchOrder.providers(in: .current)
     }
 
-    /// A source the listener has: a listed channel, an LX Music source in the library, a source marked music.
+    /// A source the listener has: a listed channel, an LX Music source in the library, a source marked music, a server.
     private static func exists(_ source: MusicProviderID) -> Bool {
         if let id = source.lxSourceID { return LXSourceLibrary.shared.sources.contains { $0.id == id } }
         if let id = source.spiderID { return MusicSpiders.shared.item(id) != nil }
+        if let id = source.serverID { return MusicServerLibrary.shared.server(id) != nil }
         return CloudMusic.current?.channel(source) != nil
     }
 
@@ -889,7 +903,8 @@ struct MusicLevelGlyph: View {
             off = !preferences.enabled(source)
         }
         if off { return L10n.text("Turned off in Play Order.") }
-        let named = catalogs.filter { $0 != .spider }.map(\.name)
+        // A source marked music or a server finds the song by name: it has no catalog of its own to name.
+        let named = catalogs.filter { $0 != .spider && $0 != .server }.map(\.name)
         if named.isEmpty { return L10n.text("This source doesn't have this song.") }
         return L10n.text("No %@ version of this song was found.", named.joined(separator: " / "))
     }
@@ -914,6 +929,7 @@ struct MusicLevelGlyph: View {
     static func kind(_ provider: MusicProviderID, platform: MusicPlatform? = nil) -> String {
         if provider.isLX { return L10n.text("LX Music Source") }
         if provider.isSpider { return L10n.text("On-Demand Source") }
+        if provider.serverID != nil { return L10n.text("Music Server") }
         switch provider {
         case .extension: return L10n.text("Music Extension")
         default:
@@ -935,7 +951,7 @@ struct MusicLevelGlyph: View {
     private static func catalogPlatform(_ platform: MusicPlatform) -> Bool {
         switch platform {
         case .qq, .netease, .migu, .kuwo: true
-        case .ext, .spider, .server, .local: false
+        case .ext, .spider, .server, .local, .cloud: false
         }
     }
 
@@ -1021,9 +1037,11 @@ struct MusicSettingsView: View {
     @State private var showsOrder = false
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    @StoredSetting(MusicRemoteSkipsSongs.key) private var remoteSkipsSongs = false
     #elseif os(iOS)
     @StoredSetting(MusicRemoteControl.lyricLineKey) private var lyricsInNowPlaying = false
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
+    @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
     #endif
 
     private static var qualityNote: String {
@@ -1057,6 +1075,10 @@ struct MusicSettingsView: View {
                     let choices = MusicPlayerSkin.offered
                     skin = choices[((choices.firstIndex(of: MusicPlayerSkin.shown(skin)) ?? 0) + 1) % choices.count]
                 }
+            }
+            // What Left and Right do in Now Playing (#4397).
+            TVSettingsSection(footer: L10n.text("Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds.")) {
+                TVSettingsToggle(title: L10n.text("Left and Right Change Songs"), isOn: $remoteSkipsSongs)
             }
             // The order music sources are asked in (owner 12-16).
             TVSettingsSection {
@@ -1151,6 +1173,13 @@ struct MusicSettingsView: View {
                     Text(L10n.text("Font, size, colors, line spacing, the next line and floating lyrics."))
                 }
                 #if os(iOS)
+                // #8165: the lyrics left alone while a song plays. Off unless switched on.
+                Section {
+                    Toggle(L10n.text("Auto-Hide Controls in Lyrics"), isOn: $lyricsAutoHide).settingsSwitch()
+                        .accessibilityIdentifier("music.lyricsAutoHide")
+                } footer: {
+                    Text(L10n.text("With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back."))
+                }
                 // #5249: the car's Now Playing screen has no lyrics of its own. Off unless switched on.
                 Section {
                     Toggle(L10n.text("Lyrics in Now Playing"), isOn: $lyricsInNowPlaying).settingsSwitch()

@@ -34,22 +34,48 @@ struct PlaybackTagStyleView: View {
         packStatus = ""
         packBadges = []
         guard !address.isEmpty else { return }
-        try? await Task.sleep(for: .milliseconds(600))
-        guard !Task.isCancelled else { return }
-        // A pack can take a while on a slow network: say it is on its way.
-        packStatus = L10n.text("Loading…")
         guard let url = URL(string: address), url.scheme?.hasPrefix("http") == true else {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
             packStatus = L10n.text("This badge pack can't be read.")
             return
         }
-        await BadgePacks.shared.refresh(url)
-        let pack = await BadgePacks.shared.pack(url)
-        guard !Task.isCancelled else { return }
-        packStatus = pack.map { L10n.text("%@ badges", String($0.count)) } ?? L10n.text("This badge pack can't be read.")
-        if let pack {
-            let text = BadgePack.text(episode: nil, line: nil, address: nil, tags: PlaybackTagStyle.samples.map(\.text), sound: "E-AC-3 5.1")
-            packBadges = await Task.detached(priority: .utility) { pack.badges(for: text) }.value
+        // The saved copy first (#8073): the preview used to wait for a fresh
+        // fetch of the whole pack — through the relay, on a slow network a
+        // long wait with plain tags showing — even though the player was
+        // already drawing this same pack from its saved copy. The fetch
+        // still runs below and replaces what is shown if the pack changed.
+        var showingSaved = false
+        if let saved = await BadgePacks.shared.saved(url) {
+            guard !Task.isCancelled else { return }
+            await show(saved)
+            guard !Task.isCancelled else { return }
+            showingSaved = true
         }
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        // A pack can take a while on a slow network: say it is on its way,
+        // unless the saved copy is already showing.
+        if !showingSaved { packStatus = L10n.text("Loading…") }
+        await BadgePacks.shared.refresh(url)
+        guard !Task.isCancelled else { return }
+        if let pack = await BadgePacks.shared.saved(url) {
+            guard !Task.isCancelled else { return }
+            await show(pack)
+        } else {
+            packStatus = L10n.text("This badge pack can't be read.")
+            packBadges = []
+        }
+    }
+
+    /// Shows `pack` in the preview: its badge count, and its badges for the sample tags.
+    private func show(_ pack: BadgePack) async {
+        guard !Task.isCancelled else { return }
+        packStatus = L10n.text("%@ badges", String(pack.count))
+        let text = BadgePack.text(episode: nil, line: nil, address: nil, tags: PlaybackTagStyle.samples.map(\.text), sound: "E-AC-3 5.1")
+        let badges = await Task.detached(priority: .utility) { pack.badges(for: text) }.value
+        guard !Task.isCancelled else { return }
+        packBadges = badges
     }
 
     private var style: PlaybackTagStyle {

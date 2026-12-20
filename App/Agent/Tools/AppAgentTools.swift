@@ -18,6 +18,9 @@ import TVCore
         tools += SubscriptionTools.make(context)
         tools += ScriptTools.make(context)
         tools += MediaTools.make(context)
+        tools += SourceGroupTools.make(context)
+        tools += CommunityTools.make(context)
+        tools += FeedTools.make(context)
         return tools
     }
 }
@@ -40,6 +43,8 @@ import TVCore
     var comics: [String: MangaComic] = [:]
     /// TMDB titles the last Discover searches found, by title id.
     var titles: [String: TMDBCatalog.Item] = [:]
+    /// RSS articles the last rss_articles listed, by article id.
+    var articles: [String: FeedArticle] = [:]
     /// The assistant's own music search, so Music's search page keeps the viewer's.
     lazy var musicSearch = MusicSearchModel(catalogs: MusicSearchModel.defaultCatalogs() + [MusicExtensionCatalog(), MusicSpiderCatalog()])
     init(store: Store) {
@@ -162,8 +167,23 @@ enum Schema {
         AgentToolKit.encodeID("v", [digest(site.origin(or: origin)), site.sourceKey, video])
     }
 
+    /// A source's id: "s_" and 8 hex digits of its subscription's address and its key. Short, because the model writes
+    /// ids back by the dozen (filing sources into groups), and long ids made that slow (12-19 log: 13k tokens).
     static func sourceID(_ site: Site, origin: URL) -> String {
-        AgentToolKit.encodeID("s", [digest(site.origin(or: origin)), site.sourceKey])
+        "s_" + AgentToolKit.digest(digest(site.origin(or: origin)) + "\u{1}" + site.sourceKey).prefix(8)
+    }
+
+    /// The subscriptions' sources by id, hidden ones too.
+    static func sourceIndex(_ config: Subscription) -> [String: Site] {
+        Dictionary(config.sites.map { (sourceID($0, origin: config.origin), $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The source behind an id, hidden or not: a short id, or the longer kind earlier answers in a kept conversation
+    /// have ("s_" and base64 JSON). Nil when no source on has it.
+    static func source(_ id: String, in config: Subscription, index: [String: Site]? = nil) throws -> Site? {
+        if id.count == 10, id.hasPrefix("s_") { return (index ?? sourceIndex(config))[id] }
+        let parts = try AgentToolKit.decodeID(id, prefix: "s", count: 2)
+        return config.sites.first { digest($0.origin(or: config.origin)) == parts[0] && $0.sourceKey == parts[1] }
     }
 
     /// The subscription the viewer has on, or why there is none to use.
@@ -176,8 +196,14 @@ enum Schema {
 
     /// The source behind a source id, unless the viewer hid it.
     static func site(sourceID id: String, store: Store) throws -> (Site, Subscription) {
-        let parts = try AgentToolKit.decodeID(id, prefix: "s", count: 2)
-        return try site(origin: parts[0], key: parts[1], store: store)
+        let config = try subscription(store)
+        guard let site = try source(id, in: config) else {
+            throw AgentToolError("That source is no longer in the subscriptions that are on.")
+        }
+        guard !store.hiddenSources.contains(site, origin: config.origin) else {
+            throw AgentToolError("The viewer hid that source. Ask them to show it again in Sources first.")
+        }
+        return (site, config)
     }
 
     static func site(origin: String, key: String, store: Store) throws -> (Site, Subscription) {

@@ -286,6 +286,13 @@ assert json.loads(host.handle('{"command":"restart","profile":"own"}')) == {'res
 fresh = play('v')
 assert fresh != first and answers(fresh), (first, fresh)
 assert json.loads(host.handle('{"command":"restart"}')) == {'result': False}
+# The app has left the screen (BackgroundMemory): `trim` closes every idle source, but not one whose proxy served a
+# player in the last five minutes; each one's next request opens it again, its profile kept.
+open(job + '/b/proxy-active', 'w').close()
+assert json.loads(host.handle('{"command":"trim"}'))['result'] >= 5
+assert list(host._slots) == ['b'], list(host._slots)
+assert json.loads(ask('a', {})['result'])['class'][0]['type_id'] == '2', 'the closed spider did not open again'
+assert json.loads(host.handle('{"command":"trim"}')) == {'result': 1}
 # Behind a Settings > Wi-Fi proxy, the app passes it with each request: spiders' requests go through it, except
 # loopback, LAN, its exceptions and a spider's own proxy. A request without one goes direct again.
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

@@ -9,6 +9,7 @@ Spider `localProxy` (or FongMi's newer `proxy`) responses are served from a loop
 import base64
 import contextlib
 import datetime
+import gc
 import http.client
 import inspect
 import io
@@ -19,6 +20,7 @@ import os
 import re
 import sys
 import threading
+import time
 import traceback
 import weakref
 import builtins
@@ -536,10 +538,12 @@ class ProxyHandler(BaseHTTPRequestHandler):
     session = None  # set on each source's subclass
 
     def do_GET(self):
-        self.answer(True)
+        with self.session.proxying():
+            self.answer(True)
 
     def do_HEAD(self):
-        self.answer(False)
+        with self.session.proxying():
+            self.answer(False)
 
     def answer(self, include_body):
         session = self.session
@@ -771,6 +775,8 @@ def parsed(value):
 class Session:
     """One source's spider, its profile and its loopback media proxy."""
 
+    serving = 0  # requests to the proxy under way (`proxying`)
+
     def __init__(self, request, process_wide=False):
         self.request = request
         self.cache = request['cache']
@@ -807,6 +813,10 @@ class Session:
             base._runtime = self.runtime  # also for spiders the host never sees created
         self.server = None
         self.music = request.get('kind') == 'musicdl'
+        # A comic source is a TVBox spider read as comics (ComicPythonSource): it keeps its
+        # loopback proxy, which serves its cover and page images, and answers the same
+        # home/category/search/detail/play params as a video spider.
+        self.comic = request.get('kind') == 'comic'
         if not self.music:
             self.runtime.proxy_url = self.start_proxy()
         try:
@@ -903,6 +913,28 @@ class Session:
             for pending in self.pending_modules.values():
                 pending.set()
             self.pending_modules.clear()
+
+    @contextlib.contextmanager
+    def proxying(self):
+        """A request to the source's proxy under way: the source isn't idle (`trim`)."""
+        with self.cache_lock:
+            self.serving += 1
+        try:
+            yield
+        finally:
+            with self.cache_lock:
+                self.serving -= 1
+
+    def streaming(self):
+        """Whether the source's proxy answers a request now or answered one in the last five minutes, as a player
+        reading a file range by range does (the JVM's rule for its plugins, SharedPluginRuntime.streaming)."""
+        with self.cache_lock:
+            if self.serving:
+                return True
+        try:
+            return time.time() - os.path.getmtime(os.path.join(self.cache, 'proxy-active')) < 300
+        except OSError:
+            return False
 
     def start_proxy(self):
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), type('SourceProxyHandler', (ProxyHandler,), {'session': self}))
@@ -1096,6 +1128,8 @@ class Session:
             finally:
                 self.close_executors()
                 self.close_modules()
+                with self.cache_lock:
+                    self.cached_response = (None, None)
 
 
 class _Slot:
@@ -1125,6 +1159,8 @@ def handle(text):
             return '{}'
         if request.get('command') == 'restart':
             return json.dumps({'result': restart(str(request.get('profile') or ''))})
+        if request.get('command') == 'trim':
+            return json.dumps({'result': trim()})
         if request.get('command'):
             return '{}'
         use_system_proxy(request.get('proxy'))
@@ -1192,6 +1228,38 @@ def restart(profile):
         except Exception as error:
             log('PY_RESTART_CLOSE_FAILED', error)
     return bool(closing)
+
+
+def trim():
+    """Closes every source with no request under way or waiting and nothing played through its proxy in the last five
+    minutes, and collects what they held: the spider, its modules and thread pools, and the last response its proxy
+    kept (up to 512 MB). For an app that has left the screen (BackgroundMemory in the app): a suspended app hears no
+    memory warning, and the system ends the largest suspended apps first. Each source's next request opens it again;
+    its profile stays. Answers how many were closed."""
+    closing = []
+    with _slots_lock:
+        for key, slot in list(_slots.items()):
+            if slot.users or not slot.lock.acquire(blocking=False):
+                continue
+            try:
+                if slot.session is not None and slot.session.streaming():
+                    continue
+                del _slots[key]
+                if slot.session:
+                    closing.append(slot.session)
+                    slot.session = None
+            finally:
+                slot.lock.release()
+    closed = len(closing)
+    while closing:
+        session = closing.pop()
+        try:
+            session.close()
+        except Exception as error:
+            log('PY_TRIM_CLOSE_FAILED', error)
+        session = None  # collected below, with the cycles its proxy's handler class makes
+    gc.collect()
+    return closed
 
 
 def _retire(keep):

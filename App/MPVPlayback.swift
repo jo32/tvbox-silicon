@@ -32,6 +32,8 @@ final class MPVPlayback {
     private(set) var paused = false
     /// Waiting for data (`paused-for-cache`), or for the first frame.
     private(set) var buffering = true
+    /// Media-time ranges mpv reports as seekable from its demuxer cache. AetherEngine exposes no equivalent.
+    private(set) var bufferedRanges: [Range<Double>] = []
     /// The first frame is on its way to the screen.
     private(set) var started = false
     /// The decoder and colours, for the info panel: "videotoolbox · bt.2020 pq".
@@ -61,7 +63,8 @@ final class MPVPlayback {
     var subtitleTracks: [MPVTrack] { tracks.filter { $0.kind == .sub } }
     var selectedAudio: Int? { audioTracks.first(where: \.selected)?.id }
     var selectedSubtitle: Int? { subtitleTracks.first(where: \.selected)?.id }
-    /// Called once, when the file's tracks are first known: the session puts back the remembered picks.
+    /// Called when the file's tracks are first known, and again if subtitle tracks arrive later (#7713):
+    /// the session puts back the remembered picks.
     @ObservationIgnored var onTracks: (() -> Void)?
     /// The clock subtitles the app draws itself follow (a file added beside the video): called twenty times a
     /// second with the position while set, as AVPlayer's periodic observer does.
@@ -121,16 +124,32 @@ final class MPVPlayback {
         return [.mpv, .aether].contains(PlayerEngine.effective)
     }
 
-    /// Starts playing `source` (closed by the player when it stops) from `start` seconds.
-    func start(_ source: RemuxSource, name: String, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
+    /// What an engine plays: a file's bytes, which the repackager handed over (`Remux.handOff`), or an HLS stream it
+    /// reads itself (#7119). The stream's address is on this device's loopback (the episode's `HLSProxy`, the
+    /// repackager's, a download's): those send the source's headers and cookies with every request, and mpv's FFmpeg
+    /// has no TLS of its own (`Scripts/build-apple-ffmpeg.sh`).
+    enum Input {
+        /// `name` is the file's name; its extension hints at the format.
+        case file(RemuxSource, name: String)
+        case stream(URL)
+
+        var isStream: Bool { if case .stream = self { true } else { false } }
+
+        /// The file's source is closed by the player when it stops, or here when it never starts.
+        func close() { if case .file(let source, _) = self { Task { await source.close() } } }
+    }
+
+    /// Starts playing `input` from `start` seconds.
+    func start(_ input: Input, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
+        bufferedRanges = []
         layer.videoGravity = .resizeAspect
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
-        self.source = source
-        if engine == .aether { return try startAether(source, name: name, start: start, speed: speed, volume: volume, muted: muted) }
+        if case .file(let source, _) = input { self.source = source }
+        if engine == .aether { return try startAether(input, start: start, speed: speed, volume: volume, muted: muted) }
         let player = MPVPlayer(layer: layer)
         player.onEvent = { [weak self] event in Task { @MainActor in self?.handle(event) } }
         do { try player.start(logLevel: MPVPlayer.traces ? "v" : "info") } catch {
-            Task { await source.close() }
+            input.close()
             throw error
         }
         self.player = player
@@ -146,8 +165,14 @@ final class MPVPlayback {
         player.observe("duration")
         player.observeText("track-list")
         player.observeText("sub-text")
-        Diagnostics.shared.record(.info, "mpv", "load api=\(MPVPlayer.clientAPI) start=\(Int(start ?? 0))s length=\(source.length)")
-        player.load(source, name: name, start: start)
+        switch input {
+        case .file(let source, let name):
+            Diagnostics.shared.record(.info, "mpv", "load api=\(MPVPlayer.clientAPI) start=\(Int(start ?? 0))s length=\(source.length)")
+            player.load(source, name: name, start: start)
+        case .stream(let url):
+            Diagnostics.shared.record(.info, "mpv", "load api=\(MPVPlayer.clientAPI) start=\(Int(start ?? 0))s stream=\(url.pathExtension)")
+            player.load(url, start: start)
+        }
         // The position, four times a second: observing `time-pos` would wake every view on each frame.
         clock = Task { [weak self] in
             var ticks = 0
@@ -157,9 +182,17 @@ final class MPVPlayback {
                 let fast = self.subtitleClock != nil
                 ticks += 1
                 // Not before the first frame: a read waits for mpv's core, which may be waiting for the main thread.
-                if self.started, let time = self.player?.double("time-pos"), time.isFinite {
-                    if !fast || ticks % 5 == 0 { self.position = max(0, time) }
-                    self.subtitleClock?(max(0, time))
+                if self.started, let player = self.player {
+                    if let time = player.double("time-pos"), time.isFinite {
+                        if !fast || ticks % 5 == 0 { self.position = max(0, time) }
+                        self.subtitleClock?(max(0, time))
+                    }
+                    // Keep this on the existing quarter-second cadence, even while subtitle clocks run at 20 Hz.
+                    if !fast || ticks % 5 == 0 {
+                        // Set only when it changed: an @Observable property notifies on every set, equal or not.
+                        let ranges = PlaybackBuffer.mpvRanges(player.string("demuxer-cache-state"), duration: self.duration)
+                        if ranges != self.bufferedRanges { self.bufferedRanges = ranges }
+                    }
                 }
                 if MPVPlayer.traces, ticks % (fast ? 100 : 20) == 0 { Diagnostics.shared.record(.debug, "mpv", "clock at=\(Int(self.position)) buffering=\(self.buffering)") }
                 try? await Task.sleep(for: .milliseconds(fast ? 50 : 250))
@@ -169,6 +202,7 @@ final class MPVPlayback {
 
     func stop() {
         clock?.cancel(); clock = nil
+        bufferedRanges = []
         if let styleObserver { NotificationCenter.default.removeObserver(styleObserver); self.styleObserver = nil }
         gravityObservation = nil
         if let aether {
@@ -329,13 +363,14 @@ final class MPVPlayback {
             let list = MPVTrack.list(json)
             guard list != tracks else { return }
             let first = tracks.isEmpty && !list.isEmpty
+            let subtitlesChanged = tracks.filter { $0.kind == .sub }.map(\.id) != list.filter { $0.kind == .sub }.map(\.id)
             tracks = list
             if started { readMedia(player) }
             if first {
                 let described = list.filter { $0.kind != .video }.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
                 Diagnostics.shared.record(.info, "mpv", "tracks \(described.joined(separator: " "))")
-                onTracks?()
             }
+            if first || subtitlesChanged { onTracks?() }
         case .text("sub-text", let text):
             // The line's start as mpv shows it, less the delay: its own time. Read only once the first frame is out.
             guard started else { return }
@@ -383,15 +418,24 @@ final class MPVPlayback {
         var errorDescription: String? { "AetherEngine is not available" }
     }
 
-    /// `start` for AetherEngine: the YXAether framework reads `source` through `AetherRemuxSource` and reports back
-    /// through `handleAether`; nothing waits on the main thread.
-    private func startAether(_ source: RemuxSource, name: String, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
+    private struct AetherReadsNoStreams: LocalizedError {
+        var errorDescription: String? { "this YXAether plays no HLS streams" }
+    }
+
+    /// `start` for AetherEngine: the YXAether framework reads a file through `AetherRemuxSource`, or a stream from its
+    /// address, and reports back through `handleAether`; nothing waits on the main thread.
+    private func startAether(_ input: Input, start: Double?, speed: Float, volume: Float, muted: Bool) throws {
         guard let bridge = AetherEngineLoader.make() else {
-            Task { await source.close() }
+            input.close()
             throw AetherUnavailable()
         }
-        let bytes = AetherRemuxSource(source)
-        aether = bridge; aetherSource = bytes
+        // A YXAether from before #7119 plays files alone: the stream then plays in mpv (`fallBackFromMPV`).
+        if case .stream = input, !bridge.responds(to: #selector(AetherBridging.startStream(_:start:options:))) {
+            bridge.stop()
+            throw AetherReadsNoStreams()
+        }
+        aether = bridge
+        if case .file(let source, _) = input { aetherSource = AetherRemuxSource(source) }
         bridge.onEvent = { [weak self] event, detail in self?.handleAether(event, detail) }
         bridge.setRate(speed); bridge.setVolume(volume); bridge.setMuted(muted)
         self.speed = speed
@@ -400,10 +444,10 @@ final class MPVPlayback {
         styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applySubtitleStyle() }
         }
-        gravityObservation = layer.observe(\.videoGravity, options: [.new]) { [weak self] layer, _ in
-            let fills = layer.videoGravity == .resizeAspectFill
-            Task { @MainActor in self?.aether?.setFills(fills) }
+        gravityObservation = layer.observe(\.videoGravity, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.applyAetherGravity() }
         }
+        applyAetherGravity()
         // Dolby Vision 7 FEL: both layers composed where the device keeps up (Settings › Full Dolby Vision).
         var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.isOn()]
         #if os(tvOS)
@@ -411,8 +455,14 @@ final class MPVPlayback {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         options["matchContent"] = (windows.first(where: \.isKeyWindow) ?? windows.first)?.avDisplayManager.isDisplayCriteriaMatchingEnabled ?? false
         #endif
-        Diagnostics.shared.record(.info, "aether", "load version=\(bridge.engineVersion) start=\(Int(start ?? 0))s length=\(source.length)")
-        bridge.start(bytes, name: name, start: start ?? 0, options: options)
+        switch input {
+        case .file(let source, let name):
+            Diagnostics.shared.record(.info, "aether", "load version=\(bridge.engineVersion) start=\(Int(start ?? 0))s length=\(source.length)")
+            if let bytes = aetherSource { bridge.start(bytes, name: name, start: start ?? 0, options: options) }
+        case .stream(let url):
+            Diagnostics.shared.record(.info, "aether", "load version=\(bridge.engineVersion) start=\(Int(start ?? 0))s stream=\(url.pathExtension)")
+            bridge.startStream?(url, start: start ?? 0, options: options)
+        }
         clock = Task { [weak self] in
             var ticks = 0
             while !Task.isCancelled {
@@ -444,6 +494,15 @@ final class MPVPlayback {
         }
     }
 
+    /// Tells AetherEngine the layer's gravity whole, not just fill-or-fit: a chosen aspect ratio and Stretch are
+    /// `.resize` on a view already framed to that shape, and `setFills(false)` turned them back into fitting (#7275).
+    /// A YXAether built before `setGravity` keeps the old fill-or-fit.
+    private func applyAetherGravity() {
+        guard let aether else { return }
+        let gravity = layer.videoGravity
+        if aether.setGravity?(gravity.rawValue) == nil { aether.setFills(gravity == .resizeAspectFill) }
+    }
+
     /// Whether AetherEngine is still landing a seek: its position, read at `position`, hasn't moved on since the first
     /// reading after the seek. The engine's own wait (`isBuffering`) spans the landing where AVPlayer shows its picture;
     /// where it decodes the picture itself, the position stands still while the new place is read and nothing says so.
@@ -452,7 +511,10 @@ final class MPVPlayback {
         guard let landing else { return false }
         if paused || Date().timeIntervalSince(landing.since) > 30 || !position.isFinite { self.landing = nil; return false }
         guard let at = landing.at else { self.landing = (landing.since, position); return true }
-        if position > at + 0.3 { self.landing = nil; return false }
+        // Moved on from the first reading either way: forward past it, or dropped back to the new place after a
+        // backward seek whose first reading was still the old position — that one never passes `at + 0.3` until
+        // it has replayed the whole jump, and the spinner stayed up for up to 30 seconds meanwhile.
+        if position > at + 0.3 || position < at - 0.3 { self.landing = nil; return false }
         return true
     }
 
@@ -477,13 +539,14 @@ final class MPVPlayback {
             let list = bridge.tracks.compactMap(MPVTrack.init(aether:))
             guard list != tracks else { return }
             let first = tracks.isEmpty && !list.isEmpty
+            let subtitlesChanged = tracks.filter { $0.kind == .sub }.map(\.id) != list.filter { $0.kind == .sub }.map(\.id)
             tracks = list
             if started { readMedia(bridge) }
             if first {
                 let described = list.map { "\($0.kind.rawValue)\($0.id)=\($0.lang ?? "-"):\($0.codec ?? "-")\($0.selected ? "*" : "")" }
                 Diagnostics.shared.record(.info, "aether", "tracks \(described.joined(separator: " "))")
-                onTracks?()
             }
+            if first || subtitlesChanged { onTracks?() }
         case "ended":
             guard started, !ended else { return }
             ended = true
@@ -574,9 +637,9 @@ extension MPVLayerView {
 
 #if canImport(UIKit)
 final class MPVLayerView: UIView {
-    let displayLayer: AVSampleBufferDisplayLayer
+    private(set) var displayLayer: AVSampleBufferDisplayLayer
     /// AetherEngine's picture (`MPVPlayback.engineView`), over the unused display layer.
-    let engineView: AetherHostView?
+    private(set) var engineView: AetherHostView?
     init(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView? = nil) {
         displayLayer = layer
         self.engineView = engineView
@@ -586,6 +649,21 @@ final class MPVLayerView: UIView {
         if let engineView { addSubview(engineView) }
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// The next episode is a new engine with a new layer in the same host (#7899): swap, or the stopped
+    /// engine's black layer stays on screen while the new one draws into a layer nobody shows.
+    func show(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView?) {
+        if displayLayer !== layer {
+            displayLayer.removeFromSuperlayer()
+            displayLayer = layer
+            self.layer.addSublayer(layer)
+        }
+        if self.engineView !== engineView {
+            self.engineView?.removeFromSuperview()
+            self.engineView = engineView
+            if let engineView { addSubview(engineView) }
+        }
+        setNeedsLayout()
+    }
     override func layoutSubviews() {
         super.layoutSubviews()
         CATransaction.begin()
@@ -605,16 +683,19 @@ struct MPVLayerHost: UIViewRepresentable {
         applyGravity()
         return MPVLayerView(layer: layer, engineView: engineView)
     }
-    func updateUIView(_ view: MPVLayerView, context: Context) { applyGravity() }
+    func updateUIView(_ view: MPVLayerView, context: Context) {
+        view.show(layer: layer, engineView: engineView)
+        applyGravity()
+    }
     private func applyGravity() {
         if let gravity, layer.videoGravity != gravity { layer.videoGravity = gravity }
     }
 }
 #else
 final class MPVLayerView: NSView {
-    let displayLayer: AVSampleBufferDisplayLayer
+    private(set) var displayLayer: AVSampleBufferDisplayLayer
     /// AetherEngine's picture (`MPVPlayback.engineView`), over the unused display layer.
-    let engineView: AetherHostView?
+    private(set) var engineView: AetherHostView?
     init(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView? = nil) {
         displayLayer = layer
         self.engineView = engineView
@@ -625,6 +706,21 @@ final class MPVLayerView: NSView {
         if let engineView { addSubview(engineView) }
     }
     required init?(coder: NSCoder) { fatalError() }
+    /// The next episode is a new engine with a new layer in the same host (#7899): swap, or the stopped
+    /// engine's black layer stays on screen while the new one draws into a layer nobody shows.
+    func show(layer: AVSampleBufferDisplayLayer, engineView: AetherHostView?) {
+        if displayLayer !== layer {
+            displayLayer.removeFromSuperlayer()
+            displayLayer = layer
+            self.layer?.addSublayer(layer)
+        }
+        if self.engineView !== engineView {
+            self.engineView?.removeFromSuperview()
+            self.engineView = engineView
+            if let engineView { addSubview(engineView) }
+        }
+        needsLayout = true
+    }
     override func layout() {
         super.layout()
         CATransaction.begin()
@@ -644,7 +740,10 @@ struct MPVLayerHost: NSViewRepresentable {
         applyGravity()
         return MPVLayerView(layer: layer, engineView: engineView)
     }
-    func updateNSView(_ view: MPVLayerView, context: Context) { applyGravity() }
+    func updateNSView(_ view: MPVLayerView, context: Context) {
+        view.show(layer: layer, engineView: engineView)
+        applyGravity()
+    }
     private func applyGravity() {
         if let gravity, layer.videoGravity != gravity { layer.videoGravity = gravity }
     }
@@ -828,14 +927,22 @@ struct MPVAudioPicker: View {
 /// transport bar's More menu. Where AetherEngine can't run, a saved AetherEngine choice shows (and plays) as mpv.
 struct PlayerEngineMenu: View {
     let session: PlaybackSession
+    /// The choices alone, as a list on the player panel's page (`PlayerPanel`).
+    var inline = false
     @State private var engine = PlayerEngine.chosen
 
     var body: some View {
-        Menu {
-            Picker(L10n.text("Player Engine"), selection: Binding(get: { engine }, set: { engine = $0; session.switchEngine(to: $0) })) {
-                ForEach(PlayerEngine.offered, id: \.self) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.inline)
-        } label: { Label(L10n.text("Player Engine"), menuIcon: "cpu") }
+        if inline {
+            picker
+        } else {
+            Menu { picker } label: { Label(L10n.text("Player Engine"), menuIcon: "cpu") }
+        }
+    }
+
+    private var picker: some View {
+        Picker(L10n.text("Player Engine"), selection: Binding(get: { engine }, set: { engine = $0; session.switchEngine(to: $0) })) {
+            ForEach(PlayerEngine.offered, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
     }
 }

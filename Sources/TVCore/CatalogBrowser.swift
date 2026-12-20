@@ -28,6 +28,9 @@ import Observation
     public private(set) var busy = false
     public private(set) var loaded = false
     public private(set) var error: String?
+    /// The failure is a cloud drive's missing or expired sign-in (`CloudFilesError.signInRequired`), kept beside
+    /// the words so the page can offer Cloud Drive Accounts, as a drive's folder page does (#8208).
+    public private(set) var errorNeedsDriveSignIn = false
     /// Appending a page keeps the shown videos in place, so it has its own state instead of `busy`.
     public private(set) var loadingMore = false
     public private(set) var moreError: String?
@@ -118,7 +121,7 @@ import Observation
         let refreshing = seeded && request == .home && !videos.isEmpty
         seeded = false
         self.request = request
-        busy = !refreshing; loaded = false; error = nil
+        busy = !refreshing; loaded = false; error = nil; errorNeedsDriveSignIn = false
         loadingMore = false; moreError = nil
         switch request {
         case .home: category = ""; query = ""; page = 1; filters = [:]
@@ -157,7 +160,10 @@ import Observation
         } catch {
             guard generation == current, !Task.isCancelled else { return }
             Diagnostics.shared.failure("catalog", "\(request == .home ? "home" : "list") \(context)", error)
-            if !refreshing { self.error = ErrorPresentation.reason(for: error) }
+            if !refreshing {
+                self.error = ErrorPresentation.reason(for: error)
+                if case CloudFilesError.signInRequired = error { errorNeedsDriveSignIn = true }
+            }
         }
     }
 

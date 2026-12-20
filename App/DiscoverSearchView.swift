@@ -57,7 +57,14 @@ struct DiscoverSearchView: View {
                     #if os(iOS)
                     .scrollDismissesKeyboard(.interactively)
                     #endif
+                    // A hard edge, as Global Search's header has: the title and filter chips are a tall bar with
+                    // no backing of their own, and with all three sections answering, results scrolled under
+                    // them and showed through (#7870).
+                    #if os(tvOS)
                     .safeAreaInset(edge: .top, spacing: 0) { topChrome }
+                    #else
+                    .topBar(hardEdge: true) { topChrome }
+                    #endif
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         // The search bar belongs to this root page, so an interactive pop reveals it with the page
                         // as soon as the swipe starts. Keep it hidden until the pop commits and the path is empty

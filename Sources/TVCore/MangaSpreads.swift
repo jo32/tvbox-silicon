@@ -34,6 +34,9 @@ public struct MangaUpdates: Codable, Equatable, Sendable {
     /// Chapters there were when the viewer last saw the comic's list.
     public var seen: [String: Int] = [:]
     public var checked: Date?
+    /// Where the rotating update check resumes among the favorites, so batches beyond the first
+    /// forty are reached. Optional so updates saved before rotation still decode.
+    public var nextCheck: Int?
 
     public init() {}
 

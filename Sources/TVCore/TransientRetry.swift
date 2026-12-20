@@ -27,10 +27,10 @@ public enum TransientRetry {
     /// Whether `error` says the link itself is refused: only a fresh one helps.
     public static func isExpired(_ error: Error) -> Bool { status(error).map(expiredStatuses.contains) ?? false }
 
-    /// The HTTP status a `TVError.http` carries.
+    /// The HTTP status a `TVError.http` or the TMDB Worker's `TMDBMatch.Failure` carries.
     static func status(_ error: Error) -> Int? {
         if case .http(let status)? = error as? TVError { return status }
-        return nil
+        return (error as? TMDBMatch.Failure)?.status
     }
 
     /// The URL error code of `error` or of an error under it.
@@ -47,6 +47,30 @@ public enum TransientRetry {
     /// Whether `error` is the reader giving up on purpose (a seek, a closed player).
     static func isCancellation(_ error: Error) -> Bool {
         error is CancellationError || urlCode(error) == .cancelled
+    }
+}
+
+public extension TransientRetry {
+    /// The waits before a page's own load is tried again by itself: a hiccup is usually over in a second, a busy
+    /// server in a few. The page offers Try Again only after these.
+    static let pageRetryDelays: [Double] = [1, 3]
+
+    /// Runs `operation`, and runs it again after each of `delays` while it fails with a transient error (`isTransient`:
+    /// a dropped or timed-out connection, no network yet, a busy server or gateway). Anything else (a 404, an answer that
+    /// doesn't decode) is thrown at once, as is the last transient error. A cancelled task stops at once: its wait
+    /// throws `CancellationError`, and a cancelled request is never tried again.
+    static func retrying<T>(delays: [Double] = pageRetryDelays, isolation: isolated (any Actor)? = #isolation,
+                            sleep: (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
+                            _ operation: () async throws -> T) async throws -> T {
+        var attempt = 0
+        while true {
+            do { return try await operation() } catch {
+                guard attempt < delays.count, !Task.isCancelled, !isCancellation(error), isTransient(error) else { throw error }
+                try await sleep(delays[attempt])
+                try Task.checkCancellation()
+                attempt += 1
+            }
+        }
     }
 }
 

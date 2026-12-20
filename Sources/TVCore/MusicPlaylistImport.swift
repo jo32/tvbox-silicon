@@ -121,6 +121,7 @@ public struct MusicPlaylistReader: Sendable {
             case .appleMusic: playlist = try await readAppleMusic(link.id, storefront: link.storefront ?? "us", page: link.url)
             case .spotify: playlist = try await readSpotify(link.id)
             case .youtube: playlist = try await readYouTube(link.id)
+            case .yingxia: playlist = try await readYingxia(link.id)
             case .text: throw MusicPlaylistImportError.unrecognized
             }
             playlist.songs = Array(playlist.songs.prefix(limit)).enumerated().map { index, song in

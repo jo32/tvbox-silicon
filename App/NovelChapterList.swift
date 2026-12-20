@@ -948,13 +948,16 @@ struct NovelDownloadSheet: View {
                 Spacer(minLength: 16)
                 Button { download() } label: {
                     if downloading {
-                        ProgressView().appControlSize(.small)
+                        ProgressView().appControlSize(.small).tint(Brand.onAccent)
                     } else {
-                        Text(L10n.text("Download %lld Chapters", selected.count))
+                        // The sheet's text colour is the reader's: on the prominent button's accent fill
+                        // it can be the same darkness as the fill, so the label takes the on-accent colour.
+                        Text(L10n.text("Download %lld Chapters", selected.count)).foregroundStyle(Brand.onAccent)
                     }
                 }
                 .disabled(downloading || selected.isEmpty)
                 .buttonStyle(.borderedProminent)
+                .tint(Brand.accent)
             }
             .padding(16)
         }

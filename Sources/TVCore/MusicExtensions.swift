@@ -10,6 +10,20 @@ import Foundation
 /// Their songs, albums and playlists belong to `MusicPlatform.ext`: the ID is the extension's ID and the item's
 /// `ext` (which the extension reads back), so the existing collection page, queue, history and favorites work
 /// unchanged, and a song plays through `MusicExtensionProvider` like any other channel, probed first.
+///
+/// An extension may also provide music videos, so a catalog's own MVs come from its source and the app needs
+/// no site's endpoints for them. Two optional functions, both answered in the shapes above:
+///
+/// - `getMusicVideo(argument)` — the MV of one song, or of one listed MV. The argument is
+///   `{"ext": <the item's ext, or null>, "song": {"title": …, "artists": […], "album": …, "duration": …,
+///   "ids": {"qq": …, "netease": …}}}`: `ext` is set for the extension's own songs and listed MVs, and the
+///   song's catalog IDs let an extension answer for a song from another catalog. The answer is
+///   `{"url": …, "quality": "720p", "headers": {…}}` (or `urls`/`headers` lists, as `getSongInfo`), or
+///   `null` / `{}` when it has no MV for the song.
+/// - `getMusicVideos(argument)` — a shelf of MVs, listed by a `getConfig` library group of type `"mv"`
+///   (its `ext`, with `page` and `from` added, as the other groups). The answer is
+///   `{"list": [{"name": …, "singer": …, "cover": …, "ext": …}]}`; choosing one asks `getMusicVideo`
+///   with that item's `ext`.
 
 /// One imported extension.
 public struct MusicExtension: Codable, Identifiable, Hashable, Sendable {
@@ -48,8 +62,9 @@ public struct MusicExtension: Codable, Identifiable, Hashable, Sendable {
     static func header(_ script: String) -> [String: String] {
         var fields: [String: String] = [:]
         let text = script.drop { $0 == "\u{FEFF}" || $0.isWhitespace }
-        guard text.hasPrefix("/*"), let end = text.range(of: "*/") else { return fields }
-        for line in text[text.index(text.startIndex, offsetBy: 2)..<end.lowerBound].split(whereSeparator: \.isNewline) {
+        // The comment closes after its `/*`: `/*/` doesn't close it, and cutting up to that `*/` would run backwards.
+        guard text.hasPrefix("/*"), case let body = text.dropFirst(2), let end = body.range(of: "*/") else { return fields }
+        for line in body[..<end.lowerBound].split(whereSeparator: \.isNewline) {
             let content = line.drop { $0 == " " || $0 == "\t" || $0 == "*" || $0 == "!" }
             guard content.hasPrefix("@") else { continue }
             let parts = content.dropFirst().split(maxSplits: 1, whereSeparator: \.isWhitespace)
@@ -153,6 +168,23 @@ public enum MusicExtensionItems {
             return (url, headers)
         }
         return nil
+    }
+
+    /// The music video `getMusicVideo` gave, in `getSongInfo`'s shape with an optional `quality`;
+    /// nil for `null`, `{}`, or an answer with no playable address.
+    public static func musicVideo(_ text: String) -> MusicVideo? {
+        guard let stream = stream(text) else { return nil }
+        let quality = json(text)?["quality"]?.string.flatMap { $0.isEmpty ? nil : String($0.prefix(16)) }
+        return MusicVideo(url: stream.url, quality: quality, headers: stream.headers)
+    }
+
+    /// One MV of a `getMusicVideos` list. Its ID carries the extension and the item's `ext`, as a song's does.
+    public static func videoListing(_ item: JSONValue, extensionID: String) -> MusicVideoListing? {
+        guard let title = item["name"]?.string ?? item["title"]?.string, !title.isEmpty else { return nil }
+        let artist = item[path: "artist", "name"]?.string ?? item["singer"]?.string ?? item["artist"]?.string ?? ""
+        let ext = item["ext"] ?? .object([:])
+        return MusicVideoListing(id: MusicExtensionReference.encode(extensionID: extensionID, ext: text(ext)),
+                                 title: title, artist: artist, artwork: url(item["cover"] ?? item["artwork"]))
     }
 
     private static func url(_ value: JSONValue?) -> URL? {
@@ -613,6 +645,57 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
         return sections
     }
 
+    /// A music source's own MV for `track`: every enabled extension that defines `getMusicVideo` is asked in
+    /// turn — the track's own extension first, with its `ext` — and the first address given wins. Nil when
+    /// none provides one, which is no failure: the built-in lookup still runs.
+    public func video(for track: MusicTrack) async -> MusicVideo? {
+        let items = library.enabled.filter { $0.has("getMusicVideo") }
+        guard !items.isEmpty else { return nil }
+        let own = track.ids[.ext].flatMap(MusicExtensionReference.decode)
+        let ordered = items.sorted { ($0.id == own?.extensionID ? 0 : 1) < ($1.id == own?.extensionID ? 0 : 1) }
+        for item in ordered {
+            let ext = own?.extensionID == item.id ? MusicExtensionItems.json(own?.ext ?? "") : nil
+            if let video = await video(item, ext: ext, track: track) { return video }
+        }
+        return nil
+    }
+
+    /// The newest MVs the enabled extensions list: each one's `getConfig` group of type `"mv"`, asked with
+    /// `getMusicVideos`. Empty when none lists any.
+    public func latestVideos(limit: Int = 20) async -> [MusicVideoListing] {
+        var listings: [MusicVideoListing] = []
+        for item in library.enabled where item.has("getConfig") && item.has("getMusicVideos") {
+            guard let config = try? await runtime.call(item, "getConfig", "{}", seconds: Self.seconds) else { continue }
+            for group in MusicExtensionItems.groups(config) where group.type == "mv" {
+                let argument = MusicExtensionItems.ext(group.ext, adding: ["page": .number(1), "from": .string("index")])
+                guard let answer = try? await runtime.call(item, "getMusicVideos", argument, seconds: Self.seconds) else { continue }
+                listings += MusicExtensionItems.list(answer).compactMap { MusicExtensionItems.videoListing($0, extensionID: item.id) }
+            }
+            if listings.count >= limit { break }
+        }
+        return Array(listings.prefix(limit))
+    }
+
+    /// A listed MV's playable address, from the extension that listed it.
+    public func video(for listing: MusicVideoListing) async -> MusicVideo? {
+        guard let reference = MusicExtensionReference.decode(listing.id),
+              let item = library.item(reference.extensionID), item.enabled, item.has("getMusicVideo") else { return nil }
+        let track = MusicTrack(platform: .ext, songID: listing.id, title: listing.title,
+                               artists: listing.artist.isEmpty ? [] : [listing.artist], artwork: listing.artwork)
+        return await video(item, ext: MusicExtensionItems.json(reference.ext), track: track)
+    }
+
+    private func video(_ item: MusicExtension, ext: JSONValue?, track: MusicTrack) async -> MusicVideo? {
+        var song: [String: JSONValue] = ["title": .string(track.title),
+                                         "artists": .array(track.artists.map(JSONValue.string)),
+                                         "ids": .object(track.ids.reduce(into: [:]) { $0[$1.key.rawValue] = .string($1.value) })]
+        if let album = track.album { song["album"] = .string(album) }
+        if let duration = track.duration { song["duration"] = .number(duration) }
+        let argument = MusicExtensionItems.text(.object(["ext": ext ?? .null, "song": .object(song)]))
+        guard let answer = try? await runtime.call(item, "getMusicVideo", argument, seconds: Self.seconds) else { return nil }
+        return MusicExtensionItems.musicVideo(answer)
+    }
+
     /// `named` puts the extension's name before each shelf's title, for a page that shows several.
     func sections(_ item: MusicExtension, named: Bool = true) async throws -> [MusicBrowseSection] {
         let groups = MusicExtensionItems.groups(try await runtime.call(item, "getConfig", "{}", seconds: Self.seconds))
@@ -622,6 +705,9 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
             let argument = MusicExtensionItems.ext(group.ext, adding: ["page": .number(1), "from": .string("index")])
             let collections: [MusicCollection]
             switch group.type {
+            case "mv":
+                // Music videos have their own shelf on the Music page, not a collection here.
+                continue
             case "song":
                 // A list of songs shows as one card that opens it.
                 guard item.has("getSongs"), let answer = try? await runtime.call(item, "getSongs", argument, seconds: Self.seconds),

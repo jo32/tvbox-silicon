@@ -2,11 +2,11 @@ import SwiftUI
 import TVCore
 
 /// The play order (owner 12-16): every music source that can be asked for another song's audio, each on its own and
-/// movable anywhere among the others: each recommended channel, each LX Music source, each source marked music. Each
-/// has its switch (the same switches as the channels' page, the LX Music Sources page and Music Settings'). It is
-/// Sources › Music › Play Order, the Audio Source sheet in Edit, Music Settings › Play Order, and on Apple TV a page held
-/// and moved. Nothing is saved until a row moves, so the recommended order follows the subscription until then.
-/// Servers, Local Music and music extensions only play their own songs, so they aren't in it.
+/// movable anywhere among the others: each music server (#8264), each recommended channel, each LX Music source, each
+/// source marked music. Each has its switch (the same switches as the channels' page, the LX Music Sources page and
+/// Music Settings'). It is Sources › Music › Play Order, the Audio Source sheet in Edit, Music Settings › Play Order, and
+/// on Apple TV a page held and moved. Nothing is saved until a row moves, so the recommended order follows the
+/// subscription until then. Local Music and music extensions only play their own songs, so they aren't in it.
 @MainActor @Observable final class MusicSearchOrderModel {
     private(set) var providers: [MusicProviderID] = []
     private(set) var lx: [LXSource] = []
@@ -22,11 +22,12 @@ import TVCore
 
     static var footer: String { L10n.text("Sources are tried from the top. Changes apply from the next song.") }
     static var dragFooter: String { L10n.text("Tried from the top. Drag ≡ to change the order.") }
-    static var ownSongsNote: String { L10n.text("Servers, Local Music and extensions play only their own songs, so they aren't listed.") }
+    static var ownSongsNote: String { L10n.text("Local Music and extensions play only their own songs, so they aren't listed.") }
 
     private static func listed(_ provider: MusicProviderID) -> Bool {
         if let id = provider.lxSourceID { return LXSourceLibrary.shared.sources.contains { $0.id == id } }
         if let id = provider.spiderID { return MusicSpiders.shared.item(id) != nil }
+        if let id = provider.serverID { return MusicServerLibrary.shared.server(id) != nil }
         return provider != .lx && provider != .spider
     }
     private static var recommended: [MusicProviderID] { MusicSearchOrder.providers(in: .recommended) }

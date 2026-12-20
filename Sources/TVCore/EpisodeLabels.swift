@@ -62,6 +62,39 @@ public enum EpisodeLabels {
         return Set(shown).count == shown.count ? shown : nil
     }
 
+    /// One line in episode-number order, when the source listed it in neither direction (#7550: a drive line
+    /// came back E01, E08, …). Only a line whose every name carries a number it can trust — a marker
+    /// (S01E05, EP05, 第5集) or the bare number itself — is reordered, and only when that order is neither
+    /// ascending nor descending: a source that lists newest first keeps its order (the pickers' reverse
+    /// button turns it around), and a line with a trailer or any unnumbered name is left exactly as listed.
+    /// Episodes keep their ids, so history matching by name and id is unaffected.
+    static func inNumberOrder(_ episodes: [Episode]) -> [Episode] {
+        guard episodes.count > 2 else { return episodes }
+        var keys: [Int] = [], seasons = 0
+        for episode in episodes {
+            guard let mark = numberMark(episode.name) else { return episodes }
+            if mark.season != nil { seasons += 1 }
+            // A marked episode is at most four digits, so season and episode pack into one ordering key.
+            keys.append((mark.season ?? 0) * 10_000 + mark.episode)
+        }
+        // Seasons on some names only: the numbers are not one sequence, so leave the line alone.
+        guard seasons == 0 || seasons == episodes.count else { return episodes }
+        let ascending = !zip(keys, keys.dropFirst()).contains { $0.0 > $0.1 }
+        let descending = !zip(keys, keys.dropFirst()).contains { $0.0 < $0.1 }
+        guard !ascending, !descending else { return episodes }
+        return episodes.enumerated()
+            .sorted { keys[$0.offset] != keys[$1.offset] ? keys[$0.offset] < keys[$1.offset] : $0.offset < $1.offset }
+            .map(\.element)
+    }
+
+    private static func numberMark(_ name: String) -> Mark? {
+        let cleaned = clean(name)
+        if !cleaned.isEmpty, cleaned.allSatisfy({ $0.isASCII && $0.isNumber }), let episode = Int(cleaned) {
+            return Mark(season: nil, episode: episode)
+        }
+        return marked(cleaned)
+    }
+
     /// A source's bare episode number ("1", "02") as the localized short label (第1集 / Episode 1).
     /// Other episode names are returned unchanged.
     public static func displayLabel(_ text: String, language: String? = nil) -> String {

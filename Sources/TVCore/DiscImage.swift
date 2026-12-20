@@ -222,6 +222,7 @@ struct DiscTitle: RemuxSource {
     var languages: [Int: String] = [:]
     var length: Int64 { parts.last.map { $0.start + $0.length } ?? 0 }
     var transfer: (received: Int64, host: String?)? { base.transfer }
+    var isOnDevice: Bool { base.isOnDevice }
     func close() async { await base.close() }
 
     static let packet: Int64 = 192

@@ -495,10 +495,12 @@ struct MusicLXSourceDetail: View {
                     }
                     .formRowButton().tint(.red)
                     .accessibilityIdentifier("music.lx.remove")
+                    // On the button, not the page: on iPad the popover hung at the page's foot and the
+                    // Remove button was half off screen (#7236).
+                    .confirmationDialog(L10n.text("Remove “%@”?", source.info.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
+                        Button(L10n.text("Remove"), role: .destructive) { model.remove(source); dismiss() }
+                    }
                 }
-            }
-            .confirmationDialog(L10n.text("Remove “%@”?", source.info.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
-                Button(L10n.text("Remove"), role: .destructive) { model.remove(source); dismiss() }
             }
         }
     }
@@ -647,10 +649,10 @@ struct MusicExtensionDetail: View {
                         FormLabel(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Extension")).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .formRowButton().tint(.red)
+                    .confirmationDialog(L10n.text("Remove “%@”?", item.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
+                        Button(L10n.text("Remove"), role: .destructive) { model.remove(item); dismiss() }
+                    }
                 }
-            }
-            .confirmationDialog(L10n.text("Remove “%@”?", item.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
-                Button(L10n.text("Remove"), role: .destructive) { model.remove(item); dismiss() }
             }
         }
     }

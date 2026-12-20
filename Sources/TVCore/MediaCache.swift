@@ -120,6 +120,11 @@ public final class MediaCache: @unchecked Sendable {
     public func remove(kind: Kind, scope: String) {
         invalidate { [self] db in try eraseAll("scope = ? AND kind = ?", [.text(scope), .text(kind.rawValue)], db) }
     }
+    /// Remove every entry of one kind, invalidating downloads started before the deletion. Storage Cleanup frees
+    /// one category at a time, so the categories the viewer left unchecked stay exactly as they were.
+    public func remove(kind: Kind) {
+        invalidate { [self] db in try eraseAll("kind = ?", [.text(kind.rawValue)], db) }
+    }
     public func remove(_ key: String, kind: Kind, scope: String = "") {
         let key = id(key, kind, scope)
         invalidate { [self] db in try eraseAll("key = ?", [.text(key)], db) }
@@ -144,6 +149,18 @@ public final class MediaCache: @unchecked Sendable {
         }) ?? [:]
         return Summary(bytes: sweep(), artwork: counts[Kind.artwork.rawValue] ?? 0, danmaku: counts[Kind.danmaku.rawValue] ?? 0,
                        lookups: counts[Kind.lookup.rawValue] ?? 0, catalogs: counts[Kind.catalog.rawValue] ?? 0)
+    }
+    /// Bytes the index counts for each kind, for Storage Cleanup's rows: the same `sum(bytes)` the budget uses,
+    /// split so a row can show what it takes and what choosing it would free.
+    public func bytesByKind() -> [Kind: Int64] {
+        let rows = (try? database?.read { db in
+            try db.query("SELECT kind, sum(bytes) FROM entries GROUP BY kind") { ($0.string(0) ?? "", Int64($0.int(1))) }
+        }) ?? []
+        var result: [Kind: Int64] = [:]
+        for (raw, bytes) in rows {
+            if let kind = Kind(rawValue: raw) { result[kind] = bytes }
+        }
+        return result
     }
     static func isEntryName(_ name: String) -> Bool {
         name.utf8.count == 64 && name.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }

@@ -40,13 +40,13 @@ public enum MusicOwnLibraries {
 }
 
 extension MusicPlatform {
-    /// The listener's own server or folder, not a catalog.
-    public var isOwn: Bool { self == .server || self == .local }
+    /// The listener's own server, folder or Cloud Files drive, not a catalog.
+    public var isOwn: Bool { self == .server || self == .local || self == .cloud }
 }
 
 extension MusicTrack {
     /// A song from the listener's own server or folders: it plays from there and is never matched against the catalogs.
-    public var isOwn: Bool { ids[.server] != nil || ids[.local] != nil }
+    public var isOwn: Bool { ids[.server] != nil || ids[.local] != nil || ids[.cloud] != nil }
 }
 
 extension MusicProviderID {
@@ -54,11 +54,14 @@ extension MusicProviderID {
     public static func server(_ id: String) -> MusicProviderID { MusicProviderID(rawValue: "server:" + id) }
     /// A file in one of the listener's folders.
     public static let local = MusicProviderID(rawValue: "local")
+    /// A file in Cloud Files (#7896).
+    public static let cloud = MusicProviderID(rawValue: "cloud")
 
     /// The server's or folder's own name, for the player's channel list.
     var ownName: String? {
         if rawValue.hasPrefix("server:") { return MusicServerLibrary.shared.server(String(rawValue.dropFirst(7)))?.displayName ?? L10n.text("Music Server") }
         if self == .local { return L10n.text("Local Music") }
+        if self == .cloud { return L10n.text("Cloud Files") }
         return nil
     }
 }
@@ -72,6 +75,11 @@ public enum MusicOwnPlayback {
         if let id = track.ids[.local] {
             guard !download else { return nil }
             return try await MusicLocalLibrary.shared.selection(for: track, id: id)
+        }
+        // A file in Cloud Files streams from its drive; it is never cached (#7896).
+        if let ref = track.ids[.cloud] {
+            guard !download else { return nil }
+            return try await MusicCloudFiles.selection(for: track, songID: ref)
         }
         return nil
     }

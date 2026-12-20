@@ -27,7 +27,10 @@ public enum HLSPicture {
     /// False when it can't tell: a master of several variants (AVPlayer may pick another), encrypted or fragmented
     /// segments, a picture of another codec, an unreachable stream.
     public static func hevcInTransportStream(_ url: URL, headers: [String: String]) async -> Bool {
-        let network = HLSRemuxSession.network
+        await hevcInTransportStream(url, headers: headers, network: HLSRemuxSession.network)
+    }
+
+    static func hevcInTransportStream(_ url: URL, headers: [String: String], network: URLSession) async -> Bool {
         guard var (text, address) = try? await playlist(url, headers: headers, network: network) else { return false }
         if text.contains("#EXT-X-STREAM-INF") {
             let variants = HLS.variants(text, base: address)
@@ -43,21 +46,40 @@ public enum HLSPicture {
     /// Whether a program map's picture types are HEVC alone (stream type 0x24).
     static func onlyHEVC(_ types: Set<UInt8>) -> Bool { types == [0x24] }
 
-    /// The first 64 KB of a media playlist's first segment; nil for an encrypted or unreachable one.
+    /// The first 64 KB of a media playlist's first segment; nil for an unreachable one. An encrypted one is read only
+    /// when its playlist cuts segments out of other files with byte ranges (AES-128 MPEG-TS inside images, #7568), where
+    /// AVPlayer can't be watched for its frames before it fails: those 64 KB and the key, decrypted on their own (each
+    /// AES-CBC block needs only the one before it). Ordinary AES-128 HLS isn't read ahead, as before: nil.
     private static func firstSegmentHead(_ text: String, base address: URL, headers: [String: String], network: URLSession) async -> Data? {
-        guard let first = HLSRemux.segments(text, base: address)?.first, first.key == nil else { return nil }
+        guard let first = HLSRemux.segments(text, base: address)?.first, first.key == nil || first.range != nil else { return nil }
+        let limit = 65_536
+        let offset = first.range?.offset ?? 0
+        let end = first.range.map { min($0.end, $0.offset + limit) } ?? limit
         var request = URLRequest(url: first.url, timeoutInterval: 10)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        request.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
-        guard let (bytes, response) = try? await network.bytes(for: request),
+        request.setValue("bytes=\(offset)-\(end - 1)", forHTTPHeaderField: "Range")
+        guard let (bytes, response) = try? await network.httpBytes(for: request),
               (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) else { return nil }
+        // A server that ignores the range sends the whole file: the bytes before the segment are passed over.
+        var skip = (response as? HTTPURLResponse)?.statusCode == 206 ? 0 : offset
         var data = Data()
         do {
             for try await byte in bytes {
+                if skip > 0 { skip -= 1; continue }
                 data.append(byte)
-                if data.count >= 65536 { break }
+                if data.count >= end - offset { break }
             }
         } catch { if data.isEmpty { return nil } }
+        if let key = first.key {
+            var keyRequest = URLRequest(url: key.url, timeoutInterval: 10)
+            headers.forEach { keyRequest.setValue($1, forHTTPHeaderField: $0) }
+            guard let (keyData, keyResponse) = try? await network.data(for: keyRequest),
+                  (200..<300).contains((keyResponse as? HTTPURLResponse)?.statusCode ?? 200),
+                  let clear = try? HLSRemux.decrypt(data.prefix(data.count / 16 * 16), key: keyData,
+                                                    iv: key.iv ?? HLSRemux.iv(first.sequence), padded: false)
+            else { return nil }
+            data = clear
+        }
         return data
     }
 
@@ -77,7 +99,7 @@ public enum HLSPicture {
     private static func playlist(_ url: URL, headers: [String: String], network: URLSession) async throws -> (String, URL) {
         var request = URLRequest(url: url, timeoutInterval: 10)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (bytes, response) = try await network.bytes(for: request)
+        let (bytes, response) = try await network.httpBytes(for: request)
         guard (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 200) else { throw TVError.unsupported("not a playlist") }
         var data = Data()
         for try await byte in bytes {

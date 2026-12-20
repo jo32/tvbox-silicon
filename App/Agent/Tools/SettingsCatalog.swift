@@ -227,6 +227,15 @@ import TVCore
                          available: { _ in ContentText.offered }))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
+        // The kinds turned off under it (#8169), as the page's switches keep them: a comma-separated list of kind names.
+        list.append(AgentSetting(
+            id: "hidden_media_badge_kinds", key: MediaBadgeSetting.hiddenKey, title: { L10n.text("Badge Kinds") }, titleKey: "Badge Kinds",
+            page: general, kind: .text, keywords: ["badges", "resolution", "frame rate", "codec", "remux", "徽章", "帧率", "编码"],
+            anchor: "mediaBadges",
+            read: { _ in .list(MediaBadgeSetting.hidden(in: .standard).sorted { $0.rawValue < $1.rawValue }.map { JSONValue.string($0.rawValue) }) },
+            write: { _, value in
+                UserDefaults.standard.set(MediaBadgeSetting.text(MediaBadgeSetting.hidden(value.string ?? "")), forKey: MediaBadgeSetting.hiddenKey)
+            }))
         #if os(macOS)
         list.append(flag("hold_to_quit", MacHoldToQuit.key, "Hold ⌘Q to Quit", page: general, standard: false,
                          keywords: ["quit", "command q", "cmd q", "退出", "长按"]))
@@ -242,6 +251,8 @@ import TVCore
                          anchor: "tabBarLabels", available: { _ in phone }))
         list.append(flag("collapse_tab_bar", PhoneTabs.collapsesKey, "Collapse Tab Bar When Scrolling", page: general,
                          standard: true, anchor: "collapseTabBar", available: { _ in phone }))
+        list.append(flag("expand_category_filters", CategoryFilterRows.key, "Expand Category Filters", page: general, standard: false,
+                         anchor: "categoryFilterRows", keywords: ["filter", "filters", "category", "筛选", "分类筛选", "多级筛选"]))
         #endif
         list.append(flag("icloud_sync", CloudSync.enabledKey, "iCloud Sync", page: general, standard: true, anchor: "iCloudSync",
                          keywords: ["sync", "同步"], available: { $0.cloudSync != nil },
@@ -379,9 +390,9 @@ import TVCore
                          available: { _ in DolbyVisionFEL.offered(aetherRuns: AetherEngineLoader.isAvailable) }))
         list.append(flag("airplay_button", PlayerButtons.airPlayKey, "AirPlay", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "投屏", "按钮"]))
-        list.append(flag("picture_size_button", PlayerButtons.pictureSizeKey, "Picture Size", page: playerButtons, standard: true,
+        list.append(flag("picture_size_button", PlayerButtons.pictureSizeKey, "Picture Size", page: playerButtons, standard: false,
                          anchor: "playback", keywords: ["button", "fill", "画面尺寸", "按钮"]))
-        list.append(flag("picture_aspect_button", PlayerButtons.pictureAspectKey, "Picture Aspect Ratio", page: playerButtons, standard: true,
+        list.append(flag("picture_aspect_button", PlayerButtons.pictureAspectKey, "Picture Aspect Ratio", page: playerButtons, standard: false,
                          anchor: "playback", keywords: ["button", "aspect", "ratio", "画面比例", "比例", "按钮"]))
         list.append(flag("danmaku_button", PlayerButtons.danmakuKey, "Danmaku", page: playerButtons, standard: true, anchor: "playback",
                          keywords: ["button", "弹幕", "按钮"], available: extras))
@@ -391,7 +402,7 @@ import TVCore
                          keywords: ["button", "旋转", "按钮"], available: { _ in phone }))
         list.append(flag("save_frame_button", PlayerButtons.saveFrameKey, "Save Frame", page: playerButtons, standard: false,
                          anchor: "playback", keywords: ["screenshot", "button", "截图", "按钮"]))
-        list.append(flag("favorite_button", PlayerButtons.favoriteKey, "Favorite", page: playerButtons, standard: true,
+        list.append(flag("favorite_button", PlayerButtons.favoriteKey, "Favorite", page: playerButtons, standard: false,
                          anchor: "playback", keywords: ["button", "heart", "live", "收藏", "按钮"]))
         list.append(flag("brightness_and_volume", PictureLevel.key, "Brightness and Volume", page: gestures, standard: true,
                          anchor: "playback", keywords: ["swipe", "brightness", "volume", "亮度", "音量"]))

@@ -108,7 +108,7 @@ enum SubtitleFile {
         // A plugin's loopback proxy wants none; a drive's CDN wants the video's. A drive's own link (a WebDAV share on
         // this machine) wants its own.
         if loopbackHeaders || !["127.0.0.1", "localhost"].contains(url.host() ?? "") { headers.forEach { request.setValue($1, forHTTPHeaderField: $0) } }
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.httpBytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { bytes.task.cancel(); throw SubtitleLoadError.http(status) }
         guard response.expectedContentLength <= Int64(limit) else { bytes.task.cancel(); throw SubtitleLoadError.tooLarge }

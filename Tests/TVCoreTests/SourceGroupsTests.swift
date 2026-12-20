@@ -178,6 +178,26 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     let hidden = SourceGroup(kind: .hidden, title: "Hidden Sources", sites: [site])
     #expect(SubscriptionFiling.away(entry: subscription, groups: [hidden], document: copy, folders: [folder], folderKey: folderKey))
     #expect(!SubscriptionFiling.away(entry: subscription, groups: [hidden], document: copy, folders: [SourceFolder(name: "Mine")], folderKey: folderKey))
+    // All at once, the same answers.
+    let documents = [subscription.address: copy]
+    let address: Set<String> = [subscription.address]
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group], documents: documents, folders: [folder], folderKey: folderKey) == address)
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group], documents: documents, folders: [], folderKey: folderKey).isEmpty)
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [hidden], documents: documents, folders: [folder], folderKey: folderKey) == address)
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [hidden], documents: documents, folders: [SourceFolder(name: "Mine")], folderKey: folderKey).isEmpty)
+    // Only some of its sources filed, the rest hidden: hiding the last unfiled source empties its own group, but
+    // the card stays, or the subscription could not be edited short of unhiding everything (#8104).
+    let partly = try document("https://one.example/a.json", keys: ["show", "other"])
+    var other = try #require(partly.sites.first { $0.key == "other" })
+    other.provenance = SourceProvenance(origin: partly.origin, spider: nil)
+    let partlyHidden = SourceGroup(kind: .hidden, title: "Hidden Sources", sites: [other])
+    #expect(!SubscriptionFiling.away(entry: subscription, groups: [group, partlyHidden], document: partly, folders: [folder], folderKey: folderKey))
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group, partlyHidden],
+                                             documents: [subscription.address: partly], folders: [folder], folderKey: folderKey).isEmpty)
+    // Off, or keeping a group of its own, it stays.
+    #expect(SubscriptionFiling.awayAddresses(entries: [entry(copy.origin.absoluteString, name: "One", enabled: false)], groups: [group], documents: documents, folders: [folder], folderKey: folderKey).isEmpty)
+    let own = SourceGroup(kind: .subscription(subscription.address), title: "One", sites: [])
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group, own], documents: documents, folders: [folder], folderKey: folderKey).isEmpty)
 }
 
 @Test func driveSourcesGetTheirOwnGroupAfterRecommendedAndKeepTheirOtherGroups() throws {
@@ -204,15 +224,17 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     // Without drives or servers there is no such group; without Yingxia's own sources it stands alone.
     #expect(make([drive], [], { _ in false }, []).map(\.id) == ["builtIn"])
     #expect(make([server], [], { _ in false }, []).map(\.id) == ["cloudFiles"])
-    // Hiding, pinning and the viewer's own groups still take drive sources out of it, as they do Recommended's.
+    // Hiding and pinning still take drive sources out of it, as they do Recommended's; the viewer's own groups list them
+    // as well, leaving them where they were.
     #expect(make([server, drive], [], { $0.key == server.key }, []).map(\.id) == ["builtIn", "hidden"])
     #expect(make([server, drive], [server], { _ in false }, []).map(\.id) == ["pinned", "builtIn"])
     let mine = SourceFolder(id: "mine", name: "Mine", keys: [server.key])
     #expect(make([server, quark], [], { _ in false }, [mine]).map(\.id) == ["cloudFiles", SourceGroup.folderID("mine")])
-    // A pinned source moved into the viewer's group shows there, not in Pinned (#5187).
+    // A pinned source added to the viewer's group shows there and stays in Pinned.
     let filedPin = make([server, drive], [server], { _ in false }, [mine])
-    #expect(filedPin.map(\.id) == ["builtIn", SourceGroup.folderID("mine")])
-    #expect(filedPin[1].sites.map(\.key) == [server.key])
+    #expect(filedPin.map(\.id) == ["pinned", "builtIn", SourceGroup.folderID("mine")])
+    #expect(filedPin[0].sites.map(\.key) == [server.key])
+    #expect(filedPin[2].sites.map(\.key) == [server.key])
     // Watch Now's row keeps them with the built-in sources, as before.
     let row = SourceGroups.homeRow(pinned: [], builtIn: [server, drive, quark], groups: groups)
     #expect(row.map(\.key) == [server.key, drive.key, quark.key, channel.key])

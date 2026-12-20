@@ -144,7 +144,7 @@ import TVCore
         }
         if let keyword, info.canSearch {
             do {
-                let page = try await runtime.search(source.key, keyword: keyword, options: info.searchOptions.map { $0.defaultValue ?? $0.choices.first?.value }, cursor: nil)
+                let page = try await runtime.search(source.key, keyword: keyword, options: info.searchOptions.map { $0.defaultOptionValue }, cursor: nil)
                 step("search \(keyword): \(page.comics.count) next=\(String(describing: page.next)) first=\(page.comics.prefix(3).map(\.title))")
                 first = page.comics.first ?? first
             } catch { step("search FAILED: \(error.localizedDescription)") }
@@ -377,6 +377,24 @@ import TVCore
             for event in item.errorLog()?.events ?? [] { print("errorlog \(event.errorStatusCode) \(event.errorComment ?? "-")") }
             // As the player does before it opens the room again: the next run reads this server through the loader.
             if (item.error as NSError?)?.code == -12312 { LiveRepair.noteContradiction(live.channel.url); print("noted contradiction") }
+            return
+        }
+        if args[1] == "--variant-sound", args.count > 3, let master = URL(string: args[2]), let variant = URL(string: args[3]) {
+            // --variant-sound <master> <variant>: a live quality that is one variant of a demuxed master, played as the
+            // app plays it (`LiveVariantSound`): whether it opens with its sound.
+            guard let address = await LiveVariantSound.address(for: variant, headers: [:], masters: [(master, [:])]) else { print("RESULT not paired"); return }
+            print("paired \(address.absoluteString)")
+            let item = AVPlayerItem(asset: LiveRepair.asset(for: address)!)
+            item.add(AVPlayerItemVideoOutput(pixelBufferAttributes: nil))
+            let player = AVPlayer(playerItem: item); player.isMuted = true; player.play()
+            for second in 1...8 {
+                try await Task.sleep(for: .seconds(1))
+                var kinds: [String] = []
+                for track in item.tracks {
+                    if let asset = track.assetTrack { kinds.append(asset.mediaType.rawValue) }
+                }
+                print("t=\(second) status=\(item.status.rawValue) time=\(String(format: "%.1f", player.currentTime().seconds)) size=\(Int(item.presentationSize.width))x\(Int(item.presentationSize.height)) tracks=\(kinds) error=\(item.error.map { "\($0)" } ?? "-")")
+            }
             return
         }
         if args[1] == "--hls-convert", args.count > 2, let address = URL(string: args[2]) {
@@ -1299,8 +1317,9 @@ extension Probe {
         print("summary:", stages.sorted { $0.value > $1.value }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))
         // Sources whose site is down or refuses this network can't pass anywhere from here.
         let reachable = stages.filter { !$0.key.contains("/") }.values.reduce(0, +)
-        print(String(format: "ok %d of %d (%.0f%%); of the %d whose site answers from here: %.0f%%", stages["ok"] ?? 0, sources.count, Double(stages["ok"] ?? 0) * 100 / Double(max(sources.count, 1)),
-                     reachable, Double(stages["ok"] ?? 0) * 100 / Double(max(reachable, 1))))
+        let ok = stages["ok"] ?? 0
+        print(String(format: "ok %d of %d (%.0f%%); of the %d whose site answers from here: %.0f%%", ok, sources.count, Double(ok) * 100 / Double(max(sources.count, 1)),
+                     reachable, Double(ok) * 100 / Double(max(reachable, 1))))
     }
 
     static func novelAudioCheck(_ list: String, keyword: String) async throws {

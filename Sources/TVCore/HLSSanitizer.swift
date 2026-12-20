@@ -2,14 +2,16 @@ import Foundation
 
 /// HLS playlists that players built on FFmpeg or ExoPlayer open and AVPlayer refuses, made acceptable. Each case was
 /// tried against AVPlayer: text before `#EXTM3U` (a PHP notice) or no `#EXTM3U` at all fails with -1002 "unsupported
-/// URL"; a missing or too small `#EXT-X-TARGETDURATION`, or a variant without `BANDWIDTH`, with -12642; a malformed
+/// URL"; a missing or too small `#EXT-X-TARGETDURATION`, a variant without `BANDWIDTH`, or a media playlist using a tag
+/// newer than the `#EXT-X-VERSION` it declares (byte ranges under version 3, #7568), with -12642; a malformed
 /// `CODECS` list with -15517; a space or Chinese character in a segment's address goes out unencoded, and the server
 /// answers 400; two renditions of one group with the same name are a parse error. Only what is wrong changes: a
 /// well-formed playlist comes back as it was (`HLSProxy` serves the result).
 public enum HLSSanitizer {
     public struct Result: Equatable {
         public let text: String
-        /// What was repaired, for the log: `header`, `target-duration`, `bandwidth`, `codecs`, `media-names`, `uri-encoding`.
+        /// What was repaired, for the log: `header`, `target-duration`, `version`, `bandwidth`, `codecs`, `media-names`,
+        /// `uri-encoding`.
         public let fixes: [String]
     }
 
@@ -50,6 +52,9 @@ public enum HLSSanitizer {
 
         let master = lines.contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXT-X-STREAM-INF") }
         var longest = 0.0, target: (index: Int, value: Int)?, segments = 0
+        // The protocol version the media playlist's tags need (RFC 8216 section 7), and whether it has EXT-X-MAP and
+        // EXT-X-I-FRAMES-ONLY, which together decide what EXT-X-MAP needs.
+        var needs = 1, map = false, framesOnly = false
         var renditions: [String: Set<String>] = [:]
         for index in lines.indices {
             let line = lines[index]
@@ -64,7 +69,18 @@ public enum HLSSanitizer {
             }
             var tag = line
             if value.hasPrefix("#EXTINF:") {
-                longest = max(longest, duration(value.dropFirst(8).prefix { $0 != "," }))
+                let length = value.dropFirst(8).prefix { $0 != "," }
+                longest = max(longest, duration(length))
+                if Int(length.trimmingCharacters(in: .whitespaces)) == nil { needs = max(needs, 3) }
+            } else if value.hasPrefix("#EXT-X-BYTERANGE:") {
+                needs = max(needs, 4)
+            } else if value == "#EXT-X-I-FRAMES-ONLY" {
+                needs = max(needs, 4); framesOnly = true
+            } else if value.hasPrefix("#EXT-X-MAP:") {
+                needs = max(needs, 5); map = true
+            } else if value.hasPrefix("#EXT-X-KEY:") {
+                if attribute("IV", in: value) != nil { needs = max(needs, 2) }
+                if attribute("KEYFORMAT", in: value) != nil || attribute("KEYFORMATVERSIONS", in: value) != nil { needs = max(needs, 5) }
             } else if value.hasPrefix("#EXT-X-TARGETDURATION:") {
                 target = (index, Int(duration(value.dropFirst(22))))
             } else if value.hasPrefix("#EXT-X-STREAM-INF:") {
@@ -105,6 +121,18 @@ public enum HLSSanitizer {
             } else if target == nil {
                 lines.insert("#EXT-X-TARGETDURATION:\(max(1, Int(longest.rounded(.up))))", at: 1)
                 fixed("target-duration")
+            }
+        }
+        // A media playlist declaring an older version than its tags need, or none (version 1), fails with -12642. Only
+        // raised, to what the tags need: AVPlayer was tried with byte ranges under 3 and none, EXT-X-MAP under 3 and 5,
+        // and a decimal EXTINF with an IV under 1.
+        if !master, segments > 0 {
+            if map, !framesOnly { needs = max(needs, 6) }
+            let index = lines.firstIndex { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXT-X-VERSION:") }
+            let declared = index.flatMap { Int(lines[$0].trimmingCharacters(in: .whitespaces).dropFirst(15).trimmingCharacters(in: .whitespaces)) } ?? 1
+            if declared < needs {
+                if let index { lines[index] = "#EXT-X-VERSION:\(needs)" } else { lines.insert("#EXT-X-VERSION:\(needs)", at: 1) }
+                fixed("version")
             }
         }
         if fixes.isEmpty { return Result(text: original, fixes: []) }

@@ -97,21 +97,21 @@ import TVCore
     static let backgroundOpacityRange: ClosedRange<Double> = 0.1...1
     #if os(tvOS)
     static let fontRange: ClosedRange<Double> = 26...56
-    private static let defaultFont = 36.0
+    fileprivate static let defaultFont = 36.0
     static let marginRange: ClosedRange<Double> = 60...260
-    private static let defaultMargin = 140.0
+    fileprivate static let defaultMargin = 140.0
     static let verticalMarginRange: ClosedRange<Double> = 0...200
     #elseif os(macOS)
     static let fontRange: ClosedRange<Double> = 13...36
-    private static let defaultFont = 19.0
+    fileprivate static let defaultFont = 19.0
     static let marginRange: ClosedRange<Double> = 24...140
-    private static let defaultMargin = 64.0
+    fileprivate static let defaultMargin = 64.0
     static let verticalMarginRange: ClosedRange<Double> = 0...160
     #else
     static let fontRange: ClosedRange<Double> = 13...34
-    private static let defaultFont = 19.0
+    fileprivate static let defaultFont = 19.0
     static let marginRange: ClosedRange<Double> = 10...56
-    private static let defaultMargin = 26.0
+    fileprivate static let defaultMargin = 26.0
     static let verticalMarginRange: ClosedRange<Double> = 0...80
     #endif
 
@@ -140,40 +140,62 @@ import TVCore
         backgroundImage = nil
     }
 
+    /// Puts the reader's settings back to their defaults without opening a book (#7901). The reader is where
+    /// these settings are normally changed, so a saved value that stops books from opening also removes the
+    /// way back. Assigning each one writes its default through `didSet`, which clears a bad value such as
+    /// `novel.curl` and keeps the views in step. Books, sources and the bookshelf are left alone.
+    func resetReaderSettings() {
+        let defaults = UserDefaults.standard
+        NovelReaderSettings.keys.forEach(defaults.removeObject(forKey:))
+        // Read back as at launch, so the defaults are the reader's own and can't drift from a copied list.
+        let reader = NovelReaderSettings(defaults)
+        fontSize = reader.fontSize
+        lineHeight = reader.lineHeight
+        autoAdvancePagesPerMinute = reader.autoAdvancePagesPerMinute
+        margin = reader.margin
+        font = reader.font
+        theme = reader.theme
+        alwaysShowStatusBar = reader.alwaysShowStatusBar
+        darkTheme = reader.darkTheme
+        appearance = reader.appearance
+        pageTurn = reader.pageTurn
+        paragraphSpacing = reader.paragraphSpacing
+        verticalMargin = reader.verticalMargin
+        curl = reader.curl
+        tapToTurn = reader.tapToTurn
+        tapTurnMode = reader.tapTurnMode
+        script = reader.script
+        backgroundOpacity = reader.backgroundOpacity
+        textColor = reader.textColor
+        pageColor = reader.pageColor
+        removeBackground()
+    }
+
     private init() {
         let defaults = UserDefaults.standard
         exploreSource = defaults.string(forKey: "novel.exploreSource")
         searchGroup = defaults.string(forKey: "novel.searchGroup")
         searchSourceKey = defaults.string(forKey: "novel.searchSourceKey")
-        let size = defaults.double(forKey: "novel.fontSize")
-        fontSize = Self.fontRange.contains(size) ? size : Self.defaultFont
-        let height = defaults.double(forKey: "novel.lineHeight")
-        lineHeight = Self.lineHeightRange.contains(height) ? height : 1.75
-        let autoAdvanceSpeed = defaults.object(forKey: "novel.autoAdvancePagesPerMinute") as? Double ?? 8
-        autoAdvancePagesPerMinute = min(Self.autoAdvanceRange.upperBound, max(Self.autoAdvanceRange.lowerBound, autoAdvanceSpeed))
-        let margin = defaults.double(forKey: "novel.margin")
-        self.margin = Self.marginRange.contains(margin) ? margin : Self.defaultMargin
-        font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti
-        theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
-        alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
-        darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
-        appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
-        pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages
-        let paragraph = defaults.object(forKey: "novel.paragraphSpacing") as? Double ?? NovelTypeStyle.standardParagraphSpacing
-        paragraphSpacing = Self.paragraphSpacingRange.contains(paragraph) ? paragraph : NovelTypeStyle.standardParagraphSpacing
-        verticalMargin = min(Self.verticalMarginRange.upperBound, max(0, defaults.double(forKey: "novel.verticalMargin")))
-        curl = defaults.bool(forKey: "novel.curl")
-        tapToTurn = defaults.object(forKey: "novel.tapToTurn") as? Bool ?? true
-        tapTurnMode = NovelTapTurnMode(rawValue: defaults.string(forKey: "novel.tapTurnMode") ?? "") ?? .standard
-        // Never picked, with Show Source Text in the App's Script on: the app's own script, so a Traditional
-        // interface reads Traditional (#1007). Off, the book stays as written.
-        script = NovelScript(rawValue: defaults.string(forKey: "novel.script") ?? "")
-            ?? (!ContentText.isOn ? .original
-                : L10n.resolvedLanguage() == "zh-Hant" ? .traditional : L10n.resolvedLanguage() == "zh-Hans" ? .simplified : .original)
-        let opacity = defaults.object(forKey: "novel.backgroundOpacity") as? Double ?? 0.35
-        backgroundOpacity = Self.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
-        textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
-        pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
+        let reader = NovelReaderSettings(defaults)
+        fontSize = reader.fontSize
+        lineHeight = reader.lineHeight
+        autoAdvancePagesPerMinute = reader.autoAdvancePagesPerMinute
+        self.margin = reader.margin
+        font = reader.font
+        theme = reader.theme
+        alwaysShowStatusBar = reader.alwaysShowStatusBar
+        darkTheme = reader.darkTheme
+        appearance = reader.appearance
+        pageTurn = reader.pageTurn
+        paragraphSpacing = reader.paragraphSpacing
+        verticalMargin = reader.verticalMargin
+        curl = reader.curl
+        tapToTurn = reader.tapToTurn
+        tapTurnMode = reader.tapTurnMode
+        script = reader.script
+        backgroundOpacity = reader.backgroundOpacity
+        textColor = reader.textColor
+        pageColor = reader.pageColor
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -314,9 +336,9 @@ import TVCore
     }
     func shelfBook(_ book: NovelBook) -> NovelLibrary.ShelfBook? { shelfIndex(book).map { shelf[$0] } }
     func isOnShelf(_ book: NovelBook) -> Bool { shelfBook(book) != nil }
-    func toggleShelf(_ book: NovelBook) {
+    func toggleShelf(_ book: NovelBook, count: Int) {
         if let entry = shelfBook(book) { shelf.removeAll { $0.id == entry.id } }
-        else { shelf.insert(NovelLibrary.ShelfBook(book: book), at: 0) }
+        else { shelf.insert(NovelLibrary.ShelfBook(book: book, chapterCount: count), at: 0) }
         saveShelf()
     }
     func remove(_ entry: NovelLibrary.ShelfBook) {
@@ -334,7 +356,7 @@ import TVCore
     }
 
     /// Where reading stopped. Reading a book puts it on the shelf, most recent first.
-    func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil,
+    func record(_ book: NovelBook, chapter: NovelChapter, count: Int, position: Double, seconds: Double? = nil, chapters: [NovelChapter]? = nil,
                 deferDiskWrite: Bool = false) {
         // Incognito (#3021): the place isn't kept and the book doesn't join the shelf; an audiobook's neither.
         guard Incognito.remembers else { return }
@@ -342,23 +364,38 @@ import TVCore
         // The entry's identity can change with its source's author spelling: drop it under the old one, and under
         // the new one, so a book read from two sources never sits on the shelf twice.
         let oldID = entry.id
-        entry.book = book
-        entry.chapterIndex = chapter.index; entry.chapterTitle = chapter.title; entry.chapterCount = count
-        // Reading on marks new chapters as seen: the badge never counts more than the chapters after this one,
-        // so reading up to the newest clears it.
-        entry.newChapters = NovelLibrary.ShelfBook.unreadNew(entry.newChapters, count: count, chapterIndex: chapter.index)
+        entry.read(chapter, of: book, count: count, chapters: chapters)
         entry.position = min(1, max(0, position)); entry.seconds = seconds; entry.updated = Date()
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
         saveShelf(deferDiskWrite: deferDiskWrite)
     }
 
-    /// A fresh table of contents says how many chapters there are: keep the shelf's "x of y" current (#2742),
-    /// without moving the book or touching where reading stopped.
-    func syncChapterCount(_ count: Int, for book: NovelBook) {
-        guard let index = shelfIndex(book), shelf[index].chapterCount != count else { return }
-        shelf[index].found(chapters: count)
-        saveShelf()
+    // The check belongs to the shelf, so opening the full grid does not cancel the remaining books.
+    @ObservationIgnored private lazy var checks = NovelShelfChecks { [weak self] book, chapters in
+        self?.syncChapters(chapters, for: book)
+    }
+
+    func checkShelf() { checks.start(NovelLibrary.shown(shelf)) }
+
+    func chaptersForReading(_ entry: NovelLibrary.ShelfBook) async -> [NovelChapter] {
+        let book = entry.book
+        // When the reader is behind, a slow source need not delay opening the saved chapter.
+        // At the old end wait for this book's check so the first addition can open instead.
+        if let saved = await NovelBooks.shared.savedChapters(book), saved.count == entry.chapterCount,
+           !entry.started || saved.dropFirst(entry.chapterIndex + 1).contains(where: { !$0.isVolume }) {
+            return saved
+        }
+        if let fresh = await checks.result(for: book) { return fresh }
+        return (try? await NovelBooks.shared.chapters(book)) ?? []
+    }
+
+    /// Apply the result to the current place, never to a removed book or another source's copy.
+    func syncChapters(_ chapters: [NovelChapter], for book: NovelBook) {
+        guard !chapters.isEmpty, let index = shelf.firstIndex(where: { $0.book.id == book.id }),
+              shelf[index].chapterCount != chapters.count else { return }
+        shelf[index].found(chapters: chapters)
+        saveShelf(deferDiskWrite: true)
     }
 
     /// Reads the shelf's book from another source from now on, keeping the place and the bookmarks by chapter title.
@@ -390,15 +427,18 @@ import TVCore
 
     /// The search's other copies of `book` start its Change Source list, unless that list already has its own.
     func keepAlternatives(_ books: [NovelBook], for book: NovelBook) {
-        guard books.count > 1, sourceAlternatives[book.name] == nil else { return }
-        sourceAlternatives[book.name] = books
+        guard books.count > 1, sourceAlternatives[book.match] == nil else { return }
+        sourceAlternatives[book.match] = books
     }
 
     /// Only the shelf's books, at most 60 sources each and without their intros (a source's page fills it again), so
     /// the file stays small.
     private func saveAlternatives() {
-        let names = Set(shelf.map(\.book.name))
-        let kept = sourceAlternatives.filter { names.contains($0.key) }
+        // Keyed by the book's match (title + author, audio apart), not the title alone: two books that
+        // share a title used to share one Change Source list, and picking from it moved the shelf entry
+        // to the other book's copy.
+        let matches = Set(shelf.map(\.book.match))
+        let kept = sourceAlternatives.filter { matches.contains($0.key) }
             .mapValues { books in books.prefix(60).map { book in var book = book; book.intro = ""; return book } }
         Self.shelfWriter.async { NovelLibrary.save(kept, as: "found-sources.json") }
     }
@@ -630,9 +670,21 @@ struct NovelPlainCover: View {
 /// A cover with its title and a detail line under it, for shelves and grids.
 struct NovelCard: View {
     let book: NovelBook
-    var caption: String? = nil
-    /// Chapters added since the reader last opened the book; shown as a badge on the cover.
-    var newChapters: Int = 0
+    let caption: String?
+    private let newChapters: Int
+
+    init(book: NovelBook, caption: String? = nil) {
+        self.book = book
+        self.caption = caption
+        newChapters = 0
+    }
+
+    init(entry: NovelLibrary.ShelfBook) {
+        book = entry.book
+        caption = NovelProgressText.short(entry)
+        newChapters = entry.newChapters
+    }
+
     var body: some View {
         let detail = caption ?? book.author
         #if os(tvOS)
@@ -670,10 +722,9 @@ struct NovelBookLink: View {
     let book: NovelBook
     var alternatives: [NovelBook] = []
     var caption: String? = nil
-    var newChapters: Int = 0
     var body: some View {
         RouteLink { NovelDetailView(book: book, alternatives: alternatives) } label: {
-            NovelCard(book: book, caption: caption, newChapters: newChapters)
+            NovelCard(book: book, caption: caption)
         }
         .cardButton()
     }
@@ -693,7 +744,7 @@ struct NovelShelfBookLink: View {
 
     var body: some View {
         Button { Task { await open() } } label: {
-            NovelCard(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
+            NovelCard(entry: entry)
                 .overlay {
                     if opening {
                         ProgressView().tint(.white).padding(10).background(.black.opacity(0.45), in: Circle())
@@ -732,22 +783,13 @@ struct NovelShelfBookLink: View {
         opening = true
         defer { opening = false }
         let book = entry.book
-        let chapters: [NovelChapter]
-        do {
-            if entry.newChapters > 0, let fresh = try? await NovelBooks.shared.chapters(book, refresh: true), !fresh.isEmpty {
-                chapters = fresh
-                store.syncChapterCount(fresh.count, for: book)
-            } else {
-                chapters = try await NovelBooks.shared.chapters(book)
-            }
-        } catch {
-            chapters = []
-        }
+        let chapters = await store.chaptersForReading(entry)
+        guard let current = store.shelfBook(book), current.book.id == book.id else { return }
         guard !chapters.isEmpty else { showDetails(); return }
-        let start = NovelReading.start(entry, in: chapters)
+        let start = current.readingStart(in: chapters, fromShelf: true)
         // An audiobook's chapters play in the music player (#1130), from the second it stopped.
         if book.isAudio {
-            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && entry.chapterIndex == start.chapter ? entry.seconds : nil)
+            appStore.listen(to: book, chapters: chapters, from: start.chapter, at: start.position > 0 && current.chapterIndex == start.chapter ? current.seconds : nil)
             return
         }
         let next = NovelReading(book: book, chapters: chapters, chapter: min(start.chapter, chapters.count - 1), position: start.position)
@@ -829,5 +871,66 @@ extension Error {
         let text = localizedDescription
         if (self as? URLError)?.code == .timedOut || text.lowercased().contains("timed out") { return L10n.text("The source took too long to answer. Try again, or switch to another source.") }
         return text
+    }
+}
+
+/// The reader's settings as saved, each one its default when unset or out of range: what the store starts
+/// with, and what Reset (#7901) puts back after the saved values are removed. One place for the defaults.
+private struct NovelReaderSettings {
+    /// Every reader setting's key: Reset removes these.
+    static let keys = ["novel.fontSize", "novel.lineHeight", "novel.autoAdvancePagesPerMinute", "novel.margin", "novel.font",
+                       "novel.theme", "novel.alwaysShowStatusBar", "novel.darkTheme", "novel.appearance", "novel.pageTurn",
+                       "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.tapToTurn", "novel.tapTurnMode",
+                       "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor"]
+    var fontSize: Double
+    var lineHeight: Double
+    var autoAdvancePagesPerMinute: Double
+    var margin: Double
+    var font: NovelFontChoice
+    var theme: NovelTheme
+    var alwaysShowStatusBar: Bool
+    var darkTheme: NovelTheme?
+    var appearance: NovelAppearance
+    var pageTurn: NovelPageTurn
+    var paragraphSpacing: Double
+    var verticalMargin: Double
+    var curl: Bool
+    var tapToTurn: Bool
+    var tapTurnMode: NovelTapTurnMode
+    var script: NovelScript
+    var backgroundOpacity: Double
+    var textColor: NovelTextColor
+    var pageColor: NovelPageColor
+
+    @MainActor init(_ defaults: UserDefaults) {
+        let size = defaults.double(forKey: "novel.fontSize")
+        fontSize = NovelStore.fontRange.contains(size) ? size : NovelStore.defaultFont
+        let height = defaults.double(forKey: "novel.lineHeight")
+        lineHeight = NovelStore.lineHeightRange.contains(height) ? height : 1.75
+        let autoAdvanceSpeed = defaults.object(forKey: "novel.autoAdvancePagesPerMinute") as? Double ?? 8
+        autoAdvancePagesPerMinute = min(NovelStore.autoAdvanceRange.upperBound, max(NovelStore.autoAdvanceRange.lowerBound, autoAdvanceSpeed))
+        let savedMargin = defaults.double(forKey: "novel.margin")
+        margin = NovelStore.marginRange.contains(savedMargin) ? savedMargin : NovelStore.defaultMargin
+        font = NovelFontChoice(rawValue: defaults.string(forKey: "novel.font") ?? "") ?? .songti
+        theme = NovelTheme(rawValue: defaults.string(forKey: "novel.theme") ?? "") ?? .sepia
+        alwaysShowStatusBar = defaults.bool(forKey: "novel.alwaysShowStatusBar")
+        darkTheme = defaults.string(forKey: "novel.darkTheme").flatMap { NovelTheme(rawValue: $0) }
+        appearance = NovelAppearance(rawValue: defaults.string(forKey: "novel.appearance") ?? "") ?? .automatic
+        pageTurn = NovelPageTurn(rawValue: defaults.string(forKey: "novel.pageTurn") ?? "") ?? .pages
+        let paragraph = defaults.object(forKey: "novel.paragraphSpacing") as? Double ?? NovelTypeStyle.standardParagraphSpacing
+        paragraphSpacing = NovelStore.paragraphSpacingRange.contains(paragraph) ? paragraph : NovelTypeStyle.standardParagraphSpacing
+        verticalMargin = min(NovelStore.verticalMarginRange.upperBound, max(0, defaults.double(forKey: "novel.verticalMargin")))
+        curl = defaults.bool(forKey: "novel.curl")
+        tapToTurn = defaults.object(forKey: "novel.tapToTurn") as? Bool ?? true
+        tapTurnMode = NovelTapTurnMode(rawValue: defaults.string(forKey: "novel.tapTurnMode") ?? "") ?? .standard
+        // Never picked, with Show Source Text in the App's Script on: the app's own script, so a Traditional
+        // interface reads Traditional (#1007). Off, the book stays as written.
+        script = NovelScript(rawValue: defaults.string(forKey: "novel.script") ?? "")
+            ?? (!ContentText.isOn ? .original
+                : L10n.resolvedLanguage() == "zh-Hant" ? .traditional : L10n.resolvedLanguage() == "zh-Hans" ? .simplified : .original)
+        let opacity = defaults.object(forKey: "novel.backgroundOpacity") as? Double ?? 0.35
+        backgroundOpacity = NovelStore.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
+        textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
+        pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
     }
 }

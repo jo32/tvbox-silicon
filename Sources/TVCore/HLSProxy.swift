@@ -386,7 +386,7 @@ public actor HLSProxy {
         var request = URLRequest(url: HostRedirects.shared.rewrite(url), timeoutInterval: timeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (stream, reply) = try await URLSession.shared.bytes(for: request)
+        let (stream, reply) = try await URLSession.shared.httpBytes(for: request)
         guard let response = reply as? HTTPURLResponse else { stream.task.cancel(); throw URLError(.badServerResponse) }
         guard (200..<300).contains(response.statusCode) else {
             stream.task.cancel()
@@ -412,7 +412,7 @@ public actor HLSProxy {
     }
 
     /// A segment's answer, up to its headers: two tries of 20 s for a connection that drops or a 502, 503 or 504.
-    private func open(_ url: URL, range: String?) async throws -> (URLSession.AsyncBytes, HTTPURLResponse) {
+    private func open(_ url: URL, range: String?) async throws -> (HTTPBytes, HTTPURLResponse) {
         var attempt = 0
         while true {
             attempt += 1
@@ -420,7 +420,7 @@ public actor HLSProxy {
                 var request = URLRequest(url: HostRedirects.shared.rewrite(url), timeoutInterval: 20)
                 headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
                 if let range { request.setValue(range, forHTTPHeaderField: "Range") }
-                let (stream, reply) = try await URLSession.shared.bytes(for: request)
+                let (stream, reply) = try await URLSession.shared.httpBytes(for: request)
                 guard let response = reply as? HTTPURLResponse else { stream.task.cancel(); throw URLError(.badServerResponse) }
                 guard Self.transient(status: response.statusCode), attempt < 2 else { return (stream, response) }
                 stream.task.cancel()
@@ -702,7 +702,7 @@ public actor HLSProxy {
     private func relay(_ connection: NWConnection, url: URL, range: String?, head: Bool) async {
         // A segment's byte range (`#EXT-X-BYTERANGE`) is asked of the server: not the whole file each time.
         let forwarded = range == nil || range == "0-" ? nil : range.map { "bytes=" + $0 }
-        let stream: URLSession.AsyncBytes, response: HTTPURLResponse
+        let stream: HTTPBytes, response: HTTPURLResponse
         do { (stream, response) = try await open(url, range: forwarded) }
         catch { fail(connection, url: url, error); return }
         let host = url.host()

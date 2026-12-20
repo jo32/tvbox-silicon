@@ -45,7 +45,7 @@ enum VideoUpscaler: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .apple: []
         case .anime4k: [AIUpscaler.anime4k.models(for: .video)] + (AIUpscaler.anime4k.lighterVideoModels.map { [$0] } ?? [])
-        case .waifu2x: [AIUpscaler.waifu2x.models(for: .video)] + VideoUpscaler.anime4k.chains
+        case .waifu2x: [AIUpscaler.waifu2x.chosenModels(for: .video)] + VideoUpscaler.anime4k.chains
         }
     }
 
@@ -76,6 +76,82 @@ enum VideoUpscaler: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// How much JPEG noise Waifu2x removes while it upscales (#4462). The CDN already carries every level's model
+/// (`waifu2x-art-scale2`, `waifu2x-art-noise1` … `noise3`), each about 1 MB, downloaded the first time it's chosen.
+enum Waifu2xDenoise: String, CaseIterable, Identifiable, Sendable {
+    case off, low, medium, high
+
+    static let key = "waifu2x.denoise"
+    var id: String { rawValue }
+
+    var modelID: String {
+        switch self {
+        case .off: "waifu2x-art-scale2"
+        case .low: "waifu2x-art-noise1"
+        case .medium: "waifu2x-art-noise2"
+        case .high: "waifu2x-art-noise3"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .off: L10n.text("Off")
+        case .low: L10n.text("Low")
+        case .medium: L10n.text("Medium")
+        case .high: L10n.text("High")
+        }
+    }
+
+    /// Level 1 by default, as before this choice existed: it removes JPEG and H.264 noise without flattening.
+    static var current: Waifu2xDenoise {
+        UserDefaults.standard.string(forKey: key).flatMap(Waifu2xDenoise.init(rawValue:)) ?? .low
+    }
+
+    @MainActor static func choose(_ denoise: Waifu2xDenoise) {
+        UserDefaults.standard.set(denoise.rawValue, forKey: key)
+        Task { try? await AIUpscaleModels.shared.prepare([denoise.modelID], retry: true) }
+    }
+}
+
+extension AIUpscaler {
+    /// `models(for:)`, with Waifu2x at the denoise level the user chose.
+    func chosenModels(for use: AIUpscaleUse) -> [String] {
+        self == .waifu2x ? [Waifu2xDenoise.current.modelID] : models(for: use)
+    }
+}
+
+/// The Waifu2x denoise level, shown where Waifu2x is the chosen upscaler (reader menu, Settings, Apple TV row cycles it).
+/// In Settings it is a row like the Upscaler row above it, led by its icon; in the reader's menu, a plain choice.
+struct Waifu2xDenoisePicker: View {
+    var settingsRow = false
+    // A dotted key: `@StoredSetting`, so the choice shows at once on iOS 17 too.
+    @StoredSetting(Waifu2xDenoise.key) private var stored = Waifu2xDenoise.low.rawValue
+
+    var body: some View {
+        let current = Waifu2xDenoise(rawValue: stored) ?? .low
+        let selection = Binding(get: { current }, set: { Waifu2xDenoise.choose($0) })
+        #if os(tvOS)
+        plain(selection)
+        #else
+        if settingsRow {
+            Picker(selection: selection) {
+                ForEach(Waifu2xDenoise.allCases) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "dial.medium", tint: .purple, title: L10n.text("Denoise"))
+            }
+        } else {
+            plain(selection)
+        }
+        #endif
+    }
+
+    private func plain(_ selection: Binding<Waifu2xDenoise>) -> some View {
+        Picker(L10n.text("Denoise"), selection: selection) {
+            ForEach(Waifu2xDenoise.allCases) { Text($0.title).tag($0) }
+        }
+    }
+}
+
 /// Comic pages smaller than the screen upscaled with Anime4K or Waifu2x before they're shown (old scans read sharp).
 enum MangaPageUpscaling: String, CaseIterable, Identifiable, Sendable {
     case off, anime4k, waifu2x
@@ -95,6 +171,11 @@ enum MangaPageUpscaling: String, CaseIterable, Identifiable, Sendable {
 
     static var current: MangaPageUpscaling {
         UserDefaults.standard.string(forKey: key).flatMap(MangaPageUpscaling.init(rawValue:)) ?? .off
+    }
+
+    /// What separates decoded pages in the reader's cache: the choice, and Waifu2x's denoise level with it.
+    static var cacheTag: String {
+        current == .waifu2x ? "waifu2x-\(Waifu2xDenoise.current.rawValue)" : current.rawValue
     }
 
     /// Any GPU at all: pictures don't need the video pipeline's OS 26.
@@ -142,22 +223,25 @@ enum PlayerUpscaling {
 struct PlayerUpscalerMenu: View {
     @AppStorage(VideoEnhancement.upscaleKey) private var upscales = false
     @AppStorage(VideoUpscaler.key) private var stored = ""
+    /// The choices alone, as a list on the player panel's page (`PlayerPanel`).
+    var inline = false
 
     var body: some View {
         if PlayerUpscaling.offersChoice {
             let chosen: VideoUpscaler? = upscales ? VideoUpscaler.stored(stored) : nil
-            Menu {
-                Picker(L10n.text("Sharper Picture"), selection: Binding(get: { chosen }, set: { PlayerUpscaling.choose($0) })) {
-                    Text(L10n.text("Off")).tag(VideoUpscaler?.none)
-                    ForEach(VideoUpscaler.choices) { Text($0.title).tag(Optional($0)) }
-                }
-                .pickerStyle(.inline)
+            let picker = Picker(L10n.text("Sharper Picture"), selection: Binding(get: { chosen }, set: { PlayerUpscaling.choose($0) })) {
+                Text(L10n.text("Off")).tag(VideoUpscaler?.none)
+                ForEach(VideoUpscaler.choices) { Text($0.title).tag(Optional($0)) }
+            }
+            .pickerStyle(.inline)
+            if inline { picker } else { Menu {
+                picker
             } label: {
                 Label {
                     Text(L10n.text("Sharper Picture"))
                     Text(chosen?.title ?? L10n.text("Off"))
                 } icon: { MenuIcon.image("wand.and.sparkles") }
-            }
+            } }
         } else {
             Toggle(isOn: $upscales) { Label(L10n.text("Sharper Picture"), menuIcon: "wand.and.sparkles") }
         }
@@ -187,7 +271,7 @@ actor MangaPageEnhancer {
     private func run(_ image: CGImage, width: CGFloat) async -> CGImage? {
         guard let upscaler = MangaPageUpscaling.current.upscaler, width > 0,
               CGFloat(image.width) < width * 0.85, image.width * image.height <= 3_000_000 else { return nil }
-        let ids = upscaler.models(for: .pages)
+        let ids = upscaler.chosenModels(for: .pages)
         do {
             // The first page after choosing an upscaler waits for its model (shown as it is meanwhile); the pages
             // waiting with it share the one download.
@@ -291,7 +375,7 @@ struct MangaUpscaleModelBanner: View {
 
     var body: some View {
         if let upscaler = (MangaPageUpscaling(rawValue: stored) ?? .off).upscaler {
-            let ids = upscaler.models(for: .pages)
+            let ids = upscaler.chosenModels(for: .pages)
             let state = AIUpscaleModels.shared.state(of: ids)
             Group {
                 switch state {
@@ -386,6 +470,7 @@ struct VideoUpscalerPicker: View {
             } label: {
                 FormLabel(symbol: "cpu", tint: .purple, title: L10n.text("Upscaler"), subtitle: current.note)
             }
+            if current == .waifu2x { Waifu2xDenoisePicker(settingsRow: true) }
             if current != .apple { AIModelStatus(ids: current.modelIDs) }
         }
     }
@@ -402,11 +487,12 @@ struct MangaPageUpscalingPicker: View {
         Picker(L10n.text("Upscale Pages"), selection: Binding(get: { current }, set: { stored = $0.rawValue; prepare($0) })) {
             ForEach(MangaPageUpscaling.allCases) { Text($0.title).tag($0) }
         }
+        if current == .waifu2x { Waifu2xDenoisePicker() }
     }
 
     private func prepare(_ choice: MangaPageUpscaling) {
         guard let upscaler = choice.upscaler else { return }
-        Task { try? await AIUpscaleModels.shared.prepare(upscaler.models(for: .pages), retry: true) }
+        Task { try? await AIUpscaleModels.shared.prepare(upscaler.chosenModels(for: .pages), retry: true) }
     }
 }
 
@@ -442,12 +528,27 @@ struct TVMangaUpscalingRow: View {
         if MangaPageUpscaling.available {
             let current = MangaPageUpscaling(rawValue: pages) ?? .off
             TVSettingsAction(title: L10n.text("Upscale Pages"), value: current.title,
-                             busy: current.upscaler.map { TVUpscalerRows.busy($0.models(for: .pages)) } ?? false) {
+                             busy: current.upscaler.map { TVUpscalerRows.busy($0.chosenModels(for: .pages)) } ?? false) {
                 let all = MangaPageUpscaling.allCases
                 let next = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count]
                 pages = next.rawValue
-                if let upscaler = next.upscaler { Task { try? await AIUpscaleModels.shared.prepare(upscaler.models(for: .pages), retry: true) } }
+                if let upscaler = next.upscaler { Task { try? await AIUpscaleModels.shared.prepare(upscaler.chosenModels(for: .pages), retry: true) } }
             }
+            if current == .waifu2x { TVWaifu2xDenoiseRow() }
+        }
+    }
+}
+
+/// The Waifu2x denoise level on Apple TV: each press moves to the next level, as the other TV settings rows do.
+struct TVWaifu2xDenoiseRow: View {
+    @StoredSetting(Waifu2xDenoise.key) private var stored = Waifu2xDenoise.low.rawValue
+
+    var body: some View {
+        let current = Waifu2xDenoise(rawValue: stored) ?? .low
+        TVSettingsAction(title: L10n.text("Denoise"), value: current.title,
+                         busy: TVUpscalerRows.busy([current.modelID])) {
+            let all = Waifu2xDenoise.allCases
+            Waifu2xDenoise.choose(all[((all.firstIndex(of: current) ?? 0) + 1) % all.count])
         }
     }
 }

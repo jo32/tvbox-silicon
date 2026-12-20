@@ -13,7 +13,7 @@ enum BoundedHTTPData {
                      validate: ((URLResponse) throws -> Void)? = nil) async throws -> (Data, URLResponse) {
         try Task.checkCancellation()
         let limit = max(0, maximumBytes)
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.httpBytes(for: request)
         // Also cancel on a rejected header or an early exit, before draining the response.
         defer { bytes.task.cancel() }
         try validate?(response)

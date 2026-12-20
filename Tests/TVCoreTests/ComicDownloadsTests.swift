@@ -41,6 +41,14 @@ private actor ComicSite {
     }
 }
 
+/// A flag a test flips while the library reads it as it would the network monitor's word.
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Bool
+    init(_ value: Bool) { stored = value }
+    var value: Bool { get { lock.withLock { stored } } set { lock.withLock { stored = newValue } } }
+}
+
 @MainActor @Suite struct ComicDownloadsTests {
     let comic = MangaComic(id: "c1", sourceKey: "src", title: "Comic", cover: "https://img.test/cover.jpg")
     let chapters = (1...5).map { MangaChapter(id: "ch\($0)", title: "Chapter \($0)") }
@@ -235,6 +243,50 @@ private actor ComicSite {
         #expect(library.items.isEmpty && library.size == 0)
         #expect(library.index.pages(comic: comic.identity, chapter: nil) == nil)
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).allSatisfy { $0.hasSuffix(".json") || $0.hasPrefix(DownloadIndex.fileName) })
+    }
+
+    @Test func wifiOnlyHoldsTheQueue() async throws {
+        let root = folder(), site = ComicSite(count: 2)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "comic-wifi." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "downloadsWifiOnly")
+        let offWifi = LockedFlag(true)
+        let library = ComicDownloadLibrary(root: root, fetcher: site.fetcher, defaults: defaults, offWifi: { offWifi.value })
+        library.download(Array(chapters.prefix(2)), of: comic, in: chapters)
+        // Off Wi-Fi with the switch on: nothing starts, not even a page list, and the queue says why.
+        #expect(library.items.allSatisfy { $0.status == .queued })
+        #expect(library.waitingForWifi)
+        #expect(await site.lists == 0)
+        // Wi-Fi is back: the waiting chapters go on (`wake()` stands in for the monitor's word).
+        offWifi.value = false
+        library.wake()
+        try await wait("cached") { library.completed.count == 2 }
+        #expect(!library.waitingForWifi)
+    }
+
+    @Test func wifiOnlyStopsRunningChapters() async throws {
+        let root = folder(), site = ComicSite(holdFrom: 0)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "comic-wifi." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let offWifi = LockedFlag(true)
+        let library = ComicDownloadLibrary(root: root, fetcher: site.fetcher, defaults: defaults, offWifi: { offWifi.value })
+        library.download(Array(chapters.prefix(1)), of: comic, in: chapters)
+        try await wait("running") { library.items.first?.isActive == true }
+        // The switch is turned on off Wi-Fi: the running chapter goes back to waiting, not paused.
+        defaults.set(true, forKey: "downloadsWifiOnly")
+        library.wake()
+        #expect(library.items.first?.status == .queued)
+        #expect(library.waitingForWifi)
+        // Turned off again, it goes on from where it was.
+        defaults.set(false, forKey: "downloadsWifiOnly")
+        library.wake()
+        #expect(library.items.first?.isActive == true)
+        #expect(!library.waitingForWifi)
+        library.pauseAll()
     }
 
     @Test func retryDelays() {

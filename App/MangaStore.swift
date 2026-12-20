@@ -2,13 +2,24 @@ import SwiftUI
 import TVCore
 
 /// The Manga section's state: installed Venera sources, the shelf (favorites, reading history) and reader settings.
+///
+/// The sources, the shelf and the choices about them (the source Browse shows, each comic's reading direction) are the
+/// open profile's, like its videos (#7714, #7700): `open(_:defaults:)` swaps them when the profile changes. How pages
+/// show (reading direction for new comics, brightness, zoom, spreads...) stays the device's, as the player's settings do.
 @MainActor @Observable final class MangaStore {
     static let shared = MangaStore()
 
     private(set) var sources: [MangaInstalledSource] = MangaSources.shared.installed
     private(set) var repositories: [URL] = MangaSources.shared.repositories
-    /// Where the shelf below is saved: rows of the main profile's `UserDatabase`, copied once from its JSON files.
-    private let shelfStore = MangaShelfStore(database: UserDatabase.mainURL, legacyRoot: MangaLibrary.root)
+    /// Where the open profile keeps its comics; the main profile's until the store opens another (`open`).
+    @ObservationIgnored private(set) var storage = MangaProfileStorage.main
+    /// The open profile's defaults, for its choices: the main defaults for the main profile.
+    @ObservationIgnored private var profileDefaults = UserDefaults.standard
+    /// Where the shelf below is saved: rows of the open profile's `UserDatabase` (the main one's copied once from its
+    /// JSON files).
+    @ObservationIgnored private var shelfStore = MangaShelfStore(database: MangaProfileStorage.main.database, legacyRoot: MangaProfileStorage.main.root)
+    /// Bumps when another profile opens, so a check for new chapters begun in the last one doesn't save into this one.
+    @ObservationIgnored private var generation = 0
     private(set) var favorites: [MangaLibrary.Favorite] = []
     private(set) var history: [MangaLibrary.Progress] = []
     /// New chapters of the favorites (#1105).
@@ -18,9 +29,9 @@ import TVCore
     var notice: String?
     /// Until when a site makes requests wait (拷贝漫画's "too many requests").
     var throttledUntil: Date?
-    /// The source the Browse page shows.
+    /// The source the Browse page shows: the profile's, as its sources are.
     var selectedSource: String? {
-        didSet { UserDefaults.standard.set(selectedSource, forKey: "manga.source") }
+        didSet { profileDefaults.set(selectedSource, forKey: "manga.source") }
     }
     var readerMode: MangaReaderMode {
         didSet { UserDefaults.standard.set(readerMode.rawValue, forKey: "manga.readerMode") }
@@ -76,7 +87,12 @@ import TVCore
     var prefetchAhead = min(12, max(0, UserDefaults.standard.object(forKey: "manga.prefetchAhead") as? Int ?? 0)) {
         didSet { UserDefaults.standard.set(prefetchAhead, forKey: "manga.prefetchAhead") }
     }
-    /// Comics whose reading direction differs from the default, by comic.
+    /// Whether opening a chapter also queues the next one in the chapter cache (#6366), so reading on doesn't
+    /// wait for the source. Off by default: it spends data and storage on a chapter that may not be read.
+    var precacheNextChapter = UserDefaults.standard.object(forKey: "manga.precacheNextChapter") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(precacheNextChapter, forKey: "manga.precacheNextChapter") }
+    }
+    /// Comics whose reading direction differs from the default, by comic: the profile's, since it names what it reads.
     private var modes: [String: String] = UserDefaults.standard.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
 
     private static var initialAutoAdvancePagesPerMinute: Double {
@@ -116,6 +132,52 @@ import TVCore
     }
 
     var currentSource: MangaInstalledSource? { sources.first { $0.key == selectedSource } ?? sources.first }
+
+    // MARK: Profiles (#7714, #7700)
+
+    /// Shows another profile's comics from now on: its sources and source lists, its shelf, and its choices about them.
+    /// Called as the profile opens, before iCloud sync listens again, so the main profile's sync only ever sees its own.
+    func open(_ next: MangaProfileStorage, defaults: UserDefaults) {
+        guard next != storage else { return }
+        storage = next
+        profileDefaults = defaults
+        generation += 1
+        checkingUpdates = false
+        notice = nil
+        shelfStore = MangaShelfStore(database: next.database, legacyRoot: next.root)
+        let shelf = shelfStore.load()
+        favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
+        modes = defaults.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
+        MangaSources.shared.open(root: next.root)
+        selectedSource = defaults.string(forKey: "manga.source")
+        reloadSources()
+        Diagnostics.shared.record(.info, "manga", "opened profile comics sources=\(sources.count) favorites=\(favorites.count) history=\(history.count)")
+    }
+
+    /// A profile's comics for a backup: this store's for the open profile, else what it saved.
+    func backup(of other: MangaProfileStorage) -> ProfileComics {
+        guard other == storage else { return MangaProfileLibrary(other).snapshot() }
+        return ProfileComics.snapshot(shelf: MangaShelfState(favorites: favorites, history: history), sources: MangaSources.shared)
+    }
+
+    /// The comic sources of a profile, for a backup to read or restore: the open profile's are `MangaSources.shared`.
+    func sources(of other: MangaProfileStorage) -> MangaSources {
+        other == storage ? .shared : MangaSources(root: other.root)
+    }
+
+    /// A backup's comics into a profile: its shelf with `.comics` picked, its sources with `.comicSources`. The open
+    /// profile's through this store, so they show at once (and the main profile's go up to iCloud).
+    func restore(_ comics: ProfileComics, into other: MangaProfileStorage, mode: BackupMode, parts: Set<BackupPart>,
+                 report: inout BackupReport) async {
+        if parts.contains(.comics) {
+            if other == storage { restoreShelf(favorites: comics.favorites, history: comics.history, mode: mode) }
+            else { MangaProfileLibrary(other).restoreShelf(comics, mode: mode) }
+        }
+        if parts.contains(.comicSources) {
+            await BackupSources.restoreComics(comics, into: sources(of: other), mode: mode, report: &report)
+            if other == storage { reloadSources() }
+        }
+    }
 
     func reloadSources() {
         let installed = MangaSources.shared.installed, listed = MangaSources.shared.repositories
@@ -173,8 +235,10 @@ import TVCore
         history = []
         shelfStore.save(history: history)
         NotificationCenter.default.post(name: Self.historyChanged, object: nil)
-        readChapters = MangaLibrary.ReadChapters()
-        shelfStore.save(read: readChapters)
+        // Clearing Continue Reading is about the list, not about favorites: their chapters' read
+        // marks stay, as they do when history trims itself. Wiping every mark was unrecoverable
+        // and nothing in the Clear button said it would happen.
+        if readChapters.keep(only: Set(favorites.map(\.id))) { shelfStore.save(read: readChapters) }
     }
 
     // MARK: iCloud sync (#2983)
@@ -205,21 +269,21 @@ import TVCore
 
     /// The favorites and Continue Reading a backup restored. Unlike synced ones they go up to iCloud as changes made here.
     func restoreShelf(favorites backupFavorites: [MangaLibrary.Favorite], history backupHistory: [MangaLibrary.Progress], mode: BackupMode) {
-        let nextFavorites = BackupShelves.comics(favorites, backupFavorites, mode: mode)
-        let nextHistory = BackupShelves.comics(history, backupHistory, mode: mode)
-        if nextFavorites != favorites {
-            favorites = nextFavorites
+        var shelf = MangaShelfState(favorites: favorites, history: history, bookmarks: bookmarks, read: readChapters, updates: updates)
+        let changed = shelf.restore(favorites: backupFavorites, history: backupHistory, mode: mode)
+        if changed.favorites {
+            favorites = shelf.favorites
             shelfStore.save(favorites: favorites)
-            updates.keep(Set(favorites.map(\.id)))
+            updates = shelf.updates
             shelfStore.save(updates: updates)
             NotificationCenter.default.post(name: Self.favoritesChanged, object: nil)
         }
-        if nextHistory != history {
-            history = nextHistory
+        if changed.history {
+            history = shelf.history
             shelfStore.save(history: history)
             NotificationCenter.default.post(name: Self.historyChanged, object: nil)
         }
-        if readChapters.keep(only: Set(history.map(\.id) + favorites.map(\.id))) { shelfStore.save(read: readChapters) }
+        if shelf.read != readChapters { readChapters = shelf.read; shelfStore.save(read: readChapters) }
     }
 
     /// Chapters finished, by comic: read to the end, or marked by hand.
@@ -279,7 +343,7 @@ import TVCore
         // The last mode chosen is the default a new comic opens in (#4565), not only this comic's.
         readerMode = mode
         modes[comic.identity] = mode.rawValue
-        UserDefaults.standard.set(modes, forKey: "manga.readerModes")
+        profileDefaults.set(modes, forKey: "manga.readerModes")
     }
 
     // MARK: New chapters (#1105)
@@ -306,13 +370,29 @@ import TVCore
         guard !checkingUpdates, updates.due(), !favorites.isEmpty else { return }
         if let throttledUntil, throttledUntil > Date() { return }
         checkingUpdates = true
-        let installed = Set(sources.map(\.key)), comics = favorites.prefix(40).map(\.comic).filter { installed.contains($0.sourceKey) }
+        let installed = Set(sources.map(\.key))
+        let all = favorites.map(\.comic).filter { installed.contains($0.sourceKey) }
+        // Rotate through the favorites 40 at a time: always taking the first 40 (newest first)
+        // meant older favorites were never checked for new chapters at all.
+        let start = all.isEmpty ? 0 : (updates.nextCheck ?? 0) % all.count
+        let comics = (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
+        let started = generation
         Task(priority: .utility) {
+            var answered = 0
             for comic in comics {
                 guard let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true) else { continue }
+                // Another profile opened meanwhile: what was found is the last one's, which its next check finds again.
+                guard generation == started else { return }
+                answered += 1
                 updates.found(details.chapters.count, for: comic.identity)
             }
-            updates.checked = Date()
+            guard generation == started else { return }
+            // A round where nothing answered (offline, sources down) is not a check: recording it
+            // suppressed the retry for six hours.
+            if answered > 0 {
+                updates.checked = Date()
+                updates.nextCheck = start + comics.count
+            }
             updates.keep(Set(favorites.map(\.id)))
             shelfStore.save(updates: updates)
             checkingUpdates = false
@@ -323,6 +403,10 @@ import TVCore
 
     func install(_ address: URL) async throws {
         try await MangaSources.shared.install(from: address)
+        reloadSources()
+    }
+    func install(_ entry: MangaRepositoryEntry) async throws {
+        try await MangaSources.shared.install(from: entry.address, entry: entry)
         reloadSources()
     }
     func remove(_ key: String) async {
@@ -576,6 +660,11 @@ struct MangaComicGrid: View {
     @State private var finished = false
     @State private var loading = false
     @State private var failure: String?
+    /// Which list a load belongs to: changing the filter while a slow page is still loading used to
+    /// have the new list's load refused by the `loading` guard, and the old load's cancellation then
+    /// landed on the new list as a failure.
+    @State private var generation = 0
+    @State private var loadingGeneration: Int?
     /// The list the grid holds: coming back from a comic runs the task again, and resetting then emptied the list
     /// and loaded page 1, so the page jumped back to the top (#4276).
     @State private var loadedID: String?
@@ -608,30 +697,42 @@ struct MangaComicGrid: View {
         } else if loading, !comics.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(24)
         } else if !finished, !comics.isEmpty {
-            // Apple TV has no scrolling past the end to trigger the next page: a button does it.
+            // Apple TV has no scrolling past the end to trigger the next page: a button does it. Not under an empty
+            // grid: the first page is loading (each list's own load runs now, whatever the last one was doing).
             Button(L10n.text("Load More")) { Task { await more() } }.controlButton().frame(maxWidth: .infinity).padding(24)
         }
     }
 
     private func reset() async {
+        generation += 1
         comics = []; next = nil; finished = false; failure = nil
         await more()
     }
 
     private func more() async {
-        guard !loading, !finished else { return }
+        let gen = generation
+        guard loadingGeneration != gen, !finished else { return }
+        loadingGeneration = gen
         loading = true; failure = nil
-        defer { loading = false }
+        defer {
+            if loadingGeneration == gen { loadingGeneration = nil }
+            if gen == generation { loading = false }
+        }
         do {
             let page = try await load(comics.isEmpty ? nil : next)
+            guard gen == generation else { return }
             let known = Set(comics.map(\.id))
             let fresh = page.comics.filter { !known.contains($0.id) }
             if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
+            guard gen == generation else { return }
             comics += fresh
             next = page.next
+            // A page of nothing new ends paging too: some sources answer every page past the last with the same
+            // comics and a cursor, and following it would load forever.
             finished = page.next == nil || fresh.isEmpty
         } catch is CancellationError {
         } catch {
+            guard gen == generation, !Task.isCancelled else { return }
             failure = error.mangaMessage
         }
     }

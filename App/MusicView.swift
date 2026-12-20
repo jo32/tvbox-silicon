@@ -88,7 +88,11 @@ struct MusicView: View {
         let search = store.musicSearch
         ScrollViewReader { proxy in
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+            // A plain VStack: the rows below are the lazy part. A LazyVStack around them only guessed the
+            // height of the blocks it had not drawn yet, and the guess changed under the scrolled offset as
+            // they came into view, so scrolling back up lost the place and the page jumped (#7483). The
+            // Sources page's stack is plain for the same reason (#3747).
+            VStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                 Color.clear.frame(height: 0).id(Self.pageTop)
                 #if os(tvOS)
                 let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -251,6 +255,10 @@ struct MusicView: View {
             if search.query.isEmpty { await store.musicHomes.model(home).load() }
         }
         .tabTitle(L10n.text("Music"))
+        #if os(macOS)
+        // The sidebar already names the page; a title over the shelves only covers the artwork (owner, 12-20).
+        .toolbar(removing: .title)
+        #endif
         #if !os(tvOS)
         .toolbar {
             // Player Style is a row of Music Settings, not a button here too: one way in (#5218).
@@ -383,11 +391,17 @@ struct MusicView: View {
                     }
                 }
                 #endif
-                ForEach(search.results) { track in
-                    MusicTrackRow(track: track, picker: picker, pickable: search.results) { playResults(from: track) }
+                // The results keep a lazy stack of their own: there can be five hundred of them
+                // (MusicCollections.trackLimit), and the page's own stack is plain now.
+                LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                    ForEach(search.results) { track in
+                        MusicTrackRow(track: track, picker: picker, pickable: search.results) { playResults(from: track) }
+                    }
                 }
             } else {
-                ForEach(search.collections) { collection in MusicCollectionRow(collection: collection) }
+                LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
+                    ForEach(search.collections) { collection in MusicCollectionRow(collection: collection) }
+                }
             }
         }
     }
@@ -492,6 +506,7 @@ private struct MusicHome: View {
         let own = MusicOwnModel.shared
         let empty = library.history.isEmpty && resumable == nil && !downloads && browse.sections.isEmpty && !browse.loading && !browse.incomplete
             && store.playlists.playlists.isEmpty
+            && store.favorites.musicTracks.isEmpty && store.favorites.musicCollections.isEmpty && store.favorites.musicArtists.isEmpty
             && own.servers.isEmpty && !own.showsLocal
         #if os(tvOS)
         // Apple TV has no toolbar button for Music Settings (where music sources are added), so the page offers it
@@ -513,17 +528,39 @@ private struct MusicHome: View {
         if let point = resumable, let track = point.queue.current {
             MusicContinueCard(point: point, track: track).padding(.bottom, 20)
         }
-        let liked = store.favorites.musicTracks.count
-        if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 20) }
-        let likedCollections = store.favorites.musicCollections.count
-        if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 20) }
-        let likedArtists = store.favorites.musicArtists.count
-        if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists).padding(.bottom, 20) }
         let playlists = store.playlists.playlists.count
-        if playlists > 0 { MusicPlaylistsLink(count: playlists).padding(.bottom, 20) }
+        #if os(tvOS)
+        let liked = store.favorites.musicTracks.count
+        let likedCollections = store.favorites.musicCollections.count
+        let likedArtists = store.favorites.musicArtists.count
+        if liked > 0 { MusicLikedLink(count: liked).padding(.bottom, 20) }
+        if likedCollections > 0 { MusicLikedCollectionsLink(count: likedCollections).padding(.bottom, 20) }
+        if likedArtists > 0 { MusicLikedArtistsLink(count: likedArtists).padding(.bottom, 20) }
+        // Always, even with none yet: this row is the way to make the first playlist, and hiding it at zero
+        // left only a song's menu to find that out from (#7711). The page it opens offers New Playlist and
+        // Import over its empty state.
+        MusicPlaylistsLink(count: playlists).padding(.bottom, 20)
+        // Always too: the way to find and subscribe to the first show (#7406).
+        MusicPodcastsLink().padding(.bottom, 20)
+        // Always, as My Playlists is: MVs otherwise hide in a song's menu, and a catalog's shelves give no sign
+        // they exist. The page it opens lists liked and recently played songs, one tap from each MV; the shelf
+        // under it shows the newest MVs a music source lists, and nothing when none does.
+        MusicVideosLink().padding(.bottom, 20)
+        MusicVideoShelf().padding(.bottom, 20)
         if downloads { MusicDownloadsLink().padding(.bottom, 20) }
         // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
         MusicOwnLinks()
+        #else
+        // The library rows fold into one heading over a line of chips (#7951), so the page opens on music rather than a
+        // stack of rows. Podcasts and Music Videos sit inside, beside the playlists.
+        MusicLibraryGroup(items: MusicLibraryItem.current(store), startsOpen: playlists == 0)
+        #endif
+        // What the most people on Yingxia played this week (#7893), whatever source the shelves below come from.
+        MusicHotShelves()
+        #if !os(tvOS)
+        // The newest MVs a music source lists (#7952), with the shelves; Music Videos itself is in My Library.
+        MusicVideoShelf().padding(.bottom, MusicBrowseMetrics.sectionSpacing)
+        #endif
         // The source the shelves come from, switched as Watch Now's is.
         MusicHomeSourceBar(source: source, model: browse)
             #if os(tvOS)
@@ -768,6 +805,7 @@ struct MusicTrackRow: View {
         MusicArtistMenu(track: track)
         MusicAlbumMenu(track: track)
         MusicVideoMenuItem(track: track)
+        MusicSongFindMenuItems(track: track)
         Divider()
         MusicDownloadMenuItems(tracks: [track])
         if let export {
@@ -893,7 +931,7 @@ extension View {
 /// A song's album and artist as ways to their pages (#7269). In Now Playing the title opens the album and the artist
 /// their page; in a song list (`inList`) the artist and album the row names do, as Music's own tables do on the Mac.
 /// Several singers, however the catalog joined their names, make a menu of each. No chevron or underline in Now
-/// Playing, as in Music's: a press dims either, the pointer lifts it on iPad and turns to a hand on the Mac, where a
+/// Playing, as in Music's: a press dims either (#7559), the pointer lifts it on iPad and turns to a hand on the Mac, where a
 /// list's also underlines it. Plain text where there is nowhere to go: a chapter of a source, a song naming no album,
 /// the album whose page this is, a list with no stack to push onto. Callers style it from outside.
 struct MusicTrackLink<Face: View>: View {
@@ -918,13 +956,13 @@ struct MusicTrackLink<Face: View>: View {
         if let track, let opener, target == .album, MusicAlbumLookup.canLook(track),
            !inList || albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
             Button { opener(Route { AnyView(MusicTrackAlbumView(track: track)) }) } label: { label }
-                .buttonStyle(.plain)
+                .buttonStyle(PressFade())
                 .linkLift()
                 .accessibilityHint(L10n.text("Go to Album"))
         } else if let track, let opener, target == .artist, let first = artists.first {
             if artists.count == 1 {
                 Button { opener(Route { MusicArtistMenu.page(track, first) }) } label: { label }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressFade())
                     .linkLift()
                     .accessibilityHint(L10n.text("Go to Artist"))
             } else {
@@ -936,7 +974,7 @@ struct MusicTrackLink<Face: View>: View {
                     // In the order the song credits them, also when the menu opens above the line.
                     .menuOrder(.fixed)
                     .menuStyle(.button)
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressFade())
                     .menuIndicator(.hidden)
                     .fixedSize(horizontal: false, vertical: true)
                     .linkLift()
@@ -1607,23 +1645,28 @@ struct MusicCollectionView: View {
             }
             MusicHeaderButtonRow { playTitled, shuffleTitled in
                 HStack(spacing: 10) {
-                    Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
-                        Label(L10n.text("Play"), systemImage: "play.fill")
+                    Group {
+                        Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
+                            Label(L10n.text("Play"), systemImage: "play.fill")
+                        }
+                        .labelStyle(TitledLabelStyle(titled: playTitled))
+                        .controlButton(prominent: true)
+                        Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
+                            Label(L10n.text("Shuffle"), systemImage: "shuffle")
+                        }
+                        .labelStyle(TitledLabelStyle(titled: shuffleTitled))
+                        .controlButton()
+                        // A local album is on this device already.
+                        if collection.platform != .local { MusicDownloadButton(tracks: tracks, collection: collection).controlButton() }
                     }
-                    .labelStyle(TitledLabelStyle(titled: playTitled))
-                    .controlButton(prominent: true)
-                    Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
-                        Label(L10n.text("Shuffle"), systemImage: "shuffle")
-                    }
-                    .labelStyle(TitledLabelStyle(titled: shuffleTitled))
-                    .controlButton()
-                    // A local album is on this device already.
-                    if collection.platform != .local { MusicDownloadButton(tracks: tracks, collection: collection).controlButton() }
+                    .disabled(tracks.isEmpty)
+                    // Liking needs no tracks, so it stays usable while they load or fail.
                     MusicCollectionLikeButton(collection: collection, iconOnly: true).controlButton()
-                    if !picker.active { MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton() }
+                    if !picker.active {
+                        MusicSelectButton(picker: picker).labelStyle(.iconOnly).controlButton().disabled(tracks.isEmpty)
+                    }
                 }
             }
-            .disabled(tracks.isEmpty)
         }
         .tvFocusSection()
     }

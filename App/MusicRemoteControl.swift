@@ -102,12 +102,22 @@ extension Store {
     private var state: State {
         let music = store.music
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
-                     count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil,
+                     count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil || videoFloats,
                      repeatMode: music.activeRepeat, shuffled: music.shuffled,
                      liked: music.track.map { store.favorites.contains(.music($0)) } ?? false, advances: music.canAdvance,
                      rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil,
                      lyricMode: UserDefaults.standard.string(forKey: Self.lyricModeKey), isCar: isCar,
                      readAloud: NovelReadAloud.shared.isActive)
+    }
+
+    /// A video plays on in Picture in Picture after its screen closed (`FloatingPlayback`): it keeps Now Playing and
+    /// the remote commands, as an open player does. Taking them back meant Play/Pause drove both at once.
+    private var videoFloats: Bool {
+        #if os(iOS)
+        FloatingPlayback.shared.parked != nil
+        #else
+        false
+        #endif
     }
 
     private var showsLine: Bool {
@@ -164,7 +174,7 @@ extension Store {
 
     private func update() {
         let music = store.music, center = MPNowPlayingInfoCenter.default()
-        guard let track = music.track, store.playing == nil, !NovelReadAloud.shared.isActive else {
+        guard let track = music.track, store.playing == nil, !videoFloats, !NovelReadAloud.shared.isActive else {
             if active {
                 active = false
                 for (command, target) in targets { command.removeTarget(target) }
@@ -174,7 +184,8 @@ extension Store {
                 // A video that just opened has written its own (`MacNowPlaying`): leave it.
                 let videoHolds = store.playing != nil
                 #else
-                let videoHolds = false
+                // A video floating in Picture in Picture keeps its own (`VideoNowPlaying`).
+                let videoHolds = videoFloats
                 #endif
                 if !videoHolds {
                     center.nowPlayingInfo = nil
@@ -213,6 +224,9 @@ extension Store {
         commands.likeCommand.isEnabled = true
         commands.likeCommand.isActive = current.liked
         commands.previousTrackCommand.isEnabled = true
+        // A podcast's Lock Screen skips back 15 and ahead 30 seconds, as Podcasts' does (#7406); songs keep Previous and Next.
+        commands.skipBackwardCommand.isEnabled = music.isPodcast
+        commands.skipForwardCommand.isEnabled = music.isPodcast
 
         // CarPlay shows no lyrics of its own, so with Lyrics in Now Playing on the line being sung takes the title's
         // place there and on the Lock Screen, with the song and artist under it (#5249).
@@ -223,7 +237,7 @@ extension Store {
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: music.seekingTo ?? music.position,
             // An audiobook at 1.5x moves the Lock Screen's progress at 1.5x too, not ahead in jumps (#2540).
-            MPNowPlayingInfoPropertyPlaybackRate: music.phase == .playing ? music.playbackRate : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: music.isPlaying ? music.playbackRate : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: music.playbackRate,
         ]
         if let lyrics = music.lyrics?.plainText, !lyrics.isEmpty {
@@ -239,10 +253,13 @@ extension Store {
         if track.artwork != artworkURL { loadArtwork(track.artwork) }
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         center.nowPlayingInfo = info
-        center.playbackState = switch music.phase {
-        case .playing: .playing
-        case .idle: .stopped
-        default: .paused
+        center.playbackState = if music.isPlaying {
+            .playing
+        } else {
+            switch music.phase {
+            case .idle: .stopped
+            default: .paused
+            }
         }
     }
 
@@ -334,6 +351,17 @@ extension Store {
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             music.seek(to: event.positionTime); return .success
         }
+        commands.skipBackwardCommand.preferredIntervals = [15]
+        commands.skipForwardCommand.preferredIntervals = [30]
+        on(commands.skipBackwardCommand) { music, event in
+            music.skip(by: -((event as? MPSkipIntervalCommandEvent)?.interval ?? 15)); return .success
+        }
+        on(commands.skipForwardCommand) { music, event in
+            music.skip(by: (event as? MPSkipIntervalCommandEvent)?.interval ?? 30); return .success
+        }
+        // Only while a podcast plays (`update`).
+        commands.skipBackwardCommand.isEnabled = false
+        commands.skipForwardCommand.isEnabled = false
     }
 }
 #endif

@@ -4,6 +4,21 @@ import Testing
 @testable import TVCore
 
 @Suite(.serialized) struct CloudFilesTests {
+    @Test func aSavedFileIsGoneOnlyWhenItsFolderListsWithoutIt() {
+        let files = [CloudFile(id: "a", name: "E01.mkv", isFolder: false), CloudFile(id: "b", name: "Extras", isFolder: true)]
+        #expect(!CloudFiles.isGone("a", from: files))
+        #expect(CloudFiles.isGone("c", from: files))
+        // A folder with the saved file's id is not the file.
+        #expect(CloudFiles.isGone("b", from: files))
+    }
+
+    @Test func theGoneMessageNamesTheFileAndWhereItStopped() {
+        #expect(CloudFiles.goneMessage("E01.mkv", stoppedAt: 1790).contains("29:50"))
+        #expect(CloudFiles.goneMessage("E01.mkv", stoppedAt: 4000).contains("1:06:40"))
+        #expect(CloudFiles.goneMessage("E01.mkv", stoppedAt: nil).contains("E01.mkv"))
+        #expect(!CloudFiles.goneMessage("E01.mkv", stoppedAt: 0).contains("0:00"))
+    }
+
     @Test func foldersComeFirstAndEpisodesInNumberOrder() {
         let files = [CloudFile(id: "3", name: "第10集.mp4", isFolder: false), CloudFile(id: "1", name: "第2集.mp4", isFolder: false),
                      CloudFile(id: "9", name: "Specials", isFolder: true), CloudFile(id: "2", name: "第1集.mp4", isFolder: false)]

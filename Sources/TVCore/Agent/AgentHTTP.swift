@@ -101,7 +101,7 @@ enum AgentHTTP {
                 do {
                     var request = try await build()
                     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-                    let (bytes, response) = try await session.bytes(for: request)
+                    let (bytes, response) = try await session.httpBytes(for: request)
                     guard let http = response as? HTTPURLResponse else { throw AgentFailure(.invalidResponse, AgentFailures.unreadable) }
                     requestID = http.value(forHTTPHeaderField: "x-request-id") ?? "-"
                     guard (200..<300).contains(http.statusCode) else {

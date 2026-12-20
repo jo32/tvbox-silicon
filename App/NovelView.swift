@@ -10,6 +10,7 @@ struct NovelView: View {
     #if !os(tvOS)
     @State private var importing = false
     @State private var importMessage: String?
+    @State private var showingSettings = false
     #endif
 
     var body: some View {
@@ -51,13 +52,20 @@ struct NovelView: View {
                     .padding(.vertical, Layout.gutter)
                     .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
                 }
+                #if !os(tvOS)
+                .scrollDismissesKeyboard(.interactively)
+                #endif
             }
         }
         .background { Backdrop() }
         .tabTitle(L10n.text("Novels"))
+        .onAppear { store.checkShelf() }
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
+                Button { showingSettings = true } label: { MenuIcon.toolbarImage("gearshape").foregroundStyle(.primary) }
+                    .accessibilityLabel(L10n.text("Settings"))
+                    .accessibilityIdentifier("novel.settings")
                 Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(L10n.text("Import Books"))
                     .accessibilityIdentifier("novel.import")
@@ -68,7 +76,8 @@ struct NovelView: View {
                 }
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
+        .sheet(isPresented: $showingSettings) { NovelReaderSettingsSheet() }
+        .copyingFileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls):
                 Task { await runImport(urls) }
@@ -156,6 +165,11 @@ struct NovelExploreBrowse: View {
     @State private var selected = ""
     @State private var choosingSource = false
     @State private var loadedRevision: Int?
+    /// Searching this source alone, from the explore page itself: the words typed, and the words
+    /// submitted. Empty `submitted` shows the explore lists again.
+    @State private var query = ""
+    @State private var submitted = ""
+    @FocusState private var searchFocused: Bool
 
     private var listPinScope: String { PinnedTabs.scope(kind: "novel", owner: source.key) }
     private var revision: Int { store.exploreRevisions[source.key, default: 0] }
@@ -189,7 +203,13 @@ struct NovelExploreBrowse: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             header
-            if loadedRevision != revision {
+            Group {
+            if !submitted.isEmpty {
+                NovelBookGrid(id: source.key + "search:" + submitted) { page in
+                    try await NovelBooks.shared.search(source.key, keyword: submitted, page: page)
+                }
+                .id(revision)
+            } else if loadedRevision != revision {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             } else if let current {
                 NovelBookGrid(id: source.key + current.key) { page in
@@ -203,8 +223,75 @@ struct NovelExploreBrowse: View {
             } else {
                 EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"), message: L10n.text("This source has no explore lists. Search it instead."))
             }
+            }
+            #if !os(tvOS)
+            // Tapping the lists or results puts the keyboard away without eating the tap:
+            // category chips and books still receive it (simultaneous, not exclusive).
+            .simultaneousGesture(TapGesture().onEnded { if searchFocused { searchFocused = false } })
+            #endif
         }
         .task(id: revision) { if loadedRevision != revision { await load() } }
+        // Picking a category leaves the search and shows that list again.
+        .onChange(of: selected) { _, _ in query = ""; submitted = ""; searchFocused = false }
+        #if os(tvOS)
+        // The tvOS keyboard has no return key that submits: search as the text settles.
+        .task(id: query) {
+            try? await Task.sleep(for: .milliseconds(1100))
+            if !Task.isCancelled { submitSearch() }
+        }
+        #endif
+    }
+
+    private func submitSearch() {
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        submitted = keyword
+        #if !os(tvOS)
+        // Results replace the lists below; the keyboard would cover them.
+        searchFocused = false
+        #endif
+    }
+
+    /// A compact field at the explore header: about two characters wide until it is focused or
+    /// holds words, then it grows to type in. Submitting searches this source alone and shows
+    /// the results where the explore lists were; clearing it brings the lists back.
+    @ViewBuilder private var searchField: some View {
+        if source.searchable {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).allowsHitTesting(false)
+                TextField(L10n.text("Search"), text: $query)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .focused($searchFocused)
+                    .onSubmit { submitSearch() }
+                    .onChange(of: query) { _, text in
+                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { submitted = "" }
+                    }
+                    .accessibilityIdentifier("novel.explore.search")
+                if !query.isEmpty {
+                    Button { query = ""; submitted = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.text("Clear"))
+                }
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 12)
+            #if os(tvOS)
+            .frame(width: searchFocused || !query.isEmpty ? 420 : 160, height: 64)
+            // GlassKit's glassOrFill isn't built for tvOS; the field keeps the flat fill there.
+            .background(Color.primary.opacity(0.06), in: Capsule())
+            #else
+            .frame(width: searchFocused || !query.isEmpty ? 240 : 96, height: SourceStrip.controlSize)
+            .glassOrFill(.regular, Color.primary.opacity(0.06), in: Capsule())
+            // The whole capsule focuses the field. Not on Apple TV: there the field takes the remote's press itself.
+            .contentShape(Capsule())
+            .onTapGesture { searchFocused = true }
+            #endif
+            .animation(.easeInOut(duration: 0.2), value: searchFocused)
+            .animation(.easeInOut(duration: 0.2), value: query.isEmpty)
+        }
     }
 
     private func load() async {
@@ -226,6 +313,7 @@ struct NovelExploreBrowse: View {
     @ViewBuilder private var header: some View {
         #if os(tvOS)
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            searchField
             ChipRow {
                 HStack(spacing: 10) {
                     ForEach(store.explorable) { item in
@@ -286,6 +374,7 @@ struct NovelExploreBrowse: View {
                     NovelExploreSourcePicker(current: source.key) { store.exploreSource = $0 }
                 }
                 Spacer(minLength: 0)
+                searchField
             }
             if let groupedEntries {
                 ForEach(Array(groupedEntries.enumerated()), id: \.offset) { _, group in
@@ -346,6 +435,7 @@ struct NovelExploreSourcePicker: View {
                                 Spacer()
                                 if item.key == current { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -364,6 +454,10 @@ struct NovelBookGrid: View {
     @State private var finished = false
     @State private var loading = false
     @State private var failure: String?
+    /// Which list a load belongs to, as in the manga grid: switching filter mid-load left the new
+    /// list blank with no button, its load refused by the old load's `loading` flag.
+    @State private var generation = 0
+    @State private var loadingGeneration: Int?
     /// The list whose books are shown. `.task(id:)` runs again each time the grid shows, and Back from a book emptied the
     /// list, loaded it again and lost the place it was scrolled to (#4360); a new list (another tab) still starts over.
     @State private var shownID: String?
@@ -402,16 +496,23 @@ struct NovelBookGrid: View {
     }
 
     private func reset() async {
+        generation += 1
         books = []; page = 0; finished = false; failure = nil
         await more()
     }
 
     private func more() async {
-        guard !loading, !finished else { return }
+        let gen = generation
+        guard loadingGeneration != gen, !finished else { return }
+        loadingGeneration = gen
         loading = true; failure = nil
-        defer { loading = false }
+        defer {
+            if loadingGeneration == gen { loadingGeneration = nil }
+            if gen == generation { loading = false }
+        }
         do {
             let found = try await load(page + 1)
+            guard gen == generation else { return }
             let known = Set(books.map(\.id))
             let fresh = found.filter { !known.contains($0.id) }
             books += fresh
@@ -420,6 +521,7 @@ struct NovelBookGrid: View {
             finished = fresh.isEmpty
         } catch is CancellationError {
         } catch {
+            guard gen == generation, !Task.isCancelled else { return }
             failure = error.novelMessage
         }
     }
@@ -635,27 +737,45 @@ struct NovelSearchView: View {
         let mine = generation
         hits = []; searched = 0; failed = 0; total = sources.count; running = true
         defer { if generation == mine { running = false } }
-        // Cancelling this task (Stop, new words, leaving the page) ends the loop and drops the stream, which cancels the
-        // searches still running.
+        // A big list holds thousands of sources. Merging and publishing on every answer used to sort the accumulated
+        // hits and redraw the grid thousands of times on the main thread, which made the search look even slower than
+        // the network. Collect answers for a short interval instead; they are merged in arrival order, so the result
+        // is the same. Cancelling this task (Stop, new words, leaving the page) ends the loop and drops the stream,
+        // which cancels the searches still running.
+        var pending: [[NovelBook]] = []
+        var lastFlush = ContinuousClock.now
         for await answer in NovelBooks.search(keyword, in: sources) {
             if Task.isCancelled || key != searchKey { break }
             searched += 1
             searchedKey = key
             switch answer.result {
-            case .success(let books):
-                NovelBooks.merge(books, into: &hits, keyword: keyword, dimension: store.searchDimension, mode: store.searchMode)
+            case .success(let books): pending.append(books)
             case .failure: failed += 1
             }
-            store.lastSearch = (keyword, hits)
-            #if DEBUG
-            // `-qaNovelOpenFirst 1`: opens the first exact match once a few sources have it.
-            if UserDefaults.standard.bool(forKey: "qaNovelOpenFirst"), let hit = hits.first, hit.books.count >= 2, !openedFirst {
-                openedFirst = true
-                openRoute?(Route { AnyView(NovelDetailView(book: hit.book, alternatives: hit.books)) })
-            }
-            #endif
+            let now = ContinuousClock.now
+            guard pending.count >= 8 || lastFlush.duration(to: now) >= .milliseconds(120) else { continue }
+            flush(&pending, keyword: keyword)
+            lastFlush = now
         }
+        if !pending.isEmpty { flush(&pending, keyword: keyword) }
         if !Task.isCancelled, key == searchKey { searchedKey = key }
+    }
+
+    /// Merges the answers collected since the last flush in one pass: one sort and one published change instead of
+    /// one per source. The books keep their arrival order, which is what `merge` uses to break equal ranks.
+    private func flush(_ pending: inout [[NovelBook]], keyword: String) {
+        guard !pending.isEmpty else { return }
+        NovelBooks.merge(pending.flatMap { $0 }, into: &hits, keyword: keyword,
+                         dimension: store.searchDimension, mode: store.searchMode)
+        pending.removeAll()
+        store.lastSearch = (keyword, hits)
+        #if DEBUG
+        // `-qaNovelOpenFirst 1`: opens the first exact match once a few sources have it.
+        if UserDefaults.standard.bool(forKey: "qaNovelOpenFirst"), let hit = hits.first, hit.books.count >= 2, !openedFirst {
+            openedFirst = true
+            openRoute?(Route { AnyView(NovelDetailView(book: hit.book, alternatives: hit.books)) })
+        }
+        #endif
     }
 }
 
@@ -686,8 +806,8 @@ struct NovelShelfView: View {
                         Button {
                             if !selected.insert(entry.id).inserted { selected.remove(entry.id) }
                         } label: {
-                            NovelCard(book: entry.book, caption: NovelProgressText.short(entry), newChapters: entry.newChapters)
-                                .overlay(alignment: .topTrailing) {
+                            NovelCard(entry: entry)
+                                .overlay(alignment: .topLeading) {
                                     Image(systemName: selected.contains(entry.id) ? "checkmark.circle.fill" : "circle")
                                         .font(.title3)
                                         .foregroundStyle(selected.contains(entry.id) ? Brand.accent : .secondary)
@@ -734,3 +854,47 @@ struct NovelShelfView: View {
         #endif
     }
 }
+
+#if !os(tvOS)
+/// The reader's settings reached from the Novels section instead of from inside a book (#7901). The panel that
+/// normally holds them lives in the reader, so a saved value that crashes books on open also takes away the
+/// only way to change it. The page turn and a reset stay within reach here while a book cannot be opened.
+private struct NovelReaderSettingsSheet: View {
+    @State private var store = NovelStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmingReset = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                #if os(iOS)
+                // The reader curls on iPhone and iPad only, as its own picker already gates; offering Curl on the
+                // Mac was a dead control that looked broken (#8138).
+                if store.pageTurn == .pages {
+                    Section(L10n.text("Page Turn")) {
+                        Picker(L10n.text("Page Turn"), selection: $store.curl) {
+                            Text(L10n.text("Slide")).tag(false)
+                            Text(L10n.text("Curl")).tag(true)
+                        }
+                    }
+                }
+                #endif
+                Section {
+                    Button(L10n.text("Reset"), role: .destructive) { confirmingReset = true }
+                        .accessibilityIdentifier("novel.settings.reset")
+                }
+            }
+            .navigationTitle(L10n.text("Settings"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                }
+            }
+            .alert(L10n.text("Reset"), isPresented: $confirmingReset) {
+                Button(L10n.text("Reset"), role: .destructive) { store.resetReaderSettings() }
+                Button(L10n.text("Cancel"), role: .cancel) { }
+            }
+        }
+    }
+}
+#endif

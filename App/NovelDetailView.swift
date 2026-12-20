@@ -9,24 +9,6 @@ struct NovelReading: Identifiable {
     /// How far into that chapter, 0–1.
     var position: Double
     var id: String { book.id }
-
-    /// Where a book opens: where reading stopped, else its first chapter that isn't a volume's heading. The shelf stores
-    /// where reading stopped, but the contents are refreshed on every open: a source that renumbers or drops chapters
-    /// can leave that index outside the new list, which used to drop the reader back at chapter 1 (#4672), or on another
-    /// chapter. When the saved index no longer holds the saved chapter, it is found again by its title (else the
-    /// nearest chapter to the saved number).
-    static func start(_ entry: NovelLibrary.ShelfBook?, in chapters: [NovelChapter]) -> (chapter: Int, position: Double) {
-        if let entry, entry.started {
-            var index = entry.chapterIndex
-            let moved = !chapters.indices.contains(index)
-                || (!entry.chapterTitle.isEmpty && NovelChapterMatch.key(chapters[index].title) != NovelChapterMatch.key(entry.chapterTitle))
-            if moved, let matched = NovelChapterMatch.index(title: entry.chapterTitle, index: entry.chapterIndex, in: chapters) {
-                index = matched
-            }
-            if chapters.indices.contains(index) { return (index, entry.position) }
-        }
-        return (chapters.first { !$0.isVolume }?.index ?? 0, 0)
-    }
 }
 
 /// A book's page: cover, author, intro, the latest chapter, Read / Continue, the table of contents and the source it is
@@ -62,7 +44,7 @@ struct NovelDetailView: View {
     private var current: NovelBook { details ?? book }
     /// The shelf's copy, found by the filled-in details too: a list entry without the author doesn't match the shelf's.
     private var entry: NovelLibrary.ShelfBook? { store.shelfBook(current) ?? store.shelfBook(book) }
-    private func toggleShelf() { store.toggleShelf(entry?.book ?? current) }
+    private func toggleShelf() { store.toggleShelf(entry?.book ?? current, count: chapters.count) }
     private var readable: [NovelChapter] { chapters.filter { !$0.isVolume } }
 
     var body: some View {
@@ -96,7 +78,7 @@ struct NovelDetailView: View {
             // showed until it was removed and re-added (#2742): refresh on open too. Offline, chapters() still
             // falls back to the saved copy.
             chapters = try await NovelBooks.shared.chapters(filled, refresh: true)
-            store.syncChapterCount(chapters.count, for: filled)
+            store.syncChapters(chapters, for: filled)
             if continuesReading, !continued, reading == nil { continued = true; readOn() }
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "qaNovelRead"), reading == nil { readOn() }
@@ -116,7 +98,7 @@ struct NovelDetailView: View {
 
     /// Read from the start, or Continue where the viewer stopped.
     private func readOn() {
-        let start = NovelReading.start(entry, in: chapters)
+        let start = entry?.readingStart(in: chapters, fromShelf: false) ?? (chapter: readable.first?.index ?? 0, position: 0)
         read(at: start.chapter, position: start.position)
     }
 
@@ -552,7 +534,10 @@ struct NovelRow: View {
                 HStack(spacing: 8) {
                     Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                     Spacer(minLength: 8)
-                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    // Truncates when the row runs out of room, as the name does: fixed at its full width, a long
+                    // detail (a copy's remarks under Change Source, #7863) pushed the name out of the row and the
+                    // row past the screen's edge. A short one still shows whole: the stack sizes it first.
+                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if let note { Text(note).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
             }
@@ -688,9 +673,9 @@ struct NovelSourcePicker: View {
         guard !searching else { return }
         // Picking an unusable source and reopening the picker re-searched every source (#2971). Reuse what the
         // last search found for this title; the button still forces a fresh search.
-        if !refresh, let cached = store.sourceAlternatives[book.name] {
-            found = cached
-            return
+        if !refresh, let cached = store.sourceAlternatives[book.match], !cached.isEmpty {
+            found = cached.filter { $0.match == book.match || (book.author.isEmpty && NovelBookNameMatch.same($0.name, book.name)) }
+            if !found.isEmpty { return }
         }
         searching = true; searched = 0
         defer { searching = false }
@@ -700,7 +685,9 @@ struct NovelSourcePicker: View {
                 found += books.filter { $0.match == book.match || (book.author.isEmpty && NovelBookNameMatch.same($0.name, book.name)) }
             }
         }
-        store.sourceAlternatives[book.name] = found
+        // An empty answer (offline, every source down) is not kept: caching it left the picker with
+        // only the current source on every later visit, long after the network came back.
+        if !found.isEmpty { store.sourceAlternatives[book.match] = found }
     }
 }
 

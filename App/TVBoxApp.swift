@@ -27,11 +27,16 @@ import TVCore
     @State private var pluginSourceLink: LivePluginSourceLink?
     #endif
     init() {
+        // First: an Apple TV whose preferences a live plugin's channel list made too big stopped at every launch, at the
+        // first save of anything (#8059, #8064).
+        LivePluginStorage.moveLongValuesAtLaunch()
         #if os(macOS)
         // Use thin overlay scrollers app-wide. With "Show scroll bars: Always" or a mouse attached,
         // AppKit otherwise draws wide legacy scrollers that crowd poster grids and the episode rail.
         // The app's own defaults domain takes precedence over the global setting.
         UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
+        // Frames an earlier build saved under a name that changed at every launch: ~6 KB a launch, never read again.
+        StaleWindowFrames.remove()
         #endif
         #if os(iOS)
         _ = MusicRemoteControl.shared
@@ -48,7 +53,9 @@ import TVCore
         BadgePacks.refreshAtLaunch()
     }
     var body: some Scene {
-        WindowGroup {
+        // An id, so the Mac saves the window's frame under a name that stays the same from one launch to the next
+        // ("main"): without one, the name held addresses that change at every launch (StaleWindowFrames).
+        WindowGroup(id: "main") {
             // Store, Updates and Announcements go in last, below: sheets attached here show outside RootView.
             RootView()
                 // Opening another profile starts every page again, so none of the last profile's stays on screen (#1456).
@@ -185,6 +192,14 @@ import TVCore
                 #endif
                 // A launch that ends while active, without passing through here, crashed or was ended.
                 .onChange(of: scenePhase, initial: true) { _, phase in ErrorReports.shared.onScreen(phase == .active) }
+                // Sign-ins another device saved through iCloud Keychain meanwhile are read again.
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { SecretStores.refresh() }
+                }
+                // Songs played wait on the device and go to the music charts together (MusicListenReporter).
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background { MusicListenReporter.shared.flush() } else if phase == .active { MusicListenReporter.shared.flushIfDue() }
+                }
                 // A day of use earns a point while signed in (Settings › Account).
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { Task { await AccountStore.shared.markActiveDay() } }
@@ -734,13 +749,19 @@ struct MacPlaybackMenu: View {
     private static var pending: Task<Void, Never>?
 
     static func enteredBackground(playing: Bool) {
-        guard !playing, task == .invalid, EmbeddedJarHost.available else { return }
+        guard !playing, task == .invalid, EmbeddedJarHost.available || EmbeddedNodeHost.available || EmbeddedPythonHost.available else { return }
         let id = UIApplication.shared.beginBackgroundTask(withName: "Release plugin memory") { end(nil) }
         guard id != .invalid else { return }
         task = id
         pending = Task {
             try? await Task.sleep(for: delay)
             if !Task.isCancelled { await Task.detached(priority: .utility) { EmbeddedJarHost.releaseIdle() }.value }
+            // CatPawOpen bundles: each runs in a worker with its own heap, and devices of 5 GB or more keep any number.
+            if !Task.isCancelled { await EmbeddedNodeHost.shared.releaseIdle() }
+            // Comic sources: a QuickJS runtime each, on its own large-stack thread (#8116).
+            if !Task.isCancelled { await MangaRuntime.shared.releaseIdle() }
+            // Python sources: one interpreter, where each source keeps its spider and the last response its proxy sent.
+            if !Task.isCancelled { await EmbeddedPythonHost.shared.releaseIdle() }
             end(id)
         }
     }

@@ -85,6 +85,7 @@ struct MusicHomeSourceBar: View {
 struct MusicHomeSourcePicker: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    private var openSection = SectionOpener()
     @StoredSetting(MusicHomeSource.key) private var chosenID = MusicHomeSource.standard.id
 
     var body: some View {
@@ -156,10 +157,17 @@ struct MusicHomeSourcePicker: View {
         .contentShape(Rectangle())
     }
 
-    /// Sources › Music, where sources are marked music and extensions added.
+    /// Sources › Music, where sources are marked music and extensions added. Opened as a heading opens a
+    /// section (`SectionOpener`): with Music and Sources both in More, setting `store.section` pushed Sources
+    /// onto More's stack but left the section set to `.sites` after Back popped it, so tapping Manage again
+    /// assigned the same value, nothing observed a change, and the row did nothing (#7612). Pushing onto this
+    /// page's own stack works every time, and Back returns here.
+    /// The opener has to reach this page for that: the phone's pushed pages are given the stack's `openRoute`,
+    /// as the Mac's and Apple TV's are. Without it `SectionOpener` had no opener to push with and fell back to
+    /// the switch that failed above, so the row did nothing on the phone (#7710).
     private func manage() {
-        store.section = .sites
         store.sourcesAnchor = "music"
+        openSection(.sites)
     }
 
     #if os(tvOS)
@@ -246,7 +254,7 @@ struct MusicSourcePage: View {
     @ViewBuilder private func lists(_ model: MusicBrowseModel) -> some View {
         if !model.sections.isEmpty {
             MusicBrowseShelves(sections: model.sections).padding(.bottom, 28)
-        } else if model.loading || !model.incomplete {
+        } else if model.loading || !model.loaded {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 80)
         } else {
             EmptyResults(symbol: "music.note.list", title: L10n.text("No Lists"),

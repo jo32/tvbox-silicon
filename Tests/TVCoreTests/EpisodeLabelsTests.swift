@@ -170,3 +170,37 @@ private func labels(_ names: [String], language: String = "zh-Hans") -> [String]
     // No distinguishing part: nil, so the caller keeps the bare name (Apple TV truncates it as before).
     #expect(EpisodeLabels.pickerTitle("[4.7GB]2026….mkv", label: nil) == nil)
 }
+
+@Test func scrambledEpisodeLinesArePutInNumberOrder() {
+    func line(_ names: [String]) -> [String] {
+        EpisodeLabels.inNumberOrder(names.enumerated().map {
+            Episode(id: "0-\($0.offset)", name: $0.element, address: "a\($0.offset)", flag: "夸克原画")
+        }).map(\.name)
+    }
+    // #7550: a drive line came back E01, E08, … — neither ascending nor descending.
+    #expect(line(["E01.mp4【LIZOHAI-26】", "E08.mp4【LIZOHAI-26】", "E02.mp4【LIZOHAI-26】", "E03.mp4【LIZOHAI-26】"])
+            == ["E01.mp4【LIZOHAI-26】", "E02.mp4【LIZOHAI-26】", "E03.mp4【LIZOHAI-26】", "E08.mp4【LIZOHAI-26】"])
+    #expect(line(["第2集", "第10集", "第1集"]) == ["第1集", "第2集", "第10集"])
+    #expect(line(["02", "10", "01"]) == ["01", "02", "10"])
+    #expect(line(["Show.S01E02.mkv", "Show.S02E01.mkv", "Show.S01E01.mkv"])
+            == ["Show.S01E01.mkv", "Show.S01E02.mkv", "Show.S02E01.mkv"])
+    // Two copies of one episode stay in the source's relative order.
+    #expect(line(["E02 4K.mkv", "E01.mkv", "E02 1080p.mkv"]) == ["E01.mkv", "E02 4K.mkv", "E02 1080p.mkv"])
+}
+
+@Test func orderedAndUnnumberedEpisodeLinesKeepTheSourceOrder() {
+    func line(_ names: [String]) -> [String] {
+        EpisodeLabels.inNumberOrder(names.enumerated().map {
+            Episode(id: "0-\($0.offset)", name: $0.element, address: "a\($0.offset)", flag: "line")
+        }).map(\.name)
+    }
+    #expect(line(["E01.mkv", "E02.mkv", "E03.mkv"]) == ["E01.mkv", "E02.mkv", "E03.mkv"])
+    // Newest first is a source's choice, not disorder: the pickers' reverse button turns it around.
+    #expect(line(["E03.mkv", "E02.mkv", "E01.mkv"]) == ["E03.mkv", "E02.mkv", "E01.mkv"])
+    // An unnumbered name (a trailer) anywhere leaves the whole line as listed.
+    #expect(line(["E02.mkv", "预告.mkv", "E01.mkv"]) == ["E02.mkv", "预告.mkv", "E01.mkv"])
+    #expect(line(["2026.11.12-第5期下.mkv", "2026.11.05-第4期.mkv", "2026.11.19-第6期.mkv"])
+            == ["2026.11.12-第5期下.mkv", "2026.11.05-第4期.mkv", "2026.11.19-第6期.mkv"])
+    // Seasons on some names only are not one sequence.
+    #expect(line(["S01E02.mkv", "E01.mkv", "S01E01.mkv"]) == ["S01E02.mkv", "E01.mkv", "S01E01.mkv"])
+}

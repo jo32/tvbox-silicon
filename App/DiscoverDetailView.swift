@@ -21,6 +21,10 @@ struct DiscoverDetailView: View {
     @State private var season: TMDBMatch.Season?
     @State private var loadingSeason = false
     @State private var seasonFailed = false
+    /// Bumped to load the details or the season again (Try Again, or back in the app while one failed): each restarts
+    /// its `.task`, so a load still waiting to retry stops when the page goes away.
+    @State private var detailsAttempt = 0
+    @State private var seasonAttempt = 0
     @State private var onScreen = false
     @State private var overviewShown = false
     @State private var seasonsShown = false
@@ -78,7 +82,8 @@ struct DiscoverDetailView: View {
     #if os(iOS)
     private var displayedSeason: Int? {
         if let explicit = seasonNumber ?? doubanItem?.season { return explicit }
-        if let chosen = sources?.chosen { return SeasonTitles.parse(chosen.video.name).season ?? 1 }
+        // The season the match found it to be: also one a source numbers with a bare number (种地吧 3, #7865).
+        if let chosen = sources?.chosen { return chosen.laterSeason ?? SeasonTitles.parse(chosen.video.name).season ?? 1 }
         return catalogSeason
     }
     #endif
@@ -149,7 +154,14 @@ struct DiscoverDetailView: View {
             copyReset?.cancel(); copyShown = false; titleCopied = false
             #endif
         }
-        .task(id: item.key) { await model.load(item) }
+        .task(id: DiscoverLoadAttempt(key: item.key, attempt: detailsAttempt)) { await model.load(item) }
+        // A page left on Try Again (a failed request outlasted its retries) tries once more when the viewer comes back
+        // to the app, which is also when a lost network has usually come back.
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in retryFailedLoads() }
+        #else
+        .onChange(of: scenePhase) { _, phase in if phase == .active { retryFailedLoads() } }
+        #endif
         .task(id: item.key) {
             guard doubanItem == nil else { return }
             doubanScore = nil
@@ -181,7 +193,7 @@ struct DiscoverDetailView: View {
         // A video playing over the page (the player covers it without the page going away) pauses the search for the
         // title's other sources until it closes: their plugins ran flat out under the video and warmed the phone (#1428).
         .onChange(of: store.playing == nil) { _, idle in if idle { startSources() } else { stopSources() } }
-        .task(id: catalogSeason) { await loadSeason() }
+        .task(id: DiscoverLoadAttempt(key: catalogSeason, attempt: seasonAttempt)) { await loadSeason() }
         // The season the page shows is the one this show opens on next time: the viewer's pick, or the one remembered
         // as the page appeared (#4726).
         .onChange(of: seasonNumber) { _, season in
@@ -203,7 +215,7 @@ struct DiscoverDetailView: View {
         #endif
         .modifier(DiscoverAirCalendarPresentation(isPresented: $airCalendarShown, schedule: airing, show: followItem))
         #if !os(tvOS)
-        .sheet(isPresented: $recommendShown) { RecommendSheet(item: followItem) }
+        .sheet(isPresented: $recommendShown, onDismiss: reloadNotes) { RecommendSheet(item: followItem) }
         #endif
         .modifier(DiscoverToastHost(active: !airCalendarShown))
         .sheet(isPresented: $overviewShown) {
@@ -262,6 +274,8 @@ struct DiscoverDetailView: View {
             if let trailer = details?.trailer { DiscoverTVTrailerScreen(trailer: trailer) }
         }
         .fullScreenCover(isPresented: $tvOverviewShown) { tvOverviewScreen }
+        // Full screen, as the TV's other covers: a sheet on a pushed page hangs tvOS 27.
+        .fullScreenCover(isPresented: $recommendShown, onDismiss: reloadNotes) { RecommendSheet(item: followItem) }
         #elseif os(iOS)
         // The movie player, full screen: SwiftUI's VideoPlayer in a sheet had no full screen, Fill or speed (#300).
         .fullScreenCover(isPresented: $trailerShown) {
@@ -289,7 +303,7 @@ struct DiscoverDetailView: View {
                     LazyVStack(alignment: .leading, spacing: 30) {
                         identity(width: width)
                         if model.failed {
-                            Button(L10n.text("Try Again")) { Task { await model.load(item) } }.padding(.horizontal, 20)
+                            Button(L10n.text("Try Again")) { detailsAttempt += 1 }.padding(.horizontal, 20)
                         }
                         discoverEpisodes
                         if let details {
@@ -299,6 +313,7 @@ struct DiscoverDetailView: View {
                             if !details.genres.isEmpty { genreRail(details) }
                             if let images = details.stills, !images.isEmpty { stillRail(images) }
                             if details.trailer != nil { trailerCard }
+                            if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
                             facts(details)
                             if let recommendations = details.recommendations, !recommendations.isEmpty { related(recommendations) }
                             Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
@@ -349,6 +364,11 @@ struct DiscoverDetailView: View {
         #endif
     }
 
+    /// After Recommend closes, the notes row asks again, so a note just written, changed or removed shows there.
+    private func reloadNotes() {
+        Task { await model.notes.load(followItem.key, reload: true) }
+    }
+
     private func identity(width: CGFloat) -> some View {
         VStack(spacing: 16) {
             Color.clear.frame(height: width < 600 ? width * 0.95 : width * 0.25)
@@ -378,6 +398,14 @@ struct DiscoverDetailView: View {
                             .glassSurface(.regular, in: Circle())
                     }.buttonStyle(.plain).accessibilityLabel(L10n.text("Trailer"))
                         .accessibilityIdentifier("discover.detail.playTrailer")
+                }
+                // Write a note about it: the Recommend page, one tap from the title (the Share menu has it too).
+                if AccountStore.shared.signedIn {
+                    Button { recommendShown = true } label: {
+                        Image(systemName: "quote.bubble").font(.system(size: 20, weight: .semibold)).frame(width: 54, height: 54)
+                            .glassSurface(.regular, in: Circle())
+                    }.buttonStyle(.plain).help(L10n.text("Recommend")).accessibilityLabel(L10n.text("Recommend"))
+                        .accessibilityIdentifier("discover.detail.recommendButton")
                 }
                 if item.mediaType == .tv { DiscoverFollowButton(item: followItem) }
                 else if item.mediaType == .movie { DiscoverFavoriteButton(item: followItem) }
@@ -672,7 +700,7 @@ struct DiscoverDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             if showsSeasonControl { catalogSeasonMenu(catalogSeason).padding(.horizontal, 20) }
             if loadingSeason { ProgressView().frame(maxWidth: .infinity).frame(height: 120) }
-            else if seasonFailed { Button(L10n.text("Try Again")) { Task { await loadSeason() } }.padding(.horizontal, 20) }
+            else if seasonFailed { Button(L10n.text("Try Again")) { seasonAttempt += 1 }.padding(.horizontal, 20) }
             else if let season {
                 DiscoverRail(arrowCenter: 73) {
                     LazyHStack(alignment: .top, spacing: 13) {
@@ -858,15 +886,27 @@ struct DiscoverDetailView: View {
         #endif
     }
 
+    private func retryFailedLoads() {
+        if model.failed { detailsAttempt += 1 }
+        if seasonFailed { seasonAttempt += 1 }
+    }
+
     private func loadSeason() async {
         guard let number = catalogSeason else { return }
         loadingSeason = true; seasonFailed = false; season = nil
         defer { if !Task.isCancelled { loadingSeason = false } }
         do {
-            let value = try await TMDBMatch.details(item.mediaType, id: item.id, season: number)
+            // A dropped connection or a busy server is tried again by itself before the row offers Try Again.
+            let value = try await TransientRetry.retrying { try await TMDBMatch.details(item.mediaType, id: item.id, season: number) }
             if !Task.isCancelled { season = value.season }
         } catch { if !Task.isCancelled { seasonFailed = true } }
     }
+}
+
+/// What restarts one of the page's loads: what it loads, and how many times the viewer (or coming back) asked again.
+private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
+    let key: Key
+    let attempt: Int
 }
 
 @MainActor @Observable private final class DiscoverDetailModel {
@@ -875,12 +915,19 @@ struct DiscoverDetailView: View {
     var loading = true
     var failed = false
     var scrollY: CGFloat = 0
+    /// The notes people wrote on the title (App/DiscoverTitleNotes.swift), asked for alongside its details.
+    let notes = TitleNotesModel()
+    @ObservationIgnored private var notesLoad: Task<Void, Never>?
     func load(_ item: TMDBCatalog.Item) async {
         details = nil; paint = nil
+        notesLoad?.cancel()
+        notesLoad = Task { [notes] in await notes.load(item.key) }
         loading = true; failed = false
         defer { loading = false }
         do {
-            let value = try await TMDBMatch.details(item.mediaType, id: item.id, season: nil)
+            // A dropped connection or a busy server is tried again by itself (twice, within a few seconds) before the
+            // page offers Try Again: one hiccup left a whole page without its backdrop, logo and stills.
+            let value = try await TransientRetry.retrying { try await TMDBMatch.details(item.mediaType, id: item.id, season: nil) }
             guard !Task.isCancelled else { return }
             details = value
             // A cover that fails to load must not leave the page black: try each in order, as Discover's hero does
@@ -1063,7 +1110,7 @@ private struct DiscoverSeasonPicker: View {
         titleKey = item.key
         rememberedSource = TitleChoice.source(for: item.key)
         // Douban's name first, TMDB's kept: a source may list the title under either (#2744).
-        wanted = SourceTitleMatch.Wanted(names: [search, item.name, item.originalName], year: item.year)
+        wanted = SourceTitleMatch.Wanted(names: [search, item.name, item.originalName], year: item.year, numberedSeasons: item.mediaType == .tv)
     }
 
     /// The page is on screen: the first time it searches; later it carries on a search the page left unfinished.
@@ -1094,6 +1141,14 @@ private struct DiscoverSeasonPicker: View {
             search.resumeSuspended(config: config)
         }
         settle()
+    }
+
+    /// The Search Range changed: every source is asked again under it, and the source watched stays chosen if it is still
+    /// searched and still has the title.
+    func restart(_ store: Store) {
+        if let chosen { rememberedSource = chosen.id }
+        subscription = nil
+        start(store)
     }
 
     /// The page left: the search pauses (the sources that answered keep their results), and so does the wait to choose.
@@ -1189,6 +1244,9 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
     let seasonControl: (Int) -> AnyView?
     @ViewBuilder let catalogEpisodes: (Int?) -> CatalogEpisodes
     @State private var changing = false
+    #if !os(tvOS)
+    @State private var editingRange = false
+    #endif
 
     private var currentMatch: SourceTitleMatch.Candidate? {
         guard let selectedSeason else { return sources.chosen }
@@ -1196,8 +1254,9 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
         return sources.finished ? sources.matches.first { Self.season(of: $0) == selectedSeason } : nil
     }
 
+    /// The season the match found it to be: also one a source numbers with a bare number (种地吧 3, #7865).
     private static func season(of match: SourceTitleMatch.Candidate) -> Int {
-        SeasonTitles.parse(match.video.name).season ?? 1
+        match.laterSeason ?? SeasonTitles.parse(match.video.name).season ?? 1
     }
 
     var body: some View {
@@ -1218,17 +1277,25 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                         if sources.finished {
                             Text(L10n.text(selectedSeason == nil ? "None of your sources has this title." : "None of your sources has this season."))
                                 .font(.subheadline).foregroundStyle(.secondary)
-                            Button {
-                                if sources.matches.isEmpty { store.searchVideos(searchName) } else { changing = true }
-                            } label: {
-                                Label(L10n.text(sources.matches.isEmpty ? "Search Sources" : "Change Source"), systemImage: "magnifyingglass")
+                            HStack(spacing: 10) {
+                                Button {
+                                    if sources.matches.isEmpty { store.searchVideos(searchName) } else { changing = true }
+                                } label: {
+                                    Label(L10n.text(sources.matches.isEmpty ? "Search Sources" : "Change Source"), systemImage: "magnifyingglass")
+                                }
+                                #if os(tvOS)
+                                .glassPill()
+                                #else
+                                .controlButton()
+                                #endif
+                                .accessibilityIdentifier("discover.sources.search")
+                                #if !os(tvOS)
+                                // The sources left out of the search may be the ones that have it (owner, 12-20).
+                                Button { editingRange = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
+                                    .controlButton()
+                                    .accessibilityIdentifier("discover.sources.range")
+                                #endif
                             }
-                            #if os(tvOS)
-                            .glassPill()
-                            #else
-                            .controlButton()
-                            #endif
-                            .accessibilityIdentifier("discover.sources.search")
                         } else {
                             DiscoverSourceSearchProgress(search: sources.search)
                                 .accessibilityIdentifier("discover.sources.searching")
@@ -1248,8 +1315,9 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
             // The page draws in its art's look (white text, dark scheme) and the sheet inherits both, while its
             // background follows the app: on iOS 17 and 18 the sources were white on white (#1355, #1356).
             // `Color.primary`, not `.primary`: that is the inherited style's first level, the page's white.
-            picker.foregroundStyle(Color.primary).environment(\.colorScheme, appColorScheme).preferredColorScheme(appColorScheme)
+            picker.modifier(AppColorScheme(scheme: appColorScheme))
         }
+        .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         #endif
     }
 
@@ -1317,6 +1385,10 @@ private struct DiscoverSourcePicker: View {
     let selected: SourceTitleMatch.Candidate?
     let choose: (SourceTitleMatch.Candidate) -> Void
     @Environment(\.dismiss) private var dismiss
+    #if !os(tvOS)
+    @Environment(Store.self) private var store
+    @State private var editingRange = false
+    #endif
 
     var body: some View {
         #if os(tvOS)
@@ -1343,7 +1415,11 @@ private struct DiscoverSourcePicker: View {
         #else
         NavigationStack {
             ScrollViewReader { proxy in
-                List { options }
+                List {
+                    // Which sources are asked, changed in place: closing it asks them again (owner, 12-20).
+                    Section { rangeRow }
+                    Section { options }
+                }
                     .task {
                         if let selected, sources.matches.contains(where: { $0.id == selected.id }) {
                             proxy.scrollTo(selected.id, anchor: .center)
@@ -1367,8 +1443,27 @@ private struct DiscoverSourcePicker: View {
         #else
         .frame(minWidth: 460, minHeight: 420)
         #endif
+        .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         #endif
     }
+
+    #if !os(tvOS)
+    /// Sources to Search, with whether every source is asked or only some.
+    private var rangeRow: some View {
+        Button { editingRange = true } label: {
+            HStack(spacing: 10) {
+                Label(L10n.text("Sources to Search"), menuIcon: "checklist")
+                Spacer(minLength: 8)
+                Text(store.searchSources.isLimited ? L10n.text("Limited") : L10n.text("All Sources"))
+                    .foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("discover.sources.range")
+    }
+    #endif
 
     @ViewBuilder private var options: some View {
         ForEach(sources.matches) { match in
@@ -1400,6 +1495,26 @@ private struct DiscoverSourcePicker: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// The Search Range editor over the title's page or its Change Source list. Closed with the range changed, the title's
+/// sources are searched again under it.
+private struct SearchRangeSheet: ViewModifier {
+    @Binding var isPresented: Bool
+    let sources: DiscoverSources
+    @Environment(Store.self) private var store
+    @State private var revisionAtOpen = 0
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isPresented) { _, open in if open { revisionAtOpen = store.searchSources.revision } }
+            .sheet(isPresented: $isPresented, onDismiss: {
+                if store.searchSources.revision != revisionAtOpen { sources.restart(store) }
+            }) {
+                SearchSourcesEditor().environment(store)
+            }
+    }
+}
+#endif
 
 private struct DiscoverDetailBackground: View {
     /// Whether the page plays its trailer by itself (#6905).
@@ -1554,7 +1669,7 @@ extension DiscoverDetailView {
             LazyVStack(alignment: .leading, spacing: 60) {
                 tvHero
                 if model.failed {
-                    Button(L10n.text("Try Again")) { Task { await model.load(item) } }.padding(.horizontal, Self.tvGutter)
+                    Button(L10n.text("Try Again")) { detailsAttempt += 1 }.padding(.horizontal, Self.tvGutter)
                 }
                 discoverEpisodes
                 if let details {
@@ -1562,6 +1677,7 @@ extension DiscoverDetailView {
                     if details.crew.contains(where: { $0.profile != nil }) { tvPeople(details.crew, title: L10n.text("Crew")) }
                     if !details.genres.isEmpty { tvGenres(details) }
                     if let images = details.stills, !images.isEmpty { tvStills(images) }
+                    if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
                     if let recommendations = details.recommendations, !recommendations.isEmpty { tvRelated(recommendations) }
                 }
             }.padding(.bottom, 90)
@@ -1614,7 +1730,7 @@ extension DiscoverDetailView {
                     }
                     .buttonStyle(DiscoverTVActionStyle(height: 82, font: 30))
                     .accessibilityIdentifier("discover.findSources")
-                    HStack(spacing: 7) {
+                    HStack(spacing: 6) {
                         if details?.trailer != nil {
                             tvIconButton("play.rectangle", "Trailer", "discover.detail.playTrailer") { trailerShown = true }
                         }
@@ -1627,6 +1743,9 @@ extension DiscoverDetailView {
                             let favorited = store.followedTitles.contains(item.id)
                             tvIconButton(favorited ? "star.fill" : "star", favorited ? "Remove from Favorites" : "Add to Favorites",
                                          "discover.detail.favorite") { DiscoverFollowing.toggleFavorite(followItem, in: store) }
+                        }
+                        if AccountStore.shared.signedIn {
+                            tvIconButton("quote.bubble", "Recommend", "discover.detail.recommend") { recommendShown = true }
                         }
                         if airing != nil {
                             tvIconButton("calendar", "Air Calendar", "discover.detail.airCalendar") { airCalendarShown = true }
@@ -1651,9 +1770,9 @@ extension DiscoverDetailView {
         .frame(maxWidth: .infinity, minHeight: 950, alignment: .bottomLeading)
     }
 
-    /// One of the round buttons under Search Sources. Up to five share the column's 368 pt (Trailer, Overview,
-    /// Follow Show or Favorite, Air Calendar, Search Catalog), so they keep little padding: with the usual 18 pt each
-    /// one needs about 76 pt and five overflow the column, wider than Search Sources above them.
+    /// One of the round buttons under Search Sources. Up to six share the column's 368 pt (Trailer, Overview,
+    /// Follow Show or Favorite, Recommend, Air Calendar, Search Catalog), so they keep little padding: with the usual
+    /// 18 pt each one needs about 76 pt and five overflow the column, wider than Search Sources above them.
     private func tvIconButton(_ symbol: String, _ label: String, _ identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).frame(maxWidth: .infinity) }
             .buttonStyle(DiscoverTVActionStyle(height: 75, font: 30, corner: 24, padding: 6))
@@ -1725,7 +1844,7 @@ extension DiscoverDetailView {
         VStack(alignment: .leading, spacing: 10) {
             if showsSeasonControl { catalogSeasonMenu(catalogSeason).padding(.horizontal, DiscoverLayout.gutter) }
             if loadingSeason { ProgressView().frame(maxWidth: .infinity).frame(height: 300) }
-            else if seasonFailed { Button(L10n.text("Try Again")) { Task { await loadSeason() } }.padding(.horizontal, DiscoverLayout.gutter) }
+            else if seasonFailed { Button(L10n.text("Try Again")) { seasonAttempt += 1 }.padding(.horizontal, DiscoverLayout.gutter) }
             else if let season {
                 tvRow(nil) {
                     ForEach(season.episodes, id: \.number) { value in

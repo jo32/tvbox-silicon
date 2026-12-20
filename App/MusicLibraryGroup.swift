@@ -1,0 +1,297 @@
+import SwiftUI
+import TVCore
+
+#if !os(tvOS)
+/// The listener's choice for the My Library group; `.unset` until they fold or open it themselves, so the first-run
+/// default (`startsOpen`) still applies. Stored as a string.
+enum MusicLibraryFold: String {
+    case unset, expanded, collapsed
+}
+
+/// One place on the Music page that holds the listener's own music: liked songs, albums and artists, playlists,
+/// podcasts, music videos, cached songs, their servers and local folder.
+struct MusicLibraryItem: Identifiable {
+    enum Kind: Hashable {
+        case liked, collections, artists, playlists, podcasts, videos, cached, server(String), local
+
+        /// The Kubai still each one leads with, by its SF Symbol (`KubaiSymbols`), on the chips and tiles alike.
+        var symbol: String {
+            switch self {
+            case .liked: "heart.fill"
+            case .collections: "square.stack.fill"
+            case .artists: "music.mic"
+            case .playlists: "music.note.list"
+            case .podcasts: "dot.radiowaves.left.and.right"
+            case .videos: "play.rectangle.fill"
+            case .cached: "arrow.down.circle.fill"
+            case .server: "server.rack"
+            case .local: "folder.fill"
+            }
+        }
+
+        /// Picks each one's own colour from `KubaiSymbols.tinted`, so the eight read apart at a glance.
+        var tint: Color {
+            switch self {
+            case .liked: .red
+            case .collections: .orange
+            case .artists: .teal
+            case .playlists: .cyan
+            case .podcasts: .red
+            case .videos: .pink
+            case .cached: .green
+            case .server, .local: .blue
+            }
+        }
+
+        /// The identifiers the rows had before they were grouped, kept for UI tests.
+        var identifier: String {
+            switch self {
+            case .liked: "music.liked"
+            case .collections: "music.likedCollections"
+            case .artists: "music.likedArtists"
+            case .playlists: "music.playlists"
+            case .podcasts: "music.podcasts"
+            case .videos: "music.videos"
+            case .cached: "music.cached"
+            case .server(let id): "music.server.\(id)"
+            case .local: "music.local"
+            }
+        }
+
+        @MainActor @ViewBuilder var destination: some View {
+            switch self {
+            case .liked: MusicLikedView()
+            case .collections: MusicLikedCollectionsView()
+            case .artists: MusicLikedArtistsView()
+            case .playlists: MusicPlaylistsView()
+            case .podcasts: PodcastsView()
+            case .videos: MusicVideosView()
+            case .cached: MusicDownloadsView()
+            case .server(let id): MusicServerView(serverID: id)
+            case .local: MusicLocalView()
+            }
+        }
+    }
+
+    let kind: Kind
+    /// The page's own name, on its tile.
+    let title: String
+    /// The short name on its chip while the group is folded.
+    let short: String
+    /// How much it holds; nil where there is nothing to count (a server, a folder being indexed).
+    let count: Int?
+    /// A second line on the tile where the count alone says too little.
+    var detail: String? = nil
+    var id: Kind { kind }
+
+    /// On the folded summary only once it holds something: an empty Playlists or Podcasts chip would be noise. Servers and
+    /// the local folder exist only once set up, so they always show.
+    var inSummary: Bool {
+        switch kind {
+        case .server, .local: true
+        default: (count ?? 0) > 0
+        }
+    }
+
+    /// What the listener has now, in the order the rows had.
+    @MainActor static func current(_ store: Store) -> [MusicLibraryItem] {
+        let own = MusicOwnModel.shared
+        let downloads = MusicDownloadLibrary.shared
+        var items: [MusicLibraryItem] = []
+        let liked = store.favorites.musicTracks.count
+        if liked > 0 { items.append(.init(kind: .liked, title: MusicLikedView.title, short: L10n.text("Liked"), count: liked)) }
+        let collections = store.favorites.musicCollections.count
+        if collections > 0 {
+            items.append(.init(kind: .collections, title: MusicLikedCollectionsView.title, short: L10n.text("Albums & Playlists"), count: collections))
+        }
+        let artists = store.favorites.musicArtists.count
+        if artists > 0 { items.append(.init(kind: .artists, title: MusicLikedArtistsView.title, short: L10n.text("Artists"), count: artists)) }
+        // Always, even with none yet: the ways to make the first playlist (#7711) and to find the first show (#7406).
+        let playlists = store.playlists.playlists.count
+        items.append(.init(kind: .playlists, title: MusicPlaylistsView.title, short: L10n.text("Playlists"), count: playlists))
+        let shows = store.podcasts.shows.count
+        items.append(.init(kind: .podcasts, title: PodcastsView.title, short: PodcastsView.title, count: shows,
+                           detail: shows == 0 ? L10n.text("Find shows and subscribe") : nil))
+        // Always as well (#7952): the MVs of the songs the listener knows. Nothing to count, so a tile only, no chip.
+        items.append(.init(kind: .videos, title: MusicVideosView.title, short: MusicVideosView.title, count: nil))
+        if !downloads.items.isEmpty {
+            let running = downloads.pending.filter { $0.status != .failed }.count
+            items.append(.init(kind: .cached, title: MusicDownloadsView.title, short: L10n.text("Cached"), count: downloads.completed.count,
+                               detail: running > 0 ? L10n.text("%lld caching", running) : (downloads.size > 0 ? DownloadFormat.size(downloads.size) : nil)))
+        }
+        // The listener's own servers and folders, once set up in Music Settings (#4817, #4860).
+        for server in own.servers {
+            items.append(.init(kind: .server(server.id), title: server.displayName, short: server.displayName, count: nil, detail: server.summary))
+        }
+        if own.showsLocal {
+            items.append(.init(kind: .local, title: MusicLocalView.title, short: MusicLocalView.title, count: own.scan == nil ? own.localSongs : nil,
+                               detail: own.scan.map { L10n.text("Indexing… %lld songs found", $0.found) }))
+        }
+        return items
+    }
+}
+
+/// The Music page's library behind one heading (#7951), so the page opens on music rather than a stack of rows. Folded,
+/// it is the heading over one line of chips, each a quiet Kubai icon, a short name and a count that opens its page;
+/// opened, the chips give way to a grid of tiles, one per place, as Reminders lists its own. Open until the listener has
+/// a playlist, so the way to make the first one is not folded away (#7711); once they fold or open it themselves, that is
+/// remembered on the device.
+struct MusicLibraryGroup: View {
+    let items: [MusicLibraryItem]
+    let startsOpen: Bool
+    // One preference for the device, not per profile. `@StoredSetting` rather than `@AppStorage`: on iOS 17 `@AppStorage`
+    // does not redraw a dotted key's content closure (see StoredSetting).
+    @StoredSetting("music.library.expanded") private var storedFold = MusicLibraryFold.unset
+    /// The tap's answer at once, so the fold animates in the tap's own transaction; the stored value follows.
+    @State private var opened: Bool?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var expanded: Bool {
+        if let opened { return opened }
+        switch storedFold {
+        case .expanded: return true
+        case .collapsed: return false
+        case .unset: return startsOpen
+        }
+    }
+
+    var body: some View {
+        let summary = items.filter(\.inSummary)
+        let expanded = expanded
+        VStack(alignment: .leading, spacing: 0) {
+            header(expanded)
+            // Chips and tiles share one spot, so folding is a cross-fade while the height springs between them, and the
+            // tiles come in one after another. The grid stays in the hierarchy (empty while folded) so each tile gets its
+            // own insertion transition rather than the grid's.
+            ZStack(alignment: .topLeading) {
+                if !expanded && !summary.isEmpty {
+                    ScrollStrip {
+                        HStack(spacing: Metrics.chipSpacing) {
+                            ForEach(summary) { MusicLibraryChip(item: $0) }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .padding(.top, MusicBrowseMetrics.headerSpacing)
+                    .transition(chipTransition)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Metrics.tileWidth), spacing: Metrics.tileSpacing)],
+                          alignment: .leading, spacing: Metrics.tileSpacing) {
+                    ForEach(expanded ? Array(items.enumerated()) : [], id: \.element.id) { index, item in
+                        MusicLibraryTile(item: item).transition(tileTransition(index))
+                    }
+                }
+                .padding(.top, expanded ? MusicBrowseMetrics.headerSpacing + 2 : 0)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, MusicBrowseMetrics.sectionSpacing)
+    }
+
+    private func header(_ expanded: Bool) -> some View {
+        Button { toggle(expanded) } label: {
+            // The shelves' own heading (MusicSectionLink): the same type, and the chevron at the trailing edge, turned down
+            // here since it folds rather than opens a page.
+            HStack(spacing: 5) {
+                Text(L10n.text("My Library")).font(.title3.weight(.bold)).foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(expanded ? -180 : 0))
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(expanded ? L10n.text("Expanded") : L10n.text("Collapsed"))
+        .accessibilityIdentifier("music.library.toggle")
+    }
+
+    private func toggle(_ expanded: Bool) {
+        let next = !expanded
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.44, dampingFraction: 0.86)) { opened = next }
+        storedFold = next ? .expanded : .collapsed
+    }
+
+    private var chipTransition: AnyTransition {
+        .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.22).delay(reduceMotion ? 0 : 0.1)),
+                    removal: .opacity.animation(.easeOut(duration: 0.12)))
+    }
+
+    private func tileTransition(_ index: Int) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .scale(scale: 0.94, anchor: .top)).combined(with: .offset(y: -10))
+                .animation(.spring(response: 0.42, dampingFraction: 0.8).delay(0.035 * Double(index))),
+            removal: .opacity.animation(.easeOut(duration: 0.14)))
+    }
+
+    fileprivate enum Metrics {
+        #if os(macOS)
+        static let tileWidth: CGFloat = 190, tileHeight: CGFloat = 92, tileSpacing: CGFloat = 12
+        #else
+        static let tileWidth: CGFloat = 150, tileHeight: CGFloat = 88, tileSpacing: CGFloat = 10
+        #endif
+        static let tileIcon: CGFloat = 30, chipIcon: CGFloat = 20, chipSpacing: CGFloat = 8, corner: CGFloat = 16
+    }
+}
+
+/// A folded group's chip: the place's Kubai icon, short name and count on a quiet grey capsule; it opens the place.
+private struct MusicLibraryChip: View {
+    let item: MusicLibraryItem
+
+    var body: some View {
+        RouteLink { item.kind.destination } label: {
+            HStack(spacing: 6) {
+                SettingsIcon(symbol: item.kind.symbol, tint: item.kind.tint, size: MusicLibraryGroup.Metrics.chipIcon)
+                Text(item.short).foregroundStyle(.secondary)
+                if let count = item.count {
+                    Text(count, format: .number).fontWeight(.semibold).monospacedDigit().foregroundStyle(.primary)
+                }
+            }
+            .font(.subheadline)
+            .lineLimit(1)
+            .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+            .background(.fill.tertiary, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(LiftButtonStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.title)
+        .accessibilityValue(item.count.map { "\($0)" } ?? (item.detail ?? ""))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(item.kind.identifier + ".chip")
+    }
+}
+
+/// An opened group's tile: the Kubai icon with the count across from it, the place's name under them.
+private struct MusicLibraryTile: View {
+    let item: MusicLibraryItem
+    private typealias Metrics = MusicLibraryGroup.Metrics
+
+    var body: some View {
+        RouteLink { item.kind.destination } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .top) {
+                    SettingsIcon(symbol: item.kind.symbol, tint: item.kind.tint, size: Metrics.tileIcon)
+                    Spacer(minLength: 6)
+                    if let count = item.count, count > 0 {
+                        Text(count, format: .number).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(.primary)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                }
+                Spacer(minLength: 6)
+                Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+                if let detail = item.detail {
+                    Text(detail).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: Metrics.tileHeight, maxHeight: Metrics.tileHeight, alignment: .topLeading)
+            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Metrics.corner, style: .continuous))
+        }
+        .buttonStyle(LiftButtonStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(item.kind.identifier)
+    }
+}
+#endif

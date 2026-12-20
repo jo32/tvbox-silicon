@@ -216,6 +216,10 @@ public enum LivePluginCatalog {
                 chosen.flv = false
                 address = url
             }
+        } else if let paired = await LiveVariantSound.address(for: url, headers: chosen.headers, masters: masters(for: chosen, in: options)) {
+            // One variant of another quality's master, whose sound is in the master's audio rendition.
+            Diagnostics.shared.record(.info, "plugins", "\(plugin) option=\(chosen.label) plays with its master's audio host=\(url.host() ?? "-")")
+            address = paired
         } else {
             // A server whose playlists contradicted themselves before is read through the loader that steadies them.
             address = LiveRepair.contradicts(url) ? LiveRepair.address(url, headers: chosen.headers) : url
@@ -228,6 +232,13 @@ public enum LivePluginCatalog {
         let name = channel.name.isEmpty ? platform.name : channel.name
         return (Channel(name: name, group: channel.group.isEmpty ? platform.name : channel.group, url: address, logo: channel.logo,
                         headers: chosen.flv || chosen.key != nil ? [:] : chosen.headers), qualities, chosen.id)
+    }
+
+    /// The other HLS qualities that may be the master of `chosen`'s variant: its own line's first.
+    private static func masters(for chosen: Option, in options: [Option]) -> [(url: URL, headers: [String: String])] {
+        let others = options.filter { $0.id != chosen.id && !$0.flv && $0.key == nil && $0.url != nil && $0.url != chosen.url }
+        let line = chosen.id / 100
+        return (others.filter { $0.id / 100 == line } + others.filter { $0.id / 100 != line }).compactMap { option in option.url.map { ($0, option.headers) } }
     }
 
     /// `getPlayback`'s payload for a room channel, with the user and quality its address carries.

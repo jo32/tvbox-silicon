@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import TVCore
 #if os(iOS)
@@ -16,6 +17,11 @@ struct PlaylistArtwork: View {
     @State private var custom: CGImage?
 
     var body: some View {
+        // The cover file's stamp: a photo changed or removed on the playlist's page reloads here too,
+        // where no revision is passed in.
+        let attributes = try? FileManager.default.attributesOfItem(atPath: MusicPlaylistArtwork.file(id: playlist.id).path)
+        let stamp = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let bytes = (attributes?[.size] as? NSNumber)?.intValue ?? 0
         Group {
             if let custom {
                 Image(decorative: custom, scale: 1)
@@ -26,7 +32,7 @@ struct PlaylistArtwork: View {
                 MusicArtwork(url: playlist.tracks.first?.artwork, size: size, symbol: "music.note.list")
             }
         }
-        .task(id: "\(playlist.id)#\(revision)") {
+        .task(id: "\(playlist.id)#\(revision)#\(stamp)#\(bytes)") {
             let id = playlist.id
             custom = await Task.detached(priority: .userInitiated) { MusicPlaylistArtwork.load(id: id) }.value
         }
@@ -43,29 +49,19 @@ struct MusicPlaylistMenu: View {
     var moving: String?
     /// After a choice is made, as edit mode ends.
     var done: (() -> Void)?
+    /// The songs, found once a choice is made rather than before the menu opens: a Cloud Files folder's audio files
+    /// (#7896), listed from the drive then. `tracks` is then unused.
+    var load: (() async -> [MusicTrack])?
 
     var body: some View {
         Menu {
             Button {
-                store.playlistPrompt = MusicPlaylistPrompt(.create(tracks, moveFrom: moving))
-                done?()
+                choose(nil)
             } label: {
                 Label(L10n.text("New Playlist…"), menuIcon: "plus")
             }
             ForEach(store.playlists.playlists.filter { $0.id != excluding && $0.id != moving }) { playlist in
-                Button {
-                    if let moving {
-                        store.playlists.move(tracks, from: moving, to: playlist.id)
-                        if !tracks.isEmpty { MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", playlist.name)) }
-                    } else if !tracks.isEmpty {
-                        if store.playlists.add(tracks, to: playlist.id) > 0 {
-                            MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", playlist.name))
-                        } else {
-                            MusicPlaylistToast.shared.show(L10n.text("Already in “%@”", playlist.name), symbol: "info.circle.fill")
-                        }
-                    }
-                    done?()
-                } label: { Label(playlist.name, menuIcon: "music.note.list") }
+                Button { choose(playlist) } label: { Label(playlist.name, menuIcon: "music.note.list") }
             }
         } label: {
             if moving != nil {
@@ -74,6 +70,38 @@ struct MusicPlaylistMenu: View {
                 Label(L10n.text("Add to Playlist"), menuIcon: "text.badge.plus")
             }
         }
+    }
+
+    /// `playlist` nil: New Playlist…, which asks for a name.
+    private func choose(_ playlist: MusicPlaylist?) {
+        guard let load else { add(tracks, to: playlist); return }
+        Task { @MainActor in
+            let found = await load()
+            guard !found.isEmpty else {
+                MusicPlaylistToast.shared.show(L10n.text("No songs to add here."), symbol: "info.circle.fill")
+                return
+            }
+            add(found, to: playlist)
+        }
+    }
+
+    private func add(_ tracks: [MusicTrack], to playlist: MusicPlaylist?) {
+        guard let playlist else {
+            store.playlistPrompt = MusicPlaylistPrompt(.create(tracks, moveFrom: moving))
+            done?()
+            return
+        }
+        if let moving {
+            store.playlists.move(tracks, from: moving, to: playlist.id)
+            if !tracks.isEmpty { MusicPlaylistToast.shared.show(L10n.text("Moved to “%@”", playlist.name)) }
+        } else if !tracks.isEmpty {
+            if store.playlists.add(tracks, to: playlist.id) > 0 {
+                MusicPlaylistToast.shared.show(L10n.text("Added to “%@”", playlist.name))
+            } else {
+                MusicPlaylistToast.shared.show(L10n.text("Already in “%@”", playlist.name), symbol: "info.circle.fill")
+            }
+        }
+        done?()
     }
 }
 
@@ -178,14 +206,34 @@ struct MusicPlaylistsView: View {
                     #if os(macOS)
                     Text(Self.title).font(.largeTitle.weight(.bold))
                     #endif
-                    HStack(spacing: 12) {
-                        Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
-                            Label(L10n.text("New Playlist…"), systemImage: "plus")
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
+                                Label(L10n.text("New Playlist…"), systemImage: "plus")
+                            }
                             .controlButton()
-                        MusicImportPlaylistLink()
+                            MusicImportPlaylistLink()
+                        }
+                        .fixedSize()
+                        HStack(spacing: 12) {
+                            Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
+                                Label(L10n.text("New Playlist…"), systemImage: "plus").labelStyle(.iconOnly)
+                            }
+                            .controlButton()
+                            MusicImportPlaylistLink(titled: false)
+                        }
+                        .fixedSize()
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
+                                    Label(L10n.text("New Playlist…"), systemImage: "plus").labelStyle(.iconOnly)
+                                }
+                                .controlButton()
+                                MusicImportPlaylistLink(titled: false)
+                            }
+                            .fixedSize()
+                        }
                     }
-                    .fixedSize()
                     .tvFocusSection()
                 }
                 .padding(.bottom, 20)
@@ -258,6 +306,8 @@ struct MusicPlaylistView: View {
     /// The playlist's own photo (#3552): asked for here, redrawn by bumping `artworkRevision`.
     @State private var choosingPhoto = false
     @State private var artworkRevision = 0
+    /// Arrange Songs (#7862): the playlist's own order, set by dragging.
+    @State private var arranging = false
     #if os(iOS)
     @State private var pickedPhoto: PhotosPickerItem?
     #endif
@@ -337,6 +387,9 @@ struct MusicPlaylistView: View {
             Button(L10n.text("Cancel"), role: .cancel) {}
         }
         #endif
+        #if !os(tvOS)
+        .sheet(isPresented: $arranging) { MusicPlaylistArrangeSheet(id: id, songs: playlist?.tracks ?? []) }
+        #endif
         #if os(iOS)
         .photosPicker(isPresented: $choosingPhoto, selection: $pickedPhoto, matching: .images)
         .onChange(of: pickedPhoto) { _, item in
@@ -391,8 +444,8 @@ struct MusicPlaylistView: View {
                     // Caches the whole playlist, as an album's page does (#5800).
                     MusicDownloadButton(tracks: tracks).controlButton()
                     Menu {
-                        // The page's order (#6236): the playlist's own, or the songs added last first. Adding still puts
-                        // songs at the end; this only changes how the page lists and plays them.
+                        // The page's order (#6236): the playlist's own (new songs on top, arranged by hand, #7862), or
+                        // the songs added last first. This only changes how the page lists and plays them.
                         Picker(selection: Binding(get: { store.playlists.order(for: id) }, set: { store.playlists.setOrder($0, for: id) })) {
                             ForEach(MusicPlaylistOrder.allCases, id: \.self) { Label($0.name, menuIcon: $0.symbol).tag($0) }
                         } label: {
@@ -400,12 +453,25 @@ struct MusicPlaylistView: View {
                         }
                         .pickerStyle(.menu)
                         .accessibilityIdentifier("music.playlist.order")
+                        #if !os(tvOS)
+                        Button { arranging = true } label: { Label(L10n.text("Arrange Songs"), menuIcon: "arrow.up.and.down") }
+                            .disabled(tracks.count < 2)
+                            .accessibilityIdentifier("music.playlist.arrange")
+                        #endif
+                        // The edit mode the header's check starts, named here too (#7287): select songs to remove, move,
+                        // add to another playlist or cache together.
+                        Button { withAnimation(.smooth(duration: 0.2)) { picker.begin() } } label: {
+                            Label(L10n.text("Select"), menuIcon: "checkmark.circle")
+                        }
+                        .disabled(tracks.isEmpty)
                         Divider()
                         Button { store.music.addToUpNext(tracks) } label: {
                             Label(L10n.text("Add to Up Next"), systemImage: "text.line.last.and.arrowtriangle.forward")
                         }
                         .disabled(tracks.isEmpty)
                         Button { store.playlistPrompt = MusicPlaylistPrompt(.rename(id)) } label: { Label(L10n.text("Rename"), menuIcon: "pencil") }
+                        // A link to the playlist's web page, which imports it into Yingxia (#7590).
+                        MusicPlaylistShareItem(id: id).disabled(tracks.isEmpty)
                         #if !os(tvOS)
                         // The playlist's own photo (#3552): asked for as the reader asks for its background.
                         Divider()

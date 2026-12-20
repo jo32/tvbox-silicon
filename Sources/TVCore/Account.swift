@@ -353,7 +353,7 @@ public enum AccountService {
             request.httpBody = json
         }
         let data: Data, response: URLResponse
-        do { (data, response) = try await session.data(for: request) } catch { throw Failure.failed }
+        do { (data, response) = try await session.data(for: ServerPass.signed(request)) } catch { throw Failure.failed }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         switch status {
         case 200..<300: return (data, status)
@@ -374,7 +374,7 @@ public enum AccountService {
         var request = URLRequest(url: base.appending(path: "v1/auth/apple/web"), timeoutInterval: 20)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        do { (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request)) } catch { throw Failure.failed }
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: return (try? JSONDecoder().decode(AvailableBody.self, from: data))?.available ?? false
         case 404, 405: return false
@@ -448,7 +448,7 @@ public enum AccountService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(["code": code])
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        do { (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request)) } catch { throw Failure.failed }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 404 || status == 409, let reason = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error { throw Failure.code(reason) }
         switch status {
@@ -471,7 +471,7 @@ public enum AccountService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(["order": order])
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        do { (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request)) } catch { throw Failure.failed }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         switch status {
         case 200..<300:
@@ -508,7 +508,7 @@ public enum AccountService {
         request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
         request.httpBody = jpeg
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        do { (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request)) } catch { throw Failure.failed }
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300: return try JSONDecoder().decode(SupporterBody.self, from: data).account
         case 401: throw Failure.signedOut
@@ -555,7 +555,7 @@ public enum AccountService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(["work": work, "note": String(note.prefix(Audience.Recommendation.noteLimit))])
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        do { (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request)) } catch { throw Failure.failed }
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300: return try JSONDecoder().decode(RecommendationBody.self, from: data).recommendation
         case 400:
@@ -592,7 +592,7 @@ public enum AccountService {
             request.httpBody = try JSONEncoder().encode(body)
         }
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.failed }
+        do { (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request)) } catch { throw Failure.failed }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (200..<300).contains(status) { return data }
         if status == 401 { throw Failure.signedOut }

@@ -17,7 +17,8 @@ public final class BytecodeCompatibility {
     // v19: interfaces with default or static methods are Java 8 class files (sx.jar's protobuf).
     // v20: stack map frames merge a class with its own superclass to that superclass, not Object (Dex2jar).
     // v21: unbounded CountDownLatch waits observe the host request's cancellation and deadline.
-    public static final String VERSION = "host-v21";
+    // v22: Tachiyomi (keiyoushi) sources run beside CatVod spiders; OkHttp 5, Kotlin host shim.
+    public static final String VERSION = "host-v22";
     // dex2jar's own output (the vendored com.googlecode classes, the dex2jar dependency, LazyDexArchive's
     // conversion), which LazyDexArchive keeps per class. Bump it, and VERSION, only when that output changes;
     // a change to the rewrite below needs VERSION alone. Tests/TVCoreTests/JavaHostVersionTests checks both.
@@ -256,6 +257,13 @@ public final class BytecodeCompatibility {
         catch (IOException | RuntimeException error) { throw error; }
         catch (Exception error) { throw new IOException(error); }
     }
+    /** A JAR signature's own files: the signature file, its signature block, and SIG-* blocks. */
+    static boolean signatureFile(String name) {
+        String upper = name.toUpperCase(java.util.Locale.ROOT);
+        if (!upper.startsWith("META-INF/") || upper.indexOf('/', 9) >= 0) return false;
+        return upper.endsWith(".SF") || upper.endsWith(".RSA") || upper.endsWith(".DSA") || upper.endsWith(".EC")
+            || upper.startsWith("META-INF/SIG-");
+    }
     private static void rewriteClasses(Path original, Path destination, String bridgeOwner) throws IOException {
         Path temporary = Files.createTempFile(destination.getParent(), "compatible-", ".jar");
         try {
@@ -263,6 +271,10 @@ public final class BytecodeCompatibility {
             try (ZipFile input = new ZipFile(original.toFile()); ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(temporary))) {
                 for (var entries = input.entries(); entries.hasMoreElements();) {
                     ZipEntry entry = entries.nextElement();
+                    // A signed JVM archive (a Tachiyomi extension JAR) keeps its signature's digests of the
+                    // original classes; with the rewritten ones beside them, loading any class fails with
+                    // "SHA-256 digest error". The rewritten archive is the host's own and goes unsigned.
+                    if (signatureFile(entry.getName())) continue;
                     byte[] bytes;
                     try (InputStream stream = input.getInputStream(entry)) { bytes = stream.readAllBytes(); }
                     if (entry.getName().endsWith(".class")) bytes = transform(bytes, bridges, bridgeOwner);

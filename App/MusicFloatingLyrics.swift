@@ -27,11 +27,12 @@ struct MusicFloatingLyricsContent: Equatable {
             return MusicFloatingLyricsContent(current: title, next: nil, index: nil, playing: music.isPlaying)
         }
         let shown = lyrics.preview(current: music.currentLyric, showsNext: look.floating.twoLines)
-        let next = shown.next.map { lyrics.lines[$0].text }
+        let next = shown.next.map { lyrics.lines[$0].text }.flatMap { $0.isEmpty ? nil : $0 }
         guard let index = shown.current else {
             return MusicFloatingLyricsContent(current: music.currentLyric == nil ? title : "♪", next: next, index: nil, playing: music.isPlaying)
         }
-        return MusicFloatingLyricsContent(current: lyrics.lines[index].text, next: next, index: index, playing: music.isPlaying)
+        let line = lyrics.lines[index].text
+        return MusicFloatingLyricsContent(current: line.isEmpty ? "♪" : line, next: next, index: index, playing: music.isPlaying)
     }
 }
 
@@ -278,7 +279,12 @@ struct MusicFloatingLyricsView: View {
         guard PictureInPicturePreference.isOn() else { tearDown(); return }
         guard let frame else { tearDown(); return }
         setUp()
-        guard frame != drawn else { return }
+        // The frame may already be drawn while the controller was only just made (no key window on the
+        // first update): auto-start still has to be armed on it.
+        guard frame != drawn else {
+            controller?.canStartPictureInPictureAutomaticallyFromInline = frame.content.playing
+            return
+        }
         let playingChanged = drawn?.content.playing != frame.content.playing
         drawn = frame
         #if DEBUG

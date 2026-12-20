@@ -62,6 +62,7 @@ public struct MediaTags: Hashable, Sendable {
     }
 
     /// The badges, most wanted first: a row that runs out of room drops them from the end (resolution and range stay).
+    /// Every kind the name gives; `MediaBadgeSetting.shown` leaves out the kinds the viewer turned off.
     public var badges: [MediaBadge] {
         var badges: [MediaBadge] = []
         if let resolution { badges.append(MediaBadge(kind: .resolution, text: resolution.label)) }
@@ -140,7 +141,32 @@ public struct MediaTags: Hashable, Sendable {
 
 /// One badge: its word, and a shorter one for a tight row (Dolby Vision, DV).
 public struct MediaBadge: Hashable, Sendable, Identifiable {
-    public enum Kind: String, Sendable { case resolution, dynamicRange, audio, frameRate, source, codec }
+    public enum Kind: String, CaseIterable, Identifiable, Sendable {
+        case resolution, dynamicRange, audio, frameRate, source, codec
+        public var id: String { rawValue }
+        /// The kind's name in Settings, as the player's tag kinds are named.
+        public var title: String {
+            switch self {
+            case .resolution: L10n.text("Resolution")
+            case .dynamicRange: L10n.text("Dynamic Range")
+            case .audio: L10n.text("Audio")
+            case .frameRate: L10n.text("Frame Rate")
+            case .source: L10n.text("Disc and Remux")
+            case .codec: L10n.text("Video Format")
+            }
+        }
+        /// A badge of this kind as an example, beside its switch in Settings.
+        public var sample: String {
+            switch self {
+            case .resolution: "4K"
+            case .dynamicRange: "Dolby Vision"
+            case .audio: "Dolby Atmos"
+            case .frameRate: "60FPS"
+            case .source: "REMUX"
+            case .codec: "H.265"
+            }
+        }
+    }
     public let kind: Kind
     public let text: String
     public let short: String
@@ -151,9 +177,31 @@ public struct MediaBadge: Hashable, Sendable, Identifiable {
 }
 
 /// Settings › Appearance › Media Badges. On unless turned off: the badges only show what a name already says.
+/// Each kind is on until the viewer turns it off there, so a kind added later arrives on, as with Rating Sources.
 public enum MediaBadgeSetting {
     public static let key = "showsMediaBadges"
+    /// The kinds turned off, comma-separated ("codec,frameRate"); empty shows them all.
+    public static let hiddenKey = "mediaBadges.hiddenKinds"
     public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
+
+    /// The kinds a saved list names; unknown names are skipped.
+    public static func hidden(_ text: String) -> Set<MediaBadge.Kind> {
+        Set(text.split(separator: ",").compactMap { MediaBadge.Kind(rawValue: $0.trimmingCharacters(in: .whitespaces)) })
+    }
+    public static func hidden(in defaults: UserDefaults = .standard) -> Set<MediaBadge.Kind> {
+        hidden(defaults.string(forKey: hiddenKey) ?? "")
+    }
+    /// The saved list for `hidden`, in the badges' order.
+    public static func text(_ hidden: Set<MediaBadge.Kind>) -> String {
+        MediaBadge.Kind.allCases.filter(hidden.contains).map(\.rawValue).joined(separator: ",")
+    }
+    /// The badges left once the viewer's choices are applied.
+    public static func shown(_ badges: [MediaBadge], hidden: Set<MediaBadge.Kind>) -> [MediaBadge] {
+        hidden.isEmpty ? badges : badges.filter { !hidden.contains($0.kind) }
+    }
+    public static func shown(_ badges: [MediaBadge], in defaults: UserDefaults = .standard) -> [MediaBadge] {
+        shown(badges, hidden: hidden(in: defaults))
+    }
 }
 
 extension MediaTags.Resolution {

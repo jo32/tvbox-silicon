@@ -23,11 +23,14 @@ public enum MangaLibrary {
         public var chapterCount: Int
         public var page: Int
         public var pageCount: Int
+        /// Which half of a split spread was showing ("left"/"right"); nil for a whole page, and for
+        /// progress saved before halves were kept.
+        public var part: String?
         public var updated: Date
         public var id: String { comic.identity }
-        public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, updated: Date = Date()) {
+        public init(comic: MangaComic, chapterID: String?, chapterTitle: String, chapterIndex: Int, chapterCount: Int, page: Int, pageCount: Int, part: String? = nil, updated: Date = Date()) {
             self.comic = comic; self.chapterID = chapterID; self.chapterTitle = chapterTitle; self.chapterIndex = chapterIndex
-            self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.updated = updated
+            self.chapterCount = chapterCount; self.page = page; self.pageCount = pageCount; self.part = part; self.updated = updated
         }
     }
 
@@ -213,7 +216,8 @@ public actor MangaImages {
     private static func download(source: String, url: String, kind: Kind, comic: String?, chapter: String?,
                                  thumbnail: (url: String, headers: [String: String])?, maximumBytes: Int) async throws -> Data {
         let runtime = MangaRuntime.shared
-        let info = try? await runtime.info(source)
+        // Only a page asks the source how to load it: a cover never needs its runtime started.
+        let info = kind == .page ? try? await runtime.info(source) : nil
         var config: MangaRuntime.ImageConfig?
         var request: MangaHTTP.Request
         if kind == .page, info?.hasImageConfig == true {

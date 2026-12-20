@@ -131,7 +131,8 @@ public actor CloudflareRelay {
             // Stopped because nothing waits for it any more: the viewer didn't refuse it, so the site may be asked again.
             refused[host] = Date()
         }
-        Diagnostics.shared.record(result == nil ? .error : .info, "cloudflare",
+        // A check stopped because every request waiting for it was cancelled is no failure (like URLError -999).
+        Diagnostics.shared.record(result == nil && !task.isCancelled ? .error : .info, "cloudflare",
                                   "check host=\(host) \(result != nil ? "passed" : task.isCancelled ? "stopped" : "failed")")
         return result
     }

@@ -84,6 +84,9 @@ struct MusicSectionLink<Destination: View>: View {
         RouteLink(destination: destination) {
             HStack(spacing: 5) {
                 Text(title).font(.title3.weight(.bold)).foregroundStyle(.primary)
+                // The chevron sits at the trailing edge, as on Watch Now (#7911): easier for the
+                // right thumb, and the whole row stays tappable.
+                Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
             }
             .contentShape(.rect)
@@ -281,6 +284,7 @@ private struct MusicSongCell: View {
             MusicArtistMenu(track: track)
             MusicAlbumMenu(track: track)
             MusicVideoMenuItem(track: track)
+            MusicSongFindMenuItems(track: track)
             Divider()
             MusicDownloadMenuItems(tracks: [track])
         }
@@ -347,6 +351,7 @@ struct MusicTrackMenu: View {
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
                 MusicVideoMenuItem(track: track)
+                MusicSongFindMenuItems(track: track)
             }
             Divider()
             MusicDownloadMenuItems(tracks: tracks)

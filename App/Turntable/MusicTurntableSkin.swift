@@ -503,7 +503,7 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
             MusicScrubber().frame(maxWidth: .infinity).padding(.top, 14)
             MusicLikeCurrentButton(size: 15, frame: 30, off: .primary)
             // The Mac's toggle, as the other styles draw Shuffle (#5728).
-            MusicMacButton(symbol: "shuffle", label: "Shuffle", size: 15, on: music.shuffled, frame: 30) { music.toggleShuffle() }
+            MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 15, on: music.playOrder != .inOrder, frame: 30) { music.cyclePlayOrder() }
             lyricsButton(size: 15)
             recordsButton(size: 15)
             deckButton(size: 15)
@@ -561,26 +561,27 @@ struct MusicTurntableNowPlaying<Menu: View>: View {
     }
 
     private func repeatButton(_ music: MusicPlaybackSession) -> some View {
-        Button { music.cycleRepeat() } label: {
-            Image(systemName: music.activeRepeat.symbol).font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(music.activeRepeat == .off ? .white.opacity(0.55) : .white)
+        Button { music.toggleListRepeat() } label: {
+            Image(systemName: "repeat").font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(music.activeListRepeat ? .white : .white.opacity(0.55))
                 .frame(width: 36, height: 36).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(!music.offersRepeat)
         .accessibilityLabel(L10n.text("Repeat"))
-        .accessibilityValue(music.activeRepeat.label)
+        .accessibilityValue(L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"))
     }
 
     private func shuffleButton(_ music: MusicPlaybackSession) -> some View {
-        Button { music.toggleShuffle() } label: {
-            Image(systemName: "shuffle").font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(music.shuffled ? .white : .white.opacity(0.55))
+        Button { music.cyclePlayOrder() } label: {
+            Image(systemName: music.playOrder.symbol).font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(music.playOrder != .inOrder ? .white : .white.opacity(0.55))
                 .frame(width: 36, height: 36).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(L10n.text("Shuffle"))
-        .accessibilityAddTraits(music.shuffled ? .isSelected : [])
+        .accessibilityLabel(L10n.text("Play Order"))
+        .accessibilityValue(music.playOrder.label)
+        .disabled(!music.changesPlayOrder)
     }
 
     private func phonePanel(_ music: MusicPlaybackSession) -> some View {
@@ -733,13 +734,15 @@ private struct TurntableDots: View {
     let playing: Bool
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The timeline stops while the app is off screen (`ScenePhase.hidesApp`), as the other skins' do.
+    @Environment(\.scenePhase) private var scenePhase
     @State private var clock = Date()
 
     var body: some View {
         GeometryReader { proxy in
             let grid = HeroDotGrid(box: proxy.size, pitch: 16, noiseScale: 220)
             if DotShaders.supported {
-                TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing || reduceMotion)) { context in
+                TimelineView(.animation(minimumInterval: 1 / 20, paused: !playing || reduceMotion || scenePhase.hidesApp)) { context in
                     // Half the heroes' breathing pace: a backdrop, not a show.
                     let time = reduceMotion ? 0 : Float(context.date.timeIntervalSince(clock) * HeroCoverLook.breathing * 0.5)
                     Rectangle().fill(tint).brightness(0.3)

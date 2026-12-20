@@ -42,6 +42,17 @@ import Testing
     #expect(throws: AgentToolError.self) { try AgentToolKit.decodeID(id, prefix: "s", count: 3) }
     #expect(throws: AgentToolError.self) { try AgentToolKit.decodeID(id, prefix: "v", count: 2) }
     #expect(throws: AgentToolError.self) { try AgentToolKit.decodeID("v_!!!", prefix: "v", count: 3) }
+    // Short, whatever the parts: the model copies ids into its calls.
+    let long = AgentToolKit.encodeID("v", ["abc", "src_1", "https://example.com/vod/" + String(repeating: "x", count: 200)])
+    #expect(long.count == 12)
+    #expect(AgentToolKit.encodeID("v", ["abc", "src_1", "/vod/42?x=一"]) == id)
+    // An id from before handles (base64url JSON) still reads.
+    let old = "v_" + Data(#"["abc","src_1","\/vod\/1"]"#.utf8).base64EncodedString()
+        .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    #expect(try AgentToolKit.decodeID(old, prefix: "v", count: 3) == ["abc", "src_1", "/vod/1"])
+    // A handle nobody made says to look again.
+    do { _ = try AgentToolKit.decodeID("v_0123456789", prefix: "v", count: 3); Issue.record("decoded an unknown handle") }
+    catch let error as AgentToolError { #expect(error.message.contains("no longer known")) }
     // A digest is stable and never shows its input.
     #expect(AgentToolKit.digest("https://a.example/x?token=secret") == AgentToolKit.digest("https://a.example/x?token=secret"))
     #expect(AgentToolKit.digest("a").count == 16)
@@ -178,4 +189,18 @@ import Testing
         guard let range = Range(match.range(at: 1), in: catalog) else { continue }
         #expect(app.contains("\"\(catalog[range])\""), "The catalog names a key the app doesn't use: \(catalog[range])")
     }
+}
+
+@Test func agentIDTableKeepsHandlesOnDisk() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ids-" + UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let first = AgentIDTable()
+    first.persist(in: folder)
+    let id = first.handle("n", ["book_src", "https://example.com/book/1"])
+    try await Task.sleep(for: .milliseconds(1600))
+    let next = AgentIDTable()
+    next.persist(in: folder)
+    #expect(next.parts(for: id) == ["book_src", "https://example.com/book/1"])
+    next.removeAll()
+    #expect(next.parts(for: id) == nil)
 }
