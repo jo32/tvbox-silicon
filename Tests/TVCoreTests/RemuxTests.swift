@@ -841,6 +841,20 @@ import VideoToolbox
         #expect(Remux.handles(try await Remux.httpSource(matroska, headers: [:], configuration: RangeServer.configuration).read(at: 0, count: 4)))
     }
 
+    /// AVPlayer's read-ahead is capped only for a file on this device (#8261's cap, kept local): a file read from a
+    /// link keeps the system's read-ahead, which rides out the network's slow stretches.
+    @Test func onlyAFileOnThisDeviceReadsOnDevice() async throws {
+        let local = try await Remux.open(try Remux.fileSource(fixture("remux-copy.mkv")))
+        defer { Remux.stop(local) }
+        #expect(Remux.isRemuxed(local) && Remux.readsOnDevice(local))
+        let link = RangeServer.add("on-device-\(UUID().uuidString).mkv", try Data(contentsOf: fixture("remux-copy.mkv")))
+        let remote = try await Remux.open(try await Remux.httpSource(link, headers: [:], configuration: RangeServer.configuration),
+                                          subtitles: [], headers: [:], session: RangeServer.session, translator: nil)
+        defer { Remux.stop(remote) }
+        #expect(Remux.isRemuxed(remote) && !Remux.readsOnDevice(remote))
+        #expect(!Remux.readsOnDevice(URL(string: "http://127.0.0.1:1/none/master.m3u8")!))
+    }
+
     @Test func aPluginServerThatNamesNoFileIsRepackagedByItsFirstBytes() async throws {
         #expect(Remux.hidesName(URL(string: "http://127.0.0.1:19981/chunk?id=139f76bf")!))
         #expect(!Remux.hidesName(URL(string: "http://127.0.0.1:19981/film.mkv")!))
@@ -1706,4 +1720,15 @@ private final class TricklingSource: RemuxSource, @unchecked Sendable {
     // A busy first segment still counts, with room above it.
     #expect(HLSRemuxSession.bandwidth(bytes: 10_000_000, seconds: 10, width: 1280, height: 720) == 12_000_000)
     #expect(HLSRemuxSession.bandwidth(bytes: 0, seconds: 0, width: 0, height: 0) == 8_000_000)
+}
+
+@Test func remuxForwardBufferDurationCapsLoopbackReadAhead() {
+    #if os(macOS)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 3 << 30) == 60)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 16 << 30) == 60)
+    #else
+    #expect(Remux.forwardBufferDuration(physicalMemory: 3 << 30) == 20)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 4 << 30) == 20)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 6 << 30) == 30)
+    #endif
 }

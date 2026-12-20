@@ -11,6 +11,9 @@ public protocol RemuxSource: Sendable {
     func read(at offset: Int64, count: Int) async throws -> Data
     /// Bytes received so far and from where, for the player's speed readout; nil for a local file.
     var transfer: (received: Int64, host: String?)? { get }
+    /// Whether every byte is on this device already (a downloaded or the viewer's own file): reading ahead of the
+    /// player costs no network time. False for anything read from a link, a drive or a plugin's server.
+    var isOnDevice: Bool { get }
     /// The file's length in seconds, once the repackager has read its header (#702): a cloud file sizes its read-ahead from it.
     func learned(duration seconds: Double) async
     func close() async
@@ -18,6 +21,7 @@ public protocol RemuxSource: Sendable {
 
 extension RemuxSource {
     public func learned(duration seconds: Double) async {}
+    public var isOnDevice: Bool { false }
 }
 
 /// One file played through the repackager. FFmpeg runs on a thread of its own, which reads through `source`,
