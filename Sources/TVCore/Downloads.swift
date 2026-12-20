@@ -39,8 +39,10 @@ extension DownloadItem {
 
     /// A stable, local-only history identity for a download whose source no longer exists.
     public var offlineHistoryContext: PlaybackHistoryContext {
-        let encoded = source.siteKey.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? "source"
-        let origin = URL(string: "tvbox-offline://\(encoded)")!
+        // ASCII letters and digits only, in the path: a key with ":" or brackets made a host URL(string:) refuses, and the
+        // force unwrap stopped the app.
+        let encoded = source.siteKey.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")) ?? ""
+        let origin = URL(string: "tvbox-offline://download/" + encoded) ?? URL(string: "tvbox-offline://download")!
         var context = PlaybackHistoryContext(origin: origin, sourceKey: source.sourceKey ?? source.siteKey,
                                              sourceName: source.siteName, videoID: source.videoID, videoName: title,
                                              poster: poster, episodeID: source.episodeID,

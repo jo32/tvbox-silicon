@@ -2651,7 +2651,8 @@ import TVCore
         resumingHistoryID = entry.id
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
         // A source may have disappeared since this online row was saved; a matching complete download still resumes locally.
-        if let saved = DownloadLibrary.shared.completedItem(for: entry.context) {
+        // Not a finished episode: that one goes on to the next episode, which the source has to list.
+        if !entry.completed, let saved = DownloadLibrary.shared.completedItem(for: entry.context) {
             playing = savedChannel(saved)
             return
         }
@@ -2672,7 +2673,7 @@ import TVCore
         let site = client.site
         // An episode saved on this device plays from it, where it stopped, with no request to the source (#960).
         let savedEpisode = Episode(id: entry.context.episodeID, name: entry.context.episodeName, address: "", flag: entry.context.episodeFlag)
-        if let saved = DownloadLibrary.shared.item(for: DownloadSource(site: site, videoID: entry.context.videoID, episode: savedEpisode)),
+        if !entry.completed, let saved = DownloadLibrary.shared.item(for: DownloadSource(site: site, videoID: entry.context.videoID, episode: savedEpisode)),
            saved.status == .completed {
             playing = savedChannel(saved)
             return
