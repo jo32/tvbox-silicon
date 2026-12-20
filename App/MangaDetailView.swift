@@ -29,6 +29,8 @@ struct MangaDetailView: View {
     #if !os(tvOS)
     /// Chapters chosen to cache (#3700); nil when not choosing.
     @State private var selection: Set<String>?
+    /// The last chapter tapped while choosing: where a "Select to Here" range starts (#6539).
+    @State private var selectionAnchor: String?
     #endif
     @Environment(\.openRoute) private var openRoute
 
@@ -443,6 +445,16 @@ struct MangaDetailView: View {
     /// A chapter's long-press menu: mark it read or unread, mark it and those before it in its group read (#3720), and
     /// bookmark it (#3721).
     @ViewBuilder private func chapterMenu(_ chapter: MangaChapter, read: Bool, in list: [MangaChapter]) -> some View {
+        #if !os(tvOS)
+        // While choosing chapters to cache, long-pressing another chapter can take the whole span from the
+        // last one tapped to this one (#6539), instead of tapping every chapter between them.
+        if let selection, let anchor = selectionAnchor, anchor != chapter.id, selection.contains(anchor),
+           list.contains(where: { $0.id == anchor }) {
+            Button(L10n.text("Select to Here"), menuIcon: "checkmark.circle") {
+                withAnimation(.smooth) { selectRange(to: chapter, in: list) }
+            }
+        }
+        #endif
         Button(read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
                systemImage: read ? "xmark.circle" : "checkmark.circle") {
             store.toggleChapterRead(chapter, of: comic)
@@ -464,13 +476,29 @@ struct MangaDetailView: View {
     }
 
     #if !os(tvOS)
-    /// Chooses a chapter to cache, or unchooses it.
+    /// Chooses a chapter to cache, or unchooses it. Choosing one also anchors a range there (#6539).
     private func choose(_ chapter: MangaChapter) {
         guard var chosen = selection else { return }
         // An already-cached chapter is not selectable: it would only inflate the count.
-        if chosen.remove(chapter.id) == nil,
-           ComicDownloadLibrary.shared.item(named, chapter: chapter.id)?.status != .completed {
+        if chosen.remove(chapter.id) != nil {
+            if selectionAnchor == chapter.id { selectionAnchor = nil }
+        } else if ComicDownloadLibrary.shared.item(named, chapter: chapter.id)?.status != .completed {
             chosen.insert(chapter.id)
+            selectionAnchor = chapter.id
+        }
+        selection = chosen
+    }
+
+    /// Chooses every chapter from the last one tapped to this one, both ends included (#6539);
+    /// already-cached chapters stay out, as when tapped one by one. The anchor stays put, so
+    /// long-pressing a farther chapter extends the span from the same start.
+    private func selectRange(to chapter: MangaChapter, in list: [MangaChapter]) {
+        guard var chosen = selection, let anchor = selectionAnchor,
+              let start = list.firstIndex(where: { $0.id == anchor }),
+              let end = list.firstIndex(of: chapter) else { return }
+        for entry in list[min(start, end)...max(start, end)]
+        where ComicDownloadLibrary.shared.item(named, chapter: entry.id)?.status != .completed {
+            chosen.insert(entry.id)
         }
         selection = chosen
     }

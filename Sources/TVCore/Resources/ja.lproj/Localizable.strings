@@ -3455,6 +3455,7 @@
 "Couldn't read this video from Photos: %@" = "写真からこのビデオを読み込めませんでした：%@";
 "Cache Chapter" = "この話をキャッシュ";
 "Select Chapters" = "話を選択";
+"Select to Here" = "ここまで選択";
 "Cache All" = "すべてキャッシュ";
 "Cache Unread" = "未読の話をキャッシュ";
 "Cached Chapters" = "キャッシュ済みの話";

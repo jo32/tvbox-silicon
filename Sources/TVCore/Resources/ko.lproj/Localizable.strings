@@ -3455,6 +3455,7 @@
 "Couldn't read this video from Photos: %@" = "사진에서 이 비디오를 읽을 수 없음: %@";
 "Cache Chapter" = "챕터 캐시";
 "Select Chapters" = "챕터 선택";
+"Select to Here" = "여기까지 선택";
 "Cache All" = "모두 캐시";
 "Cache Unread" = "읽지 않은 챕터 캐시";
 "Cached Chapters" = "캐시된 챕터";
