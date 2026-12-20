@@ -1634,6 +1634,7 @@
 "Comic Sources" = "漫画源";
 "Comic source error: %@" = "漫画源出错：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "漫画源是 Venera 脚本（venera-configs），每个脚本读取一个网站，内容归该网站所有。";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "漫画源是 Venera 脚本（.js）或 TVBox Python 蜘蛛（.py），每个源读取一个网站，内容归该网站所有。";
 "Comic title or author" = "漫画名或作者";
 "Search this source by comic title or author." = "在此漫画源中按漫画名或作者搜索。";
 "Continue Reading" = "继续阅读";
@@ -1693,6 +1694,7 @@
 "This source has no login function." = "此书源没有登录函数（login）。";
 "Source Lists" = "源列表";
 "Source address (.js)" = "漫画源地址（.js）";
+"Source address (.js/.py)" = "漫画源地址（.js/.py）";
 "Source list address (index.json)" = "源列表地址（index.json）";
 "The End" = "完";
 "The comic source returned nothing." = "漫画源没有返回内容。";
@@ -1708,6 +1710,7 @@
 "This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "这是 Tachiyomi/Mihon 扩展包。映匣还没有提供 Tachiyomi 源 API，暂时无法安装；这里的漫画源是 Venera 脚本。";
 "This chapter has no pages." = "这一话没有页面。";
 "This comic source is no longer installed." = "此漫画源已被移除。";
+"This comic source does not offer that." = "这个漫画源不提供该功能。";
 "This is not a Venera comic source." = "这不是 Venera 漫画源。";
 "This list has no sources." = "此列表中没有漫画源。";
 "This page could not be shown." = "无法显示此页。";
@@ -2032,6 +2035,7 @@
 "This disc image's file system can't be read." = "无法读取这个光盘镜像的文件系统。";
 "Artists" = "歌手";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "此片源的设置页面无法在此设备上打开。请在“网盘账号”中登录网盘，片源会使用这些登录。";
+"Category" = "分类";
 "Year" = "年份";
 "Genre" = "流派";
 "Before 1980" = "1980 年以前";

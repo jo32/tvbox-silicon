@@ -1631,6 +1631,7 @@
 "Comic Sources" = "コミックソース";
 "Comic source error: %@" = "コミックソースのエラー：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（venera-configs）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）または TVBox の Python スパイダー（.py）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
 "Comic title or author" = "作品名または作者";
 "Search this source by comic title or author." = "このソースを作品名または作者で検索します。";
 "Continue Reading" = "続きを読む";
@@ -1690,6 +1691,7 @@
 "This source has no login function." = "このソースには login 関数がありません。";
 "Source Lists" = "ソースリスト";
 "Source address (.js)" = "ソースのアドレス（.js）";
+"Source address (.js/.py)" = "ソースのアドレス（.js/.py）";
 "Source list address (index.json)" = "ソースリストのアドレス（index.json）";
 "The End" = "完";
 "The comic source returned nothing." = "コミックソースから何も返ってきませんでした。";
@@ -1705,6 +1707,7 @@
 "This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "これは Tachiyomi/Mihon 拡張機能パッケージです。Yingxia はまだ Tachiyomi ソース API を提供していないためインストールできません。ここのコミックソースは Venera スクリプトです。";
 "This chapter has no pages." = "この話にはページがありません。";
 "This comic source is no longer installed." = "このコミックソースはもうインストールされていません。";
+"This comic source does not offer that." = "このコミックソースにはその機能がありません。";
 "This is not a Venera comic source." = "これは Venera のコミックソースではありません。";
 "This list has no sources." = "このリストにはソースがありません。";
 "This page could not be shown." = "このページを表示できません。";
@@ -2029,6 +2032,7 @@
 "This disc image's file system can't be read." = "このディスクイメージのファイルシステムを読み取れません。";
 "Artists" = "アーティスト";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "このソースの設定ページはこのデバイスでは開けません。「クラウドドライブのアカウント」でドライブにサインインすると、ソースはそのサインインを使います。";
+"Category" = "カテゴリ";
 "Year" = "年";
 "Genre" = "ジャンル";
 "Before 1980" = "1980年より前";

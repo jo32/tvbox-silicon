@@ -24,6 +24,10 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     public var installed: Date
     /// The script's checksum: a changed script restarts the source's runtime.
     public var revision: String
+    /// `"py"` for a TVBox Python spider read as a comic source (`ComicPythonSource`); nil for
+    /// a Venera script, as every source installed before Python spiders were read was.
+    public var kind: String? = nil
+    public var isPython: Bool { kind == "py" }
     public var id: String { key }
 }
 
@@ -146,7 +150,11 @@ public final class MangaSources: @unchecked Sendable {
         try String(contentsOf: file(key), encoding: .utf8)
     }
 
-    func file(_ key: String) -> URL { folder.appendingPathComponent(key + ".js") }
+    func file(_ key: String) -> URL { file(key, kind: installed(key)?.kind) }
+
+    func file(_ key: String, kind: String?) -> URL {
+        folder.appendingPathComponent(key + (kind == "py" ? ".py" : ".js"))
+    }
 
     /// The source's script, downloaded again from where it came from when this device has none: a source another
     /// device installed arrives through iCloud sync as its name and address only.
@@ -197,15 +205,16 @@ public final class MangaSources: @unchecked Sendable {
         return trimmed
     }
 
-    /// How many sources a Venera source list holds, or nil when the data isn't one: a JSON array whose
-    /// items name a script (`fileName` or a `.js` url) and a `key`.
+    /// How many sources a comic source list holds, or nil when the data isn't one: a JSON array whose
+    /// items name a script (`fileName` or a `.js`/`.py` url) and a `key`.
     public static func listedCount(_ data: Data) -> Int? {
         if let extensions = TachiyomiRepository.extensions(in: data), !extensions.isEmpty { return extensions.count }
         guard let items = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]], !items.isEmpty else { return nil }
         let scripts = items.filter { item in
             let file = MangaValue.string(item["fileName"]) ?? MangaValue.string(item["filename"])
             let link = MangaValue.string(item["url"])
-            return item["key"] != nil && (file?.hasSuffix(".js") == true || link?.hasSuffix(".js") == true)
+            return item["key"] != nil && (file?.hasSuffix(".js") == true || file?.hasSuffix(".py") == true
+                                          || link?.hasSuffix(".js") == true || link?.hasSuffix(".py") == true)
         }
         return scripts.count * 2 >= items.count ? items.count : nil
     }
@@ -231,8 +240,10 @@ public final class MangaSources: @unchecked Sendable {
     // MARK: Sources
 
     /// Downloads a source script and installs it, replacing an installed source with the same key.
+    /// A source list's entry names a Python spider, which does not describe itself: its key,
+    /// name and version are the entry's, so the list recognises it installed and updated.
     @discardableResult
-    public func install(from address: URL) async throws -> MangaInstalledSource {
+    public func install(from address: URL, entry: MangaRepositoryEntry? = nil) async throws -> MangaInstalledSource {
         if ["apk", "jar"].contains(address.pathExtension.lowercased()) {
             throw TVError.unsupported(L10n.text("This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts."))
         }
@@ -240,22 +251,41 @@ public final class MangaSources: @unchecked Sendable {
         // updates to the cached copy for days, so an updated source never arrives.
         let (data, _) = try await HTTPClient().get(address, fresh: true)
         try PluginDownloads.refuseWebPageScript(data)
-        return try await install(code: String(decoding: data, as: UTF8.self), origin: address)
+        return try await install(code: String(decoding: data, as: UTF8.self), origin: address, entry: entry)
     }
 
     @discardableResult
-    public func install(code: String, origin: URL?) async throws -> MangaInstalledSource {
-        let info = try await MangaRuntime.shared.inspect(code: code)
+    public func install(code: String, origin: URL?, entry: MangaRepositoryEntry? = nil) async throws -> MangaInstalledSource {
+        // A Python spider does not describe itself; its name and key are read off the script
+        // and where it came from (`ComicPythonSource.identity`), and it is kept as `.py`.
+        let python = ComicPythonSource.isPython(code: code, origin: origin)
+        let described: (key: String, name: String, version: String)
+        if python {
+            let identity = ComicPythonSource.identity(code: code, origin: origin)
+            let listed = entry?.key.flatMap { $0.isEmpty || $0.contains("/") || $0 == "." || $0 == ".." ? nil : $0 }
+            described = (listed ?? identity.key,
+                         entry.flatMap { $0.name.isEmpty ? nil : $0.name } ?? identity.name,
+                         entry?.version ?? "")
+        } else {
+            let info = try await MangaRuntime.shared.inspect(code: code)
+            described = (info.key, info.name, info.version)
+        }
+        let key = described.key
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data(code.utf8).write(to: file(info.key), options: .atomic)
-        let source = MangaInstalledSource(key: info.key, name: info.name, version: info.version, origin: origin, installed: Date(),
-                                          revision: PluginChecksum.sha256(Data(code.utf8)))
+        try Data(code.utf8).write(to: file(key, kind: python ? "py" : nil), options: .atomic)
+        // Replacing a source of the other kind under the same key leaves no script behind
+        // for a later read to pick up by mistake.
+        try? FileManager.default.removeItem(at: file(key, kind: python ? nil : "py"))
+        let source = MangaInstalledSource(key: key, name: described.name, version: described.version,
+                                          origin: origin, installed: Date(),
+                                          revision: PluginChecksum.sha256(Data(code.utf8)),
+                                          kind: python ? "py" : nil)
         lock.withLock {
             if let index = list.firstIndex(where: { $0.key == source.key }) { list[index] = source } else { list.append(source) }
             save()
         }
-        await MangaRuntime.shared.reset(info.key)
-        Diagnostics.shared.record(.info, "manga.install", "source=\(info.key) version=\(info.version)")
+        await MangaRuntime.shared.reset(key)
+        Diagnostics.shared.record(.info, "manga.install", "source=\(key) version=\(source.version)")
         return source
     }
 
@@ -264,7 +294,8 @@ public final class MangaSources: @unchecked Sendable {
             list.removeAll { $0.key == key }
             save()
         }
-        try? FileManager.default.removeItem(at: file(key))
+        try? FileManager.default.removeItem(at: file(key, kind: nil))
+        try? FileManager.default.removeItem(at: file(key, kind: "py"))
         await forgetData(key)
         await MangaRuntime.shared.reset(key)
     }

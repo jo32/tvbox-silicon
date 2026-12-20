@@ -1634,6 +1634,7 @@
 "Comic Sources" = "Comic Sources";
 "Comic source error: %@" = "Comic source error: %@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own.";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own.";
 "Comic title or author" = "Comic title or author";
 "Search this source by comic title or author." = "Search this source by comic title or author.";
 "Continue Reading" = "Continue Reading";
@@ -1693,6 +1694,7 @@
 "This source has no login function." = "This source has no login function.";
 "Source Lists" = "Source Lists";
 "Source address (.js)" = "Source address (.js)";
+"Source address (.js/.py)" = "Source address (.js/.py)";
 "Source list address (index.json)" = "Source list address (index.json)";
 "The End" = "The End";
 "The comic source returned nothing." = "The comic source returned nothing.";
@@ -1708,6 +1710,7 @@
 "This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts.";
 "This chapter has no pages." = "This chapter has no pages.";
 "This comic source is no longer installed." = "This comic source is no longer installed.";
+"This comic source does not offer that." = "This comic source does not offer that.";
 "This is not a Venera comic source." = "This is not a Venera comic source.";
 "This list has no sources." = "This list has no sources.";
 "This page could not be shown." = "This page could not be shown.";
@@ -2032,6 +2035,7 @@
 "This disc image's file system can't be read." = "This disc image's file system can't be read.";
 "Artists" = "Artists";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins.";
+"Category" = "Category";
 "Year" = "Year";
 "Genre" = "Genre";
 "Before 1980" = "Before 1980";
