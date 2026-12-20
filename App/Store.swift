@@ -464,10 +464,7 @@ import TVCore
         playbackDefaults = library.playback
         playbackHistory = library.history
         profileFolder = library.folder
-        DownloadLibrary.shared.onRemove = { [playbackHistory] removed in
-            let ids = Set(removed.map { $0.offlineHistoryContext.id })
-            playbackHistory.remove(ids)
-        }
+        bindDownloadRemoval()
         if defaults === UserDefaults.standard && !Self.isolated(defaults) {
             // Comics are each profile's too (#7714, #7700). A comic source's own data is the device's, by its key: it
             // stays while any profile still has the source.
@@ -596,6 +593,17 @@ import TVCore
     /// Whether this store uses `Profiles.shared` (ordinary app runs, not tests or QA's isolated data).
     private var usesProfiles: Bool { baseDefaults === UserDefaults.standard && !Self.isolated(baseDefaults) }
 
+    /// The download library is shared across profiles; resolve the open profile's history at removal time.
+    private func bindDownloadRemoval() {
+        DownloadLibrary.shared.onRemove = Self.downloadRemovalHandler { [weak self] in self?.playbackHistory }
+    }
+
+    static func downloadRemovalHandler(history: @escaping @MainActor () -> PlaybackHistory?) -> @MainActor ([DownloadItem]) -> Void {
+        { removed in
+            history()?.removeExact(Set(removed.map { $0.offlineHistoryContext.id }))
+        }
+    }
+
     /// Whether another profile can open now: not while a subscription loads into this one, nor in tests or QA's
     /// isolated data.
     var switchesProfiles: Bool { !importing && usesProfiles }
@@ -621,6 +629,7 @@ import TVCore
         playbackDefaults = library.playback
         playbackHistory = library.history
         profileFolder = library.folder
+        bindDownloadRemoval()
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)
@@ -2618,12 +2627,12 @@ import TVCore
     func resumeHistory(_ entry: PlaybackHistoryEntry) async {
         resumingHistoryID = entry.id
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
-        if entry.context.sourceKey == CloudFiles.sourceKey { return resumeFile(entry) }
-        if entry.context.origin.scheme == "tvbox-offline",
-           let saved = DownloadLibrary.shared.items.first(where: { $0.status == .completed && $0.offlineHistoryContext.id == entry.id }) {
+        // A source may have disappeared since this online row was saved; a matching complete download still resumes locally.
+        if let saved = DownloadLibrary.shared.completedItem(for: entry.context) {
             playing = savedChannel(saved)
             return
         }
+        if entry.context.sourceKey == CloudFiles.sourceKey { return resumeFile(entry) }
         guard let config = subscription, let client = historyClient(entry) else {
             // The source is gone (#3410): instead of dead-ending with an error, search the current
             // sources by the saved title and let the user pick one — the same route Discover's

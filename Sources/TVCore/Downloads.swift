@@ -49,6 +49,15 @@ extension DownloadItem {
         context.officialPage = nil
         return context
     }
+
+    /// Whether this cached file is the exact source episode named by a history entry, even if its source is no longer
+    /// in the subscription and the entry therefore cannot be resolved through a current `Site`.
+    public func matchesHistory(_ context: PlaybackHistoryContext) -> Bool {
+        (source.sourceKey ?? source.siteKey) == context.sourceKey
+            && source.videoID == context.videoID
+            && source.episodeID == context.episodeID
+            && source.flag == context.episodeFlag
+    }
 }
 
 /// Device-local viewing progress; a completed episode starts over when opened again.
@@ -219,7 +228,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     /// Resolves an episode to its current media address; set by the app, which knows the sources.
     @ObservationIgnored public var resolver: (@MainActor @Sendable (DownloadItem) async throws -> Channel)?
     /// Called after download rows are deleted, so cached-only history can be cleaned too.
-    @ObservationIgnored public var onRemove: (([DownloadItem]) -> Void)?
+    @ObservationIgnored public var onRemove: (@MainActor ([DownloadItem]) -> Void)?
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
     /// While it is on, watching a download leaves its resume position as it was (#3021).
@@ -323,6 +332,9 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         let current = items
         guard let index = indexByID[id], current.indices.contains(index) else { return nil }
         return current[index]
+    }
+    public func completedItem(for context: PlaybackHistoryContext) -> DownloadItem? {
+        items.first { $0.status == .completed && $0.matchesHistory(context) }
     }
 
     public func recordPlayback(id: String, profile: String, position: Double, duration: Double, now: Date = Date()) {
