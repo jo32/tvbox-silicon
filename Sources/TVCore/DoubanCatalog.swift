@@ -126,6 +126,7 @@ extension DoubanCatalog {
         request.httpBody = try JSONEncoder().encode(["items": items.prefix(matchesPerRequest).map {
             Asked(id: $0.id, title: $0.title, year: $0.year, kind: $0.mediaType.rawValue)
         }])
+        ServerPass.sign(&request)
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw URLError(.badServerResponse) }

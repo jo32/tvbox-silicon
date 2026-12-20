@@ -295,6 +295,7 @@ public enum TMDBMatch {
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
         urlRequest.httpBody = try JSONEncoder().encode(request)
+        ServerPass.sign(&urlRequest)
         let (bytes, response) = try await session.httpBytes(for: urlRequest)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Failure(code: "http", message: "HTTP \(status)") }
@@ -340,11 +341,12 @@ public enum TMDBMatch {
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "content-type")
         urlRequest.httpBody = try? JSONEncoder().encode(Body(request: request, mediaType: type, id: id, season: season))
+        ServerPass.sign(&urlRequest)
         _ = try? await session.data(for: urlRequest)
     }
 
     private static func get<T: Decodable>(_ type: T.Type, _ url: URL, session: URLSession) async throws -> T {
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: url)))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Failure(code: "http", message: "HTTP \(status)") }
         return try JSONDecoder().decode(T.self, from: data)

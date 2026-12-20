@@ -22,9 +22,10 @@ import type { DoubanTitle } from "./douban.ts";
 import { forward, relayTarget } from "./proxy.ts";
 import { doubanTMDB, readItems } from "./douban-tmdb.ts";
 import { answer } from "./answers.ts";
+import { attestRoute, type AttestEnv, countPass } from "./attest-routes.ts";
 import { buildCalendar, type Calendar, calendarFor, type CalendarKind, type CalendarStore, coverSource, isRegion, servingCovers } from "./calendar.ts";
 
-interface Env {
+interface Env extends AttestEnv {
   DB: D1Database;
   GEMINI_RELAY: DurableObjectNamespace<GeminiRelay>;
   MATCH_LIMITER: RateLimit;
@@ -559,6 +560,10 @@ async function lookup(request: Request, env: Env, ctx: ExecutionContext): Promis
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
+    // Server pass (src/attest-routes.ts): its endpoints, and soft-mode counting of every other request.
+    const attest = await attestRoute(request, env, ctx, pathname);
+    if (attest) return attest;
+    countPass(request, env, ctx, pathname);
     if (pathname === "/v1/match" && request.method === "POST") return match(request, env, ctx);
     if (pathname === "/v1/details" && request.method === "GET") return lookup(request, env, ctx);
     if (pathname === "/v1/catalog/search" && request.method === "GET") return searchCatalog(request, env, ctx);
@@ -586,6 +591,9 @@ export default {
     // On its own: before migrations/0006 runs the table isn't there.
     await env.DB.prepare("DELETE FROM trakt_ratings WHERE expires < ?").bind(now).run().catch(() => undefined);
     await env.DB.prepare("DELETE FROM douban_tmdb WHERE checked < ?").bind(now - 60 * DAY).run().catch(() => undefined);
+    const before = new Date((now - 60 * DAY) * 1000).toISOString().slice(0, 10);
+    await env.DB.prepare("DELETE FROM attest_stats WHERE day < ?").bind(before).run().catch(() => undefined);
+    await env.DB.prepare("DELETE FROM attest_events WHERE day < ?").bind(before).run().catch(() => undefined);
   },
 } satisfies ExportedHandler<Env>;
 

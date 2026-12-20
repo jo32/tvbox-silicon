@@ -200,3 +200,29 @@ episode numbers. A failed build is not retried for 5 minutes. With nothing kept 
 reasons. A build makes at most about 30 outside requests (Workers Free allows 50).
 
 Add the table to an existing database with `migrations/0005-calendars.sql`.
+
+## Server pass (App Attest), soft mode
+
+`src/attest.ts` + `src/attest-routes.ts`, app side `Sources/TVCore/ServerPass.swift`. The app proves with App Attest
+that it is Yingxia signed by our team (WWNM49L69R + our bundle IDs) and gets a 14-day token it sends as
+`X-Yingxia-Pass`; renamed forks re-signed with another Apple ID can't get one. **Soft mode: nothing is refused.** Each
+request (1 in `ATTEST_LOG_SAMPLE`, pictures not counted) is only counted in `attest_stats` by what it carried:
+
+- `absent`: no header (app versions before the pass, or a fork built from older source)
+- `none:<why>`: the app has no pass yet: `pending`, `unsupported` (simulator, or no App Attest on that device/OS),
+  `deferred` (`ATTEST_PERCENT`), `failed:<code>` (e.g. `failed:app-id:…` = Apple certified another App ID: a fork)
+- `ok:<p|d>:<bundle>`: a valid pass (p = production/TestFlight/release, d = development build)
+- `bad` / `expired`: a forged or old token
+
+`X-Yingxia-Client` adds bundle ID, display name, version and platform; `ua` is the User-Agent's first word.
+Setup: `wrangler secret put ATTEST_SECRET` (random), `wrangler d1 execute yingxia-tmdb --remote --file migrations/0009-attest.sql`.
+
+```sql
+-- Who calls, by pass, last 3 days
+SELECT pass, bundle, name, SUM(n) AS requests FROM attest_stats WHERE day >= date('now', '-3 days')
+GROUP BY pass, bundle, name ORDER BY requests DESC LIMIT 50;
+-- Attestation outcomes (app-id:<hash> = certified for someone else's App ID)
+SELECT day, kind, result, n FROM attest_events ORDER BY day DESC, n DESC LIMIT 50;
+```
+
+Enforcing later (not done): refuse `/v1/*` without `ok:` once the share of `absent` from current app versions is low.
