@@ -140,6 +140,13 @@ public final class ErrorReports: @unchecked Sendable {
 
     public func stoppedPlaying() { note { $0.playback = nil } }
 
+    /// Where the app is, for a later "quit unexpectedly" report: a short fixed name (a section, a kind of page), never
+    /// anything the page shows.
+    public func screen(_ name: String) {
+        guard lock.withLock({ context.screen != name }) else { return }
+        note { $0.screen = name }
+    }
+
     private func startSampling() {
         lock.lock(); defer { lock.unlock() }
         guard sampler == nil else { return }
