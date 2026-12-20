@@ -2618,6 +2618,8 @@
 "Save Frame" = "フレームを保存";
 "Saved to Pictures" = "「ピクチャ」に保存しました";
 "Couldn't save this frame" = "このフレームを保存できませんでした";
+"Save Page" = "このページを保存";
+"Couldn't save this page" = "このページを保存できませんでした";
 "Battery" = "バッテリー";
 "Battery, charging" = "バッテリー、充電中";
 "Intro %@" = "オープニング %@";

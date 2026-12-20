@@ -2621,6 +2621,8 @@
 "Save Frame" = "截图";
 "Saved to Pictures" = "已存入“图片”文件夹";
 "Couldn't save this frame" = "无法保存此画面";
+"Save Page" = "保存本页";
+"Couldn't save this page" = "无法保存本页";
 "Battery" = "电池";
 "Battery, charging" = "电池，正在充电";
 "Intro %@" = "片头 %@";
