@@ -2359,8 +2359,20 @@ globalThis.__legado = {
         const next = nextValue && nextValue.url ? nextValue.url : null;
         const text = chapterContent(book, chapter, next);
         keepBook(book);
-        const paragraphs = String(text).split(/\r?\n/).map(line => line.replace(/<img[^>]*>/gi, '').replace(/^[\s　 ]+|[\s　 ]+$/g, '')).filter(Boolean);
-        return { title: String(chapter.title ?? ''), paragraphs, variables: stringMap(chapter.variableMap) };
+        // Illustrations (#3584): formatKeepImg already made each <img> absolute; keep them as marker
+        // paragraphs (NovelContent.imageMarker) with the address and any header option, in place,
+        // instead of deleting them. The marker is one private-use character, as in imported books.
+        const images = [];
+        const marked = String(text).replace(/<img[^>]*?src="([^"]*)"[^>]*>/gi, (all, src) => {
+            const [url, options] = splitOptions(src);
+            let headers = null;
+            if (options) { try { const o = JSON.parse(options); if (o && o.headers) headers = stringMap(o.headers); } catch (e) { } }
+            if (!/^https?:\/\//i.test(url)) return '';
+            images.push({ file: url, source: url, alt: '', url, headers });
+            return '\n\uE000\n';
+        });
+        const paragraphs = marked.split(/\r?\n/).map(line => line.replace(/<img[^>]*>/gi, '').replace(/^[\s　 ]+|[\s　 ]+$/g, '')).filter(Boolean);
+        return { title: String(chapter.title ?? ''), paragraphs, images: images.length ? images : null, variables: stringMap(chapter.variableMap) };
     }, budget),
     audio: (value, chapterValue, budget) => run(() => {
         const book = bookFrom(value);

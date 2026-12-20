@@ -289,15 +289,20 @@ public struct NovelExploreGroup: Hashable, Sendable {
 }
 
 /// An image a chapter refers to. Imported books keep the bytes in the book's own folder and the reader draws
-/// the picture between paragraphs; source books never set this, so nothing changes for them.
+/// the picture between paragraphs. A source book's illustration (#3584) has no local file: `file` then holds
+/// its address (the cache key every reader already uses) and `url`/`headers` say where to fetch it.
 public struct NovelContentImage: Codable, Hashable, Sendable {
-    /// File name inside the book's `Images` folder.
+    /// File name inside the book's `Images` folder, or a source illustration's address.
     public var file: String
     /// Original archive path, kept for diagnostics and stable re-imports.
     public var source: String
     public var alt: String
-    public init(file: String, source: String = "", alt: String = "") {
-        self.file = file; self.source = source; self.alt = alt
+    /// Where a source illustration is fetched from; nil for an imported book's own picture.
+    public var url: String?
+    /// Headers that fetch wants (a Legado image option), when the source gave any.
+    public var headers: [String: String]?
+    public init(file: String, source: String = "", alt: String = "", url: String? = nil, headers: [String: String]? = nil) {
+        self.file = file; self.source = source; self.alt = alt; self.url = url; self.headers = headers
     }
 }
 

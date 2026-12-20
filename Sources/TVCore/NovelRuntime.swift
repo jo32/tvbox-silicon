@@ -71,7 +71,7 @@ public actor NovelRuntime {
     public func content(_ source: NovelSource, book: NovelBook, chapter: NovelChapter, next: NovelChapter?) async throws -> NovelContent {
         let value = try await readingCall(source, "content", [Self.object(book), Self.object(chapter), next.map(Self.object) ?? NSNull()], budget: 45) as? [String: Any]
         let content = try decode(NovelContent.self, value)
-        return NovelContent(title: content.title.isEmpty ? chapter.title : content.title, paragraphs: content.paragraphs)
+        return NovelContent(title: content.title.isEmpty ? chapter.title : content.title, paragraphs: content.paragraphs, images: content.images)
     }
 
     /// Where an audio source's chapter plays from (#1130): the sound's address and the headers it wants.

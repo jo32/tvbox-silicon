@@ -39,8 +39,10 @@ struct NovelChapterImage: View {
         }
         .task(id: image.file) {
             guard cgImage == nil else { return }
-            let book = book, file = image.file
-            cgImage = await Task.detached(priority: .userInitiated) { NovelIllustrations.decode(book, file: file) }.value
+            let book = book, image = image
+            if image.url != nil { await NovelIllustrations.fetch(book, image) }
+            cgImage = NovelIllustrations.cached(book, file: image.file)
+                ?? await Task.detached(priority: .userInitiated) { NovelIllustrations.decode(book, file: image.file) }.value
         }
     }
 }

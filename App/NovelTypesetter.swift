@@ -577,9 +577,13 @@ enum NovelIllustrations {
 
     /// Reads and decodes one picture, downsampled, on the calling thread: call it off the main thread.
     static func decode(_ book: NovelBook, file: String) -> CGImage? {
+        decode(book, file: file, data: NovelLibrary.imageData(book, file: file))
+    }
+
+    static func decode(_ book: NovelBook, file: String, data: Data?) -> CGImage? {
         if let hit = cached(book, file: file) { return hit }
         return autoreleasepool {
-            guard let data = NovelLibrary.imageData(book, file: file),
+            guard let data,
                   let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -595,12 +599,24 @@ enum NovelIllustrations {
         }
     }
 
-    /// Decodes a chapter's pictures off the main thread before it is laid out.
+    /// Decodes a chapter's pictures off the main thread before it is laid out. A source illustration
+    /// (#3584) is fetched from its address with its headers first, then decoded into the same cache.
     static func prepare(_ book: NovelBook, _ content: NovelContent) async {
-        guard NovelLibrary.isLocal(book), let images = content.images, !images.isEmpty else { return }
+        guard let images = content.images, !images.isEmpty else { return }
+        for image in images where image.url != nil { await fetch(book, image) }
+        guard NovelLibrary.isLocal(book) else { return }
         await Task.detached(priority: .userInitiated) {
-            for image in images { _ = decode(book, file: image.file) }
+            for image in images where image.url == nil { _ = decode(book, file: image.file) }
         }.value
+    }
+
+    /// Fetches one source illustration into the cache, keyed by its address as `file` holds it.
+    static func fetch(_ book: NovelBook, _ image: NovelContentImage) async {
+        guard cached(book, file: image.file) == nil, let address = image.url, let url = URL(string: address) else { return }
+        var request = URLRequest(url: url)
+        for (name, value) in image.headers ?? [:] { request.setValue(value, forHTTPHeaderField: name) }
+        guard let (data, _) = try? await URLSession.shared.data(for: request) else { return }
+        await Task.detached(priority: .userInitiated) { _ = decode(book, file: image.file, data: data) }.value
     }
 
     /// The pictures named, decoded off the main thread and held by the caller, whatever the cache keeps of them.
