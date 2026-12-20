@@ -201,6 +201,7 @@ public struct MangaSourceInfo: Sendable {
     public var canSignIn: Bool
     public var cookieFields: [String]
     public var signInPage: String?
+    public var hasClickTag: Bool
     public var hasImageConfig: Bool
     public var hasThumbnailConfig: Bool
     public var hasThumbnails: Bool
@@ -245,6 +246,7 @@ public struct MangaSourceInfo: Sendable {
         cookieFields = MangaValue.strings(account?["cookieFields"])
         signInPage = account.flatMap { MangaValue.string($0["webview"]) }
         let comic = item["comic"] as? [String: Any] ?? [:]
+        hasClickTag = comic["clickTag"] as? Bool ?? false
         hasImageConfig = comic["imageConfig"] as? Bool ?? false
         hasThumbnailConfig = comic["thumbnailConfig"] as? Bool ?? false
         hasThumbnails = comic["thumbnails"] as? Bool ?? false

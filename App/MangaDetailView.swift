@@ -277,7 +277,7 @@ struct MangaDetailView: View {
                     Text(ContentText.display(tag.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).frame(minWidth: 44, alignment: .leading)
                     MangaFlow(spacing: 8) {
                         ForEach(tag.values, id: \.self) { value in
-                            RouteLink { MangaSourceResults(source: comic.sourceKey, keyword: value) } label: { Text(value).lineLimit(1) }
+                            RouteLink { MangaTagResults(source: comic.sourceKey, namespace: tag.name, tag: value) } label: { Text(value).lineLimit(1) }
                                 .mangaPill()
                         }
                     }
@@ -891,5 +891,30 @@ extension MangaComic {
         if comic.cover.isEmpty { comic.cover = list.cover }
         if comic.subtitle.isEmpty { comic.subtitle = list.subtitle }
         return comic
+    }
+}
+
+/// A tapped tag: the source's `comic.onClickTag` decides where it leads (a category, usually);
+/// a source without the handler keeps the plain tag search this used to hard-code.
+struct MangaTagResults: View {
+    let source: String
+    let namespace: String
+    let tag: String
+    @State private var jump: MangaJump?
+    @State private var resolved = false
+    var body: some View {
+        Group {
+            if let jump {
+                MangaJumpView(source: source, jump: jump, title: tag)
+            } else if resolved {
+                MangaSourceResults(source: source, keyword: tag)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task {
+            jump = await MangaRuntime.shared.clickTag(source, namespace: namespace, tag: tag)
+            resolved = true
+        }
     }
 }

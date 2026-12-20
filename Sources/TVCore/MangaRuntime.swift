@@ -204,6 +204,14 @@ extension MangaRuntime {
         try await list(key, "categoryComics.load", cursor: cursor, paged: true) { [name, param ?? NSNull(), options] + $0 }
     }
 
+    /// Where a detail-page tag leads, as the source's `comic.onClickTag` decides; nil when the
+    /// source has no handler (or it answers nothing usable), and the caller searches the tag text.
+    public func clickTag(_ key: String, namespace: String, tag: String) async -> MangaJump? {
+        guard (try? await info(key))?.hasClickTag == true else { return nil }
+        let value = try? await call(key, "comic.onClickTag", [namespace, tag], seconds: 30)
+        return MangaJump(value ?? nil)
+    }
+
     public func ranking(_ key: String, option: String, cursor: MangaCursor?) async throws -> MangaPage {
         try await list(key, "categoryComics.ranking.load", cursor: cursor, paged: true) { [option] + $0 }
     }
