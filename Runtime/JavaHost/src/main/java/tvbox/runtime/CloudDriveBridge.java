@@ -591,7 +591,8 @@ public final class CloudDriveBridge implements AutoCloseable {
         boolean changed = false;
         for (var entry : values.entrySet()) {
             String given = "yingxia." + entry.getKey(), digest = digest(entry.getValue());
-            if (digest.equals(preferences.getString(given, ""))) continue;
+            // The digest only protects the plugin's own refresh; a sign-in it cleared is given again.
+            if (digest.equals(preferences.getString(given, "")) && !preferences.getString(entry.getKey(), "").isEmpty()) continue;
             editor.putString(entry.getKey(), entry.getValue()).putString(given, digest);
             changed = true;
         }
@@ -619,7 +620,11 @@ public final class CloudDriveBridge implements AutoCloseable {
             String cookie = accounts.optString(entry.getValue()).trim();
             if (cookie.isEmpty()) continue;
             String digest = digest(cookie);
-            if (digest.equals(given.getString(entry.getKey(), ""))) continue;
+            boolean present = false;
+            try { present = !new JSONObject(preferences.getString(entry.getKey(), "")).optString("cookie").trim().isEmpty(); }
+            catch (JSONException cleared) { }
+            // The digest only protects the plugin's own refresh; a sign-in it cleared is given again.
+            if (digest.equals(given.getString(entry.getKey(), "")) && present) continue;
             try { editor.putString(entry.getKey(), new JSONObject().put("cookie", cookie).toString()); }
             catch (JSONException impossible) { continue; }
             marks.putString(entry.getKey(), digest);
