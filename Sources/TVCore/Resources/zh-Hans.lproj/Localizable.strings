@@ -3455,6 +3455,7 @@
 "Couldn't read this video from Photos: %@" = "无法从照片读取这个视频：%@";
 "Cache Chapter" = "缓存本章";
 "Select Chapters" = "选择章节";
+"Select to Here" = "选到此章";
 "Cache All" = "全部缓存";
 "Cache Unread" = "缓存未读章节";
 "Cached Chapters" = "已缓存章节";
