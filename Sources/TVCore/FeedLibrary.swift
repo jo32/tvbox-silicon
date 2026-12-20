@@ -60,12 +60,17 @@ public struct FeedArticle: Hashable, Sendable, Identifiable {
 /// One feed an OPML list names: the outline's name for it, the address to fetch (`xmlUrl`), and
 /// the folder outlines it sits under, as a path ("News / Tech"), when it sits under any.
 public struct FeedOutline: Hashable, Sendable {
+    /// What an outline holds: an article feed, or a podcast when it says `type="podcast"`.
+    /// Anything else (no type, `type="rss"`, a type this app doesn't know) is an article feed,
+    /// as OPML lists have always been read.
+    public enum Kind: String, Hashable, Sendable { case article, podcast }
     public var title: String
     public var address: URL
     public var folder: String?
+    public var kind: Kind
 
-    public init(title: String, address: URL, folder: String? = nil) {
-        self.title = title; self.address = address; self.folder = folder
+    public init(title: String, address: URL, folder: String? = nil, kind: Kind = .article) {
+        self.title = title; self.address = address; self.folder = folder; self.kind = kind
     }
 }
 
@@ -118,8 +123,10 @@ public enum OPMLParser {
                   address.scheme == "http" || address.scheme == "https", address.host != nil,
                   seen.insert(address.absoluteString).inserted else { return }
             let folder = enclosing.compactMap { $0 }.joined(separator: " / ")
+            let kind: FeedOutline.Kind = fields["type"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() == "podcast" ? .podcast : .article
             outlines.append(FeedOutline(title: name ?? address.host() ?? text, address: address,
-                                        folder: folder.isEmpty ? nil : folder))
+                                        folder: folder.isEmpty ? nil : folder, kind: kind))
         }
 
         func parser(_ parser: XMLParser, didEndElement element: String, namespaceURI: String?,
@@ -342,6 +349,30 @@ public final class FeedLibrary: @unchecked Sendable {
             try? FileManager.default.removeItem(at: file(address, in: "Lists"))
         }
         changed(articles: true)
+    }
+
+    /// Removes several feeds at once (the podcasts an OPML list moves to Music › Podcasts),
+    /// with one save and one change notice however many there are. Addresses that aren't
+    /// subscribed are skipped; returns how many were removed.
+    @discardableResult
+    public func remove(_ addresses: Set<URL>) -> Int {
+        guard !addresses.isEmpty else { return 0 }
+        let removed: [URL] = lock.withLock {
+            let gone = listed.map(\.address).filter { addresses.contains($0) }
+            guard !gone.isEmpty else { return [] }
+            listed.removeAll { addresses.contains($0.address) }
+            saveLocked()
+            return gone
+        }
+        guard !removed.isEmpty else { return 0 }
+        fileLock.withLock {
+            for address in removed {
+                try? FileManager.default.removeItem(at: file(address, in: "Articles"))
+                try? FileManager.default.removeItem(at: file(address, in: "Lists"))
+            }
+        }
+        changed(articles: true)
+        return removed.count
     }
 
     /// Turns a feed on or off. An off feed is not refreshed and its saved articles leave All Feeds

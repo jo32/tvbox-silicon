@@ -1057,11 +1057,19 @@ import TVCore
             case .feedList(let outlines):
                 // An OPML list adds every feed it names at once (#6035); their articles arrive on
                 // each feed's first refresh, so importing a directory fetches nothing more.
-                let added = FeedLibrary.shared.add(outlines)
-                notice = added == outlines.count
-                    ? L10n.text("Added %lld RSS feeds from this list. Read them in RSS.", added)
-                    : L10n.text("Added %lld RSS feeds from this list; %lld were already added. Read them in RSS.",
-                                added, outlines.count - added)
+                // Outlines marked `type="podcast"` go to Music › Podcasts instead.
+                let (added, podcastCount) = importFeedList(outlines)
+                if podcastCount == 0 {
+                    notice = added == outlines.count
+                        ? L10n.text("Added %lld RSS feeds from this list. Read them in RSS.", added)
+                        : L10n.text("Added %lld RSS feeds from this list; %lld were already added. Read them in RSS.",
+                                    added, outlines.count - added)
+                } else {
+                    notice = added == outlines.count
+                        ? L10n.text("Added %lld feeds from this list.", added)
+                        : L10n.text("Added %lld feeds from this list; %lld were already added.",
+                                    added, outlines.count - added)
+                }
             }
             if address == nil { subscriptionAddress = ""; subscriptionName = "" }
             saveSubscriptionList()
@@ -1475,11 +1483,16 @@ import TVCore
                     _ = try await LXSourceLibrary.shared.add(script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
                     routed.insert(entry.address)
                 } catch { subscriptionErrors[entry.address] = error.localizedDescription }
+            case .success(.feed(let address, let document)) where PodcastFeed.isPodcast(document):
+                // A feed of sound files goes to Music › Podcasts, as it does when added (#7406).
+                let episodes = PodcastFeed.episodes(document, feed: address)
+                podcasts.subscribe(PodcastFeed.show(document, feed: address, episodes: episodes), episodes: episodes)
+                routed.insert(entry.address)
             case .success(.feed(let address, let document)):
                 _ = FeedLibrary.shared.add(address, document: document)
                 routed.insert(entry.address)
             case .success(.feedList(let outlines)):
-                _ = FeedLibrary.shared.add(outlines)
+                _ = importFeedList(outlines)
                 routed.insert(entry.address)
             case .failure(let error):
                 Diagnostics.shared.failure("subscription", "refresh host=\(URL(string: entry.address)?.host() ?? "-")", error)
@@ -1495,6 +1508,21 @@ import TVCore
         // mid-search emptied the search and showed recent searches again (#4488). A search started after it asks the new
         // copies (`SearchModel.search` starts over when the subscription changes).
         rebuildSubscription(resetting: false)
+    }
+    /// Adds what an OPML list names: article feeds to RSS, as always, and outlines marked
+    /// `type="podcast"` to Music › Podcasts, unfetched until Podcasts refreshes them. A podcast
+    /// that an earlier import put in RSS moves across instead of staying in both. No fetch and
+    /// no per-feed save here, so a list of thousands costs one save per library.
+    /// Returns how many were new, and how many of the list's outlines were podcasts.
+    private func importFeedList(_ outlines: [FeedOutline]) -> (added: Int, podcasts: Int) {
+        let shows = outlines.filter { $0.kind == .podcast }
+        let articles = shows.isEmpty ? outlines : outlines.filter { $0.kind == .article }
+        var added = FeedLibrary.shared.add(articles)
+        if !shows.isEmpty {
+            added += podcasts.add(shows)
+            FeedLibrary.shared.remove(Set(shows.map(\.address)))
+        }
+        return (added, shows.count)
     }
     private func keep(_ value: Subscription, for entry: SubscriptionEntry) {
         documents[entry.address] = value

@@ -20,18 +20,25 @@ public struct PodcastShow: Codable, Hashable, Sendable, Identifiable {
     /// The show's ID in Apple's directory, when it was found there (search, an Apple Podcasts link): its episodes come
     /// from the directory when the feed itself can't be read. Synced with the subscription.
     public var appleID: Int?
+    /// False while the listener has turned this show off on this device: it is not refreshed and
+    /// leaves the newest episodes, but its episodes and places stay. Nil in a list saved before
+    /// shows could be turned off, which means on. Not synced: each device keeps its own.
+    public var enabled: Bool?
     public var id: String { feed.absoluteString }
+    public var isEnabled: Bool { enabled ?? true }
 
     public init(feed: URL, title: String, author: String? = nil, summary: String? = nil, image: URL? = nil, link: URL? = nil,
-                added: Date = Date(), fetched: Date? = nil, latest: Date? = nil, appleID: Int? = nil) {
+                added: Date = Date(), fetched: Date? = nil, latest: Date? = nil, appleID: Int? = nil,
+                enabled: Bool? = nil) {
         self.feed = feed; self.title = title; self.author = author; self.summary = summary; self.image = image; self.link = link
         self.added = added; self.fetched = fetched; self.latest = latest; self.appleID = appleID
+        self.enabled = enabled
     }
 
-    /// What iCloud carries: no description and no fetch times, so a refresh is never a change to send.
+    /// What iCloud carries: no description, no fetch times and no on/off switch, so a refresh is never a change to send.
     public var syncCopy: PodcastShow {
         var copy = self
-        copy.summary = nil; copy.fetched = nil; copy.latest = nil
+        copy.summary = nil; copy.fetched = nil; copy.latest = nil; copy.enabled = nil
         return copy
     }
 }
@@ -409,6 +416,38 @@ public final class PodcastStore: @unchecked Sendable {
         onShowsChange?()
     }
 
+    /// Turns a show on or off. An off show is not refreshed and its episodes leave the newest
+    /// list; they stay saved, and its page still opens.
+    public func setEnabled(_ feed: URL, _ enabled: Bool) {
+        guard let index = shows.firstIndex(where: { $0.feed == feed }), shows[index].isEnabled != enabled else { return }
+        shows[index].enabled = enabled
+        if enabled {
+            Task { await reloadRecent() }
+        } else {
+            recent.removeAll { $0.feed == feed }
+        }
+        store?.save(shows: shows)
+    }
+
+    /// Adds the shows an OPML list marks as podcasts, without fetching them: each carries the
+    /// list's name for it until its first refresh. Shows already subscribed are left as they
+    /// are. One save however many there are; returns how many were new.
+    @discardableResult
+    public func add(_ outlines: [FeedOutline]) -> Int {
+        var known = Set(shows.map(\.id))
+        let new = outlines.compactMap { outline -> PodcastShow? in
+            guard known.insert(outline.address.absoluteString).inserted else { return nil }
+            let title = outline.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return PodcastShow(feed: outline.address, title: title.isEmpty ? (outline.address.host() ?? outline.address.absoluteString) : title)
+        }
+        guard !new.isEmpty else { return 0 }
+        shows.append(contentsOf: new)
+        sortShows()
+        store?.save(shows: shows)
+        onShowsChange?()
+        return new.count
+    }
+
     private func forget(_ feed: URL) {
         episodes[feed.absoluteString] = nil
         fetchedAt[feed.absoluteString] = nil
@@ -434,7 +473,7 @@ public final class PodcastStore: @unchecked Sendable {
     /// The newest episodes across the subscriptions, read again from the saved episodes.
     public func reloadRecent(limit: Int = 100) async {
         guard let store else { return }
-        let feeds = Set(shows.map(\.id))
+        let feeds = Set(shows.filter(\.isEnabled).map(\.id))
         let saved = await Task.detached(priority: .userInitiated) { (try? store.recentEpisodes(limit: limit)) ?? [] }.value
         recent = saved.filter { feeds.contains($0.feed.absoluteString) }
     }
@@ -442,7 +481,8 @@ public final class PodcastStore: @unchecked Sendable {
     private func mergeRecent(_ incoming: [PodcastEpisode], limit: Int = 100) {
         guard !incoming.isEmpty else { return }
         let feeds = Set(incoming.map(\.feed))
-        recent = Array((recent.filter { !feeds.contains($0.feed) } + incoming.filter { $0.published != nil })
+        let off = Set(shows.filter { !$0.isEnabled }.map(\.feed))
+        recent = Array((recent.filter { !feeds.contains($0.feed) } + incoming.filter { $0.published != nil && !off.contains($0.feed) })
             .sorted { ($0.published ?? .distantPast) > ($1.published ?? .distantPast) }.prefix(limit))
     }
 
@@ -480,6 +520,7 @@ public final class PodcastStore: @unchecked Sendable {
             guard let index = shows.firstIndex(where: { $0.feed == feed }) else { return parsed }
             var show = parsed.show
             show.added = shows[index].added
+            show.enabled = shows[index].enabled
             let learned = shows[index].appleID != show.appleID
             shows[index] = show
             sortShows()
@@ -500,7 +541,7 @@ public final class PodcastStore: @unchecked Sendable {
     /// Fetches the subscriptions not fetched in the last `refreshInterval` (all of them when `force`), four at a time.
     public func refreshAll(force: Bool = false, http: HTTPClient = HTTPClient()) async {
         let now = Date()
-        let due = shows.map(\.feed).filter { feed in
+        let due = shows.filter(\.isEnabled).map(\.feed).filter { feed in
             force || fetchedAt[feed.absoluteString].map { now.timeIntervalSince($0) > Self.refreshInterval } ?? true
         }
         guard !due.isEmpty else { return }
