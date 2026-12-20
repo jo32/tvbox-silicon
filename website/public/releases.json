@@ -1,6 +1,203 @@
 {
   "releases": [
     {
+      "version": "1.8.59",
+      "build": 98,
+      "date": "2026-12-21",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "puzzlepiece.extension",
+          "title": {
+            "en": "Tachiyomi and Mihon Extensions for Comics",
+            "zh-Hans": "漫画支持 Tachiyomi 和 Mihon 扩展",
+            "zh-Hant": "漫畫支援 Tachiyomi 和 Mihon 擴充功能",
+            "ja": "マンガで Tachiyomi・Mihon 拡張機能",
+            "ko": "만화에서 Tachiyomi·Mihon 확장 프로그램"
+          },
+          "detail": {
+            "en": "Comics can now use Tachiyomi and Mihon extensions. Add an extension repository's address in Comic Sources the way you add a comic source list, then install the sources you want: each one shows popular and latest comics, searches with its own filters and opens its chapters in the reader you know. Extensions that need a built-in web page, a Cloudflare check or a sign-in don't work yet. TVBox Python spiders can be installed as comic sources too. On iPhone, iPad and Mac, Comic Sources can add a source from a .js file, update an installed source from its menu and filter your installed sources; Book Sources has a filter as well. Installing or updating a comic source always fetches its newest script. A comic source whose categories page showed only a heading now lists its categories, says when it has none, or offers Try Again.",
+            "zh-Hans": "漫画现在可以使用 Tachiyomi 和 Mihon 扩展。在“漫画源”里像添加漫画源列表一样添加扩展仓库的地址，再安装想要的源：每个源都能浏览热门和最新漫画、用它自己的筛选条件搜索，并在熟悉的阅读器里打开章节。需要内置网页、Cloudflare 验证或登录的扩展暂时还不能用。TVBox Python 蜘蛛源也可以作为漫画源安装。在 iPhone、iPad 和 Mac 上，“漫画源”可以从 .js 文件添加源，在已安装源的菜单里直接“更新”，还能筛选已安装的源；“书源”也有了筛选框。安装或更新漫画源时总会获取最新的脚本。原来分类页只显示一个标题的漫画源，现在会列出分类；没有分类时会说明，加载失败时提供“再试一次”。",
+            "zh-Hant": "漫畫現在可以使用 Tachiyomi 和 Mihon 擴充功能。在「漫畫源」裡像加入漫畫來源清單一樣加入擴充功能倉庫的位址，再安裝想要的來源：每個來源都能瀏覽熱門和最新漫畫、用它自己的篩選條件搜尋，並在熟悉的閱讀器裡打開章節。需要內建網頁、Cloudflare 驗證或登入的擴充功能暫時還不能用。TVBox Python 蜘蛛源也可以當作漫畫來源安裝。在 iPhone、iPad 和 Mac 上，「漫畫源」可以從 .js 檔案加入來源，在已安裝來源的選單裡直接「更新」，還能篩選已安裝的來源；「書源」也有了篩選框。安裝或更新漫畫來源時一律取得最新的腳本。原本分類頁只顯示一個標題的漫畫來源，現在會列出分類；沒有分類時會說明，載入失敗時提供「再試一次」。",
+            "ja": "マンガで Tachiyomi と Mihon の拡張機能が使えるようになりました。「コミックソース」でマンガソースのリストと同じように拡張機能リポジトリのアドレスを追加し、使いたいソースをインストールします。各ソースで人気と最新のマンガを見たり、ソース独自の絞り込みで検索したり、いつものリーダーで話を開いたりできます。内蔵の Web ページ、Cloudflare のチェック、サインインが必要な拡張機能はまだ使えません。TVBox の Python スパイダーもマンガソースとしてインストールできます。iPhone、iPad、Mac の「コミックソース」では、.js ファイルからソースを追加し、インストール済みのソースをメニューから「アップデート」し、インストール済みのソースを絞り込めます。「ブックソース」にも絞り込み欄が付きました。マンガソースのインストールやアップデートでは常に最新のスクリプトを取得します。カテゴリページに見出ししか出なかったマンガソースは、カテゴリを一覧表示し、カテゴリがなければそう表示し、読み込めなければ「もう一度試す」を出すようになりました。",
+            "ko": "만화에서 Tachiyomi와 Mihon 확장 프로그램을 쓸 수 있습니다. '만화 소스'에서 만화 소스 목록을 추가하듯이 확장 프로그램 저장소 주소를 추가한 뒤 원하는 소스를 설치하세요. 각 소스에서 인기·최신 만화를 보고, 소스 자체 필터로 검색하고, 익숙한 리더에서 챕터를 열 수 있습니다. 내장 웹 페이지, Cloudflare 확인 또는 로그인이 필요한 확장 프로그램은 아직 쓸 수 없습니다. TVBox Python 스파이더도 만화 소스로 설치할 수 있습니다. iPhone, iPad, Mac의 '만화 소스'에서는 .js 파일로 소스를 추가하고, 설치한 소스를 메뉴에서 바로 '업데이트'하고, 설치한 소스를 필터링할 수 있습니다. '책 소스'에도 필터 칸이 생겼습니다. 만화 소스를 설치하거나 업데이트할 때는 항상 최신 스크립트를 가져옵니다. 카테고리 페이지에 제목만 보이던 만화 소스는 이제 카테고리를 보여 주고, 카테고리가 없으면 그렇다고 알려 주며, 불러오지 못하면 '다시 시도'를 제공합니다."
+          }
+        },
+        {
+          "symbol": "book.closed",
+          "title": {
+            "en": "A Redesigned Comic Page",
+            "zh-Hans": "漫画详情页全新设计",
+            "zh-Hant": "漫畫詳情頁全新設計",
+            "ja": "マンガの詳細ページを一新",
+            "ko": "새롭게 디자인한 만화 상세 페이지"
+          },
+          "detail": {
+            "en": "On iPhone, iPad and Mac, a comic's page is redesigned. On iPhone the real cover sits at the top over a glow in its own colours, followed by the title (tap it for the full title), the authors and artists as links to their other comics, and one quiet line with the status in your language, the chapter count, the source and the last update. A wide Read or Continue button shows where you stopped, next to Favorite, Start Over and, when another source has the comic, Switch Source. The synopsis expands with More, genres are plain chips, and chapters are a tidy list with titles and dates, with read chapters dimmed and ticked and the one you're reading marked. On iPad the cover sits beside the details and chapters are two columns of cards; the Mac uses the same links, details line and chapter cards. Update dates now read as plain dates for every source, and Tachiyomi sources show each chapter's date.",
+            "zh-Hans": "iPhone、iPad 和 Mac 上的漫画详情页重新设计。在 iPhone 上，顶部是清晰的真实封面，背后衬着封面自己的颜色；下面是标题（点一下可看完整标题）、作者和画师（点名字可看他们的其他作品），以及一行简洁的信息：用你的语言显示的连载状态、章节数、来源和最近更新。宽大的“阅读”或“继续”按钮会显示你读到哪里，旁边是“收藏”“从头开始”，其他源也有这部漫画时还有“换源”。简介点“更多”展开，题材是简单的标签，章节是整齐的列表，显示标题和日期，读过的章节变暗并打勾，正在读的章节会标出来。在 iPad 上封面在左、信息在右，章节分两列卡片显示；Mac 也用上了同样的链接、信息行和章节卡片。所有来源的更新日期现在都显示为普通日期，Tachiyomi 源也会显示每一章的日期。",
+            "zh-Hant": "iPhone、iPad 和 Mac 上的漫畫詳情頁重新設計。在 iPhone 上，頂部是清晰的真實封面，背後襯著封面自己的顏色；下面是標題（點一下可看完整標題）、作者和畫師（點名字可看他們的其他作品），以及一行簡潔的資訊：用你的語言顯示的連載狀態、章節數、來源和最近更新。寬大的「閱讀」或「繼續」按鈕會顯示你讀到哪裡，旁邊是「收藏」「從頭開始」，其他來源也有這部漫畫時還有「換源」。簡介點「更多」展開，題材是簡單的標籤，章節是整齊的列表，顯示標題和日期，讀過的章節變暗並打勾，正在讀的章節會標出來。在 iPad 上封面在左、資訊在右，章節分兩欄卡片顯示；Mac 也用上了同樣的連結、資訊列和章節卡片。所有來源的更新日期現在都顯示為一般日期，Tachiyomi 來源也會顯示每一章的日期。",
+            "ja": "iPhone、iPad、Mac でマンガの詳細ページが新しくなりました。iPhone では上部に本物のカバーがくっきり表示され、背景にはカバー自身の色がにじみます。その下にタイトル（タップで全文表示）、作者と作画者（名前からほかの作品へ）、そして連載状況（お使いの言語で表示）、話数、ソース、最終更新をまとめた控えめな 1 行が続きます。幅の広い「読む」または「続ける」ボタンにはどこまで読んだかが表示され、隣に「お気に入り」「最初から」、ほかのソースにもある作品なら「ソースを切り替え」が並びます。あらすじは「その他」で広がり、ジャンルはシンプルなチップに、話の一覧はタイトルと日付付きのすっきりしたリストになり、既読の話は薄く表示されてチェックが付き、読んでいる話には印が付きます。iPad ではカバーが詳細の横に並び、話は 2 列のカードで表示されます。Mac でも同じリンク、情報の行、話のカードを使います。すべてのソースで更新日がふつうの日付で表示され、Tachiyomi のソースでは各話の日付も表示されます。",
+            "ko": "iPhone, iPad, Mac에서 만화 상세 페이지가 새로워졌습니다. iPhone에서는 맨 위에 실제 표지가 선명하게 놓이고 뒤에는 표지 색이 은은하게 번집니다. 그 아래로 제목(탭하면 전체 제목), 작가와 그림 작가(이름을 누르면 다른 작품), 그리고 사용자 언어로 표시되는 연재 상태, 챕터 수, 소스, 최근 업데이트를 담은 차분한 한 줄이 이어집니다. 넓은 '읽기' 또는 '계속' 버튼에는 읽던 위치가 표시되고, 옆에 '즐겨찾기', '처음부터', 다른 소스에도 있는 작품이면 '소스 전환'이 있습니다. 줄거리는 '더 보기'로 펼치고, 장르는 깔끔한 칩으로, 챕터는 제목과 날짜가 있는 정돈된 목록으로 보이며, 읽은 챕터는 흐리게 체크 표시되고 읽는 중인 챕터는 따로 표시됩니다. iPad에서는 표지가 정보 옆에 놓이고 챕터는 두 열의 카드로 보입니다. Mac도 같은 링크, 정보 줄, 챕터 카드를 씁니다. 모든 소스에서 업데이트 날짜가 일반 날짜로 표시되고, Tachiyomi 소스는 챕터마다 날짜를 보여 줍니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "character.bubble",
+          "title": {
+            "en": "Comic Translation Reads Ahead",
+            "zh-Hans": "漫画翻译会提前进行",
+            "zh-Hant": "漫畫翻譯會提前進行",
+            "ja": "マンガの翻訳が先読みに",
+            "ko": "만화 번역이 미리 진행됩니다"
+          },
+          "detail": {
+            "en": "Translate in the comic reader is now a switch: while it's on, pages are translated as you read. The page you're reading goes first, then the rest of the screen and the next three pages, on into the next chapter, so pages are often ready before you reach them, and pages you've scrolled past are skipped. With the AI engine up to three pages are translated at once and long pages get all their lines; tall webtoon strips also find far more lines. The pill now shows which page is being translated and how many are waiting, names the engine and fills a small ring as the lines come back. A page that times out says so; turn translation off and on to retry.",
+            "zh-Hans": "漫画阅读器里的“翻译”现在是一个开关：打开后，边读边翻译。正在读的这一页最先翻译，然后是屏幕上的其他页和接下来的 3 页，一直到下一章，所以很多页在你读到之前就已经翻好；已经滑过的页会跳过。使用 AI 引擎时最多同时翻译 3 页，长页面的每一行都会翻译；很高的条漫也能识别出多得多的文字。提示胶囊现在会显示正在翻译第几页、还有几页在等，标明所用的引擎，并用一个小圆环显示这一页的进度。某一页超时时会明确提示，关掉再打开翻译即可重试。",
+            "zh-Hant": "漫畫閱讀器裡的「翻譯」現在是一個開關：打開後，邊讀邊翻譯。正在讀的這一頁最先翻譯，然後是螢幕上的其他頁和接下來的 3 頁，一直到下一章，所以很多頁在你讀到之前就已經翻好；已經滑過的頁會跳過。使用 AI 引擎時最多同時翻譯 3 頁，長頁面的每一行都會翻譯；很高的條漫也能辨識出多得多的文字。提示膠囊現在會顯示正在翻譯第幾頁、還有幾頁在等，標明所用的引擎，並用一個小圓環顯示這一頁的進度。某一頁逾時時會明確提示，關掉再打開翻譯即可重試。",
+            "ja": "マンガリーダーの「翻訳」はスイッチになり、オンの間は読み進めながら翻訳します。読んでいるページが最優先で、次に画面上のほかのページ、その先の 3 ページと、次の話まで続けて翻訳するので、多くのページは読む前に翻訳が終わっています。スクロールで通り過ぎたページは飛ばします。AI エンジンでは最大 3 ページを同時に翻訳し、長いページもすべての行を翻訳します。縦に長い Webtoon もずっと多くの行を読み取れるようになりました。表示のカプセルには翻訳中のページと待っているページ数、使っているエンジンが出て、小さなリングで進み具合が分かります。時間切れになったページはそう表示されます。翻訳をオフにしてからオンにすると再試行できます。",
+            "ko": "만화 리더의 '번역'이 스위치가 되어, 켜 두면 읽는 동안 번역합니다. 읽고 있는 페이지가 가장 먼저, 그다음 화면의 다른 페이지와 이어지는 3페이지를 다음 챕터까지 번역하므로 읽기 전에 번역이 끝나 있는 경우가 많고, 스크롤로 지나간 페이지는 건너뜁니다. AI 엔진에서는 최대 3페이지를 동시에 번역하고 긴 페이지도 모든 줄을 번역합니다. 세로로 긴 웹툰도 훨씬 많은 줄을 인식합니다. 표시 캡슐에는 번역 중인 페이지와 대기 중인 페이지 수, 사용하는 엔진이 나오고 작은 링으로 진행 상황을 보여 줍니다. 시간이 초과된 페이지는 그렇다고 알려 주며, 번역을 껐다 켜면 다시 시도합니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "arrow.down.circle",
+          "title": {
+            "en": "Comic Browsing, Caching and Saving",
+            "zh-Hans": "漫画浏览、缓存和保存",
+            "zh-Hant": "漫畫瀏覽、快取和儲存",
+            "ja": "マンガの閲覧・キャッシュ・保存",
+            "ko": "만화 둘러보기, 캐시, 저장"
+          },
+          "detail": {
+            "en": "The comics browse header now looks like Music's: the source name opens its categories, a round button switches between your comic sources and another searches this source. A comic's chapters can be filtered to Unread, Cached or Bookmarks. When choosing chapters to cache, tap the first one and long-press the last for Select to Here; Cache Next Unread queues the next 1, 5 or 10 unread chapters, and Pre-cache Next Chapter in Page Adjustments caches the following chapter while you read (off by default). With Cache on Wi-Fi Only on, comic caching now waits for Wi-Fi too. Save Page in the reader's menu saves the page to Photos (to Pictures on the Mac). When adding a server, the new Path field opens it straight in a folder, and a folder of comic archives can Show as Posters, each with its first page as the cover.",
+            "zh-Hans": "漫画浏览页顶部现在和“音乐”页一样：点源名称打开它的分类，一个圆形按钮用来切换漫画源，另一个在此源中搜索。漫画的章节可以按“未读”“已缓存”“书签”筛选。选择要缓存的章节时，点第一章，再长按最后一章选“选到此章”；“缓存接下来未读章节”可以排入接下来 1、5 或 10 章未读；“页面调节”里的“预缓存下一章”会在阅读时缓存下一章（默认关闭）。打开“仅在 Wi-Fi 下缓存”后，漫画缓存现在也会等待 Wi-Fi。阅读器菜单里的“保存本页”会把当前页存入照片（Mac 上存到“图片”文件夹）。添加服务器时，新增的“路径”栏可以直接打开某个文件夹；装满漫画压缩包的文件夹可以“以海报显示”，每个压缩包用第一页做封面。",
+            "zh-Hant": "漫畫瀏覽頁頂部現在和「音樂」頁一樣：點來源名稱打開它的分類，一個圓形按鈕用來切換漫畫來源，另一個在此來源中搜尋。漫畫的章節可以按「未讀」「已快取」「書籤」篩選。選擇要快取的章節時，點第一章，再長按最後一章選「選到此章」；「快取接下來未讀章節」可以排入接下來 1、5 或 10 章未讀；「頁面調節」裡的「預先快取下一章」會在閱讀時快取下一章（預設關閉）。打開「僅在 Wi-Fi 下快取」後，漫畫快取現在也會等待 Wi-Fi。閱讀器選單裡的「儲存本頁」會把目前頁面存到照片（Mac 上存到「圖片」檔案夾）。加入伺服器時，新增的「路徑」欄可以直接打開某個資料夾；裝滿漫畫壓縮檔的資料夾可以「以海報顯示」，每個壓縮檔用第一頁當封面。",
+            "ja": "マンガの閲覧ページ上部が「ミュージック」と同じ形になりました。ソース名でカテゴリを開き、丸いボタンでマンガソースを切り替え、もう一つのボタンでこのソースを検索します。作品の話は「未読」「キャッシュ済み」「ブックマーク」で絞り込めます。キャッシュする話を選ぶときは、最初の話をタップし、最後の話を長押しして「ここまで選択」。「次の未読をキャッシュ」で次の未読 1・5・10 話をキューに入れられ、「ページ調整」の「次の話を事前にキャッシュ」は読んでいる間に次の話をキャッシュします（初期設定はオフ）。「Wi-Fi 接続時のみキャッシュ」がオンなら、マンガのキャッシュも Wi-Fi を待つようになりました。リーダーのメニューの「このページを保存」で、ページを写真に保存できます（Mac では「ピクチャ」フォルダ）。サーバを追加するときは新しい「パス」欄で特定のフォルダから開け、マンガのアーカイブが入ったフォルダは「ポスターで表示」で、各アーカイブの 1 ページ目をカバーにして並べられます。",
+            "ko": "만화 둘러보기 페이지 위쪽이 '음악'과 같은 모양이 되었습니다. 소스 이름을 누르면 카테고리가 열리고, 둥근 버튼으로 만화 소스를 전환하며, 다른 버튼으로 이 소스에서 검색합니다. 작품의 챕터를 '읽지 않음', '캐시됨', '책갈피'로 필터링할 수 있습니다. 캐시할 챕터를 고를 때 첫 챕터를 탭하고 마지막 챕터를 길게 눌러 '여기까지 선택'을 고르세요. '다음 읽지 않은 챕터 캐시'는 다음 읽지 않은 1, 5, 10챕터를 대기열에 넣고, '페이지 조정'의 '다음 챕터 미리 캐시'는 읽는 동안 다음 챕터를 캐시합니다(기본값 끔). 'Wi-Fi에서만 캐시'가 켜져 있으면 이제 만화 캐시도 Wi-Fi를 기다립니다. 리더 메뉴의 '페이지 저장'은 페이지를 사진에 저장합니다(Mac에서는 '사진' 폴더). 서버를 추가할 때 새 '경로' 칸으로 특정 폴더에서 바로 열 수 있고, 만화 압축 파일이 든 폴더는 '포스터로 보기'로 각 파일의 첫 페이지를 표지로 보여 줍니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "square.grid.2x2",
+          "title": {
+            "en": "A New Sources Overview",
+            "zh-Hans": "全新的点播源概览",
+            "zh-Hant": "全新的隨選來源概覽",
+            "ja": "配信ソースの新しい概要ページ",
+            "ko": "새로운 소스 개요 화면"
+          },
+          "detail": {
+            "en": "On iPhone, iPad and Mac, Sources opens on a short overview: a summary card at the top, a sideways shelf of your subscriptions with the eight you used most recently first (with See All and Turned Off), and tiles for the rest of your library. Every subscription card opens its source list; one that's off, failed to update or is empty says why, with Turn On or Refresh. Source groups now work like playlists: Add to Group keeps the source in its subscription as well. A subscription whose sources you hid keeps its card. Removing a subscription now also forgets its Source Variables, cookies and drive answers, and Source Variables marks what removed subscriptions left behind so you can delete it all at once. When a cloud drive no longer accepts your saved sign-in, its page now says Sign-In Expired and offers Sign In Again, which replaces the old sign-in without signing out first, and the page loads again when you come back.",
+            "zh-Hans": "在 iPhone、iPad 和 Mac 上，“点播源”现在先打开一个简短的概览：顶部是汇总卡片，下面是可以横向滑动的订阅栏，最近用过的 8 个订阅排在最前（旁边有“查看全部”和“已关闭”），其余是资料库的各个卡片。点任何订阅卡片都会进入它的源列表；已关闭、更新失败或没有源的订阅会说明原因，并提供“开启”或“刷新”。点播源分组现在像歌单一样：“加入分组”后，这个源仍然留在原来的订阅里。隐藏了其中的源的订阅也会保留它的卡片。删除订阅时，现在会一并清除它的插件源变量、Cookie 和网盘授权；“插件源变量”会标出已删除订阅留下的内容，可以一次全部删除。网盘不再接受保存的登录信息时，它的页面现在会显示“登录已过期”并提供“重新登录”，无需先退出登录就能换上新的登录；回来后页面会重新加载。",
+            "zh-Hant": "在 iPhone、iPad 和 Mac 上，「隨選來源」現在先打開一個簡短的概覽：頂部是匯總卡片，下面是可以橫向滑動的訂閱列，最近用過的 8 個訂閱排在最前（旁邊有「查看全部」和「已關閉」），其餘是資料庫的各個卡片。點任何訂閱卡片都會進入它的來源列表；已關閉、更新失敗或沒有來源的訂閱會說明原因，並提供「開啟」或「重新整理」。隨選來源分組現在像歌單一樣：「加入群組」後，這個來源仍然留在原本的訂閱裡。隱藏了其中來源的訂閱也會保留它的卡片。刪除訂閱時，現在會一併清除它的外掛來源變數、Cookie 和網盤授權；「外掛來源變數」會標出已刪除訂閱留下的內容，可以一次全部刪除。網盤不再接受儲存的登入資訊時，它的頁面現在會顯示「登入已過期」並提供「重新登入」，不必先登出就能換上新的登入；回來後頁面會重新載入。",
+            "ja": "iPhone、iPad、Mac では、「配信ソース」が短い概要ページから始まるようになりました。上部にまとめのカード、その下に横にスクロールできる配信設定の棚があり、最近使った 8 件が先頭に並びます（「すべて表示」と「オフにしたもの」付き）。残りはライブラリのタイルです。どの配信設定のカードもソース一覧を開きます。オフ、更新失敗、ソースなしの配信設定は理由を表示し、「オンにする」か「更新」を出します。配信ソースのグループはプレイリストのように働き、「グループに追加」してもソースは元の配信設定に残ります。ソースを隠した配信設定もカードが残ります。配信設定を削除すると、そのソース変数、Cookie、ドライブへのアクセスの回答も消えるようになり、「ソース変数」では削除済みの配信設定が残したものに印が付き、まとめて削除できます。クラウドドライブが保存済みのサインインを受け付けなくなると、そのページに「サインインの期限切れ」と「もう一度サインイン」が表示され、サインアウトせずに新しいサインインに置き換えられます。戻るとページが読み込み直されます。",
+            "ko": "iPhone, iPad, Mac에서 '소스'가 짧은 개요 화면으로 시작합니다. 위에는 요약 카드, 그 아래에는 옆으로 넘기는 구독 선반이 있어 최근에 쓴 구독 8개가 먼저 나오고('모두 보기'와 '꺼짐' 포함), 나머지는 보관함 타일입니다. 모든 구독 카드는 소스 목록을 열고, 꺼져 있거나 업데이트에 실패했거나 비어 있는 구독은 이유를 보여 주며 '켜기' 또는 '새로 고침'을 제공합니다. 소스 그룹은 이제 플레이리스트처럼 동작해서 '그룹에 추가'해도 소스가 원래 구독에 남습니다. 소스를 숨긴 구독도 카드가 유지됩니다. 구독을 삭제하면 이제 그 소스 변수, 쿠키, 드라이브 접근 응답도 함께 지워지며, '소스 변수'에서 삭제된 구독이 남긴 항목을 표시해 한 번에 지울 수 있습니다. 클라우드 드라이브가 저장된 로그인을 더 이상 받지 않으면 해당 페이지에 '로그인 만료됨'과 '다시 로그인'이 나오고, 로그아웃하지 않고도 새 로그인으로 바꿀 수 있으며, 돌아오면 페이지를 다시 불러옵니다."
+          }
+        },
+        {
+          "symbol": "magnifyingglass",
+          "title": {
+            "en": "Search Range, Saved Groups and Media Badges",
+            "zh-Hans": "搜索范围、固定分组和媒体徽章",
+            "zh-Hant": "搜尋範圍、固定分組和媒體徽章",
+            "ja": "検索対象、保存グループ、メディアバッジ",
+            "ko": "검색 범위, 저장 그룹, 미디어 배지"
+          },
+          "detail": {
+            "en": "On a title page from Discover, Change Source now starts with a Sources to Search row, and the message shown when none of your sources has the title has a Sources to Search button; changing the range searches again right away (iPhone, iPad and Mac). Sources to Search can keep your current ticks as a named group, so switching the whole search range takes one tap. Media Badges in Settings is now a page where each kind (resolution, dynamic range, audio, frame rate, disc and remux, video format) can be turned off on its own, on every device. On iPhone and iPad, Expand Category Filters in Appearance & Tab Bar shows each filter group as its own row of choices (off by default). On a full-width iPad, Edit in the sidebar now lets you drag sections into a new order. On iPhone, Watch Now's backdrop blends between covers as you swipe, like Discover's. Local Cache now also shows the part of Plugins that's kept.",
+            "zh-Hans": "从“发现”打开的作品页上，“换源”现在第一行就是“搜索范围”；没有任何源有这部作品时，提示旁也有“搜索范围”按钮；改完范围会立刻重新搜索（iPhone、iPad 和 Mac）。“搜索范围”可以把当前勾选存为带名字的分组，一点就能切换整个搜索范围。设置里的“媒体徽章”现在是一个页面，每一类（分辨率、动态范围、音频、帧率、原盘与 REMUX、视频格式）都能单独关闭，所有设备都支持。在 iPhone 和 iPad 上，“外观与标签栏”里的“展开分类筛选”会把每组筛选条件显示成单独的一行选项（默认关闭）。在全宽显示的 iPad 上，边栏的“编辑”现在可以拖动调整栏目顺序。在 iPhone 上，“现在观看”的背景会随着滑动在封面之间渐变，和“发现”一样。“本地缓存”现在还会显示插件中保留的部分。",
+            "zh-Hant": "從「探索」打開的作品頁上，「換源」現在第一列就是「搜尋範圍」；沒有任何來源有這部作品時，提示旁也有「搜尋範圍」按鈕；改完範圍會立刻重新搜尋（iPhone、iPad 和 Mac）。「搜尋範圍」可以把目前勾選存為有名稱的分組，一點就能切換整個搜尋範圍。設定裡的「媒體徽章」現在是一個頁面，每一類（解析度、動態範圍、音訊、影格率、原盤與 REMUX、影片格式）都能單獨關閉，所有裝置都支援。在 iPhone 和 iPad 上，「外觀與標籤列」裡的「展開分類篩選」會把每組篩選條件顯示成單獨的一列選項（預設關閉）。在全寬顯示的 iPad 上，側邊欄的「編輯」現在可以拖動調整欄目順序。在 iPhone 上，「立即觀看」的背景會隨著滑動在封面之間漸變，和「探索」一樣。「本機快取」現在還會顯示外掛中保留的部分。",
+            "ja": "「見つける」から開いた作品ページでは、「ソースを切り替え」の一番上に「検索対象」の行が加わり、どのソースにもその作品がないときの表示にも「検索対象」ボタンが付きました。範囲を変えるとすぐに検索し直します（iPhone、iPad、Mac）。「検索対象」では現在のチェックを名前付きのグループとして保存でき、検索範囲全体をワンタップで切り替えられます。設定の「メディアバッジ」はページになり、種類ごと（解像度、ダイナミックレンジ、オーディオ、フレームレート、ディスクと REMUX、映像フォーマット）に個別にオフにできます。すべてのデバイスで使えます。iPhone と iPad では、「外観とタブバー」の「カテゴリフィルターを展開」で、各フィルターグループを選択肢の行として並べられます（初期設定はオフ）。全幅表示の iPad では、サイドバーの「編集」でセクションをドラッグして並べ替えられるようになりました。iPhone では「今すぐ観る」の背景がスワイプに合わせてカバー同士で混ざり合うようになりました（「見つける」と同じ）。「ローカルキャッシュ」ではプラグインのうち残しておく分も表示されます。",
+            "ko": "'둘러보기'에서 연 작품 페이지의 '소스 변경' 맨 위에 '검색할 소스' 줄이 생겼고, 어떤 소스에도 작품이 없을 때의 안내에도 '검색할 소스' 버튼이 있습니다. 범위를 바꾸면 바로 다시 검색합니다(iPhone, iPad, Mac). '검색할 소스'에서는 현재 선택을 이름 있는 그룹으로 저장해 검색 범위 전체를 한 번에 바꿀 수 있습니다. 설정의 '미디어 배지'는 이제 페이지가 되어 종류별(해상도, 다이내믹 레인지, 오디오, 프레임 레이트, 디스크와 REMUX, 비디오 형식)로 따로 끌 수 있으며, 모든 기기에서 됩니다. iPhone과 iPad에서는 '모양 및 탭 막대'의 '카테고리 필터 펼치기'로 필터 그룹마다 선택지를 한 줄씩 보여 줍니다(기본값 끔). 전체 너비의 iPad에서는 사이드바 '편집'에서 섹션을 끌어 순서를 바꿀 수 있습니다. iPhone에서는 '지금 보기' 배경이 스와이프에 맞춰 표지 사이에서 섞입니다('둘러보기'와 같음). '로컬 캐시'는 이제 플러그인 중 유지되는 부분도 보여 줍니다."
+          }
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "Playback: Next Episode in PiP, AV1 and Seasons",
+            "zh-Hans": "播放：画中画接着播、AV1 和多季",
+            "zh-Hant": "播放：子母畫面接著播、AV1 和多季",
+            "ja": "再生：PiP で次のエピソード、AV1、シーズン",
+            "ko": "재생: PIP 다음 회차, AV1, 시즌"
+          },
+          "detail": {
+            "en": "Cloud-drive MKV episodes played through a plugin now go on to the next episode in Picture in Picture. An AV1 video your device can't decode no longer plays its sound with no picture: that video switches to AetherEngine and says so, even with Player Engine set to AVPlayer. When a source lists each season as its own title, Other Seasons has a new All Seasons' Episodes page with every season's episodes grouped by season. Waifu2x has a Denoise level (Off, Low, Medium or High) for videos and comic pages. Danmaku no longer matches a file from another season of the same show. Cached episodes stay in Continue Watching after their source is gone and play from the cache. On iPhone, coming back to a watch page only resumes by itself with Play Automatically on.",
+            "zh-Hans": "通过插件播放的网盘 MKV 剧集，现在在画中画里也会接着播下一集。设备无法解码的 AV1 视频不再只有声音没有画面：这个视频会改用 AetherEngine 播放并给出提示，即使“播放内核”选的是 AVPlayer。源把每一季列成单独的作品时，“选季”里新增“全部季集数”页面，按季分组列出所有剧集。Waifu2x 新增“降噪”档位（关闭、低、中、高），视频和漫画页面都适用。弹幕不再匹配到同一部作品其他季的文件。缓存的剧集在源被删除后仍会留在“继续观看”里，并直接从缓存播放。在 iPhone 上，回到观看页时只有打开“自动播放”才会自动续播。",
+            "zh-Hant": "透過外掛播放的網盤 MKV 劇集，現在在子母畫面裡也會接著播下一集。裝置無法解碼的 AV1 影片不再只有聲音沒有畫面：這部影片會改用 AetherEngine 播放並給出提示，即使「播放核心」選的是 AVPlayer。來源把每一季列成單獨的作品時，「選季」裡新增「全部季集數」頁面，按季分組列出所有劇集。Waifu2x 新增「降噪」檔位（關閉、低、中、高），影片和漫畫頁面都適用。彈幕不再匹配到同一部作品其他季的檔案。快取的劇集在來源被刪除後仍會留在「繼續觀看」裡，並直接從快取播放。在 iPhone 上，回到觀看頁時只有打開「自動播放」才會自動續播。",
+            "ja": "プラグイン経由で再生するクラウドドライブの MKV エピソードが、ピクチャ・イン・ピクチャでも次のエピソードに進むようになりました。デバイスでデコードできない AV1 動画が音だけで映像なしになることはなくなり、その動画は AetherEngine に切り替えて再生し、そのことを表示します（「再生エンジン」が AVPlayer でも同じです）。シーズンごとに別の作品として載せているソースでは、「ほかのシーズン」に「全シーズンのエピソード」ページが加わり、全シーズンのエピソードをシーズン別に並べます。Waifu2x に「ノイズ除去」のレベル（オフ・低・中・高）が加わり、動画とマンガのページの両方に効きます。弾幕コメントが同じ作品の別シーズンのファイルに一致することはなくなりました。キャッシュしたエピソードは、ソースがなくなっても「視聴を続ける」に残り、キャッシュから再生されます。iPhone では、視聴ページに戻ったときに自動で再開するのは「自動再生」がオンのときだけになりました。",
+            "ko": "플러그인으로 재생하는 클라우드 드라이브 MKV 회차가 이제 PIP에서도 다음 회차로 넘어갑니다. 기기에서 디코딩할 수 없는 AV1 동영상이 소리만 나고 화면이 안 나오던 문제가 사라졌습니다. 그런 동영상은 '재생 엔진'이 AVPlayer여도 AetherEngine으로 바꿔 재생하고 알려 줍니다. 시즌마다 별도 작품으로 올리는 소스에서는 '다른 시즌'에 '모든 시즌 에피소드' 페이지가 생겨 모든 시즌의 회차를 시즌별로 보여 줍니다. Waifu2x에 '노이즈 제거' 단계(끔, 낮음, 중간, 높음)가 생겼고 동영상과 만화 페이지 모두에 적용됩니다. 탄막이 같은 작품의 다른 시즌 파일과 맞춰지지 않습니다. 캐시한 회차는 소스가 사라져도 '이어서 보기'에 남고 캐시에서 재생됩니다. iPhone에서는 시청 페이지로 돌아올 때 '자동 재생'이 켜져 있을 때만 저절로 이어서 재생합니다."
+          }
+        },
+        {
+          "symbol": "music.note",
+          "title": {
+            "en": "Podcast Lists and Your Own Music Servers",
+            "zh-Hans": "播客列表和你自己的音乐服务器",
+            "zh-Hant": "播客清單和你自己的音樂伺服器",
+            "ja": "ポッドキャストのリストと自分の音楽サーバー",
+            "ko": "팟캐스트 목록과 나만의 음악 서버"
+          },
+          "detail": {
+            "en": "Importing an OPML list now sends its podcasts to Music › Podcasts, while its article feeds still go to RSS; podcasts that an earlier import put in RSS move across. A show's menu in Podcasts can Turn Off the show on this device: it's dimmed, isn't refreshed and leaves your new episodes, and its episodes and places are kept. Your own music servers now join Play Order and the Audio Source sheet, first by default, so a song from search, charts or playlists plays from your server when it has the same recording, on Apple TV too. On iPhone and iPad, Auto-Hide Controls in Lyrics in Music Settings (off by default) fades the title, progress bar and buttons after three seconds; tap to bring them back. The lyrics panel shows the quality under the progress bar, playlist and chart headers no longer push the page wider at large text sizes, and some LX sources that were refused import again. On the Mac, the Music page no longer shows a window title over the covers, and the toolbar stays hidden under Now Playing, also in full screen.",
+            "zh-Hans": "导入 OPML 列表时，其中的播客现在会进入“音乐 › 播客”，文章订阅仍然进入 RSS；之前导入时放进 RSS 的播客也会移过去。在“播客”里，节目的菜单可以在本设备上“关闭”这个节目：它会变暗、不再刷新，也不再出现在新单集里，已有的单集和播放位置都会保留。你自己的音乐服务器现在加入了“播放顺序”和“音源”面板，默认排在最前；搜索、榜单或歌单里的歌，只要你的服务器上有同一录音，就会从你的服务器播放，Apple TV 也一样。在 iPhone 和 iPad 上，“音乐设置”里的“歌词界面自动隐藏控件”（默认关闭）会在 3 秒后淡出标题、进度条和按钮，点一下就会回来。歌词面板的音质标签移到了进度条下方；大字号时歌单和榜单的顶部不再把页面撑宽；一些原来导入失败的 LX 源又能导入了。在 Mac 上，“音乐”页不再在封面上显示窗口标题，“正在播放”盖住窗口时工具栏也保持隐藏，全屏时同样如此。",
+            "zh-Hant": "匯入 OPML 清單時，其中的播客現在會進入「音樂 › 播客」，文章訂閱仍然進入 RSS；之前匯入時放進 RSS 的播客也會移過去。在「播客」裡，節目的選單可以在本裝置上「關閉」這個節目：它會變暗、不再重新整理，也不再出現在新單集裡，已有的單集和播放位置都會保留。你自己的音樂伺服器現在加入了「播放順序」和「音源」面板，預設排在最前；搜尋、榜單或歌單裡的歌，只要你的伺服器上有同一錄音，就會從你的伺服器播放，Apple TV 也一樣。在 iPhone 和 iPad 上，「音樂設定」裡的「歌詞介面自動隱藏控制項」（預設關閉）會在 3 秒後淡出標題、進度條和按鈕，點一下就會回來。歌詞面板的音質標籤移到了進度條下方；大字級時歌單和榜單的頂部不再把頁面撐寬；一些原本匯入失敗的 LX 來源又能匯入了。在 Mac 上，「音樂」頁不再在封面上顯示視窗標題，「正在播放」蓋住視窗時工具列也保持隱藏，全螢幕時同樣如此。",
+            "ja": "OPML のリストを読み込むと、ポッドキャストは「ミュージック › ポッドキャスト」に入り、記事のフィードはこれまでどおり RSS に入ります。以前の読み込みで RSS に入ったポッドキャストも移動します。「ポッドキャスト」では番組のメニューから、このデバイスでその番組を「オフにする」ことができます。オフの番組は薄く表示され、更新されず、新しいエピソードの一覧からも外れますが、エピソードと再生位置は残ります。自分の音楽サーバーが「再生順」と「音源」シートに加わり、初期設定では先頭に並びます。検索、チャート、プレイリストの曲も、サーバーに同じ録音があればサーバーから再生します（Apple TV でも同じ）。iPhone と iPad では、「ミュージック設定」の「歌詞表示中にコントロールを自動で隠す」（初期設定はオフ）で、3 秒後にタイトル、プログレスバー、ボタンが消え、タップで戻ります。歌詞パネルの音質表示はプログレスバーの下に移り、大きな文字サイズでもプレイリストやチャートの見出しがページを横に広げなくなり、読み込めなかった一部の LX ソースがまた読み込めるようになりました。Mac では「ミュージック」ページのカバーにウインドウのタイトルが重ならなくなり、「再生中」がウインドウを覆っている間はフルスクリーンでもツールバーが隠れたままです。",
+            "ko": "OPML 목록을 가져오면 이제 팟캐스트는 '음악 › 팟캐스트'로, 글 피드는 예전처럼 RSS로 들어갑니다. 이전에 가져오면서 RSS에 들어간 팟캐스트도 옮겨집니다. '팟캐스트'에서 프로그램 메뉴로 이 기기에서 그 프로그램을 '끄기'할 수 있습니다. 끈 프로그램은 흐리게 표시되고, 새로 고침되지 않으며, 새 에피소드 목록에서도 빠지지만 에피소드와 재생 위치는 남습니다. 나만의 음악 서버가 이제 '재생 순서'와 '음원' 시트에 들어가며 기본으로 맨 앞에 옵니다. 검색, 차트, 플레이리스트의 곡도 서버에 같은 녹음이 있으면 서버에서 재생합니다(Apple TV도 마찬가지). iPhone과 iPad에서는 '음악 설정'의 '가사 화면에서 컨트롤 자동 숨기기'(기본값 끔)로 3초 뒤 제목, 진행 막대, 버튼이 사라지고 탭하면 다시 나타납니다. 가사 패널의 음질 표시는 진행 막대 아래로 옮겨졌고, 큰 글자 크기에서도 플레이리스트와 차트 머리글이 페이지를 넓히지 않으며, 가져오지 못하던 일부 LX 소스를 다시 가져올 수 있습니다. Mac에서는 '음악' 페이지의 표지 위에 창 제목이 더 이상 보이지 않고, '지금 재생 중'이 창을 덮는 동안에는 전체 화면에서도 도구 막대가 숨겨진 채로 있습니다."
+          }
+        },
+        {
+          "symbol": "waveform",
+          "title": {
+            "en": "Read Novels Aloud with AI Voices",
+            "zh-Hans": "用 AI 语音朗读小说",
+            "zh-Hant": "用 AI 語音朗讀小說",
+            "ja": "小説を AI 音声で読み上げ",
+            "ko": "AI 음성으로 소설 읽어 주기"
+          },
+          "detail": {
+            "en": "Read Aloud can now use your own AI speech service: pick AI Voice in the voice list and open its settings to choose MiMo, Doubao, OpenAI or another compatible service, enter the endpoint, model, voice and API key, and check it with Test Voice. The key stays in this device's Keychain and isn't synced. The scroll layout now justifies text like the paged layout, and a book source's explore search field is easier to tap and puts the keyboard away. Opening a book with the Curl page turn no longer closes the app on iPhone and iPad, and on the Mac the Novels settings no longer offer Curl, which only works on iPhone and iPad.",
+            "zh-Hans": "“朗读”现在可以使用你自己的 AI 语音服务：在声音列表里选“AI 语音”，打开它的设置，选择 MiMo、豆包、OpenAI 或其他兼容服务，填好接口地址、模型、音色和 API 密钥，再用“测试语音”试听。密钥只保存在本设备的钥匙串里，不会同步。滚动排版现在也像翻页排版一样两端对齐；书源发现页的搜索框更容易点中，也会收起键盘。在 iPhone 和 iPad 上，用“仿真”翻页打开书不再闪退；在 Mac 上，“小说”设置不再提供“仿真”，因为它只在 iPhone 和 iPad 上有效。",
+            "zh-Hant": "「朗讀」現在可以使用你自己的 AI 語音服務：在聲音列表裡選「AI 語音」，打開它的設定，選擇 MiMo、豆包、OpenAI 或其他相容服務，填好端點位址、模型、音色和 API 金鑰，再用「測試語音」試聽。金鑰只儲存在本裝置的鑰匙圈裡，不會同步。捲動排版現在也像翻頁排版一樣左右對齊；書源探索頁的搜尋框更容易點中，也會收起鍵盤。在 iPhone 和 iPad 上，用「仿真」翻頁打開書不再閃退；在 Mac 上，「小說」設定不再提供「仿真」，因為它只在 iPhone 和 iPad 上有效。",
+            "ja": "「読み上げ」で自分の AI 音声サービスを使えるようになりました。声の一覧で「AI 音声」を選んで設定を開き、MiMo、Doubao、OpenAI、または互換サービスを選んで、エンドポイント、モデル、声、API キーを入力し、「音声をテスト」で確認します。キーはこのデバイスのキーチェーンにだけ保存され、同期されません。スクロール表示でもページ表示と同じように両端揃えになり、書籍ソースの発見ページの検索欄はタップしやすくなってキーボードも閉じるようになりました。iPhone と iPad では「めくり」で本を開いてもアプリが閉じなくなり、Mac では「小説」の設定に「めくり」が出なくなりました（iPhone と iPad でのみ使えるため）。",
+            "ko": "'소리 내어 읽기'에서 나만의 AI 음성 서비스를 쓸 수 있습니다. 음성 목록에서 'AI 음성'을 고르고 설정을 열어 MiMo, Doubao, OpenAI 또는 호환 서비스를 선택한 뒤 엔드포인트, 모델, 음성, API 키를 입력하고 '음성 테스트'로 확인하세요. 키는 이 기기의 키체인에만 저장되며 동기화되지 않습니다. 스크롤 레이아웃도 이제 페이지 레이아웃처럼 양쪽 정렬되고, 책 소스 탐색 페이지의 검색창은 누르기 쉬워졌으며 키보드도 내려갑니다. iPhone과 iPad에서 '말아 넘기기'로 책을 열어도 앱이 닫히지 않으며, Mac의 '소설' 설정에는 iPhone과 iPad에서만 동작하는 '말아 넘기기'가 더 이상 나오지 않습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Apple TV and Other Fixes",
+            "zh-Hans": "Apple TV 及其他修复",
+            "zh-Hant": "Apple TV 及其他修正",
+            "ja": "Apple TV とそのほかの修正",
+            "ko": "Apple TV 및 기타 수정"
+          },
+          "detail": {
+            "en": "On Apple TV, opening Live TV with some live plugins no longer makes the app quit, then quit again at every launch; an Apple TV caught in that loop recovers without reinstalling (it may stop once more on the first launch). On tvOS 17 and 18, Back on the top tab bar now goes to Watch Now, or back out of the section's page, before leaving the app. The player's title logo now always belongs to the video that's playing. Scrolling the Sources page no longer freezes the app, and a comic Global Search over many sources no longer runs out of memory. About 10 seconds after you leave Yingxia with nothing playing, idle CatPaw, Python and comic sources now give their memory back, so the system is less likely to close the app in the background; the next request to one of them may take a moment longer. A script source that really times out now says it took too long. Global Search's top bar text follows the app's appearance, and on the Mac the Novels gear and Edit Watch Now show their icons instead of an empty circle.",
+            "zh-Hans": "在 Apple TV 上，用某些直播插件打开“直播”后，App 不再退出、之后每次启动都退出；已经陷入这种情况的 Apple TV 无需重装就能恢复（第一次启动时可能还会再退出一次）。在 tvOS 17 和 18 上，在顶部标签栏按返回，会先回到“现在观看”或退出栏目里的页面，然后才离开 App。播放器的片名 Logo 现在只会是正在播放的影片的。滑动“点播源”页面不再让 App 卡死；在很多漫画源里进行全局搜索也不再耗尽内存。离开映匣约 10 秒且没有在播放时，空闲的 CatPaw、Python 和漫画源现在会释放内存，系统在后台关闭 App 的可能性更小；之后第一次使用这些源时可能会稍慢一点。脚本源真的超时时，提示现在会说明它响应太慢。全局搜索顶栏的文字会跟随 App 的外观；在 Mac 上，“小说”的齿轮和“编辑‘现在观看’”按钮显示图标，不再是空心圆。",
+            "zh-Hant": "在 Apple TV 上，用某些直播外掛打開「直播」後，App 不再結束、之後每次啟動都結束；已經陷入這種情況的 Apple TV 不必重新安裝就能恢復（第一次啟動時可能還會再結束一次）。在 tvOS 17 和 18 上，在頂部標籤列按返回，會先回到「立即觀看」或退出欄目裡的頁面，然後才離開 App。播放器的片名 Logo 現在只會是正在播放的影片的。滑動「隨選來源」頁面不再讓 App 卡死；在很多漫畫來源裡進行全域搜尋也不再耗盡記憶體。離開映匣約 10 秒且沒有在播放時，閒置的 CatPaw、Python 和漫畫來源現在會釋放記憶體，系統在背景關閉 App 的可能性更小；之後第一次使用這些來源時可能會稍慢一點。腳本來源真的逾時時，提示現在會說明它回應太慢。全域搜尋頂欄的文字會跟隨 App 的外觀；在 Mac 上，「小說」的齒輪和「編輯『立即觀看』」按鈕顯示圖示，不再是空心圓。",
+            "ja": "Apple TV で、一部のライブプラグインを使って「ライブ TV」を開いたときにアプリが終了し、その後起動するたびに終了する問題を直しました。この状態になった Apple TV も再インストールなしで回復します（最初の起動でもう一度止まることがあります）。tvOS 17 と 18 では、上部のタブバーで戻るを押すと、アプリを出る前に「今すぐ観る」に戻るか、セクション内のページから戻ります。プレーヤーの作品ロゴは、常に再生中の動画のものになりました。「配信ソース」ページをスクロールしてもアプリが固まらなくなり、多くのマンガソースを横断検索してもメモリ不足にならなくなりました。何も再生していない状態で映匣を離れて約 10 秒たつと、使われていない CatPaw、Python、マンガのソースがメモリを解放するので、バックグラウンドでシステムにアプリを終了されにくくなります。その後の最初のリクエストは少し時間がかかることがあります。スクリプトのソースが本当に時間切れになったときは、応答が遅すぎると表示されます。横断検索の上部バーの文字はアプリの外観に合わせて表示され、Mac では「小説」の歯車と「今すぐ観る」の「編集」ボタンが空の円ではなくアイコンで表示されます。",
+            "ko": "Apple TV에서 일부 라이브 플러그인으로 '라이브 TV'를 열면 앱이 종료되고 이후 실행할 때마다 종료되던 문제를 고쳤습니다. 이 상태에 빠진 Apple TV도 다시 설치하지 않고 회복됩니다(첫 실행에서 한 번 더 멈출 수 있습니다). tvOS 17과 18에서는 위쪽 탭 막대에서 뒤로를 누르면 앱을 나가기 전에 '지금 보기'로 가거나 섹션 안의 페이지에서 빠져나옵니다. 플레이어의 작품 로고는 이제 항상 재생 중인 동영상의 것입니다. '소스' 페이지를 스크롤해도 앱이 멈추지 않고, 많은 만화 소스에서 통합 검색을 해도 메모리가 부족해지지 않습니다. 아무것도 재생하지 않는 상태로 Yingxia를 떠나고 약 10초가 지나면, 쓰지 않는 CatPaw, Python, 만화 소스가 메모리를 돌려주므로 시스템이 백그라운드에서 앱을 닫을 가능성이 줄어듭니다. 그 뒤 이 소스들에 대한 첫 요청은 조금 더 걸릴 수 있습니다. 스크립트 소스가 실제로 시간 초과되면 이제 응답이 너무 느리다고 알려 줍니다. 통합 검색 상단 막대의 글자는 앱의 모양 설정을 따르며, Mac에서는 '소설'의 톱니바퀴와 '지금 보기' 편집 버튼이 빈 원 대신 아이콘으로 표시됩니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.58",
       "build": 97,
       "date": "2026-12-20",
