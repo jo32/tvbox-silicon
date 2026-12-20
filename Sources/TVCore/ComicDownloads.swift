@@ -299,6 +299,8 @@ public enum ComicDownloadRetry {
     @ObservationIgnored private var offWifiNow = true
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
+    /// The Wi-Fi Only switch as last seen, so only a change to it reschedules the queue.
+    @ObservationIgnored private var wifiOnlySeen = false
     @ObservationIgnored private var positions: [String: Int] = [:]
     @ObservationIgnored private var running: [String: (run: UUID, task: Task<Void, Never>)] = [:]
     /// Pages saved by running chapters, shown once a second rather than on every page.
@@ -340,8 +342,11 @@ public enum ComicDownloadRetry {
         // The switch lives in Settings and is written through `DownloadLibrary`; hearing the defaults
         // change is what stops chapters already running when it is turned on off Wi-Fi, and starts the
         // waiting ones when it is turned off.
+        // Every write to these defaults posts this (reading positions, other settings), so only a change to
+        // the switch itself reschedules.
+        wifiOnlySeen = defaults.bool(forKey: "downloadsWifiOnly")
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: defaults, queue: nil) { [weak self] _ in
-            Task { @MainActor in self?.schedule() }
+            Task { @MainActor in self?.wifiOnlyMaybeChanged() }
         }
         if starts { Task { @MainActor in self.schedule() } }
     }
@@ -475,6 +480,13 @@ public enum ComicDownloadRetry {
 
     /// Whether Cache on Wi-Fi Only holds the queue right now.
     private var heldForWifi: Bool { defaults.bool(forKey: "downloadsWifiOnly") && (offWifiStandIn?() ?? offWifiNow) }
+
+    private func wifiOnlyMaybeChanged() {
+        let now = defaults.bool(forKey: "downloadsWifiOnly")
+        guard now != wifiOnlySeen else { return }
+        wifiOnlySeen = now
+        schedule()
+    }
 
     private func pathChanged(offWifi: Bool) {
         guard offWifi != offWifiNow else { return }
