@@ -1703,8 +1703,12 @@
 "The source sent something that is not an image." = "ソースから画像ではないデータが届きました。";
 "This address is not a Venera source list." = "このアドレスは Venera のソースリストではありません。";
 "Not Yet Supported" = "未対応";
-"This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts." = "これは Tachiyomi/Mihon 拡張機能リポジトリです。Yingxia はまだ Tachiyomi ソース API を提供していないため、拡張機能はインストールも実行もできません。リポジトリの内容を確認できるよう一覧表示しています。ここのコミックソースは Venera スクリプトです。";
-"This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "これは Tachiyomi/Mihon 拡張機能パッケージです。Yingxia はまだ Tachiyomi ソース API を提供していないためインストールできません。ここのコミックソースは Venera スクリプトです。";
+"Chapter %@" = "第%@話";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）、TVBox の Python スパイダー（.py）、または Tachiyomi/Mihon 拡張機能（.jar）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
+"Source address (.js/.py/.jar)" = "ソースのアドレス（.js/.py/.jar）";
+"Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon 拡張機能は Yingxia のプラグインランタイムで動作し、中の各ソースが個別にインストールされます。JAR ビルドのない拡張機能はインストールできません。";
+"This Tachiyomi/Mihon extension has no sources Yingxia can run." = "この Tachiyomi/Mihon 拡張機能には Yingxia で実行できるソースがありません。";
+"This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "これは Tachiyomi/Mihon 拡張機能パッケージ（APK）です。Yingxia がインストールするのは拡張機能の JAR ビルドです。リポジトリを追加してそこからインストールするか、JAR アドレスを貼り付けてください。";
 "This chapter has no pages." = "この話にはページがありません。";
 "This comic source is no longer installed." = "このコミックソースはもうインストールされていません。";
 "This comic source does not offer that." = "このコミックソースにはその機能がありません。";

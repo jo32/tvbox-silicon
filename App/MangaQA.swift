@@ -3,7 +3,8 @@ import SwiftUI
 import TVCore
 
 /// Launch flags for screenshots and simulator checks of the Manga section (`-qaSection manga` plus):
-/// - `-qaMangaRepo 1` adds Venera's source list; `-qaMangaInstall <url,url>` installs those sources first.
+/// - `-qaMangaRepo 1` adds Venera's source list (`-qaMangaRepo <url>` another list, `-qaMangaRepoInstall <name,name>`
+///   installs its entries, by name or key); `-qaMangaInstall <url,url>` installs those sources first.
 /// - `-qaMangaSource <key>` picks the source the page browses; `-qaMangaMode vertical|leftToRight|rightToLeft` the reader.
 /// - `-qaMangaPage sources|repo|search|results` opens that page (`-qaMangaQuery <text>` searches; results: one source's).
 /// - `-qaMangaOpen <source>@<comic id>` opens a comic; with `-qaMangaRead 1 [-qaMangaChapter <n>] [-qaMangaStartPage <n>]` it reads; `-qaMangaChrome 1` keeps the reader bars up.
@@ -39,7 +40,16 @@ import TVCore
         started = true
         let defaults = UserDefaults.standard
         let store = MangaStore.shared
-        if defaults.bool(forKey: "qaMangaRepo") { store.addRepository(MangaSources.veneraRepository) }
+        // `-qaMangaRepo <url>` adds that list instead (a Tachiyomi/Mihon index.pb too); `-qaMangaRepoInstall <name,name>`
+        // installs those of its entries, the way a repository page's Install button does.
+        let repository = defaults.string(forKey: "qaMangaRepo").flatMap { $0.hasPrefix("http") ? URL(string: $0) : nil }
+        if let repository { store.addRepository(repository) } else if defaults.bool(forKey: "qaMangaRepo") { store.addRepository(MangaSources.veneraRepository) }
+        if let names = defaults.string(forKey: "qaMangaRepoInstall")?.split(separator: ",").map(String.init) {
+            do {
+                let entries = try await MangaSources.shared.entries(of: repository ?? MangaSources.veneraRepository)
+                for entry in entries where names.contains(entry.name) || names.contains(entry.key ?? "") { try await store.install(entry) }
+            } catch { print("QA manga repository install: \(error)") }
+        }
         if let list = defaults.string(forKey: "qaMangaInstall") {
             for address in list.split(separator: ",").compactMap({ URL(string: String($0).trimmingCharacters(in: .whitespaces)) }) {
                 let name = address.deletingPathExtension().lastPathComponent
@@ -62,7 +72,7 @@ import TVCore
         guard let openRoute else { return }
         switch defaults.string(forKey: "qaMangaPage") {
         case "sources": openRoute(Route { AnyView(MangaSourcesView()) })
-        case "repo": openRoute(Route { AnyView(MangaRepositoryView(url: MangaSources.veneraRepository)) })
+        case "repo": openRoute(Route { AnyView(MangaRepositoryView(url: repository ?? MangaSources.veneraRepository)) })
         case "search": openRoute(Route { AnyView(MangaSearchView()) })
         case "results":
             let source = defaults.string(forKey: "qaMangaSource") ?? store.currentSource?.key ?? "", keyword = defaults.string(forKey: "qaMangaQuery") ?? ""

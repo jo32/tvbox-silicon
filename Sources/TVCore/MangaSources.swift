@@ -8,8 +8,8 @@ public struct MangaRepositoryEntry: Codable, Hashable, Sendable, Identifiable {
     public var address: URL
     public var version: String
     public var description: String
-    /// False for a Tachiyomi/Mihon extension: listed so the viewer can see what a repository holds,
-    /// but Yingxia does not provide the Tachiyomi source API its package runs against, yet.
+    /// False for a Tachiyomi/Mihon extension with no JAR build: listed so the viewer can see
+    /// what a repository holds, but only the JAR runs in Yingxia's plugin runtime, not the APK.
     public var installable: Bool = true
     public var id: String { key ?? address.absoluteString }
 }
@@ -24,10 +24,14 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     public var installed: Date
     /// The script's checksum: a changed script restarts the source's runtime.
     public var revision: String
-    /// `"py"` for a TVBox Python spider read as a comic source (`ComicPythonSource`); nil for
-    /// a Venera script, as every source installed before Python spiders were read was.
+    /// `"py"` for a TVBox Python spider read as a comic source (`ComicPythonSource`);
+    /// `"tachiyomi"` for a source inside a Tachiyomi/Mihon extension (`TachiyomiSource`), kept
+    /// as its extension's `.jar`; nil for a Venera script, as every source installed before
+    /// the other kinds were read was. A Tachiyomi source's key is `<packageName>#<sourceId>`:
+    /// one entry per source, an extension may hold several, sharing the one archive.
     public var kind: String? = nil
     public var isPython: Bool { kind == "py" }
+    public var isTachiyomi: Bool { kind == "tachiyomi" }
     public var id: String { key }
 }
 
@@ -147,13 +151,28 @@ public final class MangaSources: @unchecked Sendable {
     public func installed(_ key: String) -> MangaInstalledSource? { lock.withLock { list.first { $0.key == key } } }
 
     func code(_ key: String) throws -> String {
-        try String(contentsOf: file(key), encoding: .utf8)
+        // A Tachiyomi source's archive is no script: it is never read as one.
+        let kind = installed(key)?.kind
+        return try String(contentsOf: file(key, kind: kind == "tachiyomi" ? nil : kind), encoding: .utf8)
     }
 
     func file(_ key: String) -> URL { file(key, kind: installed(key)?.kind) }
 
     func file(_ key: String, kind: String?) -> URL {
-        folder.appendingPathComponent(key + (kind == "py" ? ".py" : ".js"))
+        // An extension's sources share its archive, named for the package they came from.
+        if kind == "tachiyomi" { return folder.appendingPathComponent(Self.packageName(of: key) + ".jar") }
+        return folder.appendingPathComponent(key + (kind == "py" ? ".py" : ".js"))
+    }
+
+    /// The extension package a Tachiyomi source's key names, before its `#`.
+    static func packageName(of key: String) -> String {
+        key.split(separator: "#", maxSplits: 1).first.map(String.init) ?? key
+    }
+
+    /// The first installed source of an extension package, for a repository entry, which
+    /// names the package rather than any one of its sources.
+    public func installedExtension(_ packageName: String) -> MangaInstalledSource? {
+        lock.withLock { list.first { $0.isTachiyomi && Self.packageName(of: $0.key) == packageName } }
     }
 
     /// The source's script, downloaded again from where it came from when this device has none: a source another
@@ -171,6 +190,27 @@ public final class MangaSources: @unchecked Sendable {
             if let index = list.firstIndex(where: { $0.key == key }) { list[index].revision = PluginChecksum.sha256(data); save() }
         }
         return code
+    }
+
+    /// A Tachiyomi source's archive, downloaded again from where it came from when this device
+    /// has none, as a script is (`fetchedCode`): a source another device installed arrives
+    /// through iCloud sync as its name and address only. The extension's other sources share
+    /// the archive, so their revisions move with it.
+    func fetchedData(_ key: String) async throws -> Data {
+        if let data = try? Data(contentsOf: file(key)) { return data }
+        guard let origin = installed(key)?.origin else { return try Data(contentsOf: file(key)) }
+        let (data, _) = try await HTTPClient().get(origin)
+        try EmbeddedJarHost.refuseWebPage(data)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: file(key), options: .atomic)
+        let packageName = Self.packageName(of: key)
+        lock.withLock {
+            for index in list.indices where list[index].isTachiyomi && Self.packageName(of: list[index].key) == packageName {
+                list[index].revision = PluginChecksum.sha256(data)
+            }
+            save()
+        }
+        return data
     }
 
     /// Writes the lists; callers hold `lock`.
@@ -239,19 +279,66 @@ public final class MangaSources: @unchecked Sendable {
 
     // MARK: Sources
 
-    /// Downloads a source script and installs it, replacing an installed source with the same key.
-    /// A source list's entry names a Python spider, which does not describe itself: its key,
-    /// name and version are the entry's, so the list recognises it installed and updated.
+    /// Downloads a source and installs it, replacing an installed source with the same key: a
+    /// Venera script, a TVBox Python spider, or a Tachiyomi/Mihon extension's JAR, whose sources
+    /// each become an entry (the first of them is answered). An APK cannot run here; its
+    /// repository's JAR can. A source list's entry names a Python spider, which does not describe
+    /// itself: its key, name and version are the entry's, so the list recognises it installed and updated.
     @discardableResult
     public func install(from address: URL, entry: MangaRepositoryEntry? = nil) async throws -> MangaInstalledSource {
-        if ["apk", "jar"].contains(address.pathExtension.lowercased()) {
-            throw TVError.unsupported(L10n.text("This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts."))
+        if address.pathExtension.lowercased() == "apk" {
+            throw TVError.unsupported(L10n.text("This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address."))
         }
         // Fresh: a host serving the script with a long max-age would otherwise lock installs and
         // updates to the cached copy for days, so an updated source never arrives.
         let (data, _) = try await HTTPClient().get(address, fresh: true)
+        if address.pathExtension.lowercased() == "jar" {
+            return try await install(data: data, entry: entry, origin: address)
+        }
         try PluginDownloads.refuseWebPageScript(data)
         return try await install(code: String(decoding: data, as: UTF8.self), origin: address, entry: entry)
+    }
+
+    /// Installs a Tachiyomi/Mihon extension archive already downloaded, as a repository entry
+    /// names it. The host is asked which sources the archive holds before anything is kept, so
+    /// an archive with none Yingxia can run installs nothing.
+    @discardableResult
+    public func install(data: Data, entry: MangaRepositoryEntry?) async throws -> MangaInstalledSource {
+        try await install(data: data, entry: entry, origin: entry?.address)
+    }
+
+    @discardableResult
+    func install(data: Data, entry: MangaRepositoryEntry?, origin: URL?) async throws -> MangaInstalledSource {
+        let probed = try await TachiyomiHost.probe(data: data)
+        guard let packageName = probed.first?.packageName else {
+            throw TVError.unsupported(L10n.text("This Tachiyomi/Mihon extension has no sources Yingxia can run."))
+        }
+        let infos = probed.filter { $0.packageName == packageName }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: folder.appendingPathComponent(packageName + ".jar"), options: .atomic)
+        let revision = PluginChecksum.sha256(data)
+        let sources = infos.map { info in
+            MangaInstalledSource(key: info.key,
+                                 name: infos.count > 1 && !info.lang.isEmpty ? "\(info.name) (\(info.lang))" : info.name,
+                                 version: entry?.version ?? "", origin: origin, installed: Date(),
+                                 revision: revision, kind: "tachiyomi")
+        }
+        var stale: [String] = []
+        lock.withLock {
+            // A source the new archive no longer holds goes with the old one.
+            let keys = Set(sources.map(\.key))
+            stale = list.filter { $0.isTachiyomi && Self.packageName(of: $0.key) == packageName
+                && !keys.contains($0.key) }.map(\.key)
+            list.removeAll { stale.contains($0.key) }
+            for source in sources {
+                if let index = list.firstIndex(where: { $0.key == source.key }) { list[index] = source } else { list.append(source) }
+            }
+            save()
+        }
+        for key in stale + sources.map(\.key) { await MangaRuntime.shared.reset(key) }
+        Diagnostics.shared.record(.info, "manga.install",
+                                  "extension=\(packageName) sources=\(sources.count) version=\(entry?.version ?? "")")
+        return sources[0]
     }
 
     @discardableResult
@@ -290,12 +377,20 @@ public final class MangaSources: @unchecked Sendable {
     }
 
     public func remove(_ key: String) async {
+        let removed = installed(key)
+        var archive: URL?
         lock.withLock {
             list.removeAll { $0.key == key }
             save()
+            // An extension's archive goes only with its last source.
+            if removed?.isTachiyomi == true,
+               !list.contains(where: { $0.isTachiyomi && Self.packageName(of: $0.key) == Self.packageName(of: key) }) {
+                archive = file(key, kind: "tachiyomi")
+            }
         }
         try? FileManager.default.removeItem(at: file(key, kind: nil))
         try? FileManager.default.removeItem(at: file(key, kind: "py"))
+        if let archive { try? FileManager.default.removeItem(at: archive) }
         await forgetData(key)
         await MangaRuntime.shared.reset(key)
     }
@@ -312,9 +407,13 @@ public final class MangaSources: @unchecked Sendable {
         }
     }
 
-    /// Whether `entry` is newer than what is installed under its key.
+    /// Whether `entry` is newer than what is installed under its key. A Tachiyomi entry's key
+    /// is its package, so any of the extension's installed sources answers for it.
     public func hasUpdate(_ entry: MangaRepositoryEntry) -> Bool {
-        guard let key = entry.key, let current = installed(key) else { return false }
+        guard let key = entry.key else { return false }
+        let current = ["jar", "apk"].contains(entry.address.pathExtension.lowercased())
+            ? installedExtension(key) : installed(key)
+        guard let current else { return false }
         return Self.compare(entry.version, current.version) == .orderedDescending
     }
 
@@ -330,25 +429,30 @@ public final class MangaSources: @unchecked Sendable {
 
 /// A Tachiyomi/Mihon extension repository index (`index.pb`, or the same index as `index.json`),
 /// as keiyoushi publishes. Its extensions are Android packages (APK, and a JAR for desktop
-/// clients) written against the Tachiyomi source API. Yingxia already embeds a JVM for TVBox
-/// JAR spiders, but it does not provide that API (the `eu.kanade.tachiyomi.source` classes,
-/// OkHttp/RxJava surface and Android stubs an extension links against), so extensions cannot
-/// be installed or run here yet. The index is still worth reading: a viewer who pastes such
-/// an address can see which extensions the repository holds, in which languages, for which
-/// sites, instead of a bare "not a Venera source list".
+/// clients) written against the Tachiyomi source API, which the embedded JVM provides beside
+/// the TVBox spider API (`TachiyomiHost`): the JAR build installs, each of its sources as an
+/// entry. An extension with only an APK is still listed, so a viewer who pastes such an
+/// address can see what the repository holds instead of a bare "not a Venera source list".
 enum TachiyomiRepository {
     struct Extension {
         var name: String
         var packageName: String
         var packageURL: URL
+        /// Whether `packageURL` is the JAR build, the one that installs; an APK-only
+        /// extension is listed but not installable.
+        var isJar: Bool
         var version: String
         var languages: [String]
         var home: String
+        /// The sources the extension holds, as the index names them.
+        var sourceNames: [String] = []
 
         var entry: MangaRepositoryEntry {
-            let detail = [languages.joined(separator: ", "), home].filter { !$0.isEmpty }.joined(separator: " · ")
+            var parts = [languages.joined(separator: ", "), home]
+            if sourceNames.count > 1 { parts.append(sourceNames.joined(separator: ", ")) }
+            let detail = parts.filter { !$0.isEmpty }.joined(separator: " · ")
             return MangaRepositoryEntry(name: name, key: packageName, address: packageURL, version: version,
-                                        description: detail, installable: false)
+                                        description: detail, installable: isJar)
         }
     }
 
@@ -367,19 +471,20 @@ enum TachiyomiRepository {
               let items = list["extensions"] as? [[String: Any]], !items.isEmpty else { return nil }
         let extensions = items.compactMap { item -> Extension? in
             let resources = item["resources"] as? [String: Any]
+            let jar = MangaValue.string(resources?["jarUrl"]).flatMap { URL(string: $0) }
             guard let name = MangaValue.string(item["name"]),
                   let packageName = MangaValue.string(item["packageName"]),
-                  let package = (MangaValue.string(resources?["jarUrl"]) ?? MangaValue.string(resources?["apkUrl"]))
-                      .flatMap({ URL(string: $0) }) else { return nil }
+                  let package = jar ?? MangaValue.string(resources?["apkUrl"]).flatMap({ URL(string: $0) }) else { return nil }
             let sources = item["sources"] as? [[String: Any]] ?? []
             var languages: [String] = []
             for source in sources {
                 if let language = MangaValue.string(source["language"]), !languages.contains(language) { languages.append(language) }
             }
-            return Extension(name: name, packageName: packageName, packageURL: package,
+            return Extension(name: name, packageName: packageName, packageURL: package, isJar: jar != nil,
                              version: MangaValue.string(item["versionName"]) ?? "",
                              languages: languages,
-                             home: MangaValue.string(sources.first?["homeUrl"]) ?? "")
+                             home: MangaValue.string(sources.first?["homeUrl"]) ?? "",
+                             sourceNames: sources.compactMap { MangaValue.string($0["name"]) })
         }
         return extensions.count * 2 >= items.count ? extensions : nil
     }
@@ -411,6 +516,7 @@ enum TachiyomiRepository {
         var apk: URL?
         var jar: URL?
         var languages: [String] = []
+        var sourceNames: [String] = []
         while let field = reader.next() {
             switch field.number {
             case 1: name = field.text ?? name
@@ -427,6 +533,7 @@ enum TachiyomiRepository {
                 guard let bytes = field.bytes else { continue }
                 var source = Reader(bytes)
                 while let part = source.next() {
+                    if part.number == 2, let sourceName = part.text, !sourceName.isEmpty { sourceNames.append(sourceName) }
                     if part.number == 3, let language = part.text, !languages.contains(language) { languages.append(language) }
                     if part.number == 4, home.isEmpty { home = part.text ?? "" }
                 }
@@ -434,7 +541,8 @@ enum TachiyomiRepository {
             }
         }
         guard !name.isEmpty, !packageName.isEmpty, let packageURL = jar ?? apk else { return nil }
-        return Extension(name: name, packageName: packageName, packageURL: packageURL, version: version, languages: languages, home: home)
+        return Extension(name: name, packageName: packageName, packageURL: packageURL, isJar: jar != nil,
+                         version: version, languages: languages, home: home, sourceNames: sourceNames)
     }
 
     /// Just enough protobuf to walk length-delimited and varint fields; anything else ends the walk.
