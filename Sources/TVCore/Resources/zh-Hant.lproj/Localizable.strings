@@ -4640,3 +4640,10 @@
 "Hello, this is a voice test." = "你好，這是一次語音測試。";
 "Expand Category Filters" = "展開分類篩選";
 "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "在來源的分類頁把每組篩選展開成一行選項，而不是每組收成一個下拉選單。";
+"Ongoing" = "連載中";
+"Completed" = "已完結";
+"On Hiatus" = "休刊中";
+"Discontinued" = "已停更";
+"Licensed" = "已獲授權";
+"Upcoming" = "即將連載";
+"This source lists no categories." = "這個來源沒有列出分類。";

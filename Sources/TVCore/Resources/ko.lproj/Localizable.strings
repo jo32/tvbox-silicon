@@ -4642,3 +4642,10 @@
 "Hello, this is a voice test." = "안녕하세요, 음성 테스트입니다.";
 "Expand Category Filters" = "카테고리 필터 펼치기";
 "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "소스의 카테고리 페이지에서 각 필터 그룹을 메뉴 칩 하나로 접지 않고 선택지 행으로 표시합니다。";
+"Ongoing" = "연재 중";
+"Completed" = "완결";
+"On Hiatus" = "휴재";
+"Discontinued" = "연재 중단";
+"Licensed" = "정식 라이선스";
+"Upcoming" = "연재 예정";
+"This source lists no categories." = "이 소스에는 카테고리가 없습니다.";

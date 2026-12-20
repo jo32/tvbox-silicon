@@ -4642,3 +4642,10 @@
 "Hello, this is a voice test." = "Hello, this is a voice test.";
 "Expand Category Filters" = "Expand Category Filters";
 "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group.";
+"Ongoing" = "Ongoing";
+"Completed" = "Completed";
+"On Hiatus" = "On Hiatus";
+"Discontinued" = "Discontinued";
+"Licensed" = "Licensed";
+"Upcoming" = "Upcoming";
+"This source lists no categories." = "This source lists no categories.";

@@ -159,6 +159,7 @@ struct MangaChapterSelectionBar: View {
             } label: {
                 // The comic page's Read button: black on white, on the page's dark ground.
                 Label(L10n.text("Cache"), systemImage: "arrow.down.circle").font(.subheadline.weight(.semibold))
+                    .lineLimit(1).fixedSize()
                     .foregroundStyle(.black)
                     .padding(.horizontal, 16).frame(height: 38)
                     .background(Capsule().fill(.white))

@@ -40,6 +40,7 @@ public struct MangaChapterGroup: Codable, Hashable, Sendable, Identifiable {
     public var title: String
     public var chapters: [MangaChapter]
     public var id: String { title }
+    public init(title: String, chapters: [MangaChapter]) { self.title = title; self.chapters = chapters }
 }
 
 /// A comic's page (Venera's `ComicDetails`).
@@ -56,6 +57,8 @@ public struct MangaDetails: Sendable {
     public var maxPage: Int?
     public var subId: String?
     public var isFavorite: Bool?
+    /// When each chapter came out, by chapter ID, for the sources that say (a Tachiyomi extension's upload dates).
+    public var chapterDates: [String: Date] = [:]
     /// Every chapter in reading order.
     public var chapters: [MangaChapter] { groups.flatMap(\.chapters) }
     /// A one-shot comic: Venera reads it with `loadEp(id, null)`.
@@ -66,7 +69,7 @@ public struct MangaDetails: Sendable {
          thumbnails: [String] = [], recommend: [MangaComic] = [], updateTime: String = "", uploader: String = "",
          url: String = "", maxPage: Int? = nil, subId: String? = nil, isFavorite: Bool? = nil) {
         self.comic = comic; self.tags = tags; self.groups = groups; self.thumbnails = thumbnails
-        self.recommend = recommend; self.updateTime = updateTime; self.uploader = uploader; self.url = url
+        self.recommend = recommend; self.updateTime = Self.displayDate(updateTime); self.uploader = uploader; self.url = url
         self.maxPage = maxPage; self.subId = subId; self.isFavorite = isFavorite
     }
 
@@ -92,7 +95,7 @@ public struct MangaDetails: Sendable {
         self.groups = flat.isEmpty ? groups : [MangaChapterGroup(title: "", chapters: flat)]
         thumbnails = MangaValue.strings(item["thumbnails"])
         recommend = MangaComic.list(item["recommend"], source: source)
-        updateTime = MangaValue.string(item["updateTime"]) ?? MangaValue.string(item["uploadTime"]) ?? ""
+        updateTime = Self.displayDate(MangaValue.string(item["updateTime"]) ?? MangaValue.string(item["uploadTime"]) ?? "")
         uploader = MangaValue.string(item["uploader"]) ?? ""
         url = MangaValue.string(item["url"]) ?? ""
         maxPage = MangaValue.int(item["maxPage"])

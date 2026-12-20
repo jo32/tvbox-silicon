@@ -212,6 +212,7 @@ enum TachiyomiSource {
                                subtitle: MangaValue.string(item["subtitle"]) ?? "",
                                cover: MangaValue.string(value["cover"]) ?? MangaValue.string(item["cover"]) ?? "",
                                tags: genre, description: MangaValue.string(value["description"]) ?? "")
+        var dates: [String: Date] = [:]
         let chapters = (value["chapters"] as? [[String: Any]] ?? []).compactMap { chapter -> MangaChapter? in
             let chapterURL = MangaValue.string(chapter["url"]) ?? MangaValue.string(chapter["id"]) ?? ""
             guard !chapterURL.isEmpty else { return nil }
@@ -220,13 +221,19 @@ enum TachiyomiSource {
             let title = !name.isEmpty ? name
                 : number.map { $0.rounded() == $0 ? L10n.text("Chapter %lld", Int64($0)) : L10n.text("Chapter %@", String($0)) } ?? chapterURL
             let scanlator = MangaValue.string(chapter["scanlator"]) ?? ""
-            return MangaChapter(id: identity(url: chapterURL, memo: MangaValue.string(chapter["memo"]) ?? ""),
-                                title: scanlator.isEmpty ? title : title + " · " + scanlator)
+            let id = identity(url: chapterURL, memo: MangaValue.string(chapter["memo"]) ?? "")
+            // `date_upload` in milliseconds; 0 when the extension doesn't know.
+            if let millis = MangaValue.double(chapter["date"]), millis > 0 { dates[id] = Date(timeIntervalSince1970: millis / 1000) }
+            return MangaChapter(id: id, title: scanlator.isEmpty ? title : title + " · " + scanlator)
         }
         let groups = chapters.isEmpty ? [] : [MangaChapterGroup(title: "", chapters: Array(chapters.reversed()))]
-        return MangaDetails(comic: comic, tags: tags, groups: groups,
-                            updateTime: MangaValue.string(value["updateTime"]) ?? "",
-                            uploader: author, url: MangaValue.string(value["url"]) ?? "")
+        // Extensions send no update time of their own: the newest chapter's upload day stands for it.
+        let updated = MangaValue.string(value["updateTime"]).flatMap { $0.isEmpty ? nil : $0 }
+            ?? dates.values.max().map(MangaDetails.dayText) ?? ""
+        var details = MangaDetails(comic: comic, tags: tags, groups: groups, updateTime: updated,
+                                   uploader: author, url: MangaValue.string(value["url"]) ?? "")
+        details.chapterDates = dates
+        return details
     }
 
     /// A chapter's page image addresses. A page the source has not resolved yet answers its
