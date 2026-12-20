@@ -1570,6 +1570,9 @@ struct FormSettingsView: View {
                 // Which languages online subtitle search shows, in what order (#6262).
                 FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
                     .settingsAnchor(.subtitleLanguages)
+                // The subtitle kinds automatic picking tries, in the viewer's order (#8289).
+                FormLink(symbol: "list.number", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                    .settingsAnchor(.subtitlePriority)
                 SubtitleTranslationEnginePicker()
                     .settingsAnchor(.translationEngine)
                 // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
@@ -2047,6 +2050,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case subtitleStyle
     case subtitleSources
     case subtitleLanguages
+    case subtitlePriority
     case translationEngine
     case sharperPicture
     case smoothMotion
@@ -2142,7 +2146,7 @@ enum SettingsRowAnchor {
             .account, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
-            .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .translationEngine, .sharperPicture,
+            .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
         ]
@@ -2535,6 +2539,8 @@ private extension FormSettingsView {
             keywords: ["subtitle", "source", "search", "字幕", "来源"])
         add(.playbackRow("subtitleLanguages"), title: L10n.text("Subtitle Languages"), section: secPlayback,
             keywords: ["subtitle", "language", "order", "字幕", "语言", "繁体", "简体"])
+        add(.playbackRow("subtitlePriority"), title: L10n.text("Subtitle Priority"), section: secPlayback,
+            keywords: ["subtitle", "priority", "order", "bilingual", "translated", "字幕", "优先", "优先级", "双语", "繁体", "简体"])
         if SubtitleTranslationEngine.onDeviceAvailable {
             add(.playbackRow("translationEngine"), title: L10n.text("Translation Engine"), section: secPlayback, subtitle: SubtitleTranslationEngine.note,
                 keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕", "边看边译", "边看边翻译"])
@@ -2648,6 +2654,8 @@ private extension FormSettingsView {
             keywords: ["subtitle", "search", "shooter", "opensubtitles", "字幕", "刮削", "搜索"])
         add(.subtitleLanguages, title: L10n.text("Subtitle Languages"), section: secPlayback,
             keywords: ["subtitle", "language", "order", "字幕", "语言", "繁体", "简体"])
+        add(.subtitlePriority, title: L10n.text("Subtitle Priority"), section: secPlayback,
+            keywords: ["subtitle", "priority", "order", "bilingual", "translated", "字幕", "优先", "优先级", "双语", "繁体", "简体"])
         if SubtitleTranslationEngine.onDeviceAvailable {
             add(.translationEngine, title: L10n.text("Translation Engine"), section: secPlayback, subtitle: SubtitleTranslationEngine.note,
                 keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕", "边看边译", "边看边翻译"])
@@ -3164,6 +3172,8 @@ struct PlaybackSettingsView: View {
                     .settingsAnchor(.playbackRow("subtitleSources"))
                 FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
                     .settingsAnchor(.playbackRow("subtitleLanguages"))
+                FormLink(symbol: "list.number", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                    .settingsAnchor(.playbackRow("subtitlePriority"))
                 Toggle(isOn: $showsPlaybackInfo) {
                     FormLabel(symbol: "info.circle.fill", tint: .blue, title: L10n.text("Show Video Info"))
                 }
@@ -4530,6 +4540,8 @@ struct TVSettingsView: View {
             TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                 TVSettingsLink(title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
+                TVSettingsLink(title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                    .accessibilityIdentifier("settings.subtitlePriority")
                 TVSettingsToggle(title: L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
                 // Each time it shows, it goes again after this long (#3035).
                 if showsPlaybackInfo {

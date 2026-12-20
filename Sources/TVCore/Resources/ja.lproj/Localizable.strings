@@ -4650,3 +4650,13 @@
 "Licensed" = "ライセンス取得済み";
 "Upcoming" = "連載予定";
 "This source lists no categories." = "このソースにはカテゴリがありません。";
+"Subtitle Priority" = "字幕の優先順位";
+"English + Simplified Chinese" = "英語＋簡体字中国語";
+"English + Traditional Chinese" = "英語＋繁体字中国語";
+"Chinese translated from English" = "英語から翻訳された中国語";
+"Chinese (Simplified)" = "簡体字中国語";
+"Chinese (Traditional)" = "繁体字中国語";
+"Other Subtitles" = "その他の字幕";
+"Priority Order" = "優先順位";
+"Left Out" = "自動選択の対象外";
+"When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "動画の再生開始時にその動画の字幕をまだ選んでいない場合、この順位で最初に合う字幕が自動的に選ばれます。ドラッグで並べ替え（Apple TV では長押し）、チェックを外すと対象外になります。「標準に戻す」を選ぶと自動選択はオフになります。";
