@@ -4650,3 +4650,10 @@
 "Licensed" = "Licensed";
 "Upcoming" = "Upcoming";
 "This source lists no categories." = "This source lists no categories.";
+"“%@” Is Already Added" = "“%@” Is Already Added";
+"%lld Files Are Already Added" = "%lld Files Are Already Added";
+"Replace" = "Replace";
+"Keep Both" = "Keep Both";
+"“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”.";
+"A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”.";
+"These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@.";

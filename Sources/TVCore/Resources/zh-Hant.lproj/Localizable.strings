@@ -4648,3 +4648,10 @@
 "Licensed" = "已獲授權";
 "Upcoming" = "即將連載";
 "This source lists no categories." = "這個來源沒有列出分類。";
+"“%@” Is Already Added" = "「%@」已經加入過了";
+"%lld Files Are Already Added" = "已有 %lld 個同名檔案";
+"Replace" = "取代";
+"Keep Both" = "兩份都保留";
+"“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "「%@」已被訂閱「%@」使用。要用新檔案取代它，還是兩份都保留？兩份都保留會把新檔案加入為「%@」。";
+"A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "已經加入過名為「%@」的檔案。要用新檔案取代它，還是兩份都保留？兩份都保留會把新檔案加入為「%@」。";
+"These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "這些檔案已經加入過了：%@。要用新檔案取代它們，還是兩份都保留？兩份都保留會把新檔案加入為 %@。";

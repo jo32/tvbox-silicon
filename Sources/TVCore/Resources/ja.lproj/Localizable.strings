@@ -4650,3 +4650,10 @@
 "Licensed" = "ライセンス取得済み";
 "Upcoming" = "連載予定";
 "This source lists no categories." = "このソースにはカテゴリがありません。";
+"“%@” Is Already Added" = "「%@」はすでに追加されています";
+"%lld Files Are Already Added" = "%lld 個のファイルはすでに追加されています";
+"Replace" = "置き換える";
+"Keep Both" = "両方残す";
+"“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "「%@」は購読「%@」で使用されています。新しいファイルで置き換えますか、それとも両方残しますか？両方残す場合は新しいファイルを「%@」として追加します。";
+"A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "「%@」という名前のファイルはすでに追加されています。新しいファイルで置き換えますか、それとも両方残しますか？両方残す場合は新しいファイルを「%@」として追加します。";
+"These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "これらのファイルはすでに追加されています：%@。新しいファイルで置き換えますか、それとも両方残しますか？両方残す場合は新しいファイルを %@ として追加します。";

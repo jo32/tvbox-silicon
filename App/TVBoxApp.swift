@@ -469,6 +469,8 @@ struct SubscriptionImportView: View {
         #endif
         .onAppear { if case .file(let file) = request, let reason = file.failure { failure = reason } }
         .onDisappear { if case .file(let file) = request { file.discard() } }
+        // A file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog()
     }
 
     /// An opened file that couldn't be read, which there is nothing to add from.

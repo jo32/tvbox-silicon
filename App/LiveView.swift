@@ -1533,6 +1533,8 @@ struct LiveSourcesEditor: View {
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             Task { await store.importSubscriptionFiles(result) }
         }
+        // A picked file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog()
         #if os(iOS)
         .sheet(isPresented: $adding) { AddSubscriptionSheet() }
         #endif

@@ -3591,6 +3591,8 @@ struct AddSourceSheet: View {
         .sheet(item: $server) { AListServerForm(server: $0, saved: {}) }
         // A group made here is chosen at once.
         .sourceFolderNaming($namingGroup) { group = $0 }
+        // A picked file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog()
     }
 
     /// The chosen group, if it still exists (it may have been deleted on another device meanwhile).
