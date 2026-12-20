@@ -63,7 +63,7 @@ struct SourceFolderMenu: View {
         // Apple TV's menus don't nest: one row per group.
         items(current)
         #else
-        Menu { items(current) } label: { Label(L10n.text("Move to Group"), menuIcon: "folder") }
+        Menu { items(current) } label: { Label(L10n.text("Add to Group"), menuIcon: "folder") }
             .accessibilityIdentifier("source.group." + site.key)
         #endif
     }
