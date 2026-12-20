@@ -3215,6 +3215,12 @@
 "Don't Search These Sources" = "不搜索这些源";
 "Limited" = "已限定";
 "Sources to Search" = "搜索范围";
+"New Search Group" = "新建搜索分组";
+"Group Name" = "分组名称";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "当前勾选的片源会存为这个分组。以后点这个分组，就只搜这些片源。";
+"Save Current Ticks as a Group" = "把当前勾选存为分组";
+"All but %lld sources" = "除 %lld 个片源外全部";
+"Update to Current Ticks" = "更新为当前勾选";
 "Search Every Source" = "搜索全部源";
 "New sources are searched automatically." = "新增的源会自动参与搜索。";
 "New sources wait until you tick them." = "新增的源要勾选后才搜索。";
