@@ -614,6 +614,9 @@ struct AListServerForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var server: AListServer
     @State private var address: String
+    /// The folder browsing starts in, typed on its own so a NAS comic folder is one field away
+    /// instead of a path appended to the address by hand.
+    @State private var path: String
     @State private var checking = false
     @State private var error: String?
     @State private var showsPassword = false
@@ -625,7 +628,8 @@ struct AListServerForm: View {
 
     init(server: AListServer, saved: @escaping () -> Void, linking: Bool = false) {
         _server = State(initialValue: server)
-        _address = State(initialValue: server.address.isEmpty ? "" : server.address + (server.root == "/" ? "" : server.root))
+        _address = State(initialValue: server.address)
+        _path = State(initialValue: server.root == "/" ? "" : server.root)
         _linking = State(initialValue: linking)
         isNew = server.address.isEmpty
         self.saved = saved
@@ -748,6 +752,12 @@ struct AListServerForm: View {
             }
             #endif
         }
+        TextField(L10n.text("Path (Optional)"), text: $path, prompt: Text(verbatim: "/comics"))
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .accessibilityIdentifier("alist.path")
         TextField(L10n.text("Name (Optional)"), text: $server.name)
         if server.isPlex {
             // A Plex server is added with its access token, not an account: the server itself has no
@@ -822,12 +832,19 @@ struct AListServerForm: View {
             defer { checking = false }
             do {
                 let username = server.username.trimmingCharacters(in: .whitespaces)
+                // The path field joins the address as its folder, unless the address already ends in it:
+                // probing then saves it as the root browsing starts in, Chinese names included.
+                var typed = address.trimmingCharacters(in: .whitespaces)
+                let folder = path.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                if !folder.isEmpty, !typed.hasSuffix("/" + folder) {
+                    typed = typed.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + folder
+                }
                 var probed: AListServer?
-                if let smb = SMB.address(address) {
+                if let smb = SMB.address(typed) {
                     // An SMB share, typed as smb://host/share or \\host\share.
                     probed = try await SMB.shared.probe(smb, username: username, password: server.password)
                 } else {
-                    let url = try WebAddress.server(typed: address)
+                    let url = try WebAddress.server(typed: typed)
                     // An AList server, else an Emby or Jellyfin server, else a 飞牛 fnOS NAS, else a Plex
                     // server, else a WebDAV share such as a NAS's.
                     probed = await AList.probe(url)

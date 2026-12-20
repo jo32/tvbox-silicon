@@ -1156,6 +1156,7 @@
 "Enter the password for %@." = "‘%@’의 암호를 입력하세요.";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "서버 주소입니다(예: AList는 http://192.168.1.10:5244, Emby 또는 Jellyfin은 http://192.168.1.10:8096, fnOS는 http://192.168.1.10:5666, Plex는 http://192.168.1.10:32400, NAS에 표시되는 WebDAV 주소, SMB 공유는 smb://192.168.1.10). AList, WebDAV 또는 SMB 주소 뒤에 폴더를 추가하면 해당 폴더에서 시작합니다. Emby, Jellyfin 및 fnOS는 항상 사용자 이름이 필요하고, Plex는 비밀번호 대신 액세스 토큰이 필요하며, 나머지는 게스트 탐색을 허용하지 않는 경우에만 필요합니다.";
 "Address" = "주소";
+"Path (Optional)" = "경로 (선택)";
 "Name (Optional)" = "이름(선택 사항)";
 "User Name (Optional)" = "사용자 이름(선택 사항)";
 "Password (Optional)" = "암호(선택 사항)";
