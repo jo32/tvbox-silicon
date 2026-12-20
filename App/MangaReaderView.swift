@@ -629,7 +629,7 @@ struct MangaPageImage: View {
     @State private var image: CGImage?
     /// Upscale Pages: a change shows the page again with the new choice.
     @StoredSetting(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
-    @AppStorage(Waifu2xDenoise.key) private var denoise = Waifu2xDenoise.low.rawValue
+    @StoredSetting(Waifu2xDenoise.key) private var denoise = Waifu2xDenoise.low.rawValue
 
     init(model: MangaReaderModel, chapter: Int, index: Int, url: String, pixelWidth: CGFloat, part: MangaPiece.Part = .whole,
          fitsScreen: Bool = false, alignment: Alignment = .center) {

@@ -121,13 +121,25 @@ extension AIUpscaler {
 }
 
 /// The Waifu2x denoise level, shown where Waifu2x is the chosen upscaler (reader menu, Settings, Apple TV row cycles it).
+/// In Settings it is a row like the Upscaler row above it, led by its icon; in the reader's menu, a plain choice.
 struct Waifu2xDenoisePicker: View {
-    @AppStorage(Waifu2xDenoise.key) private var stored = Waifu2xDenoise.low.rawValue
+    var settingsRow = false
+    // A dotted key: `@StoredSetting`, so the choice shows at once on iOS 17 too.
+    @StoredSetting(Waifu2xDenoise.key) private var stored = Waifu2xDenoise.low.rawValue
 
     var body: some View {
         let current = Waifu2xDenoise(rawValue: stored) ?? .low
-        Picker(L10n.text("Denoise"), selection: Binding(get: { current }, set: { Waifu2xDenoise.choose($0) })) {
-            ForEach(Waifu2xDenoise.allCases) { Text($0.title).tag($0) }
+        let selection = Binding(get: { current }, set: { Waifu2xDenoise.choose($0) })
+        if settingsRow {
+            Picker(selection: selection) {
+                ForEach(Waifu2xDenoise.allCases) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "dial.medium", tint: .purple, title: L10n.text("Denoise"))
+            }
+        } else {
+            Picker(L10n.text("Denoise"), selection: selection) {
+                ForEach(Waifu2xDenoise.allCases) { Text($0.title).tag($0) }
+            }
         }
     }
 }
@@ -450,7 +462,7 @@ struct VideoUpscalerPicker: View {
             } label: {
                 FormLabel(symbol: "cpu", tint: .purple, title: L10n.text("Upscaler"), subtitle: current.note)
             }
-            if current == .waifu2x { Waifu2xDenoisePicker() }
+            if current == .waifu2x { Waifu2xDenoisePicker(settingsRow: true) }
             if current != .apple { AIModelStatus(ids: current.modelIDs) }
         }
     }
@@ -521,7 +533,7 @@ struct TVMangaUpscalingRow: View {
 
 /// The Waifu2x denoise level on Apple TV: each press moves to the next level, as the other TV settings rows do.
 struct TVWaifu2xDenoiseRow: View {
-    @AppStorage(Waifu2xDenoise.key) private var stored = Waifu2xDenoise.low.rawValue
+    @StoredSetting(Waifu2xDenoise.key) private var stored = Waifu2xDenoise.low.rawValue
 
     var body: some View {
         let current = Waifu2xDenoise(rawValue: stored) ?? .low
