@@ -55,6 +55,15 @@ struct PhoneTabs: Equatable {
         return order.filter { $0 != .messages && !hidden.contains($0) }
     }
 
+    /// `order` with the sections in `shown` put in that order, in the places they had. Sections `shown` leaves out (hidden
+    /// in Settings, so not in the sidebar) keep their places; ones `order` lacks are ignored. For a drag in the iPad's
+    /// sidebar (tg 37020).
+    static func reordered(_ order: [AppSection], shown: [AppSection]) -> [AppSection] {
+        var moved = shown.filter(order.contains).makeIterator()
+        let movable = Set(shown)
+        return order.map { movable.contains($0) ? (moved.next() ?? $0) : $0 }
+    }
+
     init(stored: String) {
         let halves = stored.split(separator: "|", omittingEmptySubsequences: false).map {
             // RSS was a section of its own until it moved into Sources: an order saved then still reads, without it.

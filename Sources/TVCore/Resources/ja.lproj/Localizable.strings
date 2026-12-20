@@ -2414,6 +2414,8 @@
 "In %@ days" = "%@日後";
 "Other Seasons" = "ほかのシーズン";
 "No other seasons found on this source." = "このソースにほかのシーズンは見つかりませんでした。";
+"All Seasons' Episodes" = "全シーズンのエピソード";
+"Some seasons could not be loaded and are left out: %@." = "読み込めなかったシーズンは省かれています：%@";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "配信設定を並べ替え";
@@ -3212,6 +3214,12 @@
 "Don't Search These Sources" = "これらのソースを検索しない";
 "Limited" = "限定中";
 "Sources to Search" = "検索対象";
+"New Search Group" = "新しい検索グループ";
+"Group Name" = "グループ名";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "現在チェックしたソースがこのグループとして保存されます。後でグループをタップすると、それらだけを検索します。";
+"Save Current Ticks as a Group" = "現在のチェックをグループとして保存";
+"All but %lld sources" = "%lld 件を除くすべて";
+"Update to Current Ticks" = "現在のチェックに更新";
 "Search Every Source" = "すべてのソースを検索";
 "New sources are searched automatically." = "新しいソースは自動で検索されます。";
 "New sources wait until you tick them." = "新しいソースはチェックするまで検索しません。";
@@ -3327,6 +3335,9 @@
 "This account can't open this folder on %@." = "このアカウントでは %@ のこのフォルダを開けません。";
 "%@ has no share named %@." = "%@ に %@ という名前の共有はありません。";
 "Media Badges" = "メディアバッジ";
+"Badge Kinds" = "バッジの種類";
+"Disc and Remux" = "ディスクとRemux";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "種類をオフにすると、そのバッジはどこにも表示されなくなります。他のバッジはそのままです。";
 "Icon Style" = "アイコンのスタイル";
 "System Symbols" = "システムシンボル";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "ファイル名やソースの備考に書かれているとき、エピソード、ファイル、ビデオのページに 4K、Dolby Vision、Dolby Atmos などのバッジを表示します。";
@@ -4047,6 +4058,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python と JavaScript のソースは ENV でこれらを読み取ります（サイトの Cookie など）。1 つの配信設定用の値はすべて用の値より優先され、どちらも同じ名前のドライブのサインイン情報より優先されます。JAR ソースは読み取りません。";
 "No subscription has Python or JavaScript sources." = "Python または JavaScript のソースがある配信設定はありません。";
 "%lld sent to sources" = "%lld 件をソースに送信";
+"Removed subscription" = "削除された購読";
+"Delete All Values" = "すべての値を削除";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "この削除された購読の変数、Cookie、ドライブアクセスの回答を削除しますか？";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "この配信設定のソースは ENV でこれらを読み取ります。ドライブのサインイン情報は許可した場合にのみ送信され、ソースが初めて読み取るときに確認します。";
 "Drive Access" = "ドライブへのアクセス";
 "%@ sign-in" = "%@ のサインイン情報";
@@ -4205,6 +4219,7 @@
 "Show Who Watched on Title Pages" = "作品ページに視聴者を表示";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "「作品ページに視聴者を表示」をオフにすると、作品ページでも非表示になります。";
 "Plugin Cache" = "プラグインキャッシュ";
+"Prepared plugins & sign-ins — kept: %@" = "準備済みプラグインとサインイン（保持）: %@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "ソース用にダウンロードしたプラグインパッケージと、停止したプラグインが残したファイル。パッケージは次にソースが必要としたときに再ダウンロードされます。実行中・準備済みのプラグイン、音楽ソース、サインインは保持されます。";
 "Clear plugin cache" = "プラグインキャッシュを消去";
 "Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";
@@ -4566,3 +4581,5 @@
 "Turn this subscription on to see its sources." = "このサブスクリプションをオンにすると、ソースが表示されます。";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "ソースがまだ読み込まれていないか、すべてグループに入っているか非表示になっています。";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@ は保存されたサインインを受け付けなくなりました。もう一度サインインすると、引き続きファイルを閲覧できます。";
+"Expand Category Filters" = "カテゴリフィルターを展開";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "ソースのカテゴリページで、各フィルターグループをメニューチップ1つにまとめず、選択肢の行として表示します。";

@@ -2417,6 +2417,8 @@
 "In %@ days" = "%@ 天后";
 "Other Seasons" = "选季";
 "No other seasons found on this source." = "这个片源没有找到其他季。";
+"All Seasons' Episodes" = "全部季集数";
+"Some seasons could not be loaded and are left out: %@." = "有些季没能加载，已略过：%@。";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "调整订阅顺序";
@@ -3215,6 +3217,12 @@
 "Don't Search These Sources" = "不搜索这些源";
 "Limited" = "已限定";
 "Sources to Search" = "搜索范围";
+"New Search Group" = "新建搜索分组";
+"Group Name" = "分组名称";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "当前勾选的片源会存为这个分组。以后点这个分组，就只搜这些片源。";
+"Save Current Ticks as a Group" = "把当前勾选存为分组";
+"All but %lld sources" = "除 %lld 个片源外全部";
+"Update to Current Ticks" = "更新为当前勾选";
 "Search Every Source" = "搜索全部源";
 "New sources are searched automatically." = "新增的源会自动参与搜索。";
 "New sources wait until you tick them." = "新增的源要勾选后才搜索。";
@@ -3330,6 +3338,9 @@
 "This account can't open this folder on %@." = "此账户无法打开 %@ 上的这个文件夹。";
 "%@ has no share named %@." = "%@ 上没有名为 %@ 的共享。";
 "Media Badges" = "媒体徽章";
+"Badge Kinds" = "徽章种类";
+"Disc and Remux" = "原盘与 Remux";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "关闭某一类后，这类徽章在所有位置都不再显示；其余徽章不受影响。";
 "Icon Style" = "图标样式";
 "System Symbols" = "系统图标";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "当文件名或片源备注中写有相关信息时，在剧集、文件和视频页上显示 4K、杜比视界、杜比全景声等徽章。";
@@ -4053,6 +4064,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python 和 JavaScript 插件源通过 ENV 读取这些值，例如网站的 Cookie。单个订阅的值会覆盖所有订阅的值，两者都会覆盖同名的网盘登录信息。JAR 插件源不会读取。";
 "No subscription has Python or JavaScript sources." = "没有订阅包含 Python 或 JavaScript 插件源。";
 "%lld sent to sources" = "向插件源提供 %lld 项";
+"Removed subscription" = "已删除的订阅";
+"Delete All Values" = "删除全部值";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "删除这个已删除订阅的变量、Cookie 和网盘授权？";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "此订阅中的插件源通过 ENV 读取这些值。网盘登录信息只提供给你允许的订阅；插件源首次读取时会询问你。";
 "Drive Access" = "网盘访问权限";
 "%@ sign-in" = "%@登录信息";
@@ -4211,6 +4225,7 @@
 "Show Who Watched on Title Pages" = "在详情页显示观看者";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "关闭「在详情页显示观看者」后，作品详情页也不再显示观看者。";
 "Plugin Cache" = "插件缓存";
+"Prepared plugins & sign-ins — kept: %@" = "已准备好的插件与登录状态（保留）：%@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "为源下载的插件包，以及已停止的插件留下的文件。插件包会在源下次需要时重新下载。正在运行和已准备好的插件、音乐源和登录状态都会保留。";
 "Clear plugin cache" = "清除插件缓存";
 "Clear the plugin cache?" = "清除插件缓存？";
@@ -4564,3 +4579,5 @@
 "Turn this subscription on to see its sources." = "开启此订阅即可查看它的站点。";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "它的站点还没有载入，或者都已放进你的分组或被隐藏。";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@不再接受已保存的登录。重新登录后即可继续浏览其中的文件。";
+"Expand Category Filters" = "展开分类筛选";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "在源的分类页把每组筛选展开成一行选项，而不是每组收成一个下拉菜单。";

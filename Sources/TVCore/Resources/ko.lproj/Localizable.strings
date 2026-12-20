@@ -2414,6 +2414,8 @@
 "In %@ days" = "%@일 후";
 "Other Seasons" = "다른 시즌";
 "No other seasons found on this source." = "이 소스에서 다른 시즌을 찾을 수 없습니다.";
+"All Seasons' Episodes" = "모든 시즌 에피소드";
+"Some seasons could not be loaded and are left out: %@." = "불러오지 못한 시즌은 제외되었습니다: %@";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "구독 순서 변경";
@@ -3212,6 +3214,12 @@
 "Don't Search These Sources" = "이 소스들 검색 안 함";
 "Limited" = "제한됨";
 "Sources to Search" = "검색할 소스";
+"New Search Group" = "새 검색 그룹";
+"Group Name" = "그룹 이름";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "지금 선택한 소스가 이 그룹으로 저장됩니다. 나중에 그룹을 누르면 그 소스만 검색합니다.";
+"Save Current Ticks as a Group" = "현재 선택을 그룹으로 저장";
+"All but %lld sources" = "%lld개를 제외한 전체";
+"Update to Current Ticks" = "현재 선택으로 업데이트";
 "Search Every Source" = "모든 소스 검색";
 "New sources are searched automatically." = "새 소스는 자동으로 검색됩니다.";
 "New sources wait until you tick them." = "새 소스는 체크해야 검색됩니다.";
@@ -3327,6 +3335,9 @@
 "This account can't open this folder on %@." = "이 계정으로는 %@의 이 폴더를 열 수 없습니다.";
 "%@ has no share named %@." = "%@에 %@ 공유가 없습니다.";
 "Media Badges" = "미디어 배지";
+"Badge Kinds" = "배지 종류";
+"Disc and Remux" = "디스크 및 리먹스";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "종류를 끄면 해당 배지가 모든 곳에서 숨겨집니다. 나머지 배지는 그대로 유지됩니다.";
 "Icon Style" = "아이콘 스타일";
 "System Symbols" = "시스템 기호";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "파일 이름이나 소스의 비고에 적혀 있으면 에피소드, 파일, 동영상 페이지에 4K, Dolby Vision, Dolby Atmos 같은 배지를 표시합니다.";
@@ -4047,6 +4058,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python 및 JavaScript 소스는 ENV로 이 값을 읽습니다(예: 사이트의 쿠키). 한 구독의 값은 모든 구독의 값보다 우선하며, 둘 다 같은 이름의 드라이브 로그인 정보보다 우선합니다. JAR 소스는 읽지 않습니다.";
 "No subscription has Python or JavaScript sources." = "Python 또는 JavaScript 소스가 있는 구독이 없습니다.";
 "%lld sent to sources" = "소스에 %lld개 전송";
+"Removed subscription" = "삭제된 구독";
+"Delete All Values" = "모든 값 삭제";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "삭제된 이 구독의 변수, 쿠키, 드라이브 접근 답변을 삭제할까요?";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "이 구독의 소스는 ENV로 이 값을 읽습니다. 드라이브 로그인 정보는 허용한 경우에만 전송되며, 소스가 처음 읽을 때 묻습니다.";
 "Drive Access" = "드라이브 접근";
 "%@ sign-in" = "%@ 로그인 정보";
@@ -4205,6 +4219,7 @@
 "Show Who Watched on Title Pages" = "작품 페이지에 시청한 사람 표시";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "‘작품 페이지에 시청한 사람 표시’를 끄면 작품 페이지에서도 숨겨집니다.";
 "Plugin Cache" = "플러그인 캐시";
+"Prepared plugins & sign-ins — kept: %@" = "준비된 플러그인과 로그인(유지): %@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "소스용으로 다운로드한 플러그인 패키지와 멈춘 플러그인이 남긴 파일입니다. 패키지는 다음에 소스가 필요할 때 다시 다운로드합니다. 실행 중이거나 준비된 플러그인, 음악 소스, 로그인은 유지됩니다.";
 "Clear plugin cache" = "플러그인 캐시 지우기";
 "Clear the plugin cache?" = "플러그인 캐시를 지울까요?";
@@ -4566,3 +4581,5 @@
 "Turn this subscription on to see its sources." = "이 구독을 켜면 소스를 볼 수 있습니다.";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "소스가 아직 로드되지 않았거나, 모두 그룹에 넣었거나 숨겨져 있습니다.";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@에서 저장된 로그인을 더 이상 받지 않습니다. 다시 로그인하면 계속 파일을 탐색할 수 있습니다.";
+"Expand Category Filters" = "카테고리 필터 펼치기";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "소스의 카테고리 페이지에서 각 필터 그룹을 메뉴 칩 하나로 접지 않고 선택지 행으로 표시합니다。";
