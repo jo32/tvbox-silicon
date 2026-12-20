@@ -579,6 +579,7 @@
 "Cache Next" = "优先缓存";
 "Waiting · #%lld in queue" = "等待中 · 队列第 %lld 位";
 "Waiting" = "等待中";
+"Waiting for Wi-Fi" = "等待 Wi-Fi";
 "Finishing…" = "正在完成…";
 "Paused" = "已暂停";
 "Caching failed" = "缓存失败";
