@@ -3370,6 +3370,7 @@
 "Another import or refresh is running. Try again when it finishes." = "另一个导入或刷新正在进行，请在它完成后再试。";
 "Double-Tap Zoom" = "双击缩放";
 "Preload Pages" = "预加载页数";
+"Pre-cache Next Chapter" = "预缓存下一章";
 "Page Performance" = "页面性能";
 "Warmth" = "色温";
 "Page Adjustments" = "页面调节";
