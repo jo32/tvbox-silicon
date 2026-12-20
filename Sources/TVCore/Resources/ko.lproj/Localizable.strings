@@ -2617,6 +2617,8 @@
 "Save Frame" = "프레임 저장";
 "Saved to Pictures" = "‘사진’ 폴더에 저장됨";
 "Couldn't save this frame" = "이 프레임을 저장할 수 없음";
+"Save Page" = "페이지 저장";
+"Couldn't save this page" = "이 페이지를 저장할 수 없음";
 "Battery" = "배터리";
 "Battery, charging" = "배터리, 충전 중";
 "Intro %@" = "오프닝 %@";
