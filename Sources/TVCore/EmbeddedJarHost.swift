@@ -103,6 +103,31 @@ public actor EmbeddedJarHost {
         return CloudStreams.Source(url: direct, headers: headers, length: Int(length), name: url.lastPathComponent)
     }
 
+    /// One call with a caller-built input, for a plugin kind that is not a TVBox site (a
+    /// Tachiyomi extension source, `TachiyomiHost`): the same worker lanes and envelope as a
+    /// site request, answering the envelope's result string. The caller names its session,
+    /// runtime, archive and profile in `input` and sets its own `deadline`.
+    public func request(input: [String: JSONValue], search: Bool = false) async throws -> String {
+        guard Self.available, let resources = Bundle.main.resourcePath else { throw TVError.unsupported("The on-device plugin runtime is missing from this build.") }
+        PluginConversionAhead.requestStarted()
+        defer { PluginConversionAhead.requestEnded() }
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let json = String(decoding: try encoder.encode(input), as: UTF8.self)
+        let response = try await worker.request(resources: resources, json: json, search: search)
+        let envelope = try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
+        if let login = CloudDriveLoginRequired(envelope: envelope) { throw login }
+        if let message = PluginFailure.message(envelope) {
+            if let name = envelope["error"]?.string.flatMap(PluginClassMissing.className(in:)) {
+                throw PluginClassMissing(className: name, message: message)
+            }
+            if PluginFailure.inPlugin(envelope) { throw PluginIncompatible(message: message) }
+            throw TVError.unsupported(message)
+        }
+        guard let result = envelope["result"]?.string else { throw TVError.unsupported("The plugin returned no content.") }
+        PluginPreparation.runtimeReady = true
+        return result
+    }
+
     /// Starts the plugin runtime and opens the source (its spider's init) without asking it anything, on its own
     /// thread outside the request lanes (`PluginWarmUp`). A request for the source meanwhile waits for this opening
     /// instead of starting its own.

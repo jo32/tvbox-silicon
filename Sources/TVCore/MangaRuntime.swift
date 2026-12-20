@@ -28,6 +28,54 @@ public actor MangaRuntime {
     }
     private var sessions: [String: Session] = [:]
     private var starting: [String: Task<Session, Error>] = [:]
+    /// A Tachiyomi source's mapped `info`, kept while its archive is unchanged: it names the
+    /// filters and preferences every other call needs, and asking again would open the
+    /// extension in the JVM for every screen.
+    private var tachiyomiInfos: [String: (revision: String, info: TachiyomiSource.Info, sourceInfo: MangaSourceInfo)] = [:]
+
+    private func isTachiyomi(_ key: String) -> Bool { MangaSources.shared.installed(key)?.isTachiyomi == true }
+
+    /// A Tachiyomi source's mapped `info`, asking the extension once per archive revision.
+    /// Settings the viewer saved are written back, in case the extension's own preferences
+    /// (kept in its profile) were lost with a cache purge.
+    private func tachiyomiInfo(_ key: String) async throws -> (info: TachiyomiSource.Info, sourceInfo: MangaSourceInfo) {
+        guard let installed = MangaSources.shared.installed(key) else {
+            throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
+        }
+        if let kept = tachiyomiInfos[key], kept.revision == installed.revision { return (kept.info, kept.sourceInfo) }
+        let value = try await TachiyomiHost.request(key: key, params: ["op": "info"])
+        guard let info = TachiyomiSource.info(value) else {
+            throw TVError.unsupported(L10n.text("This Tachiyomi/Mihon extension has no sources Yingxia can run."))
+        }
+        let sourceInfo = TachiyomiSource.sourceInfo(info, key: key, version: installed.version)
+        tachiyomiInfos[key] = (installed.revision, info, sourceInfo)
+        let saved = savedPreferences(key, settings: info.settings)
+        if !saved.isEmpty {
+            do { _ = try await TachiyomiHost.request(key: key, params: ["op": "preferences", "values": Self.json(saved)]) }
+            catch { Diagnostics.shared.record(.warning, "tachiyomi.preferences", "source=\(key) reapply failed: \(error.localizedDescription.prefix(200))") }
+        }
+        return (info, sourceInfo)
+    }
+
+    /// The viewer's saved settings for a Tachiyomi source, as the `preferences` call takes
+    /// them: every value a string, a switch "true"/"false".
+    private func savedPreferences(_ key: String, settings: [TachiyomiSource.Setting]) -> [String: String] {
+        var values: [String: String] = [:]
+        for setting in settings {
+            guard let saved = MangaSourceData.shared.setting(key, setting.key) else { continue }
+            if let flag = saved as? Bool { values[setting.key] = flag ? "true" : "false" }
+            else if let text = saved as? String { values[setting.key] = text }
+            else { values[setting.key] = "\(saved)" }
+        }
+        return values
+    }
+
+    /// Writes changed settings to a Tachiyomi source's preferences. Only the named values
+    /// move; the rest keep what the extension has.
+    public func applyTachiyomiPreferences(_ key: String, values: [String: String]) async throws {
+        guard isTachiyomi(key), !values.isEmpty else { return }
+        _ = try await TachiyomiHost.request(key: key, params: ["op": "preferences", "values": Self.json(values)])
+    }
 
     /// Loads a source's script on its own and describes it, without keeping it (for installing).
     public func inspect(code: String) async throws -> MangaSourceInfo {
@@ -36,10 +84,14 @@ public actor MangaRuntime {
         return session.info
     }
 
-    public func info(_ key: String) async throws -> MangaSourceInfo { try await session(key).info }
+    public func info(_ key: String) async throws -> MangaSourceInfo {
+        if isTachiyomi(key) { return try await tachiyomiInfo(key).sourceInfo }
+        return try await session(key).info
+    }
 
     /// Drops a running source, e.g. after it was updated or removed.
     public func reset(_ key: String) {
+        tachiyomiInfos.removeValue(forKey: key)
         sessions.removeValue(forKey: key)?.script.close()
         starting.removeValue(forKey: key)?.cancel()
         pageLists = pageLists.filter { !$0.key.hasPrefix(key + "|") }
@@ -49,6 +101,9 @@ public actor MangaRuntime {
 
     func session(_ key: String) async throws -> Session {
         guard let installed = MangaSources.shared.installed(key) else { throw TVError.unsupported(L10n.text("This comic source is no longer installed.")) }
+        // A Tachiyomi source runs in the JVM, never as a script: its archive read as code
+        // would only fail as gibberish.
+        guard !installed.isTachiyomi else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
         if let session = sessions[key], session.revision == installed.revision { return session }
         if let task = starting[key] { return try await task.value }
         sessions.removeValue(forKey: key)?.script.close()
@@ -106,6 +161,7 @@ public actor MangaRuntime {
 
     /// Calls the source's function at `path` with JSON-able arguments.
     public func call(_ key: String, _ path: String, _ arguments: [Any?], seconds: Double = 60) async throws -> Any? {
+        guard !isTachiyomi(key) else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
         let session = try await session(key)
         let started = ContinuousClock.now, since = Date()
         do {
@@ -142,6 +198,15 @@ extension MangaRuntime {
     }
 
     private func exploreAfresh(_ key: String, page index: Int, cursor: MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage) {
+        if isTachiyomi(key) {
+            let (info, _) = try await tachiyomiInfo(key)
+            let kinds = info.supportsLatest ? ["popular", "latest"] : ["popular"]
+            guard kinds.indices.contains(index) else { return ([], MangaPage(comics: [], next: nil)) }
+            var number = 1
+            if case .page(let value) = cursor { number = value }
+            let value = try await TachiyomiHost.request(key: key, params: ["op": "explore", "kind": kinds[index], "page": "\(number)"])
+            return ([], TachiyomiSource.page(value, source: key, requested: number))
+        }
         let info = try await info(key)
         guard info.explore.indices.contains(index) else { return ([], MangaPage(comics: [], next: nil)) }
         let page = info.explore[index]
@@ -195,17 +260,43 @@ extension MangaRuntime {
     }
 
     public func search(_ key: String, keyword: String, options: [String?], cursor: MangaCursor?) async throws -> MangaPage {
+        if isTachiyomi(key) {
+            let (info, _) = try await tachiyomiInfo(key)
+            var number = 1
+            if case .page(let value) = cursor { number = value }
+            let value = try await TachiyomiHost.request(key: key, params: [
+                "op": "search", "query": keyword, "page": "\(number)",
+                "filters": TachiyomiSource.filterStates(info, picks: options)])
+            return TachiyomiSource.page(value, source: key, requested: number)
+        }
         let info = try await info(key)
         guard info.canSearch else { return MangaPage(comics: [], next: nil) }
         return try await list(key, info.searchPaged ? "search.load" : "search.loadNext", cursor: cursor, paged: info.searchPaged) { [keyword, options.map { value -> Any in value ?? NSNull() }] + $0 }
     }
 
     public func category(_ key: String, name: String, param: String?, options: [String], cursor: MangaCursor?) async throws -> MangaPage {
-        try await list(key, "categoryComics.load", cursor: cursor, paged: true) { [name, param ?? NSNull(), options] + $0 }
+        if isTachiyomi(key) {
+            // A category is the Popular or Latest list; picks the viewer changed turn it into
+            // the filtered search a Tachiyomi source browses by.
+            let (info, _) = try await tachiyomiInfo(key)
+            var number = 1
+            if case .page(let value) = cursor { number = value }
+            if TachiyomiSource.isDefault(info, picks: options) {
+                let kind = param == "latest" && info.supportsLatest ? "latest" : "popular"
+                let value = try await TachiyomiHost.request(key: key, params: ["op": "explore", "kind": kind, "page": "\(number)"])
+                return TachiyomiSource.page(value, source: key, requested: number)
+            }
+            let value = try await TachiyomiHost.request(key: key, params: [
+                "op": "search", "query": "", "page": "\(number)",
+                "filters": TachiyomiSource.filterStates(info, picks: options.map(Optional.some))])
+            return TachiyomiSource.page(value, source: key, requested: number)
+        }
+        return try await list(key, "categoryComics.load", cursor: cursor, paged: true) { [name, param ?? NSNull(), options] + $0 }
     }
 
     public func ranking(_ key: String, option: String, cursor: MangaCursor?) async throws -> MangaPage {
-        try await list(key, "categoryComics.ranking.load", cursor: cursor, paged: true) { [option] + $0 }
+        if isTachiyomi(key) { return MangaPage(comics: [], next: nil) }
+        return try await list(key, "categoryComics.ranking.load", cursor: cursor, paged: true) { [option] + $0 }
     }
 
     public func details(_ key: String, id: String, fresh: Bool = false) async throws -> MangaDetails {
@@ -223,7 +314,15 @@ extension MangaRuntime {
         if ComicFiles.handles(key) { return try await ComicFiles.details(id) }
         let kept = "\(key)|\(id)"
         if !fresh, let entry = detailsKept[kept], Date().timeIntervalSince(entry.date) < 30 * 60 { return entry.details }
-        let details = try MangaDetails(try await call(key, "comic.loadInfo", [id], seconds: 120), id: id, source: key)
+        let details: MangaDetails
+        if isTachiyomi(key) {
+            let parts = TachiyomiSource.identityParts(id)
+            var params = ["op": "details", "id": id, "url": parts.url]
+            if !parts.memo.isEmpty { params["memo"] = parts.memo }
+            details = try TachiyomiSource.details(try await TachiyomiHost.request(key: key, params: params), id: id, source: key)
+        } else {
+            details = try MangaDetails(try await call(key, "comic.loadInfo", [id], seconds: 120), id: id, source: key)
+        }
         if detailsKept.count > 60 { detailsKept = detailsKept.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
         detailsKept[kept] = (Date(), details)
         return details
@@ -236,9 +335,18 @@ extension MangaRuntime {
         if ComicFiles.handles(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter) }
         let id = "\(key)|\(comic)|\(chapter ?? "")"
         if let kept = pageLists[id], Date().timeIntervalSince(kept.date) < 30 * 60 { return kept.pages }
-        // Long enough for a site's waits: 拷贝漫画's script sleeps 40 s per "too many requests".
-        let value = try await call(key, "comic.loadEp", [comic, chapter ?? NSNull()], seconds: 180) as? [String: Any]
-        let images = MangaValue.strings(value?["images"])
+        let images: [String]
+        if isTachiyomi(key) {
+            // A one-shot comic reads its own address as the chapter.
+            let parts = TachiyomiSource.identityParts(chapter ?? comic)
+            var params = ["op": "pages", "chapterUrl": parts.url]
+            if !parts.memo.isEmpty { params["chapterMemo"] = parts.memo }
+            images = TachiyomiSource.pages(try await TachiyomiHost.request(key: key, params: params))
+        } else {
+            // Long enough for a site's waits: 拷贝漫画's script sleeps 40 s per "too many requests".
+            let value = try await call(key, "comic.loadEp", [comic, chapter ?? NSNull()], seconds: 180) as? [String: Any]
+            images = MangaValue.strings(value?["images"])
+        }
         guard !images.isEmpty else { throw TVError.unsupported(L10n.text("This chapter has no pages.")) }
         if pageLists.count > 40 { pageLists = pageLists.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
         pageLists[id] = (Date(), images)
@@ -253,27 +361,42 @@ extension MangaRuntime {
     }
 
     public func signIn(_ key: String, account: String, password: String) async throws {
+        guard !isTachiyomi(key) else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
         _ = try await call(key, "account.login", [account, password])
         MangaSourceData.shared.set(key, "account", [account, password])
     }
 
     public func signIn(_ key: String, cookies: [String]) async throws {
+        guard !isTachiyomi(key) else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
         let valid = try await call(key, "account.loginWithCookies.validate", [cookies]) as? Bool ?? false
         guard valid else { throw TVError.unsupported(L10n.text("The source did not accept these cookies.")) }
         MangaSourceData.shared.set(key, "account", "ok")
     }
 
     public func signOut(_ key: String) async {
+        guard !isTachiyomi(key) else { return }
         _ = try? await call(key, "account.logout", [])
         MangaSourceData.shared.set(key, "account", nil)
     }
 
     public func runSettingCallback(_ key: String, setting: String) async throws {
+        guard !isTachiyomi(key) else { return }
         _ = try await call(key, "settings.\(setting).callback", [])
     }
 
     /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad.
     public func thumbnailRequests(_ key: String, urls: [String]) async -> [String: (url: String, headers: [String: String])] {
+        if isTachiyomi(key) {
+            // One at a time: the plugin worker queues only a couple of interactive calls, and
+            // a cover grid asking at once would be turned away as busy.
+            var out: [String: (url: String, headers: [String: String])] = [:]
+            for url in urls where !url.isEmpty {
+                guard let value = try? await TachiyomiHost.request(key: key, params: ["op": "headers", "url": url]) else { continue }
+                let headers = TachiyomiSource.headers(value)
+                if !headers.isEmpty { out[url] = (url, headers) }
+            }
+            return out
+        }
         guard (try? await info(key))?.hasThumbnailConfig == true, !urls.isEmpty else { return [:] }
         guard let value = try? await raw(key, "__venera.thumbnailHeaders(\(Self.json(urls)))") as? [String: Any] else { return [:] }
         var out: [String: (url: String, headers: [String: String])] = [:]
@@ -293,6 +416,15 @@ extension MangaRuntime {
     }
 
     func imageConfig(_ key: String, kind: String, url: String, comic: String?, chapter: String?) async throws -> ImageConfig {
+        if isTachiyomi(key) {
+            guard let target = URL(string: url) ?? url.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)) else {
+                throw TVError.unsupported(L10n.text("The page address is invalid."))
+            }
+            var request = MangaHTTP.Request(url: target)
+            let value = try await TachiyomiHost.request(key: key, params: ["op": "headers", "url": url])
+            request.headers = TachiyomiSource.headers(value)
+            return ImageConfig(id: 0, request: request, onResponse: false, modifyImage: false, onLoadFailed: false)
+        }
         let value = try await raw(key, "__venera.imageConfig(\(Self.json(kind)), \(Self.json(url)), \(Self.json(comic)), \(Self.json(chapter)))") as? [String: Any] ?? [:]
         let address = MangaValue.string(value["url"]) ?? url
         guard let target = URL(string: address) ?? address.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)) else {
@@ -306,11 +438,13 @@ extension MangaRuntime {
     }
 
     func transformResponse(_ key: String, config: Int, data: Data) async throws -> Data {
+        guard !isTachiyomi(key) else { return data }
         let value = try await raw(key, "__venera.onResponse(\(config), \(Self.json(data.base64EncodedString())))", seconds: 60)
         return Data(base64Encoded: MangaValue.string(value) ?? "") ?? data
     }
 
     func retryRequest(_ key: String, config: Int) async -> MangaHTTP.Request? {
+        guard !isTachiyomi(key) else { return nil }
         guard let value = try? await raw(key, "__venera.onLoadFailed(\(config))") as? [String: Any],
               let address = MangaValue.string(value["url"]), let url = URL(string: address) else { return nil }
         var request = MangaHTTP.Request(url: url)
@@ -320,7 +454,8 @@ extension MangaRuntime {
 
     /// Runs the config's modifyImage script on the decoded page.
     func modify(_ key: String, config: Int, image: CGImage) async throws -> CGImage {
-        try await modify(in: session(key), config: config, image: image)
+        guard !isTachiyomi(key) else { return image }
+        return try await modify(in: session(key), config: config, image: image)
     }
 
     /// One page at a time per source: the scripts' images share the source's store, which is emptied after each
@@ -345,6 +480,7 @@ extension MangaRuntime {
     }
 
     func release(_ key: String, config: Int) async {
+        guard !isTachiyomi(key) else { return }
         _ = try? await raw(key, "__venera.release(\(config))", seconds: 5)
     }
 }
