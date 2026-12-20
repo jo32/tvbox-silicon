@@ -67,8 +67,10 @@ import Foundation
     public var size: Int64 { entries.values.reduce(0) { $0 + $1.size } }
     public var count: Int { entries.count }
 
-    /// The kept song as its channel, when it is here and good enough for `preference`: a lossy copy doesn't stand in
-    /// for lossless the listener asked for unless `anyQuality` (no channel could play it, as when offline).
+    /// The kept song as its channel, when it is here and good enough for `preference`: under Lossless First a kept
+    /// lossy copy plays at once rather than every replay resolving the song again for a lossless stream that may not
+    /// exist (#7855); only Lossless Only waits for a channel, unless `anyQuality` (no channel could play it, as when
+    /// offline). Switching channel by hand still finds another stream.
     public func selection(for track: MusicTrack, preference: MusicQualityPreference, anyQuality: Bool = false) -> MusicPlaybackSelection? {
         guard let entry = entries[track.id] else { return nil }
         let file = root.appending(path: entry.file)
@@ -77,7 +79,7 @@ import Foundation
             save()
             return nil
         }
-        guard anyQuality || !preference.wantsLossless || entry.probe.format.isLossless else { return nil }
+        guard anyQuality || preference != .losslessOnly || entry.probe.format.isLossless else { return nil }
         entries[track.id]?.used = Date()
         save()
         return MusicPlaybackSelection(track: track, candidate: entry.candidate, stream: ResolvedMusicStream(url: file), probe: entry.probe,
@@ -87,7 +89,7 @@ import Foundation
     /// Whether `selection(for:preference:)` has the song, without counting it as played.
     public func has(_ track: MusicTrack, preference: MusicQualityPreference) -> Bool {
         guard let entry = entries[track.id] else { return false }
-        return !preference.wantsLossless || entry.probe.format.isLossless
+        return preference != .losslessOnly || entry.probe.format.isLossless
     }
 
     /// Fetches the song `selection` plays into the cache, unless it is there already, kept for offline, or not a song

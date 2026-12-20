@@ -50,15 +50,19 @@ private final class SongStub: URLProtocol, @unchecked Sendable {
         #expect(reopened.has(played.track, preference: .high))
     }
 
-    @Test func aLossyCopyStandsInForLosslessOnlyWhenNothingElsePlays() async throws {
+    @Test func aLossyCopyPlaysUnderLosslessFirstButNotLosslessOnly() async throws {
         let (cache, root, _) = makeCache()
         defer { try? FileManager.default.removeItem(at: root) }
         let lossy = selection("b", bytes: 2048)
         cache.keep(lossy)
         await cache.fetching?.value
-        #expect(!cache.has(lossy.track, preference: .losslessPreferred))
-        #expect(cache.selection(for: lossy.track, preference: .losslessPreferred) == nil)
-        let fallback = try #require(cache.selection(for: lossy.track, preference: .losslessPreferred, anyQuality: true))
+        // Lossless First replays the kept copy at once (#7855); Lossless Only still waits for a channel.
+        #expect(cache.has(lossy.track, preference: .losslessPreferred))
+        let kept = try #require(cache.selection(for: lossy.track, preference: .losslessPreferred))
+        #expect(kept.degraded)
+        #expect(!cache.has(lossy.track, preference: .losslessOnly))
+        #expect(cache.selection(for: lossy.track, preference: .losslessOnly) == nil)
+        let fallback = try #require(cache.selection(for: lossy.track, preference: .losslessOnly, anyQuality: true))
         #expect(fallback.degraded)
         // A lossless play of the same song replaces the lossy copy.
         cache.keep(selection("b", bytes: 3000, codec: .flac))
