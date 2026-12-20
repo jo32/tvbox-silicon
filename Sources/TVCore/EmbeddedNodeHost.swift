@@ -113,6 +113,18 @@ public actor EmbeddedNodeHost {
         return envelope["result"] == .bool(true)
     }
 
+    /// Ends every bundle with no call under way and nothing playing through its server (main.mjs `trimIdle`); each one's
+    /// next call starts it again. For an app that has left the screen (BackgroundMemory): each bundle's worker keeps a
+    /// heap of its own while the app is suspended. Never starts Node.
+    public func releaseIdle() async {
+        guard let control, let current = try? await control.value, current.port != nil,
+              let body = try? JSONEncoder().encode(["trim": true]),
+              let answer = try? await send(body, to: current, controlOnly: true),
+              let envelope = try? JSONDecoder().decode([String: JSONValue].self, from: answer),
+              case .number(let ended)? = envelope["result"], ended > 0 else { return }
+        Diagnostics.shared.record(.info, "node.start", "ended \(Int(ended)) idle bundle(s) in the background")
+    }
+
     private func send(_ body: Data, to control: Control, controlOnly: Bool = false) async throws -> Data {
         guard let port = control.port, let token = control.token else {
             throw TVError.unsupported(control.error ?? L10n.text("The CatPawOpen runtime stopped. Quit and reopen the app to use these sources."))
