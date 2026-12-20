@@ -225,7 +225,9 @@ public final class MangaSources: @unchecked Sendable {
     /// Downloads a source script and installs it, replacing an installed source with the same key.
     @discardableResult
     public func install(from address: URL) async throws -> MangaInstalledSource {
-        let (data, _) = try await HTTPClient().get(address)
+        // Fresh: a host serving the script with a long max-age would otherwise lock installs and
+        // updates to the cached copy for days, so an updated source never arrives.
+        let (data, _) = try await HTTPClient().get(address, fresh: true)
         try PluginDownloads.refuseWebPageScript(data)
         return try await install(code: String(decoding: data, as: UTF8.self), origin: address)
     }
