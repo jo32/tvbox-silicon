@@ -4569,6 +4569,7 @@
 
 "AI Voice" = "AI 语音";
 "AI Voice Settings" = "AI 语音设置";
+"Endpoint" = "接口地址";
 "Service" = "服务商";
 "Test Voice" = "测试语音";
 "Saved. Pick AI Voice to read with this service." = "已保存。选择 AI 语音即可用该服务朗读。";

@@ -4571,6 +4571,7 @@
 
 "AI Voice" = "AI 음성";
 "AI Voice Settings" = "AI 음성 설정";
+"Endpoint" = "엔드포인트";
 "Service" = "서비스";
 "Test Voice" = "음성 테스트";
 "Saved. Pick AI Voice to read with this service." = "저장했습니다. AI 음성을 선택하면 이 서비스로 읽습니다.";

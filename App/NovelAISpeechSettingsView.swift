@@ -1,6 +1,9 @@
 import SwiftUI
 import TVCore
 
+// Reached from the voice picker, which Apple TV doesn't have.
+#if !os(tvOS)
+
 /// Where the viewer sets up a speech service of their own for Read Aloud (#8192). Reached from the voice picker.
 /// The key is put in the Keychain on Save and never shown again; the other fields stay editable.
 struct NovelAISpeechSettingsView: View {
@@ -44,22 +47,28 @@ struct NovelAISpeechSettingsView: View {
                     LabeledContent(L10n.text("Endpoint")) {
                         TextField("https://", text: $endpoint)
                             .textFieldStyle(.roundedBorder)
-                            .autocapitalization(.none)
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
                             .keyboardType(.URL)
+                            #endif
                             .disableAutocorrection(true)
                             .accessibilityIdentifier("novel.aiSpeech.endpoint")
                     }
                     LabeledContent(L10n.text("Model")) {
                         TextField(NovelAISpeechProvider.openAI.defaultModel, text: $model)
                             .textFieldStyle(.roundedBorder)
-                            .autocapitalization(.none)
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            #endif
                             .disableAutocorrection(true)
                             .accessibilityIdentifier("novel.aiSpeech.model")
                     }
                     LabeledContent(L10n.text("Voice")) {
                         TextField("alloy", text: $voice)
                             .textFieldStyle(.roundedBorder)
-                            .autocapitalization(.none)
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                            #endif
                             .disableAutocorrection(true)
                             .accessibilityIdentifier("novel.aiSpeech.voice")
                     }
@@ -68,7 +77,9 @@ struct NovelAISpeechSettingsView: View {
                 Section(L10n.text("API Key")) {
                     SecureField(provider.keyPlaceholder, text: $apiKey)
                         .textFieldStyle(.roundedBorder)
-                        .autocapitalization(.none)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
                         .disableAutocorrection(true)
                         .accessibilityIdentifier("novel.aiSpeech.key")
                     if NovelAISpeechSettings.apiKey != nil {
@@ -154,3 +165,4 @@ struct NovelAISpeechSettingsView: View {
         }
     }
 }
+#endif

@@ -4571,6 +4571,7 @@
 
 "AI Voice" = "AI 音声";
 "AI Voice Settings" = "AI 音声設定";
+"Endpoint" = "エンドポイント";
 "Service" = "サービス";
 "Test Voice" = "音声をテスト";
 "Saved. Pick AI Voice to read with this service." = "保存しました。AI 音声を選ぶとこのサービスで読み上げます。";

@@ -143,7 +143,9 @@ enum NovelSpeechCache {
     private static let limit: Int64 = 400 << 20
 
     static func folder(book: String, voice: NovelVoice) -> URL {
-        root.appending(path: digest(book).prefix(20) + "/" + voice.id.replacingOccurrences(of: ":", with: "-"), directoryHint: .isDirectory)
+        // The AI voice's sounds belong to the service, model and voice set up when they were made: another set-up reads anew.
+        let service = voice == .ai ? NovelAISpeechSettings.stored.map { "-" + digest("\($0.provider.rawValue)|\($0.endpoint)|\($0.model)|\($0.voice)").prefix(12) } ?? "" : ""
+        return root.appending(path: digest(book).prefix(20) + "/" + voice.id.replacingOccurrences(of: ":", with: "-") + service, directoryHint: .isDirectory)
     }
 
     static func file(_ text: String, in folder: URL) -> URL { folder.appending(path: digest(text).prefix(32) + ".pcm") }
@@ -251,7 +253,13 @@ private actor NovelSpeechMaker {
             guard let config = NovelAISpeechSettings.config, config.isComplete else {
                 throw NovelAISpeechError(.missingConfiguration, L10n.text("Set up AI Voice in the voice picker first."))
             }
-            return try await NovelAISpeechClient.shared.audio(for: text, config: config)
+            do {
+                return try await NovelAISpeechClient.shared.audio(for: text, config: config)
+            } catch let error as NovelAISpeechError where error.kind == .network || error.kind == .server {
+                // A dropped connection or a busy moment shouldn't end the reading: one more try after a pause.
+                try await Task.sleep(for: .seconds(1.5))
+                return try await NovelAISpeechClient.shared.audio(for: text, config: config)
+            }
         }
     }
 

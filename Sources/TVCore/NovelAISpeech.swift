@@ -248,7 +248,6 @@ public enum NovelAISpeech {
         var request = URLRequest(url: base, timeoutInterval: 30)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("gzip, deflate", forHTTPHeaderField: "Accept-Encoding")
 
         switch config.provider.wire {
         case .openAISpeech:
@@ -330,10 +329,10 @@ public enum NovelAISpeech {
             let text = String(decoding: data, as: UTF8.self)
             var audio = Data()
             for line in text.split(separator: "\n") where !line.isEmpty {
-                guard let json = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { continue }
+                guard let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
                 if let code = json["code"] as? Int, code != 0, code != 20_000_000 {
-                    let message = json["message"] as? String ?? ""
-                    Diagnostics.shared.record(.warning, "readaloud", "Doubao speech code=\(code) \(message)")
+                    // The code only: the service's message may quote the request.
+                    Diagnostics.shared.record(.warning, "readaloud", "AI speech refused code=\(code)")
                     throw NovelAISpeechError(.incompatible, L10n.text("The speech service refused the voice. Check the model and voice."))
                 }
                 if let encoded = json["data"] as? String, let decoded = Data(base64Encoded: encoded) { audio.append(decoded) }
@@ -344,17 +343,19 @@ public enum NovelAISpeech {
     }
 
     private static func rejectJSONError(_ data: Data) throws {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-        let message = (json["error"] as? [String: Any])?["message"] as? String ?? json["message"] as? String ?? ""
-        Diagnostics.shared.record(.warning, "readaloud", "speech service error: \(message)")
+        guard (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else { return }
+        // Not the service's message: some quote part of the key back.
+        Diagnostics.shared.record(.warning, "readaloud", "AI speech answered JSON instead of audio")
         throw NovelAISpeechError(.incompatible, L10n.text("The service didn't accept this request. Check the endpoint, model and voice."))
     }
 }
 
 /// Runs one speech request. Kept in the core so the request, status and decoding rules can be exercised in tests with
 /// an injected URLSession.
-public enum NovelAISpeechClient {
+public struct NovelAISpeechClient: Sendable {
     public static let shared = NovelAISpeechClient()
+
+    public init() {}
 
     public func audio(for text: String, config: NovelAISpeechConfig, session: URLSession = .shared) async throws -> [Float] {
         let request = try NovelAISpeech.request(config, text: text)
@@ -362,9 +363,11 @@ public enum NovelAISpeechClient {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
-        } catch is CancellationError {
-            throw NovelAISpeechError(.cancelled, L10n.text("Cancelled"))
         } catch {
+            // Reading stopped, or another sentence was asked for: not a failure to show.
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw CancellationError()
+            }
             throw NovelAISpeechError(.network, L10n.text("Couldn't reach the speech service. Check your connection."))
         }
         if let http = response as? HTTPURLResponse, let failure = NovelAISpeech.failure(status: http.statusCode) { throw failure }
