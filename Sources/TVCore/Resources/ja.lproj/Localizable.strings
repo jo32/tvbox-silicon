@@ -1156,6 +1156,7 @@
 "Enter the password for %@." = "「%@」のパスワードを入力してください。";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "サーバのアドレスです（例：AList なら http://192.168.1.10:5244、Emby・Jellyfin なら http://192.168.1.10:8096、飛牛 fnOS なら http://192.168.1.10:5666、Plex なら http://192.168.1.10:32400、NAS なら表示される WebDAV のアドレス、SMB 共有なら smb://192.168.1.10）。AList、WebDAV、SMB のアドレスの後ろにフォルダを付けると、そこから閲覧を始めます。Emby、Jellyfin、飛牛 fnOS では常にユーザ名が必要です。Plex ではパスワードの代わりにアクセストークンが必要です。それ以外は、ゲストに閲覧を許可していないサーバの場合のみ必要です。";
 "Address" = "アドレス";
+"Path (Optional)" = "パス（任意）";
 "Name (Optional)" = "名前（省略可）";
 "User Name (Optional)" = "ユーザ名（省略可）";
 "Password (Optional)" = "パスワード（省略可）";
