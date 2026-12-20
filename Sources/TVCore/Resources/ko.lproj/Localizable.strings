@@ -589,6 +589,8 @@
 "Play %@" = "%@ 재생";
 "Cache Episodes" = "회차 캐시";
 "Select All" = "모두 선택";
+"Expand All" = "모두 펼치기";
+"Collapse All" = "모두 접기";
 "Deselect All" = "모두 선택 해제";
 "Download Chapters" = "챕터 다운로드";
 "Select Chapters to Download" = "다운로드할 챕터 선택";

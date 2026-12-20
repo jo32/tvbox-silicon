@@ -588,6 +588,8 @@
 "Play %@" = "播放 %@";
 "Cache Episodes" = "缓存剧集";
 "Select All" = "全选";
+"Expand All" = "全部展开";
+"Collapse All" = "全部折叠";
 "Deselect All" = "取消全选";
 "Download Chapters" = "下载章节";
 "Select Chapters to Download" = "选择要下载的章节";

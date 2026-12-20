@@ -588,6 +588,8 @@
 "Play %@" = "%@ を再生";
 "Cache Episodes" = "エピソードをキャッシュ";
 "Select All" = "すべて選択";
+"Expand All" = "すべて展開";
+"Collapse All" = "すべて折りたたむ";
 "Deselect All" = "選択をすべて解除";
 "Download Chapters" = "章をダウンロード";
 "Select Chapters to Download" = "ダウンロードする章を選択";
