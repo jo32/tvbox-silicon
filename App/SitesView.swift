@@ -344,6 +344,8 @@ struct SitesView: View {
         .onAppear {
             covered = false
             if let only { onlyWasSubscription = onlyWasSubscription || store.subscriptions.contains { $0.address == only } }
+            // A subscription's sources opened: it moves to the front of the Sources shelf.
+            if pick == nil, let only, let copy = store.documents[only] { SubscriptionUse.note(copy.origin) }
             if leavesForSubscription { dismiss() }
             else { updatePageAvailability() }
         }
@@ -460,7 +462,9 @@ struct SitesView: View {
             let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
             if listed {
                 #if os(iOS)
-                if twoAcross {
+                // A subscription's own page is always the list: Two Columns is All Sources' choice, and its switch isn't
+                // on this page, so a subscription opened from its card can't land in a grid with no way back.
+                if twoAcross, only == nil {
                     // Two fixed columns rather than `Layout.cardColumns`: its 280-point minimum leaves a phone one
                     // column, which is the list this choice is for (#5792).
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -2480,6 +2484,8 @@ struct SiteView: View {
         }
         .screenBackdrop()
         .onAppear {
+            // Its subscription moves to the front of the Sources shelf.
+            SubscriptionUse.note(site.provenance?.origin ?? origin)
             guard site.isBilibili, browser.loaded else { return }
             let login = BilibiliAccount.load().cookie
             if login != bilibiliLogin { bilibiliLogin = login; query = ""; startRequest { await home(); await browser.loadCategories(client: client) } }

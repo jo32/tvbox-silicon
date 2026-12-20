@@ -84,6 +84,9 @@ struct SourcesLibraryView: View {
     @State private var addingToFolder: SourceFolder?
     /// A page opened from a menu outside a stack that takes `openRoute`.
     @State private var pushed: Route?
+    /// When each subscription was last used (watched from, or its sources' page or one of its sources opened), by its
+    /// list's origin: the shelf shows the latest first. Read with the page, not on every change to the history.
+    @State private var subscriptionUses: [String: Date] = [:]
     /// iPhone, iPad and Mac: the part of the library this page shows, pushed from the overview; nil for the overview.
     /// Each page is a page of its own, with its own state and the same sheets, alerts and pickers: pushed with
     /// `navigationDestination(item:)` instead, a page isn't on the stack's path, and a `RouteLink` on it (a drive's files,
@@ -484,8 +487,25 @@ struct SourcesLibraryView: View {
         open { SourcesLibraryView(page: page) }
     }
 
-    /// How many subscriptions the shelf shows before See All.
-    private static let shelfCount = 10
+    /// How many subscriptions the shelf shows before See All: the most recently used.
+    private static let shelfCount = 8
+
+    /// The subscriptions on the shelf: the most recently used first, then the ones never used in their own order.
+    private func shelfSubscriptions(_ subscriptions: [SubscriptionEntry]) -> [SubscriptionEntry] {
+        guard !subscriptionUses.isEmpty else { return Array(subscriptions.prefix(Self.shelfCount)) }
+        let used = subscriptions.enumerated().map { index, entry in
+            (index, entry, store.documents[entry.address].flatMap { subscriptionUses[$0.origin.absoluteString] } ?? subscriptionUses[entry.address])
+        }
+        return used.sorted { a, b in
+            switch (a.2, b.2) {
+            case let (x?, y?): x == y ? a.0 < b.0 : x > y
+            case (.some, nil): true
+            case (nil, .some): false
+            case (nil, nil): a.0 < b.0
+            }
+        }
+        .prefix(Self.shelfCount).map(\.1)
+    }
 
     /// The first subscriptions as cover cards on a shelf that scrolls sideways (lazily), under a header with See All and,
     /// while some are off, the way to them.
@@ -504,7 +524,7 @@ struct SourcesLibraryView: View {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
-                        ForEach(subscriptions.prefix(Self.shelfCount), id: \.address) { entry in
+                        ForEach(shelfSubscriptions(subscriptions), id: \.address) { entry in
                             shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                         }
                     }
@@ -1437,6 +1457,7 @@ struct SourcesLibraryView: View {
     }
 
     private func reload() {
+        subscriptionUses = SubscriptionUse.latest(history: store.playbackHistory.entries)
         accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         platformAccounts = LibraryAccount.all(store)
         servers = AListServers.load()
@@ -2273,12 +2294,13 @@ private struct HeaderCanvas: View {
     }
 }
 
-/// A subscription's cover on the shelf: a two-colour gradient of its own (from its address, the same on every launch and
-/// device), its first letter large and faint as texture, and its title and health in white at the bottom. One that's off
-/// is greyed, dimmed and tagged Off.
+/// A subscription's cover on the shelf, in the Library tiles' quiet style: the page's panel with a pale wash of a colour
+/// of its own (from its address, the same on every launch and device), its first letter large and faint as texture, and
+/// its title and health at the bottom. One that's off is greyed, dimmed and tagged Off.
 private struct SubscriptionCover: View {
     @Environment(Store.self) private var store
     @Environment(\.overviewRoomy) private var roomy
+    @Environment(\.colorScheme) private var scheme
     let entry: SubscriptionEntry
     let sites: [Site]
     var body: some View {
@@ -2288,44 +2310,45 @@ private struct SubscriptionCover: View {
         let (dot, status, problem) = SubscriptionStatus.of(entry, copy: copy, failing: sites.filter(store.isFailing).count, store: store)
         // "83 sources · Updated 11 min. ago"; a problem on its own, so it isn't cut off.
         let detail = copy == nil || problem ? status : SubscriptionText.counts(copy) + " · " + status
+        let tint = CoverPalette.tint(for: entry.address)
+        let dark = scheme == .dark
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: CoverPalette.colors(for: entry.address), startPoint: .topLeading, endPoint: .bottomTrailing)
+            LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.coverRadius)
+            LinearGradient(colors: [tint.opacity(dark ? 0.28 : 0.16), tint.opacity(dark ? 0.06 : 0.03)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
             Text(monogram)
                 .font(.system(size: size.height * 0.92, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white.opacity(0.14))
+                .foregroundStyle(tint.opacity(dark ? 0.22 : 0.14))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .offset(x: size.height * 0.06, y: -size.height * 0.18)
                 .accessibilityHidden(true)
-            LinearGradient(colors: [.clear, .black.opacity(0.34)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 4) {
                 Text(entry.title)
                     .font(LibraryFont.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                     .lineLimit(2).multilineTextAlignment(.leading)
-                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
                 HStack(spacing: 5) {
                     Circle().fill(dot).frame(width: 6, height: 6)
                     Text(detail).lineLimit(1)
                 }
                 .font(LibraryFont.caption.weight(.medium))
-                .foregroundStyle(.white.opacity(0.84))
+                .foregroundStyle(.secondary)
             }
-            .foregroundStyle(.white)
             .padding(12)
             if !entry.enabled {
                 Text(L10n.text("Off"))
-                    .font(LibraryFont.caption.weight(.bold)).foregroundStyle(.white)
+                    .font(LibraryFont.caption.weight(.bold)).foregroundStyle(.secondary)
                     .padding(.horizontal, 8).frame(height: 20)
-                    .background(.black.opacity(0.32), in: Capsule())
+                    .background(.quaternary, in: Capsule())
                     .padding(10)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) }
+        .overlay { shape.strokeBorder(tint.opacity(dark ? 0.26 : 0.16), lineWidth: 1) }
         .saturation(entry.enabled ? 1 : 0)
         .opacity(entry.enabled ? 1 : 0.6)
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
         #if os(iOS)
         .contentShape(.contextMenuPreview, shape)
         #endif
@@ -2339,18 +2362,45 @@ private struct SubscriptionCover: View {
     }
 }
 
-/// A cover's two colours, from a stable hash of the subscription's address: one of a set of calm hues (no muddy
-/// yellow-greens, nothing neon), nudged a little so neighbours differ, running from a lighter tone to a deeper one.
+/// When the viewer last used each subscription, by its list's origin: opening its sources' page or one of its sources is
+/// noted here (per profile); playing from it is in the playback history already. The Sources shelf leads with the latest.
+enum SubscriptionUse {
+    private static let key = "sources.subscriptionUsed"
+    private static let limit = 64
+
+    @MainActor static func note(_ origin: URL?, now: Date = Date()) {
+        guard let origin else { return }
+        let defaults = Profiles.shared.currentDefaults
+        var opened = defaults.dictionary(forKey: key) as? [String: Double] ?? [:]
+        opened[origin.absoluteString] = now.timeIntervalSince1970
+        if opened.count > limit {
+            for (old, _) in opened.sorted(by: { $0.value < $1.value }).prefix(opened.count - limit) { opened[old] = nil }
+        }
+        defaults.set(opened, forKey: key)
+    }
+
+    @MainActor static func latest(history: [PlaybackHistoryEntry]) -> [String: Date] {
+        let opened = Profiles.shared.currentDefaults.dictionary(forKey: key) as? [String: Double] ?? [:]
+        var latest = opened.mapValues { Date(timeIntervalSince1970: $0) }
+        for entry in history {
+            let origin = entry.context.origin.absoluteString
+            if latest[origin].map({ $0 < entry.updatedAt }) ?? true { latest[origin] = entry.updatedAt }
+        }
+        return latest
+    }
+}
+
+/// A cover's colour, from a stable hash of the subscription's address: one of a set of calm hues (no muddy yellow-greens,
+/// nothing neon), nudged a little so neighbours differ. Only ever drawn as a pale wash, as the Library tiles' colours are.
 enum CoverPalette {
     private static let hues: [Double] = [0.58, 0.62, 0.67, 0.72, 0.78, 0.84, 0.92, 0.97, 0.03, 0.07, 0.42, 0.47, 0.52, 0.36]
-    static func colors(for key: String) -> [Color] {
+    static func tint(for key: String) -> Color {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
         let base = hues[Int(hash % UInt64(hues.count))]
         let nudge = (Double((hash >> 16) % 21) - 10) / 1000
         let hue = (base + nudge + 1).truncatingRemainder(dividingBy: 1)
-        let deep = (hue + 0.06).truncatingRemainder(dividingBy: 1)
-        return [Color(hue: hue, saturation: 0.48, brightness: 0.72), Color(hue: deep, saturation: 0.62, brightness: 0.42)]
+        return Color(hue: hue, saturation: 0.55, brightness: 0.78)
     }
 }
 
