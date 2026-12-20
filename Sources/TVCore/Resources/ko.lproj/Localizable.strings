@@ -3608,6 +3608,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML 가사";
 "Online TTML Lyrics" = "온라인 TTML 가사";
+"Auto-Hide Controls in Lyrics" = "가사 화면에서 컨트롤 자동 숨기기";
+"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "재생 중 가사를 열어 두면 3초 동안 조작이 없을 때 제목, 진행 막대, 버튼이 사라집니다. 탭하면 다시 나타납니다.";
 "Lyrics in Now Playing" = "지금 재생 중에 가사 표시";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "CarPlay와 잠금 화면에서 지금 부르는 가사 한 줄을 제목으로 표시하고, 그 아래에 곡명과 아티스트를 표시합니다.";
 "AMLL TTML DB Address" = "AMLL TTML DB 주소";

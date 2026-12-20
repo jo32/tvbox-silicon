@@ -3614,6 +3614,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML 歌詞";
 "Online TTML Lyrics" = "線上 TTML 歌詞";
+"Auto-Hide Controls in Lyrics" = "歌詞介面自動隱藏控制項";
+"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "播放時打開歌詞，3 秒沒有操作後，標題、進度條和按鈕會淡出。點一下即可恢復。";
 "Lyrics in Now Playing" = "在「正在播放」中顯示歌詞";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "在 CarPlay 和鎖定畫面上，以正在唱的那句歌詞作為標題，歌名和歌手顯示在它下面。";
 "AMLL TTML DB Address" = "AMLL TTML DB 位址";

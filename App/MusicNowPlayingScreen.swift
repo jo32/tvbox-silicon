@@ -16,6 +16,8 @@ struct MusicNowPlayingScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var panel: Panel?
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    /// Music Settings › Auto-Hide Controls in Lyrics (#8165): off unless switched on.
+    @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
     @State private var showsSongInfo = false
@@ -144,6 +146,7 @@ struct MusicNowPlayingScreen: View {
         .onChange(of: music.isPlaying) { _, _ in wakeLyrics() }
         .onChange(of: showsTiming) { _, _ in wakeLyrics() }
         .onChange(of: music.lyrics?.lines.count) { _, _ in wakeLyrics() }
+        .onChange(of: lyricsAutoHide) { _, _ in wakeLyrics() }
         .onDisappear { lyricsIdle?.cancel() }
         // The full-screen close button sits in the top overlay (8pt + 40pt). A sideways cover, or the small cover
         // beside the title with a panel open, starts at the very top of the content, so both must clear that row:
@@ -259,11 +262,11 @@ struct MusicNowPlayingScreen: View {
     private func wakeLyrics() {
         lyricsIdle?.cancel()
         if lyricsAlone { withAnimation(.smooth(duration: 0.3)) { lyricsAlone = false } }
-        guard panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming,
+        guard lyricsAutoHide, panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming,
               !UIAccessibility.isVoiceOverRunning else { return }
         lyricsIdle = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled, panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming else { return }
+            guard !Task.isCancelled, lyricsAutoHide, panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming else { return }
             withAnimation(.smooth(duration: 0.6)) { lyricsAlone = true }
         }
     }
@@ -1030,6 +1033,12 @@ private extension View {
             self
         }
     }
+}
+
+/// Whether the title, scrubber and buttons fade over the lyrics while a song plays (#8165). Off by default: the
+/// controls stay as they always were until the listener switches it on in Music Settings.
+enum MusicLyricsAutoHide {
+    static let key = "musicLyricsAutoHide"
 }
 
 /// The title, scrubber and buttons beside the lyrics, faded while the lines are left alone (#8165): they keep their

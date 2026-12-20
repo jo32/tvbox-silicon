@@ -1041,6 +1041,7 @@ struct MusicSettingsView: View {
     #elseif os(iOS)
     @StoredSetting(MusicRemoteControl.lyricLineKey) private var lyricsInNowPlaying = false
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
+    @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
     #endif
 
     private static var qualityNote: String {
@@ -1172,6 +1173,13 @@ struct MusicSettingsView: View {
                     Text(L10n.text("Font, size, colors, line spacing, the next line and floating lyrics."))
                 }
                 #if os(iOS)
+                // #8165: the lyrics left alone while a song plays. Off unless switched on.
+                Section {
+                    Toggle(L10n.text("Auto-Hide Controls in Lyrics"), isOn: $lyricsAutoHide).settingsSwitch()
+                        .accessibilityIdentifier("music.lyricsAutoHide")
+                } footer: {
+                    Text(L10n.text("With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back."))
+                }
                 // #5249: the car's Now Playing screen has no lyrics of its own. Off unless switched on.
                 Section {
                     Toggle(L10n.text("Lyrics in Now Playing"), isOn: $lyricsInNowPlaying).settingsSwitch()

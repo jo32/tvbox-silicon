@@ -3608,6 +3608,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML Lyrics";
 "Online TTML Lyrics" = "Online TTML Lyrics";
+"Auto-Hide Controls in Lyrics" = "Auto-Hide Controls in Lyrics";
+"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back.";
 "Lyrics in Now Playing" = "Lyrics in Now Playing";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it.";
 "AMLL TTML DB Address" = "AMLL TTML DB Address";
