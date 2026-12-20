@@ -2575,6 +2575,12 @@ private struct NovelNativeColumn: UIViewRepresentable {
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineSpacing = line.heading ? column.style.fontSize * 0.3
                 : max(0, column.style.fontSize * (column.style.lineHeight - 1.3))
+            // Justified like the paged layout (`NovelTypeStyle.text`): left-aligned, the right edge
+            // was ragged, so the right margin looked wider than the left (#8161, #8163).
+            if !line.heading {
+                paragraph.alignment = .justified
+                paragraph.hyphenationFactor = 0.8
+            }
             let indent = line.heading || line.continued ? 0 : 2
             let result = NSMutableAttributedString(
                 string: (indent > 0 ? "\u{3000}\u{3000}" : "") + line.text,
