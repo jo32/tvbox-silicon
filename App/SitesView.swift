@@ -2430,7 +2430,11 @@ struct SiteView: View {
                                 details: shown.details,
                                 retry: { startRequest { await browser.load(browser.request, client: client) } },
                                 goBack: { dismiss() },
-                                busy: browser.busy
+                                busy: browser.busy,
+                                // A drive source whose sign-in expired offers the accounts page, as its
+                                // folder page does (#8208); a server's password isn't kept there.
+                                driveAccounts: browser.errorNeedsDriveSignIn
+                                    && CloudFilesSource.drive(of: site)?.isAccount == true
                             )
                             .padding(.vertical, browser.videos.isEmpty ? 24 : 8)
                         }

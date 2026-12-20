@@ -219,9 +219,12 @@ struct ErrorState: View {
     var goBack: (() -> Void)?
     var busy = false
     var backTitle = L10n.text("Back to sources")
+    /// A drive's sign-in is missing or expired: offer Cloud Drive Accounts beside Retry, as a drive's folder
+    /// page does, so signing out and back in is one tap away (#8208).
+    var driveAccounts = false
 
     var body: some View {
-        StateMessage(symbol: symbol, title: title, message: message, tone: .problem, details: details, hasActions: retry != nil || alternate != nil || next != nil || goBack != nil) {
+        StateMessage(symbol: symbol, title: title, message: message, tone: .problem, details: details, hasActions: retry != nil || alternate != nil || next != nil || goBack != nil || driveAccounts) {
             if let retry {
                 Button(action: retry) { Label(L10n.text("Retry"), systemImage: "arrow.clockwise").padding(.horizontal, 12) }
                     .controlButton(prominent: true).disabled(busy)
@@ -233,6 +236,10 @@ struct ErrorState: View {
             if let next {
                 Button(action: next.perform) { Label(next.title, systemImage: next.symbol).padding(.horizontal, 8) }
                     .controlButton().disabled(busy)
+            }
+            if driveAccounts {
+                RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")).padding(.horizontal, 8) }
+                    .controlButton()
             }
             if let goBack {
                 Button(action: goBack) { Text(backTitle).padding(.horizontal, 8) }.controlButton()
