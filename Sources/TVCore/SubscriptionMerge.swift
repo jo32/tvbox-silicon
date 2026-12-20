@@ -177,10 +177,8 @@ public enum SubscriptionImport: Sendable {
     /// feeds the RSS section. Recognised by its content, never by a `.xml`/`.rss` suffix — a feed
     /// directory's feeds live at extensionless addresses (`plink.anyfeeder.com/thepaper`).
     case feed(URL, FeedDocument)
-    /// An OPML list of feeds (#6035): every feed it names and the list's own address, which
-    /// stays subscribed as the package's master switch while its members live in RSS and
-    /// Music › Podcasts.
-    case feedList([FeedOutline], URL)
+    /// An OPML list of feeds (#6035): every feed it names, for the RSS section to add at once.
+    case feedList([FeedOutline])
 }
 
 extension Subscription {
@@ -254,7 +252,7 @@ extension HTTPClient {
             return (try? FeedParser.parse(data, baseURL: origin)).map { .feed(origin, $0) }
         case "opml":
             guard let outlines = OPMLParser.outlines(data), !outlines.isEmpty else { return nil }
-            return .feedList(outlines, origin)
+            return .feedList(outlines)
         default:
             return nil
         }

@@ -26,16 +26,8 @@ public struct FeedSubscription: Codable, Hashable, Sendable, Identifiable {
     /// The OPML folder the feed was imported under, as a path ("News / Tech"); nil for a feed
     /// added on its own, or imported before folders were kept, until its list is imported again.
     public var folder: String?
-    /// The OPML package this feed came from, when it was imported as part of one; nil for a feed
-    /// added on its own. The package keeps a master switch over its members.
-    public var package: URL?
-    /// False while the package's master switch is off; nil when there is no package or it is on.
-    public var packageEnabled: Bool?
     public var id: URL { address }
-    /// This feed's own switch, ignoring its package's.
-    public var isOn: Bool { enabled ?? true }
-    /// Whether the feed is live: its own switch and its package's both on.
-    public var isEnabled: Bool { isOn && (packageEnabled ?? true) }
+    public var isEnabled: Bool { enabled ?? true }
     public var isFailed: Bool { lastFailedAt != nil }
     /// Never fetched yet: an OPML import past the refresh limits, so no failure was ever recorded for it.
     public var isUnfetched: Bool { updated == nil }
@@ -45,12 +37,10 @@ public struct FeedSubscription: Codable, Hashable, Sendable, Identifiable {
 
     public init(address: URL, title: String, site: URL? = nil, summary: String? = nil, image: URL? = nil,
                 added: Date = Date(), updated: Date? = nil, unread: Int? = nil,
-                enabled: Bool? = nil, lastError: String? = nil, lastFailedAt: Date? = nil, folder: String? = nil,
-                package: URL? = nil, packageEnabled: Bool? = nil) {
+                enabled: Bool? = nil, lastError: String? = nil, lastFailedAt: Date? = nil, folder: String? = nil) {
         self.address = address; self.title = title; self.site = site; self.summary = summary
         self.image = image; self.added = added; self.updated = updated; self.unread = unread
         self.enabled = enabled; self.lastError = lastError; self.lastFailedAt = lastFailedAt; self.folder = folder
-        self.package = package; self.packageEnabled = packageEnabled
     }
 }
 
@@ -147,119 +137,6 @@ public enum OPMLParser {
     }
 }
 
-/// One OPML package the viewer subscribed to as a whole: the list's own address and name, its
-/// master switch, the feeds it currently brings, and the ones the viewer removed by hand, which
-/// a package refresh must not bring back. The package itself is a subscription entry, so its
-/// switch and removal live with the other subscriptions; this record is what that switch acts on.
-public struct FeedPackage: Codable, Hashable, Sendable, Identifiable {
-    public var address: URL
-    public var title: String
-    public var enabled: Bool
-    public var members: [URL]
-    public var removed: [URL]
-    public var id: URL { address }
-
-    public init(address: URL, title: String, enabled: Bool = true, members: [URL] = [], removed: [URL] = []) {
-        self.address = address; self.title = title; self.enabled = enabled
-        self.members = members; self.removed = removed
-    }
-}
-
-/// The OPML packages, kept beside the feeds they bring (`packages.json` in the feeds folder).
-/// Article feeds and podcast shows both name their package; this is the one record of what each
-/// package brings, so a refresh can add, drop and keep members without either library guessing.
-public final class FeedPackageLibrary: @unchecked Sendable {
-    public static let shared = FeedPackageLibrary(root: FeedLibrary.defaultRoot)
-
-    /// What one package refresh does: the article and podcast outlines to add or update, and the
-    /// members the list no longer names, to remove from whichever library holds them.
-    public struct Sync: Sendable {
-        public var package: FeedPackage
-        public var articles: [FeedOutline]
-        public var podcasts: [FeedOutline]
-        public var dropped: [URL]
-    }
-
-    private let lock = NSLock()
-    private var listed: [FeedPackage]
-    private let root: URL
-    private var file: URL { root.appendingPathComponent("packages.json") }
-
-    public init(root: URL) {
-        self.root = root
-        listed = (try? JSONDecoder().decode([FeedPackage].self,
-                                             from: Data(contentsOf: root.appendingPathComponent("packages.json")))) ?? []
-    }
-
-    public var packages: [FeedPackage] { lock.withLock { listed } }
-    public func package(_ address: URL) -> FeedPackage? { lock.withLock { listed.first { $0.address == address } } }
-    public func isPackage(_ address: URL) -> Bool { package(address) != nil }
-
-    /// Records the list at `address` as it reads now: members the viewer removed by hand stay
-    /// out, members the list dropped are reported for removal, and the master switch keeps the
-    /// state it had. Syncing the same list twice changes nothing the second time.
-    public func sync(address: URL, title: String, outlines: [FeedOutline]) -> Sync {
-        lock.withLock {
-            var package = listed.first { $0.address == address }
-                ?? FeedPackage(address: address, title: title)
-            if !title.isEmpty { package.title = title }
-            let removed = Set(package.removed)
-            let live = outlines.filter { !removed.contains($0.address) }
-            let members = live.map(\.address)
-            let dropped = package.members.filter { !members.contains($0) }
-            package.members = members
-            if let index = listed.firstIndex(where: { $0.address == address }) { listed[index] = package }
-            else { listed.append(package) }
-            saveLocked()
-            return Sync(package: package,
-                        articles: live.filter { $0.kind == .article },
-                        podcasts: live.filter { $0.kind == .podcast },
-                        dropped: dropped)
-        }
-    }
-
-    /// The master switch: off, the package's members stop refreshing and leave the aggregates,
-    /// but nothing is removed. Returns the package as it now stands, nil when there is none.
-    @discardableResult
-    public func setEnabled(_ address: URL, _ enabled: Bool) -> FeedPackage? {
-        lock.withLock {
-            guard let index = listed.firstIndex(where: { $0.address == address }) else { return nil }
-            listed[index].enabled = enabled
-            saveLocked()
-            return listed[index]
-        }
-    }
-
-    /// A member removed by hand: the package stops bringing it, however often it refreshes.
-    public func noteRemoved(_ member: URL) {
-        lock.withLock {
-            var changed = false
-            for index in listed.indices where listed[index].members.contains(member) {
-                listed[index].members.removeAll { $0 == member }
-                if !listed[index].removed.contains(member) { listed[index].removed.append(member) }
-                changed = true
-            }
-            if changed { saveLocked() }
-        }
-    }
-
-    /// Forgets a package and returns its members, for the caller to remove from their libraries.
-    @discardableResult
-    public func removePackage(_ address: URL) -> [URL] {
-        lock.withLock {
-            let members = listed.first { $0.address == address }?.members ?? []
-            listed.removeAll { $0.address == address }
-            saveLocked()
-            return members
-        }
-    }
-
-    private func saveLocked() {
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(listed) { try? data.write(to: file, options: .atomic) }
-    }
-}
-
 /// The feeds the viewer subscribed to, their cached articles and which of them have been read
 /// (#6035). A feed is added like any subscription (Add Subscription detects it, and an OPML list
 /// adds every feed it names) and feeds the RSS section. Files, not UserDefaults: a feed's
@@ -270,9 +147,7 @@ public final class FeedPackageLibrary: @unchecked Sendable {
 /// article's full text when it opens. An OPML directory can subscribe thousands of feeds, and holding every
 /// one's articles and HTML from launch would cost hundreds of megabytes.
 public final class FeedLibrary: @unchecked Sendable {
-    public static let shared = FeedLibrary(packages: .shared)
-    /// The OPML packages these feeds may belong to.
-    public let packages: FeedPackageLibrary
+    public static let shared = FeedLibrary()
 
     /// Posted on the main queue when subscriptions, articles or read state change. `userInfo["articles"]` is false
     /// when only read state changed, which lists that already show the change need not read again.
@@ -328,9 +203,8 @@ public final class FeedLibrary: @unchecked Sendable {
     }
 
     /// `root` is the RSS section's folder; tests pass their own.
-    init(root: URL = FeedLibrary.defaultRoot, packages: FeedPackageLibrary? = nil) {
+    init(root: URL = FeedLibrary.defaultRoot) {
         self.root = root
-        self.packages = packages ?? FeedPackageLibrary(root: root)
         listed = (try? JSONDecoder().decode([FeedSubscription].self,
                                              from: Data(contentsOf: root.appendingPathComponent("feeds.json")))) ?? []
         // A list saved before it kept unread counts: count them once, off the main thread, a feed at a time.
@@ -439,7 +313,7 @@ public final class FeedLibrary: @unchecked Sendable {
     /// only fills in the folder it sits under, so feeds imported before folders were kept gain
     /// their category by re-importing.
     @discardableResult
-    public func add(_ outlines: [FeedOutline], package: URL? = nil, packageEnabled: Bool = true) -> Int {
+    public func add(_ outlines: [FeedOutline]) -> Int {
         let (added, recategorised): (Int, Bool) = lock.withLock {
             var added = 0
             var recategorised = false
@@ -450,18 +324,12 @@ public final class FeedLibrary: @unchecked Sendable {
                         listed[index].folder = folder
                         recategorised = true
                     }
-                    if let package, listed[index].package != package || listed[index].packageEnabled != packageEnabled {
-                        listed[index].package = package
-                        listed[index].packageEnabled = packageEnabled
-                        recategorised = true
-                    }
                     continue
                 }
                 let name = outline.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 listed.append(FeedSubscription(address: outline.address,
                                                title: name.isEmpty ? (outline.address.host() ?? outline.address.absoluteString) : name,
-                                               unread: 0, folder: outline.folder,
-                                               package: package, packageEnabled: package == nil ? nil : packageEnabled))
+                                               unread: 0, folder: outline.folder))
                 added += 1
             }
             if added > 0 || recategorised { saveLocked() }
@@ -471,11 +339,7 @@ public final class FeedLibrary: @unchecked Sendable {
         return added
     }
 
-    /// Removes a feed and its cache. A package member removed by hand is noted on its package,
-    /// so a package refresh does not bring it back; `tombstone: false` is the package itself
-    /// dropping or losing the member, which needs no such note.
-    public func remove(_ address: URL, tombstone: Bool = true) {
-        if tombstone { packages.noteRemoved(address) }
+    public func remove(_ address: URL) {
         lock.withLock {
             listed.removeAll { $0.address == address }
             saveLocked()
@@ -487,16 +351,28 @@ public final class FeedLibrary: @unchecked Sendable {
         changed(articles: true)
     }
 
-    /// A package's master switch, mirrored onto its members so every list that reads a feed's
-    /// own state sees the package's too. Their own switches are untouched.
-    public func setPackageEnabled(_ package: URL, _ enabled: Bool) {
-        lock.withLock {
-            for index in listed.indices where listed[index].package == package {
-                listed[index].packageEnabled = enabled
-            }
+    /// Removes several feeds at once (the podcasts an OPML list moves to Music › Podcasts),
+    /// with one save and one change notice however many there are. Addresses that aren't
+    /// subscribed are skipped; returns how many were removed.
+    @discardableResult
+    public func remove(_ addresses: Set<URL>) -> Int {
+        guard !addresses.isEmpty else { return 0 }
+        let removed: [URL] = lock.withLock {
+            let gone = listed.map(\.address).filter { addresses.contains($0) }
+            guard !gone.isEmpty else { return [] }
+            listed.removeAll { addresses.contains($0.address) }
             saveLocked()
+            return gone
         }
-        changed(articles: false)
+        guard !removed.isEmpty else { return 0 }
+        fileLock.withLock {
+            for address in removed {
+                try? FileManager.default.removeItem(at: file(address, in: "Articles"))
+                try? FileManager.default.removeItem(at: file(address, in: "Lists"))
+            }
+        }
+        changed(articles: true)
+        return removed.count
     }
 
     /// Turns a feed on or off. An off feed is not refreshed and its saved articles leave All Feeds

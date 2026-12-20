@@ -71,7 +71,7 @@ private let opmlList = """
         Issue.record("not an Atom feed"); return
     }
 
-    guard case .feedList(let outlines, _) = HTTPClient.feedImport(Data(opmlList.utf8),
+    guard case .feedList(let outlines) = HTTPClient.feedImport(Data(opmlList.utf8),
                                                                origin: URL(string: "https://feeds.example.com/feeds-zh.opml")!) else {
         Issue.record("not an OPML list"); return
     }
@@ -108,7 +108,7 @@ private let opmlList = """
     #expect(address.absoluteString == "https://feeds.example.com/thepaper")
     #expect(document.title == "Example Daily")
 
-    guard case .feedList(let outlines, _) =
+    guard case .feedList(let outlines) =
             try await feedClient().subscriptionImport(URL(string: "https://feeds.example.com/feeds-zh.opml")!) else {
         Issue.record("not an OPML list"); return
     }

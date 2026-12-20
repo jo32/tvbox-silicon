@@ -1315,34 +1315,12 @@ struct SourcesLibraryView: View {
         }
     }
 
-    /// RSS lives here rather than as a section of its own: every imported feed is listed on its
-    /// own, as book sources are, with its switch and removal in its menu; All Feeds, the
-    /// aggregate of the ones that are on, comes after them.
+    /// RSS lives here rather than as a section of its own: one row opens the RSS page (feeds, articles, Add, OPML),
+    /// with the unread count. The feeds themselves stay on that page, so an OPML directory doesn't grow this one.
     private var rssSection: some View {
         let feeds = FeedStore.shared
         return LibrarySection(id: "rss", title: L10n.text("RSS"), count: feeds.feeds.count) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
-                ForEach(feeds.feeds) { feed in
-                    RouteLink { FeedView(selected: feed.address) } label: {
-                        LibraryRow(symbol: "k-rss-orange", tint: .orange, title: feed.title,
-                                   value: feed.isEnabled
-                                       ? ((feed.unread ?? 0) > 0 ? L10n.text("%lld unread", feed.unread ?? 0) : nil)
-                                       : L10n.text("Off"),
-                                   dimmed: !feed.isEnabled)
-                    }
-                    .tileButton()
-                    .contextMenu {
-                        Button { feeds.setEnabled(feed, !feed.isOn) } label: {
-                            Label(L10n.text(feed.isOn ? "Turn Off" : "Turn On"),
-                                  menuIcon: feed.isOn ? "pause.fill" : "play.fill")
-                        }
-                        Button(role: .destructive) { feeds.remove(feed) } label: {
-                            Label(L10n.text("Remove"), menuIcon: "trash")
-                        }
-                        .tint(.red)
-                    }
-                    .accessibilityIdentifier("sources.rss.feed." + feed.address.absoluteString)
-                }
                 RouteLink { FeedView() } label: {
                     LibraryRow(symbol: "k-rss-orange", tint: .orange, title: L10n.text("All Feeds"),
                                value: feeds.unreadCount > 0 ? L10n.text("%lld unread", feeds.unreadCount) : nil)
