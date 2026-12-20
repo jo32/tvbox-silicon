@@ -337,7 +337,7 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
 
 /// #960/#7949: a saved episode plays under the history entry it has online, so its progress and Continue Watching are the
 /// same either way. Once its source leaves the subscription, it keeps a stable offline-only entry.
-@Test func savedEpisodesShareTheirOnlineHistoryEntry() throws {
+@MainActor @Test func savedEpisodesShareTheirOnlineHistoryEntry() throws {
     let origin = try #require(URL(string: "https://example.org/tv.json"))
     let site = Site(key: "s", name: "S", type: 3, api: "csp_Test", raw: [:])
     let subscription = Subscription(origin: origin, importedAt: Date(), sites: [site], lives: [], raw: [:])

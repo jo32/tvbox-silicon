@@ -5770,7 +5770,7 @@ struct MediaBadgesView: View {
 
     var body: some View {
         #if os(tvOS)
-        TVSettingsSubpage(title: L10n.text("Media Badges")) {
+        TVSettingsSubpage(symbol: "4k.tv.fill", title: L10n.text("Media Badges")) {
             TVSettingsSection(footer: MediaBadgeSetting.note) {
                 TVSettingsToggle(title: L10n.text("Media Badges"), isOn: $showsMediaBadges)
                     .accessibilityIdentifier("settings.mediaBadges.master")
