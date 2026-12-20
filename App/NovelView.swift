@@ -849,6 +849,9 @@ private struct NovelReaderSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                #if os(iOS)
+                // The reader curls on iPhone and iPad only, as its own picker already gates; offering Curl on the
+                // Mac was a dead control that looked broken (#8138).
                 if store.pageTurn == .pages {
                     Section(L10n.text("Page Turn")) {
                         Picker(L10n.text("Page Turn"), selection: $store.curl) {
@@ -857,6 +860,7 @@ private struct NovelReaderSettingsSheet: View {
                         }
                     }
                 }
+                #endif
                 Section {
                     Button(L10n.text("Reset"), role: .destructive) { confirmingReset = true }
                         .accessibilityIdentifier("novel.settings.reset")
