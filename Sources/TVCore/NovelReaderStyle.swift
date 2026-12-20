@@ -36,9 +36,13 @@ public enum NovelTapTurnHitTest {
     }
 }
 
-/// A page-curl page set fixes what UIKit accepts in `setViewControllers`: a single-sided page takes one
-/// controller, a double-sided leaf takes two (its front and the back of the page turning away). The reader
-/// keeps the double-sided leaf with blank paper on the back (#7268), in every orientation.
+/// A page-curl page set fixes what UIKit accepts in `setViewControllers` with the edge spine. A single-sided
+/// page always takes one controller. A double-sided leaf takes one when the page is set without a turn (opening
+/// the book, another chapter) and two for an animated turn: the front of the page turned to, then the back of the
+/// leaf turning away; after the turn UIKit keeps the front alone. Any other count raises NSInvalidArgumentException
+/// ("provided 2, required 1 for the requested spine location" without a turn, "provided 1, required 2 for the
+/// requested transition" with one), which closed the reader on builds 95–97 (#7892, #8149). The reader keeps the
+/// double-sided leaf with blank paper on the back (#7268), in every orientation.
 public enum NovelCurlPageSet: Equatable, Sendable {
     case single
     case leafWithBack
@@ -46,7 +50,8 @@ public enum NovelCurlPageSet: Equatable, Sendable {
     /// The reader's fixed choice: blank paper on the back, never the front mirrored through white.
     public static let reader = NovelCurlPageSet.leafWithBack
 
-    public var viewControllerCount: Int { self == .single ? 1 : 2 }
+    /// How many controllers `setViewControllers` takes, with or without the turn played.
+    public func viewControllerCount(animated: Bool) -> Int { self == .leafWithBack && animated ? 2 : 1 }
     public var isDoubleSided: Bool { self == .leafWithBack }
 }
 

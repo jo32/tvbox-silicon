@@ -13,10 +13,9 @@ struct NovelCurlRequest: Equatable {
 /// the slide turn draws. A finger drags the corner; taps stay the reader's (sides turn, the middle shows the controls)
 /// and come in as `request`, so UIKit's own tap-to-turn is off. Only the pages on screen and the one being turned to
 /// are made, as the slide turn does. The leaf is double-sided, its back blank paper in the page colour: single-sided,
-/// UIKit shows the front mirrored through white paper, glaring against a dark page (#7268). The spine and the
-/// double-sided flag are pinned together (#7892 follow-up): UIKit can reset `isDoubleSided` when it applies the
-/// edge spine, and one controller was then handed to a leaf that needed two. Either mismatch raises
-/// NSInvalidArgumentException, so the reader always sets both and passes the tested two-controller set.
+/// UIKit shows the front mirrored through white paper, glaring against a dark page (#7268). With the edge spine
+/// UIKit takes the front alone when the page is set without a turn and the front with the leaf's back for an
+/// animated turn (`NovelCurlPageSet`); any other count raises NSInvalidArgumentException (#7892, #8149).
 struct NovelCurlPager: UIViewControllerRepresentable {
     let place: NovelPlace
     let key: NovelPageKey
@@ -46,7 +45,7 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         context.coordinator.parent = self
         context.coordinator.handled = request.id
         context.coordinator.key = key
-        controller.setViewControllers(pageSet(place, in: controller, coordinator: context.coordinator, back: place),
+        controller.setViewControllers(pageSet(place, in: controller, coordinator: context.coordinator, back: nil),
                                       direction: .forward, animated: false)
         return controller
     }
@@ -59,7 +58,7 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         if coordinator.key != key || coordinator.shown(controller) != place {
             // Another chapter opened, or the type changed: the page is set again where reading is.
             coordinator.key = key
-            controller.setViewControllers(pageSet(place, in: controller, coordinator: coordinator, back: place),
+            controller.setViewControllers(pageSet(place, in: controller, coordinator: coordinator, back: nil),
                                           direction: .forward, animated: false)
         } else {
             // The page on screen keeps up with the reader (its controls hide the running head and the page count),
@@ -84,15 +83,14 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         }
     }
 
-    /// One controller for a single-sided page, or the front together with the blank back of the leaf
-    /// turning away for the reader's double-sided leaf. The count follows the controller's own flag at the
-    /// moment of the call, not the one the reader asked for: UIKit raises NSInvalidArgumentException on any
-    /// mismatch ("provided 1, required 2" and "provided 2, required 1" both reached builds 95 and 96), and it can
-    /// reset `isDoubleSided` behind the reader's back.
+    /// The front alone when the page is set without a turn (`back` nil), or the front together with the blank
+    /// back of the leaf turning away for an animated turn of the double-sided leaf. The count follows the
+    /// controller's own flag at the moment of the call, as UIKit checks it (`NovelCurlPageSet`): two without a
+    /// turn closed the reader on opening a book (builds 95 and 97), one with a turn on the first tap (build 96).
     private func pageSet(_ place: NovelPlace, in controller: UIPageViewController, coordinator: Coordinator,
                          back: NovelPlace?) -> [Host] {
-        let count = controller.spineLocation == .mid || controller.isDoubleSided ? 2 : 1
-        guard count == 2, let back else { return [coordinator.host(place)] }
+        let set: NovelCurlPageSet = controller.isDoubleSided ? .leafWithBack : .single
+        guard set.viewControllerCount(animated: back != nil) == 2, let back else { return [coordinator.host(place)] }
         return [coordinator.host(place), coordinator.back(back)]
     }
 
