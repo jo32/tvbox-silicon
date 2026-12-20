@@ -4211,6 +4211,7 @@
 "Show Who Watched on Title Pages" = "在详情页显示观看者";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "关闭「在详情页显示观看者」后，作品详情页也不再显示观看者。";
 "Plugin Cache" = "插件缓存";
+"Prepared plugins & sign-ins — kept: %@" = "已准备好的插件与登录状态（保留）：%@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "为源下载的插件包，以及已停止的插件留下的文件。插件包会在源下次需要时重新下载。正在运行和已准备好的插件、音乐源和登录状态都会保留。";
 "Clear plugin cache" = "清除插件缓存";
 "Clear the plugin cache?" = "清除插件缓存？";
