@@ -223,6 +223,19 @@ struct MusicNowPlayingScreen: View {
     /// AirPlay device set the volume, and the space went to the cover and the row.
     @ViewBuilder private func controls(_ music: MusicPlaybackSession) -> some View {
         MusicScrubber().padding(.top, 16)
+        if panel == .lyrics {
+            // Reserve the row while the format is unavailable so the scrubber and controls stay put.
+            ZStack {
+                if let format = MusicSkinParts.format(music) {
+                    Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(.white.opacity(0.14), in: Capsule())
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 22)
+        }
         playbackStatus(music)
         transport(music)
         bottomBar(music).padding(.top, 18)
@@ -291,9 +304,8 @@ struct MusicNowPlayingScreen: View {
                 }
                 MusicTrackLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                     .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
-                // What the channel is sending (#6644): the style's other looks print the codec and rate under the
-                // title, and this one said nothing about the quality being played.
-                if let format = MusicSkinParts.format(music) {
+                // What the channel is sending (#6644); in the lyrics panel it moves below the scrubber.
+                if panel != .lyrics, let format = MusicSkinParts.format(music) {
                     Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(.white.opacity(0.14), in: Capsule())
