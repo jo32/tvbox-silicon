@@ -749,7 +749,7 @@ struct MacPlaybackMenu: View {
     private static var pending: Task<Void, Never>?
 
     static func enteredBackground(playing: Bool) {
-        guard !playing, task == .invalid, EmbeddedJarHost.available || EmbeddedNodeHost.available else { return }
+        guard !playing, task == .invalid, EmbeddedJarHost.available || EmbeddedNodeHost.available || EmbeddedPythonHost.available else { return }
         let id = UIApplication.shared.beginBackgroundTask(withName: "Release plugin memory") { end(nil) }
         guard id != .invalid else { return }
         task = id
@@ -760,6 +760,8 @@ struct MacPlaybackMenu: View {
             if !Task.isCancelled { await EmbeddedNodeHost.shared.releaseIdle() }
             // Comic sources: a QuickJS runtime each, on its own large-stack thread (#8116).
             if !Task.isCancelled { await MangaRuntime.shared.releaseIdle() }
+            // Python sources: one interpreter, where each source keeps its spider and the last response its proxy sent.
+            if !Task.isCancelled { await EmbeddedPythonHost.shared.releaseIdle() }
             end(id)
         }
     }
