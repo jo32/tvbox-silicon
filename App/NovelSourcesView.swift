@@ -11,6 +11,18 @@ struct NovelSourcesView: View {
     @State private var refreshing = false
     @State private var adding: Set<URL> = []
     @State private var offerErrors: [URL: String] = [:]
+    @State private var filter = ""
+
+    /// The source lists the filter shows (#2740), as one list's own page filters its sources.
+    private var shownLists: [NovelSourceList] {
+        guard !filter.isEmpty else { return store.lists }
+        return store.lists.filter { NovelSources.title(of: $0).localizedCaseInsensitiveContains(filter) || $0.address.absoluteString.localizedCaseInsensitiveContains(filter) }
+    }
+
+    private var shownOffers: [NovelSourceOffer] {
+        guard !filter.isEmpty else { return store.offers }
+        return store.offers.filter { $0.name.localizedCaseInsensitiveContains(filter) || $0.address.absoluteString.localizedCaseInsensitiveContains(filter) }
+    }
 
     private let about = L10n.text("Book sources are Legado (阅读) sources. Add a list as a subscription in Settings › Subscriptions. Each source reads a website; the website's content is its own.")
 
@@ -48,7 +60,8 @@ struct NovelSourcesView: View {
         List {
             Section {
                 if store.lists.isEmpty { Text(L10n.text("No book source lists yet.")).foregroundStyle(.secondary) }
-                ForEach(store.lists) { list in
+                else if shownLists.isEmpty { Text(L10n.text("No results")).foregroundStyle(.secondary) }
+                ForEach(shownLists) { list in
                     RouteLink { NovelListView(url: list.address) } label: {
                         HStack {
                             FormLabel(symbol: "text.book.closed.fill", tint: .green, title: NovelSources.title(of: list),
@@ -65,7 +78,7 @@ struct NovelSourcesView: View {
                     }
                 }
                 .onDelete { offsets in
-                    let urls = offsets.map { store.lists[$0].address }
+                    let urls = offsets.map { shownLists[$0].address }
                     for url in urls { store.removeList(url) }
                 }
             } header: {
@@ -79,9 +92,9 @@ struct NovelSourcesView: View {
                     }
                 }
             } footer: { Text(about) }
-            if !store.offers.isEmpty {
+            if !shownOffers.isEmpty {
                 Section {
-                    ForEach(store.offers) { offer in offerRow(offer) }
+                    ForEach(shownOffers) { offer in offerRow(offer) }
                 } header: {
                     HStack {
                         Text(L10n.text("Lists You Can Add"))
@@ -92,6 +105,7 @@ struct NovelSourcesView: View {
                 } footer: { Text(offersFooter) }
             }
         }
+        .pageSearchable(text: $filter, prompt: L10n.text("Filter book sources"))
         .screenTitle(L10n.text("Book Sources"))
         .onAppear { store.reloadSources() }
         #endif
