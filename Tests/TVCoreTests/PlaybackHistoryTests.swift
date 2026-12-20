@@ -542,3 +542,45 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(context.videoID == "share-id")
     #expect(context.episode(in: opened.episodes)?.id == "share/1")
 }
+
+/// #7932: Watch Now's Up Next hero and the Continue Watching shelf list the same titles. An episode played to its
+/// end is finished (`completed`) but not marked watched as a whole (`isWatched`), so it stays in Continue Watching
+/// and now leads Up Next too, instead of being dropped for an earlier, unfinished episode.
+@Test func watchNowUpNextMatchesContinueWatching() {
+    func entry(_ episode: String, position: Double, duration: Double, updatedAt: TimeInterval, watched: Bool? = nil) -> PlaybackHistoryEntry {
+        var entry = PlaybackHistoryEntry(context: historyContext(episode: episode), position: position, duration: duration,
+                                         updatedAt: Date(timeIntervalSince1970: updatedAt))
+        entry.watched = watched
+        return entry
+    }
+    // Episode 3 played to its end, newer than episode 1, which was left partway.
+    let e1 = entry("3", position: 1800, duration: 1800, updatedAt: 20)
+    let e0 = entry("1", position: 500, duration: 1800, updatedAt: 10)
+    #expect(e1.completed && !e1.isWatched)
+    #expect(!e0.completed && !e0.isWatched)
+    // The old hero filter left e1 out because it is completed, and showed e0 first.
+    #expect([e1, e0].filter { !$0.completed }.map(\.id) == [e0.id])
+    // Up Next and Continue Watching now start with the same entry.
+    #expect(WatchNowQueue.continueWatching([e1, e0]).map(\.id) == [e1.id, e0.id])
+    #expect(WatchNowQueue.upNext([e1, e0]).map(\.id) == WatchNowQueue.continueWatching([e1, e0]).map(\.id))
+    #expect(WatchNowQueue.upNext([e1, e0]).first?.id == e1.id)
+    // A title marked watched as a whole is in neither list.
+    let e2 = entry("2", position: 1800, duration: 1800, updatedAt: 30, watched: true)
+    #expect(e2.completed && e2.isWatched)
+    #expect(WatchNowQueue.upNext([e2, e1, e0]).map(\.id) == [e1.id, e0.id])
+    #expect(WatchNowQueue.continueWatching([e2, e1, e0]).map(\.id) == [e1.id, e0.id])
+}
+
+@Test func watchNowUpNextKeepsTheNewestFiveEntries() {
+    var marked = PlaybackHistoryEntry(context: historyContext(episode: "0"), position: 1800, duration: 1800,
+                                      updatedAt: Date(timeIntervalSince1970: 100))
+    marked.watched = true
+    let entries = (1...7).map { index in
+        PlaybackHistoryEntry(context: historyContext(episode: "\(index)"), position: 500, duration: 1800,
+                             updatedAt: Date(timeIntervalSince1970: Double(100 - index)))
+    }
+    let all = [marked] + entries
+    #expect(WatchNowQueue.continueWatching(all).count == 7)
+    #expect(WatchNowQueue.upNext(all).map(\.context.episodeID) == ["1", "2", "3", "4", "5"])
+    #expect(WatchNowQueue.upNext(all, limit: 2).map(\.context.episodeID) == ["1", "2"])
+}

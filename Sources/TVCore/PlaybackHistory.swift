@@ -241,6 +241,20 @@ extension PlaybackHistoryEntry {
     public func favoriteItem() -> FavoriteItem { context.favoriteItem() }
 }
 
+/// Watch Now's Up Next hero and Continue Watching shelf (#7932), worked out together so they always list the same
+/// titles: every visible record not marked watched as a whole, newest first. An episode played to its end is
+/// finished (`completed`) but stays in Continue Watching until the whole title is marked watched (`isWatched`), so
+/// Up Next keeps it instead of dropping it and showing an earlier, unfinished episode in its place.
+public enum WatchNowQueue {
+    public static func continueWatching(_ entries: [PlaybackHistoryEntry]) -> [PlaybackHistoryEntry] {
+        entries.filter { !$0.isWatched }
+    }
+
+    public static func upNext(_ entries: [PlaybackHistoryEntry], limit: Int = 5) -> [PlaybackHistoryEntry] {
+        Array(continueWatching(entries).prefix(limit))
+    }
+}
+
 /// Shared by the library and player, bounded and atomically persisted outside
 /// UserDefaults so a growing history does not hit its size limit: one row per title in the profile's `UserDatabase`,
 /// or, without one, a JSON file.

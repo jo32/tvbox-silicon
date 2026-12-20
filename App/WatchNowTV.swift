@@ -11,10 +11,10 @@ struct WatchNowTVPage: View {
     let sections: Set<HomeSection>
     @State private var hero = WatchNowHeroState()
 
-    /// The newest titles not finished yet, for the hero.
+    /// The newest titles Continue Watching lists, for the hero (#7932).
     private var upNext: [PlaybackHistoryEntry] {
         guard sections.contains(.upNext) else { return [] }
-        return Array(store.visibleHistory.filter { !$0.completed }.prefix(5))
+        return WatchNowQueue.upNext(store.visibleHistory)
     }
 
     var body: some View {
