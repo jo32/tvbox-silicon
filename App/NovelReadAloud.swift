@@ -402,6 +402,9 @@ private enum SystemSpeech {
     @ObservationIgnored private var startGeneration = 0
     @ObservationIgnored private var producer: Task<Void, Never>?
     @ObservationIgnored private var scheduled: [(utterance: NovelUtterance, seconds: Double)] = []
+    /// Sentences made while starting or buffering, held back until a few seconds are in hand so playback
+    /// resumes with a buffer instead of draining again at the next sentence (#8110).
+    @ObservationIgnored private var held: [(utterance: NovelUtterance, samples: [Float], pause: Double, seconds: Double)] = []
     @ObservationIgnored private var wake: CheckedContinuation<Void, Never>?
     @ObservationIgnored private var chapters: [Int: [NovelUtterance]] = [:]
     @ObservationIgnored private var pending: (reader: NovelReaderModel, chapter: Int, location: Int, containing: Bool)?
@@ -563,6 +566,7 @@ private enum SystemSpeech {
         // stays here, on the main thread, so music or a video started right after always comes after it.
         madeOutput?.close()
         scheduled = []
+        held = []
         phase = .idle
         kokoroFailed = false
         current = nil
@@ -688,6 +692,7 @@ private enum SystemSpeech {
         wakeProducer()
         output.stop()
         scheduled = []
+        held = []
         let wasPaused = phase == .paused
         phase = wasPaused ? .paused : .starting
         activateSession()
@@ -703,12 +708,15 @@ private enum SystemSpeech {
         var failures = 0
         while generation == run, !Task.isCancelled {
             let queued = scheduled.reduce(0) { $0 + $1.seconds }
-            if queued >= Self.ahead || scheduled.count >= 30 {
+            // `ahead` is seconds of sound at normal speed; at 2x it is heard in half the time, so the
+            // queue to keep grows with the rate (#8110).
+            if queued >= Self.ahead * max(1, rate) || scheduled.count >= 30 {
                 await waitForPlayback(run)
                 continue
             }
             guard let at = cursor else {
                 // The book's end: done once the last sentence has played.
+                if !held.isEmpty { flushHeld(run) }
                 if scheduled.isEmpty { finish(); return }
                 await waitForPlayback(run)
                 continue
@@ -743,6 +751,14 @@ private enum SystemSpeech {
             guard !samples.isEmpty else { continue }
             let pause = Self.pause(after: utterance)
             let seconds = Double(samples.count) / Double(Kokoro.sampleRate) + pause
+            // Starting or buffering: hold the first sentences until a few seconds (at the chosen rate)
+            // are made, then hand them over together. Playing the first one at once left synthesis
+            // permanently behind whenever it ran slower than playback (#8110).
+            if scheduled.isEmpty, phase == .starting || phase == .buffering {
+                held.append((utterance, samples, pause, seconds))
+                if held.reduce(0, { $0 + $1.seconds }) >= 6 * max(1, rate) || held.count >= 3 { flushHeld(run) }
+                continue
+            }
             let first = scheduled.isEmpty
             scheduled.append((utterance, seconds))
             output.schedule(samples, pause: pause) { [weak self] in
@@ -750,6 +766,19 @@ private enum SystemSpeech {
             }
             if first { began(scheduled[0]) }
         }
+    }
+
+    /// Hands the sentences held while starting or buffering to the player, in order.
+    private func flushHeld(_ run: Int) {
+        guard generation == run, !held.isEmpty else { held = []; return }
+        let ready = held; held = []
+        for item in ready {
+            scheduled.append((item.utterance, item.seconds))
+            output.schedule(item.samples, pause: item.pause) { [weak self] in
+                Task { @MainActor in self?.played(run) }
+            }
+        }
+        if let head = scheduled.first { began(head) }
     }
 
     /// The sentence after `cursor`'s place: on in the chapter, else the next chapter's first; nil at the book's end.
