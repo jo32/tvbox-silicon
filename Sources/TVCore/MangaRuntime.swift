@@ -82,8 +82,10 @@ public actor MangaRuntime {
     }
 
     /// Evaluates a `__venera` call and unwraps its {value} or {error}.
-    private static func call(_ script: ScriptSession, _ expression: String, seconds: Double) async throws -> Any? {
+    static func call(_ script: ScriptSession, _ expression: String, seconds: Double) async throws -> Any? {
         let envelope = await script.evaluate("Promise.resolve(\(expression)).then(value => JSON.stringify(value))", within: seconds)
+        // A cancelled call answers "The script operation stopped", which is no failure of the source's.
+        try Task.checkCancellation()
         if let error = envelope["error"]?.string { throw TVError.unsupported(MangaRuntime.readable(error)) }
         guard let text = envelope["value"]?.string,
               let answer = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed]) as? [String: Any] else {
@@ -112,6 +114,9 @@ public actor MangaRuntime {
             let value = try await Self.call(session.script, "__venera.call(\(Self.json(path)), \(Self.json(arguments.map { $0 ?? NSNull() })))", seconds: seconds)
             Diagnostics.shared.record(.info, "manga.call", "source=\(key) \(path) ok \(started.duration(to: .now))")
             return value
+        } catch is CancellationError {
+            // A page the viewer left or a search they replaced: not the source's failure.
+            throw CancellationError()
         } catch {
             Diagnostics.shared.record(.error, "manga.call", "source=\(key) \(path) failed: \(error.localizedDescription.prefix(300))")
             // The script's message ("Invalid status code: 403") hides why; the site's answer says.
