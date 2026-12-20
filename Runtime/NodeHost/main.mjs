@@ -492,6 +492,21 @@ async function restartBehind(address, olderThan) {
     return false;
 }
 
+// The app has left the screen (BackgroundMemory): every bundle with no call under way and nothing playing through its
+// server is ended, and its next call starts it again. Each worker is an isolate with a heap of its own, up to an eighth of
+// the device's memory, and on devices of 5 GB or more any number of them stay up after a Global Search; a suspended app
+// hears no memory warning, and iOS ends the largest suspended apps first (d86271715134). Answers how many were ended.
+async function trimIdle() {
+    const idle = [...running].filter(instance => !instance.calls && !instance.busy);
+    for (const instance of idle) {
+        running.delete(instance);
+        if (bundles.get(instance.bundle) === instance.slot.pending) bundles.delete(instance.bundle);
+        log('CATPAW_IDLE_END', instance.bundle);
+    }
+    await Promise.all(idle.map(instance => instance.worker.terminate()));
+    return idle.length;
+}
+
 const control = http.createServer(async (req, res) => {
     const reply = body => {
         if (res.destroyed || res.writableEnded) return;
@@ -512,6 +527,7 @@ const control = http.createServer(async (req, res) => {
         }
         if (input.relocate) { reply({ result: await relocate(String(input.relocate)) }); return; }
         if (input.restartBehind) { reply({ result: await restartBehind(String(input.restartBehind), Number(input.olderThan) || 0) }); return; }
+        if (input.trim) { reply({ result: await trimIdle() }); return; }
         operation = operations.begin(input.operationId);
         if (res.destroyed) operation.controller.abort();
         operation.controller.signal.throwIfAborted();

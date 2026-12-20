@@ -746,13 +746,15 @@ struct MacPlaybackMenu: View {
     private static var pending: Task<Void, Never>?
 
     static func enteredBackground(playing: Bool) {
-        guard !playing, task == .invalid, EmbeddedJarHost.available else { return }
+        guard !playing, task == .invalid, EmbeddedJarHost.available || EmbeddedNodeHost.available else { return }
         let id = UIApplication.shared.beginBackgroundTask(withName: "Release plugin memory") { end(nil) }
         guard id != .invalid else { return }
         task = id
         pending = Task {
             try? await Task.sleep(for: delay)
             if !Task.isCancelled { await Task.detached(priority: .utility) { EmbeddedJarHost.releaseIdle() }.value }
+            // CatPawOpen bundles: each runs in a worker with its own heap, and devices of 5 GB or more keep any number.
+            if !Task.isCancelled { await EmbeddedNodeHost.shared.releaseIdle() }
             end(id)
         }
     }
