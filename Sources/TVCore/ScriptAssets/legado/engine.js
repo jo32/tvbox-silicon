@@ -2232,9 +2232,9 @@ function signInRows(stored) {
         chars: Array.isArray(r.chars) ? r.chars.filter(c => c != null).map(String) : [], default: r.default == null ? null : String(r.default),
     })).filter(r => ['text', 'password', 'select', 'toggle', 'button', 'label'].includes(r.type) && r.name.trim());
 }
-/// The web page a source with no form signs in on: its `loginUrl` when that is an address.
+/// The web page a source signs in on: its `loginUrl` when that is an address. A source with a form
+/// keeps it too, as the fallback when the site asks for a verification code the form cannot show (#5384).
 function signInPage() {
-    if (String(S.loginUi ?? '').replace(/\s/g, '').replace(/^\[\]$/, '')) return null;
     const page = inlineJS(S.loginUrl) ?? String(S.loginUrl ?? '').trim();
     return isWebAddress(page) ? absoluteURL(S.bookSourceUrl, page.trim()) : null;
 }

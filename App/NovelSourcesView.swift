@@ -380,6 +380,15 @@ struct NovelSignInView: View {
                     if form.signedIn { signOutRow }
                 }
             }
+            // A form cannot show a verification code (#5384): when the source also has a sign-in page,
+            // offer it beside the form so the code can be filled in there; Done keeps its cookies.
+            if let page = form.web.flatMap(URL.init(string:)) {
+                Section {
+                    SettingsActionRow(symbol: "safari", title: L10n.text("Sign In on the Website")) { website = NovelSignInPage(url: page) }
+                } footer: {
+                    Text(L10n.text("If the website asks for a verification code, sign in on the page, then tap Done."))
+                }
+            }
         } else if let page = form.web.flatMap(URL.init(string:)) {
             Section {
                 SettingsActionRow(symbol: "safari", title: L10n.text("Sign In on the Website")) { website = NovelSignInPage(url: page) }
