@@ -91,7 +91,7 @@ struct WatchNowPhonePage: View {
             // end, as on Discover (#3663). Hiding sections left viewers hunting for it at a blank foot (#7378),
             // and the reorder entry read as gone altogether (#7877).
             ToolbarItem(placement: .primaryAction) {
-                RouteLink { WatchNowEditor() } label: { MenuIcon.image("slider.horizontal.3").foregroundStyle(.primary) }
+                RouteLink { WatchNowEditor() } label: { MenuIcon.editWatchNow.foregroundStyle(.primary) }
                     .accessibilityLabel(L10n.text("Edit Watch Now"))
                     .accessibilityIdentifier("home.editToolbar")
             }

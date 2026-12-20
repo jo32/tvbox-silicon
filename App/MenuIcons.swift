@@ -150,6 +150,16 @@ enum MenuIcon {
     ]
 
     /// The Kubai symbol for an SF Symbol name, or the SF Symbol itself when Kubai has no fitting icon.
+    /// Edit Watch Now's toolbar button. Since it took the Kubai symbol, the Mac's toolbar showed it as a hollow circle
+    /// with nothing inside (#8204); the Mac keeps the SF Symbol, as More beside it does.
+    static var editWatchNow: Image {
+        #if os(macOS)
+        Image(systemName: "slider.horizontal.3")
+        #else
+        image("slider.horizontal.3")
+        #endif
+    }
+
     static func image(_ symbol: String) -> Image {
         guard let name = kubai[symbol] else { return Image(systemName: symbol) }
         #if canImport(UIKit)
