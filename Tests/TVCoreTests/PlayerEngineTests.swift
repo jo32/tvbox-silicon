@@ -93,4 +93,31 @@ struct PlayerEngineTests {
         defaults.set(false, forKey: DolbyVisionFEL.key)
         #expect(!DolbyVisionFEL.isOn(defaults))
     }
+
+    /// AV1 the system player can't show (no AV1 hardware) plays in AetherEngine for this playback, with Automatic or
+    /// AVPlayer picked (#8060); mpv decodes it itself, and AetherEngine picked plays it there anyway.
+    @Test func av1TheSystemPlayerCantShowPlaysInAetherEngine() {
+        #expect(AV1Playback.refused(["av01"]) && AV1Playback.refused(["dav1"]) && AV1Playback.refused(["av01", "av01"]))
+        #expect(!AV1Playback.refused([]) && !AV1Playback.refused(["hev1"]) && !AV1Playback.refused(["av01", "vp09"]))
+        for engine in [PlayerEngine.automatic, .avPlayer] {
+            #expect(AV1Playback.playsInAether(unplayable: true, engine: engine, aetherRuns: true, failed: []))
+            #expect(AV1Playback.playsInAether(unplayable: true, engine: engine, aetherRuns: true, failed: [.mpv]))
+            #expect(!AV1Playback.playsInAether(unplayable: false, engine: engine, aetherRuns: true, failed: []))
+            // Where AetherEngine can't run, or once it failed on the video, it plays as before.
+            #expect(!AV1Playback.playsInAether(unplayable: true, engine: engine, aetherRuns: false, failed: []))
+            #expect(!AV1Playback.playsInAether(unplayable: true, engine: engine, aetherRuns: true, failed: [.aether]))
+        }
+        for engine in [PlayerEngine.mpv, .aether] {
+            #expect(!AV1Playback.playsInAether(unplayable: true, engine: engine, aetherRuns: true, failed: []))
+        }
+        // The repackager converts AV1 only where the device has no AV1 hardware (or the picture is beyond it).
+        typealias Stream = RemuxPlan.Stream
+        let av1 = Stream(index: 0, kind: .video, codec: "av1", width: 1920, height: 1080)
+        #expect(RemuxPlan.videoTrack(av1, device: .init(hevc: true, av1: false)).convertsAV1)
+        #expect(!RemuxPlan.videoTrack(av1, device: .init(hevc: true, av1: true)).convertsAV1)
+        #expect(RemuxPlan.videoTrack(Stream(index: 0, kind: .video, codec: "av1", width: 1920, height: 1080, bitDepth: 12),
+                                     device: .init(hevc: true, av1: true)).convertsAV1)
+        #expect(!RemuxPlan.videoTrack(Stream(index: 0, kind: .video, codec: "vp9", width: 1920, height: 1080),
+                                      device: .init(hevc: true, av1: false)).convertsAV1)
+    }
 }

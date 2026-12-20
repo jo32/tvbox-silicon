@@ -4466,6 +4466,7 @@
 
 /* Player engine switch: a video that stays with its engine (#7689). */
 "This video stays with its current player engine. The choice applies to the next video it can play." = "This video stays with its current player engine. The choice applies to the next video it can play.";
+"This video is AV1, so it's playing with AetherEngine." = "This video is AV1, so it's playing with AetherEngine.";
 
 /* Recommend: the heading over the picture a recommendation shares. */
 "Card Preview" = "Card Preview";
