@@ -215,15 +215,17 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     // Without drives or servers there is no such group; without Yingxia's own sources it stands alone.
     #expect(make([drive], [], { _ in false }, []).map(\.id) == ["builtIn"])
     #expect(make([server], [], { _ in false }, []).map(\.id) == ["cloudFiles"])
-    // Hiding, pinning and the viewer's own groups still take drive sources out of it, as they do Recommended's.
+    // Hiding and pinning still take drive sources out of it, as they do Recommended's; the viewer's own groups list them
+    // as well, leaving them where they were.
     #expect(make([server, drive], [], { $0.key == server.key }, []).map(\.id) == ["builtIn", "hidden"])
     #expect(make([server, drive], [server], { _ in false }, []).map(\.id) == ["pinned", "builtIn"])
     let mine = SourceFolder(id: "mine", name: "Mine", keys: [server.key])
     #expect(make([server, quark], [], { _ in false }, [mine]).map(\.id) == ["cloudFiles", SourceGroup.folderID("mine")])
-    // A pinned source moved into the viewer's group shows there, not in Pinned (#5187).
+    // A pinned source added to the viewer's group shows there and stays in Pinned.
     let filedPin = make([server, drive], [server], { _ in false }, [mine])
-    #expect(filedPin.map(\.id) == ["builtIn", SourceGroup.folderID("mine")])
-    #expect(filedPin[1].sites.map(\.key) == [server.key])
+    #expect(filedPin.map(\.id) == ["pinned", "builtIn", SourceGroup.folderID("mine")])
+    #expect(filedPin[0].sites.map(\.key) == [server.key])
+    #expect(filedPin[2].sites.map(\.key) == [server.key])
     // Watch Now's row keeps them with the built-in sources, as before.
     let row = SourceGroups.homeRow(pinned: [], builtIn: [server, drive, quark], groups: groups)
     #expect(row.map(\.key) == [server.key, drive.key, quark.key, channel.key])

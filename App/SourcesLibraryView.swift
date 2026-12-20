@@ -18,6 +18,34 @@ private struct SubscriptionDragPayload: Codable, Transferable {
     }
 }
 
+/// When the viewer last used each subscription, by its list's origin: opening its sources' page or one of its sources is
+/// noted here (per profile); playing from it is in the playback history already. The Sources shelf leads with the latest.
+enum SubscriptionUse {
+    private static let key = "sources.subscriptionUsed"
+    private static let limit = 64
+
+    @MainActor static func note(_ origin: URL?, now: Date = Date()) {
+        guard let origin else { return }
+        let defaults = Profiles.shared.currentDefaults
+        var opened = defaults.dictionary(forKey: key) as? [String: Double] ?? [:]
+        opened[origin.absoluteString] = now.timeIntervalSince1970
+        if opened.count > limit {
+            for (old, _) in opened.sorted(by: { $0.value < $1.value }).prefix(opened.count - limit) { opened[old] = nil }
+        }
+        defaults.set(opened, forKey: key)
+    }
+
+    @MainActor static func latest(history: [PlaybackHistoryEntry]) -> [String: Date] {
+        let opened = Profiles.shared.currentDefaults.dictionary(forKey: key) as? [String: Double] ?? [:]
+        var latest = opened.mapValues { Date(timeIntervalSince1970: $0) }
+        for entry in history {
+            let origin = entry.context.origin.absoluteString
+            if latest[origin].map({ $0 < entry.updatedAt }) ?? true { latest[origin] = entry.updatedAt }
+        }
+        return latest
+    }
+}
+
 // MARK: The Sources tab
 
 /// The Sources tab: everything that brings videos, live TV, music, comics and books into the app, and every account
@@ -27,6 +55,9 @@ private struct SubscriptionDragPayload: Codable, Transferable {
 struct SourcesLibraryView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     /// Auto Update Subscriptions (`SubscriptionAutoUpdate`, #5736). @StoredSetting, not @AppStorage: the row is drawn in
     /// the ScrollViewReader's closure, which iOS 17 didn't redraw for this dotted key, so the switch looked stuck (#3926).
     @StoredSetting(Store.autoUpdateIntervalKey) private var autoUpdateInterval = SubscriptionAutoUpdate.current().rawValue
@@ -81,6 +112,16 @@ struct SourcesLibraryView: View {
     @State private var addingToFolder: SourceFolder?
     /// A page opened from a menu outside a stack that takes `openRoute`.
     @State private var pushed: Route?
+    /// When each subscription was last used (watched from, or its sources' page or one of its sources opened), by its
+    /// list's origin: the shelf shows the latest first. Read with the page, not on every change to the history.
+    @State private var subscriptionUses: [String: Date] = [:]
+    /// iPhone, iPad and Mac: the part of the library this page shows, pushed from the overview; nil for the overview.
+    /// Each page is a page of its own, with its own state and the same sheets, alerts and pickers: pushed with
+    /// `navigationDestination(item:)` instead, a page isn't on the stack's path, and a `RouteLink` on it (a drive's files,
+    /// a live plugin) pushed underneath it.
+    private let page: SourcesPage?
+
+    init(page: SourcesPage? = nil) { self.page = page }
 
     private var filter: LibraryFilter {
         let chosen = LibraryFilter(rawValue: filterKey) ?? .all
@@ -89,10 +130,18 @@ struct SourcesLibraryView: View {
     private func shows(_ kind: LibraryFilter) -> Bool { filter == .all || filter == kind }
 
     @ViewBuilder private var library: some View {
-        let groups = store.sourceGroups(includeHidden: false)
+        #if os(tvOS)
+        chipLibrary
+        #else
+        if let page { pageLibrary(page) } else { overview }
+        #endif
+    }
+
+    /// The cards the app and the viewer make beside the subscriptions: Pinned, Recommended, Telegram and the viewer's own groups.
+    private func libraryCollections(_ groups: [SourceGroup]) -> [SourceGroup] {
         // Recommended is a subscription's own sources when one brings them; then its card stands for that group.
         let ownsBuiltIns = store.subscriptions.contains { entry in SubscriptionFiling.bringsBuiltIns(entry, document: store.documents[entry.address]) }
-        let collections = groups.filter { group in
+        return groups.filter { group in
             switch group.kind {
             case .pinned, .telegram: !group.sites.isEmpty
             case .builtIn: !group.sites.isEmpty && !ownsBuiltIns
@@ -104,6 +153,14 @@ struct SourcesLibraryView: View {
             // A group the viewer made stays until deleted, like a tag: one with nothing in it yet is a card with none.
             groups.first { $0.folderID == folder.id } ?? SourceGroup(kind: .folder(folder.id), title: folder.name, sites: [])
         }
+    }
+
+    #if os(tvOS)
+    /// Apple TV's library: every section on one page, under the hero and the chips that pick them. iPhone, iPad and Mac
+    /// open on `overview` instead; Apple TV keeps this page, as alerts and sheets on pushed pages hang tvOS 27 (#272).
+    @ViewBuilder private var chipLibrary: some View {
+        let groups = store.sourceGroups(includeHidden: false)
+        let collections = libraryCollections(groups)
         let sites = store.subscription.map { store.orderedSites($0) } ?? []
         ScrollViewReader { proxy in
         ScrollView {
@@ -115,10 +172,6 @@ struct SourcesLibraryView: View {
                             browse: { open { SitesView() } }, add: openAdd,
                             jump: { section in
                                 filterKey = LibraryFilter.all.rawValue
-                                #if !os(tvOS)
-                                // The sections are back in place of a search's matches, so there is one to scroll to.
-                                sourceQuery = ""
-                                #endif
                                 Task { @MainActor in
                                     try? await Task.sleep(for: .milliseconds(60))
                                     withAnimation(.smooth(duration: 0.4)) { proxy.scrollTo("library." + section, anchor: .top) }
@@ -128,56 +181,18 @@ struct SourcesLibraryView: View {
                 .id("library.top")
                 // A failed add or refresh; a good one shows in the cards themselves.
                 if let message = store.importError { StatusNotice(text: message) }
-                #if !os(tvOS)
-                // Under the counts, where the sources are counted: the field stays put while the page below it changes.
-                if !sites.isEmpty { SourceFilterField(query: $sourceQuery).accessibilityIdentifier("sources.find") }
-                let needle = sourceQuery.trimmingCharacters(in: .whitespaces)
-                if !sites.isEmpty, !needle.isEmpty {
-                    SourceSearchMatches(query: needle)
-                } else {
-                    sections(groups: groups, collections: collections, sites: sites)
-                }
-                #else
                 sections(groups: groups, collections: collections, sites: sites)
-                #endif
             }
-            #if os(macOS)
-            // The iPad's width: a wide window gets margins, not wider banners and longer rows of tiles.
-            .frame(maxWidth: 1000)
-            #endif
             .pageContainer()
-            #if os(iOS)
-            // Scrolled to the end, the last tile ("Turn Subscriptions On or Off") could stay half under the tab bar (#4410).
-            .tabBarClearance()
-            #endif
             .animation(.smooth(duration: 0.3), value: filterKey)
         }
-        #if !os(tvOS)
-        .scrollDismissesKeyboard(.interactively)
-        #endif
         // Where the page is scrolled to: returning from Manage or a sheet reloads the page, and without this
         // the list rebuilt at the top (#3638). The filter is the identity of the list's content: switching it
         // (a chip, or Music Sources arriving on the Music section) rebuilds a different, often shorter list, so
         // the remembered offset must reset rather than blank the page (#6601).
         .modifier(KeepsScrollPosition(resetKey: filterKey))
-        #if os(iOS)
-        // Refresh All, which the banner no longer carries.
-        .refreshable { if !store.subscriptions.isEmpty { await store.refreshSubscriptions() } }
-        #endif
-        #if !os(macOS)
-        // Unclipped so cards' shadows and tvOS focus lifts aren't cut. Not on the Mac: there it would draw the page over
-        // the window's title, past the toolbar's scroll edge.
+        // Unclipped so cards' shadows and focus lifts aren't cut.
         .scrollClipDisabled()
-        #else
-        // The page has no toolbar band, and the window's soft scroll edge doesn't reach this scroll view: without a stop,
-        // cards scroll on under the title and the +. They fade out over a few points under the toolbar instead.
-        .mask {
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
-                Rectangle()
-            }
-        }
-        #endif
         #if DEBUG
         // `-qaScrollTo drives|accounts|live|music|manga|novels|rss|manage` opens the library at that section for screenshots.
         .task {
@@ -196,15 +211,9 @@ struct SourcesLibraryView: View {
             // a blank Sources page (#6601). Picking the chip needs no scroll and lands on the section on every platform.
             if let kind = LibraryFilter(rawValue: anchor), filters.contains(kind) {
                 filterKey = kind.rawValue
-                #if !os(tvOS)
-                sourceQuery = ""
-                #endif
                 return
             }
             filterKey = LibraryFilter.all.rawValue
-            #if !os(tvOS)
-            sourceQuery = ""
-            #endif
         }
         // #6897 (#6601): changing the filter rebuilds the list far shorter (e.g. All -> Music). On iOS 17
         // KeepsScrollPosition is a no-op, so a freshly pushed Sources page can inherit the tab's old scroll
@@ -228,9 +237,6 @@ struct SourcesLibraryView: View {
         if filters.count > 2 { filterChips }
         if shows(.subscriptions) || filter == .off { subscriptionSection(groups: groups, collections: collections) }
         if shows(.drives) { driveSection }
-        #if !os(tvOS)
-        if shows(.drives) { localSection }
-        #endif
         if shows(.accounts), !platformAccounts.isEmpty { accountSection }
         if shows(.live), hasLive { liveSection }
         if shows(.music), showsMusic { musicSection }
@@ -240,6 +246,7 @@ struct SourcesLibraryView: View {
         // Manage holds mixed on/off actions; it belongs to everything or Subscriptions, not the switched-off view.
         if shows(.subscriptions), !store.subscriptions.isEmpty || store.subscription != nil { manageSection(sites: sites) }
     }
+    #endif
 
     var body: some View {
         library
@@ -249,8 +256,9 @@ struct SourcesLibraryView: View {
         // Selecting ends with the subscriptions view: another chip, or no subscriptions left.
         .onChange(of: filterKey) { chosenSubscriptions = nil }
         .onChange(of: store.subscriptions.isEmpty) { _, empty in if empty { chosenSubscriptions = nil } }
-        .modifier(ClipboardSubscriptions())
         .toolbar {
+            // The overview's and the Subscriptions page's: the other pages add from their own tiles.
+            if page == nil || page == .subscriptions {
             #if os(macOS)
             if !store.subscriptions.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
@@ -269,6 +277,7 @@ struct SourcesLibraryView: View {
                     #if os(macOS)
                     .help(L10n.text("Add a Source"))
                     #endif
+            }
             }
         }
         .sheet(isPresented: $adding, onDismiss: reload) { AddSourceSheet() }
@@ -313,9 +322,12 @@ struct SourcesLibraryView: View {
         #if DEBUG
         // `-qaAddSource 1` opens Add a Source for screenshots; `-qaSourcesFilter <kind>` picks a chip.
         .task {
+            // The overview's alone: a page pushed from it doesn't run them again.
+            guard page == nil else { return }
             let defaults = UserDefaults.standard
+            #if os(tvOS)
             if let kind = defaults.string(forKey: "qaSourcesFilter") { filterKey = kind }
-            #if !os(tvOS)
+            #else
             // `-qaSourcesFind <text>` looks for sources by that name (#3668).
             if let text = defaults.string(forKey: "qaSourcesFind") { sourceQuery = text }
             #endif
@@ -356,6 +368,306 @@ struct SourcesLibraryView: View {
         #endif
     }
 
+    #if !os(tvOS)
+    // MARK: Overview
+
+    /// Where iPhone, iPad and Mac open: the find field, a header card with the count and the library's health, a shelf of
+    /// the first subscriptions, and a tile for each other part of the library that opens it on a page of its own.
+    /// Whatever the viewer has, it is this much: the whole library on one page built every card, tile and grid of every
+    /// section up front, and redrew all of it when any part changed, which stalled the page with many subscriptions
+    /// (#8050, #7916). Nothing here moves while the page is idle.
+    @ViewBuilder private var overview: some View {
+        let sites = store.subscription.map { store.orderedSites($0) } ?? []
+        let needle = sourceQuery.trimmingCharacters(in: .whitespaces)
+        libraryScroll(refreshes: true) {
+            VStack(alignment: .leading, spacing: OverviewMetrics.gap) {
+                if !sites.isEmpty { SourceFilterField(query: $sourceQuery).accessibilityIdentifier("sources.find") }
+                if !sites.isEmpty, !needle.isEmpty {
+                    SourceSearchMatches(query: needle)
+                } else {
+                    OverviewHeader(sites: sites, subscriptionCount: store.subscriptions.count, importing: store.importing,
+                                   browse: { open { SitesView() } },
+                                   refresh: store.subscriptions.isEmpty ? nil : { Task { await store.refreshSubscriptions() } },
+                                   add: openAdd)
+                    // A failed add or refresh; a good one shows on the cards themselves.
+                    if let message = store.importError { StatusNotice(text: message) }
+                    overviewSubscriptions.padding(.top, OverviewMetrics.sectionGap)
+                    overviewLibrary(sourceCount: sites.count).padding(.top, OverviewMetrics.sectionGap)
+                }
+            }
+            // One column on a wide iPad or Mac window: the tiles stop at four across rather than stretching.
+            .frame(maxWidth: OverviewMetrics.width, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .environment(\.overviewRoomy, overviewRoomy)
+        }
+        .tabTitle(L10n.text("Sources"))
+        .modifier(ClipboardSubscriptions())
+        // Another page sent the viewer to a part of the library (Music Settings' Music Sources row): open its page.
+        .onChange(of: store.sourcesAnchor, initial: true) { _, anchor in
+            guard let anchor else { return }
+            store.sourcesAnchor = nil
+            sourceQuery = ""
+            guard let page = SourcesPage(rawValue: anchor), shownPages.contains(page) else { return }
+            // On the next turn: this page is often on its way in itself (Music Settings opens Sources, then its Music page).
+            Task { @MainActor in openPage(page) }
+        }
+        #if DEBUG
+        // `-qaSourcesFilter <kind>` and `-qaScrollTo <kind>` (subscriptions, off, drives, local, accounts, live, music, manga,
+        // novels, rss, manage) open that part's page for screenshots.
+        .task {
+            let defaults = UserDefaults.standard
+            guard let kind = defaults.string(forKey: "qaSourcesFilter") ?? defaults.string(forKey: "qaScrollTo"),
+                  let page = SourcesPage(rawValue: kind) else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            openPage(page)
+        }
+        #endif
+    }
+
+    /// An iPad's full width or a Mac window: larger covers and tiles, three or four across.
+    private var overviewRoomy: Bool {
+        #if os(iOS)
+        sizeClass == .regular
+        #else
+        true
+        #endif
+    }
+
+    /// A part of the library on a page of its own: today's section, without the header its navigation title replaces.
+    @ViewBuilder private func pageLibrary(_ page: SourcesPage) -> some View {
+        libraryScroll(refreshes: page == .subscriptions || page == .off) {
+            switch page {
+            case .subscriptions, .off:
+                let groups = store.sourceGroups(includeHidden: false)
+                subscriptionSection(groups: groups, collections: libraryCollections(groups))
+            case .drives: driveSection
+            case .local: localSection
+            case .accounts: accountSection
+            case .live: liveSection
+            case .music: musicSection
+            case .manga: mangaSection
+            case .novels: novelSection
+            case .rss: rssSection
+            case .manage: manageSection(sites: store.subscription.map { store.orderedSites($0) } ?? [])
+            }
+        }
+        .environment(\.librarySectionOwnsPage, true)
+        .screenTitle(page.title)
+    }
+
+    /// The overview's and its pages' scroll view.
+    @ViewBuilder private func libraryScroll<Content: View>(refreshes: Bool, @ViewBuilder content: () -> Content) -> some View {
+        let scroll = ScrollView {
+            VStack(alignment: .leading, spacing: LibraryMetrics.sectionSpacing) { content() }
+                #if os(macOS)
+                // The iPad's width: a wide window gets margins, not wider banners and longer rows of tiles.
+                .frame(maxWidth: 1000)
+                #endif
+                .pageContainer()
+                #if os(iOS)
+                // Scrolled to the end, the last row could stay half under the tab bar (#4410).
+                .tabBarClearance()
+                #endif
+        }
+        .scrollDismissesKeyboard(.interactively)
+        // Where the page is scrolled to: returning from a page or a sheet reloads it, and without this the list rebuilt
+        // at the top (#3638).
+        .modifier(KeepsScrollPosition())
+        #if os(iOS)
+        // Unclipped so cards' shadows aren't cut. Refresh All by pulling, where the subscriptions show.
+        if refreshes {
+            scroll.scrollClipDisabled().refreshable { if !store.subscriptions.isEmpty { await store.refreshSubscriptions() } }
+                .screenBackdrop()
+        } else {
+            scroll.scrollClipDisabled().screenBackdrop()
+        }
+        #else
+        // The page has no toolbar band, and the window's soft scroll edge doesn't reach this scroll view: without a stop,
+        // cards scroll on under the title and the +. They fade out over a few points under the toolbar instead.
+        scroll
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
+                    Rectangle()
+                }
+            }
+            .screenBackdrop()
+        #endif
+    }
+
+    /// The pages the overview has a row for, in its order; a part with nothing in it has none, as it had no section.
+    private var shownPages: [SourcesPage] {
+        var pages: [SourcesPage] = [.subscriptions]
+        // The subscriptions the viewer switched off, gathered to turn back on (#6443).
+        if store.subscriptions.contains(where: { !$0.enabled }) { pages.append(.off) }
+        pages += [.drives, .local]
+        if !platformAccounts.isEmpty { pages.append(.accounts) }
+        if hasLive { pages.append(.live) }
+        if showsMusic { pages.append(.music) }
+        if !MangaStore.shared.repositories.isEmpty { pages.append(.manga) }
+        if hasNovels { pages.append(.novels) }
+        if hasFeeds { pages.append(.rss) }
+        if !store.subscriptions.isEmpty || store.subscription != nil { pages.append(.manage) }
+        return pages
+    }
+
+    private func openPage(_ page: SourcesPage) {
+        open { SourcesLibraryView(page: page) }
+    }
+
+    /// How many subscriptions the shelf shows before See All: the most recently used.
+    private static let shelfCount = 8
+
+    /// The subscriptions on the shelf: the most recently used first, then the ones never used in their own order.
+    private func shelfSubscriptions(_ subscriptions: [SubscriptionEntry]) -> [SubscriptionEntry] {
+        guard !subscriptionUses.isEmpty else { return Array(subscriptions.prefix(Self.shelfCount)) }
+        let used = subscriptions.enumerated().map { index, entry in
+            (index, entry, store.documents[entry.address].flatMap { subscriptionUses[$0.origin.absoluteString] } ?? subscriptionUses[entry.address])
+        }
+        return used.sorted { a, b in
+            switch (a.2, b.2) {
+            case let (x?, y?): x == y ? a.0 < b.0 : x > y
+            case (.some, nil): true
+            case (nil, .some): false
+            case (nil, nil): a.0 < b.0
+            }
+        }
+        .prefix(Self.shelfCount).map(\.1)
+    }
+
+    /// The first subscriptions as cover cards on a shelf that scrolls sideways (lazily), under a header with See All and,
+    /// while some are off, the way to them.
+    @ViewBuilder private var overviewSubscriptions: some View {
+        let subscriptions = store.subscriptions
+        let off = subscriptions.filter { !$0.enabled }.count
+        if subscriptions.isEmpty {
+            // The header card invites the first add. Groups of the viewer's own or pinned sources still lead to their cards.
+            if !libraryCollections(store.sourceGroups(includeHidden: false)).isEmpty {
+                shelfHeader(off: 0, seeAll: L10n.text("See All"))
+            }
+        } else {
+            let groups = store.sourceGroups(includeHidden: false)
+            let size = OverviewMetrics.cover(roomy: overviewRoomy)
+            VStack(alignment: .leading, spacing: 12) {
+                shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
+                        ForEach(shelfSubscriptions(subscriptions), id: \.address) { entry in
+                            shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
+                        }
+                    }
+                    // Room for a pressed card's shadow and scale.
+                    .padding(.vertical, 6)
+                }
+                // The shelf runs on past the page's margin, as a shelf in Music does.
+                .scrollClipDisabled()
+                .frame(height: size.height + 12)
+                .padding(.vertical, -6)
+            }
+        }
+    }
+
+    private func shelfHeader(off: Int, seeAll: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Text(L10n.text("Subscriptions")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if off > 0 {
+                // The subscriptions the viewer switched off, gathered to turn back on (#6443).
+                RouteLink { SourcesLibraryView(page: .off) } label: {
+                    HStack(spacing: 4) {
+                        Text(L10n.text("Turned Off"))
+                        Text(off.formatted()).monospacedDigit()
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(LibraryFont.subheadline)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("sources.row.off")
+            }
+            RouteLink { SourcesLibraryView(page: .subscriptions) } label: {
+                HStack(spacing: 3) {
+                    Text(seeAll)
+                    Image(systemName: "chevron.right").font(LibraryFont.caption.weight(.bold))
+                }
+            }
+            .buttonStyle(.plain)
+            .font(LibraryFont.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("sources.subscriptions.seeAll")
+        }
+    }
+
+    /// A subscription's cover: it opens as its card does, and its menu is the card's (Turn On or Off among it).
+    private func shelfCard(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
+        RouteLink { Self.destination(entry, card: opening) } label: {
+            SubscriptionCover(entry: entry, sites: opening?.sites ?? [])
+        }
+        .buttonStyle(OverviewPressStyle())
+        // Built when the menu opens, as the card's (#7701).
+        .contextMenu { DeferredMenuItems { subscriptionMenu(entry) } }
+        .accessibilityIdentifier("sources.subscription." + entry.title)
+    }
+
+    /// Every other part of the library as a tile, two to four across, with Manage as a quiet row under them.
+    private func overviewLibrary(sourceCount: Int) -> some View {
+        let pages = shownPages.filter { $0 != .subscriptions && $0 != .off && $0 != .manage }
+        let columns = [GridItem(.adaptive(minimum: OverviewMetrics.tileMin(roomy: overviewRoomy)), spacing: OverviewMetrics.tileSpacing)]
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(L10n.text("Library")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: columns, spacing: OverviewMetrics.tileSpacing) {
+                if sourceCount > 0 {
+                    RouteLink { SitesView() } label: {
+                        LibraryTile(symbol: "k-grid-indigo", tint: SourcesPage.allSourcesTint, title: L10n.text("All Sources"),
+                                    value: L10n.text("%lld sources", sourceCount))
+                    }
+                    .buttonStyle(OverviewPressStyle())
+                    .accessibilityIdentifier("sources.row.all")
+                }
+                ForEach(pages) { page in
+                    RouteLink { SourcesLibraryView(page: page) } label: {
+                        LibraryTile(symbol: page.icon, tint: page.tint, title: page.title, value: summary(page))
+                    }
+                    .buttonStyle(OverviewPressStyle())
+                    .accessibilityIdentifier("sources.row." + page.rawValue)
+                }
+            }
+            if shownPages.contains(.manage) {
+                RouteLink { SourcesLibraryView(page: .manage) } label: {
+                    OverviewRow(symbol: SourcesPage.manage.icon, title: SourcesPage.manage.title)
+                        .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+                }
+                .buttonStyle(OverviewPressStyle())
+                .accessibilityIdentifier("sources.row.manage")
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    /// A row's count: what the section's header counted.
+    private func summary(_ page: SourcesPage) -> String? {
+        func count(_ value: Int) -> String? { value > 0 ? value.formatted() : nil }
+        switch page {
+        case .drives:
+            let connected = CloudProvider.shown(store).filter { $0.isSignedIn(accounts) }.count
+            return connected > 0 ? L10n.text("%lld connected", connected) : nil
+        case .accounts:
+            let signedIn = platformAccounts.filter(\.signedIn).count
+            return signedIn > 0 ? L10n.text("%lld signed in", signedIn) : nil
+        case .live:
+            let live = store.allLiveSources.count
+            return live > 0 ? L10n.text("%lld live playlists", live) : nil
+        case .music:
+            let _ = store.sourceKindsRevision
+            return count((CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count
+                         + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count)
+        case .manga: return count(MangaStore.shared.repositories.count)
+        case .novels: return count(NovelStore.shared.lists.count)
+        case .rss: return count(FeedStore.shared.feeds.count)
+        case .subscriptions, .off, .local, .manage: return nil
+        }
+    }
+    #endif
+
     // MARK: Filters
 
     /// The kinds this library has, in the chips' order; a kind with nothing in it has no chip.
@@ -378,6 +690,7 @@ struct SourcesLibraryView: View {
     /// RSS shows with its first feed, added with Add a Source like any other subscription (#6035).
     private var hasFeeds: Bool { !FeedStore.shared.feeds.isEmpty }
 
+    #if os(tvOS)
     private var filterChips: some View {
         // Keep the selected chip in view: arriving here with a filter already chosen (Music settings › Music
         // Sources lands on the music filter, seventh in the row) otherwise shows a filtered list with no
@@ -385,16 +698,8 @@ struct SourcesLibraryView: View {
         ChipRow(scrollTo: filter.rawValue) {
             HStack(spacing: LibraryMetrics.chipSpacing) {
                 ForEach(filters) { kind in
-                    Group {
-                        #if os(tvOS)
-                        Chip(title: kind.title, selected: kind == filter, symbol: kind.symbol) {
-                            withAnimation(.smooth(duration: 0.3)) { filterKey = kind.rawValue }
-                        }
-                        #else
-                        LibraryChip(title: kind.title, symbol: kind.line, selected: kind == filter) {
-                            withAnimation(.smooth(duration: 0.3)) { filterKey = kind.rawValue }
-                        }
-                        #endif
+                    Chip(title: kind.title, selected: kind == filter, symbol: kind.symbol) {
+                        withAnimation(.smooth(duration: 0.3)) { filterKey = kind.rawValue }
                     }
                     .id(kind.rawValue)
                     .accessibilityIdentifier("sources.filter." + kind.rawValue)
@@ -406,13 +711,14 @@ struct SourcesLibraryView: View {
         .padding(.vertical, -8)
         .tvFocusSection()
     }
+    #endif
 
     // MARK: Subscriptions
 
     @ViewBuilder
     private func subscriptionSection(groups: [SourceGroup], collections: [SourceGroup]) -> some View {
         // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
-        let off = filter == .off
+        let off = filter == .off || page == .off
         let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
@@ -431,13 +737,9 @@ struct SourcesLibraryView: View {
                              action: L10n.text("Add a Source"), perform: openAdd)
         } else {
             // Selecting lists subscriptions alone: the cards the app makes itself aren't ones to turn off or remove.
-            // A subscription whose sources all went into the viewer's own groups shows as those groups (#3670).
-            // In the off view every switched-off subscription shows, even one filed into a group, so the chip
-            // lists all of them and its menu can turn them back on.
-            // Selecting, every subscription shows, even one filed into a group, so all of them can be chosen.
-            let away = off || selecting ? [] : store.filedAway(subscriptions, groups: groups)
+            // Every subscription keeps its card: a source in one of the viewer's groups stays in its subscription too.
             let items = (!off && !selecting ? collections.map(SubscriptionsItem.collection) : [])
-                + subscriptions.filter { !away.contains($0.address) }.map(SubscriptionsItem.subscription)
+                + subscriptions.map(SubscriptionsItem.subscription)
             LibraryLazyGrid(items: items, minimum: LibraryMetrics.cardMin, kind: subscriptionsKind) { item in
                 switch item {
                 case .collection(let group):
@@ -465,14 +767,7 @@ struct SourcesLibraryView: View {
                 }
             }
             #if !os(tvOS)
-            // One hidden switch, measured for every card's room, where each card had a hidden switch of its own.
-            .background {
-                Toggle("", isOn: .constant(false)).labelsHidden().toggleStyle(.switch).fixedSize().hidden().accessibilityHidden(true)
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-                        if size.width > 0, size != switchSize { switchSize = size }
-                    }
-            }
-            .environment(\.subscriptionSwitchSize, switchSize)
+            .modifier(SwitchRoom(size: $switchSize))
             #endif
         }
     }
@@ -568,14 +863,7 @@ struct SourcesLibraryView: View {
         #else
         let card = SubscriptionCard(entry: entry, sites: opening?.sites ?? [], reservesSwitch: true)
         #endif
-        return Group {
-            // A list that's on and loaded opens on its sources; one that's off, failed or empty on its settings.
-            if entry.enabled, let group = opening?.opens, !group.sites.isEmpty {
-                RouteLink { SitesView(only: group.id) } label: { card }
-            } else {
-                RouteLink { Self.settingsPage(entry) } label: { card }
-            }
-        }
+        return RouteLink { Self.destination(entry, card: opening) } label: { card }
         .tileButton()
         // Built when the menu opens, not with the card: the page draws every card again whenever the store changes,
         // and each card's menu, made up front, cost a few hundred cards' worth of menu items and icons at a time on a
@@ -649,6 +937,21 @@ struct SourcesLibraryView: View {
             #endif
             Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
                 .tint(.red)
+    }
+
+    /// Where a subscription's card or row goes: its sources. One that's off, failed or empty opens its sources' page too,
+    /// which says why there are none and offers Turn On or Refresh; its settings are that page's slider button. Apple TV
+    /// keeps its settings page for those, where its sources' page has no such state.
+    @MainActor @ViewBuilder static func destination(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
+        if entry.enabled, let group = opening?.opens, !group.sites.isEmpty {
+            SitesView(only: group.id)
+        } else {
+            #if os(tvOS)
+            settingsPage(entry)
+            #else
+            SitesView(only: entry.address)
+            #endif
+        }
     }
 
     /// A subscription's own page: on or off, name, address, refresh, order and Remove.
@@ -1183,6 +1486,7 @@ struct SourcesLibraryView: View {
     }
 
     private func reload() {
+        subscriptionUses = SubscriptionUse.latest(history: store.playbackHistory.entries)
         accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         platformAccounts = LibraryAccount.all(store)
         servers = AListServers.load()
@@ -1754,6 +2058,441 @@ struct DeferredMenuItems<Content: View>: View {
     var body: some View { content() }
 }
 
+// MARK: Overview
+
+/// A part of the library on a page of its own, pushed from the overview on iPhone, iPad and Mac. The raw values are
+/// `LibraryFilter`'s, so `store.sourcesAnchor` names a page as it named a chip, and `-qaScrollTo`'s.
+enum SourcesPage: String, CaseIterable, Identifiable, Hashable {
+    case subscriptions, off, drives, local, accounts, live, music, manga, novels, rss, manage
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .subscriptions: L10n.text("Subscriptions")
+        case .off: L10n.text("Turned Off")
+        case .drives: L10n.text("Cloud Drives")
+        case .local: L10n.text("Local Files")
+        case .accounts: L10n.text("Accounts")
+        case .live: L10n.text("Live TV")
+        case .music: L10n.text("Music")
+        case .manga: L10n.text("Manga")
+        case .novels: L10n.text("Novels")
+        case .rss: L10n.text("RSS")
+        case .manage: L10n.text("Manage")
+        }
+    }
+    /// The tile's Kubai artwork on the overview (Assets.xcassets/Kubai), in the colour of the tile's wash.
+    var icon: String {
+        switch self {
+        case .subscriptions: "k-rss-orange"
+        case .off: "k-pause-orange"
+        case .drives: "k-cloud-blue"
+        case .local: "k-folder-blue"
+        case .accounts: "k-user-round-indigo"
+        case .live: "k-radio-tower-red"
+        case .music: "k-music-pink"
+        case .manga: "k-book-open-orange"
+        case .novels: "k-book-green"
+        case .rss: "k-rss-orange"
+        case .manage: "k-sliders-indigo"
+        }
+    }
+    /// The colour of the tile's wash and glow: its own, so the tiles read apart at a glance. Fixed, not the colour theme's.
+    var tint: Color {
+        switch self {
+        case .subscriptions, .rss: Color(red: 0.97, green: 0.42, blue: 0.24)
+        case .off, .manage: .gray
+        case .drives: Color(red: 0.24, green: 0.60, blue: 0.97)
+        case .local: Color(red: 0.16, green: 0.68, blue: 0.68)
+        case .accounts: Color(red: 0.60, green: 0.42, blue: 0.94)
+        case .live: Color(red: 0.94, green: 0.31, blue: 0.33)
+        case .music: Color(red: 0.95, green: 0.36, blue: 0.60)
+        case .manga: Color(red: 0.98, green: 0.58, blue: 0.20)
+        case .novels: Color(red: 0.32, green: 0.70, blue: 0.46)
+        }
+    }
+    /// All Sources' tile, which opens the sources list rather than a page here.
+    static let allSourcesTint = Color(red: 0.40, green: 0.40, blue: 0.95)
+}
+
+extension EnvironmentValues {
+    /// A library section shown on a page of its own, whose navigation title names it (`LibrarySection`).
+    @Entry var librarySectionOwnsPage = false
+    /// The overview on an iPad's full width or a Mac window: larger covers and tiles.
+    @Entry var overviewRoomy = false
+}
+
+#if !os(tvOS)
+enum OverviewMetrics {
+    /// The column the overview keeps to on a wide iPad or Mac window: four tiles across at most.
+    static let width: CGFloat = 980
+    static let gap: CGFloat = 16
+    /// Above each section's heading, beyond `gap`.
+    static let sectionGap: CGFloat = 14
+    static let inset: CGFloat = 14
+    static let icon: CGFloat = 30
+    static let rowHeight: CGFloat = 52
+    static let heading = LibraryFont.title3.weight(.bold)
+    static let headerRadius: CGFloat = 24
+    static let coverRadius: CGFloat = 18
+    static let tileRadius: CGFloat = 20
+    static let shelfSpacing: CGFloat = 12
+    static let tileSpacing: CGFloat = 12
+    static func cover(roomy: Bool) -> CGSize { roomy ? CGSize(width: 212, height: 140) : CGSize(width: 168, height: 112) }
+    /// Two across on a phone, three on an iPad held upright, four in a wide window.
+    static func tileMin(roomy: Bool) -> CGFloat { roomy ? 206 : 150 }
+    static func tileHeight(roomy: Bool) -> CGFloat { roomy ? 128 : 116 }
+    static func tileIcon(roomy: Bool) -> CGFloat { roomy ? 48 : 44 }
+}
+
+/// The overview's header card, in place of the hero: the number of sources, how many subscriptions bring them, whether
+/// they answer (a way into Check Sources when some don't), and Browse and Refresh All. With nothing added yet it invites
+/// the first source instead. The sources not answering are counted here, not in the page: every answer a source gives can
+/// change that count, and read by the page it rebuilt the whole page each time (#4481). Its background is drawn once.
+private struct OverviewHeader: View {
+    @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.overviewRoomy) private var roomy
+    let sites: [Site]
+    let subscriptionCount: Int
+    let importing: Bool
+    let browse: () -> Void
+    let refresh: (() -> Void)?
+    let add: () -> Void
+
+    /// The big number: sources, or for a library of live playlists alone, its subscriptions. Nil for an empty library.
+    private var headline: (count: Int, unit: String)? {
+        if !sites.isEmpty { return (sites.count, L10n.text(sites.count == 1 ? "source" : "sources")) }
+        if subscriptionCount > 0 { return (subscriptionCount, L10n.text(subscriptionCount == 1 ? "subscription" : "subscriptions")) }
+        return nil
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: OverviewMetrics.headerRadius, style: .continuous)
+        VStack(alignment: .leading, spacing: roomy ? 20 : 18) {
+            if let headline {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Text(headline.count.formatted())
+                            .font(.system(size: roomy ? 56 : 48, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        Spacer(minLength: 0)
+                        status.padding(.top, 6)
+                    }
+                    // Under the number, the card's whole width: the pill beside the number would cut it short.
+                    Text(subtitle(unit: headline.unit))
+                        .font(LibraryFont.subheadline.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.76))
+                        .lineLimit(2)
+                }
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L10n.text("Add Your First Source")).font(LibraryFont.title2.weight(.bold))
+                        Text(L10n.text("Paste a TVBox subscription or an M3U playlist, or connect a cloud drive."))
+                            .font(LibraryFont.subheadline).foregroundStyle(.white.opacity(0.78))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    status
+                }
+            }
+            HStack(spacing: 10) {
+                if headline == nil {
+                    glassButton(L10n.text("Add a Source"), symbol: "plus", id: "sources.hero.add", action: add)
+                } else {
+                    if !sites.isEmpty {
+                        glassButton(L10n.text("Browse"), symbol: "square.grid.2x2", id: "sources.browseAll", action: browse)
+                    }
+                    if let refresh {
+                        glassButton(L10n.text("Refresh All"), symbol: "arrow.clockwise", id: "sources.header.refreshAll", action: refresh)
+                            .disabled(importing)
+                    }
+                }
+            }
+        }
+        .padding(roomy ? 24 : 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(.white)
+        .background { HeaderCanvas(dark: scheme == .dark) }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.white.opacity(scheme == .dark ? 0.12 : 0.22), lineWidth: 1) }
+        .shadow(color: Color(red: 0.16, green: 0.12, blue: 0.46).opacity(scheme == .dark ? 0.5 : 0.22), radius: 22, y: 12)
+        // Glass and the secondary styles on it as on any dark surface, in Light Mode too.
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("sources.summary")
+    }
+
+    /// "sources · 18 subscriptions"
+    private func subtitle(unit: String) -> String {
+        guard !sites.isEmpty, subscriptionCount > 0 else { return unit }
+        return unit + " · " + (subscriptionCount == 1 ? L10n.text("1 subscription") : L10n.text("%lld subscriptions", subscriptionCount))
+    }
+
+    /// Updating while an import runs; else whether the sources answer, with a way into Check Sources when some don't.
+    @ViewBuilder private var status: some View {
+        if importing {
+            HStack(spacing: 7) {
+                ProgressView().controlSize(.small).tint(.white)
+                Text(L10n.text("Updating…"))
+            }
+            .modifier(HeaderPill())
+        } else if !sites.isEmpty {
+            let unavailable = sites.filter(store.isFailing).count
+            if unavailable > 0 {
+                RouteLink { SourceCheckView() } label: {
+                    HStack(spacing: 6) {
+                        Circle().fill(Brand.amber).frame(width: 7, height: 7)
+                        Text(L10n.text("%lld not responding", unavailable))
+                        Image(systemName: "chevron.right").font(LibraryFont.caption.weight(.bold)).opacity(0.7)
+                    }
+                    .modifier(HeaderPill())
+                }
+                .buttonStyle(OverviewPressStyle())
+                .accessibilityIdentifier("sources.health")
+            } else {
+                HStack(spacing: 6) {
+                    Circle().fill(Color.green).frame(width: 7, height: 7)
+                    Text(L10n.text("All responding"))
+                }
+                .modifier(HeaderPill())
+                .accessibilityIdentifier("sources.health")
+            }
+        }
+    }
+
+    private func glassButton(_ title: String, symbol: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(LibraryFont.subheadline.weight(.semibold))
+                .lineLimit(1).fixedSize()
+                .padding(.horizontal, 16).frame(height: 38)
+                .glassSurface(.regular.tint(.white.opacity(0.12)).interactive(), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(OverviewPressStyle())
+        .accessibilityIdentifier(id)
+        #if os(macOS)
+        .help(title)
+        #endif
+    }
+}
+
+/// A small frosted capsule on the header card.
+private struct HeaderPill: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(LibraryFont.caption.weight(.semibold))
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 10).frame(height: 28)
+            .glassSurface(.regular.tint(.white.opacity(0.08)), in: Capsule())
+    }
+}
+
+/// The header card's fill: deep indigo into violet and teal, lit from two corners like the app icon's glow, with a sheen
+/// across the top and a soft vignette. Brighter in Light Mode, deeper in Dark; white type reads on both. Static.
+private struct HeaderCanvas: View {
+    let dark: Bool
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: dark
+                           ? [Color(red: 0.10, green: 0.11, blue: 0.34), Color(red: 0.21, green: 0.11, blue: 0.42), Color(red: 0.04, green: 0.25, blue: 0.33)]
+                           : [Color(red: 0.25, green: 0.28, blue: 0.76), Color(red: 0.44, green: 0.29, blue: 0.80), Color(red: 0.10, green: 0.50, blue: 0.60)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            RadialGradient(colors: [Color(red: 0.62, green: 0.42, blue: 1.0).opacity(dark ? 0.50 : 0.55), .clear],
+                           center: UnitPoint(x: 0.92, y: 0.0), startRadius: 0, endRadius: 340)
+            RadialGradient(colors: [Color(red: 0.20, green: 0.80, blue: 0.85).opacity(dark ? 0.38 : 0.45), .clear],
+                           center: UnitPoint(x: 0.0, y: 1.05), startRadius: 0, endRadius: 320)
+            LinearGradient(colors: [.white.opacity(dark ? 0.08 : 0.14), .clear], startPoint: .top, endPoint: .center)
+            // Faint rings off the top corner, like ripples from the light.
+            GeometryReader { proxy in
+                let side = max(proxy.size.width, proxy.size.height)
+                ZStack {
+                    ForEach(1..<5) { ring in
+                        Circle().stroke(.white.opacity(0.11 - Double(ring) * 0.02), lineWidth: 1)
+                            .frame(width: side * 0.34 * Double(ring), height: side * 0.34 * Double(ring))
+                    }
+                }
+                .position(x: proxy.size.width * 0.94, y: proxy.size.height * 0.02)
+            }
+            .allowsHitTesting(false)
+            RadialGradient(colors: [.clear, .black.opacity(dark ? 0.32 : 0.16)], center: .center, startRadius: 140, endRadius: 560)
+        }
+    }
+}
+
+/// A subscription's cover on the shelf: a two-colour gradient of its own (from its address, the same on every launch and
+/// device), its first letter large and faint as texture, and its title and health in white at the bottom. One that's off
+/// is greyed, dimmed and tagged Off.
+private struct SubscriptionCover: View {
+    @Environment(Store.self) private var store
+    @Environment(\.overviewRoomy) private var roomy
+    let entry: SubscriptionEntry
+    let sites: [Site]
+    var body: some View {
+        let size = OverviewMetrics.cover(roomy: roomy)
+        let shape = RoundedRectangle(cornerRadius: OverviewMetrics.coverRadius, style: .continuous)
+        let copy = store.documents[entry.address]
+        let (dot, status, problem) = SubscriptionStatus.of(entry, copy: copy, failing: sites.filter(store.isFailing).count, store: store)
+        // "83 sources · Updated 11 min. ago"; a problem on its own, so it isn't cut off.
+        let detail = copy == nil || problem ? status : SubscriptionText.counts(copy) + " · " + status
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: CoverPalette.colors(for: entry.address), startPoint: .topLeading, endPoint: .bottomTrailing)
+            Text(monogram)
+                .font(.system(size: size.height * 0.92, weight: .heavy, design: .rounded))
+                .foregroundStyle(.white.opacity(0.14))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .offset(x: size.height * 0.06, y: -size.height * 0.18)
+                .accessibilityHidden(true)
+            LinearGradient(colors: [.clear, .black.opacity(0.34)], startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.title)
+                    .font(LibraryFont.subheadline.weight(.semibold))
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
+                HStack(spacing: 5) {
+                    Circle().fill(dot).frame(width: 6, height: 6)
+                    Text(detail).lineLimit(1)
+                }
+                .font(LibraryFont.caption.weight(.medium))
+                .foregroundStyle(.white.opacity(0.84))
+            }
+            .foregroundStyle(.white)
+            .padding(12)
+            if !entry.enabled {
+                Text(L10n.text("Off"))
+                    .font(LibraryFont.caption.weight(.bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 8).frame(height: 20)
+                    .background(.black.opacity(0.32), in: Capsule())
+                    .padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.white.opacity(0.14), lineWidth: 1) }
+        .saturation(entry.enabled ? 1 : 0)
+        .opacity(entry.enabled ? 1 : 0.6)
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+        #if os(iOS)
+        .contentShape(.contextMenuPreview, shape)
+        #endif
+        .contentShape(shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Its first letter or character, as texture.
+    private var monogram: String {
+        entry.title.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "·"
+    }
+}
+
+/// A cover's two colours, from a stable hash of the subscription's address: one of a set of calm hues (no muddy
+/// yellow-greens, nothing neon), nudged a little so neighbours differ, running from a lighter tone to a deeper one.
+enum CoverPalette {
+    private static let hues: [Double] = [0.58, 0.62, 0.67, 0.72, 0.78, 0.84, 0.92, 0.97, 0.03, 0.07, 0.42, 0.47, 0.52, 0.36]
+    static func colors(for key: String) -> [Color] {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in key.utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+        let base = hues[Int(hash % UInt64(hues.count))]
+        let nudge = (Double((hash >> 16) % 21) - 10) / 1000
+        let hue = (base + nudge + 1).truncatingRemainder(dividingBy: 1)
+        let deep = (hue + 0.06).truncatingRemainder(dividingBy: 1)
+        return [Color(hue: hue, saturation: 0.48, brightness: 0.72), Color(hue: deep, saturation: 0.62, brightness: 0.42)]
+    }
+}
+
+/// A part of the library as a tile: its Kubai artwork on the page's plain panel, its name and a count. A fixed height, so
+/// the grid never jumps.
+private struct LibraryTile: View {
+    @Environment(\.overviewRoomy) private var roomy
+    let symbol: String
+    /// The part's colour; the tile itself stays plain (owner, 12-20: the washes were too colourful).
+    let tint: Color
+    let title: String
+    var value: String? = nil
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: OverviewMetrics.tileRadius, style: .continuous)
+        let icon = OverviewMetrics.tileIcon(roomy: roomy)
+        VStack(alignment: .leading, spacing: 0) {
+            GlyphTile(symbol: symbol, tint: .primary, size: icon)
+            Spacer(minLength: 6)
+            Text(title).font(LibraryFont.headline).foregroundStyle(.primary).lineLimit(1)
+            Text(value ?? " ").font(LibraryFont.footnote).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+                .padding(.top, 2)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: OverviewMetrics.tileHeight(roomy: roomy), alignment: .topLeading)
+        // The page's plain panel: the Kubai artwork carries the colour, as on the Manage row under the tiles.
+        .background { LibrarySurface(tint: .clear, focused: false, radius: OverviewMetrics.tileRadius) }
+        .contentShape(shape)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A row that opens a page: its Kubai artwork, its name, a count and a chevron.
+private struct OverviewRow: View {
+    let symbol: String
+    let title: String
+    var value: String? = nil
+    var body: some View {
+        HStack(spacing: 12) {
+            GlyphTile(symbol: symbol, tint: .primary, size: OverviewMetrics.icon)
+            Text(title).font(LibraryFont.body).foregroundStyle(.primary).lineLimit(1)
+            Spacer(minLength: 8)
+            if let value {
+                Text(value).font(LibraryFont.subheadline).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
+            }
+            Image(systemName: "chevron.right").font(LibraryFont.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, OverviewMetrics.inset)
+        .frame(minHeight: OverviewMetrics.rowHeight)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A press on a card, tile or button of the overview: it settles in a little and brightens; under the pointer it brightens
+/// less, and its artwork moves. Nothing moves otherwise.
+private struct OverviewPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { PressBody(configuration: configuration) }
+    struct PressBody: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .brightness(configuration.isPressed ? 0.05 : hovering ? 0.025 : 0)
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .environment(\.iconActive, configuration.isPressed || hovering)
+                .animation(.spring(response: 0.28, dampingFraction: 0.78), value: configuration.isPressed)
+                .animation(.smooth(duration: 0.2), value: hovering)
+                .onHover { hovering = $0 }
+                #if os(macOS)
+                .pointerStyle(.link)
+                #endif
+        }
+    }
+}
+
+/// One hidden switch, measured for every subscription card's or row's room, where each had a hidden switch of its own.
+private struct SwitchRoom: ViewModifier {
+    @Binding var size: CGSize
+    func body(content: Content) -> some View {
+        content
+            .background {
+                Toggle("", isOn: .constant(false)).labelsHidden().toggleStyle(.switch).fixedSize().hidden().accessibilityHidden(true)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { new in
+                        if new.width > 0, new != size { size = new }
+                    }
+            }
+            .environment(\.subscriptionSwitchSize, size)
+    }
+}
+#endif
+
 // MARK: Hero
 
 /// The library at a glance: how many sources, from how many subscriptions and drives, a fan of their icons, and the
@@ -1767,6 +2506,7 @@ private struct CheckSourcesRow: View {
     }
 }
 
+#if os(tvOS)
 private struct LibraryHero: View {
     @Environment(Store.self) private var store
     let sourceCount: Int
@@ -1784,111 +2524,9 @@ private struct LibraryHero: View {
     /// Scrolls to a section of the page by its id (`subscriptions`, `live`, `drives`).
     let jump: (String) -> Void
     let refresh: (() -> Void)?
-    var body: some View {
-        #if os(tvOS)
-        cardBody
-        #else
-        plainBody
-        #endif
-    }
+    var body: some View { cardBody }
 
-    #if !os(tvOS)
-    /// The banner on iPhone, iPad and Mac: just the four counts, each a way in (all sources, or its section). The page's
-    /// title names it and + and Refresh All live in the toolbar (pull to refresh on iPhone and iPad), so it has no
-    /// title, summary or buttons of its own. An empty library gets the one way to start instead.
-    private var plainBody: some View {
-        let empty = headline == nil && drivesConnected == 0
-        return VStack(alignment: .leading, spacing: 14) {
-            if empty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.text("Add Your First Source")).font(LibraryFont.title2)
-                    Text(summary).font(LibraryFont.subheadline).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Button(action: add) { plainCapsule(L10n.text("Add a Source"), symbol: "plus") }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("sources.hero.add")
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 0) {
-                        sourcesStat; Divider().frame(height: 40)
-                        subscriptionsStat; Divider().frame(height: 40)
-                        liveStat; Divider().frame(height: 40)
-                        drivesStat
-                    }
-                    Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 4) {
-                        GridRow { sourcesStat; subscriptionsStat }
-                        GridRow { liveStat; drivesStat }
-                    }
-                }
-            }
-            if unavailable > 0 {
-                Label(L10n.text("%lld not responding lately", unavailable), systemImage: "exclamationmark.triangle.fill")
-                    .font(LibraryFont.subheadline.weight(.semibold)).foregroundStyle(Brand.amber)
-                    .padding(.horizontal, empty ? 0 : 14).padding(.bottom, empty ? 0 : 8)
-            }
-        }
-        .padding(empty ? LibraryMetrics.padding + 6 : 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background { LibrarySurface(tint: .clear, focused: false, radius: LibraryMetrics.heroRadius) }
-    }
-
-    private var sourcesStat: some View {
-        stat(sourceCount, L10n.text("Sources"), symbol: "k-grid-indigo", tint: Brand.indigo, id: "sources.browseAll", action: sourceCount > 0 ? browse : nil)
-    }
-    private var subscriptionsStat: some View {
-        stat(subscriptionCount, L10n.text("Subscriptions"), symbol: "k-rss-orange", tint: .orange, id: "sources.stat.subscriptions",
-             action: subscriptionCount > 0 ? { jump("subscriptions") } : nil)
-    }
-    private var liveStat: some View {
-        stat(liveCount, L10n.text("Live Playlists"), symbol: "k-radio-tower-pink", tint: .pink, id: "sources.stat.live",
-             action: liveCount > 0 ? { jump("live") } : nil)
-    }
-    private var drivesStat: some View {
-        stat(drivesConnected, L10n.text("Cloud Drives"), symbol: "k-cloud-teal", tint: .teal, id: "sources.stat.drives",
-             action: { jump("drives") })
-    }
-
-    /// A count and its name after its Kubai artwork (which moves on a press or hover); with somewhere to go, a button with
-    /// a small chevron after the name.
-    private func stat(_ value: Int, _ label: String, symbol: String, tint: Color, id: String, action: (() -> Void)?) -> some View {
-        Button { action?() } label: {
-            HStack(spacing: 10) {
-                GlyphTile(symbol: symbol, tint: tint, size: 40)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(value)").font(.system(size: 26, weight: .bold, design: .rounded))
-                        .monospacedDigit().contentTransition(.numericText())
-                    HStack(spacing: 4) {
-                        Text(label).lineLimit(1).minimumScaleFactor(0.8)
-                        if action != nil {
-                            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.tertiary)
-                        }
-                    }
-                    .font(LibraryFont.caption.weight(.medium)).foregroundStyle(.secondary)
-                }
-                .layoutPriority(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(LiftButtonStyle())
-        .disabled(action == nil)
-        .accessibilityIdentifier(id)
-    }
-
-    private func plainCapsule(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol).lineLimit(1).fixedSize()
-            .font(LibraryFont.subheadline.weight(.semibold))
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 16).frame(height: 36)
-            .glassSurface(.regular.tint(.primary.opacity(0.06)).interactive(), in: Capsule())
-            .contentShape(Capsule())
-    }
-
-    #endif
-
-    /// iPhone, iPad and Apple TV: the dark banner.
+    /// The dark banner.
     private var cardBody: some View {
         let shape = RoundedRectangle(cornerRadius: LibraryMetrics.heroRadius, style: .continuous)
         return
@@ -2036,71 +2674,11 @@ private struct HeroCanvas<S: Shape>: View {
     }
 }
 
-/// The hero's buttons: white for the main action, frosted for the rest. On Apple TV focus turns any of them white.
+/// The hero's buttons: focus turns any of them white.
 private struct HeroButton: ViewModifier {
     let prominent: Bool
     var circle = false
-    func body(content: Content) -> some View {
-        #if os(tvOS)
-        content.glassPill()
-        #else
-        content.buttonStyle(HeroButtonStyle(prominent: prominent, circle: circle))
-        #endif
-    }
-}
-
-#if !os(tvOS)
-private struct HeroButtonStyle: ButtonStyle {
-    let prominent: Bool
-    let circle: Bool
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(LibraryFont.subheadline.weight(.semibold))
-            .foregroundStyle(prominent ? Color(red: 0.08, green: 0.10, blue: 0.26) : .white)
-            .padding(.horizontal, circle ? 10 : 16).padding(.vertical, 10)
-            .background {
-                if prominent { Capsule().fill(.white) }
-                else { Capsule().fill(.white.opacity(0.16)).overlay { Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 1) } }
-            }
-            .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .opacity(enabled ? (configuration.isPressed ? 0.85 : 1) : 0.5)
-            .animation(.spring(response: 0.25, dampingFraction: 0.9), value: configuration.isPressed)
-    }
-}
-#endif
-
-#if !os(tvOS)
-/// A filter chip: its symbol and name on glass, the accent when chosen.
-private struct LibraryChip: View {
-    let title: String
-    let symbol: String
-    let selected: Bool
-    let action: () -> Void
-    @Environment(\.stripDrag) private var drag
-    private var glass: GlassStyle {
-        let style: GlassStyle = selected ? .regular.tint(.primary.opacity(0.1)) : .regular
-        #if os(iOS)
-        // Interactive glass grows into adjacent filters when pressed (#6193).
-        return style
-        #else
-        return style.interactive()
-        #endif
-    }
-    var body: some View {
-        Button { if drag?.active != true { action() } } label: {
-            Label { Text(title) } icon: { LineIcon(name: symbol, size: 16) }
-                .font(LibraryFont.subheadline.weight(.semibold))
-                .lineLimit(1).fixedSize()
-                .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                .padding(.horizontal, 14).frame(height: 36)
-                .glassSurface(glass, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-    }
+    func body(content: Content) -> some View { content.glassPill() }
 }
 #endif
 
@@ -2129,14 +2707,28 @@ private struct LibrarySection<Content: View>: View {
     var headerButtons: [LibraryHeaderButton] = []
     var footer: String? = nil
     @ViewBuilder var content: Content
+    /// On a page of its own (iPhone, iPad and Mac), whose navigation title names the section: only its buttons stay.
+    @Environment(\.librarySectionOwnsPage) private var ownsPage
+    private var hasButtons: Bool {
+        #if os(tvOS)
+        false
+        #elseif os(iOS)
+        refresh != nil || action != nil || !headerButtons.isEmpty
+        #else
+        action != nil || !headerButtons.isEmpty
+        #endif
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            if !ownsPage || hasButtons {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if !ownsPage {
                 Text(title).font(titleFont)
                 if let countLabel, count ?? 0 > 0 {
                     Text(countLabel).font(countFont).foregroundStyle(.secondary)
                 } else if let count, count > 0 {
                     Text("\(count)").font(countFont).monospacedDigit().foregroundStyle(.secondary)
+                }
                 }
                 Spacer(minLength: 0)
                 #if os(iOS)
@@ -2166,6 +2758,7 @@ private struct LibrarySection<Content: View>: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isHeader)
+            }
             content
             if let footer {
                 Text(footer).font(footerFont).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -2330,34 +2923,37 @@ private struct SubscriptionCard: View {
     /// and clears the error. Refresh All skips switched-off subscriptions, so theirs stays when they were last updated.
     /// One view a line, for `StatusPlacement` to line up at the card's end or under the counts.
     @ViewBuilder private func status(copy: Subscription?, ink: FocusInk) -> some View {
-        let failing = sites.filter(store.isFailing).count
         let date = copy?.importedAt
-        let issue: (Color, String)? = if store.subscriptionErrors[entry.address] != nil {
-            (Brand.amber, L10n.text("Couldn't refresh"))
-        } else if !entry.enabled {
-            (.gray, L10n.text("Off"))
-        } else if failing > 0 {
-            (Brand.amber, L10n.text("%lld not responding", failing))
-        } else {
-            nil
-        }
-        let (color, text): (Color, String) = if let issue { issue }
-            else if let date { (.green, L10n.text("Updated %@", relative(date))) }
-            else { (.gray, L10n.text("Not loaded yet")) }
+        let (color, text, issue) = SubscriptionStatus.of(entry, copy: copy, failing: sites.filter(store.isFailing).count, store: store)
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(text).foregroundStyle(ink.secondary)
         }
         .font(LibraryFont.caption).lineLimit(1).fixedSize()
         // Under a problem, the time on a line of its own.
-        if issue != nil, let date {
+        if issue, let date {
             Text(L10n.text("Updated %@", relative(date))).foregroundStyle(ink.secondary.opacity(0.8))
                 .font(LibraryFont.caption).lineLimit(1).fixedSize()
         }
     }
 
+    private func relative(_ date: Date) -> String { SubscriptionStatus.relative(date) }
+}
+
+/// A subscription's dot and its few words, on its card and its overview row: what's wrong, if anything, else when the list
+/// was last fetched.
+@MainActor enum SubscriptionStatus {
+    /// The colour, the words, and whether they name a problem (the time then goes on a line of its own on the card).
+    static func of(_ entry: SubscriptionEntry, copy: Subscription?, failing: Int, store: Store) -> (Color, String, Bool) {
+        if store.subscriptionErrors[entry.address] != nil { return (Brand.amber, L10n.text("Couldn't refresh"), true) }
+        if !entry.enabled { return (.gray, L10n.text("Off"), true) }
+        if failing > 0 { return (Brand.amber, L10n.text("%lld not responding", failing), true) }
+        if let date = copy?.importedAt { return (.green, L10n.text("Updated %@", relative(date)), false) }
+        return (.gray, L10n.text("Not loaded yet"), false)
+    }
+
     /// "8 sec. ago": the short form, so the end of the card stays narrow.
-    private func relative(_ date: Date) -> String {
+    nonisolated static func relative(_ date: Date) -> String {
         date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
     }
 }

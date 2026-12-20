@@ -3533,7 +3533,7 @@
 "Couldn't translate on this device: %@" = "本機翻譯失敗：%@";
 "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "播放器「字幕」選單中翻譯字幕所用的方式。「本機」使用這部裝置上的 Apple 翻譯：免費，不會傳送任何內容，每種語言在第一次用到時下載一次。「助理」使用在「設定 › 助理」中設定的模型。";
 "The assistant isn't set up, so subtitles are translated on this device for now." = "助理尚未設定，暫時以本機翻譯字幕。";
-"Move to Group" = "移到群組";
+"Move to Group" = "加入群組";
 "Move to “%@”" = "移到「%@」";
 "New Group…" = "新增群組…";
 "Remove from Group" = "移出群組";
@@ -4560,3 +4560,5 @@
 "Technology" = "科技";
 "Business" = "商業";
 "History" = "歷史";
+"Turn this subscription on to see its sources." = "開啟此訂閱即可查看它的站點。";
+"Its sources haven't loaded, or they're all in your groups or hidden." = "它的站點還沒有載入，或者都已放進你的分組或被隱藏。";

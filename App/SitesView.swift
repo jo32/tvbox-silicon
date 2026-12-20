@@ -103,9 +103,11 @@ struct SitesView: View {
     private var duplicateSources: [Site] {
         guard let config = store.subscription else { return [] }
         var seen = Set<String>()
+        var listed = Set<Site.ID>()
         var later: [Site] = []
         for group in store.sourceGroups(includeHidden: false) {
-            for site in group.sites {
+            // A source in one of the viewer's groups is listed there and in its subscription: the same source, not a copy.
+            for site in group.sites where listed.insert(site.id).inserted {
                 guard let key = site.duplicateKey(origin: site.origin(or: config.origin)) else { continue }
                 if seen.contains(key) { later.append(site) } else { seen.insert(key) }
             }
@@ -179,6 +181,9 @@ struct SitesView: View {
                         if pick == nil, query.isEmpty, let folder = openFolder, visibleGroups.isEmpty {
                             emptyFolder(folder)
                         }
+                        #if !os(tvOS)
+                        if pick == nil, query.isEmpty, visibleGroups.isEmpty, let entry = onlySubscription { emptySubscription(entry) }
+                        #endif
                         ForEach(visibleGroups) { group in
                             groupHeader(group)
                             if !folded.contains(group.id) {
@@ -256,7 +261,16 @@ struct SitesView: View {
                     arranging = true
                 }
                 #endif
-            } else { EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription from the + on the Sources tab."), fills: true) }
+            } else {
+                #if !os(tvOS)
+                // Every subscription off: the one opened from its card still offers Turn On.
+                if pick == nil, let entry = onlySubscription { emptySubscription(entry) } else {
+                    EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription from the + on the Sources tab."), fills: true)
+                }
+                #else
+                EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription from the + on the Sources tab."), fills: true)
+                #endif
+            }
         }
         .screenBackdrop()
         .catalogSearchable(text: $query, prompt: L10n.text("Find a source"))
@@ -344,6 +358,8 @@ struct SitesView: View {
         .onAppear {
             covered = false
             if let only { onlyWasSubscription = onlyWasSubscription || store.subscriptions.contains { $0.address == only } }
+            // A subscription's sources opened: it moves to the front of the Sources shelf.
+            if pick == nil, let only, let copy = store.documents[only] { SubscriptionUse.note(copy.origin) }
             if leavesForSubscription { dismiss() }
             else { updatePageAvailability() }
         }
@@ -380,7 +396,7 @@ struct SitesView: View {
                 leavingEmptyPage = true
                 dismiss()
             }
-        } else if onlyWasSubscription, store.documents[only] != nil,
+        } else if onlyWasSubscription, store.documents[only] != nil, leavesWhenEmpty,
                   !store.sourceGroups(includeHidden: true).contains(where: { $0.id == only }) {
             leavingEmptyPage = true
             dismiss()
@@ -418,11 +434,54 @@ struct SitesView: View {
         #endif
     }
 
-    /// The page's subscription was switched off or removed (#4036), so the page would be blank.
+    /// The page's subscription was switched off or removed (#4036), so the page would be blank. On iPhone, iPad and Mac a
+    /// subscription's card always opens here, so one that's off stays and says so, with Turn On; only removing it leaves.
     private var leavesForSubscription: Bool {
         guard let only, onlyWasSubscription else { return false }
+        #if os(tvOS)
         return store.subscriptions.first(where: { $0.address == only })?.enabled != true
+        #else
+        return !store.subscriptions.contains { $0.address == only }
+        #endif
     }
+
+    /// The subscription this page shows alone, if it shows one.
+    private var onlySubscription: SubscriptionEntry? {
+        guard let only else { return nil }
+        return store.subscriptions.first { $0.address == only }
+    }
+
+    #if !os(tvOS)
+    /// A subscription's page with no sources to list: it's off (Turn On), or on with none loaded, failed, or every source
+    /// filed into the viewer's groups or hidden (Refresh, and the reason when it failed).
+    @ViewBuilder private func emptySubscription(_ entry: SubscriptionEntry) -> some View {
+        if !entry.enabled {
+            EmptyResults(symbol: "pause.circle", title: L10n.text("Turned Off"),
+                         message: L10n.text("Turn this subscription on to see its sources."),
+                         action: L10n.text("Turn On"), actionSymbol: "play.circle") {
+                Task { await store.setSubscription(entry, enabled: true) }
+            }
+            .disabled(store.importing)
+            .accessibilityIdentifier("sources.subscription.off")
+        } else {
+            EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"),
+                         message: store.subscriptionErrors[entry.address]
+                            ?? L10n.text("Its sources haven't loaded, or they're all in your groups or hidden."),
+                         action: L10n.text("Refresh")) {
+                Task { await store.refreshSubscription(entry) }
+            }
+            .disabled(store.importing)
+            .accessibilityIdentifier("sources.subscription.empty")
+        }
+    }
+    #endif
+
+    /// Apple TV leaves a subscription's page once it has nothing to list; elsewhere the page stays and says why.
+    #if os(tvOS)
+    private let leavesWhenEmpty = true
+    #else
+    private let leavesWhenEmpty = false
+    #endif
 
     /// The page of the subscription a source came from (#1064): a source that stopped working is turned off or removed
     /// with its subscription there, without going to Settings and finding it.
@@ -460,7 +519,9 @@ struct SitesView: View {
             let shown = filtering ? group.sites.filter { healthFilter == nil || store.health(of: $0) == healthFilter } : group.sites
             if listed {
                 #if os(iOS)
-                if twoAcross {
+                // A subscription's own page is always the list: Two Columns is All Sources' choice, and its switch isn't
+                // on this page, so a subscription opened from its card can't land in a grid with no way back.
+                if twoAcross, only == nil {
                     // Two fixed columns rather than `Layout.cardColumns`: its 280-point minimum leaves a phone one
                     // column, which is the list this choice is for (#5792).
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -1984,7 +2045,7 @@ struct HiddenSourcesEditor: View {
 
     var body: some View {
         let groups = store.sourceGroups(includeHidden: true)
-        let hiddenCount = groups.flatMap(\.sites).filter(isHidden).count
+        let hiddenCount = hiddenOnly(groups).count
         let shownTotal = shownCount(groups)
         let failing = notWorking(groups)
         let hiddenSites = hiddenOnly(groups)
@@ -2480,6 +2541,8 @@ struct SiteView: View {
         }
         .screenBackdrop()
         .onAppear {
+            // Its subscription moves to the front of the Sources shelf.
+            SubscriptionUse.note(site.provenance?.origin ?? origin)
             guard site.isBilibili, browser.loaded else { return }
             let login = BilibiliAccount.load().cookie
             if login != bilibiliLogin { bilibiliLogin = login; query = ""; startRequest { await home(); await browser.loadCategories(client: client) } }

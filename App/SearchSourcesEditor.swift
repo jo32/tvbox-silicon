@@ -27,19 +27,27 @@ struct SearchSourcesEditor: View {
     private var scope: SearchSources { store.searchSources }
     private var origin: URL? { store.subscription?.origin }
 
-    /// The sources a search can ask: shown (a hidden source is never searched) and searchable, once each.
+    /// The sources a search can ask, by group: shown (a hidden source is never searched) and searchable. Each group lists
+    /// all of its own: a source in one of the viewer's groups is in its subscription's too, and both can be ticked from
+    /// (owner, 12-20: taking it only once left subscriptions short or missing). `unique` counts each source once.
     private var groups: [SourceGroup] {
-        var seen = Set<Site.ID>()
-        return store.sourceGroups(includeHidden: false).compactMap { group in
+        store.sourceGroups(includeHidden: false).compactMap { group in
             // Pinned sources live only in the pinned group: `SourceGroups.make` keeps them out of their
             // subscription's group, so skipping it here hid them from this editor — and a switch of the
             // rule rebuilt the list from these groups alone, silently dropping them from search (#4594).
             // Hidden sources are never searched, so their group stays out.
             guard group.kind != .hidden else { return nil }
             var group = group
+            var seen = Set<Site.ID>()
             group.sites = group.sites.filter { $0.searchable && seen.insert($0.id).inserted }
             return group.sites.isEmpty ? nil : group
         }
+    }
+
+    /// Every source of `groups` once, for the totals, Select All and the rule.
+    private func unique(_ groups: [SourceGroup]) -> [Site] {
+        var seen = Set<Site.ID>()
+        return groups.flatMap(\.sites).filter { seen.insert($0.id).inserted }
     }
 
     private func included(_ site: Site) -> Bool { origin.map { scope.includes(site, origin: $0) } ?? true }
@@ -49,7 +57,7 @@ struct SearchSourcesEditor: View {
     }
     private func setMode(_ mode: SearchSources.Mode, _ groups: [SourceGroup]) {
         guard let origin else { return }
-        scope.setMode(mode, sites: groups.flatMap(\.sites), origin: origin)
+        scope.setMode(mode, sites: unique(groups), origin: origin)
     }
 
     private func title(_ mode: SearchSources.Mode) -> String {
@@ -104,7 +112,7 @@ struct SearchSourcesEditor: View {
 
     private var tvSources: some View {
         let groups = groups
-        let all = groups.flatMap(\.sites)
+        let all = unique(groups)
         return SearchTVColumns {
             tvSummary(on: all.count(where: included), total: all.count)
         } rows: {
@@ -187,7 +195,7 @@ struct SearchSourcesEditor: View {
     #else
     private var pageBody: some View {
         let groups = groups
-        let all = groups.flatMap(\.sites)
+        let all = unique(groups)
         let onCount = all.count(where: included)
         let needle = query.trimmingCharacters(in: .whitespaces)
         // By name, pinyin or initials, as on the Sources page (#4801).
