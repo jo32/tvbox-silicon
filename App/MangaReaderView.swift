@@ -95,6 +95,7 @@ import TVCore
             target = position
             save(force: true)
             prefetch()
+            precacheNextChapter(after: chapter)
         } catch {
             failure = error.mangaMessage
             failedOpen = (chapter, page)
@@ -123,10 +124,26 @@ import TVCore
             nextFailure = nil
             loaded.append(Chapter(index: last.index + 1, pages: pages))
             release()
+            precacheNextChapter(after: last.index + 1)
         } catch is CancellationError {
         } catch {
             nextFailure = error.mangaMessage
         }
+    }
+
+    /// With Pre-cache Next Chapter on, opening a chapter queues the next one in the chapter cache (#6366),
+    /// through the same queue as caching by hand, so its pages are already here when reading on. A next
+    /// chapter already cached, queued, paused or failed is left as it is: reading on shouldn't silently
+    /// undo a pause or retry a failure. Not in incognito, which leaves no trace of what was read, and not
+    /// on Apple TV, which has no chapter cache.
+    private func precacheNextChapter(after chapter: Int) {
+        #if !os(tvOS)
+        guard MangaStore.shared.precacheNextChapter, Incognito.remembers,
+              chapters.indices.contains(chapter + 1), ComicDownloadSupport.allows(comic) else { return }
+        let next = chapters[chapter + 1]
+        guard ComicDownloadLibrary.shared.item(comic, chapter: next.id) == nil else { return }
+        ComicDownloadLibrary.shared.download([next], of: comic, in: chapters)
+        #endif
     }
 
     /// Asks the source for a chapter's page list again, forgetting the kept one: a page whose signed
@@ -1721,6 +1738,7 @@ private struct MangaPageAdjustments: View {
                         LabeledContent(L10n.text("Preload Pages"),
                                        value: store.prefetchAhead == 0 ? L10n.text("Automatic") : "\(store.prefetchAhead)")
                     }
+                    Toggle(L10n.text("Pre-cache Next Chapter"), isOn: $store.precacheNextChapter)
                 }
                 Section {
                     Button(L10n.text("Reset")) { store.resetPageAdjustments() }
