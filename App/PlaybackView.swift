@@ -2797,7 +2797,7 @@ import CoreAudio
             Task { if let seconds = try? await asset.load(.duration).seconds { CloudStreams.setDuration(seconds, for: url) } }
         }
         if url.scheme == CENCStreams.scheme { item.preferredForwardBufferDuration = CENCStreams.forwardBufferDuration }
-        else if !isLive, Remux.isRemuxed(url) { item.preferredForwardBufferDuration = Remux.forwardBufferDuration() }
+        else if !isLive, Remux.readsOnDevice(url) { item.preferredForwardBufferDuration = Remux.forwardBufferDuration() }
         item.textStyleRules = Self.subtitleRules()
         subtitles.attach(item)
         #if DEBUG

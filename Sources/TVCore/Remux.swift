@@ -98,10 +98,11 @@ public enum Remux {
     /// positions match its subtitle menu; bitmap tracks and translated twins are left to their own renderers.
     public static func textSubtitles(_ url: URL) -> [RemuxTextSubtitleTrack] { session(url)?.textSubtitles ?? [] }
 
-    /// How far ahead AVPlayer is asked to buffer a repackaged stream (seconds), sized to the device's memory.
-    /// Loopback HTTP runs at gigabit speed, so leaving `preferredForwardBufferDuration` at 0 lets AVPlayer
-    /// pull 100+ seconds of 4K segments into `mediaplaybackd` / `videocodecd` / `mediaparserd` (>1.5 GB on a
-    /// 3 GB Apple TV), pushing the device into Jetsam OOM during multi-episode playback.
+    /// How far ahead AVPlayer is asked to buffer a repackaged file whose bytes are all on this device (`readsOnDevice`),
+    /// in seconds, sized to the device's memory. Loopback HTTP runs at gigabit speed, so leaving
+    /// `preferredForwardBufferDuration` at 0 lets AVPlayer pull 100+ seconds of 4K segments into `mediaplaybackd` /
+    /// `videocodecd` / `mediaparserd` (>1.5 GB on a 3 GB Apple TV), pushing the device into Jetsam OOM during
+    /// multi-episode playback (#8261).
     public static func forwardBufferDuration(physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> Double {
         #if os(macOS)
         return 60
@@ -109,6 +110,12 @@ public enum Remux {
         return physicalMemory <= 4 << 30 ? 20 : 30
         #endif
     }
+
+    /// Whether `url` is the repackager serving a file whose bytes are all on this device (`RemuxSource.isOnDevice`).
+    /// Only there is AVPlayer's read-ahead capped (`forwardBufferDuration`): whatever it gives up is made again at
+    /// once from the disk. A file read from a link, a drive or a plugin's server keeps the system's read-ahead, which
+    /// carries playback over the network's slow stretches; capped there, a slow stretch stalls the picture sooner.
+    public static func readsOnDevice(_ url: URL) -> Bool { session(url)?.source.isOnDevice ?? false }
 
     /// Whether `url` is served by the repackager: a file (`open`) or an HLS stream (`HLSRemux`).
     public static func isRemuxed(_ url: URL) -> Bool { identifier(url).map(RemuxStore.shared.contains) ?? false }
@@ -355,6 +362,7 @@ public final class SharedRemuxSource: RemuxSource, @unchecked Sendable {
     public var length: Int64 { base.length }
     public func read(at offset: Int64, count: Int) async throws -> Data { try await base.read(at: offset, count: count) }
     public var transfer: (received: Int64, host: String?)? { base.transfer }
+    public var isOnDevice: Bool { base.isOnDevice }
     public func learned(duration seconds: Double) async { await base.learned(duration: seconds) }
     /// The repackaged file plays now: closing it closes the stream.
     public func adopt() { lock.withLock { adopted = true } }
@@ -668,6 +676,7 @@ final class FileRemuxSource: RemuxSource, @unchecked Sendable {
         }
     }
     var transfer: (received: Int64, host: String?)? { nil }
+    var isOnDevice: Bool { true }
     func close() async { lock.withLock { try? handle.close() } }
 }
 
