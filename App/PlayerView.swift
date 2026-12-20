@@ -4272,13 +4272,15 @@ extension Store {
             if session.duration > 0 { return store.resolveNextAhead(after: channel, duration: session.duration) }
         }
     }
-    // Playback past the chosen progress begins fetching the next episode's beginning, as Senplayer's precache
-    // does, and resolves it for the queue and Next, too.
+    // Playback past the chosen progress — or the start of the outro, when ending credits are skipped (#4166) —
+    // begins fetching the next episode's beginning, as Senplayer's precache does, and resolves it for the queue
+    // and Next, too.
     Task { [weak store, weak session] in
         while let store, let session, store.playing == channel, store.precacheNext, store.autoPlayNext {
-            if session.duration > 0, session.position >= session.duration * Double(store.precacheProgress) / 100 {
+            let skip = session.skipSettings
+            if StreamPrecache.shouldWarmNext(position: session.position, duration: session.duration, skip: skip, progressPercent: store.precacheProgress) {
                 store.precacheNextAhead(after: channel, position: session.position, duration: session.duration,
-                                        bytesPerSecond: session.transfer.required)
+                                        skip: skip, bytesPerSecond: session.transfer.required)
             }
             try? await Task.sleep(for: .seconds(5))
         }

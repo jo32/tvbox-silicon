@@ -232,6 +232,52 @@ import Testing
         #expect(StreamPrecache.sniffedExtension(.unknown) == nil)
     }
 
+    /// #4166: without Skip Intro / Outro or an outro time, the next episode's beginning is fetched at the chosen
+    /// share of the episode, as before.
+    @Test func theNextEpisodeStartsAtTheChosenProgressWithoutAnOutro() {
+        let off = EpisodeSkipSettings(enabled: false, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 2700, skip: off, progressPercent: 70) == 1890)
+        #expect(!StreamPrecache.shouldWarmNext(position: 1889, duration: 2700, skip: off, progressPercent: 70))
+        #expect(StreamPrecache.shouldWarmNext(position: 1890, duration: 2700, skip: off, progressPercent: 70))
+        let noOutro = EpisodeSkipSettings(enabled: true, introEnd: 90)
+        #expect(!StreamPrecache.shouldWarmNext(position: 1889, duration: 2700, skip: noOutro, progressPercent: 70))
+        #expect(StreamPrecache.shouldWarmNext(position: 1890, duration: 2700, skip: noOutro, progressPercent: 70))
+    }
+
+    /// #4166: with Skip Intro / Outro on and a 120-second outro in a 2700-second episode, fetching starts where the
+    /// outro starts (2580 s), not at 70% (1890 s).
+    @Test func theNextEpisodeStartsWhereTheSkippedOutroStarts() {
+        let skip = EpisodeSkipSettings(enabled: true, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 2700, skip: skip, progressPercent: 70) == 2580)
+        #expect(!StreamPrecache.shouldWarmNext(position: 2579, duration: 2700, skip: skip, progressPercent: 70))
+        #expect(StreamPrecache.shouldWarmNext(position: 2580, duration: 2700, skip: skip, progressPercent: 70))
+        // 70% is reached at 1890 s, but the outro holds the start back until 2580 s.
+        #expect(!StreamPrecache.shouldWarmNext(position: 1890, duration: 2700, skip: skip, progressPercent: 70))
+        // A short episode whose outro starts before 70% starts at the outro, earlier than the percentage.
+        let early = EpisodeSkipSettings(enabled: true, outroLength: 40)
+        #expect(StreamPrecache.nextEpisodeStart(in: 100, skip: early, progressPercent: 70) == 60)
+        #expect(StreamPrecache.shouldWarmNext(position: 60, duration: 100, skip: early, progressPercent: 70))
+        // Settings that cannot skip anything (the intro ends after the outro starts) fall back to the percentage.
+        let invalid = EpisodeSkipSettings(enabled: true, introEnd: 2600, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 2700, skip: invalid, progressPercent: 70) == 1890)
+    }
+
+    /// #4166: a video with no length or a NaN length has nowhere to start and never triggers a warm.
+    @Test func anUnknownDurationNeverWarmsTheNextEpisode() {
+        let skip = EpisodeSkipSettings(enabled: true, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 0, skip: skip, progressPercent: 70) == nil)
+        #expect(StreamPrecache.nextEpisodeStart(in: -60, skip: skip, progressPercent: 70) == nil)
+        #expect(StreamPrecache.nextEpisodeStart(in: .nan, skip: skip, progressPercent: 70) == nil)
+        #expect(StreamPrecache.nextEpisodeStart(in: .infinity, skip: skip, progressPercent: 70) == nil)
+        #expect(!StreamPrecache.shouldWarmNext(position: 0, duration: 0, skip: skip, progressPercent: 70))
+        #expect(!StreamPrecache.shouldWarmNext(position: 600, duration: .nan, skip: skip, progressPercent: 70))
+        #expect(!StreamPrecache.shouldWarmNext(position: .nan, duration: 2700, skip: skip, progressPercent: 70))
+        // An outro longer than the video is not an outro this video has: the percentage still applies.
+        let tooLong = EpisodeSkipSettings(enabled: true, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 60, skip: tooLong, progressPercent: 50) == 30)
+        #expect(StreamPrecache.shouldWarmNext(position: 30, duration: 60, skip: tooLong, progressPercent: 50))
+    }
+
     private static func status(of local: URL) async throws -> Int? {
         var request = URLRequest(url: local)
         request.setValue("bytes=0-99", forHTTPHeaderField: "Range")
