@@ -392,10 +392,12 @@ import TVCore
                         Task { () -> (String, [MangaComic]?) in
                             do {
                                 let comics = try await AgentToolKit.withTimeout(20, "The source") {
-                                    let info = try await MangaRuntime.shared.info(source.key)
-                                    guard info.canSearch else { return [MangaComic]() }
-                                    return try await MangaRuntime.shared.search(source.key, keyword: query,
-                                                                                options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil).comics
+                                    try await MangaRuntime.shared.holding(source.key) { () async throws -> [MangaComic] in
+                                        let info = try await MangaRuntime.shared.info(source.key)
+                                        guard info.canSearch else { return [MangaComic]() }
+                                        return try await MangaRuntime.shared.search(source.key, keyword: query,
+                                                                                    options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil).comics
+                                    }
                                 }
                                 return (source.name, comics)
                             } catch { return (source.name, nil) }

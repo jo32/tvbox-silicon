@@ -684,6 +684,8 @@ struct MangaSearchView: View {
     /// Asks each source on its own and publishes its answer as soon as it arrives. One source's failure is kept as a
     /// message but never stops the others; the cards carry `sourceKey`, so one combined grid still says where a hit
     /// came from. Returning from a detail page does not search again unless the words or the retry counter changed.
+    /// Sources are asked as many at a time as Global Search's JavaScript lane allows (`SearchWidths`): each one starts
+    /// its own script runtime, and asking ~150 at once ran an iPad out of memory (#8116).
     private func search(keyword: String) async {
         let sources = store.sources
         generation += 1
@@ -692,31 +694,45 @@ struct MangaSearchView: View {
         comics = []; failures = []; searched = 0; total = sources.count; loading = true
         loadedID = id
         defer { if generation == mine { loading = false } }
+        let width = SearchWidths.width(.javascript)
         await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>).self) { group in
-            for source in sources {
-                group.addTask {
-                    do {
-                        let info = try await MangaRuntime.shared.info(source.key)
-                        guard info.canSearch else { return (source, .success([])) }
-                        let page = try await MangaRuntime.shared.search(source.key, keyword: keyword,
-                            options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
-                        if !page.comics.isEmpty {
-                            await MangaImages.shared.prepareCovers(source: source.key, urls: page.comics.map(\.cover))
-                        }
-                        return (source, .success(page.comics))
-                    } catch {
-                        return (source, .failure(MangaSearchFailure(message: error.mangaMessage)))
-                    }
-                }
+            var next = 0
+            for source in sources.prefix(width) {
+                group.addTask { await Self.search(source, keyword: keyword) }
+                next += 1
             }
             for await (source, result) in group {
                 if Task.isCancelled || generation != mine { group.cancelAll(); return }
+                if next < sources.count {
+                    let source = sources[next]
+                    group.addTask { await Self.search(source, keyword: keyword) }
+                    next += 1
+                }
                 searched += 1
                 switch result {
                 case .success(let found): comics.append(contentsOf: found)
                 case .failure(let failure): failures.append((source.name, failure.message))
                 }
             }
+        }
+    }
+
+    private nonisolated static func search(_ source: MangaInstalledSource, keyword: String) async -> (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>) {
+        do {
+            // One runtime start for both calls: a runtime closed in between to make room would start again.
+            let comics = try await MangaRuntime.shared.holding(source.key) { () async throws -> [MangaComic] in
+                let info = try await MangaRuntime.shared.info(source.key)
+                guard info.canSearch else { return [] }
+                let page = try await MangaRuntime.shared.search(source.key, keyword: keyword,
+                    options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
+                if !page.comics.isEmpty {
+                    await MangaImages.shared.prepareCovers(source: source.key, urls: page.comics.map(\.cover))
+                }
+                return page.comics
+            }
+            return (source, .success(comics))
+        } catch {
+            return (source, .failure(MangaSearchFailure(message: error.mangaMessage)))
         }
     }
 }

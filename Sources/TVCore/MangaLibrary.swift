@@ -216,7 +216,8 @@ public actor MangaImages {
     private static func download(source: String, url: String, kind: Kind, comic: String?, chapter: String?,
                                  thumbnail: (url: String, headers: [String: String])?, maximumBytes: Int) async throws -> Data {
         let runtime = MangaRuntime.shared
-        let info = try? await runtime.info(source)
+        // Only a page asks the source how to load it: a cover never needs its runtime started.
+        let info = kind == .page ? try? await runtime.info(source) : nil
         var config: MangaRuntime.ImageConfig?
         var request: MangaHTTP.Request
         if kind == .page, info?.hasImageConfig == true {
