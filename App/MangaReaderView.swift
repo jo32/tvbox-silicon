@@ -661,7 +661,7 @@ struct MangaPageImage: View {
                             blocks: model.translation.blocks(url: url, part: part, trim: trim),
                             aspect: CGFloat(image.width) / CGFloat(max(image.height, 1)), alignment: alignment)
                     }
-                    .task(id: "\(model.translation.requestedURL ?? "")#\(model.translation.showing)") {
+                    .task(id: model.translation.showing) {
                         model.translation.pageShown(url: url, part: part, trim: trim, title: model.comic.title, image: image)
                     }
             } else {

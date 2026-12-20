@@ -4405,6 +4405,7 @@
 "Translate" = "翻訳";
 "Translate Page" = "このページを翻訳";
 "No text found on this page." = "このページに文字が見つかりませんでした。";
+"Translation timed out. Turn translation off and on to retry." = "翻訳がタイムアウトしました。翻訳をオフにしてからオンにすると再試行できます。";
 "Not enough text on this page to translate." = "このページの文字が少なすぎて翻訳できません。";
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";

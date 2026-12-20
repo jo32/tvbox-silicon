@@ -4405,6 +4405,7 @@
 "Translate" = "Translate";
 "Translate Page" = "Translate Page";
 "No text found on this page." = "No text found on this page.";
+"Translation timed out. Turn translation off and on to retry." = "Translation timed out. Turn translation off and on to retry.";
 "Not enough text on this page to translate." = "Not enough text on this page to translate.";
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";
