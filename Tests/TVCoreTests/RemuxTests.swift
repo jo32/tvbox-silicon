@@ -1707,3 +1707,14 @@ private final class TricklingSource: RemuxSource, @unchecked Sendable {
     #expect(HLSRemuxSession.bandwidth(bytes: 10_000_000, seconds: 10, width: 1280, height: 720) == 12_000_000)
     #expect(HLSRemuxSession.bandwidth(bytes: 0, seconds: 0, width: 0, height: 0) == 8_000_000)
 }
+
+@Test func remuxForwardBufferDurationCapsLoopbackReadAhead() {
+    #if os(macOS)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 3 << 30) == 60)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 16 << 30) == 60)
+    #else
+    #expect(Remux.forwardBufferDuration(physicalMemory: 3 << 30) == 20)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 4 << 30) == 20)
+    #expect(Remux.forwardBufferDuration(physicalMemory: 6 << 30) == 30)
+    #endif
+}
