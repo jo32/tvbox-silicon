@@ -79,7 +79,16 @@ struct MangaSourcesView: View {
                         }
                     }
                     #if !os(tvOS)
-                    .contextMenu { Button(L10n.text("Remove"), role: .destructive) { Task { await store.remove(source.key) } } }
+                    .contextMenu {
+                        // A source installed by address (or from a list) can be fetched again from where it
+                        // came from; install replaces it in place, keeping its settings and place in the list.
+                        // Pasted or imported sources have no origin, so they offer no update.
+                        if let origin = source.origin {
+                            Button(L10n.text("Update")) { update(source, from: origin) }
+                                .disabled(working)
+                        }
+                        Button(L10n.text("Remove"), role: .destructive) { Task { await store.remove(source.key) } }
+                    }
                     #endif
                 }
                 #if !os(tvOS)
@@ -91,6 +100,7 @@ struct MangaSourcesView: View {
                 #endif
             } header: { Text(L10n.text("Installed")) } footer: {
                 #if !os(tvOS)
+                if let message { Text(message) }
                 if store.sources.count > 1 { Text(L10n.text("Drag to reorder. Search lists sources in this order.")) }
                 #endif
             }
@@ -143,6 +153,19 @@ struct MangaSourcesView: View {
         }
         store.addRepository(url)
         repository = ""
+    }
+
+    /// Fetches an installed source again from its origin. A failed fetch leaves the installed
+    /// script untouched: `install(from:)` only replaces it after the new script inspects cleanly.
+    private func update(_ source: MangaInstalledSource, from origin: URL) {
+        working = true; message = nil
+        Task {
+            defer { working = false }
+            do {
+                try await store.install(origin)
+                message = L10n.text("Updated “%@”.", source.name)
+            } catch { message = error.mangaMessage }
+        }
     }
 
     private func installAddress() {
