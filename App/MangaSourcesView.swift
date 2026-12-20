@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if !os(tvOS)
+import UniformTypeIdentifiers
+#endif
 
 /// Installed comic sources, the source lists they come from, and adding one by its address.
 struct MangaSourcesView: View {
@@ -7,6 +10,7 @@ struct MangaSourcesView: View {
     @State private var address = ""
     @State private var repository = ""
     @State private var working = false
+    @State private var importingFile = false
     @State private var message: String?
 
     var body: some View {
@@ -139,11 +143,21 @@ struct MangaSourcesView: View {
                     .onSubmit(installAddress)
                 SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install"), busy: working, action: installAddress)
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
+                // A script already on the device (sent from a chat app, say) installs from the file itself,
+                // the way music sources do; `.data` too, so a script the picker doesn't type isn't greyed out.
+                SettingsActionRow(symbol: "doc.badge.plus", title: L10n.text("Add from File"), busy: working) { importingFile = true }
+                    .disabled(working)
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } header: { Text(L10n.text("Add by Address")) }
         }
         .screenTitle(L10n.text("Comic Sources"))
         .onAppear { store.reloadSources() }
+        // The copying picker, as every other import uses: in a sideloaded app run inside another one
+        // (LiveContainer) the plain picker greys local files out, or Open does nothing (#3608, #3683).
+        .copyingFileImporter(isPresented: $importingFile, allowedContentTypes: [.javaScript, .plainText, .data],
+                             allowsMultipleSelection: true) { result in
+            if case .success(let files) = result, !files.isEmpty { installFiles(files) }
+        }
     }
     #endif
 
@@ -165,6 +179,26 @@ struct MangaSourcesView: View {
                 try await store.install(origin)
                 message = L10n.text("Updated “%@”.", source.name)
             } catch { message = error.mangaMessage }
+        }
+    }
+
+    /// Installs each picked script file in turn, with no origin — like a pasted one, it has no address to
+    /// update from. A file that doesn't inspect cleanly is reported and the rest still install.
+    private func installFiles(_ files: [URL]) {
+        working = true; message = nil
+        Task {
+            defer { working = false }
+            var installed = 0
+            var failure: String?
+            for file in files {
+                do {
+                    let code = try String(contentsOf: file, encoding: .utf8)
+                    try await MangaSources.shared.install(code: code, origin: nil)
+                    installed += 1
+                } catch { failure = error.mangaMessage }
+            }
+            store.reloadSources()
+            message = failure ?? (installed > 0 ? L10n.text("Installed.") : nil)
         }
     }
 
