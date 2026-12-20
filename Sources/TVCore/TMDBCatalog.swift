@@ -90,7 +90,7 @@ public enum TMDBCatalog {
         var parts = URLComponents(url: TMDBMatch.base.appending(path: "catalog/collections"), resolvingAgainstBaseURL: false)!
         // `brands=2`: this build skips brands it doesn't know, so the Worker may send the later ones (Prime Video, Disney).
         parts.queryItems = [URLQueryItem(name: "language", value: language), URLQueryItem(name: "brands", value: "2")]
-        let (data, response) = try await session.data(for: URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy, timeoutInterval: 30))
+        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!, cachePolicy: reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy, timeoutInterval: 30)))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(Collections.self, from: data)
     }
@@ -102,6 +102,7 @@ public enum TMDBCatalog {
                             URLQueryItem(name: "language", value: language)]
         var request = URLRequest(url: parts.url!, timeoutInterval: 30)
         request.cachePolicy = reload ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy
+        ServerPass.sign(&request)
         let (data, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
             throw TMDBMatch.Failure(code: "http", message: "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")

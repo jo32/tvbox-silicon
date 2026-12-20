@@ -18,8 +18,8 @@
     { "name": "DETAILS_LIMITER", "namespace_id": "4202", "simple": { "limit": 60, "period": 60 } },
     { "name": "CATALOG_SEARCH_LIMITER", "namespace_id": "4203", "simple": { "limit": 120, "period": 60 } }
   ],
-  // Secrets: OPENAI_API_KEY, GEMINI_API_KEY (retained for switching back), TMDB_TOKEN, TRAKT_CLIENT_ID (wrangler secret put).
-  "vars": { "AI_PROVIDER": "gemini", "OPENAI_MODEL": "gpt-6-luna", "GEMINI_MODEL": "gemini-3.5-flash-lite", "DAILY_RUNS": "0", "PREFETCH_PERCENT": "20", "SOURCE_SKIP": "shadow" },
+  // Secrets: OPENAI_API_KEY, GEMINI_API_KEY (retained for switching back), TMDB_TOKEN, TRAKT_CLIENT_ID, ATTEST_SECRET (wrangler secret put).
+  "vars": { "AI_PROVIDER": "gemini", "OPENAI_MODEL": "gpt-6-luna", "GEMINI_MODEL": "gemini-3.5-flash-lite", "DAILY_RUNS": "0", "PREFETCH_PERCENT": "20", "SOURCE_SKIP": "shadow", "ATTEST_PERCENT": "100", "ATTEST_LOG_SAMPLE": "10" },
   // Daily: drop expired answers.
   "triggers": { "crons": ["41 3 * * *"] },
   "observability": { "enabled": false }
