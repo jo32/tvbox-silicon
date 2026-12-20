@@ -146,12 +146,18 @@ public final class LXSourceLibrary: @unchecked Sendable {
     /// LX Music refuses larger scripts too.
     static let scriptLimit = 9_000_000
 
+    /// A Listenify extension defines `getSongInfo` as a function. Only a definition counts: an LX source may
+    /// merely mention the word, for example in a catalog endpoint such as `getSongInfo.php`.
+    private static let listenifyDefinition = try! NSRegularExpression(
+        pattern: #"(?:async\s+)?function\s+getSongInfo\s*\(|getSongInfo\s*[:=]\s*(?:async\s*)?(?:\(|function)|(?:async\s+)?getSongInfo\s*\([^)]*\)\s*\{"#)
+
     /// The text of `data` when it reads as an LX Music source: a script that opens with the comment LX Music reads, naming
     /// the source (published ones all do, obfuscated ones too). A Listenify music extension can open with the same
     /// comment; it defines `getSongInfo`.
     public static func script(in data: Data) -> String? {
         guard data.count <= scriptLimit, let script = String(data: data, encoding: .utf8),
-              MusicExtension.header(script)["name"] != nil, !script.contains("getSongInfo") else { return nil }
+              MusicExtension.header(script)["name"] != nil,
+              listenifyDefinition.firstMatch(in: script, range: NSRange(script.startIndex..., in: script)) == nil else { return nil }
         return script
     }
 
