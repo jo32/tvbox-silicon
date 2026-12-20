@@ -344,7 +344,7 @@ struct SearchSourcesEditor: View {
             .accessibilityIdentifier("search.sources.groups." + group.id)
             Menu {
                 Button { scope.updateGroup(group.id) } label: {
-                    Label(L10n.text("Update to Current Ticks"), menuIcon: "arrow.triangle.2.circlepath")
+                    Label(L10n.text("Update to Current Ticks"), menuIcon: "arrow.clockwise")
                 }
                 Button {
                     groupName = group.name
