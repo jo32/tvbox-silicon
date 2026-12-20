@@ -213,8 +213,8 @@ private func blocks(_ opener: String, in text: String) -> [(offset: Int, body: S
 }
 
 @Test func sourcesOverviewRowsLeadWithKubaiArtwork() throws {
-    // The Sources overview's rows (App/SourcesLibraryView.swift) draw a Kubai still through GlyphTile: every page's
-    // `SourcesPage.icon`, and the literal artwork of All Sources and See All. A name missing from the catalog draws nothing.
+    // The Sources overview's tiles and rows (App/SourcesLibraryView.swift) draw a Kubai still through GlyphTile: every
+    // page's `SourcesPage.icon`, and the literal artwork of All Sources. A name missing from the catalog draws nothing.
     let text = try source("App/SourcesLibraryView.swift")
     let start = try #require(text.range(of: "enum SourcesPage: String"))
     let iconStart = try #require(text.range(of: "    var icon: String {", range: start.upperBound..<text.endIndex))
@@ -223,10 +223,11 @@ private func blocks(_ opener: String, in text: String) -> [(offset: Int, body: S
     let casesLine = try #require(matches(#"enum SourcesPage: String[^\n]*\n\s*case ([^\n]+)"#, in: text).first)
     let cases = casesLine[1].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
     #expect(Set(icons.map { $0[1] }) == Set(cases), "every Sources page needs a Kubai icon")
-    let literals = matches(#"OverviewRow\(symbol: "([^"]+)""#, in: text).map { $0[1] }
-    #expect(literals.count >= 2, "the scan found too few overview rows: did OverviewRow get renamed?")
-    // Every other overview row names its page's icon.
-    #expect(matches(#"OverviewRow\(symbol: (?!"|page\.icon)"#, in: text).isEmpty, "an overview row's icon must be Kubai artwork")
+    let literals = matches(#"(?:LibraryTile|OverviewRow)\(symbol: "([^"]+)""#, in: text).map { $0[1] }
+    #expect(!literals.isEmpty, "the scan found no overview tiles: did LibraryTile get renamed?")
+    // Every other tile or row names a page's icon.
+    #expect(matches(#"(?:LibraryTile|OverviewRow)\(symbol: (?!"|page\.icon|SourcesPage\.\w+\.icon)"#, in: text).isEmpty,
+            "an overview tile's icon must be Kubai artwork")
     let catalog = root.appending(path: "App/Assets.xcassets/Kubai")
     for artwork in Set(icons.map { $0[2] } + literals) {
         #expect(artwork.hasPrefix("k-"), "\(artwork) is not Kubai artwork")
