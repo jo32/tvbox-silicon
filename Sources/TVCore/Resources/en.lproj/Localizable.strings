@@ -2417,6 +2417,8 @@
 "In %@ days" = "In %@ days";
 "Other Seasons" = "Other Seasons";
 "No other seasons found on this source." = "No other seasons found on this source.";
+"All Seasons' Episodes" = "All Seasons' Episodes";
+"Some seasons could not be loaded and are left out: %@." = "Some seasons could not be loaded and are left out: %@.";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "Arrange Subscriptions";

@@ -2414,6 +2414,8 @@
 "In %@ days" = "%@ 天後";
 "Other Seasons" = "選季";
 "No other seasons found on this source." = "這個片源沒有找到其他季。";
+"All Seasons' Episodes" = "全部季集數";
+"Some seasons could not be loaded and are left out: %@." = "有些季未能載入，已略過：%@。";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "調整訂閱順序";
