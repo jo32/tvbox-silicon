@@ -4,8 +4,6 @@
 "Add Sources to %@" = "Add Sources to %@";
 "No sources available" = "No sources available";
 "Sources in another group will be moved. Hidden sources stay hidden." = "Sources in another group will be moved. Hidden sources stay hidden.";
-"These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on.";
-"Sources already in this group aren't listed here." = "Sources already in this group aren't listed here.";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ hasn't turned on search. Its administrator can build the search index in AList's settings.";
 "My %@" = "My %@";
 "This folder has no videos Apple devices can play." = "This folder has no videos Apple devices can play.";
@@ -580,7 +578,6 @@
 "Cache Next" = "Cache Next";
 "Waiting · #%lld in queue" = "Waiting · #%lld in queue";
 "Waiting" = "Waiting";
-"Waiting for Wi-Fi" = "Waiting for Wi-Fi";
 "Finishing…" = "Finishing…";
 "Paused" = "Paused";
 "Caching failed" = "Caching failed";
@@ -589,8 +586,6 @@
 "Play %@" = "Play %@";
 "Cache Episodes" = "Cache Episodes";
 "Select All" = "Select All";
-"Expand All" = "Expand All";
-"Collapse All" = "Collapse All";
 "Deselect All" = "Deselect All";
 "Download Chapters" = "Download Chapters";
 "Select Chapters to Download" = "Select Chapters to Download";
@@ -858,37 +853,6 @@
 "Length unconfirmed" = "Length unconfirmed";
 "Back 15 Seconds" = "Back 15 Seconds";
 "Forward 15 Seconds" = "Forward 15 Seconds";
-"Podcasts" = "Podcasts";
-"Find shows and subscribe" = "Find shows and subscribe";
-"1 show" = "1 show";
-"%lld shows" = "%lld shows";
-"Search podcasts, or paste a feed link" = "Search podcasts, or paste a feed link";
-"All New Episodes" = "All New Episodes";
-"No Podcasts Yet" = "No Podcasts Yet";
-"Search for a show above, or paste its RSS feed or Apple Podcasts link. New episodes show up here." = "Search for a show above, or paste its RSS feed or Apple Podcasts link. New episodes show up here.";
-"Your Shows" = "Your Shows";
-"Unsubscribe" = "Unsubscribe";
-"Open This Feed" = "Open This Feed";
-"Couldn't Search Podcasts" = "Couldn't Search Podcasts";
-"No Podcasts Found" = "No Podcasts Found";
-"Try another name, or paste the show's RSS feed link." = "Try another name, or paste the show's RSS feed link.";
-"Apple Podcasts lists no feed for this show." = "Apple Podcasts lists no feed for this show.";
-"Subscribed" = "Subscribed";
-"Subscribe" = "Subscribe";
-"Couldn't Load This Podcast" = "Couldn't Load This Podcast";
-"No Episodes" = "No Episodes";
-"This feed lists no episodes to play." = "This feed lists no episodes to play.";
-"Play Latest" = "Play Latest";
-"Mark All as Played" = "Mark All as Played";
-"All Caught Up" = "All Caught Up";
-"New episodes of the shows you subscribe to show up here." = "New episodes of the shows you subscribe to show up here.";
-"Unplayed" = "Unplayed";
-"Played" = "Played";
-"Mark as Played" = "Mark as Played";
-"Mark as Unplayed" = "Mark as Unplayed";
-"Forward 30 Seconds" = "Forward 30 Seconds";
-"You already subscribe to the podcast “%@”." = "You already subscribe to the podcast “%@”.";
-"Subscribed to the podcast “%@”. Listen in Music › Podcasts." = "Subscribed to the podcast “%@”. Listen in Music › Podcasts.";
 "Audio Source" = "Audio Source";
 "Order of Use" = "Order of Use";
 "Tried from the top. Drag ≡ to change the order." = "Tried from the top. Drag ≡ to change the order.";
@@ -1159,7 +1123,6 @@
 "Enter the password for %@." = "Enter the password for %@.";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.";
 "Address" = "Address";
-"Path (Optional)" = "Path (Optional)";
 "Name (Optional)" = "Name (Optional)";
 "User Name (Optional)" = "User Name (Optional)";
 "Password (Optional)" = "Password (Optional)";
@@ -1197,9 +1160,6 @@
 "Learn More" = "Learn More";
 "Messages" = "Messages";
 "No Messages" = "No Messages";
-"Clear Read Messages" = "Clear Read Messages";
-"Clear read messages?" = "Clear read messages?";
-"Read messages are removed from this page. Unread messages stay." = "Read messages are removed from this page. Unread messages stay.";
 "News and notices from Yingxia appear here." = "News and notices from Yingxia appear here.";
 "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network." = "%@ didn't answer. Make sure Yingxia is open on it and both devices are on the same network.";
 "Turn on Local Network for Yingxia in the Settings app, then try again." = "Turn on Local Network for Yingxia in the Settings app, then try again.";
@@ -1520,7 +1480,7 @@
 "TV Movie" = "TV Movie";
 
 "iCloud Sync" = "iCloud Sync";
-"Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, your music, comic, book and live sources, bookshelf and reading places, and your sign-ins the same on devices signed in to the same iCloud account. Sign-ins go through iCloud Keychain, end-to-end encrypted. Downloads stay on each device." = "Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, your music, comic, book and live sources, bookshelf and reading places, and your sign-ins the same on devices signed in to the same iCloud account. Sign-ins go through iCloud Keychain, end-to-end encrypted. Downloads stay on each device.";
+"Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device." = "Keeps favorites, Continue Watching, subscriptions, the sources you pinned, hid or ordered, and your music, comic, book and live sources, bookshelf and reading places the same on devices signed in to the same iCloud account. Accounts, passwords and downloads stay on each device.";
 "Danmaku Area" = "Danmaku Area";
 "One Line" = "One Line";
 "Top Quarter" = "Top Quarter";
@@ -1636,7 +1596,6 @@
 "Comic Sources" = "Comic Sources";
 "Comic source error: %@" = "Comic source error: %@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own.";
-"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own.";
 "Comic title or author" = "Comic title or author";
 "Search this source by comic title or author." = "Search this source by comic title or author.";
 "Continue Reading" = "Continue Reading";
@@ -1696,7 +1655,6 @@
 "This source has no login function." = "This source has no login function.";
 "Source Lists" = "Source Lists";
 "Source address (.js)" = "Source address (.js)";
-"Source address (.js/.py)" = "Source address (.js/.py)";
 "Source list address (index.json)" = "Source list address (index.json)";
 "The End" = "The End";
 "The comic source returned nothing." = "The comic source returned nothing.";
@@ -1707,16 +1665,8 @@
 "The source returned no details for this comic." = "The source returned no details for this comic.";
 "The source sent something that is not an image." = "The source sent something that is not an image.";
 "This address is not a Venera source list." = "This address is not a Venera source list.";
-"Not Yet Supported" = "Not Yet Supported";
-"Chapter %@" = "Chapter %@";
-"Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own.";
-"Source address (.js/.py/.jar)" = "Source address (.js/.py/.jar)";
-"Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed.";
-"This Tachiyomi/Mihon extension has no sources Yingxia can run." = "This Tachiyomi/Mihon extension has no sources Yingxia can run.";
-"This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address.";
 "This chapter has no pages." = "This chapter has no pages.";
 "This comic source is no longer installed." = "This comic source is no longer installed.";
-"This comic source does not offer that." = "This comic source does not offer that.";
 "This is not a Venera comic source." = "This is not a Venera comic source.";
 "This list has no sources." = "This list has no sources.";
 "This page could not be shown." = "This page could not be shown.";
@@ -2041,7 +1991,6 @@
 "This disc image's file system can't be read." = "This disc image's file system can't be read.";
 "Artists" = "Artists";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins.";
-"Category" = "Category";
 "Year" = "Year";
 "Genre" = "Genre";
 "Before 1980" = "Before 1980";
@@ -2432,8 +2381,6 @@
 "In %@ days" = "In %@ days";
 "Other Seasons" = "Other Seasons";
 "No other seasons found on this source." = "No other seasons found on this source.";
-"All Seasons' Episodes" = "All Seasons' Episodes";
-"Some seasons could not be loaded and are left out: %@." = "Some seasons could not be loaded and are left out: %@.";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "Arrange Subscriptions";
@@ -2637,8 +2584,6 @@
 "Save Frame" = "Save Frame";
 "Saved to Pictures" = "Saved to Pictures";
 "Couldn't save this frame" = "Couldn't save this frame";
-"Save Page" = "Save Page";
-"Couldn't save this page" = "Couldn't save this page";
 "Battery" = "Battery";
 "Battery, charging" = "Battery, charging";
 "Intro %@" = "Intro %@";
@@ -2720,7 +2665,6 @@
 "With Picture in Picture on, a video carries on in a small window when you leave the app." = "With Picture in Picture on, a video carries on in a small window when you leave the app.";
 "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265." = "Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.";
 "Show Video Tags" = "Show Video Tags";
-"Always Show Video Tags" = "Always Show Video Tags";
 "Battery Percentage" = "Battery Percentage";
 "Always Show" = "Always Show";
 "Transparent Background" = "Transparent Background";
@@ -3234,12 +3178,6 @@
 "Don't Search These Sources" = "Don't Search These Sources";
 "Limited" = "Limited";
 "Sources to Search" = "Sources to Search";
-"New Search Group" = "New Search Group";
-"Group Name" = "Group Name";
-"The sources ticked now are kept as this group. Tap the group later to search just them again." = "The sources ticked now are kept as this group. Tap the group later to search just them again.";
-"Save Current Ticks as a Group" = "Save Current Ticks as a Group";
-"All but %lld sources" = "All but %lld sources";
-"Update to Current Ticks" = "Update to Current Ticks";
 "Search Every Source" = "Search Every Source";
 "New sources are searched automatically." = "New sources are searched automatically.";
 "New sources wait until you tick them." = "New sources wait until you tick them.";
@@ -3302,7 +3240,7 @@
 "Subscription or playlist address" = "Subscription or playlist address";
 "Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab." = "Subscriptions, cloud drives, platform sign-ins and live plugins are added and managed on the Sources tab.";
 "TVBox JSON" = "TVBox JSON";
-"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music, AngelLive plugins, RSS and podcasts." = "TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music, AngelLive plugins, RSS and podcasts.";
+"TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins." = "TVBox JSON, M3U or TXT playlists, AList, Venera comics, Legado books, LX Music and AngelLive plugins.";
 "Type with the remote, or with your iPhone's keyboard when it offers to help." = "Type with the remote, or with your iPhone's keyboard when it offers to help.";
 "Venera comics" = "Venera comics";
 "What You Can Add" = "What You Can Add";
@@ -3355,9 +3293,6 @@
 "This account can't open this folder on %@." = "This account can't open this folder on %@.";
 "%@ has no share named %@." = "%@ has no share named %@.";
 "Media Badges" = "Media Badges";
-"Badge Kinds" = "Badge Kinds";
-"Disc and Remux" = "Disc and Remux";
-"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "Turn off a kind to hide those badges everywhere; the rest stay as they are.";
 "Icon Style" = "Icon Style";
 "System Symbols" = "System Symbols";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them.";
@@ -3398,7 +3333,6 @@
 "Another import or refresh is running. Try again when it finishes." = "Another import or refresh is running. Try again when it finishes.";
 "Double-Tap Zoom" = "Double-Tap Zoom";
 "Preload Pages" = "Preload Pages";
-"Pre-cache Next Chapter" = "Pre-cache Next Chapter";
 "Page Performance" = "Page Performance";
 "Warmth" = "Warmth";
 "Page Adjustments" = "Page Adjustments";
@@ -3484,12 +3418,8 @@
 "Couldn't read this video from Photos: %@" = "Couldn't read this video from Photos: %@";
 "Cache Chapter" = "Cache Chapter";
 "Select Chapters" = "Select Chapters";
-"Select to Here" = "Select to Here";
 "Cache All" = "Cache All";
 "Cache Unread" = "Cache Unread";
-"Cache Next Unread" = "Cache Next Unread";
-"1 Chapter" = "1 Chapter";
-"%lld Chapters" = "%lld Chapters";
 "Cached Chapters" = "Cached Chapters";
 "%lld selected" = "%lld selected";
 "Cached Comics" = "Cached Comics";
@@ -3543,14 +3473,6 @@
 "Drag a shelf to move it." = "Drag a shelf to move it.";
 "Play Music Video" = "Play Music Video";
 "No music video was found for this song." = "No music video was found for this song.";
-"Play Similar Songs" = "Play Similar Songs";
-"Similar Songs" = "Similar Songs";
-"Finding similar songs…" = "Finding similar songs…";
-"No more similar songs were found." = "No more similar songs were found.";
-"Find Instrumental Version" = "Find Instrumental Version";
-"Looking for an instrumental version…" = "Looking for an instrumental version…";
-"No instrumental version of this song was found." = "No instrumental version of this song was found.";
-"Instrumental Versions" = "Instrumental Versions";
 
 /* Subtitle translation on the device (#3616) */
 "On-Device" = "On-Device";
@@ -3560,7 +3482,7 @@
 "Couldn't translate on this device: %@" = "Couldn't translate on this device: %@";
 "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant." = "How subtitles are translated from the player's Subtitles menu. On-Device uses Apple's translation on this device: free, nothing is sent anywhere, and each language downloads once, the first time it's needed. Assistant uses the model set up in Settings › Assistant.";
 "The assistant isn't set up, so subtitles are translated on this device for now." = "The assistant isn't set up, so subtitles are translated on this device for now.";
-"Add to Group" = "Add to Group";
+"Move to Group" = "Move to Group";
 "Move to “%@”" = "Move to “%@”";
 "New Group…" = "New Group…";
 "Remove from Group" = "Remove from Group";
@@ -3641,8 +3563,6 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML Lyrics";
 "Online TTML Lyrics" = "Online TTML Lyrics";
-"Auto-Hide Controls in Lyrics" = "Auto-Hide Controls in Lyrics";
-"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back.";
 "Lyrics in Now Playing" = "Lyrics in Now Playing";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it.";
 "AMLL TTML DB Address" = "AMLL TTML DB Address";
@@ -3737,7 +3657,7 @@
 "Each pattern keeps its own values." = "Each pattern keeps its own values.";
 "Load Pictures and Info Through Yingxia" = "Load Pictures and Info Through Yingxia";
 "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly." = "Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly.";
-"A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once." = "A TVBox JSON subscription, an M3U or TXT live playlist, Python (.py) and JavaScript (.js) spiders, or a local novel (TXT, EPUB or PDF), several at once.";
+"A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once." = "A TVBox JSON subscription, an M3U or TXT live playlist, or Python (.py) and JavaScript (.js) spiders, several at once.";
 "Scrub Preview Thumbnails" = "Scrub Preview Thumbnails";
 "Show a frame above the progress bar while you slide across the video or drag the bar." = "Show a frame above the progress bar while you slide across the video or drag the bar.";
 
@@ -3754,8 +3674,6 @@
 
 /* Music: player styles (App/MusicPlayerSkins.swift) */
 "Player Style" = "Player Style";
-"Left and Right Change Songs" = "Left and Right Change Songs";
-"Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds." = "Clicking left or right on the remote in Now Playing goes to the previous or next song, as in Apple Music, instead of back or ahead 10 seconds.";
 "Glass" = "Glass";
 "Glass Tint in Light Mode" = "Glass Tint in Light Mode";
 "Glass Tint in Dark Mode" = "Glass Tint in Dark Mode";
@@ -3815,8 +3733,6 @@
 "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device." = "This playlist was made on another device with more songs than iCloud can carry, so only its name came here. Songs added here stay on this device.";
 "Date Added" = "Date Added";
 "Custom Order" = "Custom Order";
-"Arrange Songs" = "Arrange Songs";
-"Drag songs to reorder them. Songs you add go on top." = "Drag songs to reorder them. Songs you add go on top.";
 "Unknown Artist" = "Unknown Artist";
 "Unknown Album" = "Unknown Album";
 "All Artists" = "All Artists";
@@ -4082,9 +3998,6 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them.";
 "No subscription has Python or JavaScript sources." = "No subscription has Python or JavaScript sources.";
 "%lld sent to sources" = "%lld sent to sources";
-"Removed subscription" = "Removed subscription";
-"Delete All Values" = "Delete All Values";
-"Delete this removed subscription's variables, cookies and drive access answers?" = "Delete this removed subscription's variables, cookies and drive access answers?";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one.";
 "Drive Access" = "Drive Access";
 "%@ sign-in" = "%@ sign-in";
@@ -4104,7 +4017,6 @@
 "Variables" = "Variables";
 "Popular on Yingxia" = "Popular on Yingxia";
 "Most Commented on Yingxia" = "Most Commented on Yingxia";
-"Notes on Yingxia" = "Notes on Yingxia";
 "This private script can't be opened by this version of Yingxia. Update the app and try again." = "This private script can't be opened by this version of Yingxia. Update the app and try again.";
 "This private script is damaged, or was changed after it was encrypted." = "This private script is damaged, or was changed after it was encrypted.";
 /* Show Who Watched (#5976) */
@@ -4165,8 +4077,6 @@
 "“%@” is already added; its articles were refreshed." = "“%@” is already added; its articles were refreshed.";
 "Added %lld RSS feeds from this list. Read them in RSS." = "Added %lld RSS feeds from this list. Read them in RSS.";
 "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS.";
-"Added %lld feeds from this list." = "Added %lld feeds from this list.";
-"Added %lld feeds from this list; %lld were already added." = "Added %lld feeds from this list; %lld were already added.";
 "This address is now an RSS feed. Add it again to read it in RSS." = "This address is now an RSS feed. Add it again to read it in RSS.";
 "This address is now a list of RSS feeds (OPML). Add it again to import them." = "This address is now a list of RSS feeds (OPML). Add it again to import them.";
 /* RSS section (#6035) */
@@ -4245,7 +4155,6 @@
 "Show Who Watched on Title Pages" = "Show Who Watched on Title Pages";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "Turn off Show Who Watched on Title Pages to hide them on a title's own page too.";
 "Plugin Cache" = "Plugin Cache";
-"Prepared plugins & sign-ins — kept: %@" = "Prepared plugins & sign-ins — kept: %@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.";
 "Clear plugin cache" = "Clear plugin cache";
 "Clear the plugin cache?" = "Clear the plugin cache?";
@@ -4338,7 +4247,7 @@
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "Every source the link brings goes into this group. Make groups with New Group on the Sources page.";
 "Play Order" = "Play Order";
 "Change the Order of All Sources" = "Change the Order of All Sources";
-"Local Music and extensions play only their own songs, so they aren't listed." = "Local Music and extensions play only their own songs, so they aren't listed.";
+"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "Servers, Local Music and extensions play only their own songs, so they aren't listed.";
 "The order every music source is tried in for a song's audio." = "The order every music source is tried in for a song's audio.";
 "On-Demand Source" = "On-Demand Source";
 "N/A" = "N/A";
@@ -4427,7 +4336,7 @@
 "Play a voice's sample to hear it before you choose it." = "Play a voice's sample to hear it before you choose it.";
 "Play Sample" = "Play Sample";
 "Stop Sample" = "Stop Sample";
-"Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept." = "Clears artwork, episode lists, danmaku, address mappings, the song cache, downloaded subtitles and read-aloud voices. Playback history, subscriptions, pinned sources, skip settings and generated subtitles are kept.";
+"Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept." = "Clears artwork, episode lists, danmaku, address mappings and the song cache. Playback history, subscriptions, pinned sources and skip settings are kept.";
 "Song Cache" = "Song Cache";
 "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here." = "Songs you play for a while are kept on this device, so they start at once next time and play without a connection. They are fetched over Wi-Fi only, and the songs played longest ago make room for new ones. Songs downloaded for offline aren't counted here.";
 "Song Cache Size" = "Song Cache Size";
@@ -4436,10 +4345,6 @@
 "Sort by Quality" = "Sort by Quality";
 "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays." = "Choose the sections the sidebar shows. Press and hold a section to move it. Settings always stays.";
 "Translate" = "Translate";
-"Translate Page" = "Translate Page";
-"No text found on this page." = "No text found on this page.";
-"Translation timed out. Turn translation off and on to retry." = "Translation timed out. Turn translation off and on to retry.";
-"Not enough text on this page to translate." = "Not enough text on this page to translate.";
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";
 "What would you like to add?" = "What would you like to add?";
@@ -4501,142 +4406,3 @@
 "Update Yingxia on the other device to pick what to send and to send sign-ins." = "Update Yingxia on the other device to pick what to send and to send sign-ins.";
 "Added %lld sign-ins." = "Added %lld sign-ins.";
 "The sign-ins sent with this setup couldn't be read. Sign in again on this device." = "The sign-ins sent with this setup couldn't be read. Sign in again on this device.";
-
-/* Cloud Files: a saved file its folder no longer holds (#7767). */
-"%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted." = "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted.";
-"%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@." = "%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@.";
-
-/* Player engine switch: a video that stays with its engine (#7689). */
-"This video stays with its current player engine. The choice applies to the next video it can play." = "This video stays with its current player engine. The choice applies to the next video it can play.";
-"This video is AV1, so it's playing with AetherEngine." = "This video is AV1, so it's playing with AetherEngine.";
-
-/* Recommend: the heading over the picture a recommendation shares. */
-"Card Preview" = "Card Preview";
-
-/* Player panel (12-18): its rows and quick tiles. */
-"Source & Quality" = "Source & Quality";
-"On-Screen Info" = "On-Screen Info";
-"Aspect Ratio" = "Aspect Ratio";
-"Smooth Motion" = "Smooth Motion";
-"Video Info" = "Video Info";
-/* Assistant: confirmation cards of the source group, favorites folder and pin tools. */
-"Create the group “%@”?" = "Create the group “%@”?";
-"Rename the group “%@” to “%@”?" = "Rename the group “%@” to “%@”?";
-"Delete the group “%@”?" = "Delete the group “%@”?";
-"Its sources go back under their subscriptions." = "Its sources go back under their subscriptions.";
-"Take %@ out of their group?" = "Take %@ out of their group?";
-"Move %@ to “%@”?" = "Move %@ to “%@”?";
-"Name: %@" = "Name: %@";
-"Note: %@" = "Note: %@";
-"Change %@?" = "Change %@?";
-"Pin %@?" = "Pin %@?";
-"Unpin %@?" = "Unpin %@?";
-"Create the folder “%@”?" = "Create the folder “%@”?";
-"Rename the folder “%@” to “%@”?" = "Rename the folder “%@” to “%@”?";
-"Delete the folder “%@”?" = "Delete the folder “%@”?";
-"Its favorites stay in Favorites." = "Its favorites stay in Favorites.";
-"Add %@ to “%@”?" = "Add %@ to “%@”?";
-"Remove %@ from “%@”?" = "Remove %@ from “%@”?";
-"In Order" = "In Order";
-"Instrumental Music" = "Instrumental Music";
-"This song has no vocals, so there are no lyrics." = "This song has no vocals, so there are no lyrics.";
-"No songs to add here." = "No songs to add here.";
-
-/* Music on Yingxia: charts and shared playlists (#7893, #7590). */
-"Popular Songs on Yingxia" = "Popular Songs on Yingxia";
-"Popular Albums on Yingxia" = "Popular Albums on Yingxia";
-"Share Playlist…" = "Share Playlist…";
-"Share Playlist" = "Share Playlist";
-"Making the link…" = "Making the link…";
-"Copy Link" = "Copy Link";
-"Stop Sharing" = "Stop Sharing";
-"The link no longer works." = "The link no longer works.";
-"Sign in under Settings › Account to share a playlist as a link." = "Sign in under Settings › Account to share a playlist as a link.";
-"Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link." = "Anyone with the link sees this playlist's songs and can import them into Yingxia. Sharing it again updates the songs and keeps the link.";
-"Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers." = "Songs you play from music catalogs count toward Popular Songs on Yingxia on the Music page, with your name and picture on their covers.";
-"TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts" = "TVBox · M3U · Venera · Legado · LX Music · AList · AngelLive · RSS · Podcasts";
-"This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps." = "This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.";
-"This podcast's host didn't send its episode list." = "This podcast's host didn't send its episode list.";
-"My Library" = "My Library";
-"Expanded" = "Expanded";
-"Collapsed" = "Collapsed";
-"Liked" = "Liked";
-"Albums & Playlists" = "Albums & Playlists";
-/* Storage Cleanup: the breakdown by category and item, the per-item notes, and the confirmation and result messages. */
-"Storage Cleanup" = "Storage Cleanup";
-"Choose what to remove. Only the items you check are cleared; everything else stays on this device." = "Choose what to remove. Only the items you check are cleared; everything else stays on this device.";
-"Temporary Files" = "Temporary Files";
-"Offline Content" = "Offline Content";
-"Artwork" = "Artwork";
-"Episode Danmaku" = "Episode Danmaku";
-"Episode Lists" = "Episode Lists";
-"Recent Work Mappings" = "Recent Work Mappings";
-"Comic Page Cache" = "Comic Page Cache";
-"URL Cache" = "URL Cache";
-"Playback Rescue Copies" = "Playback Rescue Copies";
-"Posters and covers downloaded for lists and details. They load again when needed." = "Posters and covers downloaded for lists and details. They load again when needed.";
-"Comments saved for episodes. They are fetched again when the episode is opened." = "Comments saved for episodes. They are fetched again when the episode is opened.";
-"Episode lists kept for a few hours. They are requested again when a work is opened." = "Episode lists kept for a few hours. They are requested again when a work is opened.";
-"The last 20 successful work address mappings. A work is resolved again when played." = "The last 20 successful work address mappings. A work is resolved again when played.";
-"Songs kept so they start at once and play offline. They download again when played." = "Songs kept so they start at once and play offline. They download again when played.";
-"Pages the comic reader cached. They are fetched again as you read." = "Pages the comic reader cached. They are fetched again as you read.";
-"Responses the system URL cache stored. They are requested again as needed." = "Responses the system URL cache stored. They are requested again as needed.";
-"Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept." = "Plugin packages and idle script copies, which download again when a source needs them. Running plugins and sign-ins are kept.";
-"Video read-ahead files left by a player that stopped. A playing video's own files are kept." = "Video read-ahead files left by a player that stopped. A playing video's own files are kept.";
-"Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept." = "Temporary copies from stalled playbacks that nothing is reading. Copies in use are kept.";
-"Chapters saved to read offline. They need to be cached again after removal." = "Chapters saved to read offline. They need to be cached again after removal.";
-"Chapter text saved as you read. It is fetched again when the chapter is opened." = "Chapter text saved as you read. It is fetched again when the chapter is opened.";
-"Estimated to Free" = "Estimated to Free";
-"Clean Selected" = "Clean Selected";
-"Clean %lld Items?" = "Clean %lld Items?";
-"%@ can be freed. Unchecked items are kept." = "%@ can be freed. Unchecked items are kept.";
-"Cleanup Complete" = "Cleanup Complete";
-"Freed %@ from %lld items. %@ is kept." = "Freed %@ from %lld items. %@ is kept.";
-"Nothing could be cleaned. The selected items were already empty, or their files are in use." = "Nothing could be cleaned. The selected items were already empty, or their files are in use.";
-
-/* Music: MVs a music source provides (#7952). */
-"Music Videos" = "Music Videos";
-"Latest Music Videos" = "Latest Music Videos";
-"Watch the MV of a liked or recently played song" = "Watch the MV of a liked or recently played song";
-"Tap a song to play its music video." = "Tap a song to play its music video.";
-"No Music Videos Yet" = "No Music Videos Yet";
-"Like a song or play one, and it will show here, ready to watch its MV." = "Like a song or play one, and it will show here, ready to watch its MV.";
-"Episode Notes" = "Episode Notes";
-"Technology" = "Technology";
-"Business" = "Business";
-"History" = "History";
-"Turn this subscription on to see its sources." = "Turn this subscription on to see its sources.";
-"Its sources haven't loaded, or they're all in your groups or hidden." = "Its sources haven't loaded, or they're all in your groups or hidden.";
-"%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files.";
-
-"AI Voice" = "AI Voice";
-"AI Voice Settings" = "AI Voice Settings";
-"Endpoint" = "Endpoint";
-"Service" = "Service";
-"Test Voice" = "Test Voice";
-"Saved. Pick AI Voice to read with this service." = "Saved. Pick AI Voice to read with this service.";
-"AI Voice settings cleared." = "AI Voice settings cleared.";
-"A key is saved on this device. Leave this blank to keep it." = "A key is saved on this device. Leave this blank to keep it.";
-"Stored in the Keychain, never shared." = "Stored in the Keychain, never shared.";
-"Use your own API key to read with MiMo, Doubao, OpenAI or a compatible service." = "Use your own API key to read with MiMo, Doubao, OpenAI or a compatible service.";
-"Read with your own API key through MiMo, Doubao, OpenAI or a compatible service." = "Read with your own API key through MiMo, Doubao, OpenAI or a compatible service.";
-"Add an API key in AI Voice settings." = "Add an API key in AI Voice settings.";
-"Check the AI Voice endpoint. Use https, or http only for localhost." = "Check the AI Voice endpoint. Use https, or http only for localhost.";
-"Add a model and voice in AI Voice settings." = "Add a model and voice in AI Voice settings.";
-"The speech service was given no text." = "The speech service was given no text.";
-"Read in a natural, steady voice." = "Read in a natural, steady voice.";
-"The API key was refused. Check it in AI Voice settings." = "The API key was refused. Check it in AI Voice settings.";
-"The service didn't accept this request. Check the endpoint, model and voice." = "The service didn't accept this request. Check the endpoint, model and voice.";
-"The service is busy or out of credit. Try again later." = "The service is busy or out of credit. Try again later.";
-"The speech service failed (%lld). Try again later." = "The speech service failed (%lld). Try again later.";
-"The speech service answered in a format this app can't read. Check the model." = "The speech service answered in a format this app can't read. Check the model.";
-"The speech service refused the voice. Check the model and voice." = "The speech service refused the voice. Check the model and voice.";
-"The service returned no audio." = "The service returned no audio.";
-"The service's audio could not be played on this device." = "The service's audio could not be played on this device.";
-"Cancelled" = "Cancelled";
-"Couldn't reach the speech service. Check your connection." = "Couldn't reach the speech service. Check your connection.";
-"Test succeeded. This service is ready to read your books." = "Test succeeded. This service is ready to read your books.";
-"Set up AI Voice in the voice picker first." = "Set up AI Voice in the voice picker first.";
-"Hello, this is a voice test." = "Hello, this is a voice test.";
-"Expand Category Filters" = "Expand Category Filters";
-"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group.";

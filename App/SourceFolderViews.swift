@@ -30,13 +30,6 @@ extension Store {
         return SubscriptionFiling.away(entry: entry, groups: groups, document: documents[entry.address],
                                        folders: sourceFolders.folders, folderKey: { SourceFolders.key($0, origin: config.origin) })
     }
-
-    /// The addresses of those of `entries` that `isFiledAway`, worked out together.
-    func filedAway(_ entries: [SubscriptionEntry], groups: [SourceGroup]) -> Set<String> {
-        guard let config = subscription else { return [] }
-        return SubscriptionFiling.awayAddresses(entries: entries, groups: groups, documents: documents, folders: sourceFolders.folders,
-                                                folderKey: { SourceFolders.key($0, origin: config.origin) })
-    }
 }
 
 /// Naming a group: a new one (with the source it was made for) or one being renamed.
@@ -63,7 +56,7 @@ struct SourceFolderMenu: View {
         // Apple TV's menus don't nest: one row per group.
         items(current)
         #else
-        Menu { items(current) } label: { Label(L10n.text("Add to Group"), menuIcon: "folder") }
+        Menu { items(current) } label: { Label(L10n.text("Move to Group"), menuIcon: "folder") }
             .accessibilityIdentifier("source.group." + site.key)
         #endif
     }
@@ -108,63 +101,31 @@ struct SourceFolderActions: View {
 
 #if !os(tvOS)
 /// Sources picked to go into a group at once: every source once, leaving out the ones already in it, with a search,
-/// Select All and the sources of one-source subscriptions (a .py or .js added on its own). A turned-off
-/// subscription's sources are listed too (#7886). Nothing moves until Add.
+/// Select All and the sources of one-source subscriptions (a .py or .js added on its own). Nothing moves until Add.
 struct SourceFolderPicker: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     let folder: SourceFolder
     @State private var selected = Set<String>()
     @State private var query = ""
-    /// Groups opened, by group id. Every group starts folded (#8080): a subscription can list hundreds of
-    /// sources, and open lists buried the groups below the first under hundreds of rows to scroll past;
-    /// each header still shows how many of its sources are ticked, and Select All beside it ticks them
-    /// without opening it. A lone group starts open, as there is nothing below it to reach, and a search
-    /// shows what it found, folded or not.
-    @State private var expanded = Set<String>()
 
-    /// The sources that can go in, under their groups: the turned-on subscriptions' as the Sources page groups
-    /// them, then each turned-off subscription's own (#7886). A turned-off source shows nowhere else, so without
-    /// its section here it could not be filed at all until its subscription was turned back on; filing it now
-    /// only records its key, and it joins the group when the subscription returns. Its saved copy is already
-    /// loaded (`Store.documents` keeps every subscription's), so nothing is fetched. The copy's sources carry
-    /// no provenance — the merge sets that — so each is given its own subscription's, or its key would be
-    /// qualified by whichever subscription happens to be merged first and match nothing later. Built-in sources
-    /// stay out: they belong to Recommended while their subscription is on, under a different key.
+    /// The sources that can go in, under their groups.
     private var groups: [SourceGroup] {
-        guard let target = store.sourceFolders.folder(id: folder.id) else { return [] }
+        guard let config = store.subscription, let target = store.sourceFolders.folder(id: folder.id) else { return [] }
         let alreadyIn = Set(target.keys)
-        // Once per group, not once overall: a source in another of the viewer's groups is in its subscription's too, and
-        // both list it (owner, 12-20). Picking it in either picks the same key.
         var seen = Set<String>()
-        func keep(_ site: Site) -> Bool {
-            let key = key(site)
-            return !key.isEmpty && !alreadyIn.contains(key) && seen.insert(key).inserted
-        }
-        var groups = store.sourceGroups(includeHidden: false).compactMap { group -> SourceGroup? in
+        return store.sourceGroups(includeHidden: false).compactMap { group in
             var group = group
-            seen = []
-            group.sites = group.sites.filter(keep)
+            group.sites = group.sites.filter { site in
+                let key = SourceFolders.key(site, origin: config.origin)
+                return !alreadyIn.contains(key) && seen.insert(key).inserted
+            }
             return group.sites.isEmpty ? nil : group
         }
-        seen = []
-        for entry in store.subscriptions where !entry.enabled {
-            guard let document = store.documents[entry.address] else { continue }
-            let sites = document.sites.compactMap { site -> Site? in
-                guard !site.isBuiltIn, !site.hidden, site.canBrowse(jarURL: document.spiderURL) else { return nil }
-                var site = site
-                site.provenance = SourceProvenance(origin: document.origin, spider: document.spiderURL)
-                return keep(site) ? site : nil
-            }
-            if !sites.isEmpty {
-                groups.append(SourceGroup(kind: .subscription(entry.address), title: entry.title, sites: sites))
-            }
-        }
-        return groups
     }
 
     private func key(_ site: Site) -> String {
-        guard let origin = site.provenance?.origin ?? store.subscription?.origin else { return "" }
+        guard let origin = store.subscription?.origin else { return "" }
         return SourceFolders.key(site, origin: origin)
     }
 
@@ -179,14 +140,10 @@ struct SourceFolderPicker: View {
         let allSelected = !visible.isEmpty && visible.allSatisfy { selected.contains($0) }
         let singleSources = SubscriptionFiling.singleSourceKeys(entries: store.subscriptions, documents: store.documents)
         let visibleSingles = visible.filter { singleSources.contains($0) }
-        let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let allExpanded = !shown.isEmpty && shown.allSatisfy { expanded.contains($0.id) }
         NavigationStack {
             List {
                 Section {
                     Text(L10n.text("Sources in another group will be moved. Hidden sources stay hidden."))
-                        .foregroundStyle(.secondary)
-                    Text(L10n.text("Sources already in this group aren't listed here."))
                         .foregroundStyle(.secondary)
                     TextField(L10n.text("Find a source"), text: $query)
                         .autocorrectionDisabled()
@@ -200,14 +157,6 @@ struct SourceFolderPicker: View {
                         Button(L10n.text("Select Single-Source Subscriptions")) { selected.formUnion(visibleSingles) }
                             .disabled(visibleSingles.isEmpty)
                             .accessibilityIdentifier("sources.group.picker.selectSingles")
-                        // Beside Select All, where it was asked for (#8080): fold every group away, or open them all.
-                        Button(L10n.text(allExpanded ? "Collapse All" : "Expand All")) {
-                            withAnimation(.smooth(duration: 0.25)) {
-                                if allExpanded { expanded.subtract(shown.map(\.id)) } else { expanded.formUnion(shown.map(\.id)) }
-                            }
-                        }
-                        .disabled(shown.isEmpty || searching)
-                        .accessibilityIdentifier("sources.group.picker.expandAll")
                     }
                     .buttonStyle(.bordered)
                 }
@@ -215,68 +164,28 @@ struct SourceFolderPicker: View {
                     Text(L10n.text("No sources available")).foregroundStyle(.secondary)
                 }
                 ForEach(shown) { group in
-                    // One subscription can hold dozens of sources: its header ticks or unticks them all (#7625),
-                    // as a group's header does in Sources to Search. A search narrows it to the sources shown.
-                    let groupKeys = group.sites.map(key)
-                    let groupAll = groupKeys.allSatisfy { selected.contains($0) }
-                    let ticked = groupKeys.count { selected.contains($0) }
-                    let folded = !searching && !expanded.contains(group.id)
-                    Section {
-                        if !folded {
-                            ForEach(group.sites, id: \.id) { site in
-                                let id = key(site)
-                                let checked = selected.contains(id)
-                                Button {
-                                    if checked { selected.remove(id) } else { selected.insert(id) }
-                                } label: {
-                                    HStack {
-                                        Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                                            .foregroundStyle(checked ? Color.accentColor : Color.secondary)
-                                        Text(site.name).foregroundStyle(.primary)
-                                        Spacer()
-                                    }
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(checked ? [.isSelected] : [])
-                                .accessibilityIdentifier("sources.group.picker." + site.key)
-                            }
-                        }
-                    } header: {
-                        HStack {
-                            // The title folds and unfolds the group (#8080), as a group's header does in
-                            // Sources to Search; its count stays, so a folded group still says what it holds
-                            // and how much of it is ticked.
+                    Section(L10n.text(group.title)) {
+                        ForEach(group.sites, id: \.id) { site in
+                            let id = key(site)
+                            let checked = selected.contains(id)
                             Button {
-                                withAnimation(.smooth(duration: 0.25)) {
-                                    if expanded.contains(group.id) { expanded.remove(group.id) } else { expanded.insert(group.id) }
-                                }
+                                if checked { selected.remove(id) } else { selected.insert(id) }
                             } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "chevron.right")
-                                        .font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                                        .rotationEffect(.degrees(folded ? 0 : 90))
-                                    Text(L10n.text(group.title))
-                                    Text("\(ticked)/\(group.sites.count)").monospacedDigit().foregroundStyle(.secondary)
+                                HStack {
+                                    Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+                                    Text(site.name).foregroundStyle(.primary)
+                                    Spacer()
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .disabled(searching)
-                            .accessibilityValue("\(ticked)/\(group.sites.count)")
-                            .accessibilityHint(L10n.text(folded ? "Expand All" : "Collapse All"))
-                            .accessibilityIdentifier("sources.group.picker.fold." + group.id)
-                            Spacer()
-                            Button(L10n.text(groupAll ? "Deselect All" : "Select All")) {
-                                if groupAll { selected.subtract(groupKeys) } else { selected.formUnion(groupKeys) }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("sources.group.picker.selectAll." + group.id)
+                            .accessibilityAddTraits(checked ? [.isSelected] : [])
+                            .accessibilityIdentifier("sources.group.picker." + site.key)
                         }
                     }
                 }
             }
-            .onAppear { if shown.count == 1 { expanded = Set(shown.map(\.id)) } }
             .navigationTitle(L10n.text("Add Sources to %@", folder.name))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -296,11 +205,9 @@ struct SourceFolderPicker: View {
     }
 
     private func addSelected() {
+        guard let config = store.subscription else { return }
         let sites = groups.flatMap(\.sites).filter { selected.contains(key($0)) }
-        // The fallback origin only qualifies a source with no provenance of its own (a built-in); a turned-off
-        // subscription's sources carry theirs, so filing works with every subscription off (#7886).
-        guard let origin = store.subscription?.origin ?? sites.first?.provenance?.origin else { return }
-        withAnimation(.smooth) { store.sourceFolders.move(sites, origin: origin, to: folder.id) }
+        withAnimation(.smooth) { store.sourceFolders.move(sites, origin: config.origin, to: folder.id) }
         dismiss()
     }
 }
