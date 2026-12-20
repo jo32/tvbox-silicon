@@ -209,14 +209,17 @@ import Testing
         var movie = Data([0, 0, 0, 0x18]) + Data("ftypisom".utf8) + Data(count: 12)
         movie.append(Data((0..<(2 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 7) }))
         let other = Data((0..<(2 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 5) })
+        // A plugin's loopback link to an MKV names no file: the copy is named for the repackager (#8197).
+        let matroska = Data([0x1A, 0x45, 0xDF, 0xA3]) + other
         let source = try await PrecacheOrigin.start(routes: [
             "/file/4f2a9c": .data(movie, "video/mp4"),
             "/cover.image": .data(movie, "video/mp4"),
             "/E01.mkv": .data(other, "video/mp4"),
             "/blob": .data(other, "video/mp4"),
+            "/spider/proxy/9c1e": .data(matroska, "application/octet-stream"),
         ])
         defer { source.stop() }
-        for (path, expected) in [("file/4f2a9c", "mp4"), ("cover.image", "mp4"), ("E01.mkv", "mkv"), ("blob", "ts")] {
+        for (path, expected) in [("file/4f2a9c", "mp4"), ("cover.image", "mp4"), ("E01.mkv", "mkv"), ("blob", "ts"), ("spider/proxy/9c1e", "mkv")] {
             let precache = StreamPrecache()
             let link = source.url.appending(path: path)
             await precache.warm(link, headers: [:], megabytes: 1)
@@ -225,7 +228,8 @@ import Testing
         }
         #expect(StreamPrecache.sniffedExtension(.quickTime) == "mov")
         #expect(StreamPrecache.sniffedExtension(.audio("audio/flac")) == "flac")
-        #expect(StreamPrecache.sniffedExtension(.repackage) == nil)
+        #expect(StreamPrecache.sniffedExtension(.repackage) == "mkv")
+        #expect(StreamPrecache.sniffedExtension(.unknown) == nil)
     }
 
     private static func status(of local: URL) async throws -> Int? {
