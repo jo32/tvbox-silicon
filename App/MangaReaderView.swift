@@ -323,7 +323,7 @@ import TVCore
                 guard entry.chapter == position.chapter, fields.count == 5,
                       String(fields[0]) == "\(Int(mode.paged ? pagedWidth : 0))",
                       String(fields[2]) == "\(MangaStore.shared.trimsMargins)",
-                      String(fields[3]) == "\(MangaPageUpscaling.current.rawValue)",
+                      String(fields[3]) == MangaPageUpscaling.cacheTag,
                       !(mode.paged && pagedSplit && String(fields[1]) == MangaPiece.Part.whole.rawValue
                         && MangaSpreads.isSpread(aspect: shapes[String(fields[4])].map(Double.init)))
                 else { return .max }
@@ -340,7 +340,7 @@ import TVCore
 
     /// Pages upscaled with one choice aren't the ones another wants (Upscale Pages).
     private static func decodedKey(_ url: String, _ width: CGFloat, _ part: MangaPiece.Part, _ trim: Bool) -> String {
-        "\(Int(width))|\(part.rawValue)|\(trim)|\(MangaPageUpscaling.current.rawValue)|\(url)"
+        "\(Int(width))|\(part.rawValue)|\(trim)|\(MangaPageUpscaling.cacheTag)|\(url)"
     }
 }
 
@@ -588,6 +588,7 @@ struct MangaPageImage: View {
     @State private var image: CGImage?
     /// Upscale Pages: a change shows the page again with the new choice.
     @StoredSetting(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
+    @AppStorage(Waifu2xDenoise.key) private var denoise = Waifu2xDenoise.low.rawValue
 
     init(model: MangaReaderModel, chapter: Int, index: Int, url: String, pixelWidth: CGFloat, part: MangaPiece.Part = .whole,
          fitsScreen: Bool = false, alignment: Alignment = .center) {
@@ -605,7 +606,7 @@ struct MangaPageImage: View {
     @State private var attempt = 0
     private var upscaleModelsReady: Bool {
         guard let upscaler = MangaPageUpscaling(rawValue: upscaling)?.upscaler else { return false }
-        return AIUpscaleModels.shared.state(of: upscaler.models(for: .pages)) == .ready
+        return AIUpscaleModels.shared.state(of: upscaler.chosenModels(for: .pages)) == .ready
     }
 
     var body: some View {
@@ -641,7 +642,7 @@ struct MangaPageImage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: fitsScreen ? .infinity : nil, alignment: alignment)
         // Once Upscale Pages' model is here (after a Try Again, say), the page goes through it.
-        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)#\(upscaleModelsReady)") { await load() }
+        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)#\(denoise)#\(upscaleModelsReady)") { await load() }
     }
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
