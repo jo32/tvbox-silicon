@@ -568,13 +568,15 @@ struct MangaDetailView: View {
 
     /// Chooses every chapter from the last one tapped to this one, both ends included (#6539);
     /// already-cached chapters stay out, as when tapped one by one. The anchor stays put, so
-    /// long-pressing a farther chapter extends the span from the same start.
+    /// long-pressing a farther chapter extends the span from the same start. Under a chapter filter only the chapters
+    /// it shows are taken, as Select All does: the hidden ones between would be cached unseen.
     private func selectRange(to chapter: MangaChapter, in list: [MangaChapter]) {
         guard var chosen = selection, let anchor = selectionAnchor,
               let start = list.firstIndex(where: { $0.id == anchor }),
               let end = list.firstIndex(of: chapter) else { return }
+        let shown = Set(filtered(list).map(\.id))
         for entry in list[min(start, end)...max(start, end)]
-        where ComicDownloadLibrary.shared.item(named, chapter: entry.id)?.status != .completed {
+        where shown.contains(entry.id) && ComicDownloadLibrary.shared.item(named, chapter: entry.id)?.status != .completed {
             chosen.insert(entry.id)
         }
         selection = chosen
