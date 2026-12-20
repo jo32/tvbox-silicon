@@ -18,7 +18,6 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.Response
 import okhttp3.brotli.Brotli
-import okhttp3.zstd.Zstd
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -36,7 +35,9 @@ const val DEFAULT_USER_AGENT =
  * application interceptors must include UncaughtExceptionInterceptor,
  * UserAgentInterceptor and CloudflareInterceptor, and the network interceptors must
  * not include the legacy IgnoreGzipInterceptor/BrotliInterceptor. Decompression is
- * therefore the application-level CompressionInterceptor (gzip + brotli + zstd).
+ * therefore the application-level CompressionInterceptor: gzip and brotli, both decoded in
+ * Java. Not zstd: its decoder is native code the embedded iOS/tvOS JVM cannot load, so it is
+ * never advertised in Accept-Encoding (see okhttp3.zstd.Zstd in this shim).
  */
 class UncaughtExceptionInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response =
@@ -109,7 +110,7 @@ class NetworkHelper(context: Context) {
         .addInterceptor(UncaughtExceptionInterceptor())
         .addInterceptor(UserAgentInterceptor())
         .addInterceptor(CloudflareInterceptor())
-        .addInterceptor(CompressionInterceptor(Gzip, Brotli, Zstd))
+        .addInterceptor(CompressionInterceptor(Gzip, Brotli))
         .build()
 
     /** Legacy name older sources still reference. */
