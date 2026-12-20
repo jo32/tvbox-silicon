@@ -1698,6 +1698,9 @@
 "The source returned no details for this comic." = "漫畫源沒有回傳這部漫畫的詳情。";
 "The source sent something that is not an image." = "漫畫源回傳的不是圖片。";
 "This address is not a Venera source list." = "此網址不是 Venera 源列表。";
+"Not Yet Supported" = "暫不支援";
+"This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts." = "這是 Tachiyomi/Mihon 擴充功能倉庫。映匣還沒有提供 Tachiyomi 源 API，所以裡面的擴充功能暫時無法安裝或執行；列出來只是讓你看清這個倉庫有什麼。這裡的漫畫源是 Venera 腳本。";
+"This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "這是 Tachiyomi/Mihon 擴充功能包。映匣還沒有提供 Tachiyomi 源 API，暫時無法安裝；這裡的漫畫源是 Venera 腳本。";
 "This chapter has no pages." = "這一話沒有頁面。";
 "This comic source is no longer installed." = "此漫畫源已被移除。";
 "This is not a Venera comic source." = "這不是 Venera 漫畫源。";
