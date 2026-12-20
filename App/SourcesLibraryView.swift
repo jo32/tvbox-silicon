@@ -2033,10 +2033,13 @@ private struct OverviewSummary: View {
         let counts = [subscriptionCount == 0 ? nil : subscriptionCount == 1 ? L10n.text("1 subscription") : L10n.text("%lld subscriptions", subscriptionCount),
                       sites.isEmpty ? nil : L10n.text("%lld sources", sites.count)].compactMap { $0 }
         if importing || !counts.isEmpty || unavailable > 0 {
-            HStack(spacing: 8) {
+            // The sources not answering on a line of their own: beside the counts, a phone cut both to "…".
+            VStack(alignment: .leading, spacing: 4) {
                 if importing {
-                    ProgressView().controlSize(.small)
-                    Text(L10n.text("Updating…"))
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(L10n.text("Updating…"))
+                    }
                 } else if !counts.isEmpty {
                     Text(counts.joined(separator: " · "))
                 }
@@ -2117,7 +2120,8 @@ private struct SubscriptionOverviewRow: View {
             GlyphTile(symbol: live ? "k-radio-tower-pink" : "k-clapperboard-indigo",
                       tint: entry.enabled ? (live ? .pink : Brand.indigo) : .secondary, size: OverviewMetrics.icon)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(LibraryFont.body).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                // The whole title, file and all: unnamed lists from one host (a GitHub raw link) differ only by their file.
+                Text(entry.title).font(LibraryFont.body).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
                 HStack(spacing: 5) {
                     Circle().fill(color).frame(width: 6, height: 6)
                     Text(detail).lineLimit(1).truncationMode(.middle)
@@ -2133,14 +2137,6 @@ private struct SubscriptionOverviewRow: View {
         .contentShape(Rectangle())
         .opacity(entry.enabled ? 1 : 0.7)
         .accessibilityElement(children: .combine)
-    }
-
-    /// Its own name if it has one, else where it lives without the file, as its card's title.
-    private var name: String {
-        let title = entry.title
-        guard entry.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let split = title.range(of: " · ", options: .backwards) else { return title }
-        return String(title[..<split.lowerBound])
     }
 }
 
