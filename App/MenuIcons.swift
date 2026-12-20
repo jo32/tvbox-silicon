@@ -1,6 +1,8 @@
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 
 /// Menu pictures in the Kubai line style (owner, 12-14): the app's ⋯, context and pull-down menus use Kubai line
@@ -157,6 +159,13 @@ enum MenuIcon {
         // bar button's menu (a toolbar `Menu`, such as the RSS page's More), so those items showed no icon at all,
         // while SF Symbols and the same symbol as a UIImage show (iOS 17 and 27).
         if let image = UIImage(named: "m-" + name) { return Image(uiImage: image.withRenderingMode(.alwaysTemplate)) }
+        #elseif canImport(AppKit)
+        // The AppKit counterpart: as a plain picture the symbol kept its own colours and the Mac toolbar drew
+        // the settings gear as an empty circle (#8138); as a template it tints like the SF Symbols beside it.
+        if let image = NSImage(named: "m-" + name) {
+            image.isTemplate = true
+            return Image(nsImage: image)
+        }
         #endif
         return Image("m-" + name)
     }
