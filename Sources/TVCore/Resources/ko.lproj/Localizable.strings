@@ -4127,6 +4127,8 @@
 "“%@” is already added; its articles were refreshed." = "“%@”은(는) 이미 추가되어 있습니다. 기사를 새로 고쳤습니다.";
 "Added %lld RSS feeds from this list. Read them in RSS." = "이 목록에서 RSS 피드 %lld개를 추가했습니다. RSS에서 읽을 수 있습니다.";
 "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "이 목록에서 RSS 피드 %lld개를 추가했습니다(%lld개는 이미 추가됨). RSS에서 읽을 수 있습니다.";
+"Added %lld feeds from this list." = "이 목록에서 피드 %lld개를 추가했습니다.";
+"Added %lld feeds from this list; %lld were already added." = "이 목록에서 피드 %lld개를 추가했습니다(%lld개는 이미 추가됨).";
 "This address is now an RSS feed. Add it again to read it in RSS." = "이 주소는 이제 RSS 피드입니다. 다시 추가하면 RSS에서 읽을 수 있습니다.";
 "This address is now a list of RSS feeds (OPML). Add it again to import them." = "이 주소는 이제 RSS 피드 목록(OPML)입니다. 다시 추가하면 가져올 수 있습니다.";
 /* RSS section (#6035) */
