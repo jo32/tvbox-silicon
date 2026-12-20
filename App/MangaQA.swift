@@ -18,6 +18,7 @@ import TVCore
 ///   `-qaMangaReadUpTo <n>` and `-qaMangaBookmarks <n,n>` do what a chapter's long-press menu does, on its comic's page.
 ///   `-qaMangaTurn <n>` turns n screens on in the paged reader, `-qaMangaTurn back<n>` back.
 ///   `-qaMangaFailChapter <n>`: chapter n (from 0) fails to open after 3 s, as a chapter a site refuses (#1726).
+///   `-qaMangaTranslate <seconds>` turns Translate Page on, then goes a page on every <seconds> (0 stays).
 /// - Cached chapters (#3700): `-qaMangaDownload all|unread|<n,n>` caches chapters of the comic `-qaMangaOpen` opens,
 ///   `-qaMangaSelect <n,n>` chooses chapters on its page; `-qaMangaDownloads 1` opens Cached Comics, `comic` the first
 ///   cached comic's chapters. `-qaMangaOffline 1` makes every comic site and page request fail, as in airplane mode.
@@ -92,6 +93,29 @@ import TVCore
         default: break
         }
         #endif
+    }
+
+    /// `-qaMangaTranslate <seconds>`: turns page translation on once the reader's pages are in, then goes a page on every
+    /// <seconds> (0 stays), noting each turn in the diagnostics log ("qa", "manga translate page N") to time translation by.
+    static func translate(_ model: MangaReaderModel) async {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: "qaMangaTranslate") != nil else { return }
+        let every = defaults.double(forKey: "qaMangaTranslate")
+        while model.currentPages.isEmpty {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+        }
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled, model.currentPages.indices.contains(model.position.page) else { return }
+        model.translation.toggle(url: model.currentPages[model.position.page])
+        Diagnostics.shared.record(.info, "qa", "manga translate on page=\(model.position.page + 1)")
+        guard every > 0 else { return }
+        var page = model.position.page
+        while page + 1 < model.currentPages.count {
+            do { try await Task.sleep(for: .seconds(every)) } catch { return }
+            page += 1
+            model.target = .init(chapter: model.position.chapter, page: page)
+            Diagnostics.shared.record(.info, "qa", "manga translate page \(page + 1)")
+        }
     }
 }
 

@@ -78,6 +78,7 @@ import TVCore
         chapters = reading.chapters
         position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
+        translation.reader = self
     }
 
     var single: Bool { chapters.isEmpty }
@@ -205,6 +206,7 @@ import TVCore
         if turned { release() }
         save(force: false)
         prefetch()
+        translation.readerMoved()
     }
 
     /// Downloads the pages around the viewer before they get there.
@@ -317,6 +319,29 @@ import TVCore
 
     /// What a page's margins are kept under (see `MangaPageRender`).
     func renderKey(_ url: String) -> String { comic.sourceKey + "\n" + url }
+
+    /// The address of the page at `spot`, while its chapter is loaded.
+    func translationURL(_ spot: MangaTranslationPlan.Spot) -> String? {
+        let pages = pages(spot.chapter)
+        return pages.indices.contains(spot.page) ? pages[spot.page] : nil
+    }
+
+    /// The page at `spot` as the reader shows it, for page translation to read ahead (`MangaPageTranslation`): each part
+    /// it shows (both halves of a spread the paged reader splits), at most 1440 pixels wide, decoded in prefetching's
+    /// place so pages on screen go first. Nil when it can't be fetched.
+    func translationPieces(_ spot: MangaTranslationPlan.Spot) async -> [(part: MangaPiece.Part, image: CGImage)]? {
+        guard let url = translationURL(spot), let data = try? await pageData(url, chapter: spot.chapter) else { return nil }
+        let trim = MangaStore.shared.trimsMargins, key = renderKey(url)
+        let split = mode.paged && pagedSplit && MangaSpreads.isSpread(aspect: MangaPageRender.aspect(data))
+        var pieces: [(part: MangaPiece.Part, image: CGImage)] = []
+        for part in split ? [MangaPiece.Part.left, .right] : [.whole] {
+            guard let page = await MangaDecodeGate.shared.decode(foreground: false, operation: {
+                MangaPageRender.page(data, width: 1440, part: part, trim: trim, key: key)
+            }) else { return nil }
+            pieces.append((part, page.image))
+        }
+        return pieces
+    }
 
     /// Notes the shapes a rendered page tells: the page's own, and as shown when it shows whole.
     func shown(_ page: MangaPageRender.Page, url: String, part: MangaPiece.Part) {
@@ -527,8 +552,9 @@ struct MangaReaderView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .animation(.smooth(duration: 0.2), value: chrome)
             #endif
-            if let message = model.translation.message {
-                Text(message).font(.footnote.weight(.medium)).foregroundStyle(.white)
+            if let status = model.translation.status {
+                MangaTranslationStatusView(status: status, engine: model.translation.engineName)
+                    .font(.footnote.weight(.medium)).foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .glassSurface(MangaReaderChrome.glass, in: Capsule())
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -591,6 +617,9 @@ struct MangaReaderView: View {
             if !Task.isCancelled { slowOpen = model.opening }
         }
         .onDisappear { model.cancelPrefetch(); model.save(force: true) }
+        #if DEBUG
+        .task { await MangaQA.translate(model) }
+        #endif
         .environment(\.mangaToggleChrome, MangaChromeToggle { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } })
     }
 
@@ -662,8 +691,9 @@ struct MangaPageImage: View {
                             aspect: CGFloat(image.width) / CGFloat(max(image.height, 1)), alignment: alignment)
                     }
                     .task(id: model.translation.showing) {
-                        model.translation.pageShown(url: url, part: part, trim: trim, title: model.comic.title, image: image)
+                        model.translation.pageShown(url: url, part: part, trim: trim, chapter: chapter, page: index, image: image)
                     }
+                    .onDisappear { model.translation.pageGone(url: url, part: part, trim: trim) }
             } else {
                 Color.white.opacity(0.04)
                     .aspectRatio(placeholderAspect, contentMode: .fit)

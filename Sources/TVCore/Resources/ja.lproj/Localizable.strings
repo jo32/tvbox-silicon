@@ -4438,6 +4438,10 @@
 "No text found on this page." = "このページに文字が見つかりませんでした。";
 "Translation timed out. Turn translation off and on to retry." = "翻訳がタイムアウトしました。翻訳をオフにしてからオンにすると再試行できます。";
 "Not enough text on this page to translate." = "このページの文字が少なすぎて翻訳できません。";
+"Translating page %d" = "%d ページを翻訳中";
+"Translating page %d · %d waiting" = "%d ページを翻訳中 · 残り %d ページ";
+"Apple Translation" = "Apple 翻訳";
+"AI" = "AI";
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";
 "What would you like to add?" = "追加したい内容を入力してください";

@@ -9,14 +9,16 @@ import TVCore
 @MainActor enum AssistantSubtitles {
     static var isAvailable: Bool { SubtitleTranslationEngine.current != nil }
 
-    /// The translator for one subtitle, by the engine in use; nil when none runs here.
-    static func translator(title: String?, cues: @escaping (Int64, Int64) -> [SubtitleDocument.Cue]) -> LiveSubtitleTranslator? {
+    /// The translator for one subtitle, by the engine in use; nil when none runs here. `connect` stands in for making
+    /// the assistant's connection, for callers that share one between translators (comic pages translated side by side).
+    static func translator(title: String?, cues: @escaping (Int64, Int64) -> [SubtitleDocument.Cue],
+                           connect: (() async throws -> LiveSubtitleTranslator.Connection)? = nil) -> LiveSubtitleTranslator? {
         switch SubtitleTranslationEngine.current {
         case .onDevice:
             guard let device = SubtitleTranslation.translator else { return nil }
             SubtitleTranslationSetup.askAgain()
             return LiveSubtitleTranslator(target: target, title: title, cues: cues, device: device)
-        case .assistant: return LiveSubtitleTranslator(target: target, title: title, cues: cues, connect: connect)
+        case .assistant: return LiveSubtitleTranslator(target: target, title: title, cues: cues, connect: connect ?? Self.connect)
         case nil: return nil
         }
     }
