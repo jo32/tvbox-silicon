@@ -12,7 +12,18 @@ export async function loadSubscription(input) {
     const { data, url: origin } = await fetchBytes(toURL(input), { timeout: 30000, headers: { 'User-Agent': SUBSCRIPTION_UA } });
     const bundle = catPawBundle(data, origin);
     if (bundle) return { origin, config: await catPawConfig(bundle, origin), raw: data, bundle };
-    const config = decodeDocument(data);
+    let config;
+    try { config = decodeDocument(data); }
+    catch (error) {
+        // A single spider at its own address (the form comic sources are shared in, and
+        // the app imports directly) is not a subscription document: wrap it the way a
+        // local spider file is wrapped, instead of failing with a JSON parse error.
+        const file = origin.pathname.toLowerCase();
+        if (!/\.(m?js|py)$/.test(file)) throw error;
+        const base = decodeURIComponent(origin.pathname.split('/').pop());
+        const id = base.replace(/\.[^.]+$/, '');
+        return { origin, config: { sites: [{ key: id, name: id, type: 3, api: origin.href, searchable: 1, quickSearch: 1, filterable: 1 }] }, raw: data };
+    }
     if (!Array.isArray(config.sites)) {
         // A lives-only subscription imports in the app (Models.swift: the directory error needs
         // sites and lives both absent); it simply has no sources to run.
