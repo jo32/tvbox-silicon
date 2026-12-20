@@ -4,9 +4,13 @@ import Foundation
 import DeviceCheck
 #endif
 
-/// Proves to our Workers that a request comes from Yingxia as our team signed it (App Attest), so renamed forks
-/// re-signed with someone else's Apple ID can be told apart from the real app. Services/tmdb-match/src/attest.ts
-/// is the other side.
+/// Proves to our Workers that a request comes from Yingxia as our team signed it, so renamed forks re-signed with
+/// someone else's Apple ID can be told apart from the real app. Two proofs:
+/// - App Attest (`X-Yingxia-Pass`, TMDB Worker): Apple certifies a Secure Enclave key for our App ID. Can't be copied.
+/// - The build key (`X-Yingxia-Sig`, every Worker): release and device builds carry an Ed25519 key that is in no repo
+///   (put in at build time by Scripts/generate-script-vault.sh, id "api1"), and sign each request with it. Builds from
+///   GitHub don't have it; it covers what App Attest can't (no Secure Enclave, Macs). Worker side:
+///   Services/tmdb-match/src/client-auth.ts (the same file in every Worker).
 ///
 /// Soft mode for now: requests carry what we have (`X-Yingxia-Pass`: a token, or `none:<why>`, plus
 /// `X-Yingxia-Client`) and the Worker only counts them. Nothing waits for the pass and nothing fails without one:
@@ -14,6 +18,7 @@ import DeviceCheck
 public enum ServerPass {
     static let passHeader = "X-Yingxia-Pass"
     static let clientHeader = "X-Yingxia-Client"
+    static let signatureHeader = "X-Yingxia-Sig"
     nonisolated static let tokenKey = "serverPass.token"
     nonisolated static let expiresKey = "serverPass.expires"
     nonisolated static let keyIDKey = "serverPass.keyID"
@@ -30,6 +35,9 @@ public enum ServerPass {
 
     public static func sign(_ request: inout URLRequest) {
         request.setValue(client, forHTTPHeaderField: clientHeader)
+        if let key = signingKey, let signature = signature(for: request, id: key.id, key: key.key) {
+            request.setValue(signature, forHTTPHeaderField: signatureHeader)
+        }
         let defaults = UserDefaults.standard
         let now = Date().timeIntervalSince1970
         if let token = defaults.string(forKey: tokenKey), defaults.double(forKey: expiresKey) > now {
@@ -40,6 +48,40 @@ public enum ServerPass {
             request.setValue("none:" + (defaults.string(forKey: stateKey) ?? "pending"), forHTTPHeaderField: passHeader)
             renew()
         }
+    }
+
+    /// Signs requests to our Workers only (yingxia-*.getmegaportal.com): for generic paths that also reach other sites,
+    /// such as subscriptions and their scripts (HTTPClient) and music lookups.
+    public static func signIfOurs(_ request: inout URLRequest) {
+        guard let url = request.url, isOurs(url) else { return }
+        sign(&request)
+    }
+
+    public static func signedIfOurs(_ request: URLRequest) -> URLRequest {
+        var request = request
+        signIfOurs(&request)
+        return request
+    }
+
+    static func isOurs(_ url: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host()?.lowercased() else { return false }
+        return host.hasPrefix("yingxia-") && host.hasSuffix(".getmegaportal.com")
+    }
+
+    /// The build key, unsealed once. None in builds without the injected vault (contributors, CI, simulators).
+    static let signingKey: (id: String, key: Curve25519.Signing.PrivateKey)? = BundledScriptVault.apiSigningKey()
+
+    /// `yx1.<key id>.<unix seconds>.<base64url Ed25519 signature>` over "yx1\n<METHOD>\n<path>\n<seconds>" (the path
+    /// percent-encoded as sent, no query, no body: so uploads and streams need nothing more).
+    static func signature(for request: URLRequest, id: String, key: Curve25519.Signing.PrivateKey, now: Date = Date()) -> String? {
+        guard let url = request.url else { return nil }
+        let path = url.path(percentEncoded: true)
+        let seconds = Int(now.timeIntervalSince1970)
+        let message = "yx1\n\((request.httpMethod ?? "GET").uppercased())\n\(path.isEmpty ? "/" : path)\n\(seconds)"
+        guard let signature = try? key.signature(for: Data(message.utf8)) else { return nil }
+        let encoded = signature.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        return "yx1.\(id).\(seconds).\(encoded)"
     }
 
     /// "bundle|name|version (build)|platform", the name percent-encoded: the Worker counts which builds call it.

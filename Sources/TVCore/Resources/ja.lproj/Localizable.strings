@@ -4163,6 +4163,8 @@
 "“%@” is already added; its articles were refreshed." = "「%@」は追加済みです。記事を更新しました。";
 "Added %lld RSS feeds from this list. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました。RSS で読めます。";
 "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました（%lld 件は追加済み）。RSS で読めます。";
+"Added %lld feeds from this list." = "このリストからフィードを %lld 件追加しました。";
+"Added %lld feeds from this list; %lld were already added." = "このリストからフィードを %lld 件追加しました（%lld 件は追加済み）。";
 "This address is now an RSS feed. Add it again to read it in RSS." = "このアドレスは RSS フィードになりました。追加し直すと RSS で読めます。";
 "This address is now a list of RSS feeds (OPML). Add it again to import them." = "このアドレスは RSS フィードのリスト（OPML）になりました。追加し直すと取り込めます。";
 /* RSS section (#6035) */
