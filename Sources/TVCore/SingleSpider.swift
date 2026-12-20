@@ -134,7 +134,7 @@ public enum ImportedFiles {
             public let keptName: String
         }
         public let items: [Item]
-        public var hasConflicts: Bool { items.contains(\.isConflict) }
+        public var hasConflicts: Bool { items.contains(where: \.isConflict) }
         /// The clashing files' names, in the order they were picked.
         public var conflictingNames: [String] { items.filter(\.isConflict).map(\.name) }
         /// The free names the clashing files take when both copies are kept.
