@@ -94,6 +94,16 @@ public actor EmbeddedPythonHost {
 
     /// Music uses the same bounded worker, request IDs and cooperative cancellation as spiders.
     func requestMusic(_ input: [String: JSONValue], search: Bool) async throws -> [String: JSONValue] {
+        try await requestGeneric(input, search: search)
+    }
+
+    /// A comic spider (`ComicPythonHost`) too: it names its own session, profile and script,
+    /// and its calls are the TVBox params a video spider answers.
+    func requestManga(_ input: [String: JSONValue], search: Bool) async throws -> [String: JSONValue] {
+        try await requestGeneric(input, search: search)
+    }
+
+    private func requestGeneric(_ input: [String: JSONValue], search: Bool) async throws -> [String: JSONValue] {
         guard Self.available, let resources = Bundle.main.resourcePath else {
             throw TVError.unsupported(L10n.text("This source requires a Python runtime, which is not available on this platform."))
         }

@@ -807,6 +807,10 @@ class Session:
             base._runtime = self.runtime  # also for spiders the host never sees created
         self.server = None
         self.music = request.get('kind') == 'musicdl'
+        # A comic source is a TVBox spider read as comics (ComicPythonSource): it keeps its
+        # loopback proxy, which serves its cover and page images, and answers the same
+        # home/category/search/detail/play params as a video spider.
+        self.comic = request.get('kind') == 'comic'
         if not self.music:
             self.runtime.proxy_url = self.start_proxy()
         try:

@@ -1,0 +1,147 @@
+import Foundation
+import Testing
+@testable import TVCore
+
+/// A TVBox Python spider read as a comic source (#7055, #7009), mapped from the shape a
+/// comic spider answers with: classes and filters at home, `vod_*` lists, play lines whose
+/// episodes are chapters, and a chapter's page images from `playerContent`.
+@Test func pythonSpiderHomeMapsToCategoriesFiltersAndExplore() {
+    let home = ComicPythonSource.home([
+        "class": [["type_id": "58", "type_name": "推荐"], ["type_id": "59", "type_name": "最新"]],
+        "filters": [
+            "58": [["key": "sort", "name": "排序", "init": "default",
+                    "value": [["n": "默认", "v": "default"], ["n": "最新", "v": "new"]]]],
+            "59": [["key": "sort", "name": "排序", "init": "default",
+                    "value": [["n": "默认", "v": "default"], ["n": "话数", "v": "chapters"]]],
+                   ["key": "state", "name": "状态", "init": "",
+                    "value": [["n": "全部", "v": ""], ["n": "连载", "v": "serial"]]]],
+        ],
+        "list": [["vod_id": "1", "vod_name": "甲", "vod_pic": "http://127.0.0.1:9/py-proxy?do=py&type=img",
+                  "vod_remarks": "12话"]],
+    ], key: "sm", name: "SM")
+
+    #expect(home.info.key == "sm")
+    #expect(home.info.canSearch)
+    #expect(home.info.hasCategoryComics)
+    #expect(home.info.categoryParts.first?.categories == ["推荐", "最新"])
+    #expect(home.info.categoryParts.first?.params == ["58", "59"])
+    // One option list for the reader: groups unioned by key, choices included.
+    #expect(home.filterKeys == ["sort", "state"])
+    #expect(home.info.categoryOptions.map(\.label) == ["排序", "状态"])
+    #expect(home.info.categoryOptions.first?.choices.map(\.value) == ["default", "new", "chapters"])
+    #expect(home.info.categoryOptions.first?.defaultValue == "default")
+    #expect(home.comics.map(\.title) == ["甲"])
+    #expect(home.comics.first?.subtitle == "12话")
+    #expect(home.comics.first?.cover.hasPrefix("http://127.0.0.1") == true)
+
+    // The reader's positional picks go back under their filter keys; an empty pick is left
+    // to the spider's own default.
+    #expect(ComicPythonSource.extend(options: ["new", ""], filterKeys: home.filterKeys) == ["sort": "new"])
+}
+
+@Test func pythonSpiderListsAndPagesMap() {
+    let page = ComicPythonSource.page([
+        "list": [["vod_id": 7, "vod_name": "乙"], ["vod_id": "7", "vod_name": "乙（重）"],
+                 ["vod_id": "", "vod_name": "无 id"]],
+        "page": 2, "pagecount": 3, "limit": 24, "total": 50,
+    ], source: "sm", requested: 2)
+    #expect(page.comics.map(\.id) == ["7"])
+    #expect(page.next == .page(3))
+
+    let last = ComicPythonSource.page(["list": [["vod_id": "8", "vod_name": "丙"]], "page": 3, "pagecount": 3],
+                                      source: "sm", requested: 3)
+    #expect(last.next == nil)
+}
+
+@Test func pythonSpiderDetailsSplitPlayLinesIntoChapterGroups() throws {
+    let details = try ComicPythonSource.details([
+        "list": [[
+            "vod_id": "42", "vod_name": "丁", "vod_pic": "https://example.com/cover.jpg",
+            "vod_content": "简介", "type_name": "韩漫", "vod_year": "2024",
+            "vod_play_from": "蝴蝶专线$$$相关推荐",
+            "vod_play_url": "第1话$c1#第2话$c2$$$戊$rel:9",
+        ]],
+    ], id: "42", source: "sm")
+    #expect(details.comic.title == "丁")
+    #expect(details.comic.tags == ["韩漫", "2024"])
+    #expect(details.groups.map(\.title) == ["蝴蝶专线", "相关推荐"])
+    #expect(details.groups.first?.chapters.map(\.title) == ["第1话", "第2话"])
+    // A chapter carries its play line, so pages can answer playerContent(flag, value, []).
+    let first = try #require(details.groups.first?.chapters.first)
+    #expect(ComicPythonSource.chapterParts(first.id).flag == "蝴蝶专线")
+    #expect(ComicPythonSource.chapterParts(first.id).value == "c1")
+    let related = try #require(details.groups.last?.chapters.first)
+    #expect(ComicPythonSource.chapterParts(related.id).value == "rel:9")
+    #expect(!details.isSingle)
+
+    // One line, no group title; no episodes at all is a one-shot.
+    let single = try ComicPythonSource.details(
+        ["list": [["vod_id": "1", "vod_name": "己", "vod_play_from": "线", "vod_play_url": "全一话$only"]]],
+        id: "1", source: "sm")
+    #expect(single.groups.map(\.title) == [""])
+    let oneShot = try ComicPythonSource.details(["list": [["vod_id": "2", "vod_name": "庚"]]], id: "2", source: "sm")
+    #expect(oneShot.isSingle)
+    #expect(throws: (any Error).self) {
+        try ComicPythonSource.details(["list": []], id: "3", source: "sm")
+    }
+}
+
+@Test func pythonSpiderPlayerAnswersPageImages() {
+    #expect(ComicPythonSource.pics(["parse": 0, "url": "https://example.com/1.jpg",
+                                    "pics": ["https://example.com/1.jpg", "https://example.com/2.jpg"]])
+            == ["https://example.com/1.jpg", "https://example.com/2.jpg"])
+    #expect(ComicPythonSource.pics(["url": "pics://https://example.com/1.jpg&&https://example.com/2.jpg"])
+            == ["https://example.com/1.jpg", "https://example.com/2.jpg"])
+    #expect(ComicPythonSource.pics(["url": "https://example.com/only.jpg"]) == ["https://example.com/only.jpg"])
+    #expect(ComicPythonSource.pics(["url": "", "msg": "本章暂无图片"]).isEmpty)
+}
+
+@Test func pythonSpiderIsRecognisedAndNamed() {
+    let spider = """
+    from base.spider import Spider as BaseSpider
+    class Spider(BaseSpider):
+        def getName(self):
+            return "SM涩漫"
+        def homeContent(self, filter):
+            return {}
+    """
+    #expect(ComicPythonSource.isPython(code: spider, origin: nil))
+    #expect(ComicPythonSource.isPython(code: "anything", origin: URL(string: "https://example.com/sm.py")))
+    #expect(!ComicPythonSource.isPython(code: spider, origin: URL(string: "https://example.com/sm.js")))
+    #expect(!ComicPythonSource.isPython(code: "class SM extends ComicSource {}", origin: nil))
+
+    // The declared name is kept; the key is a file name, so non-ASCII falls away.
+    let identity = ComicPythonSource.identity(code: spider, origin: URL(string: "https://example.com/SM__18.py"))
+    #expect(identity.name == "SM涩漫")
+    #expect(identity.key == "SM")
+
+    // No getName: the file it came from names it, as the sample spider is installed.
+    let unnamed = ComicPythonSource.identity(code: "class Spider:\n    def homeContent(self, filter):\n        return {}",
+                                             origin: URL(string: "https://example.com/SM__18.py"))
+    #expect(unnamed.name == "SM__18")
+    #expect(unnamed.key == "SM__18")
+
+    // Neither: a digest of the script, stable across reinstalls of the same code.
+    let anonymous = ComicPythonSource.identity(code: "class Spider: pass", origin: nil)
+    #expect(anonymous.key.hasPrefix("py_"))
+    #expect(anonymous.key == ComicPythonSource.identity(code: "class Spider: pass", origin: nil).key)
+}
+
+@Test func installedPythonSourceKindRoundTripsAndOlderListsStillDecode() throws {
+    let python = MangaInstalledSource(key: "sm", name: "SM", version: "", origin: nil,
+                                      installed: Date(timeIntervalSince1970: 0), revision: "abc", kind: "py")
+    let decoded = try JSONDecoder().decode(MangaInstalledSource.self, from: JSONEncoder().encode(python))
+    #expect(decoded == python)
+    #expect(decoded.isPython)
+
+    // A sources.json written before Python spiders were read has no kind.
+    let older = #"{"key":"venera","name":"V","version":"1.0.0","installed":0,"revision":"x"}"#
+    let legacy = try JSONDecoder().decode(MangaInstalledSource.self, from: Data(older.utf8))
+    #expect(legacy.kind == nil)
+    #expect(!legacy.isPython)
+}
+
+@Test func comicSourceListsMayNamePythonSpiders() {
+    let list = #"[{"name":"SM","key":"sm","fileName":"sm.py","version":"1"},{"name":"V","key":"v","url":"https://example.com/v.js"}]"#
+    #expect(MangaSources.listedCount(Data(list.utf8)) == 2)
+}

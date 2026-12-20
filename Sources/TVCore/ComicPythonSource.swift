@@ -1,0 +1,202 @@
+import Foundation
+
+/// A TVBox Python spider read as a comic source (#7055, #7009): the spider keeps answering the
+/// TVBox calls it already knows (`homeContent`, `categoryContent`, `searchContent`,
+/// `detailContent`, `playerContent`) and this maps its `vod_*` answers onto the comic models
+/// the reader already shows for Venera scripts. Nothing in the spider changes: a comic spider
+/// is the one whose episodes are chapters and whose `playerContent` answers the chapter's page
+/// images (`pics`, a `pics://a&&b` address, or a single image address). Cover and page
+/// addresses are handed to the image loader as they come, so a spider's loopback proxy
+/// addresses (`self.proxyUrl(...)`, answered by its `proxy(params)`) load like any other image.
+enum ComicPythonSource {
+    /// Whether a script is a Python spider rather than a Venera script: its address says so,
+    /// or its text does. A Venera script is JavaScript and never declares a Python `Spider`.
+    static func isPython(code: String, origin: URL?) -> Bool {
+        if origin?.pathExtension.lowercased() == "py" { return true }
+        if origin?.pathExtension.lowercased() == "js" { return false }
+        return code.contains("class Spider") || code.contains("base.spider")
+            || code.contains("def homeContent") || code.contains("def categoryContent")
+    }
+
+    /// What a Python spider is installed as. Spiders do not describe themselves the way a
+    /// Venera script does, so the name is the literal its `getName` returns when it has one,
+    /// else the file it came from; the key is that name reduced to a file name, else a digest
+    /// of the script, so reinstalling the same spider replaces it under the same key.
+    static func identity(code: String, origin: URL?) -> (key: String, name: String) {
+        let declared = declaredName(code)
+        let file = origin.map { $0.deletingPathExtension().lastPathComponent }
+        let name = declared ?? file.flatMap { $0.isEmpty ? nil : $0 } ?? "Python"
+        let cleaned = String(name.unicodeScalars.filter {
+            CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_"
+        })
+        let key = cleaned.isEmpty ? "py_" + String(PluginChecksum.sha256(Data(code.utf8)).prefix(16)) : cleaned
+        return (key, name)
+    }
+
+    /// The string literal a spider's `getName` returns, when it returns one outright.
+    private static func declaredName(_ code: String) -> String? {
+        guard let start = code.range(of: "def getName") else { return nil }
+        let tail = code[start.upperBound...].prefix(400)
+        guard let quote = tail.firstIndex(where: { $0 == "\"" || $0 == "'" }) else { return nil }
+        let mark = tail[quote]
+        let rest = tail[tail.index(after: quote)...]
+        guard let end = rest.firstIndex(of: mark) else { return nil }
+        let name = String(rest[..<end]).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    /// What the source offers, from `homeContent`: its classes are the categories (their ids
+    /// ride as the category params), its filters are the category options, and the home list
+    /// the host merged in is the one explore page. `filterKeys` names the option at each
+    /// position, so a category call can hand the picks back as the spider's `extend` dict.
+    struct Category: Sendable {
+        var id: String
+        var name: String
+    }
+
+    struct Home: Sendable {
+        var info: MangaSourceInfo
+        var filterKeys: [String]
+        var categories: [Category]
+        var comics: [MangaComic]
+    }
+
+    static func home(_ value: [String: Any], key: String, name: String) -> Home {
+        var categories: [Category] = []
+        for item in value["class"] as? [[String: Any]] ?? [] {
+            guard let id = MangaValue.string(item["type_id"]), !id.isEmpty else { continue }
+            categories.append(Category(id: id, name: MangaValue.string(item["type_name"]) ?? id))
+        }
+        // Filters are per category; the reader shows one option list, so groups are unioned
+        // by key in class order, choices included.
+        let filters = value["filters"] as? [String: Any] ?? [:]
+        var filterKeys: [String] = []
+        var groups: [String: (label: String, choices: [(value: String, text: String)], fallback: String?)] = [:]
+        for category in categories {
+            for group in filters[category.id] as? [[String: Any]] ?? [] {
+                guard let filterKey = MangaValue.string(group["key"]), !filterKey.isEmpty else { continue }
+                if groups[filterKey] == nil {
+                    filterKeys.append(filterKey)
+                    groups[filterKey] = (MangaValue.string(group["name"]) ?? filterKey, [], MangaValue.string(group["init"]))
+                }
+                guard var entry = groups[filterKey] else { continue }
+                for choice in group["value"] as? [[String: Any]] ?? [] {
+                    guard let choiceValue = MangaValue.string(choice["v"]) else { continue }
+                    if !entry.choices.contains(where: { $0.value == choiceValue }) {
+                        entry.choices.append((choiceValue, MangaValue.string(choice["n"]) ?? choiceValue))
+                    }
+                }
+                groups[filterKey] = entry
+            }
+        }
+        let options = filterKeys.compactMap { filterKey -> MangaSourceInfo.Option? in
+            guard let group = groups[filterKey], !group.choices.isEmpty else { return nil }
+            return MangaSourceInfo.Option(type: "select", label: group.label, choices: group.choices,
+                                          defaultValue: group.fallback)
+        }
+        let keptKeys = filterKeys.filter { groups[$0]?.choices.isEmpty == false }
+        let info = MangaSourceInfo(
+            name: name, key: key, version: "",
+            explore: [MangaSourceInfo.ExplorePage(title: name, type: "singlePage", paged: false)],
+            categoryTitle: nil,
+            categoryParts: categories.isEmpty ? [] : [MangaSourceInfo.CategoryPart(
+                name: "", itemType: "category", categories: categories.map(\.name),
+                params: categories.map { Optional($0.id) })],
+            categoryOptions: options, hasCategoryComics: !categories.isEmpty, canSearch: true)
+        return Home(info: info, filterKeys: keptKeys, categories: categories,
+                    comics: comics(value["list"], source: key))
+    }
+
+    /// The `extend` dict for a category call: the reader's positional picks under their
+    /// filter keys, a pick the viewer never made left to the spider's own default.
+    static func extend(options: [String], filterKeys: [String]) -> [String: String] {
+        var extend: [String: String] = [:]
+        for (index, filterKey) in filterKeys.enumerated() where options.indices.contains(index) {
+            if !options[index].isEmpty { extend[filterKey] = options[index] }
+        }
+        return extend
+    }
+
+    /// A `vod_*` list as comics: remarks are the subtitle a Venera comic shows under its title.
+    static func comics(_ value: Any?, source: String) -> [MangaComic] {
+        var seen = Set<String>()
+        return (value as? [[String: Any]] ?? []).compactMap { item in
+            guard let id = MangaValue.string(item["vod_id"]), !id.isEmpty, seen.insert(id).inserted else { return nil }
+            return MangaComic(id: id, sourceKey: source, title: MangaValue.string(item["vod_name"]) ?? "",
+                              subtitle: MangaValue.string(item["vod_remarks"]) ?? "",
+                              cover: MangaValue.string(item["vod_pic"]) ?? "",
+                              description: MangaValue.string(item["vod_content"]) ?? "")
+        }
+    }
+
+    /// A paged `vod_*` answer (`page`/`pagecount` beside the list) as a comic page.
+    static func page(_ value: [String: Any], source: String, requested: Int) -> MangaPage {
+        let comics = comics(value["list"], source: source)
+        let page = MangaValue.int(value["page"]) ?? requested
+        let pageCount = MangaValue.int(value["pagecount"])
+        let more = pageCount.map { page < $0 } ?? !comics.isEmpty
+        return MangaPage(comics: comics, next: more && !comics.isEmpty ? .page(page + 1) : nil)
+    }
+
+    /// A chapter's identity inside a comic: the play line it came from and the episode value
+    /// the spider expects back, so `pages` can answer `playerContent(flag, value, [])` exactly.
+    static func chapterID(flag: String, value: String) -> String { flag + "\n" + value }
+    static func chapterParts(_ id: String) -> (flag: String, value: String) {
+        guard let split = id.firstIndex(of: "\n") else { return ("", id) }
+        return (String(id[..<split]), String(id[id.index(after: split)...]))
+    }
+
+    /// A `detailContent` answer's first vod as comic details: each play line is a chapter
+    /// group, each `name$value` episode a chapter. A vod with no episodes is a one-shot,
+    /// which the reader opens with no chapter and `pages` answers from the comic's own id.
+    static func details(_ value: [String: Any], id: String, source: String) throws -> MangaDetails {
+        guard let vod = (value["list"] as? [[String: Any]])?.first else {
+            throw TVError.unsupported(L10n.text("The source returned no details for this comic."))
+        }
+        var tags: [(name: String, values: [String])] = []
+        if let type = MangaValue.string(vod["type_name"]), !type.isEmpty {
+            tags.append((name: L10n.text("Category"), values: [type]))
+        }
+        if let year = MangaValue.string(vod["vod_year"]), !year.isEmpty {
+            tags.append((name: L10n.text("Year"), values: [year]))
+        }
+        let comic = MangaComic(id: MangaValue.string(vod["vod_id"]) ?? id, sourceKey: source,
+                               title: MangaValue.string(vod["vod_name"]) ?? "",
+                               subtitle: MangaValue.string(vod["vod_remarks"]) ?? "",
+                               cover: MangaValue.string(vod["vod_pic"]) ?? "",
+                               tags: tags.flatMap(\.values),
+                               description: MangaValue.string(vod["vod_content"]) ?? "")
+        let lines = (MangaValue.string(vod["vod_play_from"]) ?? "").components(separatedBy: "$$$")
+        let urls = (MangaValue.string(vod["vod_play_url"]) ?? "").components(separatedBy: "$$$")
+        var groups: [MangaChapterGroup] = []
+        for (index, line) in urls.enumerated() {
+            let flag = lines.indices.contains(index) ? lines[index] : ""
+            let chapters = line.components(separatedBy: "#").compactMap { episode -> MangaChapter? in
+                guard !episode.isEmpty else { return nil }
+                let parts = episode.split(separator: "$", maxSplits: 1).map(String.init)
+                let value = parts.count > 1 ? parts[1] : parts[0]
+                guard !value.isEmpty else { return nil }
+                return MangaChapter(id: chapterID(flag: flag, value: value),
+                                    title: parts.count > 1 && !parts[0].isEmpty ? parts[0] : value)
+            }
+            if !chapters.isEmpty {
+                groups.append(MangaChapterGroup(title: lines.count > 1 ? flag : "", chapters: chapters))
+            }
+        }
+        return MangaDetails(comic: comic, tags: tags, groups: groups,
+                            updateTime: MangaValue.string(vod["vod_time"]) ?? "")
+    }
+
+    /// A `playerContent` answer's page images: its `pics` list, a `pics://a&&b` address, or
+    /// the single image address in `url`. The answer's `header` is not wired to the image
+    /// loader yet; a spider that needs headers on its pages serves them through its proxy.
+    static func pics(_ value: [String: Any]) -> [String] {
+        let listed = MangaValue.strings(value["pics"]).filter { !$0.isEmpty }
+        if !listed.isEmpty { return listed }
+        guard let url = MangaValue.string(value["url"]), !url.isEmpty else { return [] }
+        if url.hasPrefix("pics://") {
+            return url.dropFirst("pics://".count).components(separatedBy: "&&").filter { !$0.isEmpty }
+        }
+        return [url]
+    }
+}

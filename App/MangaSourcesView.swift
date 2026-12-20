@@ -21,7 +21,7 @@ struct MangaSourcesView: View {
     /// Apple TV: a Settings subpage like the others under Settings, with glass rows rather than the system's list.
     private var tvBody: some View {
         SettingsPage(title: L10n.text("Comic Sources"), symbol: "books.vertical",
-                     subtitle: L10n.text("Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own.")) {
+                     subtitle: L10n.text("Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own.")) {
             SettingsGroup(title: L10n.text("Installed"),
                           footer: store.sources.isEmpty ? L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.") : nil) {
                 ForEach(store.sources) { source in
@@ -41,7 +41,7 @@ struct MangaSourcesView: View {
             }
             SettingsGroup(title: L10n.text("Add by Address"), footer: message) {
                 // A plain field: an alert or sheet on a pushed page hangs tvOS 27 (#272).
-                TextField(L10n.text("Source address (.js)"), text: $address)
+                TextField(L10n.text("Source address (.js/.py)"), text: $address)
                     .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onSubmit(installAddress)
                     .padding(.horizontal, 12)
@@ -116,12 +116,12 @@ struct MangaSourcesView: View {
                     }
                     #endif
                 } header: { Text(L10n.text("Install From")) } footer: {
-                    Text(L10n.text("Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own."))
+                    Text(L10n.text("Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own."))
                 }
             }
 
             Section {
-                TextField(L10n.text("Source address (.js)"), text: $address)
+                TextField(L10n.text("Source address (.js/.py)"), text: $address)
                     .textContentType(.URL)
                     #if os(iOS)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -287,7 +287,7 @@ struct MangaRepositoryView: View {
         busy.insert(entry.id); errors[entry.id] = nil
         Task {
             defer { busy.remove(entry.id) }
-            do { try await store.install(entry.address) }
+            do { try await store.install(entry) }
             catch { errors[entry.id] = error.mangaMessage }
         }
     }

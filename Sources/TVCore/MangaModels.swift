@@ -61,6 +61,15 @@ public struct MangaDetails: Sendable {
     /// A one-shot comic: Venera reads it with `loadEp(id, null)`.
     public var isSingle: Bool { chapters.isEmpty }
 
+    /// Built directly, for a source that is not a Venera script (`ComicPythonSource`).
+    init(comic: MangaComic, tags: [(name: String, values: [String])] = [], groups: [MangaChapterGroup] = [],
+         thumbnails: [String] = [], recommend: [MangaComic] = [], updateTime: String = "", uploader: String = "",
+         url: String = "", maxPage: Int? = nil, subId: String? = nil, isFavorite: Bool? = nil) {
+        self.comic = comic; self.tags = tags; self.groups = groups; self.thumbnails = thumbnails
+        self.recommend = recommend; self.updateTime = updateTime; self.uploader = uploader; self.url = url
+        self.maxPage = maxPage; self.subId = subId; self.isFavorite = isFavorite
+    }
+
     init(_ value: Any?, id: String, source: String) throws {
         guard let item = value as? [String: Any] else { throw TVError.unsupported(L10n.text("The source returned no details for this comic.")) }
         var comic = MangaComic(id: id, sourceKey: source, title: MangaValue.string(item["title"]) ?? "",
@@ -207,6 +216,22 @@ public struct MangaSourceInfo: Sendable {
     public var translation: [String: String]
 
     public func text(_ key: String) -> String { translation[key] ?? key }
+
+    /// Built directly, for a source that is not a Venera script (`ComicPythonSource`).
+    init(name: String, key: String, version: String, explore: [ExplorePage] = [], categoryTitle: String? = nil,
+         categoryParts: [CategoryPart] = [], categoryOptions: [Option] = [], rankingOptions: [(value: String, text: String)] = [],
+         hasCategoryComics: Bool = false, canSearch: Bool = false, searchPaged: Bool = true, searchOptions: [Option] = [],
+         settings: [Setting] = [], canSignIn: Bool = false, cookieFields: [String] = [], signInPage: String? = nil,
+         hasImageConfig: Bool = false, hasThumbnailConfig: Bool = false, hasThumbnails: Bool = false,
+         translation: [String: String] = [:]) {
+        self.name = name; self.key = key; self.version = version; self.explore = explore
+        self.categoryTitle = categoryTitle; self.categoryParts = categoryParts; self.categoryOptions = categoryOptions
+        self.rankingOptions = rankingOptions; self.hasCategoryComics = hasCategoryComics; self.canSearch = canSearch
+        self.searchPaged = searchPaged; self.searchOptions = searchOptions; self.settings = settings
+        self.canSignIn = canSignIn; self.cookieFields = cookieFields; self.signInPage = signInPage
+        self.hasImageConfig = hasImageConfig; self.hasThumbnailConfig = hasThumbnailConfig
+        self.hasThumbnails = hasThumbnails; self.translation = translation
+    }
 
     init(_ value: Any?) throws {
         // The key becomes a file name (`<key>.js`) and a profile folder, so a key carrying a
