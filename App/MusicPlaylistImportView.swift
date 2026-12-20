@@ -553,8 +553,11 @@ struct MusicImportChoiceView: View {
 
 /// "Import Playlist", a button that opens the page.
 struct MusicImportPlaylistLink: View {
+    var titled = true
+
     var body: some View {
         RouteLink { MusicPlaylistImportView() } label: { Label(MusicPlaylistImportView.title, systemImage: "square.and.arrow.down") }
+            .labelStyle(TitledLabelStyle(titled: titled))
             .controlButton()
             .accessibilityIdentifier("music.import")
     }
