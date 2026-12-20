@@ -38,6 +38,13 @@ private final class QualityLog: @unchecked Sendable {
     var qualities: [MusicAudioQuality] { lock.withLock { _qualities } }
 }
 
+private final class MusicAttemptLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _providers: [MusicProviderID] = []
+    func record(_ attempts: [MusicAttempt]) { lock.withLock { _providers += attempts.map(\.candidate.provider) } }
+    var providers: [MusicProviderID] { lock.withLock { _providers } }
+}
+
 private struct QualityProvider: MusicStreamProvider {
     let id: MusicProviderID
     let platforms: Set<MusicPlatform>
@@ -95,6 +102,11 @@ private func neteaseTrack(_ title: String, _ artists: [String], duration: Double
 
 private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealth = MusicHealth(file: nil), budget: TimeInterval = 15) -> MusicResolver {
     MusicResolver(routes: .test, providers: providers, prober: MusicProber(transport: audioTransport(), inspector: nil), health: health, budget: budget)
+}
+private func orderedResolver(_ providers: [any MusicStreamProvider], respectConfiguredOrder: Bool = true) -> MusicResolver {
+    let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.qq, .hyw)], primaries: 0)
+    return MusicResolver(routes: routes, providers: providers, prober: MusicProber(transport: audioTransport(), inspector: nil),
+                         health: MusicHealth(file: nil), respectConfiguredOrder: respectConfiguredOrder)
 }
 
 // MARK: - Identity and matching
@@ -1442,6 +1454,57 @@ private final class PlaylistOrigin: @unchecked Sendable {
     #expect(Set(choice.attempts.map(\.candidate.provider)) == [.vkeys, .hyw])
 }
 
+@Test func configuredOrderKeepsTheFirstPlayableSourceWhenTheLowerOneAnswersFaster() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        try await Task.sleep(for: .seconds(4))
+        return stream("/mp3/257")
+    }
+    let second = FakeProvider(id: .hyw, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let choice = try await orderedResolver([first, second]).select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .vkeys)
+    #expect(choice.degraded)
+    #expect(choice.attempts.map(\.candidate.provider) == [.vkeys])
+}
+
+@Test func configuredOrderTriesTheNextSourceAfterTheFirstFails() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in throw MusicProviderError.noResource }
+    let second = FakeProvider(id: .hyw, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let choice = try await orderedResolver([first, second]).select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .hyw)
+    #expect(choice.attempts.map(\.candidate.provider) == [.vkeys, .hyw])
+}
+
+@Test func configuredOrderTriesTheNextSourceAfterATimeout() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in throw MusicProviderError.timeout }
+    let second = FakeProvider(id: .hyw, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let choice = try await orderedResolver([first, second]).select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .hyw)
+    #expect(choice.attempts.map(\.candidate.provider) == [.vkeys, .hyw])
+}
+
+@Test func configuredOrderReportsFailureAfterTryingEverySource() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let first = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in throw MusicProviderError.noResource }
+    let second = FakeProvider(id: .hyw, platforms: [.qq]) { _ in throw MusicProviderError.timeout }
+    let log = MusicAttemptLog()
+    await #expect(throws: MusicProviderError.self) {
+        try await orderedResolver([first, second]).select(track, preference: .losslessPreferred, hedgeSlowLX: true,
+                                                          onAttempts: { log.record($0) })
+    }
+    #expect(log.providers == [.vkeys, .hyw])
+}
+
+@Test func configuredOrderWithOneAvailableSourceKeepsThatSourceBehavior() async throws {
+    let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
+    let only = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
+    let choice = try await orderedResolver([only]).select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.candidate.provider == .vkeys)
+    #expect(choice.attempts.map(\.candidate.provider) == [.vkeys])
+}
+
 /// A source that hangs holds up the next one in the play order only for its head start.
 @Test func aHungFirstSourceDoesNotBlockTheNext() async throws {
     let track = qqTrack("寻找", ["范玮琪"], duration: 257, id: "qqmid")
@@ -1452,7 +1515,7 @@ private final class PlaylistOrigin: @unchecked Sendable {
     let next = FakeProvider(id: .hyw, platforms: [.qq]) { _ in stream("/flac/16/44100/257") }
     let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.qq, .hyw)], primaries: 0)
     let resolver = MusicResolver(routes: routes, providers: [hung, next], prober: MusicProber(transport: audioTransport(), inspector: nil),
-                                 health: MusicHealth(file: nil))
+                                 health: MusicHealth(file: nil), respectConfiguredOrder: false)
     let start = Date()
     let choice = try await resolver.select(track, preference: .losslessPreferred, hedgeSlowLX: true)
     #expect(choice.candidate.provider == .hyw)

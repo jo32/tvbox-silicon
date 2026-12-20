@@ -360,9 +360,9 @@ public struct MusicPreparedSelection: Sendable {
     }
 }
 
-/// Picks the channel a track plays from: candidates in the play order, top-down, a slow one getting the next beside it
-/// (`select`), each resolved and probed. The highest-ranked complete stream of the wanted kind wins; otherwise, when the
-/// budget or the candidates run out, the best found by completeness, losslessness and format, or a clear failure.
+/// Picks a channel for a track from the candidates in play order, resolving and probing each. A configured multi-source
+/// order is strict; otherwise slow sources can be hedged. If no source gives an accepted result, the best found or a
+/// clear failure is returned.
 public struct MusicResolver: Sendable {
     let providers: [MusicProviderID: any MusicStreamProvider]
     let prober: MusicProber
@@ -377,6 +377,7 @@ public struct MusicResolver: Sendable {
     var parallel = 2
     /// The order to ask in: the subscription's, then the listener's LX Music sources.
     let routes: MusicRoutes
+    let respectConfiguredOrder: Bool
     /// Whether a subscription lists music channels. Without one only LX Music sources are asked, and when they find
     /// nothing the failure says what is missing rather than what the last source did (#979).
     var channelsListed = true
@@ -395,8 +396,10 @@ public struct MusicResolver: Sendable {
     }
 
     public init(routes: MusicRoutes = .current, providers: [any MusicStreamProvider], prober: MusicProber = MusicProber(), health: MusicHealth = .shared,
-                companions: MusicCompanionFinder? = nil, budget: TimeInterval = 15, lookupDelay: TimeInterval = 2.5) {
+                companions: MusicCompanionFinder? = nil, budget: TimeInterval = 15, lookupDelay: TimeInterval = 2.5,
+                respectConfiguredOrder: Bool = MusicSearchOrder.isCustom()) {
         self.routes = routes
+        self.respectConfiguredOrder = respectConfiguredOrder
         self.providers = Dictionary(providers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.prober = prober; self.health = health; self.companions = companions; self.budget = budget
         self.lookupDelay = lookupDelay
@@ -462,10 +465,22 @@ public struct MusicResolver: Sendable {
     /// At most this many sources are asked at once.
     var hedged = 3
 
-    /// Asks the sources top-down in the play order (owner 12-16). The first is asked alone; each one that fails, or (for
-    /// the song about to play, `hedgeSlowLX`) hasn't answered within `headStart`, has the next one asked beside it; with
-    /// nothing else to ask by then, the song is looked for in the other catalogs at once. The highest-ranked source with the
-    /// wanted kind of audio, complete, plays; one lower down waits up to `grace` for those above it still asking. The
+    static func isTerminalAnswer(_ probe: MusicProbeResult, preference: MusicQualityPreference, ordered: Bool,
+                                 useEvenIfLossy: Bool) -> Bool {
+        if ordered { return preference != .losslessOnly || probe.format.isLossless }
+        guard probe.completeness == .complete else { return false }
+        let isLossless = probe.format.isLossless
+        return preference.wantsLossless
+            ? isLossless || (preference == .losslessPreferred && useEvenIfLossy)
+            : !isLossless
+    }
+
+    /// Asks sources top-down in the play order. With a configured order and multiple candidates, the next is asked only
+    /// after the current one fails, times out or is unusable for Lossless Only. Otherwise, each one that fails, or (for
+    /// the song about to play, `hedgeSlowLX`) hasn't answered within `headStart`, has the next one asked beside it. With
+    /// nothing else to ask by then, the song is looked for in the other catalogs at once. In strict order, the first
+    /// playable result wins unless Lossless Only rejects it; in the hedged path, the highest-ranked complete source of
+    /// the wanted kind plays, and a lower one waits up to `grace` for those above it still asking. The
     /// song is looked for in the other catalogs at once when a source above the song's own needs it there, otherwise
     /// after `lookupDelay` without an answer (#2662); the sources it unlocks join in the play order, the higher ones
     /// asked next. When none has the wanted audio, the best found plays, the higher-ranked first among equals.
@@ -500,16 +515,18 @@ public struct MusicResolver: Sendable {
             candidate.provider == .extension ? .max : ranks[candidate.provider.rawValue + "|" + candidate.platform.rawValue] ?? .max - 1
         }
         func sorted(_ list: [MusicCandidate]) -> [MusicCandidate] {
-            list.enumerated().sorted { a, b in
+            if respectConfiguredOrder {
+                return list.enumerated().sorted { a, b in
+                    (rank(a.element), a.offset) < (rank(b.element), b.offset)
+                }.map(\.element)
+            }
+            return list.enumerated().sorted { a, b in
                 (cooling.contains(a.element) ? 1 : 0, rank(a.element), a.offset) < (cooling.contains(b.element) ? 1 : 0, rank(b.element), b.offset)
             }.map(\.element)
         }
-        // A source marked "Use Even If Lossy" settles it with a complete lossy stream under Lossless First, at its rank;
-        // Lossless Only still takes only lossless.
-        func wanted(_ found: Found) -> Bool {
-            let lossless = found.probe.format.isLossless
-            let kind = preference.wantsLossless ? lossless || (preference == .losslessPreferred && lossyFirst.contains(found.candidate.provider)) : !lossless
-            return kind && found.probe.completeness == .complete
+        func wanted(_ found: Found, ordered: Bool) -> Bool {
+            Self.isTerminalAnswer(found.probe, preference: preference, ordered: ordered,
+                                  useEvenIfLossy: lossyFirst.contains(found.candidate.provider))
         }
         queue = sorted(queue)
         var attempts: [MusicAttempt] = [], found: [Found] = [], running: [String: MusicCandidate] = [:]
@@ -523,6 +540,9 @@ public struct MusicResolver: Sendable {
         let looked = MusicLookupGate(), finder = lookedFirst ? nil : companions, delay = early ? 0 : lookupDelay, original = current
         let winner: Found? = await withTaskGroup(of: Event.self) { group in
             var lookupPending = finder != nil, lastLaunch = Date.distantPast, settleBy: Date?
+            var candidateIDs = Set(queue.map(\.id))
+            var strictOrder = respectConfiguredOrder && candidateIDs.count > 1
+            var waitingForEarlierCatalog = respectConfiguredOrder && early && finder != nil
             if let finder {
                 group.addTask {
                     defer { looked.markDone() }
@@ -536,7 +556,7 @@ public struct MusicResolver: Sendable {
                     return .lookup(await finder.find(original, timeout: timeout))
                 }
             }
-            func best() -> Found? { found.filter(wanted).min { $0.order < $1.order } }
+            func best() -> Found? { found.filter { wanted($0, ordered: strictOrder) }.min { $0.order < $1.order } }
             func tick(after seconds: TimeInterval) {
                 group.addTask {
                     do { try await Task.sleep(for: .seconds(max(0.05, seconds))) } catch {}
@@ -545,11 +565,13 @@ public struct MusicResolver: Sendable {
             }
             @discardableResult func launch(force: Bool) -> Bool {
                 guard running.count < hedged, let next = queue.first, deadline.timeIntervalSinceNow > 0.5 else { return false }
+                if strictOrder, !running.isEmpty { return false }
                 // A channel cooling down after failures is asked alone, and only when nothing else has played.
                 if cooling.contains(next), !running.isEmpty || !found.isEmpty { return false }
                 if let best = best(), rank(next) > best.order { return false }
                 // Preparing the next song in the background, a source is asked only when the one before it failed.
-                if !force, !running.isEmpty, !hedgeSlowLX || Date().timeIntervalSince(lastLaunch) < Self.headStart { return false }
+                if !force, !running.isEmpty,
+                   strictOrder || !hedgeSlowLX || Date().timeIntervalSince(lastLaunch) < Self.headStart { return false }
                 queue.removeFirst()
                 running[next.id] = next
                 lastLaunch = Date()
@@ -560,7 +582,7 @@ public struct MusicResolver: Sendable {
                 if hedgeSlowLX { tick(after: Self.headStart) }
                 return true
             }
-            launch(force: true)
+            if !waitingForEarlierCatalog { launch(force: true) }
             while let event = await group.next() {
                 switch event {
                 case .tick:
@@ -577,6 +599,12 @@ public struct MusicResolver: Sendable {
                         let extra = await pending(for: more, asked: asked)
                         cooling += extra.cooling
                         queue = sorted(queue + extra.queue)
+                        candidateIDs.formUnion(extra.queue.map(\.id))
+                        strictOrder = respectConfiguredOrder && candidateIDs.count > 1
+                    }
+                    if waitingForEarlierCatalog {
+                        waitingForEarlierCatalog = false
+                        launch(force: true)
                     }
                     // A source the lookup unlocked above every one being asked is asked now; the others when the head
                     // start of the last one asked is up.
@@ -608,6 +636,7 @@ public struct MusicResolver: Sendable {
                 } else {
                     launch(force: false)
                 }
+                if waitingForEarlierCatalog { continue }
                 guard running.isEmpty else { continue }
                 if launch(force: true) { continue }
                 // Nothing left to ask: the lookup, when it hasn't started, starts now; otherwise the best found plays.
