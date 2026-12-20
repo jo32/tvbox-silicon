@@ -60,7 +60,7 @@ struct NovelView: View {
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
-                Button { showingSettings = true } label: { MenuIcon.image("gearshape").foregroundStyle(.primary) }
+                Button { showingSettings = true } label: { MenuIcon.toolbarImage("gearshape").foregroundStyle(.primary) }
                     .accessibilityLabel(L10n.text("Settings"))
                     .accessibilityIdentifier("novel.settings")
                 Button { importing = true } label: { Image(systemName: "square.and.arrow.down") }

@@ -151,17 +151,21 @@ enum MenuIcon {
         "xmark": "x",
     ]
 
-    /// The Kubai symbol for an SF Symbol name, or the SF Symbol itself when Kubai has no fitting icon.
-    /// Edit Watch Now's toolbar button. Since it took the Kubai symbol, the Mac's toolbar showed it as a hollow circle
-    /// with nothing inside (#8204); the Mac keeps the SF Symbol, as More beside it does.
-    static var editWatchNow: Image {
+    /// Edit Watch Now's toolbar button (#8204).
+    static var editWatchNow: Image { toolbarImage("slider.horizontal.3") }
+
+    /// A toolbar button's picture. On the Mac, SwiftUI draws a custom symbol named by `Image(_:)` as nothing in the
+    /// window's toolbar, only the button's empty glass circle (#8138, #8204; macOS 27), while the same symbol handed
+    /// over as an NSImage draws as the SF Symbols beside it do. Toolbars only: as an NSImage the symbol keeps its own
+    /// size instead of following `.font`, which pictures in a page rely on.
+    static func toolbarImage(_ symbol: String) -> Image {
         #if os(macOS)
-        Image(systemName: "slider.horizontal.3")
-        #else
-        image("slider.horizontal.3")
+        if let name = kubai[symbol], let image = NSImage(named: "m-" + name) { return Image(nsImage: image) }
         #endif
+        return image(symbol)
     }
 
+    /// The Kubai symbol for an SF Symbol name, or the SF Symbol itself when Kubai has no fitting icon.
     static func image(_ symbol: String) -> Image {
         guard let name = kubai[symbol] else { return Image(systemName: symbol) }
         #if canImport(UIKit)
@@ -169,13 +173,6 @@ enum MenuIcon {
         // bar button's menu (a toolbar `Menu`, such as the RSS page's More), so those items showed no icon at all,
         // while SF Symbols and the same symbol as a UIImage show (iOS 17 and 27).
         if let image = UIImage(named: "m-" + name) { return Image(uiImage: image.withRenderingMode(.alwaysTemplate)) }
-        #elseif canImport(AppKit)
-        // The AppKit counterpart: as a plain picture the symbol kept its own colours and the Mac toolbar drew
-        // the settings gear as an empty circle (#8138); as a template it tints like the SF Symbols beside it.
-        if let image = NSImage(named: "m-" + name) {
-            image.isTemplate = true
-            return Image(nsImage: image)
-        }
         #endif
         return Image("m-" + name)
     }
