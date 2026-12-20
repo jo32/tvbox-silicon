@@ -4578,3 +4578,5 @@
 "Turn this subscription on to see its sources." = "이 구독을 켜면 소스를 볼 수 있습니다.";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "소스가 아직 로드되지 않았거나, 모두 그룹에 넣었거나 숨겨져 있습니다.";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@에서 저장된 로그인을 더 이상 받지 않습니다. 다시 로그인하면 계속 파일을 탐색할 수 있습니다.";
+"Expand Category Filters" = "카테고리 필터 펼치기";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "소스의 카테고리 페이지에서 각 필터 그룹을 메뉴 칩 하나로 접지 않고 선택지 행으로 표시합니다。";

@@ -4578,3 +4578,5 @@
 "Turn this subscription on to see its sources." = "Turn this subscription on to see its sources.";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "Its sources haven't loaded, or they're all in your groups or hidden.";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files.";
+"Expand Category Filters" = "Expand Category Filters";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group.";
