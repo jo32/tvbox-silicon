@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.59",
+          "buildVersion": "98",
+          "date": "2026-12-21",
+          "localizedDescription": "• 漫画支持 Tachiyomi 和 Mihon 扩展\n• 漫画详情页全新设计\n• 漫画翻译会提前进行\n• 漫画浏览、缓存和保存\n• 全新的点播源概览\n• 搜索范围、固定分组和媒体徽章\n• 播放：画中画接着播、AV1 和多季\n• 播客列表和你自己的音乐服务器\n• 用 AI 语音朗读小说\n• Apple TV 及其他修复\n\n• Tachiyomi and Mihon Extensions for Comics\n• A Redesigned Comic Page\n• Comic Translation Reads Ahead\n• Comic Browsing, Caching and Saving\n• A New Sources Overview\n• Search Range, Saved Groups and Media Badges\n• Playback: Next Episode in PiP, AV1 and Seasons\n• Podcast Lists and Your Own Music Servers\n• Read Novels Aloud with AI Voices\n• Apple TV and Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.59/Yingxia-1.8.59-ios.ipa",
+          "size": 255200387,
+          "sha256": "4bc6d511fb0826104dd0af51e74c0902e8afb0bed21f9af56daabe63a17271f0",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.58",
           "buildVersion": "97",
           "date": "2026-12-20",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.55/Yingxia-1.8.55-ios.ipa",
           "size": 249832869,
           "sha256": "d546e34a69671771d9d2c9a7dfa07a4739c63f2eb956c6f8428898779f77b4ae",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.54",
-          "buildVersion": "93",
-          "date": "2026-12-17",
-          "localizedDescription": "• 「发现」打开即显示\n• 画中画与 AetherEngine 修复\n• 完整杜比视界（FEL）\n• 夸克和 UC 网盘原画播放\n• 自己命名的来源分组\n• 字幕与声音同步\n• 字幕语言与字幕样式\n• 全屏方向与自动播放\n• 音乐：音源与播放顺序\n• 播放器、直播与内存\n• 其他修复\n\n• Discover Opens Instantly\n• Picture in Picture and AetherEngine Fixes\n• Full Dolby Vision (FEL)\n• Original Quality from Quark and UC\n• Source Groups You Name\n• Subtitle & Sound Sync\n• Subtitle Languages and Style\n• Full Screen Orientation and Play Automatically\n• Music: Audio Source and Play Order\n• Player, Live TV and Memory\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.54/Yingxia-1.8.54-ios.ipa",
-          "size": 248719673,
-          "sha256": "00d95029abfc06137ffe5ce4ab86f1f425b6ae817eaeaedb556d50fba38dd9f8",
           "minOSVersion": "17.0"
         }
       ],
