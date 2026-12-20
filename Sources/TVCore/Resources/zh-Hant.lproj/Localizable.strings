@@ -1632,6 +1632,7 @@
 "Comic source error: %@" = "漫畫源出錯：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（venera-configs），每個腳本讀取一個網站，內容歸該網站所有。";
 "Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（.js）或 TVBox Python 蜘蛛（.py），每個源讀取一個網站，內容歸該網站所有。";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions. Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（.js）、TVBox Python 蜘蛛（.py）或 Tachiyomi/Mihon 擴充功能。每個源讀取一個網站，網站內容歸網站所有。";
 "Comic title or author" = "漫畫名或作者";
 "Search this source by comic title or author." = "在此漫畫源中按漫畫名或作者搜尋。";
 "Continue Reading" = "繼續閱讀";
@@ -1692,6 +1693,7 @@
 "Source Lists" = "源列表";
 "Source address (.js)" = "漫畫源網址（.js）";
 "Source address (.js/.py)" = "漫畫源網址（.js/.py）";
+"Source address (.js/.py/.jar)" = "漫畫源網址（.js/.py/.jar）";
 "Source list address (index.json)" = "源列表網址（index.json）";
 "The End" = "完";
 "The comic source returned nothing." = "漫畫源沒有回傳內容。";
@@ -1703,8 +1705,10 @@
 "The source sent something that is not an image." = "漫畫源回傳的不是圖片。";
 "This address is not a Venera source list." = "此網址不是 Venera 源列表。";
 "Not Yet Supported" = "暫不支援";
-"This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts." = "這是 Tachiyomi/Mihon 擴充功能倉庫。映匣還沒有提供 Tachiyomi 源 API，所以裡面的擴充功能暫時無法安裝或執行；列出來只是讓你看清這個倉庫有什麼。這裡的漫畫源是 Venera 腳本。";
-"This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "這是 Tachiyomi/Mihon 擴充功能包。映匣還沒有提供 Tachiyomi 源 API，暫時無法安裝；這裡的漫畫源是 Venera 腳本。";
+"Chapter %@" = "第 %@ 話";
+"Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon 擴充功能在映匣的外掛執行環境中運行，擴充功能裡的每個源都會單獨安裝。沒有 JAR 建置的擴充功能無法安裝。";
+"This Tachiyomi/Mihon extension has no sources Yingxia can run." = "這個 Tachiyomi/Mihon 擴充功能裡沒有映匣能運行的源。";
+"This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "這是 Tachiyomi/Mihon 擴充功能包（APK）。映匣安裝的是擴充功能的 JAR 建置；請加入它的倉庫並從那裡安裝，或貼上 JAR 位址。";
 "This chapter has no pages." = "這一話沒有頁面。";
 "This comic source is no longer installed." = "此漫畫源已被移除。";
 "This comic source does not offer that." = "這個漫畫源不提供該功能。";

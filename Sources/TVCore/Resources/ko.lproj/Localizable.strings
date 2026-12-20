@@ -1632,6 +1632,7 @@
 "Comic source error: %@" = "만화 소스 오류: %@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(venera-configs)입니다. 각 스크립트는 하나의 웹사이트를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";
 "Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(.js) 또는 TVBox Python 스파이더(.py)입니다. 각 소스는 하나의 웹사이트를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions. Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(.js), TVBox Python 스파이더(.py) 또는 Tachiyomi/Mihon 확장입니다. 각 소스는 웹사이트 하나를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";
 "Comic title or author" = "만화 제목 또는 작가";
 "Search this source by comic title or author." = "이 소스에서 만화 제목 또는 작가로 검색합니다.";
 "Continue Reading" = "이어서 읽기";
@@ -1692,6 +1693,7 @@
 "Source Lists" = "소스 목록";
 "Source address (.js)" = "소스 주소(.js)";
 "Source address (.js/.py)" = "소스 주소(.js/.py)";
+"Source address (.js/.py/.jar)" = "소스 주소(.js/.py/.jar)";
 "Source list address (index.json)" = "소스 목록 주소(index.json)";
 "The End" = "끝";
 "The comic source returned nothing." = "만화 소스가 아무것도 반환하지 않았습니다.";
@@ -1703,8 +1705,10 @@
 "The source sent something that is not an image." = "소스에서 이미지가 아닌 데이터를 보냈습니다.";
 "This address is not a Venera source list." = "이 주소는 Venera 소스 목록이 아닙니다.";
 "Not Yet Supported" = "아직 지원 안 함";
-"This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts." = "Tachiyomi/Mihon 확장 저장소입니다. Yingxia가 아직 Tachiyomi 소스 API를 제공하지 않아 확장을 설치하거나 실행할 수 없습니다. 저장소에 무엇이 있는지 볼 수 있도록 목록만 표시합니다. 이곳의 만화 소스는 Venera 스크립트입니다.";
-"This is a Tachiyomi/Mihon extension package. Yingxia does not provide the Tachiyomi source API yet, so it cannot be installed; comic sources here are Venera scripts." = "Tachiyomi/Mihon 확장 패키지입니다. Yingxia가 아직 Tachiyomi 소스 API를 제공하지 않아 설치할 수 없습니다. 이곳의 만화 소스는 Venera 스크립트입니다.";
+"Chapter %@" = "%@화";
+"Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon 확장은 Yingxia의 플러그인 런타임에서 실행되며, 안의 각 소스가 개별 항목으로 설치됩니다. JAR 빌드가 없는 확장은 설치할 수 없습니다.";
+"This Tachiyomi/Mihon extension has no sources Yingxia can run." = "이 Tachiyomi/Mihon 확장에는 Yingxia가 실행할 수 있는 소스가 없습니다.";
+"This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "Tachiyomi/Mihon 확장 패키지(APK)입니다. Yingxia는 확장의 JAR 빌드를 설치합니다. 저장소를 추가해 거기서 설치하거나 JAR 주소를 붙여넣으세요.";
 "This chapter has no pages." = "이 화에는 페이지가 없습니다.";
 "This comic source is no longer installed." = "이 만화 소스는 더 이상 설치되어 있지 않습니다.";
 "This comic source does not offer that." = "이 만화 소스에는 해당 기능이 없습니다.";

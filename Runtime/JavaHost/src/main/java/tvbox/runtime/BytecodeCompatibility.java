@@ -17,7 +17,8 @@ public final class BytecodeCompatibility {
     // v19: interfaces with default or static methods are Java 8 class files (sx.jar's protobuf).
     // v20: stack map frames merge a class with its own superclass to that superclass, not Object (Dex2jar).
     // v21: unbounded CountDownLatch waits observe the host request's cancellation and deadline.
-    public static final String VERSION = "host-v21";
+    // v22: Tachiyomi (keiyoushi) sources run beside CatVod spiders; OkHttp 5, Kotlin host shim.
+    public static final String VERSION = "host-v22";
     // dex2jar's own output (the vendored com.googlecode classes, the dex2jar dependency, LazyDexArchive's
     // conversion), which LazyDexArchive keeps per class. Bump it, and VERSION, only when that output changes;
     // a change to the rewrite below needs VERSION alone. Tests/TVCoreTests/JavaHostVersionTests checks both.

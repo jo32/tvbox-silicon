@@ -28,7 +28,7 @@ struct MangaSourcesView: View {
     /// Apple TV: a Settings subpage like the others under Settings, with glass rows rather than the system's list.
     private var tvBody: some View {
         SettingsPage(title: L10n.text("Comic Sources"), symbol: "books.vertical",
-                     subtitle: L10n.text("Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own.")) {
+                     subtitle: L10n.text("Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions. Each one reads a website; the website's content is its own.")) {
             SettingsGroup(title: L10n.text("Installed"),
                           footer: store.sources.isEmpty ? L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.") : nil) {
                 ForEach(store.sources) { source in
@@ -48,7 +48,7 @@ struct MangaSourcesView: View {
             }
             SettingsGroup(title: L10n.text("Add by Address"), footer: message) {
                 // A plain field: an alert or sheet on a pushed page hangs tvOS 27 (#272).
-                TextField(L10n.text("Source address (.js/.py)"), text: $address)
+                TextField(L10n.text("Source address (.js/.py/.jar)"), text: $address)
                     .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onSubmit(installAddress)
                     .padding(.horizontal, 12)
@@ -149,12 +149,12 @@ struct MangaSourcesView: View {
                     }
                     #endif
                 } header: { Text(L10n.text("Install From")) } footer: {
-                    Text(L10n.text("Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own."))
+                    Text(L10n.text("Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions. Each one reads a website; the website's content is its own."))
                 }
             }
 
             Section {
-                TextField(L10n.text("Source address (.js/.py)"), text: $address)
+                TextField(L10n.text("Source address (.js/.py/.jar)"), text: $address)
                     .textContentType(.URL)
                     #if os(iOS)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -268,8 +268,8 @@ struct MangaRepositoryView: View {
         TVSettingsSubpage(symbol: "books.vertical", title: MangaSources.title(of: url),
                           subtitle: entries.map { L10n.text("%lld sources", $0.count) }) {
             if let entries, !entries.isEmpty {
-                SettingsGroup(footer: entries.contains { !$0.installable }
-                    ? L10n.text("This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts.")
+                SettingsGroup(footer: entries.contains { ["jar", "apk"].contains($0.address.pathExtension.lowercased()) }
+                    ? L10n.text("Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed.")
                     : nil) { ForEach(entries) { tvRow($0) } }
                 SettingsGroup {
                     TVSettingsAction(title: L10n.text("Remove Source List"), destructive: true) { store.removeRepository(url); dismiss() }
@@ -288,7 +288,7 @@ struct MangaRepositoryView: View {
     }
 
     private func tvRow(_ entry: MangaRepositoryEntry) -> some View {
-        let installed = entry.key.flatMap { key in store.sources.first { $0.key == key } } != nil
+        let installed = isInstalled(entry)
         let update = MangaSources.shared.hasUpdate(entry)
         let working = busy.contains(entry.id)
         let error = errors[entry.id]
@@ -317,9 +317,9 @@ struct MangaRepositoryView: View {
             if let entries, !entries.isEmpty {
                 List {
                     ForEach(shown) { entry in row(entry) }
-                    if entries.contains(where: { !$0.installable }) {
+                    if entries.contains(where: { ["jar", "apk"].contains($0.address.pathExtension.lowercased()) }) {
                         Section {
-                            Text(L10n.text("This is a Tachiyomi/Mihon extension repository. Yingxia does not provide the Tachiyomi source API yet, so its extensions cannot be installed or run here; they are listed so you can see what the repository holds. Comic sources here are Venera scripts."))
+                            Text(L10n.text("Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed."))
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
@@ -343,7 +343,7 @@ struct MangaRepositoryView: View {
     }
 
     private func row(_ entry: MangaRepositoryEntry) -> some View {
-        let installed = entry.key.flatMap { key in store.sources.first { $0.key == key } }
+        let installed = isInstalled(entry) ? entry : nil
         let update = MangaSources.shared.hasUpdate(entry)
         return HStack(alignment: .center, spacing: 16) {
             SettingsIcon(symbol: "book.closed.fill", tint: .orange)
@@ -371,6 +371,16 @@ struct MangaRepositoryView: View {
         .accessibilityElement(children: .combine)
     }
     #endif
+
+    /// Whether the entry is installed. A Tachiyomi entry's key is its package, so any of the
+    /// extension's sources installed under it counts.
+    private func isInstalled(_ entry: MangaRepositoryEntry) -> Bool {
+        guard let key = entry.key else { return false }
+        if ["jar", "apk"].contains(entry.address.pathExtension.lowercased()) {
+            return MangaSources.shared.installedExtension(key) != nil
+        }
+        return store.sources.contains { $0.key == key }
+    }
 
     private func install(_ entry: MangaRepositoryEntry) {
         busy.insert(entry.id); errors[entry.id] = nil
@@ -590,7 +600,16 @@ struct MangaSourceSettingsView: View {
     private func change(_ name: String, _ value: Any) {
         MangaSourceData.shared.setSetting(key, name, value)
         // Sources read some settings once, when they load (a site's address, a language): start them again.
-        Task { await MangaRuntime.shared.reset(key); revision += 1 }
+        Task {
+            // A Tachiyomi source keeps its preferences in the extension: write the change
+            // there too, before it is asked again.
+            if store.sources.first(where: { $0.key == key })?.isTachiyomi == true {
+                let text = (value as? Bool).map { $0 ? "true" : "false" } ?? (value as? String) ?? "\(value)"
+                do { try await MangaRuntime.shared.applyTachiyomiPreferences(key, values: [name: text]) }
+                catch { message = error.mangaMessage }
+            }
+            await MangaRuntime.shared.reset(key); revision += 1
+        }
     }
 
     #if !os(tvOS)

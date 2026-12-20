@@ -61,7 +61,7 @@ public struct MangaDetails: Sendable {
     /// A one-shot comic: Venera reads it with `loadEp(id, null)`.
     public var isSingle: Bool { chapters.isEmpty }
 
-    /// Built directly, for a source that is not a Venera script (`ComicPythonSource`).
+    /// Built directly, for a source that is not a Venera script (`ComicPythonSource`, `TachiyomiSource`).
     init(comic: MangaComic, tags: [(name: String, values: [String])] = [], groups: [MangaChapterGroup] = [],
          thumbnails: [String] = [], recommend: [MangaComic] = [], updateTime: String = "", uploader: String = "",
          url: String = "", maxPage: Int? = nil, subId: String? = nil, isFavorite: Bool? = nil) {
@@ -218,7 +218,7 @@ public struct MangaSourceInfo: Sendable {
 
     public func text(_ key: String) -> String { translation[key] ?? key }
 
-    /// Built directly, for a source that is not a Venera script (`ComicPythonSource`).
+    /// Built directly, for a source that is not a Venera script (`ComicPythonSource`, `TachiyomiSource`).
     init(name: String, key: String, version: String, explore: [ExplorePage] = [], categoryTitle: String? = nil,
          categoryParts: [CategoryPart] = [], categoryOptions: [Option] = [], rankingOptions: [(value: String, text: String)] = [],
          hasCategoryComics: Bool = false, canSearch: Bool = false, searchPaged: Bool = true, searchOptions: [Option] = [],
