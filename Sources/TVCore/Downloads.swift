@@ -5,6 +5,7 @@ import Observation
 public struct DownloadSource: Codable, Hashable, Sendable {
     public let siteKey: String
     public let siteName: String
+    public let sourceKey: String?
     public let videoID: String
     public let episodeID: String
     public let episodeName: String
@@ -12,7 +13,7 @@ public struct DownloadSource: Codable, Hashable, Sendable {
     public let flag: String
     public let detailID: String?
     public init(site: Site, videoID: String, episode: Episode) {
-        siteKey = site.key; siteName = site.name; self.videoID = videoID
+        siteKey = site.key; siteName = site.name; sourceKey = site.sourceKey; self.videoID = videoID
         episodeID = episode.id; episodeName = episode.name; address = episode.address; flag = episode.flag; detailID = episode.videoID
     }
     public var episode: Episode { Episode(id: episodeID, name: episodeName, address: address, flag: flag, videoID: detailID) }
@@ -22,14 +23,30 @@ public struct DownloadSource: Codable, Hashable, Sendable {
 
 extension DownloadItem {
     /// The history entry the episode has when it streams from its source, so playing the saved copy records the
-    /// same progress and the same Continue Watching (#960). Nil once the source is no longer in the subscription.
+    /// same progress and the same Continue Watching (#960). If the source left the subscription, an offline-only
+    /// context keeps the cached episode resumable without asking it to seek online.
     public func historyContext(in subscription: Subscription?) -> PlaybackHistoryContext? {
-        guard let subscription, let site = subscription.sites.first(where: { $0.key == source.siteKey }) else { return nil }
-        var context = PlaybackHistoryContext(origin: site.origin(or: subscription.origin), sourceKey: site.sourceKey, sourceName: site.name,
-                                             videoID: source.videoID, videoName: title, poster: poster,
-                                             episodeID: source.episodeID, episodeName: source.episodeName, episodeFlag: source.flag)
+        if let subscription, let site = subscription.sites.first(where: { $0.key == source.siteKey }) {
+            var context = PlaybackHistoryContext(origin: site.origin(or: subscription.origin), sourceKey: site.sourceKey, sourceName: site.name,
+                                                 videoID: source.videoID, videoName: title, poster: poster,
+                                                 episodeID: source.episodeID, episodeName: source.episodeName, episodeFlag: source.flag)
+            context.posterHeaders = posterHeaders.isEmpty ? nil : posterHeaders
+            context.officialPage = OfficialVideoPage.validated(source.address)
+            return context
+        }
+        return offlineHistoryContext
+    }
+
+    /// A stable, local-only history identity for a download whose source no longer exists.
+    public var offlineHistoryContext: PlaybackHistoryContext {
+        let encoded = source.siteKey.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? "source"
+        let origin = URL(string: "tvbox-offline://\(encoded)")!
+        var context = PlaybackHistoryContext(origin: origin, sourceKey: source.sourceKey ?? source.siteKey,
+                                             sourceName: source.siteName, videoID: source.videoID, videoName: title,
+                                             poster: poster, episodeID: source.episodeID,
+                                             episodeName: source.episodeName, episodeFlag: source.flag)
         context.posterHeaders = posterHeaders.isEmpty ? nil : posterHeaders
-        context.officialPage = OfficialVideoPage.validated(source.address)
+        context.officialPage = nil
         return context
     }
 }
@@ -201,6 +218,8 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     }
     /// Resolves an episode to its current media address; set by the app, which knows the sources.
     @ObservationIgnored public var resolver: (@MainActor @Sendable (DownloadItem) async throws -> Channel)?
+    /// Called after download rows are deleted, so cached-only history can be cleaned too.
+    @ObservationIgnored public var onRemove: (([DownloadItem]) -> Void)?
     /// Called each time a download starts running. The iOS app uses it to keep downloads going in the background.
     @ObservationIgnored public var onStart: (@MainActor () -> Void)?
     /// While it is on, watching a download leaves its resume position as it was (#3021).
@@ -340,11 +359,13 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     }
 
     public func remove(_ ids: [String]) {
+        let removed = items.filter { ids.contains($0.id) }
         for id in ids {
             stop(id)
             try? FileManager.default.removeItem(at: folder(id))
         }
         items.removeAll { ids.contains($0.id) }
+        if !removed.isEmpty { onRemove?(removed) }
         save(); schedule()
         Task { await measure() }
     }

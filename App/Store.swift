@@ -355,6 +355,7 @@ import TVCore
         let entries = playbackHistory.visibleEntries(hiding: hiddenSources) { context in
             // A title shows under the address this device's subscription has, when it is watched under two (#2064).
             guard context.sourceKey != CloudFiles.sourceKey else { return true }
+            if context.origin.scheme == "tvbox-offline" { return true }
             return present.contains("\(context.origin.absoluteString)|\(context.sourceKey)")
         }
         visibleHistoryCache = (stamp, entries)
@@ -463,6 +464,10 @@ import TVCore
         playbackDefaults = library.playback
         playbackHistory = library.history
         profileFolder = library.folder
+        DownloadLibrary.shared.onRemove = { [playbackHistory] removed in
+            let ids = Set(removed.map { $0.offlineHistoryContext.id })
+            playbackHistory.remove(ids)
+        }
         if defaults === UserDefaults.standard && !Self.isolated(defaults) {
             // Comics are each profile's too (#7714, #7700). A comic source's own data is the device's, by its key: it
             // stays while any profile still has the source.
@@ -2614,6 +2619,11 @@ import TVCore
         resumingHistoryID = entry.id
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
         if entry.context.sourceKey == CloudFiles.sourceKey { return resumeFile(entry) }
+        if entry.context.origin.scheme == "tvbox-offline",
+           let saved = DownloadLibrary.shared.items.first(where: { $0.status == .completed && $0.offlineHistoryContext.id == entry.id }) {
+            playing = savedChannel(saved)
+            return
+        }
         guard let config = subscription, let client = historyClient(entry) else {
             // The source is gone (#3410): instead of dead-ending with an error, search the current
             // sources by the saved title and let the user pick one — the same route Discover's
@@ -2630,7 +2640,7 @@ import TVCore
         let site = client.site
         // An episode saved on this device plays from it, where it stopped, with no request to the source (#960).
         let savedEpisode = Episode(id: entry.context.episodeID, name: entry.context.episodeName, address: "", flag: entry.context.episodeFlag)
-        if !entry.completed, let saved = DownloadLibrary.shared.item(for: DownloadSource(site: site, videoID: entry.context.videoID, episode: savedEpisode)),
+        if let saved = DownloadLibrary.shared.item(for: DownloadSource(site: site, videoID: entry.context.videoID, episode: savedEpisode)),
            saved.status == .completed {
             playing = savedChannel(saved)
             return
