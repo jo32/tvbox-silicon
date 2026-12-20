@@ -3457,6 +3457,9 @@
 "Select Chapters" = "選擇章節";
 "Cache All" = "全部快取";
 "Cache Unread" = "快取未讀章節";
+"Cache Next Unread" = "快取接下來未讀章節";
+"1 Chapter" = "1 章";
+"%lld Chapters" = "%lld 章";
 "Cached Chapters" = "已快取章節";
 "%lld selected" = "已選擇 %lld 項";
 "Cached Comics" = "已快取漫畫";
