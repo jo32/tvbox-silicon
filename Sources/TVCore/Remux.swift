@@ -98,6 +98,18 @@ public enum Remux {
     /// positions match its subtitle menu; bitmap tracks and translated twins are left to their own renderers.
     public static func textSubtitles(_ url: URL) -> [RemuxTextSubtitleTrack] { session(url)?.textSubtitles ?? [] }
 
+    /// How far ahead AVPlayer is asked to buffer a repackaged stream (seconds), sized to the device's memory.
+    /// Loopback HTTP runs at gigabit speed, so leaving `preferredForwardBufferDuration` at 0 lets AVPlayer
+    /// pull 100+ seconds of 4K segments into `mediaplaybackd` / `videocodecd` / `mediaparserd` (>1.5 GB on a
+    /// 3 GB Apple TV), pushing the device into Jetsam OOM during multi-episode playback.
+    public static func forwardBufferDuration(physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> Double {
+        #if os(macOS)
+        return 60
+        #else
+        return physicalMemory <= 4 << 30 ? 20 : 30
+        #endif
+    }
+
     /// Whether `url` is served by the repackager: a file (`open`) or an HLS stream (`HLSRemux`).
     public static func isRemuxed(_ url: URL) -> Bool { identifier(url).map(RemuxStore.shared.contains) ?? false }
 
