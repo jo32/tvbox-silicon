@@ -3215,6 +3215,12 @@
 "Don't Search These Sources" = "Don't Search These Sources";
 "Limited" = "Limited";
 "Sources to Search" = "Sources to Search";
+"New Search Group" = "New Search Group";
+"Group Name" = "Group Name";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "The sources ticked now are kept as this group. Tap the group later to search just them again.";
+"Save Current Ticks as a Group" = "Save Current Ticks as a Group";
+"All but %lld sources" = "All but %lld sources";
+"Update to Current Ticks" = "Update to Current Ticks";
 "Search Every Source" = "Search Every Source";
 "New sources are searched automatically." = "New sources are searched automatically.";
 "New sources wait until you tick them." = "New sources wait until you tick them.";

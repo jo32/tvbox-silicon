@@ -102,3 +102,33 @@ private func source(_ key: String) -> Site {
     defaults.set(true, forKey: SearchModel.restrictsKey)
     #expect(SearchModel.carriedChoice(defaults) == "site-a")
 }
+
+/// Saved groups (#3404, #6983): a named snapshot switches the whole scope in one tap.
+@Test @MainActor func savedGroupsSwitchTheWholeScope() throws {
+    let (scope, defaults, suite) = try fresh()
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let a = source("a"), b = source("b"), c = source("c")
+    scope.setMode(.only, sites: [a, b, c], origin: origin)
+    scope.set([c], origin: origin, included: false)
+    scope.saveGroup(named: " 4K ")
+    #expect(scope.groups.map(\.name) == ["4K"])
+    #expect(scope.isCurrent(scope.groups[0]))
+
+    // Back to everything, then one tap restores the group.
+    scope.reset()
+    #expect(!scope.isLimited)
+    scope.apply(scope.groups[0])
+    #expect(scope.mode == .only)
+    #expect(scope.includes(a, origin: origin) && scope.includes(b, origin: origin))
+    #expect(!scope.includes(c, origin: origin))
+
+    // Groups survive a relaunch; renaming, updating and deleting stick too.
+    let again = SearchSources(defaults: defaults)
+    #expect(again.groups.map(\.name) == ["4K"])
+    again.renameGroup(again.groups[0].id, to: "Cloud")
+    again.reset()
+    again.updateGroup(again.groups[0].id)
+    #expect(again.isCurrent(again.groups[0]))
+    again.deleteGroup(again.groups[0].id)
+    #expect(SearchSources(defaults: defaults).groups.isEmpty)
+}

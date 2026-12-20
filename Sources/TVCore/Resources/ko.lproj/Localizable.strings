@@ -3212,6 +3212,12 @@
 "Don't Search These Sources" = "이 소스들 검색 안 함";
 "Limited" = "제한됨";
 "Sources to Search" = "검색할 소스";
+"New Search Group" = "새 검색 그룹";
+"Group Name" = "그룹 이름";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "지금 선택한 소스가 이 그룹으로 저장됩니다. 나중에 그룹을 누르면 그 소스만 검색합니다.";
+"Save Current Ticks as a Group" = "현재 선택을 그룹으로 저장";
+"All but %lld sources" = "%lld개를 제외한 전체";
+"Update to Current Ticks" = "현재 선택으로 업데이트";
 "Search Every Source" = "모든 소스 검색";
 "New sources are searched automatically." = "새 소스는 자동으로 검색됩니다.";
 "New sources wait until you tick them." = "새 소스는 체크해야 검색됩니다.";

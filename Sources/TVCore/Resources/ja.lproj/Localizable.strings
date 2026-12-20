@@ -3212,6 +3212,12 @@
 "Don't Search These Sources" = "これらのソースを検索しない";
 "Limited" = "限定中";
 "Sources to Search" = "検索対象";
+"New Search Group" = "新しい検索グループ";
+"Group Name" = "グループ名";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "現在チェックしたソースがこのグループとして保存されます。後でグループをタップすると、それらだけを検索します。";
+"Save Current Ticks as a Group" = "現在のチェックをグループとして保存";
+"All but %lld sources" = "%lld 件を除くすべて";
+"Update to Current Ticks" = "現在のチェックに更新";
 "Search Every Source" = "すべてのソースを検索";
 "New sources are searched automatically." = "新しいソースは自動で検索されます。";
 "New sources wait until you tick them." = "新しいソースはチェックするまで検索しません。";
