@@ -4648,3 +4648,5 @@
 "Licensed" = "已獲授權";
 "Upcoming" = "即將連載";
 "This source lists no categories." = "這個來源沒有列出分類。";
+"Detail Description Follows the App's Language" = "影片介紹跟隨介面語言";
+"A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "詳情頁的影片介紹會在簡體和繁體中文之間轉換，與 App 的介面語言一致。";

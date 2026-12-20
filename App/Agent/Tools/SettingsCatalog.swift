@@ -225,6 +225,9 @@ import TVCore
         list.append(flag("source_text_script", ContentText.key, "Show Source Text in the App's Script", page: general, standard: false,
                          anchor: "contentScript", keywords: ["simplified", "traditional", "script", "简体", "繁体", "繁體", "简繁", "转换"],
                          available: { _ in ContentText.offered }))
+        list.append(flag("detail_description_script", DetailScript.key, "Detail Description Follows the App's Language", page: general, standard: true,
+                         anchor: "detailScript", keywords: ["detail", "description", "synopsis", "overview", "simplified", "traditional", "script", "简介", "详情", "繁简", "转换"],
+                         available: { _ in DetailScript.offered() }))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         // The kinds turned off under it (#8169), as the page's switches keep them: a comma-separated list of kind names.

@@ -1150,6 +1150,7 @@ struct FormSettingsView: View {
     /// The language picked here, "" for the system's.
     @State private var language = AppLanguage.launched
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
+    @StoredSetting(DetailScript.key) private var detailDescriptionScript = true
     #endif
     #if os(iOS)
     /// Whether Trakt has a sign-in, for its tile; read again whenever Settings shows.
@@ -2025,6 +2026,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     /// Expand Category Filters, on the Appearance page (#2113).
     case categoryFilterRows
     case contentScript
+    case detailScript
     /// Which sites' scores show (#5393), on the Appearance page.
     case ratingSources
     case playback
@@ -2114,7 +2116,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .mediaBadges, .categoryFilterRows, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -2141,7 +2143,7 @@ enum SettingsRowAnchor {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
-            .tabBarLabels, .collapseTabBar, .language, .contentScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
+            .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
@@ -2270,6 +2272,7 @@ private extension FormSettingsView {
             }
         }
         if ContentText.offered { contentScriptToggle }
+        if DetailScript.offered() { detailScriptToggle }
     }
 
     var contentScriptToggle: some View {
@@ -2280,6 +2283,17 @@ private extension FormSettingsView {
         .settingsSwitch()
         .accessibilityIdentifier("settings.contentScript")
         .settingsAnchor(.contentScript)
+    }
+
+    /// On by default (#8290, #8291): a film's description on its detail page follows the app's script.
+    var detailScriptToggle: some View {
+        Toggle(isOn: $detailDescriptionScript) {
+            FormLabel(symbol: "text.alignleft", tint: .blue, title: L10n.text("Detail Description Follows the App's Language"),
+                      subtitle: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("settings.detailScript")
+        .settingsAnchor(.detailScript)
     }
     #endif
 
@@ -2586,6 +2600,10 @@ private extension FormSettingsView {
             add(.contentScript, title: L10n.text("Show Source Text in the App's Script"), section: secGeneral,
                 keywords: ["simplified", "traditional", "script", "convert", "简体", "繁体", "繁體", "简繁", "繁簡", "转换", "轉換"])
         }
+        if DetailScript.offered() {
+            add(.detailScript, title: L10n.text("Detail Description Follows the App's Language"), section: secGeneral,
+                keywords: ["detail", "description", "synopsis", "overview", "simplified", "traditional", "script", "convert", "简介", "詳情", "详情", "繁简", "简体", "繁体", "轉換", "转换"])
+        }
         if #available(iOS 26, *) {
             add(.collapseTabBar, title: L10n.text("Collapse Tab Bar When Scrolling"), section: secGeneral,
                 keywords: ["tab", "collapse", "scroll", "标签栏", "收起", "滚动"])
@@ -2596,6 +2614,10 @@ private extension FormSettingsView {
         if ContentText.offered {
             add(.contentScript, title: L10n.text("Show Source Text in the App's Script"), section: secGeneral,
                 keywords: ["simplified", "traditional", "script", "convert", "简体", "繁体", "繁體", "简繁", "繁簡", "转换", "轉換"])
+        }
+        if DetailScript.offered() {
+            add(.detailScript, title: L10n.text("Detail Description Follows the App's Language"), section: secGeneral,
+                keywords: ["detail", "description", "synopsis", "overview", "simplified", "traditional", "script", "convert", "简介", "詳情", "详情", "繁简", "简体", "繁体", "轉換", "转换"])
         }
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
@@ -3300,6 +3322,7 @@ struct AppearanceSettingsView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @AppStorage(CategoryFilterRows.key) private var expandsCategoryFilters = false
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
+    @StoredSetting(DetailScript.key) private var detailDescriptionScript = true
     /// The language picked here, "" for the system's (#3617).
     @State private var language = AppLanguage.launched
     var body: some View {
@@ -3349,6 +3372,15 @@ struct AppearanceSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.contentScript")
                     .settingsAnchor(.contentScript)
+                }
+                if DetailScript.offered() {
+                    Toggle(isOn: $detailDescriptionScript) {
+                        FormLabel(symbol: "text.alignleft", tint: .blue, title: L10n.text("Detail Description Follows the App's Language"),
+                                  subtitle: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.detailScript")
+                    .settingsAnchor(.detailScript)
                 }
             }
             SettingsGroup(footer: MediaBadgeSetting.note) {
@@ -4388,6 +4420,7 @@ struct TVSettingsView: View {
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
+    @StoredSetting(DetailScript.key) private var detailDescriptionScript = true
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     // Both already steer playback here (ad segments are cut, the controls can stay up) but had no row.
     @StoredSetting(AdSkip.key) private var skipsAds = true
@@ -4459,6 +4492,12 @@ struct TVSettingsView: View {
                 TVSettingsSection(footer: L10n.text("Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language.")) {
                     TVSettingsToggle(title: L10n.text("Show Source Text in the App's Script"), isOn: $showsContentInAppScript)
                         .accessibilityIdentifier("settings.contentScript")
+                }
+            }
+            if DetailScript.offered() {
+                TVSettingsSection(footer: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language.")) {
+                    TVSettingsToggle(title: L10n.text("Detail Description Follows the App's Language"), isOn: $detailDescriptionScript)
+                        .accessibilityIdentifier("settings.detailScript")
                 }
             }
             TVSettingsSection(title: L10n.text("Playback"), footer: playbackFooter) {

@@ -4650,3 +4650,5 @@
 "Licensed" = "ライセンス取得済み";
 "Upcoming" = "連載予定";
 "This source lists no categories." = "このソースにはカテゴリがありません。";
+"Detail Description Follows the App's Language" = "詳細ページのあらすじをアプリの言語に合わせる";
+"A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "詳細ページの作品紹介を、アプリの言語に合わせて簡体字と繁体字の間で変換します。";
