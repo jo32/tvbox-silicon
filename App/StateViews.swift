@@ -219,15 +219,23 @@ struct ErrorState: View {
     var goBack: (() -> Void)?
     var busy = false
     var backTitle = L10n.text("Back to sources")
-    /// A drive's sign-in is missing or expired: offer Cloud Drive Accounts beside Retry, as a drive's folder
-    /// page does, so signing out and back in is one tap away (#8208).
-    var driveAccounts = false
+    /// The drive whose saved sign-in it refused (#8208): signing in again leads, opening that drive's row in Cloud Drive
+    /// Accounts, and Retry follows it.
+    var signInAgain: CloudProvider? = nil
 
     var body: some View {
-        StateMessage(symbol: symbol, title: title, message: message, tone: .problem, details: details, hasActions: retry != nil || alternate != nil || next != nil || goBack != nil || driveAccounts) {
+        StateMessage(symbol: symbol, title: title, message: message, tone: .problem, details: details, hasActions: retry != nil || alternate != nil || next != nil || goBack != nil || signInAgain != nil) {
+            if let signInAgain {
+                RouteLink { CloudDriveView(expired: signInAgain) } label: {
+                    Label { Text(L10n.text("Sign In Again")) } icon: { MenuIcon.pageImage("person.crop.circle.badge.plus") }
+                        .padding(.horizontal, 12)
+                }
+                .controlButton(prominent: true)
+                .accessibilityIdentifier("state.signInAgain")
+            }
             if let retry {
-                Button(action: retry) { Label(L10n.text("Retry"), systemImage: "arrow.clockwise").padding(.horizontal, 12) }
-                    .controlButton(prominent: true).disabled(busy)
+                Button(action: retry) { Label(L10n.text("Retry"), systemImage: "arrow.clockwise").padding(.horizontal, signInAgain == nil ? 12 : 8) }
+                    .controlButton(prominent: signInAgain == nil).disabled(busy)
             }
             if let alternate {
                 Button(action: alternate.perform) { Label(alternate.title, systemImage: alternate.symbol).padding(.horizontal, 8) }
@@ -236,10 +244,6 @@ struct ErrorState: View {
             if let next {
                 Button(action: next.perform) { Label(next.title, systemImage: next.symbol).padding(.horizontal, 8) }
                     .controlButton().disabled(busy)
-            }
-            if driveAccounts {
-                RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")).padding(.horizontal, 8) }
-                    .controlButton()
             }
             if let goBack {
                 Button(action: goBack) { Text(backTitle).padding(.horizontal, 8) }.controlButton()

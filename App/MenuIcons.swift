@@ -177,6 +177,12 @@ enum MenuIcon {
         return Image("m-" + name)
     }
 
+    /// The Kubai symbol for a button on a page, sized by the button's `.font` as the SF Symbols beside it are. `image(_:)`
+    /// goes through a UIImage, which keeps the symbol's own size: on Apple TV it drew at half the size of the words.
+    static func pageImage(_ symbol: String) -> Image {
+        kubai[symbol].map { Image("m-" + $0) } ?? Image(systemName: symbol)
+    }
+
     #if canImport(UIKit)
     /// The same for UIKit menus (UIAction / UIMenu images, e.g. the player's menus).
     static func uiImage(_ symbol: String) -> UIImage? {

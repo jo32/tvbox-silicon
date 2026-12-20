@@ -2424,19 +2424,26 @@ struct SiteView: View {
                         if initialLoading { PosterSkeletonGrid().loadingFocus { dismiss() } }
                         if let error = browser.error {
                             let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Try again, or choose another source to keep watching."))
+                            // A drive that refused its saved sign-in says so and leads to signing in again (#8208); a
+                            // server's password isn't kept in Cloud Drive Accounts, so servers keep the plain error.
+                            let expired = browser.errorNeedsDriveSignIn ? CloudProvider.expired(site, store) : nil
                             ErrorState(
-                                title: L10n.text("Unable to load this source"),
-                                message: shown.message,
+                                title: expired == nil ? L10n.text("Unable to load this source") : L10n.text("Sign-In Expired"),
+                                message: expired.map { L10n.text("%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files.", $0.name) } ?? shown.message,
                                 details: shown.details,
+                                symbol: expired == nil ? "exclamationmark.triangle.fill" : "person.crop.circle.badge.exclamationmark.fill",
                                 retry: { startRequest { await browser.load(browser.request, client: client) } },
                                 goBack: { dismiss() },
                                 busy: browser.busy,
-                                // A drive source whose sign-in expired offers the accounts page, as its
-                                // folder page does (#8208); a server's password isn't kept there.
-                                driveAccounts: browser.errorNeedsDriveSignIn
-                                    && CloudFilesSource.drive(of: site)?.isAccount == true
+                                signInAgain: expired
                             )
                             .padding(.vertical, browser.videos.isEmpty ? 24 : 8)
+                            // Signing in again saves the drive's accounts: the page loads again behind Cloud Drive
+                            // Accounts, so coming back shows the files.
+                            .onReceive(NotificationCenter.default.publisher(for: CloudFiles.drivesChanged)) { _ in
+                                guard browser.errorNeedsDriveSignIn, !browser.busy else { return }
+                                startRequest { await browser.load(browser.request, client: client) }
+                            }
                         }
                         if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil { EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching.")) }
                         let landscape = showsBilibiliTiles
