@@ -245,6 +245,9 @@ struct MusicHeaderButtonRow<Content: View>: View {
             content(true, true).fixedSize()
             content(true, false).fixedSize()
             content(false, false).fixedSize()
+            ScrollView(.horizontal, showsIndicators: false) {
+                content(false, false).fixedSize()
+            }
         }
     }
 }
@@ -267,7 +270,6 @@ struct MusicOwnPlayButtons: View {
             }
             .disabled(tracks.isEmpty)
         }
-        .fixedSize()
     }
 
     /// At most `MusicCollections.trackLimit` songs, from a little before `start`, so a queue of a large library stays
