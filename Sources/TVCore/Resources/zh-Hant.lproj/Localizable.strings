@@ -4053,6 +4053,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python 和 JavaScript 外掛來源透過 ENV 讀取這些值，例如網站的 Cookie。單一訂閱的值會覆蓋所有訂閱的值，兩者都會覆蓋同名的網盤登入資訊。JAR 外掛來源不會讀取。";
 "No subscription has Python or JavaScript sources." = "沒有訂閱包含 Python 或 JavaScript 外掛來源。";
 "%lld sent to sources" = "向外掛來源提供 %lld 項";
+"Removed subscription" = "已刪除的訂閱";
+"Delete All Values" = "刪除全部值";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "刪除這個已刪除訂閱的變數、Cookie 和網盤授權？";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "此訂閱中的外掛來源透過 ENV 讀取這些值。網盤登入資訊只提供給你允許的訂閱；外掛來源首次讀取時會詢問你。";
 "Drive Access" = "網盤存取權限";
 "%@ sign-in" = "%@登入資訊";
