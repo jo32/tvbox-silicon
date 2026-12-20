@@ -527,6 +527,20 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(PlaybackHistory(file: file).entries.count == 1)
 }
 
+@Test @MainActor func removingCachedHistoryKeepsOnlineCopyOfTheSameTitle() async throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let history = PlaybackHistory(file: file)
+    let online = historyContext()
+    let offline = online.moved(to: URL(string: "tvbox-offline://source")!)
+    history.record(online, position: 100, duration: 1800, now: Date(timeIntervalSince1970: 10))
+    history.record(offline, position: 200, duration: 1800, now: Date(timeIntervalSince1970: 20))
+    #expect(history.entries.count == 2)
+    history.removeExact([offline.id])
+    #expect(history.entries.map(\.id) == [online.id])
+    #expect(await history.flushPersistence())
+}
+
 @Test func detailsOpenedAsAnotherIDKeepTheOpenedIDForHistoryAndTheEpisodesOwnIDs() {
     // A folder-like plugin answers a share's details with the movie's own ID (#6032).
     let episodes = [Episode(id: "share/1", name: "Episode 1", address: "a", flag: "line", videoID: "share-id")]

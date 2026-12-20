@@ -590,6 +590,10 @@ struct WatchNowTVCategoryRail: View {
 @MainActor @Observable final class WatchNowHeroState {
     var selected: String?
     var scrollY: CGFloat = 0
+    /// The phone hero's fractional page while a swipe moves it, and whether one is moving it: the backdrop mixes
+    /// the two covers by this, as Discover's does, instead of flipping with the selection (#7840).
+    var pageProgress: CGFloat = 0
+    var dragging = false
     var paints: [String: DiscoverPaint] = [:]
     var details: [String: TMDBMatch.Details] = [:]
     var paint: DiscoverPaint? { selected.flatMap { paints[$0] } }

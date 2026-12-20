@@ -31,6 +31,19 @@ public enum SourceVariables {
         NotificationCenter.default.post(name: changed, object: nil)
     }
 
+    /// `variables` without the ones kept for `configs`: a removed subscription's own values go, every
+    /// subscription's (`config` nil) and other subscriptions' stay.
+    public static func removing(_ configs: Set<String>, from variables: [SourceVariable]) -> [SourceVariable] {
+        variables.filter { $0.config.map { !configs.contains($0) } ?? true }
+    }
+
+    /// Forgets the values kept for `configs`, when there are any.
+    public static func forget(configs: Set<String>) {
+        guard !configs.isEmpty, let variables = try? load() else { return }
+        let kept = removing(configs, from: variables)
+        if kept.count != variables.count { try? save(kept) }
+    }
+
     /// What a source of the subscription at `config` gets: every subscription's values, then its own over them.
     public static func values(for config: String, in variables: [SourceVariable]) -> [String: String] {
         var values: [String: String] = [:]

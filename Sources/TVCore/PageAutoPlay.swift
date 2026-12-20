@@ -24,6 +24,14 @@ public enum PageAutoPlay {
         autoPlays && (episodes <= 1 || series)
     }
 
+    /// Whether a watch page opened from Continue Watching resumes as it appears. The first appearance always
+    /// does — the tap that opened it asked for the video (#4691). Coming back to the page (from the uploader's
+    /// page, another tab) resumes only with Play Automatically on: with it off the page waits on its cover for
+    /// Play, instead of starting behind the viewer's back (#8137).
+    public static func resumes(returning: Bool, autoPlays: Bool) -> Bool {
+        !returning || autoPlays
+    }
+
     /// The episode a page starts: where the viewer stopped (the next one once that is finished), else the first of
     /// the line shown, else the first of any line.
     public static func episode(history: PlaybackHistoryEntry?, line: [Episode], all: [Episode]) -> Episode? {

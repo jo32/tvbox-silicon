@@ -230,7 +230,8 @@ struct StorageUsage: Sendable, Equatable {
         if LocalCacheFiles.clears(path) { return .cache }
         if ["/com.tvbox.yingxia/Manga", "/com.tvbox.yingxia/Novel"].contains(where: path.contains) { return .reading }
         if ["/com.tvbox.yingxia/Embedded", "/com.tvbox.yingxia/JarHost", "/com.tvbox.yingxia/PluginDownloads",
-            "/com.tvbox.yingxia/LXSources", "/com.tvbox.yingxia/MusicExtensions"].contains(where: path.contains) { return .plugins }
+            "/com.tvbox.yingxia/LXSources", "/com.tvbox.yingxia/MusicExtensions",
+            "/com.tvbox.yingxia/Scripts"].contains(where: path.contains) { return .plugins }
         // The rest of Caches and tmp: Clear Local Cache never touches it (`LocalCacheFiles`).
         return .other
     }

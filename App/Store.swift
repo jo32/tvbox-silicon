@@ -358,6 +358,7 @@ import TVCore
         let entries = playbackHistory.visibleEntries(hiding: hiddenSources) { context in
             // A title shows under the address this device's subscription has, when it is watched under two (#2064).
             guard context.sourceKey != CloudFiles.sourceKey else { return true }
+            if context.origin.scheme == "tvbox-offline" { return true }
             return present.contains("\(context.origin.absoluteString)|\(context.sourceKey)")
         }
         visibleHistoryCache = (stamp, entries)
@@ -545,6 +546,9 @@ import TVCore
         }
         ComicDownloadLibrary.shared.wake()
         #endif
+        // Removing a download drops its offline Continue Watching row from the open profile's history; once every
+        // stored property is set, as it reads `self`.
+        bindDownloadRemoval()
         setUpListening()
         // A liked song keeps the cover and catalogs found for it while it played (#3865).
         music.trackWidened = { [weak self] track in self?.favorites.widen(track) }
@@ -594,6 +598,17 @@ import TVCore
     /// Whether this store uses `Profiles.shared` (ordinary app runs, not tests or QA's isolated data).
     private var usesProfiles: Bool { baseDefaults === UserDefaults.standard && !Self.isolated(baseDefaults) }
 
+    /// The download library is shared across profiles; resolve the open profile's history at removal time.
+    private func bindDownloadRemoval() {
+        DownloadLibrary.shared.onRemove = Self.downloadRemovalHandler { [weak self] in self?.playbackHistory }
+    }
+
+    static func downloadRemovalHandler(history: @escaping @MainActor () -> PlaybackHistory?) -> @MainActor ([DownloadItem]) -> Void {
+        { removed in
+            history()?.removeExact(Set(removed.map { $0.offlineHistoryContext.id }))
+        }
+    }
+
     /// Whether another profile can open now: not while a subscription loads into this one, nor in tests or QA's
     /// isolated data.
     var switchesProfiles: Bool { !importing && usesProfiles }
@@ -619,6 +634,7 @@ import TVCore
         playbackDefaults = library.playback
         playbackHistory = library.history
         profileFolder = library.folder
+        bindDownloadRemoval()
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)
@@ -1294,6 +1310,21 @@ import TVCore
         let removed = subscriptions.filter { addresses.contains($0.address) }
         guard !removed.isEmpty else { return }
         let removedLiveSources = removed.flatMap { documents[$0.address]?.lives ?? [] }
+        // What was saved for the removed subscriptions alone: their own Source Variables, cookies and drive
+        // answers are keyed by the config each site reads `ENV` under. A config another subscription still
+        // answers from keeps its values, and every subscription's values are never touched.
+        func configs(of entries: [SubscriptionEntry]) -> Set<String> {
+            var found: Set<String> = []
+            for entry in entries {
+                found.insert(entry.address)
+                if let document = documents[entry.address] {
+                    found.insert(document.origin.absoluteString)
+                    for site in document.sites { found.insert(site.origin(or: document.origin).absoluteString) }
+                }
+            }
+            return found
+        }
+        let orphaned = configs(of: removed).subtracting(configs(of: subscriptions.filter { !addresses.contains($0.address) }))
         subscriptions.removeAll { addresses.contains($0.address) }
         for entry in removed {
             documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
@@ -1301,6 +1332,11 @@ import TVCore
         }
         saveSubscriptionList()
         rebuildSubscription()
+        if !orphaned.isEmpty {
+            SourceVariables.forget(configs: orphaned)
+            SourceCookies.forget(configs: orphaned)
+            Task { await DriveAccess.shared.revoke(configs: orphaned) }
+        }
         pruneLiveFavorites(from: removedLiveSources)
     }
     /// Removing a live subscription must not leave its channels in Favorites: their addresses still play, so a stale
@@ -1652,7 +1688,7 @@ import TVCore
         VideoEnhancement.hdrKey: .bool, TMDBMatch.key: .bool, MetadataProxy.key: .bool, ErrorReports.key: .bool, PlaybackSkipLookup.enabledKey: .bool, PlaybackInfo.key: .bool,
         DolbyVisionFEL.key: .bool,
         // General and appearance
-        "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, "content.appScript": .bool,
+        "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
@@ -2616,6 +2652,12 @@ import TVCore
     func resumeHistory(_ entry: PlaybackHistoryEntry) async {
         resumingHistoryID = entry.id
         defer { if resumingHistoryID == entry.id, !Task.isCancelled { resumingHistoryID = nil } }
+        // A source may have disappeared since this online row was saved; a matching complete download still resumes locally.
+        // Not a finished episode: that one goes on to the next episode, which the source has to list.
+        if !entry.completed, let saved = DownloadLibrary.shared.completedItem(for: entry.context) {
+            playing = savedChannel(saved)
+            return
+        }
         if entry.context.sourceKey == CloudFiles.sourceKey { return resumeFile(entry) }
         guard let config = subscription, let client = historyClient(entry) else {
             // The source is gone (#3410): instead of dead-ending with an error, search the current

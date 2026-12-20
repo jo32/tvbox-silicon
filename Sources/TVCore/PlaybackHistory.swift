@@ -373,6 +373,14 @@ extension PlaybackHistoryEntry {
     }
 
     public func remove(_ id: String) { remove(Set([id])) }
+    /// Removes only these rows, without removing another subscription copy of the same title.
+    public func removeExact(_ ids: Set<String>) {
+        refreshPendingEntries()
+        guard !ids.isEmpty else { return }
+        for entry in entries where ids.contains(entry.id) { clean(entry) }
+        entries.removeAll { ids.contains($0.id) }
+        persist(); onChange?()
+    }
     /// Removing a line removes the title's copies under other addresses too, which the line stood for (#2064).
     public func remove(_ ids: Set<String>) {
         refreshPendingEntries()

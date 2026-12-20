@@ -2417,6 +2417,8 @@
 "In %@ days" = "In %@ days";
 "Other Seasons" = "Other Seasons";
 "No other seasons found on this source." = "No other seasons found on this source.";
+"All Seasons' Episodes" = "All Seasons' Episodes";
+"Some seasons could not be loaded and are left out: %@." = "Some seasons could not be loaded and are left out: %@.";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "Arrange Subscriptions";
@@ -3215,6 +3217,12 @@
 "Don't Search These Sources" = "Don't Search These Sources";
 "Limited" = "Limited";
 "Sources to Search" = "Sources to Search";
+"New Search Group" = "New Search Group";
+"Group Name" = "Group Name";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "The sources ticked now are kept as this group. Tap the group later to search just them again.";
+"Save Current Ticks as a Group" = "Save Current Ticks as a Group";
+"All but %lld sources" = "All but %lld sources";
+"Update to Current Ticks" = "Update to Current Ticks";
 "Search Every Source" = "Search Every Source";
 "New sources are searched automatically." = "New sources are searched automatically.";
 "New sources wait until you tick them." = "New sources wait until you tick them.";
@@ -3330,6 +3338,9 @@
 "This account can't open this folder on %@." = "This account can't open this folder on %@.";
 "%@ has no share named %@." = "%@ has no share named %@.";
 "Media Badges" = "Media Badges";
+"Badge Kinds" = "Badge Kinds";
+"Disc and Remux" = "Disc and Remux";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "Turn off a kind to hide those badges everywhere; the rest stay as they are.";
 "Icon Style" = "Icon Style";
 "System Symbols" = "System Symbols";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them.";
@@ -4049,6 +4060,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them.";
 "No subscription has Python or JavaScript sources." = "No subscription has Python or JavaScript sources.";
 "%lld sent to sources" = "%lld sent to sources";
+"Removed subscription" = "Removed subscription";
+"Delete All Values" = "Delete All Values";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "Delete this removed subscription's variables, cookies and drive access answers?";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one.";
 "Drive Access" = "Drive Access";
 "%@ sign-in" = "%@ sign-in";
@@ -4207,6 +4221,7 @@
 "Show Who Watched on Title Pages" = "Show Who Watched on Title Pages";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "Turn off Show Who Watched on Title Pages to hide them on a title's own page too.";
 "Plugin Cache" = "Plugin Cache";
+"Prepared plugins & sign-ins — kept: %@" = "Prepared plugins & sign-ins — kept: %@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept.";
 "Clear plugin cache" = "Clear plugin cache";
 "Clear the plugin cache?" = "Clear the plugin cache?";
@@ -4598,3 +4613,5 @@
 "Test succeeded. This service is ready to read your books." = "Test succeeded. This service is ready to read your books.";
 "Set up AI Voice in the voice picker first." = "Set up AI Voice in the voice picker first.";
 "Hello, this is a voice test." = "Hello, this is a voice test.";
+"Expand Category Filters" = "Expand Category Filters";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group.";

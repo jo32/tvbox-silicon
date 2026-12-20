@@ -73,6 +73,19 @@ public enum SourceCookies {
         return merged
     }
 
+    /// `cookies` without the ones kept for `configs`: a removed subscription's own cookies go, every
+    /// subscription's (`config` nil) and other subscriptions' stay.
+    public static func removing(_ configs: Set<String>, from cookies: [SourceCookie]) -> [SourceCookie] {
+        cookies.filter { $0.config.map { !configs.contains($0) } ?? true }
+    }
+
+    /// Forgets the cookies kept for `configs`, when there are any.
+    public static func forget(configs: Set<String>) {
+        guard !configs.isEmpty, let cookies = try? load() else { return }
+        let kept = removing(configs, from: cookies)
+        if kept.count != cookies.count { try? save(kept) }
+    }
+
     /// The sites with cookies for `config` (nil: every subscription), by name.
     public static func sites(in cookies: [SourceCookie], config: String?) -> [String] {
         Array(Set(cookies.filter { $0.config == config }.map(\.domain))).sorted()

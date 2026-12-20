@@ -21,6 +21,30 @@ public enum PluginCache {
         return total
     }
 
+    /// What the plugin folders hold that clearing never touches: prepared (converted) plugins and their runtimes,
+    /// plugin profiles and their sign-ins, music scripts, and a running plugin's session. The storage card counts
+    /// all of it as Plugins, so without this line its slice and the clearable figure above couldn't be reconciled
+    /// (#8063): card Plugins = `bytes()` + this. Walks folders: call it off the main actor.
+    public static func keptBytes() async -> Int64 {
+        max(0, roots.reduce(0) { $0 + allocatedBytes(in: $1) } - (await bytes()))
+    }
+
+    /// Every folder the storage card counts as Plugins, in both homes a platform may keep them in (Application
+    /// Support, or Caches where that is all tvOS allows; a folder that doesn't exist measures zero).
+    private static var roots: [URL] {
+        let manager = FileManager.default
+        let names = ["EmbeddedPlugins", "EmbeddedNode", "EmbeddedPython", "LXSources", "MusicExtensions"]
+        var roots = [FileManager.SearchPathDirectory.applicationSupportDirectory, .cachesDirectory].flatMap { directory in
+            names.map { manager.urls(for: directory, in: .userDomainMask)[0]
+                .appendingPathComponent("com.tvbox.yingxia/" + $0, isDirectory: true) }
+        }
+        let caches = manager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        roots += ["JarHost", "PluginDownloads", "Scripts"].map {
+            caches.appendingPathComponent("com.tvbox.yingxia/" + $0, isDirectory: true)
+        }
+        return roots
+    }
+
     /// Clears it; returns what is left to clear (a session that ended meanwhile, a package that just came down).
     /// Idle JavaScript sessions close first, so no source keeps running code whose stored copy is gone; one still
     /// answering a call finishes it and is not handed out again (`ScriptRuntime.forgetAll`).
