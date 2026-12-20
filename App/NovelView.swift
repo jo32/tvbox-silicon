@@ -224,9 +224,11 @@ struct NovelExploreBrowse: View {
                 EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"), message: L10n.text("This source has no explore lists. Search it instead."))
             }
             }
+            #if !os(tvOS)
             // Tapping the lists or results puts the keyboard away without eating the tap:
             // category chips and books still receive it (simultaneous, not exclusive).
             .simultaneousGesture(TapGesture().onEnded { if searchFocused { searchFocused = false } })
+            #endif
         }
         .task(id: revision) { if loadedRevision != revision { await load() } }
         // Picking a category leaves the search and shows that list again.
@@ -283,9 +285,10 @@ struct NovelExploreBrowse: View {
             #else
             .frame(width: searchFocused || !query.isEmpty ? 240 : 96, height: SourceStrip.controlSize)
             .glassOrFill(.regular, Color.primary.opacity(0.06), in: Capsule())
-            #endif
+            // The whole capsule focuses the field. Not on Apple TV: there the field takes the remote's press itself.
             .contentShape(Capsule())
             .onTapGesture { searchFocused = true }
+            #endif
             .animation(.easeInOut(duration: 0.2), value: searchFocused)
             .animation(.easeInOut(duration: 0.2), value: query.isEmpty)
         }
