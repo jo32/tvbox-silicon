@@ -47,10 +47,11 @@ enum NovelSpeechScript {
     }
 }
 
-/// A voice to read with: one of Kokoro's (its speaker index), or the system's.
+/// A voice to read with: one of Kokoro's (its speaker index), the system's, or the viewer's own speech service (#8192).
 enum NovelVoice: Hashable, Identifiable {
     case kokoro(Int)
     case system
+    case ai
 
     static let defaultKokoro = NovelVoice.kokoro(Kokoro.speakers.firstIndex(of: "zf_001") ?? 3)
 
@@ -58,11 +59,13 @@ enum NovelVoice: Hashable, Identifiable {
         switch self {
         case .kokoro(let speaker): "kokoro:" + (Kokoro.speakers.indices.contains(speaker) ? Kokoro.speakers[speaker] : "\(speaker)")
         case .system: "system"
+        case .ai: "ai"
         }
     }
 
     init?(id: String) {
         if id == "system" { self = .system; return }
+        if id == "ai" { self = .ai; return }
         guard id.hasPrefix("kokoro:"), Kokoro.isAvailable else { return nil }
         let name = String(id.dropFirst("kokoro:".count))
         guard let index = Kokoro.speakers.firstIndex(of: name) else { return nil }
@@ -71,10 +74,11 @@ enum NovelVoice: Hashable, Identifiable {
 
     var isKokoro: Bool { if case .kokoro = self { true } else { false } }
 
-    /// "Female 3", "Male 12", "English · Maple", or "System Voice".
+    /// "Female 3", "Male 12", "English · Maple", "System Voice", or "AI Voice".
     var title: String {
         switch self {
         case .system: return L10n.text("System Voice")
+        case .ai: return L10n.text("AI Voice")
         case .kokoro(let speaker):
             guard Kokoro.speakers.indices.contains(speaker) else { return "\(speaker)" }
             let name = Kokoro.speakers[speaker]
@@ -241,6 +245,13 @@ private actor NovelSpeechMaker {
             }
         case .system:
             return try await SystemSpeech.audio(text)
+        case .ai:
+            // The viewer's own service (#8192): one request per sentence, decoded to the same 24 kHz samples so the
+            // player, cache and highlighting don't change. A missing key is checked before the request is built.
+            guard let config = NovelAISpeechSettings.config, config.isComplete else {
+                throw NovelAISpeechError(.missingConfiguration, L10n.text("Set up AI Voice in the voice picker first."))
+            }
+            return try await NovelAISpeechClient.shared.audio(for: text, config: config)
         }
     }
 
