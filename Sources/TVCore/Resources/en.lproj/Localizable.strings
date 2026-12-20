@@ -3330,6 +3330,9 @@
 "This account can't open this folder on %@." = "This account can't open this folder on %@.";
 "%@ has no share named %@." = "%@ has no share named %@.";
 "Media Badges" = "Media Badges";
+"Badge Kinds" = "Badge Kinds";
+"Disc and Remux" = "Disc and Remux";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "Turn off a kind to hide those badges everywhere; the rest stay as they are.";
 "Icon Style" = "Icon Style";
 "System Symbols" = "System Symbols";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them.";

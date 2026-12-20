@@ -3327,6 +3327,9 @@
 "This account can't open this folder on %@." = "이 계정으로는 %@의 이 폴더를 열 수 없습니다.";
 "%@ has no share named %@." = "%@에 %@ 공유가 없습니다.";
 "Media Badges" = "미디어 배지";
+"Badge Kinds" = "배지 종류";
+"Disc and Remux" = "디스크 및 리먹스";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "종류를 끄면 해당 배지가 모든 곳에서 숨겨집니다. 나머지 배지는 그대로 유지됩니다.";
 "Icon Style" = "아이콘 스타일";
 "System Symbols" = "시스템 기호";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "파일 이름이나 소스의 비고에 적혀 있으면 에피소드, 파일, 동영상 페이지에 4K, Dolby Vision, Dolby Atmos 같은 배지를 표시합니다.";
