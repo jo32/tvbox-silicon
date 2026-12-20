@@ -296,8 +296,16 @@ public enum SecretStores {
     /// Scripts/package-mac-release.sh). Builds without it keep sign-ins on the device.
     static let syncGroup = "WWNM49L69R.com.jo32.yingxia.shared"
 
-    /// Back on screen: sign-ins another device saved meanwhile are read again.
-    public static func refresh() { (app as? SyncingSecretStore)?.refresh() }
+    /// Back on screen: sign-ins another device saved meanwhile are read again. A drive sign-in that
+    /// arrived (or left) this way also rebuilds the mounted drive sources, as a local sign-in does
+    /// through `CloudDriveAccounts.save()`; without it the synced drive only appears after a relaunch.
+    public static func refresh() {
+        let before = CloudDriveAccounts.revision
+        (app as? SyncingSecretStore)?.refresh()
+        if CloudDriveAccounts.revision != before {
+            NotificationCenter.default.post(name: CloudFiles.drivesChanged, object: nil)
+        }
+    }
 }
 
 /// One secret document (a JSON list of accounts, say) kept in a `SecretStore`, with what it takes to get there from a
