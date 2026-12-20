@@ -2414,6 +2414,8 @@
 "In %@ days" = "%@日後";
 "Other Seasons" = "ほかのシーズン";
 "No other seasons found on this source." = "このソースにほかのシーズンは見つかりませんでした。";
+"All Seasons' Episodes" = "全シーズンのエピソード";
+"Some seasons could not be loaded and are left out: %@." = "読み込めなかったシーズンは省かれています：%@";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "配信設定を並べ替え";

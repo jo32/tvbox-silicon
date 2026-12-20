@@ -2417,6 +2417,8 @@
 "In %@ days" = "%@ 天后";
 "Other Seasons" = "选季";
 "No other seasons found on this source." = "这个片源没有找到其他季。";
+"All Seasons' Episodes" = "全部季集数";
+"Some seasons could not be loaded and are left out: %@." = "有些季没能加载，已略过：%@。";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "调整订阅顺序";

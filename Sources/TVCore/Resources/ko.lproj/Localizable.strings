@@ -2414,6 +2414,8 @@
 "In %@ days" = "%@일 후";
 "Other Seasons" = "다른 시즌";
 "No other seasons found on this source." = "이 소스에서 다른 시즌을 찾을 수 없습니다.";
+"All Seasons' Episodes" = "모든 시즌 에피소드";
+"Some seasons could not be loaded and are left out: %@." = "불러오지 못한 시즌은 제외되었습니다: %@";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "구독 순서 변경";
