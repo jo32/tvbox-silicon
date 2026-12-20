@@ -1143,6 +1143,14 @@ private struct DiscoverSeasonPicker: View {
         settle()
     }
 
+    /// The Search Range changed: every source is asked again under it, and the source watched stays chosen if it is still
+    /// searched and still has the title.
+    func restart(_ store: Store) {
+        if let chosen { rememberedSource = chosen.id }
+        subscription = nil
+        start(store)
+    }
+
     /// The page left: the search pauses (the sources that answered keep their results), and so does the wait to choose.
     func stop() {
         search.suspend()
@@ -1236,6 +1244,9 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
     let seasonControl: (Int) -> AnyView?
     @ViewBuilder let catalogEpisodes: (Int?) -> CatalogEpisodes
     @State private var changing = false
+    #if !os(tvOS)
+    @State private var editingRange = false
+    #endif
 
     private var currentMatch: SourceTitleMatch.Candidate? {
         guard let selectedSeason else { return sources.chosen }
@@ -1266,17 +1277,25 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                         if sources.finished {
                             Text(L10n.text(selectedSeason == nil ? "None of your sources has this title." : "None of your sources has this season."))
                                 .font(.subheadline).foregroundStyle(.secondary)
-                            Button {
-                                if sources.matches.isEmpty { store.searchVideos(searchName) } else { changing = true }
-                            } label: {
-                                Label(L10n.text(sources.matches.isEmpty ? "Search Sources" : "Change Source"), systemImage: "magnifyingglass")
+                            HStack(spacing: 10) {
+                                Button {
+                                    if sources.matches.isEmpty { store.searchVideos(searchName) } else { changing = true }
+                                } label: {
+                                    Label(L10n.text(sources.matches.isEmpty ? "Search Sources" : "Change Source"), systemImage: "magnifyingglass")
+                                }
+                                #if os(tvOS)
+                                .glassPill()
+                                #else
+                                .controlButton()
+                                #endif
+                                .accessibilityIdentifier("discover.sources.search")
+                                #if !os(tvOS)
+                                // The sources left out of the search may be the ones that have it (owner, 12-20).
+                                Button { editingRange = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
+                                    .controlButton()
+                                    .accessibilityIdentifier("discover.sources.range")
+                                #endif
                             }
-                            #if os(tvOS)
-                            .glassPill()
-                            #else
-                            .controlButton()
-                            #endif
-                            .accessibilityIdentifier("discover.sources.search")
                         } else {
                             DiscoverSourceSearchProgress(search: sources.search)
                                 .accessibilityIdentifier("discover.sources.searching")
@@ -1298,6 +1317,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
             // `Color.primary`, not `.primary`: that is the inherited style's first level, the page's white.
             picker.modifier(AppColorScheme(scheme: appColorScheme))
         }
+        .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         #endif
     }
 
@@ -1365,6 +1385,10 @@ private struct DiscoverSourcePicker: View {
     let selected: SourceTitleMatch.Candidate?
     let choose: (SourceTitleMatch.Candidate) -> Void
     @Environment(\.dismiss) private var dismiss
+    #if !os(tvOS)
+    @Environment(Store.self) private var store
+    @State private var editingRange = false
+    #endif
 
     var body: some View {
         #if os(tvOS)
@@ -1391,7 +1415,11 @@ private struct DiscoverSourcePicker: View {
         #else
         NavigationStack {
             ScrollViewReader { proxy in
-                List { options }
+                List {
+                    // Which sources are asked, changed in place: closing it asks them again (owner, 12-20).
+                    Section { rangeRow }
+                    Section { options }
+                }
                     .task {
                         if let selected, sources.matches.contains(where: { $0.id == selected.id }) {
                             proxy.scrollTo(selected.id, anchor: .center)
@@ -1415,8 +1443,27 @@ private struct DiscoverSourcePicker: View {
         #else
         .frame(minWidth: 460, minHeight: 420)
         #endif
+        .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         #endif
     }
+
+    #if !os(tvOS)
+    /// Sources to Search, with whether every source is asked or only some.
+    private var rangeRow: some View {
+        Button { editingRange = true } label: {
+            HStack(spacing: 10) {
+                Label(L10n.text("Sources to Search"), menuIcon: "checklist")
+                Spacer(minLength: 8)
+                Text(store.searchSources.isLimited ? L10n.text("Limited") : L10n.text("All Sources"))
+                    .foregroundStyle(.secondary).lineLimit(1)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("discover.sources.range")
+    }
+    #endif
 
     @ViewBuilder private var options: some View {
         ForEach(sources.matches) { match in
@@ -1448,6 +1495,26 @@ private struct DiscoverSourcePicker: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// The Search Range editor over the title's page or its Change Source list. Closed with the range changed, the title's
+/// sources are searched again under it.
+private struct SearchRangeSheet: ViewModifier {
+    @Binding var isPresented: Bool
+    let sources: DiscoverSources
+    @Environment(Store.self) private var store
+    @State private var revisionAtOpen = 0
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: isPresented) { _, open in if open { revisionAtOpen = store.searchSources.revision } }
+            .sheet(isPresented: $isPresented, onDismiss: {
+                if store.searchSources.revision != revisionAtOpen { sources.restart(store) }
+            }) {
+                SearchSourcesEditor().environment(store)
+            }
+    }
+}
+#endif
 
 private struct DiscoverDetailBackground: View {
     /// Whether the page plays its trailer by itself (#6905).
