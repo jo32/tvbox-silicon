@@ -213,7 +213,6 @@ struct WatchNowClassicSourceRow: View {
 private func customPage(_ site: Site, _ custom: WatchNowLayout.CustomRow, _ config: Subscription) -> Route {
     Route {
         AnyView(SiteView(site: site, origin: config.origin, jarURL: config.spiderURL,
-                         initialQuery: custom.kind == .search ? custom.value : "",
                          category: custom.kind == .category ? TVCore.Category(id: custom.value, name: custom.title) : nil))
     }
 }
@@ -226,7 +225,6 @@ struct WatchNowTVCustomRail: View {
     let config: Subscription
     var body: some View {
         WatchNowTVCategoryRail(title: custom.title, category: custom.kind == .category ? custom.value : "",
-                               query: custom.kind == .search ? custom.value : "",
                                client: CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL),
                                seeAll: customPage(site, custom, config))
             .accessibilityIdentifier("home.custom." + site.key)
@@ -240,7 +238,6 @@ struct WatchNowPhoneCustomRail: View {
     let config: Subscription
     var body: some View {
         WatchNowPhoneCategoryRail(title: custom.title, category: custom.kind == .category ? custom.value : "",
-                                  query: custom.kind == .search ? custom.value : "",
                                   client: CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL),
                                   seeAll: customPage(site, custom, config))
             .accessibilityIdentifier("home.custom." + site.key)
@@ -259,8 +256,7 @@ struct WatchNowClassicCustomRow: View {
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
         let category = custom.kind == .category ? custom.value : ""
-        let query = custom.kind == .search ? custom.value : ""
-        let key = WatchNowRows.key(category: category, query: query, client: client)
+        let key = WatchNowRows.key(category: category, client: client)
         let row = WatchNowRows.shared.rows[key]
         Group {
             if let row, row.videos.isEmpty {
@@ -298,7 +294,7 @@ struct WatchNowClassicCustomRow: View {
             }
         }
         .accessibilityIdentifier("home.custom." + site.key)
-        .task(id: key) { WatchNowRows.shared.load(category: category, query: query, client: client) }
+        .task(id: key) { WatchNowRows.shared.load(category: category, client: client) }
     }
 }
 

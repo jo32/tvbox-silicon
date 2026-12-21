@@ -41,7 +41,7 @@ public enum RowOrder {
 /// Watch Now's rows in the viewer's order, the sources whose home rows it shows (#3808), and the sections switched off.
 /// Kept with the profile's playback settings, as pinned sources are; the order is synced the same way.
 @MainActor @Observable public final class WatchNowLayout {
-    public static let sourcePrefix = "source:"
+    nonisolated public static let sourcePrefix = "source:"
     static let key = "watchNowLayout.v1"
     static let hiddenKey = "watchNowLayout.hidden.v1"
     /// Each section's switch was one setting for the whole app, `homeShows.<section>`, before it was the profile's.
@@ -115,21 +115,22 @@ public enum RowOrder {
             return sourcePrefix + EpisodeSkipSettings.scope(origin: url, source: sourceKey, video: "")
         }
     }
-    public static let customPrefix = "custom:"
+    nonisolated public static let customPrefix = "custom:"
     public static func isCustom(_ row: String) -> Bool { row.hasPrefix(customPrefix) }
     /// A custom row as saved: JSON, as a source row's scope is, so titles and ids with delimiters cannot collide.
     public static func customRow(_ site: Site, origin: URL, kind: CustomRow.Kind, value: String, title: String) -> String {
         customRow(CustomRow(origin: site.origin(or: origin).absoluteString, sourceKey: site.sourceKey,
                             kind: kind, value: value, title: title))
     }
-    public static func customRow(_ custom: CustomRow) -> String {
+    nonisolated public static func customRow(_ custom: CustomRow) -> String {
         let parts = [custom.origin, custom.sourceKey, custom.kind.rawValue, custom.value, custom.title]
         return customPrefix + String(data: try! JSONEncoder().encode(parts), encoding: .utf8)!
     }
+    /// Only categories can load automatically. A synced search must never issue a query on opening Watch Now.
     public static func parseCustom(_ row: String) -> CustomRow? {
         guard isCustom(row),
               let parts = try? JSONDecoder().decode([String].self, from: Data(row.dropFirst(customPrefix.count).utf8)),
-              parts.count == 5, let kind = CustomRow.Kind(rawValue: parts[2]), !parts[3].isEmpty else { return nil }
+              parts.count == 5, let kind = CustomRow.Kind(rawValue: parts[2]), kind == .category, !parts[3].isEmpty else { return nil }
         return CustomRow(origin: parts[0], sourceKey: parts[1], kind: kind, value: parts[3], title: parts[4])
     }
 
@@ -140,7 +141,7 @@ public enum RowOrder {
     /// The sources added, in order.
     public var sourceRows: [String] { saved.filter(Self.isSource) }
     /// The custom rows added, in order.
-    public var customRows: [String] { saved.filter(Self.isCustom) }
+    public var customRows: [String] { saved.filter { Self.parseCustom($0) != nil } }
     public func contains(_ site: Site, origin: URL) -> Bool { saved.contains(Self.row(site, origin: origin)) }
     public func containsCustom(_ row: String) -> Bool { saved.contains(row) }
 

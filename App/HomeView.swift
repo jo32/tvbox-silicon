@@ -22,7 +22,7 @@ struct HomeView: View {
                 .historyDetailsDestination()
                 // The tab sidebar already names this page; a second heading just repeats it.
                 .toolbar(.hidden, for: .navigationBar)
-                .overlay { if shownSections.isEmpty && store.watchNowLayout.sourceRows.isEmpty && store.watchNowLayout.customRows.isEmpty { allHidden } }
+                .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
         } else {
             classic
         }
@@ -31,7 +31,7 @@ struct HomeView: View {
         if let config = store.subscription, settled, sizeClass == .compact {
             WatchNowPhonePage(config: config, sections: shownSections)
                 .historyDetailsDestination()
-                .overlay { if shownSections.isEmpty && store.watchNowLayout.sourceRows.isEmpty { allHidden } }
+                .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
                 // A liked song in Favorites plays from here (#1596): before iOS 26.1 there is no tab bar accessory, so
                 // without the strip the tap showed nothing at all, not even a song that failed. Empty from 26.1.
                 .musicPlayerInset()
@@ -42,7 +42,7 @@ struct HomeView: View {
         if let config = store.subscription, settled {
             WatchNowPhonePage(config: config, sections: shownSections)
                 .historyDetailsDestination()
-                .overlay { if shownSections.isEmpty && store.watchNowLayout.sourceRows.isEmpty { allHidden } }
+                .overlay { if shownSections.isEmpty && noAddedRows { allHidden } }
         } else {
             classic
         }
@@ -54,6 +54,7 @@ struct HomeView: View {
         let layout = store.watchNowLayout
         return Set(HomeSection.allCases.filter { layout.shows($0.rawValue) })
     }
+    private var noAddedRows: Bool { store.watchNowLayout.sourceRows.isEmpty && store.watchNowLayout.customRows.isEmpty }
     private var showsContinueWatching: Bool { store.watchNowLayout.shows(HomeSection.continueWatching.rawValue) }
     private var showsPinnedSources: Bool { store.watchNowLayout.shows(HomeSection.pinnedSources.rawValue) }
     private var showsRecommendations: Bool { store.watchNowLayout.shows(HomeSection.recommendations.rawValue) }
@@ -141,7 +142,7 @@ struct HomeView: View {
                     }
                 }
                 if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV),
-                   store.watchNowLayout.sourceRows.isEmpty { allHidden }
+                   noAddedRows { allHidden }
                 WatchNowEditButton()
             } else {
                 if showsContinueWatching, !store.continueWatching.isEmpty { continueWatching(store.continueWatching) }

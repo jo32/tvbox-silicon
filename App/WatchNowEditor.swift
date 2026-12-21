@@ -69,16 +69,28 @@ struct WatchNowLayoutGroups: View {
                        pickTitle: L10n.text("Add a Source's Row"))
                 }
                 .accessibilityIdentifier("watchNow.edit.addSource")
-                SettingsLinkRow(symbol: "rectangle.stack.badge.plus", tint: .indigo, title: L10n.text("Add a Category Row")) {
+                SettingsLinkRow(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Add a Category Row")) {
+                    #if os(tvOS)
+                    SettingsPage(title: L10n.text("Add a Category Row"), symbol: "rectangle.stack.fill") {
+                        SettingsGroup {
+                            ForEach(store.recommendationSites(config)) { site in
+                                TVSettingsLink(title: site.name) { WatchNowCategoryPicker(site: site, config: config) }
+                            }
+                        }
+                    }
+                    #else
                     SitesView(pick: { categorySite = $0 },
                               pickable: store.recommendationSites(config),
                               pickTitle: L10n.text("Add a Category Row"))
+                    #endif
                 }
                 .accessibilityIdentifier("watchNow.edit.addCategory")
             }
+            #if !os(tvOS)
             .sheet(item: $categorySite) { site in
-                WatchNowCategoryPicker(site: site, config: config)
+                NavigationStack { WatchNowCategoryPicker(site: site, config: config) }
             }
+            #endif
         }
     }
 
@@ -154,7 +166,7 @@ private struct WatchNowLayoutRow: View {
             .accessibilityIdentifier("watchNow.edit.custom." + site.key)
         #else
         HStack(spacing: 10) {
-            FormLabel(symbol: custom.kind == .search ? "magnifyingglass" : "rectangle.stack.fill", tint: .indigo,
+            FormLabel(symbol: "rectangle.stack.fill", tint: .indigo,
                       title: custom.title, subtitle: site.name)
             Spacer(minLength: 8)
             #if os(macOS)
@@ -210,7 +222,7 @@ private struct WatchNowCategoryPicker: View {
     @State private var failed = false
 
     var body: some View {
-        NavigationStack {
+        Group {
             SettingsPage(title: site.name, symbol: "rectangle.stack.fill", glassCards: true) {
                 SettingsGroup(footer: L10n.text("Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now.")) {
                     if let categories {
@@ -221,10 +233,15 @@ private struct WatchNowCategoryPicker: View {
                             let row = WatchNowLayout.customRow(site, origin: config.origin, kind: .category,
                                                                value: category.id, title: category.name)
                             let added = store.watchNowLayout.containsCustom(row)
-                            Button {
+                            let toggle = {
                                 if added { store.watchNowLayout.remove(row) }
                                 else { store.watchNowLayout.addCustom([row], sections: HomeSection.rowIDs) }
-                            } label: {
+                            }
+                            #if os(tvOS)
+                            TVSettingsAction(title: category.name, value: added ? "✓" : nil, action: toggle)
+                                .accessibilityAddTraits(added ? .isSelected : [])
+                            #else
+                            Button(action: toggle) {
                                 HStack(spacing: 10) {
                                     FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: category.name)
                                         .foregroundStyle(.primary)
@@ -233,20 +250,23 @@ private struct WatchNowCategoryPicker: View {
                                 }
                             }
                             .accessibilityIdentifier("watchNow.edit.category." + category.id)
+                            #endif
                         }
                     } else if failed {
                         Text(L10n.text("This source's categories could not be loaded.")).foregroundStyle(.secondary)
-                        Button(L10n.text("Retry")) { Task { await load() } }
+                        SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Retry")) { Task { await load() } }
                     } else {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
                     }
                 }
             }
+            #if !os(tvOS)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.text("Done")) { dismiss() }
                 }
             }
+            #endif
         }
         .task { await load() }
     }
