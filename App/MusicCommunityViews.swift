@@ -335,7 +335,7 @@ struct MusicHotSongsPage: View {
                 Text(title).font(.largeTitle.weight(.bold)).padding(.bottom, 8)
                 #endif
                 ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
-                    MusicTrackRow(track: track, number: index + 1) { store.music.play(MusicQueue(tracks: tracks, start: index, source: title)) }
+                    MusicTrackRow(track: track, number: index + 1, linksByline: false) { store.music.play(MusicQueue(tracks: tracks, start: index, source: title)) }
                 }
             }
             .glassRowInsets()

@@ -93,7 +93,7 @@ struct MusicDownloadsView: View {
                         SectionHeader(title: L10n.text(library.collections.isEmpty ? "Cached" : "Songs")).padding(.top, 24).padding(.bottom, 8)
                     }
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                        MusicTrackRow(track: track, picker: picker, pickable: tracks, export: exportAction(track)) {
+                        MusicTrackRow(track: track, picker: picker, pickable: tracks, linksByline: false, export: exportAction(track)) {
                             store.music.play(MusicQueue(tracks: tracks, start: index, source: Self.title))
                         }
                     }
@@ -226,7 +226,7 @@ struct MusicDownloadedCollectionView: View {
                     #else
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                         MusicTrackRow(track: track, number: collection.kind == .album ? index + 1 : nil,
-                                      export: exportAction(track)) {
+                                      linksByline: false, export: exportAction(track)) {
                             store.music.play(MusicQueue(tracks: tracks, start: index, collection: collection))
                         }
                     }

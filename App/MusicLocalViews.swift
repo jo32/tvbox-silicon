@@ -129,7 +129,7 @@ struct MusicLocalView: View {
                 }
             }
             ForEach(Array(songs.enumerated()), id: \.element.id) { index, track in
-                MusicTrackRow(track: track, picker: picker, pickable: songs) { store.music.play(MusicOwnPlayButtons.queue(songs, start: index, source: Self.title)) }
+                MusicTrackRow(track: track, picker: picker, pickable: songs, linksByline: false) { store.music.play(MusicOwnPlayButtons.queue(songs, start: index, source: Self.title)) }
             }
         case .albums:
             if albums.isEmpty { EmptyResults(symbol: "square.stack", title: L10n.text("No Albums")) }
@@ -201,7 +201,7 @@ struct MusicLocalArtistView: View {
                 .padding(.bottom, 20)
                 let tracks = tracks ?? []
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
-                    MusicTrackRow(track: track, picker: picker, pickable: tracks) { store.music.play(MusicOwnPlayButtons.queue(tracks, start: index, source: title)) }
+                    MusicTrackRow(track: track, picker: picker, pickable: tracks, linksByline: false) { store.music.play(MusicOwnPlayButtons.queue(tracks, start: index, source: title)) }
                 }
             }
             .glassRowInsets()

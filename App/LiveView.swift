@@ -1104,7 +1104,7 @@ struct FavoritesView: View {
                         let track = store.favorites.liked(saved)
                         HStack(spacing: 10) {
                             // Its menu (FavoriteMenuButton) has Pin to Top and the folders here.
-                            MusicTrackRow(track: track, showsFavoriteMark: false) { store.music.play(track) }
+                            MusicTrackRow(track: track, showsFavoriteMark: false, linksByline: false) { store.music.play(track) }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             // The row's own menu has Unlike, which is how the remote removes it.
                             #if !os(tvOS)
