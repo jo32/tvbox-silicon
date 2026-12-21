@@ -414,6 +414,53 @@
         "ja": "大晦日の名作と賀歳コメディで 2027 年を迎えよう",
         "ko": "송년 명작과 중국 신년 코미디로 2027년을 맞이하세요"
       },
+      "titleImage": {
+        "url": {
+          "en": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-en.png",
+          "zh-Hans": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-zh-hans.png",
+          "zh-Hant": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-zh-hant.png",
+          "ja": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-ja.png",
+          "ko": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-ko.png"
+        },
+        "width": 1200,
+        "height": 400
+      },
+      "colors": {
+        "accent": "#FFD07C",
+        "background": "#B61C5E",
+        "text": "#FFF9EE",
+        "secondaryText": "#FFFAF7",
+        "title": "#FFF0CB",
+        "titleGlow": "#00000000"
+      },
+      "scene": {
+        "background": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/sky-wide.png",
+          "width": 2560,
+          "height": 1440
+        },
+        "backgroundPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/sky-tall.png",
+          "width": 1440,
+          "height": 3120
+        },
+        "overlay": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/times-wide.png",
+          "width": 2560,
+          "height": 852
+        },
+        "overlayMac": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/times-mac.png",
+          "width": 2560,
+          "height": 988
+        },
+        "overlayPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/times-tall.png",
+          "width": 1440,
+          "height": 1536
+        },
+        "weather": "none"
+      },
       "picks": [
         {
           "tmdb": 639,
@@ -666,10 +713,57 @@
       },
       "subtitle": {
         "en": "Lunar New Year blockbusters for the whole family",
-        "zh-Hans": "阔家欢的春节档大片",
+        "zh-Hans": "阖家欢的春节档大片",
         "zh-Hant": "闔家歡的春節檔大片",
         "ja": "家族で楽しむ春節の大作",
         "ko": "온 가족이 함께 보는 춘절 블록버스터"
+      },
+      "titleImage": {
+        "url": {
+          "en": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-en.png",
+          "zh-Hans": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-zh-hans.png",
+          "zh-Hant": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-zh-hant.png",
+          "ja": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-ja.png",
+          "ko": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-ko.png"
+        },
+        "width": 1200,
+        "height": 400
+      },
+      "colors": {
+        "accent": "#FFCD64",
+        "background": "#941822",
+        "text": "#FFF8EC",
+        "secondaryText": "#FFF1D8",
+        "title": "#FFF0CB",
+        "titleGlow": "#00000000"
+      },
+      "scene": {
+        "background": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/sky-wide.png",
+          "width": 2560,
+          "height": 1440
+        },
+        "backgroundPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/sky-tall.png",
+          "width": 1440,
+          "height": 3120
+        },
+        "overlay": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/dragon-wide.png",
+          "width": 2560,
+          "height": 852
+        },
+        "overlayMac": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/dragon-mac.png",
+          "width": 2560,
+          "height": 988
+        },
+        "overlayPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/dragon-tall.png",
+          "width": 1440,
+          "height": 1536
+        },
+        "weather": "none"
       },
       "picks": [
         {
