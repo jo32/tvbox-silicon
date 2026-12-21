@@ -200,6 +200,11 @@ actor RangedLink {
     private var source: CloudStreams.Source
     private let refresh: @Sendable () async throws -> CloudStreams.Source
     private let session: URLSession
+    /// The whole file, kept when a server ignores Range and sends it all at once: the bytes are already here, so
+    /// reads are sliced from them instead of the archive being refused. Only up to `wholeFileLimit`; a bigger
+    /// archive still needs a server that can send part of a file.
+    private var wholeFile: Data?
+    static let wholeFileLimit = 256 << 20
 
     init(_ source: CloudStreams.Source, session: URLSession = CloudByteStream.session,
          refresh: @escaping @Sendable () async throws -> CloudStreams.Source) {
@@ -208,13 +213,16 @@ actor RangedLink {
 
     /// The file's length: the drive's, or the one a first range answer gives.
     func length() async throws -> Int64 {
+        if let wholeFile { return Int64(wholeFile.count) }
         if source.length > 0 { return Int64(source.length) }
         let (_, response) = try await get(source, offset: 0, count: 1)
+        if let wholeFile { return Int64(wholeFile.count) }
         guard let total = Self.total(response) else { throw ComicArchiveError.noRanges }
         return total
     }
 
     func read(_ offset: Int64, _ count: Int) async throws -> Data {
+        if let wholeFile { return Self.slice(wholeFile, offset: offset, count: count) }
         do {
             return try await get(source, offset: offset, count: count).data
         } catch let failure as LinkFailure {
@@ -229,6 +237,7 @@ actor RangedLink {
 
     /// The whole file in one request: a picture in a folder of pictures.
     func whole() async throws -> Data {
+        if let wholeFile { return wholeFile }
         func get() async throws -> Data {
             var request = URLRequest(url: source.url, timeoutInterval: 30)
             for (field, value) in source.headers { request.setValue(value, forHTTPHeaderField: field) }
@@ -263,13 +272,24 @@ actor RangedLink {
             if let range = response.value(forHTTPHeaderField: "Content-Range"), !range.contains("bytes \(offset)-") { throw ComicArchiveError.noRanges }
             return (data, response)
         case 200:
-            // The whole file, Range ignored: fine for a file this small, not for an archive.
-            if offset == 0, Int64(data.count) <= Int64(count) { return (data, response) }
-            throw ComicArchiveError.noRanges
+            // The whole file, Range ignored. It has already been downloaded, so keep it and slice reads from it
+            // rather than throwing it away and refusing the archive; only a file too large to keep is refused.
+            guard data.count <= Self.wholeFileLimit else { throw ComicArchiveError.noRanges }
+            // A read that ran alongside this one may have kept the file already.
+            if let wholeFile { return (Self.slice(wholeFile, offset: offset, count: count), response) }
+            wholeFile = data
+            return (Self.slice(data, offset: offset, count: count), response)
         case 416: return (Data(), response)
         case 429, 500...599: throw LinkFailure.busy
         default: throw LinkFailure.status(response.statusCode)
         }
+    }
+
+    /// `count` bytes of a kept whole file from `offset`; fewer only at its end, none past it.
+    private static func slice(_ data: Data, offset: Int64, count: Int) -> Data {
+        guard offset >= 0, offset < Int64(data.count), count > 0 else { return Data() }
+        let end = min(data.count, Int(offset) + count)
+        return data.subdata(in: Int(offset)..<end)
     }
 
     private static func total(_ response: HTTPURLResponse) -> Int64? {
