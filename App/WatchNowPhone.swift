@@ -286,6 +286,13 @@ private struct WatchNowHeroScrollFeed: ViewModifier {
     }
 }
 
+#if os(iOS)
+/// The hero pager's clip: its own width, and far past its top and foot (`SideClip`).
+private struct WatchNowHeroSideClip: Shape {
+    func path(in rect: CGRect) -> Path { Path(SideClip.rect(rect)) }
+}
+#endif
+
 /// Up Next: a page for each of the newest titles not finished yet, with its logo or name, where you are in it and
 /// Resume. A swipe moves between them, as Discover's hero.
 private struct WatchNowPhoneHero: View {
@@ -344,6 +351,10 @@ private struct WatchNowPhoneHero: View {
             }))
             .scrollIndicators(.hidden)
             .modifier(WatchNowHeroScrollFeed(width: width, state: state))
+            // iPhone Duo's outer screen (#8492): the scroll view drew past its frame into the side bar's inset, where
+            // the next title's first line showed beside the current one. Clipped to its own width, as Discover's
+            // search is (`DiscoverSearchHorizontalClip`); a screen without side insets looks the same as before.
+            .clipShape(WatchNowHeroSideClip())
             #endif
             if entries.count > 1 { dots.padding(.bottom, 8) }
         }
