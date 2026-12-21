@@ -4720,3 +4720,12 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "Put comic archives or folders of pictures in this folder and they show here, covered by their first page.";
 "Smooth Mosaic Blocks" = "Smooth Mosaic Blocks";
 "What's New in Earlier Versions" = "What's New in Earlier Versions";
+"“%@” Is Already Added" = "“%@” Is Already Added";
+"%lld Files Are Already Added" = "%lld Files Are Already Added";
+"Replace" = "Replace";
+"Keep Both" = "Keep Both";
+"“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”.";
+"A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”.";
+"These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@.";
+"Keep Both can't rename files that a subscription picked with them uses by name: %@." = "Keep Both can't rename files that a subscription picked with them uses by name: %@.";
+"Replace the earlier copies with the new files? Both can't be kept: the subscription picked with them uses %@ by name, so renamed copies would leave it on the earlier files." = "Replace the earlier copies with the new files? Both can't be kept: the subscription picked with them uses %@ by name, so renamed copies would leave it on the earlier files.";

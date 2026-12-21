@@ -1422,6 +1422,8 @@ struct LiveSourcesEditor: View {
     private let presented: Bool
     init(presented: Bool) { self.presented = presented }
     @State private var removing: SubscriptionEntry?
+    /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
+    @State private var conflictPresenter = UUID()
     /// Groups folded away in the Hide or Show Live TV list, by section id, like Hide or Show Sources (#5568).
     @State private var collapsed = Set<String>()
     #if os(iOS)
@@ -1542,8 +1544,10 @@ struct LiveSourcesEditor: View {
         }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
-            Task { await store.importSubscriptionFiles(result) }
+            Task { await store.importSubscriptionFiles(result, presenter: conflictPresenter) }
         }
+        // A picked file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog(presenter: conflictPresenter)
         #if os(iOS)
         .sheet(isPresented: $adding) { AddSubscriptionSheet() }
         #endif

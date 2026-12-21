@@ -4720,3 +4720,12 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "만화 압축 파일이나 그림 폴더를 이 폴더에 넣으면 첫 페이지를 표지로 여기에 표시됩니다.";
 "Smooth Mosaic Blocks" = "모자이크 부드럽게";
 "What's New in Earlier Versions" = "이전 버전의 새로운 기능";
+"“%@” Is Already Added" = "“%@”은(는) 이미 추가되었습니다";
+"%lld Files Are Already Added" = "%lld개의 파일이 이미 추가되었습니다";
+"Replace" = "교체";
+"Keep Both" = "둘 다 유지";
+"“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "“%@”은(는) 구독 “%@”에서 사용 중입니다. 새 파일로 교체할까요, 아니면 둘 다 유지할까요? 둘 다 유지하면 새 파일을 “%@”(으)로 추가합니다.";
+"A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "“%@”(과) 같은 이름의 파일이 이미 추가되어 있습니다. 새 파일로 교체할까요, 아니면 둘 다 유지할까요? 둘 다 유지하면 새 파일을 “%@”(으)로 추가합니다.";
+"These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "다음 파일들은 이미 추가되어 있습니다: %@. 새 파일로 교체할까요, 아니면 둘 다 유지할까요? 둘 다 유지하면 새 파일들을 %@(으)로 추가합니다.";
+"Keep Both can't rename files that a subscription picked with them uses by name: %@." = "둘 다 유지로는 함께 선택한 구독이 이름으로 사용하는 파일의 이름을 바꿀 수 없습니다: %@.";
+"Replace the earlier copies with the new files? Both can't be kept: the subscription picked with them uses %@ by name, so renamed copies would leave it on the earlier files." = "이전 사본을 새 파일로 교체할까요? 둘 다 유지할 수 없습니다: 함께 선택한 구독이 %@을(를) 이름으로 사용하므로, 이름을 바꾼 사본으로는 계속 이전 파일을 사용하게 됩니다.";

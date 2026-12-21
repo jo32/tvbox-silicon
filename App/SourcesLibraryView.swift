@@ -3522,6 +3522,8 @@ struct AddSourceSheet: View {
     @State private var server: AListServer?
     @State private var failure: String?
     @State private var adding = false
+    /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
+    @State private var conflictPresenter = UUID()
     @State private var customName = ""
     /// The viewer's own group (`SourceFolders`) every source the link brings goes into; nil leaves them in the
     /// subscription's own group.
@@ -3601,13 +3603,19 @@ struct AddSourceSheet: View {
         }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             Task {
-                await store.importSubscriptionFiles(result, group: chosenGroup)
-                if let error = store.importError { failure = error } else if case .success = result { dismiss() }
+                // Cancelling the picker or the question about a clashing name keeps the sheet open as it was (#1682).
+                switch await store.importSubscriptionFiles(result, group: chosenGroup, presenter: conflictPresenter) {
+                case .imported: dismiss()
+                case .failed: failure = store.importError
+                case .cancelled: break
+                }
             }
         }
         .sheet(item: $server) { AListServerForm(server: $0, saved: {}) }
         // A group made here is chosen at once.
         .sourceFolderNaming($namingGroup) { group = $0 }
+        // A picked file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog(presenter: conflictPresenter)
     }
 
     /// The chosen group, if it still exists (it may have been deleted on another device meanwhile).

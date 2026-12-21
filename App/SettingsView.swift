@@ -3524,6 +3524,8 @@ struct AddSubscriptionSheet: View {
     @FocusState private var focused: Bool
     @State private var choosesFile = false
     @State private var adding: Task<Void, Never>?
+    /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
+    @State private var conflictPresenter = UUID()
     private var canAdd: Bool { !store.importing && !store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -3581,10 +3583,12 @@ struct AddSubscriptionSheet: View {
             // A failed pick says why instead of vanishing (#3683), through the same path as the Sources page's picker, so
             // it is also in the error report; a cancelled picker is not an error.
             Task {
-                await store.importSubscriptionFiles(result)
-                if store.importError == nil, case .success = result { dismiss() }
+                // Cancelling the picker or the question about a clashing name keeps the sheet open (#1682).
+                if await store.importSubscriptionFiles(result, presenter: conflictPresenter) == .imported { dismiss() }
             }
         }
+        // A picked file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog(presenter: conflictPresenter)
     }
 
     private func add() {

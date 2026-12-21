@@ -53,7 +53,8 @@ private func source(_ path: String) throws -> String {
 @Test func addSubscriptionFilePickerSaysWhyItFailed() throws {
     // #3786 (#3683): the sheet's picker goes through `Store.importSubscriptionFiles(_ result:)`, as the Sources page's does.
     let text = try source("App/SettingsView.swift")
-    #expect(text.contains("await store.importSubscriptionFiles(result)"))
+    // #1682: it names the sheet as the page that shows a question about a clashing name.
+    #expect(text.contains("await store.importSubscriptionFiles(result, presenter: conflictPresenter)"))
 }
 
 @Test func rememberedSourcesOffsetResetsWhenContentChanges() throws {

@@ -72,18 +72,183 @@ public enum ImportedFiles {
     }
 
     static func isScript(_ file: URL) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
+    /// `isScript(_:)` for a picked file's name, before it has an address here.
+    static func isScript(name: String) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains((name as NSString).pathExtension.lowercased()) }
+
+    /// The name a picked file is stored under: its file name with `/` replaced by `_` and leading or trailing dots
+    /// and spaces trimmed. Nil when nothing is left to name it.
+    public static func storedName(for fileName: String) -> String? {
+        let name = fileName.replacingOccurrences(of: "/", with: "_").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        return name.isEmpty ? nil : name
+    }
 
     /// Copies a picked file in, replacing an earlier copy of the same name, and returns its address.
-    public static func add(_ file: URL) throws -> URL {
-        let name = file.lastPathComponent.replacingOccurrences(of: "/", with: "_").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-        guard !name.isEmpty else { throw TVError.invalidURL }
+    public static func add(_ file: URL) throws -> URL { try add(file, as: nil) }
+
+    /// Copies a picked file in under `name` (default: its own stored name, `storedName(for:)`), replacing an earlier
+    /// copy of that name, and returns its address (#1682: keeping both copies stores the new one under a free name).
+    public static func add(_ file: URL, as name: String?) throws -> URL {
+        let (name, data) = try contents(of: file, as: name)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: directory.appending(path: name), options: .atomic)
+        return address(name)
+    }
+
+    /// A picked file's stored name and content, checked before anything is written.
+    static func contents(of file: URL, as name: String?) throws -> (name: String, data: Data) {
+        guard let name = storedName(for: name ?? file.lastPathComponent) else { throw TVError.invalidURL }
         let data = try read(file)
         // A picked subscription can be a single-spider script: complete ones run past 20 MB (#5824), so the cap
         // matches the subscription download limit instead of its own smaller one.
         guard data.count <= HTTPClient.subscriptionLimit else { throw TVError.unsupported(L10n.text("The file is larger than %lld MB.", HTTPClient.subscriptionLimit / 1_000_000)) }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try data.write(to: directory.appending(path: name), options: .atomic)
-        return address(name)
+        return (name, data)
+    }
+
+    /// The files one import writes (#1682), so that an import that fails puts everything back as it was: a copy it
+    /// replaced comes back, a file it added goes. Before a copy is replaced, it is set aside in a hidden folder beside
+    /// the stored files (`names()` and addresses never reach a name starting with a dot); the new content is written
+    /// atomically, so a write that fails leaves the copy in place as well. `finish()` throws the set-aside copies away
+    /// once the import has gone in.
+    public final class Batch {
+        private struct Entry {
+            /// The stored name the import wrote.
+            let name: String
+            /// The name of the copy it replaced, as stored (it may differ in letter case), and where that copy is kept.
+            let replaced: (name: String, backup: URL)?
+        }
+
+        private var entries: [Entry] = []
+        private let backups: URL
+
+        public init() {
+            backups = ImportedFiles.directory.appending(path: ".replaced-" + UUID().uuidString, directoryHint: .isDirectory)
+        }
+
+        /// Copies `file` in under `name` (default: its own stored name), as `ImportedFiles.add` does, first setting
+        /// aside a copy of that name. When reading or writing fails, nothing stored changes.
+        public func add(_ file: URL, as name: String?) throws -> URL {
+            let (name, data) = try ImportedFiles.contents(of: file, as: name)
+            let manager = FileManager.default
+            try manager.createDirectory(at: ImportedFiles.directory, withIntermediateDirectories: true)
+            var replaced: (name: String, backup: URL)?
+            // A copy written earlier in this import is already set aside (or was new): it is not set aside again.
+            if !entries.contains(where: { $0.name.lowercased() == name.lowercased() }),
+               let existing = ImportedFiles.names().first(where: { $0.lowercased() == name.lowercased() }) {
+                try manager.createDirectory(at: backups, withIntermediateDirectories: true)
+                let backup = backups.appending(path: existing)
+                try manager.copyItem(at: ImportedFiles.directory.appending(path: existing), to: backup)
+                replaced = (existing, backup)
+            }
+            do {
+                try data.write(to: ImportedFiles.directory.appending(path: name), options: .atomic)
+            } catch {
+                if let replaced { try? manager.removeItem(at: replaced.backup) }
+                throw error
+            }
+            if !entries.contains(where: { $0.name.lowercased() == name.lowercased() }) {
+                entries.append(Entry(name: name, replaced: replaced))
+            }
+            return ImportedFiles.address(name)
+        }
+
+        /// Puts back the files behind `addresses` as they were before this import: a replaced copy is restored, a
+        /// new file is removed. Addresses this import did not write are left alone.
+        public func restore(_ addresses: [URL]) {
+            let names = Set(addresses.map { $0.lastPathComponent.lowercased() })
+            let manager = FileManager.default
+            for entry in entries where names.contains(entry.name.lowercased()) {
+                try? manager.removeItem(at: ImportedFiles.directory.appending(path: entry.name))
+                if let replaced = entry.replaced {
+                    try? manager.moveItem(at: replaced.backup, to: ImportedFiles.directory.appending(path: replaced.name))
+                }
+            }
+            entries.removeAll { names.contains($0.name.lowercased()) }
+        }
+
+        /// Puts back every file this import wrote.
+        public func restoreAll() { restore(entries.map { ImportedFiles.address($0.name) }) }
+
+        /// Keeps what this import wrote and throws the set-aside copies away.
+        public func finish() {
+            entries.removeAll()
+            try? FileManager.default.removeItem(at: backups)
+        }
+    }
+
+    /// Whether a file with `name` is already stored here. Letter case is ignored, as the file system does: "TVBox.json"
+    /// and "tvbox.json" are one file on iPhone, iPad and Mac.
+    public static func contains(named name: String) -> Bool {
+        guard let name = storedName(for: name) else { return false }
+        return names().contains { $0.compare(name, options: .caseInsensitive) == .orderedSame }
+    }
+
+    /// A free name for a copy kept beside the names in `taken`: "tvbox.json" becomes "tvbox 2.json", then
+    /// "tvbox 3.json"; a name without an extension becomes "notes 2". The given name itself when it is free; nil when
+    /// there is no usable name.
+    public static func availableName(for name: String, taken: Set<String>) -> String? {
+        guard let name = storedName(for: name) else { return nil }
+        let lower = Set(taken.map { $0.lowercased() })
+        guard lower.contains(name.lowercased()) else { return name }
+        // A stored name never starts with a dot (`storedName(for:)` trims it: ".hidden" is stored as "hidden"), so
+        // there is always a base before the extension.
+        let ext = (name as NSString).pathExtension
+        let base = (name as NSString).deletingPathExtension
+        var number = 2
+        while true {
+            let candidate = ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)"
+            if !lower.contains(candidate.lowercased()) { return candidate }
+            number += 1
+        }
+    }
+
+    /// How a pick's files would be stored (#1682): each one's stored name, whether its name clashes with a file
+    /// already stored or an earlier file of the same pick, and the free name the new copy takes when both are kept.
+    public struct Plan: Equatable, Sendable {
+        public struct Item: Equatable, Sendable {
+            /// The stored name the file replaces when the viewer chooses Replace.
+            public let name: String
+            /// Whether another stored file (or an earlier file of this pick) already has that name.
+            public let isConflict: Bool
+            /// The name the file is stored under when the viewer chooses Keep Both; `name` itself when it does not clash.
+            public let keptName: String
+        }
+        public let items: [Item]
+        /// The files that Keep Both cannot rename: in a pick with a subscription, the other picked files are files it
+        /// refers to by name (a bare `api` like `视频1.js`, #2902), so a renamed copy would leave the subscription
+        /// pointing at the earlier one. Nothing in the subscription is rewritten; Keep Both is refused instead,
+        /// before anything is written (`canKeepBoth`).
+        public let siblingConflicts: [String]
+        public var hasConflicts: Bool { items.contains(where: \.isConflict) }
+        /// Whether Keep Both can store every clashing file under a free name without breaking a reference.
+        public var canKeepBoth: Bool { siblingConflicts.isEmpty }
+        /// The clashing files' names, in the order they were picked.
+        public var conflictingNames: [String] { items.filter(\.isConflict).map(\.name) }
+        /// The free names the clashing files take when both copies are kept.
+        public var keptNames: [String] { items.filter(\.isConflict).map(\.keptName) }
+    }
+
+    /// Plans how the picked files named `names` are stored, against the files already stored (`existing`). A name is
+    /// compared without letter case, as `contains(named:)` does.
+    public static func plan(forNames names: [String], existing: Set<String>) -> Plan {
+        var taken = Set(existing.map { $0.lowercased() })
+        var items: [Plan.Item] = []
+        // The subscription of a pick with one (`subscriptions(among:)`); the other files are its supporting files.
+        let subscription = names.firstIndex { !isScript(name: $0) }
+        for raw in names {
+            guard let name = storedName(for: raw) else {
+                items.append(Plan.Item(name: raw, isConflict: false, keptName: raw))
+                continue
+            }
+            let clash = taken.contains(name.lowercased())
+            let kept = clash ? (availableName(for: name, taken: taken) ?? name) : name
+            taken.insert(kept.lowercased())
+            items.append(Plan.Item(name: name, isConflict: clash, keptName: kept))
+        }
+        let siblings = items.indices.filter { index in
+            guard let subscription, index != subscription else { return false }
+            return items[index].isConflict
+        }
+        return Plan(items: items, siblingConflicts: siblings.map { items[$0].name })
     }
 
     /// Reads a picked or opened file through a file coordinator, which first downloads an iCloud Drive file

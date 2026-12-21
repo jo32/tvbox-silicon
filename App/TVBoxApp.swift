@@ -412,6 +412,8 @@ struct SubscriptionImportView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var adding = false
     @State private var failure: String?
+    /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
+    @State private var conflictPresenter = UUID()
     /// What the import added, shown before the sheet closes: a directory's subscriptions arrive switched off.
     @State private var added: String?
 
@@ -474,6 +476,8 @@ struct SubscriptionImportView: View {
         #endif
         .onAppear { if case .file(let file) = request, let reason = file.failure { failure = reason } }
         .onDisappear { if case .file(let file) = request { file.discard() } }
+        // A file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog(presenter: conflictPresenter)
     }
 
     /// An opened file that couldn't be read, which there is nothing to add from.
@@ -506,7 +510,12 @@ struct SubscriptionImportView: View {
         Task {
             switch request {
             case .link(let link): await store.importSubscription(address: link.address.absoluteString, name: link.name)
-            case .file(let file): if let copy = file.copy { await store.importSubscriptionFile(copy) }
+            case .file(let file):
+                // Cancelling the question about a clashing name adds nothing: the page stays as it was, with Add (#1682).
+                if let copy = file.copy, await store.importSubscriptionFile(copy, presenter: conflictPresenter) == .cancelled {
+                    adding = false
+                    return
+                }
             }
             adding = false
             // Settings shows these too; here they say what did or did not arrive.
