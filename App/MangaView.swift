@@ -149,39 +149,26 @@ struct MangaSourceBrowse: View {
     @State private var infoRequest = UUID()
     @State private var failure: String?
     @State private var page = 0
-    /// Explore state already fetched — shelves, grids, mixed pages — by source, revision,
-    /// explore page and the source's signed-in state: switching explore tab or source and
-    /// coming back shows it again instead of fetching every page afresh, for Explore's ten
-    /// minutes and within one item budget (`MangaGridKept`). This view keeps one identity
-    /// across sources (see below), so the cache can live here; the grid and mixed pages below
-    /// are rebuilt by `.id`, so their state is kept beside it. A page the cache will not hold
-    /// (proxy addresses, over budget) still shows from `shownShelves`, this page's own copy,
-    /// dropped when the page, source or account changes.
-    @State private var keptGrids = MangaGridKept()
+    private let keptGrids = MangaGridKept.shared
     @State private var shownShelves: (key: String, shelves: [MangaShelf])?
     @State private var shelfRequest: UUID?
     /// The cover-header batch behind the shelves shown, cancelled when they are replaced.
     @State private var shelfPrepareTask: Task<Void, Never>?
     private var loadingShelves: Bool { shelfRequest != nil }
-    /// Signing in or out changes what a source's explore pages hold, so it is part of every
-    /// key: the other account's entries are never served, and expire on their own.
-    private var accountKey: String { MangaSourceData.shared.isSignedIn(source) ? "in" : "out" }
-    private func shelfKey(_ page: Int) -> String { "\(source)|\(revision)|\(page)|\(accountKey)|\(MangaStore.shared.profileGeneration)" }
+    private func shelfKey(_ page: Int) -> String {
+        "\(source)|\(revision)|\(page)|\(keptGrids.generation(source))|\(keptGrids.profileGeneration)"
+    }
     private var shelves: [MangaShelf] {
-        keptGrids.shelves(for: shelfKey(page)) ?? (shownShelves?.key == shelfKey(page) ? shownShelves?.shelves ?? [] : [])
+        keptGrids.state(for: shelfKey(page))?.shelves ?? (shownShelves?.key == shelfKey(page) ? shownShelves?.shelves ?? [] : [])
     }
     /// The explore page the shelves hold, so coming back to this tab does not fetch them again (#4711).
-    private var loadedPage: Int? { keptGrids.shelves(for: shelfKey(page)) != nil || shownShelves?.key == shelfKey(page) ? page : nil }
+    private var loadedPage: Int? { keptGrids.state(for: shelfKey(page))?.shelves != nil || shownShelves?.key == shelfKey(page) ? page : nil }
     @State private var shelfFailure: (page: Int, message: String)?
     /// The source (and its revision) the state above belongs to. This view keeps one identity across
     /// sources — it holds the switch menu, and tearing its host down while the menu dismisses froze
     /// the page — so a new source resets the state instead of rebuilding the view.
-    private struct SourceID: Hashable {
-        let key: String
-        let revision: String
-    }
-    private var sourceID: SourceID { SourceID(key: source, revision: revision) }
-    @State private var loadedSource: SourceID?
+    private var sourceID: String { shelfKey(-1) }
+    @State private var loadedSource: String?
     private var info: MangaSourceInfo? { loadedSource == sourceID ? loadedInfo : nil }
 
     private var explorePinScope: String { PinnedTabs.scope(kind: "mangaExplore", owner: source) }
@@ -210,15 +197,10 @@ struct MangaSourceBrowse: View {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             }
         }
-        // Another profile opened: its explore lists are not this one's, and a load begun
-        // under it must not write back (the generation). The switch menu's host — this
-        // view — keeps its identity either way (#8380).
-        .onChange(of: MangaStore.shared.profileGeneration) {
-            keptGrids.invalidate()
-            shownShelves = nil; shelfFailure = nil
+        .onChange(of: page) {
+            shownShelves = nil
+            shelfPrepareTask?.cancel()
         }
-        .onChange(of: page) { shownShelves = nil }
-        .onChange(of: accountKey) { shownShelves = nil; shelfFailure = nil }
         // Once per source: `.task` runs again each time the page shows, as on switching back to the Manga
         // tab, and refetching the source's info each time is the refresh the report sees (#4711; novels,
         // #4360). A different source, or the same one updated, resets and loads afresh.
@@ -233,7 +215,7 @@ struct MangaSourceBrowse: View {
             loadedSource = sourceID
             loadedInfo = nil; failure = nil; page = 0
             shelfPrepareTask?.cancel(); shelfPrepareTask = nil
-            shelfRequest = nil; shelfFailure = nil
+            shownShelves = nil; shelfRequest = nil; shelfFailure = nil
             await load()
         }
     }
@@ -374,11 +356,12 @@ struct MangaSourceBrowse: View {
                     }
                 }
                 .onDisappear { shelfPrepareTask?.cancel() }
-                .task(id: "\(page)|\(accountKey)|\(MangaStore.shared.profileGeneration)") { await loadShelves() }
+                .task(id: shelfKey(page)) { await loadShelves() }
             case "mixed":
-                MangaMixedPage(source: source, page: page, kept: keptGrids, keptID: "\(source)-\(revision)-mixed-\(page)-\(accountKey)-\(MangaStore.shared.profileGeneration)").id(sourceID).id(page).id(accountKey).id(MangaStore.shared.profileGeneration)
+                MangaMixedPage(source: source, page: page, keptID: shelfKey(page)).id(shelfKey(page))
             default:
-                MangaComicGrid(load: { cursor in try await MangaRuntime.shared.explore(source, page: page, cursor: cursor).page }, id: "\(source)-\(revision)-\(page)-\(accountKey)-\(MangaStore.shared.profileGeneration)", kept: keptGrids).id(sourceID).id(page).id(accountKey).id(MangaStore.shared.profileGeneration)
+                MangaComicGrid(load: { cursor in try await MangaRuntime.shared.explore(source, page: page, cursor: cursor).page },
+                               id: shelfKey(page), kept: keptGrids).id(shelfKey(page))
             }
         }
     }
@@ -388,19 +371,24 @@ struct MangaSourceBrowse: View {
         // A failed load records nothing, so Try Again still retries.
         guard !Task.isCancelled, loadedSource == sourceID else { return }
         let requested = page, request = UUID()
-        let key = shelfKey(requested), generation = keptGrids.generation
+        let key = shelfKey(requested)
         shelfFailure = nil
-        if let kept = keptGrids.shelves(for: key) {
+        if let kept = keptGrids.state(for: key)?.shelves {
             shownShelves = (key, kept)
             shelfRequest = nil
             return
         }
         shelfPrepareTask?.cancel(); shelfPrepareTask = nil
         shelfRequest = request
+        keptGrids.begin(key, request: request)
         func current() -> Bool {
-            !Task.isCancelled && shelfRequest == request && loadedSource == sourceID && page == requested
+            !Task.isCancelled && shelfRequest == request && loadedSource == sourceID && key == shelfKey(page)
+                && keptGrids.current(key, request: request)
         }
-        defer { if current() { shelfRequest = nil } }
+        defer {
+            if shelfRequest == request { shelfRequest = nil }
+            keptGrids.end(key, request: request)
+        }
         do {
             let result = try await MangaRuntime.shared.explore(source, page: requested, cursor: nil)
             guard current() else { return }
@@ -415,7 +403,7 @@ struct MangaSourceBrowse: View {
                 await MangaImages.shared.prepareCovers(source: sourceKey, urls: urls)
             }
             shownShelves = (key, result.shelves)
-            keptGrids.keepShelves(result.shelves, for: key, generation: generation)
+            keptGrids.keep(.init(shelves: result.shelves), for: key, request: request)
         } catch is CancellationError { return }
         catch {
             guard current() else { return }
@@ -430,33 +418,17 @@ struct MangaSourceBrowse: View {
 private struct MangaMixedPage: View {
     let source: String
     let page: Int
-    var kept: MangaGridKept? = nil
-    var keptID: String = ""
-    @State private var shelves: [MangaShelf]
+    let keptID: String
+    @State private var shelves: [MangaShelf] = []
 
-    init(source: String, page: Int, kept: MangaGridKept? = nil, keptID: String = "") {
-        self.source = source
-        self.page = page
-        self.kept = kept
-        self.keptID = keptID
-        _shelves = State(initialValue: kept?.shelves(for: keptID) ?? [])
-    }
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
             ForEach(shelves) { shelf in
                 MangaShelfRow(title: shelf.title, comics: shelf.comics, route: Route { AnyView(MangaShelfPage(title: shelf.title, comics: shelf.comics)) })
             }
-            MangaComicGrid(load: { cursor in
-                let generation = kept?.generation ?? 0
-                let result = try await MangaRuntime.shared.explore(source, page: page, cursor: cursor ?? .page(1))
-                if cursor == nil {
-                    await MainActor.run {
-                        shelves = result.shelves
-                        kept?.keepShelves(result.shelves, for: keptID, generation: generation)
-                    }
-                }
-                return result.page
-            }, id: keptID.isEmpty ? "\(source)-mixed-\(page)" : keptID, kept: kept)
+            MangaComicGrid(mixed: { cursor in
+                try await MangaRuntime.shared.explore(source, page: page, cursor: cursor ?? .page(1))
+            }, id: keptID, shelves: $shelves, kept: .shared)
         }
     }
 }

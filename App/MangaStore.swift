@@ -20,8 +20,6 @@ import TVCore
     @ObservationIgnored private var shelfStore = MangaShelfStore(database: MangaProfileStorage.main.database, legacyRoot: MangaProfileStorage.main.root)
     /// Bumps when another profile opens, so a check for new chapters begun in the last one doesn't save into this one.
     @ObservationIgnored private var generation = 0
-    /// The same bump, observed: pages holding the last profile's lists (the explore cache) drop them on it.
-    private(set) var profileGeneration = 0
     private(set) var favorites: [MangaLibrary.Favorite] = []
     private(set) var history: [MangaLibrary.Progress] = []
     /// New chapters of the favorites (#1105).
@@ -144,7 +142,7 @@ import TVCore
         storage = next
         profileDefaults = defaults
         generation += 1
-        profileGeneration += 1
+        MangaGridKept.shared.invalidate()
         checkingUpdates = false
         notice = nil
         shelfStore = MangaShelfStore(database: next.database, legacyRoot: next.root)
@@ -683,124 +681,28 @@ struct MangaShelfPage: View {
     }
 }
 
-/// Explore state kept by the parent across tab and source switches: shelf pages, grid pages
-/// (comics, next cursor, finished) and mixed pages (both), keyed by the page's id. The pages
-/// themselves are rebuilt by `.id`, which used to throw away every page already fetched and start
-/// again from page 1 on coming back.
-///
-/// One budget for all of it: at most `itemBudget` comics in total (and `entryBudget` entries),
-/// evicting whole entries oldest first — a grid paged deep is dropped entire, never truncated,
-/// so a restored grid's cursor always matches its comics. Entries expire with Explore's
-/// ten-minute TTL (`MangaRuntime.exploreKept`), counted from the last write. `invalidate()`
-/// starts a new generation (another profile opened): entries go, and a load begun before it
-/// cannot write its answer back. A write that would shrink a grid is a stale load finishing
-/// late and is refused the same way. Entries carrying a loopback proxy address (a Python
-/// spider's `/py-proxy`, a plugin proxy) are not kept at all: the port belongs to a session
-/// that may be retired while the entry lives, and asking again hands out the current one.
-@MainActor @Observable
-final class MangaGridKept {
-    struct State {
-        var comics: [MangaComic] = []
-        var next: MangaCursor?
-        var finished = false
-    }
-    private struct Entry {
-        var state: State?
-        var shelves: [MangaShelf]?
-        var storedAt = Date()
-        var items: Int { (state?.comics.count ?? 0) + (shelves?.reduce(0) { $0 + $1.comics.count } ?? 0) }
-    }
-    private static let itemBudget = 2_000
-    private static let entryBudget = 24
-    private static let ttl: TimeInterval = 10 * 60
-    private var entries: [String: Entry] = [:]
-    private var order: [String] = []
-    /// Bumped by `invalidate()`; writes carry the generation their load began in.
-    private(set) var generation = 0
-
-    func invalidate() {
-        generation += 1
-        entries = [:]
-        order = []
-    }
-
-    // Reads do not mutate (the shelf page reads in its body): an expired entry answers as a
-    // miss and is pruned on the next write.
-    func state(for id: String) -> State? {
-        guard let entry = entries[id], !expired(entry) else { return nil }
-        return entry.state
-    }
-    func shelves(for id: String) -> [MangaShelf]? {
-        guard let entry = entries[id], !expired(entry) else { return nil }
-        return entry.shelves
-    }
-
-    func keep(_ state: State, for id: String, generation: Int) {
-        guard generation == self.generation else { return }
-        guard !Self.carriesProxy(state.comics), !Self.carriesProxy(state.next) else { drop(id); return }
-        var entry = liveEntry(for: id)
-        // A load from a rebuilt grid finishing after a newer one paged further: its shorter
-        // list and older cursor would lose the pages between, so it does not land.
-        if let kept = entry.state, kept.comics.count > state.comics.count { return }
-        entry.state = state
-        store(entry, for: id)
-    }
-
-    func keepShelves(_ shelves: [MangaShelf], for id: String, generation: Int) {
-        guard generation == self.generation else { return }
-        guard !shelves.contains(where: { Self.carriesProxy($0.comics) }) else { drop(id); return }
-        var entry = liveEntry(for: id)
-        entry.shelves = shelves
-        store(entry, for: id)
-    }
-
-    private func expired(_ entry: Entry) -> Bool { Date().timeIntervalSince(entry.storedAt) >= Self.ttl }
-
-    private func liveEntry(for id: String) -> Entry {
-        guard let entry = entries[id], !expired(entry) else { return Entry() }
-        return entry
-    }
-
-    private func drop(_ id: String) {
-        entries[id] = nil
-        order.removeAll { $0 == id }
-    }
-
-    private func store(_ entry: Entry, for id: String) {
-        // Over the whole budget on its own: not retained, rather than evicting everything
-        // else for one page (the page on screen keeps its own state either way).
-        guard entry.items <= Self.itemBudget else { drop(id); return }
-        var entry = entry
-        entry.storedAt = Date()
-        entries[id] = entry
-        order.removeAll { $0 == id }
-        order.append(id)
-        // Prune expired, then evict whole entries oldest first until both budgets hold.
-        for key in order where entries[key].map(expired) == true { drop(key) }
-        while order.count > Self.entryBudget || order.reduce(0, { $0 + (entries[$1]?.items ?? 0) }) > Self.itemBudget {
-            drop(order[0])
-        }
-    }
-
-    /// A loopback proxy address in a comic's id or cover, or in the cursor that pages on.
-    private static func carriesProxy(_ comics: [MangaComic]) -> Bool {
-        comics.contains { carriesProxy($0.id) || carriesProxy($0.cover) }
-    }
-    private static func carriesProxy(_ cursor: MangaCursor?) -> Bool {
-        if case .token(let token) = cursor { return carriesProxy(token) }
-        return false
-    }
-    private static func carriesProxy(_ url: String) -> Bool {
-        url.contains("/py-proxy") || url.contains("://127.0.0.1") || url.contains("://localhost") || url.contains("://[::1]")
-    }
-}
-
 /// An endless grid of comics: a search, a category, a ranking or an explore list, a page at a time.
 struct MangaComicGrid: View {
-    let load: (MangaCursor?) async throws -> MangaPage
-    var id: String
-    /// Where the loaded pages survive this view being rebuilt (explore tab/source switches).
-    var kept: MangaGridKept? = nil
+    private let load: (MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage)
+    let id: String
+    private let kept: MangaGridKept?
+    private let mixedShelves: Binding<[MangaShelf]>?
+
+    init(load: @escaping (MangaCursor?) async throws -> MangaPage, id: String, kept: MangaGridKept? = nil) {
+        self.load = { ([], try await load($0)) }
+        self.id = id
+        self.kept = kept
+        mixedShelves = nil
+    }
+
+    init(mixed: @escaping (MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage),
+         id: String, shelves: Binding<[MangaShelf]>, kept: MangaGridKept) {
+        load = mixed
+        self.id = id
+        self.kept = kept
+        mixedShelves = shelves
+    }
+
     @State private var comics: [MangaComic] = []
     @State private var next: MangaCursor?
     @State private var finished = false
@@ -836,6 +738,7 @@ struct MangaComicGrid: View {
             // Restored whole — comics, cursor and finished together — so paging continues
             // from where it left off instead of restarting at the first page.
             if let kept, let state = kept.state(for: id), !state.comics.isEmpty || state.finished {
+                mixedShelves?.wrappedValue = state.shelves
                 comics = state.comics; next = state.next; finished = state.finished
                 return
             }
@@ -873,20 +776,26 @@ struct MangaComicGrid: View {
 
     private func more() async {
         let gen = generation
-        let keptGeneration = kept?.generation ?? 0
-        guard loadingGeneration != gen, !finished else { return }
+        guard loadingGeneration != gen, !finished, loadedID == id else { return }
+        let request = UUID()
+        kept?.begin(id, request: request)
+        func current() -> Bool {
+            gen == generation && !Task.isCancelled && loadedID == id && kept?.current(id, request: request) != false
+        }
         loadingGeneration = gen
         loading = true; failure = nil
         defer {
+            kept?.end(id, request: request)
             if loadingGeneration == gen { loadingGeneration = nil }
             if gen == generation { loading = false }
         }
         do {
-            let page = try await load(comics.isEmpty ? nil : next)
-            guard gen == generation, !Task.isCancelled else { return }
+            let first = comics.isEmpty
+            let (shelves, page) = try await load(first ? nil : next)
+            guard current() else { return }
             var known = Set(comics.map(\.identity))
             let fresh = page.comics.filter { known.insert($0.identity).inserted }
-            for (key, items) in Dictionary(grouping: fresh, by: \.sourceKey) {
+            for (key, items) in Dictionary(grouping: fresh + (first ? shelves.flatMap(\.comics) : []), by: \.sourceKey) {
                 let urls = items.map(\.cover)
                 let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
                 prepareTasks[token] = Task {
@@ -897,15 +806,17 @@ struct MangaComicGrid: View {
                     await MangaImages.shared.prepareCovers(source: key, urls: urls)
                 }
             }
+            if first { mixedShelves?.wrappedValue = shelves }
             comics += fresh
             next = page.next
             // A page of nothing new ends paging too: some sources answer every page past the last with the same
             // comics and a cursor, and following it would load forever.
             finished = page.next == nil || fresh.isEmpty
-            kept?.keep(MangaGridKept.State(comics: comics, next: next, finished: finished), for: id, generation: keptGeneration)
+            kept?.keep(.init(comics: comics, next: next, finished: finished, shelves: mixedShelves?.wrappedValue ?? []),
+                       for: id, request: request)
         } catch is CancellationError {
         } catch {
-            guard gen == generation, !Task.isCancelled else { return }
+            guard current() else { return }
             failure = error.mangaMessage
         }
     }

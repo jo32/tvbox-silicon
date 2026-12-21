@@ -31,7 +31,9 @@ public actor MangaRuntime {
     private let pythonHomeFlights = MangaFlights<ComicPythonSource.Home>()
     private let tachiyomiInfoFlights = MangaFlights<(info: TachiyomiSource.Info, sourceInfo: MangaSourceInfo)>()
 
-    private func revision(of key: String) -> String { sources.installed(key)?.revision ?? "" }
+    private func revision(of key: String) -> String {
+        sources.root.path + "|" + (sources.installed(key)?.revision ?? "")
+    }
 
     /// The key a fetch of `request` starting now is filed under: captured before spawning, so
     /// a change while it is suspended cannot be mistaken for the state it fetched under.
@@ -60,13 +62,14 @@ public actor MangaRuntime {
     /// signed in, under whatever settings and script revision then stood; after any of those
     /// change they can be the wrong answer (an anonymous shelf after signing in, a signed-in
     /// chapter list after signing out).
-    private func forgetKept(_ key: String) {
+    private func forgetKept(_ key: String) async {
         keptGeneration[key, default: 0] += 1
         tachiyomiInfos[key] = nil
         pythonHomes[key] = nil
         pageLists = pageLists.filter { !$0.key.hasPrefix(key + "|") }
         detailsKept = detailsKept.filter { !$0.key.hasPrefix(key + "|") }
         exploreKept = exploreKept.filter { !$0.key.hasPrefix(key + "|") }
+        if self === Self.shared { await MangaGridKept.shared.invalidate(key) }
     }
 
     /// A Python spider's loopback proxy address (`host.py` binds an ephemeral port per session): kept in a
@@ -131,7 +134,7 @@ public actor MangaRuntime {
         guard let installed = sources.installed(key) else {
             throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
         }
-        if let kept = tachiyomiInfos[key], kept.revision == installed.revision { return (kept.info, kept.sourceInfo) }
+        if let kept = tachiyomiInfos[key], kept.revision == revision(of: key) { return (kept.info, kept.sourceInfo) }
         let flight = flightKey(key, key)
         if tachiyomiInfoFlights.task(for: flight) != nil { return try await answer(key, flight, in: tachiyomiInfoFlights) }
         let id = UUID()
@@ -175,7 +178,7 @@ public actor MangaRuntime {
     public func applyTachiyomiPreferences(_ key: String, values: [String: String]) async throws {
         guard isTachiyomi(key), !values.isEmpty else { return }
         _ = try await extensionRequest(key, params: ["op": "preferences", "values": Self.json(values)])
-        forgetKept(key)
+        await forgetKept(key)
     }
 
     /// Loads a source's script on its own and describes it, without keeping it (for installing).
@@ -199,7 +202,7 @@ public actor MangaRuntime {
         guard let installed = sources.installed(key) else {
             throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
         }
-        if let kept = pythonHomes[key], kept.revision == installed.revision, !(forExplore && kept.metadataOnly),
+        if let kept = pythonHomes[key], kept.revision == revision(of: key), !(forExplore && kept.metadataOnly),
            Date().timeIntervalSince(kept.date) < 10 * 60 { return kept.home }
         let flight = flightKey(key, key)
         if pythonHomeFlights.task(for: flight) != nil { return try await answer(key, flight, in: pythonHomeFlights) }
@@ -225,7 +228,7 @@ public actor MangaRuntime {
         } catch {
             // A refresh that fails keeps the home already known, rather than taking the
             // source's categories away with it; the next refresh is a TTL later, not per screen.
-            if let kept = pythonHomes[key], kept.revision == installed.revision, !kept.metadataOnly {
+            if let kept = pythonHomes[key], kept.revision == revision(of: key), !kept.metadataOnly {
                 guard mayPublish(key, flight), pythonHomeFlights.isCurrent(flight, id) else { throw CancellationError() }
                 pythonHomes[key] = (Date(), kept.revision, false, kept.home)
                 return kept.home
@@ -251,7 +254,7 @@ public actor MangaRuntime {
     }
 
     /// Drops a running source, e.g. after it was updated or removed.
-    public func reset(_ key: String) {
+    public func reset(_ key: String) async {
         tachiyomiInfos.removeValue(forKey: key)
         sessions.removeValue(forKey: key)?.script.close()
         shelf.remove(key)
@@ -259,7 +262,7 @@ public actor MangaRuntime {
         if pythonHomes.removeValue(forKey: key) != nil || isPython(key) {
             Task { await ComicPythonHost.shared.close(key: key) }
         }
-        forgetKept(key)
+        await forgetKept(key)
     }
 
     func session(_ key: String) async throws -> Session {
@@ -659,7 +662,7 @@ extension MangaRuntime {
         guard !isTachiyomi(key) else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
         _ = try await call(key, "account.login", [account, password])
         sourceData.set(key, "account", [account, password])
-        forgetKept(key)
+        await forgetKept(key)
     }
 
     public func signIn(_ key: String, cookies: [String]) async throws {
@@ -667,20 +670,20 @@ extension MangaRuntime {
         let valid = try await call(key, "account.loginWithCookies.validate", [cookies]) as? Bool ?? false
         guard valid else { throw TVError.unsupported(L10n.text("The source did not accept these cookies.")) }
         sourceData.set(key, "account", "ok")
-        forgetKept(key)
+        await forgetKept(key)
     }
 
     public func signOut(_ key: String) async {
         guard !isTachiyomi(key) else { return }
         _ = try? await call(key, "account.logout", [])
         sourceData.set(key, "account", nil)
-        forgetKept(key)
+        await forgetKept(key)
     }
 
     public func runSettingCallback(_ key: String, setting: String) async throws {
         guard !isTachiyomi(key) else { return }
         _ = try await call(key, "settings.\(setting).callback", [])
-        forgetKept(key)
+        await forgetKept(key)
     }
 
     /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad. An entry

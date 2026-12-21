@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
@@ -486,5 +487,108 @@ public actor MangaSearchLane {
             running += 1
             waiter.continuation.resume(returning: true)
         }
+    }
+}
+
+/// Keep a whole Explore page or none of it. A cursor only makes sense alongside the
+/// grid and shelves it came with. The most recent request owns each page until it ends.
+@MainActor @Observable
+public final class MangaGridKept {
+    public static let shared = MangaGridKept()
+    public struct State {
+        public let comics: [MangaComic]
+        public let next: MangaCursor?
+        public let finished: Bool
+        public let shelves: [MangaShelf]
+        fileprivate var storedAt = Date()
+        fileprivate var items: Int { comics.count + shelves.reduce(0) { $0 + $1.comics.count } }
+
+        public init(comics: [MangaComic] = [], next: MangaCursor? = nil, finished: Bool = true, shelves: [MangaShelf]) {
+            self.comics = comics
+            self.next = next
+            self.finished = finished
+            self.shelves = shelves
+        }
+    }
+
+    private static let itemBudget = 2_000
+    private static let entryBudget = 24
+    private static let ttl: TimeInterval = 10 * 60
+    private var entries: [String: State] = [:]
+    @ObservationIgnored private var order: [String] = []
+    @ObservationIgnored private var latest: [String: UUID] = [:]
+    private var generations: [String: Int] = [:]
+    public private(set) var profileGeneration = 0
+
+    public func generation(_ source: String) -> Int { generations[source, default: 0] }
+
+    public func invalidate(_ source: String) {
+        generations[source, default: 0] += 1
+        for id in order where id.hasPrefix(source + "|") { drop(id) }
+        latest = latest.filter { !$0.key.hasPrefix(source + "|") }
+    }
+
+    public func invalidate() {
+        profileGeneration += 1
+        entries.removeAll()
+        order.removeAll()
+        latest.removeAll()
+    }
+
+    public func begin(_ id: String, request: UUID) { latest[id] = request }
+    public func current(_ id: String, request: UUID) -> Bool { latest[id] == request }
+    public func end(_ id: String, request: UUID) {
+        if current(id, request: request) { latest[id] = nil }
+    }
+
+    public func state(for id: String) -> State? {
+        guard let state = entries[id], !expired(state) else { return nil }
+        return state
+    }
+
+    private func expired(_ entry: State) -> Bool { Date().timeIntervalSince(entry.storedAt) >= Self.ttl }
+
+    private func drop(_ id: String) {
+        entries[id] = nil
+        order.removeAll { $0 == id }
+    }
+
+    public func keep(_ entry: State, for id: String, request: UUID) {
+        guard current(id, request: request) else { return }
+        guard !Self.carriesProxy(entry.comics), !Self.carriesProxy(entry.next),
+              !entry.shelves.contains(where: Self.carriesProxy) else { drop(id); return }
+        // Over the whole budget on its own: not retained, rather than evicting everything
+        // else for one page (the page on screen keeps its own state either way).
+        guard entry.items <= Self.itemBudget else { drop(id); return }
+        var entry = entry
+        entry.storedAt = Date()
+        entries[id] = entry
+        order.removeAll { $0 == id }
+        order.append(id)
+        // Prune expired, then evict whole entries oldest first until both budgets hold.
+        for key in order where entries[key].map(expired) == true { drop(key) }
+        while order.count > Self.entryBudget || order.reduce(0, { $0 + (entries[$1]?.items ?? 0) }) > Self.itemBudget {
+            drop(order[0])
+        }
+    }
+
+    /// A loopback proxy address in a comic's id or cover, or in the cursor that pages on.
+    private static func carriesProxy(_ shelf: MangaShelf) -> Bool {
+        if carriesProxy(shelf.comics) { return true }
+        switch shelf.viewMore {
+        case .category(let name, let param): return carriesProxy(name) || carriesProxy(param ?? "")
+        case .search(let keyword): return carriesProxy(keyword)
+        case nil: return false
+        }
+    }
+    private static func carriesProxy(_ comics: [MangaComic]) -> Bool {
+        comics.contains { carriesProxy($0.id) || carriesProxy($0.cover) }
+    }
+    private static func carriesProxy(_ cursor: MangaCursor?) -> Bool {
+        if case .token(let token) = cursor { return carriesProxy(token) }
+        return false
+    }
+    private static func carriesProxy(_ url: String) -> Bool {
+        url.contains("/py-proxy") || url.contains("://127.0.0.1") || url.contains("://localhost") || url.contains("://[::1]")
     }
 }
