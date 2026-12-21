@@ -464,6 +464,7 @@ private struct SourcesProvider: MusicStreamAlternatives {
         return stream("/flac/16/44100/205.42")
     }
     let selection = try await resolver([vkeys, gd]).select(track, preference: .losslessPreferred)
+    #expect(selection.preference == .losslessPreferred)
     #expect(selection.candidate.provider == .gdstudio && !selection.degraded)
     // A different, longer version is refused rather than played in its place.
     let live = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in stream("/flac/16/44100/260") }
