@@ -63,7 +63,8 @@ import TVCore
     @ObservationIgnored var targetFromEnd = false
     /// Pages decoded for the paged reader, the latest last: a page turned to shows at once rather than its placeholder
     /// for a moment, which flashed on every turn (#1280). A few pages, and at most `decodedBytes`.
-    @ObservationIgnored private var decoded: [(key: String, chapter: Int, page: Int, image: CGImage)] = []
+    typealias DecodedPage = (key: String, chapter: Int, page: Int, image: CGImage, enhanced: Bool)
+    @ObservationIgnored private var decoded: [DecodedPage] = []
     private static let decodedBytes = 160 << 20, decodedCount = 10
     /// Prefetch tasks by the page and decode they are for: turning keeps the ones still around and cancels
     /// the rest, so pages left behind don't keep downloading and decoding ahead of the ones now around.
@@ -235,6 +236,7 @@ import TVCore
         // The paged reader's pages around it are decoded too, so turning to them shows them at once (#1280), both halves of a
         // spread it splits.
         let width = mode.paged ? pagedWidth : 0, split = mode.paged && pagedSplit, trim = MangaStore.shared.trimsMargins
+        let tag = MangaPageUpscaling.cacheTag
         var next: [String: Task<Void, Never>] = [:]
         // Done marks only matter for tasks still in the table, rerun marks only for this page.
         prefetchDone = Set(prefetchDone.filter { prefetchTasks[$0] != nil })
@@ -246,7 +248,7 @@ import TVCore
             let decodes = mode.paged && offset <= 3
             let pageIndex = position.page + offset
             // The offset only matters as whether this page is decoded ahead, not merely downloaded.
-            let taskKey = "\(chapter)\n\(url)\n\(width)\n\(split)\n\(trim)\n\(decodes)"
+            let taskKey = "\(chapter)\n\(url)\n\(width)\n\(split)\n\(trim)\n\(decodes)\n\(tag)"
             if let existing = prefetchTasks[taskKey] {
                 // A finished task is only worth keeping while its page is still decoded: evicted since,
                 // a neighbour is run again once, so turning to it does not flash. A task that has not
@@ -280,13 +282,14 @@ import TVCore
                     let key = renderKey(url)
                     guard let page = await MangaDecodeGate.shared.decode(foreground: false, operation: {
                         MangaPageRender.page(data, width: width, part: part, trim: trim, key: key)
-                    }), !Task.isCancelled else { return }
+                    }), !Task.isCancelled, tag == MangaPageUpscaling.cacheTag else { return }
                     shown(page, url: url, part: part)
                     keepDecoded(page.image, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
                     guard !Task.isCancelled else { return }
                     // Upscaled ahead too (Upscale Pages), so a page turned to is already sharp.
-                    if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width), !Task.isCancelled {
-                        keepDecoded(better, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
+                    if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width, tag: tag),
+                       !Task.isCancelled, tag == MangaPageUpscaling.cacheTag {
+                        keepDecoded(better, enhanced: true, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
                     }
                 }
             }
@@ -365,22 +368,22 @@ import TVCore
         if aspects[url] != aspect { aspects[url] = aspect }
     }
 
-    func decodedPage(_ url: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) -> CGImage? {
+    func decodedPage(_ url: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) -> DecodedPage? {
         let key = Self.decodedKey(url, width, part, trim)
-        return decoded.last { $0.key == key }?.image
+        return decoded.last { $0.key == key }
     }
 
-    func keepDecoded(_ image: CGImage, url: String, chapter: Int, page: Int, width: CGFloat, part: MangaPiece.Part, trim: Bool) {
+    func keepDecoded(_ image: CGImage, enhanced: Bool = false, url: String, chapter: Int, page: Int, width: CGFloat, part: MangaPiece.Part, trim: Bool) {
         let key = Self.decodedKey(url, width, part, trim)
         decoded.removeAll { $0.key == key }
-        decoded.append((key, chapter, page, image))
+        decoded.append((key, chapter, page, image, enhanced))
         var bytes = decoded.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
         while decoded.count > 1, decoded.count > Self.decodedCount || bytes > Self.decodedBytes {
             // Farthest from the page on screen goes first, the oldest of those: prefetching both ways,
             // the nearest pages were decoded first and would otherwise be evicted first. A page that
             // can't be shown again (another chapter, width, trim or upscaling, or whole before it
             // turned out to be a spread the reader splits) is farthest of all.
-            func distance(_ entry: (key: String, chapter: Int, page: Int, image: CGImage)) -> Int {
+            func distance(_ entry: DecodedPage) -> Int {
                 let fields = entry.key.split(separator: "|", maxSplits: 4)
                 guard entry.chapter == position.chapter, fields.count == 5,
                       String(fields[0]) == "\(Int(mode.paged ? pagedWidth : 0))",
@@ -679,7 +682,7 @@ struct MangaPageImage: View {
         self.model = model; self.chapter = chapter; self.index = index; self.url = url; self.pixelWidth = pixelWidth
         self.part = part; self.fitsScreen = fitsScreen; self.alignment = alignment
         // A page decoded ahead shows at once: a new page used to flash its placeholder first (#1280).
-        _image = State(initialValue: fitsScreen ? model.decodedPage(url, width: pixelWidth, part: part, trim: MangaStore.shared.trimsMargins) : nil)
+        _image = State(initialValue: fitsScreen ? model.decodedPage(url, width: pixelWidth, part: part, trim: MangaStore.shared.trimsMargins)?.image : nil)
     }
     private var trim: Bool { MangaStore.shared.trimsMargins }
     /// The placeholder's shape: the page's as last shown, or half of it for half a spread.
@@ -731,19 +734,22 @@ struct MangaPageImage: View {
     }
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
-    private func upscale(_ shown: CGImage, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
-        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width), !Task.isCancelled else { return }
-        if fitsScreen { model.keepDecoded(better, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
+    private func upscale(_ shown: CGImage, tag: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
+        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width, tag: tag),
+              !Task.isCancelled, tag == MangaPageUpscaling.cacheTag else { return }
+        if fitsScreen { model.keepDecoded(better, enhanced: true, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
         image = better
     }
 
     private func load() async {
         guard pixelWidth > 0 else { return }
+        let tag = MangaPageUpscaling.cacheTag
         let width = pixelWidth, part = part, trim = trim, key = model.renderKey(url)
         if fitsScreen, let decoded = model.decodedPage(url, width: width, part: part, trim: trim) {
-            image = decoded
+            image = decoded.image
+            guard !decoded.enhanced else { return }
             // Turned to while it was still being upscaled ahead: it waits for that run (`enhance` shares it).
-            await upscale(decoded, width: width, part: part, trim: trim)
+            await upscale(decoded.image, tag: tag, width: width, part: part, trim: trim)
             return
         }
         do {
@@ -751,12 +757,12 @@ struct MangaPageImage: View {
             let page = await MangaDecodeGate.shared.decode(foreground: true) {
                 MangaPageRender.page(data, width: width, part: part, trim: trim, key: key)
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, tag == MangaPageUpscaling.cacheTag else { return }
             if let page {
                 model.shown(page, url: url, part: part)
                 if fitsScreen { model.keepDecoded(page.image, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
                 image = page.image
-                await upscale(page.image, width: width, part: part, trim: trim)
+                await upscale(page.image, tag: tag, width: width, part: part, trim: trim)
             } else {
                 failure = L10n.text("This page could not be shown.")
                 MangaImageFailures.shared.decodeFailed(source: model.comic.sourceKey, url: url)

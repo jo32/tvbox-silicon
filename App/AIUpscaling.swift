@@ -195,7 +195,7 @@ enum MangaMosaicSmoothing {
 struct MangaMosaicSmoothingToggle: View {
     @StoredSetting(MangaMosaicSmoothing.key) private var smooth = false
     var body: some View {
-        Toggle(L10n.text("Smooth Mosaic Blocks"), isOn: $smooth)
+        Toggle(isOn: $smooth) { Label(L10n.text("Smooth Mosaic Blocks"), menuIcon: "wand.and.sparkles") }
     }
 }
 
@@ -269,29 +269,30 @@ struct PlayerUpscalerMenu: View {
 /// anyway). A page waits for its models to download, shown as it is meanwhile.
 actor MangaPageEnhancer {
     static let shared = MangaPageEnhancer()
+    private lazy var context = CIContext()
     private var engine: AIUpscaleEngine?
     /// Runs by picture: a page turned to while it is being upscaled ahead waits for that run rather than starting another.
     private var running: [ObjectIdentifier: Task<CGImage?, Never>] = [:]
 
     /// `image` upscaled to the `width` the reader decodes pages at (the screen and room to zoom) with the reader's choice, or nil when it needs none, isn't
     /// chosen, or can't be done (the model download failed; too big a page).
-    func enhance(_ image: CGImage, width: CGFloat) async -> CGImage? {
+    func enhance(_ image: CGImage, width: CGFloat, tag: String) async -> CGImage? {
         let id = ObjectIdentifier(image)
         if let run = running[id] { return await run.value }
-        let run = Task { await self.run(image, width: width) }
+        let run = Task { await self.run(image, width: width, tag: tag) }
         running[id] = run
         let result = await run.value
         running[id] = nil
         return result
     }
 
-    private func run(_ image: CGImage, width: CGFloat) async -> CGImage? {
-        guard width > 0 else { return nil }
+    private func run(_ image: CGImage, width: CGFloat, tag: String) async -> CGImage? {
+        guard tag == MangaPageUpscaling.cacheTag, width > 0, image.width * image.height <= 3_000_000 else { return nil }
         // Smoothing first, so an upscaler sharpens the softened blocks instead of their hard edges. It runs
         // whether or not upscaling does, and on pages already screen-sized that upscaling would skip.
-        let page = MangaMosaicSmoothing.isOn ? Self.smoothed(image) ?? image : image
+        let page = MangaMosaicSmoothing.isOn ? smoothed(image) ?? image : image
         guard let upscaler = MangaPageUpscaling.current.upscaler,
-              CGFloat(page.width) < width * 0.85, page.width * page.height <= 3_000_000 else {
+              CGFloat(page.width) < width * 0.85 else {
             return page === image ? nil : page
         }
         let ids = upscaler.chosenModels(for: .pages)
@@ -300,7 +301,7 @@ actor MangaPageEnhancer {
             // waiting with it share the one download.
             var files = ids.compactMap(AIUpscaleModels.installed)
             if files.count != ids.count { files = try await AIUpscaleModels.shared.prepare(ids) }
-            guard MangaPageUpscaling.current.upscaler == upscaler else { return page === image ? nil : page }
+            guard tag == MangaPageUpscaling.cacheTag else { return nil }
             if engine == nil { engine = try AIUpscaleEngine() }
             guard let engine else { return nil }
             let start = ContinuousClock.now
@@ -326,7 +327,7 @@ actor MangaPageEnhancer {
     /// and a little gaussian blur blended over it takes the square corners off flat blocks. One Core Image
     /// pass at the decoded size, on the same one-at-a-time queue as upscaling, so turning pages waits no
     /// longer than it already does for a sharper page; the result is kept in the reader's decoded cache.
-    private static func smoothed(_ image: CGImage) -> CGImage? {
+    private func smoothed(_ image: CGImage) -> CGImage? {
         let input = CIImage(cgImage: image)
         guard let reduced = CIFilter(name: "CINoiseReduction", parameters: [
             kCIInputImageKey: input, "inputNoiseLevel": 0.09, "inputSharpness": 0.35])?.outputImage,
@@ -335,7 +336,7 @@ actor MangaPageEnhancer {
               let blended = CIFilter(name: "CIDissolveTransition", parameters: [
             kCIInputImageKey: reduced, kCIInputTargetImageKey: blurred, kCIInputTimeKey: 0.35])?.outputImage
         else { return nil }
-        return CIContext().createCGImage(blended.cropped(to: input.extent), from: input.extent)
+        return context.createCGImage(blended.cropped(to: input.extent), from: input.extent)
     }
 
     /// A result whose average colour is far from the page's is a failed run (a black page from a GPU or Neural Engine
