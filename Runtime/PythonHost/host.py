@@ -1317,13 +1317,18 @@ def trim():
 
 
 def _retire(keep):
-    """Closes the least recently used idle sources past MAX_SESSIONS; one a caller waits for isn't idle. Call with
-    `_slots_lock` held."""
+    """Closes the least recently used idle sources past MAX_SESSIONS; one a caller waits for isn't idle, and neither
+    is one whose proxy is serving or served in the last five minutes (`streaming`, as `trim` already checks):
+    closing it kills the loopback port its covers and pages were handed out on, so opening a ninth source broke
+    the first one's images in bulk. Call with `_slots_lock` held."""
     retired = []
     for key, slot in sorted(_slots.items(), key=lambda item: item[1].used):
         if len(_slots) <= MAX_SESSIONS:
             break
         if slot is keep or slot.users or not slot.lock.acquire(blocking=False):
+            continue
+        if slot.session is not None and slot.session.streaming():
+            slot.lock.release()
             continue
         try:
             del _slots[key]
