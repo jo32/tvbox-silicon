@@ -295,6 +295,7 @@
 		48CF5DF4BB7C9F227A33FA2F /* AetherLibzimg.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 87F7ADCC1DE490DA1435E16A /* AetherLibzimg.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		48CF92AD460C2CB55952E371 /* AetherLibswscale.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = B8F542F2E18EC0C522085C92 /* AetherLibswscale.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		48D65BBFA749F2D00B701587 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 69BB4CF34A922C48C0C163F8 /* AppShortcuts.strings */; };
+		490375C57C202951479AEDB7 /* FestivalHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8137F83FB79797E8895749A /* FestivalHero.swift */; };
 		498EF8D950DC71B02D176990 /* AetherLibswresample.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 2F84F8E2244AD4DBC8CE2C52 /* AetherLibswresample.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		49FAE12E9DA2ED063E9C4754 /* PlaybackHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334B106CCFB47B5E27376A16 /* PlaybackHistoryView.swift */; };
 		4AD33BC511A505CF68F16EA0 /* VideoTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51ACE1F21020A202520B0CDC /* VideoTools.swift */; };
@@ -478,6 +479,7 @@
 		72E34F1AA461C3AF223C3FEB /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 4AF41DB8DD88A4FACE380494 /* Localizable.strings */; };
 		731566BD0371FFCF447852DD /* DouyinAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7347843C885A97DFE397DD /* DouyinAccountView.swift */; };
 		73BDD96FB1E0B7A786D43D73 /* ProTestFlightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 252736119A397302F14C9EFF /* ProTestFlightView.swift */; };
+		73CA31426539B4E2E739A40C /* FestivalHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8137F83FB79797E8895749A /* FestivalHero.swift */; };
 		73F0D3D1DBD61F4F3DBDDF1F /* AudienceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 023DFFA810889423C7A8485F /* AudienceView.swift */; };
 		745C19C244FE3751F1D68087 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A16B4FE6CB6B1946969D5BE /* AccountView.swift */; };
 		74CAE612DB09FB67343FE8B4 /* MobilePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D7BF6713A8519BEED17EE3 /* MobilePlayer.swift */; };
@@ -799,6 +801,7 @@
 		CCB9CE2A4CFCFFC566D72366 /* PointsGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F4B05EFEA87ADFB35ACD57 /* PointsGuideView.swift */; };
 		CD9D849BFE1A86987A4E8672 /* SyncPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A54ECCEBE3CECFCCAD2B5B5 /* SyncPanel.swift */; };
 		CDC78CAFF04C2753B881F19A /* MacUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2ACBC18014BA7190EBA2EDD7 /* MacUpdater.swift */; };
+		CDFB8CAEA6CE8BC74B9CCA78 /* FestivalHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8137F83FB79797E8895749A /* FestivalHero.swift */; };
 		CE6FC29CC798791425B269CA /* TabBarScrollUp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0485D196E648CF2910297AB1 /* TabBarScrollUp.swift */; };
 		CF55904DB7A731791701E13C /* MusicArtworkBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2D48ED2CD957459A8F346B1 /* MusicArtworkBackdrop.swift */; };
 		CF87282F19A85C58083FC769 /* Unicorn-LGPL2.txt in Resources */ = {isa = PBXBuildFile; fileRef = 77D75493765469B6134467AE /* Unicorn-LGPL2.txt */; };
@@ -1373,6 +1376,7 @@
 		C3F4B05EFEA87ADFB35ACD57 /* PointsGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointsGuideView.swift; sourceTree = "<group>"; };
 		C3FBB140165AC6F0A60866F5 /* LivePluginQRSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePluginQRSignIn.swift; sourceTree = "<group>"; };
 		C4485F92C6B41867CE0DE257 /* AIUpscaling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIUpscaling.swift; sourceTree = "<group>"; };
+		C8137F83FB79797E8895749A /* FestivalHero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FestivalHero.swift; sourceTree = "<group>"; };
 		C8664043685926E7CAEDD2E1 /* YingxiaWidgets-macOS.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "YingxiaWidgets-macOS.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CA738077D1171C79E4DF230C /* SourceSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceSelection.swift; sourceTree = "<group>"; };
 		CB0A36B1CE4A39AEDB3A3A80 /* AppLockViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockViews.swift; sourceTree = "<group>"; };
@@ -1621,6 +1625,7 @@
 				AF0ECE622F2C8BB03F6A477F /* FestivalAtmosphere.metal */,
 				5916B6DD5BACDBFF829DE752 /* FestivalAtmosphere.swift */,
 				A78090AE0654236337EAE98E /* FestivalDecor.swift */,
+				C8137F83FB79797E8895749A /* FestivalHero.swift */,
 				8322DB0A396FBF9608626864 /* Festivals.swift */,
 				12B8D62F260DCB137F4101A1 /* FestivalViews.swift */,
 				95DB1AA366B7EA9EAC5D9590 /* FollowNotifications.swift */,
@@ -2679,6 +2684,7 @@
 				902A97E5391433E849C7C277 /* FestivalAtmosphere.metal in Sources */,
 				C639CE45B4CB0027A2AB2CC9 /* FestivalAtmosphere.swift in Sources */,
 				71FDDBA4FDC7CB9B3FAD8182 /* FestivalDecor.swift in Sources */,
+				73CA31426539B4E2E739A40C /* FestivalHero.swift in Sources */,
 				2548DA43650D4B4BD4D544C5 /* FestivalViews.swift in Sources */,
 				81CB4CB29B09D9F1A8084EB4 /* Festivals.swift in Sources */,
 				EFDD67F1D0792DC8D2C52B58 /* FollowNotifications.swift in Sources */,
@@ -2994,6 +3000,7 @@
 				6E24E830DDEDBBA0A3AEFCAC /* FestivalAtmosphere.metal in Sources */,
 				20D2C1CCE90C3FC4DE3EB502 /* FestivalAtmosphere.swift in Sources */,
 				E32672384DC50DC085B9FD81 /* FestivalDecor.swift in Sources */,
+				490375C57C202951479AEDB7 /* FestivalHero.swift in Sources */,
 				993D9D24B02765784A633602 /* FestivalViews.swift in Sources */,
 				A9D9BC4D67B9E21E4D896119 /* Festivals.swift in Sources */,
 				D435707903C41F09D8CA98AF /* FollowNotifications.swift in Sources */,
@@ -3272,6 +3279,7 @@
 				9D8846B1C65C04A60AED651B /* FestivalAtmosphere.metal in Sources */,
 				E96E5880C52D2D76C3FDA4DB /* FestivalAtmosphere.swift in Sources */,
 				03DB1EA7DDA30D888AFD2C96 /* FestivalDecor.swift in Sources */,
+				CDFB8CAEA6CE8BC74B9CCA78 /* FestivalHero.swift in Sources */,
 				518429EF6EBBDD7C257C8BC9 /* FestivalViews.swift in Sources */,
 				ECCB31D6E9FEEEEFB902B0E2 /* Festivals.swift in Sources */,
 				F60FA8BD8E8772656C83D06F /* FollowNotifications.swift in Sources */,

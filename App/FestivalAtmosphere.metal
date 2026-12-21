@@ -108,6 +108,8 @@ namespace festival {
                 // Drag slows the sparks; gravity bends them down.
                 float reach = 1.0 - exp(-age * 3.2);
                 float2 fall = float2(0.0, 0.06 * age * age);
+                // Most of a wide picture is far from any burst: those pixels skip its sparks.
+                if (distance(p, c + fall * 0.5) > spread + 0.12) continue;
                 for (int i = 0; i < 24; i++) {
                     float fi = float(i);
                     float a = fi / 24.0 * 6.2831 + hash(seed + fi) * 0.25;

@@ -173,6 +173,8 @@ struct FestivalScenery: View {
     let ornaments: Int
     /// The width at the card's trailing end the ornaments hang in.
     let room: CGFloat
+    /// The trimmings' scale, points per point of a 110 pt card; nil for the card's own height over 110.
+    var unit: CGFloat?
 
     var body: some View {
         let time = Float(frame.time), index = style.shaderIndex, tilt = frame.tilt
@@ -181,7 +183,7 @@ struct FestivalScenery: View {
                 content.colorEffect(ShaderLibrary.festivalSky(.float2(proxy.size), .float(time), .float(index), .float2(tilt)))
             }
             Canvas { context, size in
-                FestivalTrimmings(style: style, size: size).draw(in: context, frame: frame, ornaments: ornaments, room: room)
+                FestivalTrimmings(style: style, size: size, scale: unit).draw(in: context, frame: frame, ornaments: ornaments, room: room)
             }
         }
         .accessibilityHidden(true)
@@ -244,8 +246,9 @@ struct FestivalWeather: View {
 private struct FestivalTrimmings {
     let style: FestivalFeed.Style
     let size: CGSize
+    var scale: CGFloat?
     /// Points per point of a 110 pt card.
-    var unit: CGFloat { max(0.8, size.height / 110) }
+    var unit: CGFloat { scale ?? max(0.8, size.height / 110) }
 
     struct Finish {
         var light: Color, base: Color, dark: Color
@@ -266,7 +269,8 @@ private struct FestivalTrimmings {
             let anchor = CGPoint(x: size.width - room + room * (CGFloat(index) + 0.5) / CGFloat(count), y: top)
             let angle = frame.angles[index]
             let direction = CGPoint(x: sin(angle), y: cos(angle))
-            let length = size.height * lengths[index]
+            // As long as on a card of the trimmings' scale, however tall the picture (the Holidays page's hero).
+            let length = min(size.height, 110 * unit) * lengths[index]
             let centre = CGPoint(x: anchor.x + direction.x * length, y: anchor.y + direction.y * length)
             let kind = kind(index)
             let hang = hangs(kind, radius: radius)
