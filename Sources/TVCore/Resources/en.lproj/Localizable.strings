@@ -8,6 +8,9 @@
 "Sources already in this group aren't listed here." = "Sources already in this group aren't listed here.";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ hasn't turned on search. Its administrator can build the search index in AList's settings.";
 "My %@" = "My %@";
+"Add Komga Server" = "Add Komga Server";
+"A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only.";
+"The Komga server did not accept this account. Check the user name and password, or the API key." = "The Komga server did not accept this account. Check the user name and password, or the API key.";
 "This folder has no videos Apple devices can play." = "This folder has no videos Apple devices can play.";
 "Yingxia" = "Yingxia";
 "Yingxia / TVBOX" = "Yingxia / TVBOX";
@@ -4720,6 +4723,3 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "Put comic archives or folders of pictures in this folder and they show here, covered by their first page.";
 "Smooth Mosaic Blocks" = "Smooth Mosaic Blocks";
 "What's New in Earlier Versions" = "What's New in Earlier Versions";
-"Add Komga Server" = "Add Komga Server";
-"A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only.";
-"The Komga server did not accept this account. Check the user name and password, or the API key." = "The Komga server did not accept this account. Check the user name and password, or the API key.";

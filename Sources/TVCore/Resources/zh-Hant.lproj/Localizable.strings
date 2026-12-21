@@ -8,6 +8,9 @@
 "Sources already in this group aren't listed here." = "已經在這個群組裡的來源不會列在這裡。";
 "%@ hasn't turned on search. Its administrator can build the search index in AList's settings." = "%@ 未開啟搜尋。管理員可在 AList 設定中建立搜尋索引。";
 "My %@" = "我的%@";
+"Add Komga Server" = "新增 Komga 伺服器";
+"A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "Komga 伺服器的資料庫成為分類，系列成為漫畫。未寫協定的地址使用 HTTPS；http:// 地址會以未加密方式傳送帳號。帳號留空則用 API 金鑰作密碼。帳號保存在鑰匙圈中，僅供此檔案與此伺服器使用。";
+"The Komga server did not accept this account. Check the user name and password, or the API key." = "Komga 伺服器未接受此帳號。請檢查使用者名稱和密碼，或 API 金鑰。";
 "This folder has no videos Apple devices can play." = "此資料夾中沒有 Apple 裝置可以播放的影片。";
 "Yingxia" = "映匣";
 "Yingxia / TVBOX" = "映匣 / TVBOX";
@@ -4718,6 +4721,3 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "把漫畫壓縮檔或圖片資料夾放進此資料夾，就會顯示在這裡，封面取第一頁。";
 "Smooth Mosaic Blocks" = "平滑馬賽克塊";
 "What's New in Earlier Versions" = "歷史版本新功能";
-"Add Komga Server" = "新增 Komga 伺服器";
-"A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "Komga 伺服器的資料庫成為分類，系列成為漫畫。未寫協定的地址使用 HTTPS；http:// 地址會以未加密方式傳送帳號。帳號留空則用 API 金鑰作密碼。帳號保存在鑰匙圈中，僅供此檔案與此伺服器使用。";
-"The Komga server did not accept this account. Check the user name and password, or the API key." = "Komga 伺服器未接受此帳號。請檢查使用者名稱和密碼，或 API 金鑰。";
