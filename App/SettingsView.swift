@@ -3507,6 +3507,8 @@ struct AddSubscriptionSheet: View {
                 if store.importError == nil, case .success = result { dismiss() }
             }
         }
+        // A picked file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog()
     }
 
     private func add() {

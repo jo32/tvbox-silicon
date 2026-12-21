@@ -4662,3 +4662,10 @@
 "Holiday Subscriptions" = "祝日のサブスクリプション";
 "Holiday Picks" = "祝日のおすすめ";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。";
+"“%@” Is Already Added" = "「%@」はすでに追加されています";
+"%lld Files Are Already Added" = "%lld 個のファイルはすでに追加されています";
+"Replace" = "置き換える";
+"Keep Both" = "両方残す";
+"“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "「%@」は購読「%@」で使用されています。新しいファイルで置き換えますか、それとも両方残しますか？両方残す場合は新しいファイルを「%@」として追加します。";
+"A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "「%@」という名前のファイルはすでに追加されています。新しいファイルで置き換えますか、それとも両方残しますか？両方残す場合は新しいファイルを「%@」として追加します。";
+"These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "これらのファイルはすでに追加されています：%@。新しいファイルで置き換えますか、それとも両方残しますか？両方残す場合は新しいファイルを %@ として追加します。";

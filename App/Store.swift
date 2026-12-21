@@ -1,6 +1,21 @@
 import SwiftUI
 import TVCore
 
+/// A picked file whose name is already used by a file in the app (#1682): the viewer chooses to replace that copy or
+/// to keep both, the new one stored under a free name.
+struct ImportConflict: Identifiable, Equatable {
+    let id = UUID()
+    /// The clashing files' stored names, in the order they were picked.
+    let names: [String]
+    /// The free name each clashing copy takes when both copies are kept.
+    let keptNames: [String]
+    /// The subscription already using the first clashing file, named as its row shows it; nil when no subscription does.
+    let existingTitle: String?
+}
+
+/// The answer to `Store.importConflict`: replace the existing file(s), keep both copies, or leave everything as it is.
+enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
+
 @MainActor @Observable final class Store {
     let searchModel = SearchModel()
     /// Song search and the music player; both outlive the Music page, so a song keeps playing elsewhere in the app.
@@ -82,6 +97,10 @@ import TVCore
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
     /// iPhone and iPad that alert closed the Add Subscription sheet over it and took the viewer out of the form (#357).
     var importError: String?
+    /// The question about a picked file whose name is already used, while `importSubscriptionFiles` waits for its
+    /// answer (#1682). The alert is attached to the pages that open a file picker (`ImportConflictDialog`).
+    private(set) var importConflict: ImportConflict?
+    @ObservationIgnored private var importConflictAnswer: CheckedContinuation<ImportConflictChoice, Never>?
     var notice: String?
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
@@ -1126,10 +1145,20 @@ import TVCore
             }
         }
         guard !rest.isEmpty else { importError = bookFailure; return }
+        // A picked file named like one already in the app (or like another of this pick) used to replace that copy
+        // without a word (#1682). Now the viewer chooses; keeping both stores the new copy under a free name.
+        let plan = ImportedFiles.plan(forNames: rest.map(\.lastPathComponent), existing: Set(ImportedFiles.names()))
+        var choice = ImportConflictChoice.replace
+        if plan.hasConflicts {
+            choice = await askImportConflict(plan)
+            if choice == .cancel { importError = bookFailure; return }
+        }
         var copied: [URL] = []
-        for file in rest {
+        for (index, file) in rest.enumerated() {
+            let planned = plan.items[index]
+            let name = choice == .keepBoth ? planned.keptName : planned.name
             let scoped = file.startAccessingSecurityScopedResource()
-            let result = Result { try ImportedFiles.add(file) }
+            let result = Result { try ImportedFiles.add(file, as: name) }
             if scoped { file.stopAccessingSecurityScopedResource() }
             guard case .success(let url) = result else {
                 if case .failure(let error) = result {
@@ -1163,6 +1192,28 @@ import TVCore
         // Each spider is one source; the last import's notice only counted its own.
         if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
         else if notice == nil { notice = bookNotice }
+    }
+    /// Answers the question `importConflict` asks (#1682). Ignored once there is no question waiting.
+    func answerImportConflict(_ choice: ImportConflictChoice) {
+        guard let answer = importConflictAnswer else { return }
+        importConflictAnswer = nil
+        importConflict = nil
+        answer.resume(returning: choice)
+    }
+
+    /// Asks whether the clashing picked files replace the copies already in the app or are kept beside them, and waits
+    /// for `answerImportConflict`.
+    private func askImportConflict(_ plan: ImportedFiles.Plan) async -> ImportConflictChoice {
+        let names = plan.conflictingNames
+        var existing: String?
+        if names.count == 1 {
+            let address = ImportedFiles.address(named: names[0]).absoluteString
+            existing = subscriptions.first { $0.address == address }?.title
+        }
+        importConflict = ImportConflict(names: names, keptNames: plan.keptNames, existingTitle: existing)
+        return await withCheckedContinuation { continuation in
+            importConflictAnswer = continuation
+        }
     }
     /// A picked file that is a local novel rather than a subscription: EPUB and PDF always, TXT unless
     /// its head reads as a live playlist (the parser's own sniff, on a prefix so a long novel is not

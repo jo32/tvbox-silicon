@@ -4662,3 +4662,10 @@
 "Holiday Subscriptions" = "Holiday Subscriptions";
 "Holiday Picks" = "Holiday Picks";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one.";
+"“%@” Is Already Added" = "“%@” Is Already Added";
+"%lld Files Are Already Added" = "%lld Files Are Already Added";
+"Replace" = "Replace";
+"Keep Both" = "Keep Both";
+"“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”.";
+"A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”.";
+"These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@.";

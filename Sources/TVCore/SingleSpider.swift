@@ -73,10 +73,20 @@ public enum ImportedFiles {
 
     static func isScript(_ file: URL) -> Bool { ["js", "mjs", "py", "yxjs", "yxpy"].contains(file.pathExtension.lowercased()) }
 
+    /// The name a picked file is stored under: its file name with `/` replaced by `_` and leading or trailing dots
+    /// and spaces trimmed. Nil when nothing is left to name it.
+    public static func storedName(for fileName: String) -> String? {
+        let name = fileName.replacingOccurrences(of: "/", with: "_").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        return name.isEmpty ? nil : name
+    }
+
     /// Copies a picked file in, replacing an earlier copy of the same name, and returns its address.
-    public static func add(_ file: URL) throws -> URL {
-        let name = file.lastPathComponent.replacingOccurrences(of: "/", with: "_").trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-        guard !name.isEmpty else { throw TVError.invalidURL }
+    public static func add(_ file: URL) throws -> URL { try add(file, as: nil) }
+
+    /// Copies a picked file in under `name` (default: its own stored name, `storedName(for:)`), replacing an earlier
+    /// copy of that name, and returns its address (#1682: keeping both copies stores the new one under a free name).
+    public static func add(_ file: URL, as name: String?) throws -> URL {
+        guard let name = storedName(for: name ?? file.lastPathComponent) else { throw TVError.invalidURL }
         let data = try read(file)
         // A picked subscription can be a single-spider script: complete ones run past 20 MB (#5824), so the cap
         // matches the subscription download limit instead of its own smaller one.
@@ -84,6 +94,69 @@ public enum ImportedFiles {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: directory.appending(path: name), options: .atomic)
         return address(name)
+    }
+
+    /// Whether a file with `name` is already stored here. Letter case is ignored, as the file system does: "TVBox.json"
+    /// and "tvbox.json" are one file on iPhone, iPad and Mac.
+    public static func contains(named name: String) -> Bool {
+        guard let name = storedName(for: name) else { return false }
+        return names().contains { $0.compare(name, options: .caseInsensitive) == .orderedSame }
+    }
+
+    /// A free name for a copy kept beside the names in `taken`: "tvbox.json" becomes "tvbox 2.json", then
+    /// "tvbox 3.json"; a name without an extension becomes "notes 2". The given name itself when it is free; nil when
+    /// there is no usable name.
+    public static func availableName(for name: String, taken: Set<String>) -> String? {
+        guard let name = storedName(for: name) else { return nil }
+        let lower = Set(taken.map { $0.lowercased() })
+        guard lower.contains(name.lowercased()) else { return name }
+        let ext = (name as NSString).pathExtension
+        let base = (name as NSString).deletingPathExtension
+        // A leading-dot name such as ".hidden" has no extension to keep before the number.
+        let stem = base.isEmpty ? name : base
+        var number = 2
+        while true {
+            let candidate = ext.isEmpty || base.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)"
+            if !lower.contains(candidate.lowercased()) { return candidate }
+            number += 1
+        }
+    }
+
+    /// How a pick's files would be stored (#1682): each one's stored name, whether its name clashes with a file
+    /// already stored or an earlier file of the same pick, and the free name the new copy takes when both are kept.
+    public struct Plan: Equatable, Sendable {
+        public struct Item: Equatable, Sendable {
+            /// The stored name the file replaces when the viewer chooses Replace.
+            public let name: String
+            /// Whether another stored file (or an earlier file of this pick) already has that name.
+            public let isConflict: Bool
+            /// The name the file is stored under when the viewer chooses Keep Both; `name` itself when it does not clash.
+            public let keptName: String
+        }
+        public let items: [Item]
+        public var hasConflicts: Bool { items.contains(where: \.isConflict) }
+        /// The clashing files' names, in the order they were picked.
+        public var conflictingNames: [String] { items.filter(\.isConflict).map(\.name) }
+        /// The free names the clashing files take when both copies are kept.
+        public var keptNames: [String] { items.filter(\.isConflict).map(\.keptName) }
+    }
+
+    /// Plans how the picked files named `names` are stored, against the files already stored (`existing`). A name is
+    /// compared without letter case, as `contains(named:)` does.
+    public static func plan(forNames names: [String], existing: Set<String>) -> Plan {
+        var taken = Set(existing.map { $0.lowercased() })
+        var items: [Plan.Item] = []
+        for raw in names {
+            guard let name = storedName(for: raw) else {
+                items.append(Plan.Item(name: raw, isConflict: false, keptName: raw))
+                continue
+            }
+            let clash = taken.contains(name.lowercased())
+            let kept = clash ? (availableName(for: name, taken: taken) ?? name) : name
+            taken.insert(kept.lowercased())
+            items.append(Plan.Item(name: name, isConflict: clash, keptName: kept))
+        }
+        return Plan(items: items)
     }
 
     /// Reads a picked or opened file through a file coordinator, which first downloads an iCloud Drive file

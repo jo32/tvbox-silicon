@@ -4660,3 +4660,10 @@
 "Holiday Subscriptions" = "节日订阅";
 "Holiday Picks" = "节日片单";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "在圣诞、新年、春节等节日期间，App 会换上节日的配色和装饰，节日过后恢复你的主题。在下方选择一个主题，可在下个节日前关闭当前节日主题。";
+"“%@” Is Already Added" = "“%@” 已经添加过了";
+"%lld Files Are Already Added" = "已有 %lld 个同名文件";
+"Replace" = "替换";
+"Keep Both" = "保留两份";
+"“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "“%@” 已被订阅“%@”使用。要用新文件替换它，还是两份都保留？保留两份会把新文件添加为“%@”。";
+"A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "已经添加过名为“%@”的文件。要用新文件替换它，还是两份都保留？保留两份会把新文件添加为“%@”。";
+"These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "这些文件已经添加过了：%@。要用新文件替换它们，还是两份都保留？保留两份会把新文件添加为 %@。";

@@ -74,6 +74,8 @@ struct PrivateScriptMakerView: View {
             }
         }
         #endif
+        // Adding the made script can land on a file of the same name (#1682).
+        .importConflictDialog()
         .onDisappear { discard() }
         #if DEBUG
         // `-qaSealScript <path>` seals that file as if it were picked; `-qaSealScriptAdd 1` then adds the result as Add

@@ -4662,3 +4662,10 @@
 "Holiday Subscriptions" = "명절 구독";
 "Holiday Picks" = "명절 추천작";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "크리스마스, 새해, 춘절 같은 명절 동안 앱이 명절의 색과 장식으로 바뀌고, 명절이 끝나면 내 테마로 돌아옵니다. 아래에서 테마를 고르면 다음 명절까지 명절 테마가 꺼집니다.";
+"“%@” Is Already Added" = "“%@”은(는) 이미 추가되었습니다";
+"%lld Files Are Already Added" = "%lld개의 파일이 이미 추가되었습니다";
+"Replace" = "교체";
+"Keep Both" = "둘 다 유지";
+"“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "“%@”은(는) 구독 “%@”에서 사용 중입니다. 새 파일로 교체할까요, 아니면 둘 다 유지할까요? 둘 다 유지하면 새 파일을 “%@”(으)로 추가합니다.";
+"A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "“%@”(과) 같은 이름의 파일이 이미 추가되어 있습니다. 새 파일로 교체할까요, 아니면 둘 다 유지할까요? 둘 다 유지하면 새 파일을 “%@”(으)로 추가합니다.";
+"These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "다음 파일들은 이미 추가되어 있습니다: %@. 새 파일로 교체할까요, 아니면 둘 다 유지할까요? 둘 다 유지하면 새 파일들을 %@(으)로 추가합니다.";
