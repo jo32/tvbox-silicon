@@ -149,3 +149,19 @@ struct MangaSpreadsTests {
         #expect(try JSONDecoder().decode([MangaLibrary.Bookmark].self, from: JSONEncoder().encode(bookmarks)) == bookmarks)
     }
 }
+
+@MainActor @Test func switchingProfilesStopsFavoriteRequestsEvenAfterFailure() async {
+    let comic = MangaComic(id: "1", sourceKey: "s", title: "One")
+    for fails in [true, false] {
+        var current = true, calls = 0
+        let answers = await MangaUpdates.check([comic, comic], current: { current }) { _ in
+            calls += 1
+            await Task.yield()
+            current = false
+            if fails { throw URLError(.notConnectedToInternet) }
+            return 12
+        } found: { _, _ in Issue.record("Stored a previous profile's answer") }
+        #expect(answers == 0)
+        #expect(calls == 1)
+    }
+}

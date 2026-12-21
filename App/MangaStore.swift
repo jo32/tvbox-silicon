@@ -21,6 +21,7 @@ import TVCore
     @ObservationIgnored private var shelfStore = MangaShelfStore(database: MangaProfileStorage.main.database, legacyRoot: MangaProfileStorage.main.root)
     /// Bumps when another profile opens, so a check for new chapters begun in the last one doesn't save into this one.
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var updateTask: Task<Void, Never>?
     private(set) var favorites: [MangaLibrary.Favorite] = []
     private(set) var history: [MangaLibrary.Progress] = []
     /// New chapters of the favorites (#1105).
@@ -143,6 +144,8 @@ import TVCore
         storage = next
         profileDefaults = defaults
         cloudLibraries = CloudComicLibraries(defaults: defaults)
+        updateTask?.cancel()
+        updateTask = nil
         generation += 1
         MangaGridKept.shared.invalidate()
         checkingUpdates = false
@@ -382,16 +385,13 @@ import TVCore
         let start = all.isEmpty ? 0 : (updates.nextCheck ?? 0) % all.count
         let comics = force ? all : (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
         let started = generation
-        Task(priority: .utility) {
-            var answered = 0
-            for comic in comics {
-                guard let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true) else { continue }
-                // Another profile opened meanwhile: what was found is the last one's, which its next check finds again.
-                guard generation == started else { return }
-                answered += 1
-                updates.found(details.chapters.count, for: comic.identity)
+        updateTask = Task(priority: .utility) {
+            let answered = await MangaUpdates.check(comics, current: { generation == started }) { comic in
+                try await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true).chapters.count
+            } found: { comic, count in
+                updates.found(count, for: comic.identity)
             }
-            guard generation == started else { return }
+            guard !Task.isCancelled, generation == started else { return }
             // A round where nothing answered (offline, sources down) is not a check: recording it
             // suppressed the retry for six hours.
             if answered > 0 {

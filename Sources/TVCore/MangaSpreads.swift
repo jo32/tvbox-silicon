@@ -67,6 +67,22 @@ public struct MangaUpdates: Codable, Equatable, Sendable {
         seen = seen.filter { comics.contains($0.key) }
     }
 
+    /// A profile can change even during a request that fails. Check again before using its answer or asking for more.
+    @MainActor public static func check(_ comics: [MangaComic], current: () -> Bool,
+                                        chapters: @MainActor (MangaComic) async throws -> Int, found: (MangaComic, Int) -> Void) async -> Int {
+        var answered = 0
+        for comic in comics {
+            guard !Task.isCancelled, current() else { break }
+            let count = try? await chapters(comic)
+            guard !Task.isCancelled, current() else { break }
+            if let count {
+                found(comic, count)
+                answered += 1
+            }
+        }
+        return answered
+    }
+
     /// Whether it is time to look again: at most every few hours, so sources aren't asked on every visit.
     public func due(now: Date = Date(), every interval: TimeInterval = 6 * 3600) -> Bool {
         guard let checked else { return true }
