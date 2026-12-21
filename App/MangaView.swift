@@ -119,6 +119,7 @@ private struct MangaWelcome: View {
 private struct MangaSourcePickerTV: View {
     @State private var store = MangaStore.shared
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: String?
     var body: some View {
         TVSettingsListPage(symbol: "books.vertical", title: L10n.text("Switch Source"),
                           subtitle: store.currentSource.map { ContentText.display($0.name) }) {
@@ -129,6 +130,7 @@ private struct MangaSourcePickerTV: View {
                         store.selectedSource = source.key
                         dismiss()
                     }
+                    .focused($focused, equals: source.key)
                     .accessibilityAddTraits(chosen ? .isSelected : [])
                 } }
             }
@@ -136,6 +138,8 @@ private struct MangaSourcePickerTV: View {
                 TVSettingsLink(title: L10n.text("Comic Sources")) { MangaSourcesView() }
             }
         }
+        // On the source being browsed: it was the 29th row down from the first (QA, 12-22).
+        .defaultFocus($focused, store.currentSource?.key)
     }
 }
 #endif

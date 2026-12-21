@@ -220,6 +220,8 @@ struct NovelListView: View {
             SettingsGroup {
                 TVSettingsField(title: L10n.text("Name"), text: Binding(get: { name }, set: { name = $0; store.renameList(url, to: $0) }), prose: true,
                                 emptyValue: NovelSources.title(of: url))
+                // A list can hold thousands; its switches came after 158 Downs (QA, 12-22).
+                TVSettingsField(title: L10n.text("Search Sources"), text: $filter, prose: true, emptyValue: L10n.text("All"))
             }
             SettingsGroup(footer: message) {
                 TVSettingsAction(title: L10n.text("Turn All On")) { store.setEnabled(true, sources.map(\.key)) }

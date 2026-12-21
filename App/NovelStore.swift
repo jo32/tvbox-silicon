@@ -343,9 +343,18 @@ import TVCore
     }
     func shelfBook(_ book: NovelBook) -> NovelLibrary.ShelfBook? { shelfIndex(book).map { shelf[$0] } }
     func isOnShelf(_ book: NovelBook) -> Bool { shelfBook(book) != nil }
+    /// Books the details page's shelf button took off in this session, by id: adding one back restores its place and
+    /// bookmarks. One Select on On Bookshelf took a started book off, and the next put it back as unread (QA, 12-22).
+    @ObservationIgnored private var takenOff: [String: NovelLibrary.ShelfBook] = [:]
     func toggleShelf(_ book: NovelBook, count: Int) {
-        if let entry = shelfBook(book) { shelf.removeAll { $0.id == entry.id } }
-        else { shelf.insert(NovelLibrary.ShelfBook(book: book, chapterCount: count), at: 0) }
+        if let entry = shelfBook(book) {
+            shelf.removeAll { $0.id == entry.id }
+            takenOff[entry.id] = entry
+        } else if let entry = takenOff.removeValue(forKey: book.match) {
+            shelf.insert(entry, at: 0)
+        } else {
+            shelf.insert(NovelLibrary.ShelfBook(book: book, chapterCount: count), at: 0)
+        }
         saveShelf()
     }
     func remove(_ entry: NovelLibrary.ShelfBook) {

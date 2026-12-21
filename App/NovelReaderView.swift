@@ -799,9 +799,14 @@ struct NovelReaderView: View {
     }
     private var lineHeight: CGFloat { store.fontSize * store.lineHeight }
     #if os(tvOS)
-    private let chromeFont: CGFloat = 22
+    // The running head and page count, read from the couch: 22 pt light at 60% measured about 4:1 on the brown theme.
+    private let chromeFont: CGFloat = 24
+    private let chromeWeight = Font.Weight.regular
+    private let chromeOpacity = 0.75
     #else
     private let chromeFont: CGFloat = 12
+    private let chromeWeight = Font.Weight.light
+    private let chromeOpacity = 0.6
     #endif
 
     var body: some View {
@@ -810,8 +815,11 @@ struct NovelReaderView: View {
             if model.place != nil || !model.lines.isEmpty {
                 if store.pageTurn == .pages { pager } else { column }
             } else if let failure = model.failure {
+                // Another source is often the way on (one that needs a web browser never loads on the TV).
                 ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",
-                           retry: { Task { await model.open(model.currentChapter) } }, goBack: { close() }, backTitle: L10n.text("Close"))
+                           retry: { Task { await model.open(model.currentChapter) } },
+                           alternate: (L10n.text("Change Source"), "arrow.left.arrow.right", { showsSources = true }),
+                           goBack: { close() }, backTitle: L10n.text("Close"))
                     .padding()
             } else {
                 ProgressView().appControlSize(.large)
@@ -862,8 +870,13 @@ struct NovelReaderView: View {
         #endif
         #if os(tvOS)
         .onExitCommand {
-            if panel != nil { withAnimation(.smooth) { panel = nil } } else if chrome { close() } else { withAnimation(.smooth) { chrome = true } }
+            // A reader with only an error on it closes: its tools over the error led nowhere.
+            let failedOnly = model.failure != nil && model.place == nil && model.lines.isEmpty
+            if panel != nil { withAnimation(.smooth) { panel = nil } }
+            else if chrome || failedOnly { close() } else { withAnimation(.smooth) { chrome = true } }
         }
+        // Play/Pause pauses reading aloud wherever focus is: on the bar's buttons it reached only the page before.
+        .onPlayPauseCommand { if readAloud.isReading(model) { readAloud.togglePause() } else { withAnimation(.smooth) { chrome.toggle() } } }
         .onChange(of: chrome, initial: true) { _, shown in
             guard shown else { return }
             Task { try? await Task.sleep(for: .milliseconds(80)); controlFocus = "contents" }
@@ -1147,9 +1160,9 @@ struct NovelReaderView: View {
                 // The running head stays off a chapter's first page, where its title is printed large.
                 if spread > 0 {
                     Text(model.title(of: place.chapter))
-                        .font(.system(size: chromeFont, weight: .light))
+                        .font(.system(size: chromeFont, weight: chromeWeight))
                         .lineLimit(1)
-                        .opacity(chrome ? 0 : 0.6)
+                        .opacity(chrome ? 0 : chromeOpacity)
                         .frame(width: frame.textWidth)
                         .position(x: frame.midX, y: frame.headY)
                 }
@@ -1159,9 +1172,9 @@ struct NovelReaderView: View {
                     if model.fetching != nil { ProgressView().appControlSize(.mini) }
                     Text("\(spread + 1) / \(pages.spreadCount)")
                 }
-                .font(.system(size: chromeFont, weight: .light).monospacedDigit())
+                .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
                 .lineLimit(1)
-                .opacity(chrome ? 0 : 0.6)
+                .opacity(chrome ? 0 : chromeOpacity)
                 .frame(width: frame.textWidth)
                 .position(x: frame.midX, y: frame.footY)
             } else if let failure = model.missing[place.chapter] {
@@ -1546,8 +1559,13 @@ struct NovelReaderView: View {
                 }
                 #endif
                 VStack(spacing: 2) {
+                    #if os(tvOS)
+                    Text(ContentText.display(model.book.name)).font(.system(size: 29, weight: .semibold))
+                    Text(model.currentTitle).font(.system(size: 23)).opacity(0.7)
+                    #else
                     Text(ContentText.display(model.book.name)).font(.footnote.weight(.semibold))
                     Text(model.currentTitle).font(.caption2).opacity(0.6)
+                    #endif
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
@@ -1581,6 +1599,12 @@ struct NovelReaderView: View {
             #else
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 22)
             #endif
+            #if os(tvOS)
+            // A section of its own across the screen: Up from the bar's tabs, which sit below the title between the
+            // buttons, found nothing above them and stayed put, so Bookmark, Download, Reload and Change Source were
+            // out of the remote's reach.
+            .focusSection()
+            #endif
             // The page's own colour fades in behind the bar, so the text never runs under the buttons.
             .background {
                 LinearGradient(stops: [.init(color: colors.background, location: 0), .init(color: colors.background, location: 0.8),
@@ -1598,6 +1622,9 @@ struct NovelReaderView: View {
                     .glassSurface(.regular, in: Capsule()).padding(.bottom, 10)
             }
             bottomPanel
+                #if os(tvOS)
+                .focusSection()
+                #endif
                 .background(alignment: .bottom) {
                     LinearGradient(colors: [colors.background.opacity(0), colors.background.opacity(0.9)], startPoint: .top, endPoint: .bottom)
                         .padding(.top, -60)
@@ -3257,6 +3284,38 @@ extension NovelReaderContents {
                 .foregroundStyle(colors.text)
                 .frame(maxHeight: .infinity)
         } else {
+            #if os(tvOS)
+            // Settings-style rows: the list's focus turned the page-coloured text pale on white (owner's QA, 12-22).
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(bookmarks) { bookmark in
+                        Button { open(bookmark.chapterIndex, bookmark.position) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 18) {
+                                    Text(bookmark.chapterTitle).font(.system(size: 29, weight: .medium)).lineLimit(1)
+                                    Spacer(minLength: 24)
+                                    Text(bookmark.created, format: .dateTime.month().day()).font(.system(size: 23)).foregroundStyle(.secondary)
+                                }
+                                if !bookmark.excerpt.isEmpty {
+                                    Text(bookmark.excerpt).font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .glassRow()
+                        .accessibilityIdentifier("novel.reader.bookmark." + bookmark.id.uuidString)
+                        .contextMenu {
+                            Button(role: .destructive) { store.removeBookmark(bookmark.id, from: model.book) } label: {
+                                Label(L10n.text("Remove Bookmark"), menuIcon: "trash")
+                            }
+                        }
+                    }
+                }
+                .glassRowInsets()
+                .padding(.horizontal, 40)
+            }
+            .scrollClipDisabled()
+            #else
             List {
                 ForEach(bookmarks) { bookmark in
                     Button { open(bookmark.chapterIndex, bookmark.position) } label: {
@@ -3291,6 +3350,7 @@ extension NovelReaderContents {
             }
             #if !os(tvOS)
             .scrollContentBackground(.hidden)
+            #endif
             #endif
         }
     }

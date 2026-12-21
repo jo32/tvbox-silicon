@@ -836,19 +836,52 @@ struct NovelChapterTVGrid: View {
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
     @State private var newestFirst = false
+    /// Which hundred chapters show, in the order shown.
+    @State private var block = 0
 
+    /// Chapters a long book shows at a time. Every chapter a button made each Down weigh them all: 1.7 s a press with
+    /// 1,757 chapters, against 0.27 s with 194 (the focus engine's occlusion checks, QA profile 12-22).
+    private static let blockSize = 100
     private var count: Int { sections.reduce(0) { $0 + $1.rows.count } }
+    private var blocks: Int { count > Self.blockSize * 3 / 2 ? (count + Self.blockSize - 1) / Self.blockSize : 1 }
     private var numberWidth: CGFloat {
-        longestNumber == 0 ? 0 : CGFloat(max(2, longestNumber)) * 15 + 6
+        // Callout's digits are about 19 pt wide on the TV: at 15 a two-digit number broke onto two lines.
+        longestNumber == 0 ? 0 : CGFloat(max(2, longestNumber)) * 21 + 6
     }
     private var shown: [NovelChapterSection] {
         newestFirst ? sections.reversed().map { var section = $0; section.rows.reverse(); return section } : sections
+    }
+    /// The chosen hundred of `shown`, each section cut to its part of them.
+    private var visible: [NovelChapterSection] {
+        let shown = shown
+        guard blocks > 1 else { return shown }
+        let lower = min(block, blocks - 1) * Self.blockSize, upper = lower + Self.blockSize
+        var seen = 0
+        return shown.compactMap { section in
+            let start = seen
+            seen += section.rows.count
+            let from = max(lower - start, 0), to = min(upper - start, section.rows.count)
+            guard from < to else { return nil }
+            var part = section
+            part.rows = Array(section.rows[from..<to])
+            return part
+        }
+    }
+    /// "1–100", or "1757–1658" newest first: the chapters' places in the book.
+    private func blockTitle(_ index: Int) -> String {
+        let first = index * Self.blockSize + 1, last = min((index + 1) * Self.blockSize, count)
+        return newestFirst ? "\(count - first + 1)–\(count - last + 1)" : "\(first)–\(last)"
+    }
+    /// The hundred holding the chapter last read.
+    private func blockOfCurrent() -> Int {
+        guard let current, let place = shown.flatMap(\.rows).firstIndex(where: { $0.index == current }) else { return 0 }
+        return place / Self.blockSize
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
             HStack {
-                Button { withAnimation(.smooth) { newestFirst.toggle() } } label: {
+                Button { withAnimation(.smooth) { newestFirst.toggle(); block = 0 } } label: {
                     HStack(spacing: 12) {
                         Image(systemName: newestFirst ? "arrow.down" : "arrow.up").contentTransition(.symbolEffect(.replace))
                         Text(L10n.text("Chapters"))
@@ -860,8 +893,23 @@ struct NovelChapterTVGrid: View {
                 .accessibilityAddTraits(newestFirst ? .isSelected : [])
                 Spacer()
             }
+            if blocks > 1 {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 14) {
+                        ForEach(0..<blocks, id: \.self) { index in
+                            Button { block = index } label: { Text(blockTitle(index)).monospacedDigit() }
+                                .glassPill(selected: index == block)
+                                .accessibilityAddTraits(index == block ? .isSelected : [])
+                        }
+                    }
+                    .padding(.vertical, 12)
+                }
+                .scrollClipDisabled()
+                .scrollIndicators(.hidden)
+                .focusSection()
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 540), spacing: 24, alignment: .leading)], alignment: .leading, spacing: 6) {
-                ForEach(shown) { section in
+                ForEach(visible) { section in
                     Section {
                         ForEach(section.rows) { row in
                             Button { open(row.index) } label: { label(row) }
@@ -885,6 +933,7 @@ struct NovelChapterTVGrid: View {
         .task(id: chapters.count) {
             sections = NovelChapterNumbers.sections(chapters)
             longestNumber = NovelChapterNumbers.longestNumber(sections)
+            block = blockOfCurrent()
         }
     }
 
@@ -893,7 +942,7 @@ struct NovelChapterTVGrid: View {
         let isRead = current.map { row.index < $0 } ?? false
         return HStack(spacing: 0) {
             if numberWidth > 0 {
-                Text(row.number ?? "").font(.callout.monospacedDigit()).foregroundStyle(.tertiary)
+                Text(row.number ?? "").font(.callout.monospacedDigit()).foregroundStyle(.tertiary).lineLimit(1)
                     .frame(width: numberWidth, alignment: .trailing).padding(.trailing, 20)
             }
             Text(ContentText.display(row.title)).font(.callout.weight(isCurrent ? .bold : .regular)).lineLimit(1)

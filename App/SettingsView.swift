@@ -4850,8 +4850,10 @@ struct TVSettingsRowLabel<Accessory: View>: View {
             Spacer(minLength: 32)
             if busy { ProgressView() }
             if let value, !value.isEmpty {
+                // Ahead of the detail line for room: a long note squeezed Installed to "I…ed" (QA, 12-22).
                 Text(value).font(.system(size: 27)).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(warning ? AnyShapeStyle(Brand.amber) : AnyShapeStyle(.secondary))
+                    .layoutPriority(2)
             }
             accessory
             if chevron {
