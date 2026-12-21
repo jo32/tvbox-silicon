@@ -4726,3 +4726,7 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "만화 압축 파일이나 그림 폴더를 이 폴더에 넣으면 첫 페이지를 표지로 여기에 표시됩니다.";
 "Smooth Mosaic Blocks" = "모자이크 부드럽게";
 "What's New in Earlier Versions" = "이전 버전의 새로운 기능";
+"Import a Rex Home Package" = "Rex 홈 패키지 가져오기";
+"That file is not a Rex home package." = "해당 파일은 Rex 홈 패키지가 아닙니다.";
+"Added %d rows from %@. %d cards had no source or row to become." = "%d개 행을 추가했습니다(%@에서). %d개 카드는 대응하는 소스나 행이 없었습니다.";
+"%d card titles will be sent as searches to %@ when these rows load. Nothing is added until you confirm." = "이 행이 로드될 때 카드 제목 %d개가 검색어로 %@에 전송됩니다. 확인하기 전에는 아무것도 추가되지 않습니다.";

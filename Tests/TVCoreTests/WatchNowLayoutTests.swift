@@ -166,19 +166,37 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     let series = WatchNowLayout.customRow(a, origin: origin, kind: .category, value: "series", title: "Series")
     let search = WatchNowLayout.customRow(a, origin: origin, kind: .search, value: "Some Name", title: "Some Name")
     #expect(WatchNowLayout.parseCustom(category)?.title == "Movies | 电影")
-    #expect(WatchNowLayout.parseCustom(search) == nil)
+    // A search row parses: it is only made after its destination is confirmed (a Rex import).
+    #expect(WatchNowLayout.parseCustom(search)?.kind == .search)
     #expect(WatchNowLayout.parseCustom("custom:not json") == nil)
     // Added after the sections, repeats skipped, and kept through a reorder and a subscription move.
-    #expect(layout.addCustom([category, series, search, category, "custom:bad"], sections: sections) == 2)
-    #expect(layout.rows(sections: sections) == sections + [category, series])
+    #expect(layout.addCustom([category, series, search, category, "custom:bad"], sections: sections) == 3)
+    #expect(layout.rows(sections: sections) == sections + [category, series, search])
     #expect(layout.addCustom([category], sections: sections) == 0)
-    layout.reorder(RowOrder.move(layout.rows(sections: sections), fromOffsets: [6], toOffset: 0))
-    #expect(layout.rows(sections: sections).first == series)
-    #expect(WatchNowLayout(defaults: defaults).customRows == [series, category])
+    layout.reorder(RowOrder.move(layout.rows(sections: sections), fromOffsets: [7], toOffset: 0))
+    #expect(layout.rows(sections: sections).first == search)
+    #expect(WatchNowLayout(defaults: defaults).customRows == [search, category, series])
     layout.moveOrigin(from: origin, to: moved)
-    let movedSeries = try #require(WatchNowLayout.parseCustom(layout.customRows[0]))
-    #expect(movedSeries.origin == moved.absoluteString)
-    #expect(movedSeries.sourceRow == WatchNowLayout.row(a, origin: moved))
+    let movedSearch = try #require(WatchNowLayout.parseCustom(layout.customRows[0]))
+    #expect(movedSearch.origin == moved.absoluteString)
+    #expect(movedSearch.sourceRow == WatchNowLayout.row(a, origin: moved))
     layout.remove(layout.customRows[0])
-    #expect(layout.customRows.count == 1)
+    #expect(layout.customRows.count == 2)
+}
+
+@Test @MainActor func watchNowLayoutAddsMixedRowsInGivenOrder() throws {
+    let suite = "watchnow.mixed." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let layout = WatchNowLayout(defaults: defaults)
+    let a = source("a"), b = source("b")
+    let category = WatchNowLayout.customRow(a, origin: origin, kind: .category, value: "movie", title: "Movies")
+    let search = WatchNowLayout.customRow(b, origin: origin, kind: .search, value: "Some Name", title: "Some Name")
+    let rowA = WatchNowLayout.row(a, origin: origin), rowB = WatchNowLayout.row(b, origin: origin)
+    // An import's kinds interleaved as its package had them, not source rows first and custom rows after;
+    // repeats, rows already shown and non-rows are skipped.
+    #expect(layout.addRows([category, rowA, search, rowB, category, "custom:bad", "nonsense"], sections: sections) == 4)
+    #expect(layout.rows(sections: sections) == sections + [category, rowA, search, rowB])
+    #expect(layout.addRows([rowA, search], sections: sections) == 0)
+    #expect(layout.rows(sections: sections) == sections + [category, rowA, search, rowB])
 }

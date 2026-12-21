@@ -126,11 +126,12 @@ public enum RowOrder {
         let parts = [custom.origin, custom.sourceKey, custom.kind.rawValue, custom.value, custom.title]
         return customPrefix + String(data: try! JSONEncoder().encode(parts), encoding: .utf8)!
     }
-    /// Only categories can load automatically. A synced search must never issue a query on opening Watch Now.
+    /// A search row is only ever made after the viewer confirms the source its title is sent to (a Rex
+    /// home package's import); the category picker adds categories alone.
     public static func parseCustom(_ row: String) -> CustomRow? {
         guard isCustom(row),
               let parts = try? JSONDecoder().decode([String].self, from: Data(row.dropFirst(customPrefix.count).utf8)),
-              parts.count == 5, let kind = CustomRow.Kind(rawValue: parts[2]), kind == .category, !parts[3].isEmpty else { return nil }
+              parts.count == 5, let kind = CustomRow.Kind(rawValue: parts[2]), !parts[3].isEmpty else { return nil }
         return CustomRow(origin: parts[0], sourceKey: parts[1], kind: kind, value: parts[3], title: parts[4])
     }
 
@@ -147,9 +148,19 @@ public enum RowOrder {
 
     /// Adds custom rows after the rows already there, skipping ones already shown; answers how many were added.
     @discardableResult public func addCustom(_ rows: [String], sections: [String]) -> Int {
-        let fresh = rows.filter { Self.parseCustom($0) != nil && !saved.contains($0) }
-        var seen = Set<String>()
-        let added = fresh.filter { seen.insert($0).inserted }
+        addRows(rows.filter { Self.parseCustom($0) != nil }, sections: sections)
+    }
+
+    /// Adds source rows and custom rows together after the rows
+    /// already there, in the order given, skipping ones already shown and ones that are not rows at all;
+    /// answers how many were added. An import whose cards mix kinds keeps the package's order this way,
+    /// rather than its source rows first and its custom rows after them.
+    @discardableResult public func addRows(_ rows: [String], sections: [String]) -> Int {
+        var seen = Set(saved)
+        var added: [String] = []
+        for row in rows where Self.isSource(row) || Self.parseCustom(row) != nil {
+            if seen.insert(row).inserted { added.append(row) }
+        }
         if !added.isEmpty { save(self.rows(sections: sections) + added) }
         return added.count
     }

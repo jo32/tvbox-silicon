@@ -128,7 +128,12 @@ public actor PluginLocator {
 
 /// Just enough ZIP reading for plugin archives, including ones disguised behind image or text bytes.
 enum ZipArchive {
-    static func entries(in archive: Data, where include: (String) -> Bool) -> [Data] {
+    /// Entries matching `include`, expanded. `entryLimit` caps one entry's expanded size — the allocation
+    /// made for it — and `totalLimit` caps what every entry returned costs together, counting the stored
+    /// bytes read as well as the bytes they expand to, so an archive cannot make its reader read or
+    /// allocate past what it budgeted for however an entry's sizes are declared.
+    static func entries(in archive: Data, where include: (String) -> Bool,
+                        entryLimit: Int = 64 << 20, totalLimit: Int = .max) -> [Data] {
         // Read in place: copying a whole plugin jar into an array first doubled the memory it takes, and low-memory
         // iPads were killed making that copy while a search looked through the subscription's archives.
         archive.withUnsafeBytes { raw -> [Data] in
@@ -148,23 +153,46 @@ enum ZipArchive {
             let shift = end - size - declared
             var cursor = end - size
             var found: [Data] = []
+            var spent = 0
             for _ in 0..<u16(end + 10) {
-                guard cursor >= 0, u32(cursor) == 0x0201_4b50 else { break }
+                guard cursor >= 0, cursor + 46 <= bytes.count, u32(cursor) == 0x0201_4b50 else { break }
+                let flags = u16(cursor + 8)
                 let method = u16(cursor + 10), compressed = u32(cursor + 20), length = u32(cursor + 24)
                 let nameLength = u16(cursor + 28), extra = u16(cursor + 30), comment = u16(cursor + 32)
                 let local = u32(cursor + 42) + shift
-                let name = String(decoding: UnsafeBufferPointer(rebasing: bytes[min(bytes.count, cursor + 46)..<min(bytes.count, cursor + 46 + nameLength)]), as: UTF8.self)
+                guard cursor + 46 + nameLength <= bytes.count else { break }
+                let nameBytes = bytes[(cursor + 46)..<(cursor + 46 + nameLength)]
+                let name = String(decoding: nameBytes, as: UTF8.self)
                 cursor += 46 + nameLength + extra + comment
-                guard include(name), local >= 0, u32(local) == 0x0403_4b50, length > 0, length < 64 << 20 else { continue }
-                let start = local + 30 + u16(local + 26) + u16(local + 28)
-                guard start + compressed <= bytes.count else { continue }
-                if method == 0 { found.append(Data(bytes: base + start, count: compressed)); continue }
-                guard method == 8 else { continue }
+                // What this entry costs its reader: the stored bytes read and the expanded bytes allocated,
+                // whichever is more. A stored entry's two sizes are the same by definition; one declaring
+                // otherwise is refused, not copied at its stored size while charged at its declared one.
+                let cost = max(compressed, length)
+                guard include(name), flags & 1 == 0, method == 0 || method == 8,
+                      length > 0, compressed > 0, method != 0 || compressed == length,
+                      length <= entryLimit, cost <= totalLimit - spent,
+                      local >= 0, local + 30 <= bytes.count, u32(local) == 0x0403_4b50 else { continue }
+                // The local header must agree with the central one it was found through: same method, same
+                // name, and the same sizes — unless a data descriptor follows the data, when the local
+                // sizes are written as zero and the central ones are the record.
+                let localNameLength = u16(local + 26)
+                let start = local + 30 + localNameLength + u16(local + 28)
+                guard u16(local + 8) == method, localNameLength == nameLength,
+                      start <= bytes.count, compressed <= bytes.count - start,
+                      bytes[(local + 30)..<(local + 30 + localNameLength)].elementsEqual(nameBytes),
+                      (u32(local + 18) == compressed && u32(local + 22) == length)
+                        || ((flags | u16(local + 6)) & 0x8 != 0 && u32(local + 18) == 0 && u32(local + 22) == 0)
+                else { continue }
+                if method == 0 {
+                    found.append(Data(bytes: base + start, count: length))
+                    spent += cost
+                    continue
+                }
                 var output = Data(count: length)
                 let written = output.withUnsafeMutableBytes { target in
                     compression_decode_buffer(target.bindMemory(to: UInt8.self).baseAddress!, length, base + start, compressed, nil, COMPRESSION_ZLIB)
                 }
-                if written == length { found.append(output) }
+                if written == length { found.append(output); spent += cost }
             }
             return found
         }

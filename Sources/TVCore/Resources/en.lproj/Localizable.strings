@@ -4726,3 +4726,7 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "Put comic archives or folders of pictures in this folder and they show here, covered by their first page.";
 "Smooth Mosaic Blocks" = "Smooth Mosaic Blocks";
 "What's New in Earlier Versions" = "What's New in Earlier Versions";
+"Import a Rex Home Package" = "Import a Rex Home Package";
+"That file is not a Rex home package." = "That file is not a Rex home package.";
+"Added %d rows from %@. %d cards had no source or row to become." = "Added %d rows from %@. %d cards had no source or row to become.";
+"%d card titles will be sent as searches to %@ when these rows load. Nothing is added until you confirm." = "%d card titles will be sent as searches to %@ when these rows load. Nothing is added until you confirm.";

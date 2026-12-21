@@ -4724,3 +4724,7 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "把漫畫壓縮檔或圖片資料夾放進此資料夾，就會顯示在這裡，封面取第一頁。";
 "Smooth Mosaic Blocks" = "平滑馬賽克塊";
 "What's New in Earlier Versions" = "歷史版本新功能";
+"Import a Rex Home Package" = "匯入 Rex 首頁包";
+"That file is not a Rex home package." = "該檔案不是 Rex 首頁包。";
+"Added %d rows from %@. %d cards had no source or row to become." = "已新增 %d 個欄目（來自 %@）。%d 張卡片沒有對應的點播源或欄目。";
+"%d card titles will be sent as searches to %@ when these rows load. Nothing is added until you confirm." = "這些欄目載入時，%d 張卡片的標題會作為搜尋詞傳送到 %@。確認之前不會新增任何欄目。";

@@ -4726,3 +4726,7 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "漫画アーカイブや画像フォルダをこのフォルダに入れると、最初のページを表紙としてここに表示されます。";
 "Smooth Mosaic Blocks" = "モザイクをなめらかに";
 "What's New in Earlier Versions" = "以前のバージョンの新機能";
+"Import a Rex Home Package" = "Rex ホームパッケージを読み込む";
+"That file is not a Rex home package." = "そのファイルは Rex ホームパッケージではありません。";
+"Added %d rows from %@. %d cards had no source or row to become." = "%d 行を追加しました（%@ から）。%d 枚のカードには対応するソースや行がありませんでした。";
+"%d card titles will be sent as searches to %@ when these rows load. Nothing is added until you confirm." = "これらの行が読み込まれると、%d 枚のカードのタイトルが検索語として %@ に送信されます。確認するまで何も追加されません。";
