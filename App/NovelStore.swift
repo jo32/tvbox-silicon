@@ -737,9 +737,9 @@ struct NovelBookLink: View {
 /// which says why and offers other sources.
 struct NovelShelfBookLink: View {
     let entry: NovelLibrary.ShelfBook
+    @Binding var reading: NovelReading?
     @State private var store = NovelStore.shared
     @State private var opening = false
-    @State private var reading: NovelReading?
     @Environment(\.openRoute) private var openRoute
     @Environment(Store.self) private var appStore
 
@@ -768,9 +768,6 @@ struct NovelShelfBookLink: View {
             await open()
         }
         #endif
-        #if !os(macOS)
-        .fullScreenCover(item: $reading) { NovelReaderView(reading: $0) }
-        #endif
     }
 
     #if DEBUG
@@ -785,7 +782,7 @@ struct NovelShelfBookLink: View {
         defer { opening = false }
         let book = entry.book
         let chapters = await store.chaptersForReading(entry)
-        guard let current = store.shelfBook(book), current.book.id == book.id else { return }
+        guard reading == nil, let current = store.shelfBook(book), current.book.id == book.id else { return }
         guard !chapters.isEmpty else { showDetails(); return }
         let start = current.readingStart(in: chapters, fromShelf: true)
         // An audiobook's chapters play in the music player (#1130), from the second it stopped.
