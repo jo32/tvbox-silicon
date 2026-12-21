@@ -874,7 +874,7 @@ struct NovelReaderView: View {
             }
         }
         #endif
-        .sheet(isPresented: $showContents) {
+        .tvFullScreen(isPresented: $showContents) {
             NovelReaderContents(model: model, colors: colors, dark: dark, showsBookmarks: $contentsShowsBookmarks, close: { showContents = false }) { index, position in
                 showContents = false
                 Task { await model.open(index, position: position) }
@@ -894,7 +894,7 @@ struct NovelReaderView: View {
             .presentationBackground(colors.background)
             #endif
         }
-        .sheet(isPresented: $showDownload) {
+        .tvFullScreen(isPresented: $showDownload) {
             NovelDownloadSheet(model: model,
                                colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent),
                                close: { showDownload = false })
