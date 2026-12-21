@@ -4719,3 +4719,5 @@
 "“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "「%@」は購読「%@」で使用されています。新しいファイルで置き換えますか、それとも両方残しますか？両方残す場合は新しいファイルを「%@」として追加します。";
 "A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "「%@」という名前のファイルはすでに追加されています。新しいファイルで置き換えますか、それとも両方残しますか？両方残す場合は新しいファイルを「%@」として追加します。";
 "These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "これらのファイルはすでに追加されています：%@。新しいファイルで置き換えますか、それとも両方残しますか？両方残す場合は新しいファイルを %@ として追加します。";
+"Keep Both can't rename files that a subscription picked with them uses by name: %@." = "「両方残す」では、一緒に選んだ購読が名前で使っているファイルの名前を変えられません：%@。";
+"Replace the earlier copies with the new files? Both can't be kept: the subscription picked with them uses %@ by name, so renamed copies would leave it on the earlier files." = "以前のコピーを新しいファイルで置き換えますか？両方は残せません：一緒に選んだ購読が %@ を名前で使っているため、名前を変えたコピーでは以前のファイルが使われたままになります。";

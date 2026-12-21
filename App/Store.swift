@@ -3,18 +3,25 @@ import TVCore
 
 /// A picked file whose name is already used by a file in the app (#1682): the viewer chooses to replace that copy or
 /// to keep both, the new one stored under a free name.
-struct ImportConflict: Identifiable, Equatable {
-    let id = UUID()
+struct ImportConflict: Equatable, Sendable {
     /// The clashing files' stored names, in the order they were picked.
     let names: [String]
     /// The free name each clashing copy takes when both copies are kept.
     let keptNames: [String]
     /// The subscription already using the first clashing file, named as its row shows it; nil when no subscription does.
     let existingTitle: String?
+    /// The clashing files picked with a subscription that refers to them by name, which Keep Both can't rename
+    /// (`ImportedFiles.Plan.siblingConflicts`). Keep Both is only offered when there are none.
+    let siblingNames: [String]
+    var canKeepBoth: Bool { siblingNames.isEmpty }
 }
 
-/// The answer to `Store.importConflict`: replace the existing file(s), keep both copies, or leave everything as it is.
+/// The answer to an `ImportConflict`: replace the existing file(s), keep both copies, or leave everything as it is.
 enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
+
+/// What importing picked files came to. Cancelled is told apart from failed and from imported, so a page that closes
+/// after a successful import stays open when the viewer cancelled the picker or the question about a clashing name.
+enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
 @MainActor @Observable final class Store {
     let searchModel = SearchModel()
@@ -107,10 +114,10 @@ enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
     /// iPhone and iPad that alert closed the Add Subscription sheet over it and took the viewer out of the form (#357).
     var importError: String?
-    /// The question about a picked file whose name is already used, while `importSubscriptionFiles` waits for its
-    /// answer (#1682). The alert is attached to the pages that open a file picker (`ImportConflictDialog`).
-    private(set) var importConflict: ImportConflict?
-    @ObservationIgnored private var importConflictAnswer: CheckedContinuation<ImportConflictChoice, Never>?
+    /// The questions about picked files whose names are already used, while `importSubscriptionFiles` waits for their
+    /// answers (#1682). Each one is shown by the page that picked the files (`ImportConflictDialog`), one at a time; a
+    /// question whose page goes away is answered Cancel.
+    let importConflicts = PromptQueue<ImportConflict, ImportConflictChoice>(fallback: .cancel)
     var notice: String?
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
@@ -1123,17 +1130,23 @@ enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
     }
     /// Adds a subscription, or one spider script, from a file the viewer picked. The file is copied
     /// into the app (see `ImportedFiles`) and then added like an address.
-    func importSubscriptionFile(_ file: URL) async { await importSubscriptionFiles([file]) }
+    @discardableResult
+    func importSubscriptionFile(_ file: URL, presenter: UUID) async -> FileImportOutcome {
+        await importSubscriptionFiles([file], presenter: presenter)
+    }
 
     /// The file picker's answer. When the picker could not hand the files over, it says why instead of doing nothing
     /// (#3683: the picked script was ticked, Open closed the picker, and nothing was added or shown).
-    func importSubscriptionFiles(_ result: Result<[URL], Error>, group: String? = nil) async {
+    /// `presenter` is the page that picked the files, which shows any question about a clashing name.
+    @discardableResult
+    func importSubscriptionFiles(_ result: Result<[URL], Error>, group: String? = nil, presenter: UUID) async -> FileImportOutcome {
         switch result {
-        case .success(let files): await importSubscriptionFiles(files, group: group)
-        case .failure(let error as CocoaError) where error.code == .userCancelled: break
+        case .success(let files): return await importSubscriptionFiles(files, group: group, presenter: presenter)
+        case .failure(let error as CocoaError) where error.code == .userCancelled: return .cancelled
         case .failure(let error):
             Diagnostics.shared.failure("subscription", "file picker", error)
             importError = L10n.text("Import failed: %@", error.localizedDescription)
+            return .failed
         }
     }
 
@@ -1142,9 +1155,11 @@ enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
     /// `ImportedFiles`, and the old single-file picker never copied it. The first picked file that is not a script
     /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
     /// Scripts picked on their own each import as a spider, one after another (#4408: only the first one was added);
-    /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind.
-    func importSubscriptionFiles(_ files: [URL], group: String? = nil) async {
-        guard !files.isEmpty else { return }
+    /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind, and a copy
+    /// they replaced comes back (#1682). Returns cancelled when the viewer cancels the question about a clashing name.
+    @discardableResult
+    func importSubscriptionFiles(_ files: [URL], group: String? = nil, presenter: UUID) async -> FileImportOutcome {
+        guard !files.isEmpty else { return .cancelled }
         // A local novel picked here (TXT / EPUB / PDF) goes to the Novels shelf, not through subscription
         // parsing, which only answered "the data isn't in the right format". A TXT live playlist is not a
         // novel: it keeps the subscription path, told apart by the same sniff the parser uses.
@@ -1162,21 +1177,37 @@ enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
                 bookFailure = failed.map { "\($0.fileName): \($0.error ?? "")" }.joined(separator: "\n")
             }
         }
-        guard !rest.isEmpty else { importError = bookFailure; return }
+        guard !rest.isEmpty else { importError = bookFailure; return bookFailure == nil ? .imported : .failed }
         // A picked file named like one already in the app (or like another of this pick) used to replace that copy
         // without a word (#1682). Now the viewer chooses; keeping both stores the new copy under a free name.
-        let plan = ImportedFiles.plan(forNames: rest.map(\.lastPathComponent), existing: Set(ImportedFiles.names()))
+        let names = rest.map(\.lastPathComponent)
+        var plan = ImportedFiles.plan(forNames: names, existing: Set(ImportedFiles.names()))
         var choice = ImportConflictChoice.replace
-        if plan.hasConflicts {
-            choice = await askImportConflict(plan)
-            if choice == .cancel { importError = bookFailure; return }
+        while plan.hasConflicts {
+            choice = await askImportConflict(plan, presenter: presenter)
+            if choice == .cancel { importError = bookFailure; return .cancelled }
+            // Questions come one at a time, so another import may have stored files while this one waited: when the
+            // names it showed changed, it is asked again, and the files go in as the viewer saw them.
+            let now = ImportedFiles.plan(forNames: names, existing: Set(ImportedFiles.names()))
+            if now == plan { break }
+            plan = now
         }
+        // Keep Both would rename a file the subscription refers to by name: refused before anything is written (the
+        // question doesn't offer it then, so this only guards the answer).
+        if choice == .keepBoth, plan.hasConflicts, !plan.canKeepBoth {
+            importError = [bookFailure, L10n.text("Import failed: %@", L10n.text("Keep Both can't rename files that a subscription picked with them uses by name: %@.", plan.siblingConflicts.joined(separator: ", ")))]
+                .compactMap { $0 }.joined(separator: "\n")
+            return .failed
+        }
+        // Everything this import writes, so a failed import puts back the copies it replaced (#1682).
+        let batch = ImportedFiles.Batch()
+        defer { batch.finish() }
         var copied: [URL] = []
         for (index, file) in rest.enumerated() {
             let planned = plan.items[index]
             let name = choice == .keepBoth ? planned.keptName : planned.name
             let scoped = file.startAccessingSecurityScopedResource()
-            let result = Result { try ImportedFiles.add(file, as: name) }
+            let result = Result { try batch.add(file, as: name) }
             if scoped { file.stopAccessingSecurityScopedResource() }
             guard case .success(let url) = result else {
                 if case .failure(let error) = result {
@@ -1184,8 +1215,8 @@ enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
                     importError = [bookFailure, L10n.text("Import failed: %@", error.localizedDescription)]
                         .compactMap { $0 }.joined(separator: "\n")
                 }
-                for url in copied { removeImportedFile(url.absoluteString) }
-                return
+                batch.restoreAll()
+                return .failed
             }
             copied.append(url)
         }
@@ -1200,9 +1231,13 @@ enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
             } else {
                 added += 1
             }
-            if !known, !subscriptions.contains(where: { $0.address == address }) {
+            let inList = subscriptions.contains { $0.address == address }
+            if (!known && !inList) || (known && importError != nil) {
                 // A subscription that didn't go in takes the scripts picked with it along; a lone script only itself.
-                for url in targets.count == 1 ? copied : [imported] { removeImportedFile(url.absoluteString) }
+                // Files it added go and copies it replaced come back as they were; a subscription that was already
+                // there and failed to load the replaced file gets its earlier file back too (#1682: a failed
+                // replacement used to delete the earlier copy, or leave the new file in its place).
+                batch.restore(targets.count == 1 ? copied : [imported])
             }
         }
         importError = [bookFailure, failure].compactMap { $0 }.joined(separator: "\n")
@@ -1210,28 +1245,20 @@ enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
         // Each spider is one source; the last import's notice only counted its own.
         if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
         else if notice == nil { notice = bookNotice }
-    }
-    /// Answers the question `importConflict` asks (#1682). Ignored once there is no question waiting.
-    func answerImportConflict(_ choice: ImportConflictChoice) {
-        guard let answer = importConflictAnswer else { return }
-        importConflictAnswer = nil
-        importConflict = nil
-        answer.resume(returning: choice)
+        return importError == nil ? .imported : .failed
     }
 
-    /// Asks whether the clashing picked files replace the copies already in the app or are kept beside them, and waits
-    /// for `answerImportConflict`.
-    private func askImportConflict(_ plan: ImportedFiles.Plan) async -> ImportConflictChoice {
+    /// Asks the page `presenter` whether the clashing picked files replace the copies already in the app or are kept
+    /// beside them, after any question asked before it, and waits for the answer (`importConflicts`).
+    private func askImportConflict(_ plan: ImportedFiles.Plan, presenter: UUID) async -> ImportConflictChoice {
         let names = plan.conflictingNames
         var existing: String?
         if names.count == 1 {
             let address = ImportedFiles.address(named: names[0]).absoluteString
             existing = subscriptions.first { $0.address == address }?.title
         }
-        importConflict = ImportConflict(names: names, keptNames: plan.keptNames, existingTitle: existing)
-        return await withCheckedContinuation { continuation in
-            importConflictAnswer = continuation
-        }
+        let conflict = ImportConflict(names: names, keptNames: plan.keptNames, existingTitle: existing, siblingNames: plan.siblingConflicts)
+        return await importConflicts.ask(conflict, presenter: presenter)
     }
     /// A picked file that is a local novel rather than a subscription: EPUB and PDF always, TXT unless
     /// its head reads as a live playlist (the parser's own sniff, on a prefix so a long novel is not

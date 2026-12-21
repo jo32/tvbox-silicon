@@ -4717,3 +4717,5 @@
 "“%@” is already used by the subscription “%@”. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "「%@」已被訂閱「%@」使用。要用新檔案取代它，還是兩份都保留？兩份都保留會把新檔案加入為「%@」。";
 "A file named “%@” is already added. Replace it with the new file, or keep both? Keeping both adds the new file as “%@”." = "已經加入過名為「%@」的檔案。要用新檔案取代它，還是兩份都保留？兩份都保留會把新檔案加入為「%@」。";
 "These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "這些檔案已經加入過了：%@。要用新檔案取代它們，還是兩份都保留？兩份都保留會把新檔案加入為 %@。";
+"Keep Both can't rename files that a subscription picked with them uses by name: %@." = "「兩份都保留」無法替一起選取的訂閱依名稱使用的檔案改名：%@。";
+"Replace the earlier copies with the new files? Both can't be kept: the subscription picked with them uses %@ by name, so renamed copies would leave it on the earlier files." = "要用新檔案取代之前的副本嗎？無法兩份都保留：一起選取的訂閱依名稱使用 %@，改名後的副本會讓它繼續使用之前的檔案。";
