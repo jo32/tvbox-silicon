@@ -6,28 +6,29 @@ import UniformTypeIdentifiers
 @testable import TVCore
 
 /// Standard maps left to previous/right to next; left-handed reverses both outer regions.
-/// The central cross opens the chrome instead of turning (#8433): in the paged layout the
-/// middle band of the height wakes the menu even at either side, and in the scroll layout
-/// the middle band of the width wakes it even at the top or bottom.
 @Test func novelTapTurnModes() {
     let size = CGSize(width: 400, height: 800)
     let left = CGPoint(x: 100, y: 100)
     let right = CGPoint(x: 300, y: 100)
     let middle = CGPoint(x: 200, y: 400)
+    #expect(NovelTapTurnHitTest.wakesMenu(location: middle, size: size))
+    for point in [left, right, CGPoint(x: 200, y: 100), CGPoint(x: 40, y: 400), CGPoint(x: 200, y: 700)] {
+        #expect(!NovelTapTurnHitTest.wakesMenu(location: point, size: size))
+    }
 
     #expect(NovelTapTurnHitTest.pagedDirection(location: left, size: size, mode: .standard) == .previous)
     #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: size, mode: .standard) == .next)
     #expect(NovelTapTurnHitTest.pagedDirection(location: left, size: size, mode: .leftHanded) == .next)
     #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: size, mode: .leftHanded) == .previous)
     #expect(NovelTapTurnHitTest.pagedDirection(location: middle, size: size, mode: .standard) == nil)
-    #expect(NovelTapTurnHitTest.pagedDirection(location: CGPoint(x: 40, y: 400), size: size, mode: .standard) == nil)
-    #expect(NovelTapTurnHitTest.pagedDirection(location: CGPoint(x: 360, y: 400), size: size, mode: .standard) == nil)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: CGPoint(x: 40, y: 400), size: size, mode: .standard) == .previous)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: CGPoint(x: 360, y: 400), size: size, mode: .standard) == .next)
     #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: .zero, mode: .standard) == nil)
 
     #expect(NovelTapTurnHitTest.scrollDirection(location: CGPoint(x: 40, y: 100), size: size) == .previous)
     #expect(NovelTapTurnHitTest.scrollDirection(location: CGPoint(x: 360, y: 700), size: size) == .next)
-    #expect(NovelTapTurnHitTest.scrollDirection(location: CGPoint(x: 200, y: 100), size: size) == nil)
-    #expect(NovelTapTurnHitTest.scrollDirection(location: CGPoint(x: 200, y: 700), size: size) == nil)
+    #expect(NovelTapTurnHitTest.scrollDirection(location: CGPoint(x: 200, y: 100), size: size) == .previous)
+    #expect(NovelTapTurnHitTest.scrollDirection(location: CGPoint(x: 200, y: 700), size: size) == .next)
     #expect(NovelTapTurnHitTest.scrollDirection(location: middle, size: size) == nil)
     #expect(NovelTapTurnHitTest.scrollDirection(location: middle, size: .zero) == nil)
 }

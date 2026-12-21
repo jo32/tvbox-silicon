@@ -23,13 +23,14 @@ public enum NovelTapTurnDirection: Equatable, Sendable {
 }
 
 public enum NovelTapTurnHitTest {
-    /// Paged reading: the outer 30% on each side turns, except in the middle band of the
-    /// screen's height; a tap in the central cross (middle column or middle band) opens the
-    /// chrome, so the menu can be woken from far more of the page than the centre strip
-    /// alone (#8433).
+    /// Only the centre wakes the controls. The unused parts of each strip stay quiet.
+    public static func wakesMenu(location: CGPoint, size: CGSize) -> Bool {
+        guard size.width > 0, size.height > 0 else { return false }
+        return (0.33...0.67).contains(location.x / size.width) && (0.33...0.67).contains(location.y / size.height)
+    }
+
     public static func pagedDirection(location: CGPoint, size: CGSize, mode: NovelTapTurnMode) -> NovelTapTurnDirection? {
         guard size.width > 0, size.height > 0 else { return nil }
-        if location.y > size.height * 0.35, location.y < size.height * 0.65 { return nil }
         if location.x < size.width * 0.3 {
             return mode == .standard ? .previous : .next
         }
@@ -39,11 +40,8 @@ public enum NovelTapTurnHitTest {
         return nil
     }
 
-    /// Scroll reading: the top and bottom 30% turn, except in the middle band of the
-    /// screen's width; a tap in the central cross opens the chrome (#8433).
     public static func scrollDirection(location: CGPoint, size: CGSize) -> NovelTapTurnDirection? {
         guard size.width > 0, size.height > 0 else { return nil }
-        if location.x > size.width * 0.3, location.x < size.width * 0.7 { return nil }
         if location.y < size.height * 0.3 { return .previous }
         if location.y > size.height * 0.7 { return .next }
         return nil

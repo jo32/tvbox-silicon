@@ -1196,7 +1196,7 @@ struct NovelReaderView: View {
         if chrome { withAnimation(.smooth) { chrome = false }; return }
         // A tap in the outer zones turns a page only while Tap to Turn is on (#3175): with it off,
         // a tap near the top or bottom only shows the chrome, so it never jumps a page by mistake.
-        if !store.tapToTurn {
+        if !store.tapToTurn || NovelTapTurnHitTest.wakesMenu(location: location, size: size) {
             withAnimation(.smooth(duration: 0.2)) { chrome = true }
             return
         }
@@ -1204,13 +1204,13 @@ struct NovelReaderView: View {
             switch NovelTapTurnHitTest.pagedDirection(location: location, size: size, mode: store.tapTurnMode) {
             case .previous: turn(forward: false)
             case .next: turn(forward: true)
-            case nil: withAnimation(.smooth(duration: 0.2)) { chrome = true }
+            case nil: break
             }
         } else {
             switch NovelTapTurnHitTest.scrollDirection(location: location, size: size) {
             case .previous: turn(forward: false)
             case .next: turn(forward: true)
-            case nil: withAnimation(.smooth(duration: 0.2)) { chrome = true }
+            case nil: break
             }
         }
     }
