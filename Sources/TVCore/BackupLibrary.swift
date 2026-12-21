@@ -219,9 +219,10 @@ public struct BackupReport: Sendable, Equatable {
 
 /// The sources added for the whole app (music, books, comics, live plugins, subtitles) and the Cloud Files servers.
 public enum BackupSources {
-    /// Reads them into `document`. Off the main thread: it reads every script file. `comics`: the main profile's comic
-    /// sources, which the document's own fields hold (#7700); another profile's go in its `ProfileBackup.comics`.
-    public static func snapshot(into document: inout BackupDocument, comics: MangaSources = .shared) async {
+    /// Reads them into `document`. Off the main thread: it reads every script file. `comics` and `books`: the main
+    /// profile's comic sources (#7700) and book source lists (#7599), which the document's own fields hold; another
+    /// profile's go in its `ProfileBackup.comics` and `ProfileBackup.novels`.
+    public static func snapshot(into document: inout BackupDocument, comics: MangaSources = .shared, books: NovelSources = .shared) async {
         document.servers = AListServers.load().map(BackupServer.init)
         let lx = LXSourceLibrary.shared
         document.musicSources = lx.sources.map { source in
@@ -231,14 +232,10 @@ public enum BackupSources {
         document.musicExtensions = extensions.extensions.map { item in
             BackupScript(name: item.name, origin: item.origin, enabled: item.enabled, script: text(extensions.file(item.id)), access: answers[item.id])
         }
-        let books = NovelSources.shared
+        // The switches are read from the lists' sources, which load off the main thread.
+        await books.loaded()
         document.bookLists = bookLists(of: books)
-        var switches: [String: Bool] = [:]
-        for source in books.all {
-            let on = books.isEnabled(source)
-            if on == source.disabledByList { switches[source.key] = on }
-        }
-        document.bookSwitches = switches
+        document.bookSwitches = bookSwitches(of: books)
         document.comicRepositories = comics.namedRepositories
         document.comicSources = comics.installed.map { source in
             BackupScript(name: source.name, key: source.key, origin: source.origin, script: try? comics.code(source.key))
@@ -270,10 +267,11 @@ public enum BackupSources {
     /// their pages add them, so each runs its script once to be checked; one that fails is named in the report.
     /// Only the parts the backup holds: one sent with some left out leaves those as they are here, even on Replace.
     /// `comics`: the main profile's comic sources, where the document's own go (#7700).
-    public static func restore(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, comics: MangaSources = .shared) async {
+    public static func restore(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, comics: MangaSources = .shared,
+                               books: NovelSources = .shared) async {
         if document.includes(.servers) { restoreServers(document.servers, mode: mode, report: &report) }
         if document.includes(.musicSources) { await restoreMusic(document, mode: mode, report: &report) }
-        if document.includes(.bookSources) { await restoreBooks(document, mode: mode, report: &report) }
+        if document.includes(.bookSources) { await restoreBooks(document, mode: mode, report: &report, books: books) }
         if document.includes(.comicSources) { await restoreComics(document.mainComics, into: comics, mode: mode, report: &report) }
         if document.includes(.liveSources) { await restoreLivePlugins(document, mode: mode, report: &report) }
         if document.includes(.danmakuServers) { restoreDanmakuServers(document, mode: mode, report: &report) }
@@ -362,9 +360,24 @@ public enum BackupSources {
         }
     }
 
+    /// The sources switched against their list's default, by source key.
+    static func bookSwitches(of books: NovelSources) -> [String: Bool] {
+        var switches: [String: Bool] = [:]
+        for source in books.all {
+            let on = books.isEnabled(source)
+            if on == source.disabledByList { switches[source.key] = on }
+        }
+        return switches
+    }
+
     static func restoreBooks(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, books: NovelSources = .shared) async {
+        await restoreNovels(document.mainNovels, into: books, mode: mode, report: &report)
+    }
+
+    /// A profile's book source lists and switches (#7599), into that profile's `books`.
+    public static func restoreNovels(_ backup: ProfileNovels, into books: NovelSources, mode: BackupMode, report: inout BackupReport) async {
         let listed = Set(books.lists.map(\.address))
-        for list in document.bookLists where !listed.contains(list.address) {
+        for list in backup.lists where !listed.contains(list.address) {
             do {
                 // A list added from a file comes back from its text in the backup; the others are downloaded again.
                 if let text = list.text {
@@ -378,11 +391,11 @@ public enum BackupSources {
             }
         }
         if mode == .replace {
-            let wanted = Set(document.bookLists.map(\.address))
+            let wanted = Set(backup.lists.map(\.address))
             for list in books.lists where !wanted.contains(list.address) { books.remove(list.address) }
         }
         // The viewer's switches, once the lists that hold the sources are back.
-        for (on, keys) in Dictionary(grouping: document.bookSwitches, by: \.value) { books.setEnabled(on, for: keys.map(\.key)) }
+        for (on, keys) in Dictionary(grouping: backup.switches, by: \.value) { books.setEnabled(on, for: keys.map(\.key)) }
     }
 
     /// A profile's comic sources and source lists (#7700), into that profile's `comics`.

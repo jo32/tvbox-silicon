@@ -485,6 +485,10 @@ import TVCore
             // stays while any profile still has the source.
             MangaSources.profileRoots = { Profiles.shared.all.map { Profiles.shared.mangaStorage(for: $0).root } }
             MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
+            // And books (#7599). A book's saved text is the device's, by the book: it stays while any profile's shelf
+            // still has the book.
+            NovelProfileStorage.profileRoots = { Profiles.shared.all.map { Profiles.shared.novelStorage(for: $0).root } }
+            NovelStore.shared.open(Profiles.shared.novelStorage(for: profile), defaults: library.defaults)
         }
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
@@ -649,6 +653,8 @@ import TVCore
         // The profile's comics (#7714, #7700), before iCloud listens again below: the main profile's sync must only
         // ever read the main profile's shelf and sources.
         MangaStore.shared.open(Profiles.shared.mangaStorage(for: profile), defaults: library.defaults)
+        // Its books too (#7599), for the same reason.
+        NovelStore.shared.open(Profiles.shared.novelStorage(for: profile), defaults: library.defaults)
         defaults = library.defaults
         playbackDefaults = library.playback
         playbackHistory = library.history
@@ -1905,7 +1911,19 @@ import TVCore
         }
         document.settings = BackupSettings.read(.standard, keys: Self.backupSettings)
         document.settingsKeys = Self.backupSettings.keys.sorted()
-        document.bookShelf = BackupShelves.books(NovelStore.shared.shelf)
+        // Books are each profile's (#7599): the main profile's in the document's own fields, where every build reads them
+        // (its lists below, with the other sources), each other profile's in its own entry.
+        let novels = NovelStore.shared
+        let mainBooks = novels.shelfAndSources(of: .main)
+        document.bookShelf = BackupShelves.books(mainBooks.shelf)
+        var profileBooks: [(index: Int, shelf: [NovelLibrary.ShelfBook], sources: NovelSources)] = []
+        if usesProfiles {
+            for index in document.profiles.indices {
+                guard let item = Profiles.shared.all.first(where: { $0.id == document.profiles[index].id }), !item.isMain else { continue }
+                let books = novels.shelfAndSources(of: Profiles.shared.novelStorage(for: item))
+                profileBooks.append((index, books.shelf, books.sources))
+            }
+        }
         // Comics are each profile's (#7714, #7700): the main profile's in the document's own fields, where every build
         // reads them (its sources below, with the other sources), each other profile's in its own entry.
         let manga = MangaStore.shared
@@ -1919,9 +1937,10 @@ import TVCore
             }
         }
         let mainSources = manga.sources(of: .main)
-        return await Task.detached(priority: .utility) { [document] in
+        return await Task.detached(priority: .utility) { [document, profileBooks] in
             var full = document
-            await BackupSources.snapshot(into: &full, comics: mainSources)
+            await BackupSources.snapshot(into: &full, comics: mainSources, books: mainBooks.sources)
+            for item in profileBooks { full.profiles[item.index].novels = await ProfileNovels.snapshot(shelf: item.shelf, sources: item.sources) }
             return full
         }.value
     }
@@ -1943,8 +1962,9 @@ import TVCore
             // The colour theme is read once into ColorThemes; the restored choice shows at once, not at the next launch.
             ColorThemes.shared.reloadChoice()
         }
-        // Other profiles' own comics (#7714, #7700), restored once their libraries are.
+        // Other profiles' own comics (#7714, #7700) and books (#7599), restored once their libraries are.
         var profileComics: [(Profile, ProfileComics)] = []
+        var profileNovels: [(Profile, ProfileNovels)] = []
         for backup in document.profiles {
             let target: Profile
             if !usesProfiles {
@@ -1958,6 +1978,7 @@ import TVCore
                 target = Profiles.shared.add(named: backup.name)
             }
             if usesProfiles, !target.isMain, let comics = backup.comics { profileComics.append((target, comics)) }
+            if usesProfiles, !target.isMain, let novels = backup.novels { profileNovels.append((target, novels)) }
             report.subscriptions += backup.subscriptions.count
             report.favorites += backup.favorites.count + backup.musicCollections.count + backup.playlists.count
             report.history += backup.history.count
@@ -1977,11 +1998,17 @@ import TVCore
             }
         }
         refreshOtherProfileExtras()
-        // The bookshelf and comics with where reading stopped (#2165), the app's rather than a profile's.
-        if parts.contains(.books) {
-            NovelStore.shared.restoreShelf(document.bookShelf, mode: mode)
-            report.books = document.bookShelf.count
+        // Books are each profile's (#7599): the document's own shelf is the main profile's, whichever is open; its lists
+        // come back below with the other sources.
+        let novels = NovelStore.shared
+        var leftShelves = await novels.restore(document.mainNovels, into: .main, mode: mode, parts: parts.intersection([.books]), report: &report)
+        for (target, books) in profileNovels {
+            leftShelves += await novels.restore(books, into: Profiles.shared.novelStorage(for: target), mode: mode,
+                                              parts: parts.intersection([.books, .bookSources]), report: &report)
         }
+        // Once every profile's shelf is back: a book one profile's part brings back keeps its text.
+        novels.clearText(of: leftShelves)
+        if parts.contains(.books) { report.books = document.bookCount }
         // Comics are each profile's (#7714, #7700): the document's own are the main profile's, whichever is open.
         let manga = MangaStore.shared
         await manga.restore(document.mainComics, into: .main, mode: mode, parts: parts.intersection([.comics]), report: &report)
@@ -1991,7 +2018,7 @@ import TVCore
         }
         if parts.contains(.comics) { report.comics = document.summary.comics }
         await restoreSubscription()
-        await BackupSources.restore(document, mode: mode, report: &report, comics: manga.sources(of: .main))
+        await BackupSources.restore(document, mode: mode, report: &report, comics: manga.sources(of: .main), books: novels.sources(of: .main))
         Diagnostics.shared.record(.info, "backup", "restored sources=\(report.sources) failed=\(report.failed.count)")
         return report
     }

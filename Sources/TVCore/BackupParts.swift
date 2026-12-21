@@ -33,10 +33,10 @@ extension BackupDocument {
         case .followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count }
         case .sourceSettings: profiles.reduce(0) { $0 + $1.sourceSettingsCount }
         case .settings: settings.count + profiles.reduce(0) { $0 + $1.settings.count }
-        case .books: bookShelf.count
+        case .books: bookCount
         case .comics: comicCount
         case .musicSources: musicSources.count + musicExtensions.count
-        case .bookSources: bookLists.count
+        case .bookSources: bookListCount
         case .comicSources: comicSourceCount
         case .liveSources: livePluginSources.count + livePlugins.count
         case .subtitleSources: subtitleSources?.count ?? 0
@@ -100,6 +100,8 @@ extension ProfileBackup {
         if picked.contains(.settings) { copy.settings = settings; copy.settingsKeys = settingsKeys } else { copy.settingsKeys = [] }
         // The profile's own comics (#7714, #7700) go with the Comics and Comic Sources parts, as the main profile's do.
         copy.comics = comics?.only(picked)
+        // Its own books (#7599) go with the Books and Book Sources parts, as the main profile's do.
+        copy.novels = novels?.only(picked)
         return copy
     }
 }

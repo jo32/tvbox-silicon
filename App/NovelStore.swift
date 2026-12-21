@@ -2,26 +2,40 @@ import SwiftUI
 import TVCore
 
 /// The Novels section's state: subscribed Legado book source lists, the bookshelf and the reader's settings.
+///
+/// The shelf, the book source lists and the choices about them (the source Explore shows, the group and source search
+/// asks) are the open profile's, like its videos and comics (#7599): `open(_:defaults:)` swaps them when the profile
+/// changes. How the reader shows a book (font, size, theme, page turns...) stays the device's, as the comic reader's does.
 @MainActor @Observable final class NovelStore {
     static let shared = NovelStore()
+
+    /// Where the open profile keeps its books; the main profile's until the store opens another (`open`).
+    @ObservationIgnored private(set) var storage = NovelProfileStorage.main
+    /// The open profile's defaults, for its choices: the main defaults for the main profile.
+    @ObservationIgnored private var profileDefaults = UserDefaults.standard
+    /// Bumps when another profile opens, so a shelf check begun in the last one doesn't save into this one.
+    @ObservationIgnored private var generation = 0
+    /// While another profile's books are read in: their own saved choices aren't written back.
+    @ObservationIgnored private var opening = false
 
     private(set) var lists: [NovelSourceList] = NovelSources.shared.lists
     /// Lists a page of lists offered, to add one by one in Book Sources.
     private(set) var offers: [NovelSourceOffer] = NovelSources.shared.offers
     private(set) var sources: [NovelSource] = NovelSources.shared.all
     private(set) var enabledKeys: Set<String> = Set(NovelSources.shared.enabled.map(\.key))
-    private(set) var shelf: [NovelLibrary.ShelfBook] = NovelLibrary.distinct(NovelLibrary.load("shelf.json", as: [NovelLibrary.ShelfBook].self) ?? [])
+    private(set) var shelf: [NovelLibrary.ShelfBook] = NovelLibrary.shelf(in: NovelProfileStorage.main.root)
     /// What the last search found, kept while the app runs so Back to the search shows it again.
     var lastSearch: (keyword: String, hits: [NovelSearchHit]) = ("", [])
     /// What a change-source search found for each book title, so reopening the picker after picking an unusable source
     /// reuses it instead of searching again (#2971); a Global Search's other copies seed it (#6703). The shelf's books keep
     /// theirs between launches (#4600): Change Source lists them at once, and Search All Sources looks again.
-    var sourceAlternatives: [String: [NovelBook]] = NovelLibrary.load("found-sources.json", as: [String: [NovelBook]].self) ?? [:] {
-        didSet { saveAlternatives() }
+    var sourceAlternatives: [String: [NovelBook]] = NovelLibrary.load("found-sources.json", as: [String: [NovelBook]].self,
+                                                                       in: NovelProfileStorage.main.root) ?? [:] {
+        didSet { if !opening { saveAlternatives() } }
     }
     /// The group search is limited to (nil: every source that is on). Big lists hold thousands of sources.
     var searchGroup: String? {
-        didSet { UserDefaults.standard.set(searchGroup, forKey: "novel.searchGroup"); recomputeScope() }
+        didSet { if !opening { profileDefaults.set(searchGroup, forKey: "novel.searchGroup") }; recomputeScope() }
     }
     /// What a novel search matches: the title, or the author (#2974).
     var searchDimension: NovelSearchDimension = NovelSearchDimension(rawValue: UserDefaults.standard.string(forKey: "novel.searchDimension") ?? "") ?? .title {
@@ -34,7 +48,7 @@ import TVCore
     /// Search only the source the section is currently exploring (#2873): the picker cannot list every source
     /// (big lists hold thousands), but the one being browsed is the one the viewer wants to search in.
     var searchSourceKey: String? {
-        didSet { UserDefaults.standard.set(searchSourceKey, forKey: "novel.searchSourceKey"); recomputeScope() }
+        didSet { if !opening { profileDefaults.set(searchSourceKey, forKey: "novel.searchSourceKey") }; recomputeScope() }
     }
     /// The source a "current source" search asks: the one being explored, when it is searchable.
     var searchSource: NovelSource? { searchSourceKey.flatMap { key in searchable.first { $0.key == key } } }
@@ -44,7 +58,7 @@ import TVCore
     }
     /// The source whose explore page the section shows.
     var exploreSource: String? {
-        didSet { UserDefaults.standard.set(exploreSource, forKey: "novel.exploreSource"); recomputeExplore() }
+        didSet { if !opening { profileDefaults.set(exploreSource, forKey: "novel.exploreSource") }; recomputeExplore() }
     }
     var exploreRevisions: [String: Int] = [:]
 
@@ -204,12 +218,85 @@ import TVCore
         Task.detached(priority: .utility) { await NovelSources.shared.downloadMissing() }
     }
 
+    // MARK: Profiles (#7599)
+
+    /// Shows another profile's books from now on: its shelf, its book source lists and switches, and its choices about
+    /// them. Called as the profile opens, before iCloud sync listens again, so the main profile's sync only ever sees its
+    /// own. What the last profile still had queued to write goes to its own folder.
+    func open(_ next: NovelProfileStorage, defaults: UserDefaults) {
+        guard next != storage else { return }
+        opening = true
+        defer { opening = false }
+        storage = next
+        profileDefaults = defaults
+        generation += 1
+        checks = makeChecks()
+        lastSearch = ("", [])
+        shelf = NovelLibrary.shelf(in: next.root)
+        sourceAlternatives = NovelLibrary.load("found-sources.json", as: [String: [NovelBook]].self, in: next.root) ?? [:]
+        NovelSources.shared.open(root: next.root)
+        exploreSource = defaults.string(forKey: "novel.exploreSource")
+        searchGroup = defaults.string(forKey: "novel.searchGroup")
+        searchSourceKey = defaults.string(forKey: "novel.searchSourceKey")
+        lists = NovelSources.shared.lists
+        offers = NovelSources.shared.offers
+        sources = NovelSources.shared.all
+        enabledKeys = Set(NovelSources.shared.enabled.map(\.key))
+        recompute()
+        Diagnostics.shared.record(.info, "novel", "opened profile books lists=\(lists.count) shelf=\(shelf.count)")
+        // The profile's lists whose sources this device doesn't have yet.
+        Task.detached(priority: .utility) { await NovelSources.shared.downloadMissing() }
+    }
+
+    /// A profile's books for a backup: this store's shelf for the open profile, else what it saved; and its lists.
+    func shelfAndSources(of other: NovelProfileStorage) -> (shelf: [NovelLibrary.ShelfBook], sources: NovelSources) {
+        guard other == storage else {
+            let library = NovelProfileLibrary(other)
+            return (library.shelf, library.sources)
+        }
+        return (shelf, .shared)
+    }
+
+    /// The book source lists of a profile, for a backup to read or restore: the open profile's are `NovelSources.shared`.
+    func sources(of other: NovelProfileStorage) -> NovelSources {
+        other == storage ? .shared : NovelProfileLibrary(other).sources
+    }
+
+    /// A backup's books into a profile: its shelf with `.books` picked, its lists with `.bookSources`. The open profile's
+    /// through this store, so they show at once (and the main profile's go up to iCloud). Returns the books that left the
+    /// shelf: their saved text goes with `clearText(of:)` once every profile's shelf is restored, so a book another
+    /// profile's part of the same backup brings back keeps its text.
+    func restore(_ novels: ProfileNovels, into other: NovelProfileStorage, mode: BackupMode, parts: Set<BackupPart>,
+                 report: inout BackupReport) async -> [NovelLibrary.ShelfBook] {
+        var removed: [NovelLibrary.ShelfBook] = []
+        if parts.contains(.books) {
+            if other == storage { removed = restoreShelf(novels.shelf, mode: mode, clearing: false) }
+            else { removed = NovelProfileLibrary(other).restoreShelf(novels, mode: mode) }
+        }
+        if parts.contains(.bookSources) {
+            await BackupSources.restoreNovels(novels, into: sources(of: other), mode: mode, report: &report)
+            if other == storage { reloadSources() }
+        }
+        return removed
+    }
+
+    /// Drops this device's saved text of books that left a shelf, unless a profile's shelf here may still have them: an
+    /// imported book's text is its only copy (#7599). Only this device's files: the text is never synced.
+    func clearText(of entries: [NovelLibrary.ShelfBook]) {
+        guard !entries.isEmpty else { return }
+        for book in NovelLibrary.unshelved(entries.map(\.book)) {
+            Task { await NovelBooks.shared.clear(book) }
+        }
+    }
+
     func reloadSources() {
         lists = NovelSources.shared.lists
         offers = NovelSources.shared.offers
         sources = NovelSources.shared.all
         enabledKeys = Set(NovelSources.shared.enabled.map(\.key))
         recompute()
+        // Until the open profile's lists are read, a chosen source missing from them may only not be read yet (#7599).
+        guard NovelSources.shared.hasLoaded else { return }
         if let key = exploreSource, !explorable.contains(where: { $0.key == key }) { exploreSource = nil }
         if let group = searchGroup, !searchGroups.contains(where: { $0.name == group }) { searchGroup = nil }
         if let key = searchSourceKey, !searchable.contains(where: { $0.key == key }) { searchSourceKey = nil }
@@ -345,7 +432,7 @@ import TVCore
     func remove(_ entry: NovelLibrary.ShelfBook) {
         shelf.removeAll { $0.id == entry.id }
         saveShelf()
-        Task { await NovelBooks.shared.clear(entry.book) }
+        clearText(of: [entry])
     }
     /// Takes several books off at once, the way the single removal does (#1845).
     func removeAll(_ entries: [NovelLibrary.ShelfBook]) {
@@ -353,7 +440,7 @@ import TVCore
         let ids = Set(entries.map(\.id))
         shelf.removeAll { ids.contains($0.id) }
         saveShelf()
-        for entry in entries { Task { await NovelBooks.shared.clear(entry.book) } }
+        clearText(of: entries)
     }
 
     /// Where reading stopped. Reading a book puts it on the shelf, most recent first.
@@ -373,8 +460,15 @@ import TVCore
     }
 
     // The check belongs to the shelf, so opening the full grid does not cancel the remaining books.
-    @ObservationIgnored private lazy var checks = NovelShelfChecks { [weak self] book, chapters in
-        self?.syncChapters(chapters, for: book)
+    @ObservationIgnored private lazy var checks = makeChecks()
+
+    /// A shelf check for the open profile: what it finds after another profile opened is dropped (#7599).
+    private func makeChecks() -> NovelShelfChecks {
+        let profile = generation
+        return NovelShelfChecks { [weak self] book, chapters in
+            guard let self, self.generation == profile else { return }
+            self.syncChapters(chapters, for: book)
+        }
     }
 
     func checkShelf() { checks.start(NovelLibrary.shown(shelf)) }
@@ -441,15 +535,17 @@ import TVCore
         let matches = Set(shelf.map(\.book.match))
         let kept = sourceAlternatives.filter { matches.contains($0.key) }
             .mapValues { books in books.prefix(60).map { book in var book = book; book.intro = ""; return book } }
-        Self.shelfWriter.async { NovelLibrary.save(kept, as: "found-sources.json") }
+        let folder = storage.root
+        Self.shelfWriter.async { NovelLibrary.save(kept, as: "found-sources.json", in: folder) }
     }
 
+    /// Into the open profile's folder, which a write queued before another profile opened keeps (#7599).
     private func writeShelf(deferred: Bool = false) {
-        let snapshot = shelf
+        let snapshot = shelf, folder = storage.root
         if deferred {
-            Self.shelfWriter.async { NovelLibrary.save(snapshot, as: "shelf.json") }
+            Self.shelfWriter.async { NovelLibrary.save(snapshot, as: "shelf.json", in: folder) }
         } else {
-            Self.shelfWriter.sync { NovelLibrary.save(snapshot, as: "shelf.json") }
+            Self.shelfWriter.sync { NovelLibrary.save(snapshot, as: "shelf.json", in: folder) }
         }
     }
 
@@ -464,16 +560,19 @@ import TVCore
         guard next != shelf else { return }
         shelf = next
         writeShelf()
-        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+        clearText(of: removed)
     }
 
     /// The shelf a backup restored (#2165). Unlike a synced shelf it goes up to iCloud as a change made here.
-    func restoreShelf(_ backup: [NovelLibrary.ShelfBook], mode: BackupMode) {
+    /// `clearing: false` leaves the removed books' text, which the caller clears once it is done (`restore`).
+    @discardableResult
+    func restoreShelf(_ backup: [NovelLibrary.ShelfBook], mode: BackupMode, clearing: Bool = true) -> [NovelLibrary.ShelfBook] {
         let (next, removed) = BackupShelves.books(shelf, backup, mode: mode)
-        guard next != shelf else { return }
+        guard next != shelf else { return [] }
         shelf = next
         saveShelf()
-        for entry in removed { Task { await NovelBooks.shared.clear(entry.book) } }
+        if clearing { clearText(of: removed) }
+        return removed
     }
 }
 

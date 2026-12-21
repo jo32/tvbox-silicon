@@ -12,6 +12,9 @@ public struct NovelSourceList: Codable, Hashable, Sendable, Identifiable {
 
 /// The Legado book source lists the viewer subscribed to, their sources, and which sources are switched on.
 /// A list is added like any subscription (Add Subscription detects it) and feeds the Novels section.
+///
+/// Each profile has its own (#7599): `shared` is the open profile's, and `open(root:)` moves it to another profile's
+/// folder when the profile changes (`NovelProfileStorage`). The main profile's stay where they always were.
 public final class NovelSources: @unchecked Sendable {
     public static let shared = NovelSources()
     /// Posted on the main queue when lists or switches change.
@@ -26,41 +29,111 @@ public final class NovelSources: @unchecked Sendable {
     var switches: [String: Bool]
     /// Lists a page of lists offered (see `NovelSourceIndex`), for Book Sources to add one by one.
     private var offered: [NovelSourceOffer]
-    let root: URL
+    /// Apart from `lock`: `save()` reads it while holding that one.
+    private let rootLock = NSLock()
+    private var openRoot: URL
+    /// The open profile's book folder (`NovelProfileStorage.root`).
+    public var root: URL { rootLock.withLock { openRoot } }
+    /// Bumps when another profile's lists open (`open(root:)`), so a read or a download begun for the last profile never
+    /// lands in this one. Read and written holding `lock`.
+    private var generation = 0
+    /// The generation whose saved lists are read (`hasLoaded`).
+    private var loadedGeneration = -1
     private var listsFile: URL { root.appendingPathComponent("lists.json") }
     private var switchesFile: URL { root.appendingPathComponent("switches.json") }
     private var offersFile: URL { root.appendingPathComponent("offers.json") }
     private var folder: URL { root.appendingPathComponent("Lists", isDirectory: true) }
     func file(_ url: URL) -> URL { folder.appendingPathComponent(PluginChecksum.sha256(Data(url.absoluteString.utf8)) + ".json") }
 
-    /// `root` is the Novels section's folder; tests pass their own.
+    /// `root` is a profile's book folder (`NovelProfileStorage.root`), the main profile's by default; tests pass their own.
     init(root: URL = NovelLibrary.root) {
-        self.root = root
-        listed = (try? JSONDecoder().decode([NovelSourceList].self, from: Data(contentsOf: root.appendingPathComponent("lists.json")))) ?? []
-        switches = (try? JSONDecoder().decode([String: Bool].self, from: Data(contentsOf: root.appendingPathComponent("switches.json")))) ?? [:]
-        offered = (try? JSONDecoder().decode([NovelSourceOffer].self, from: Data(contentsOf: root.appendingPathComponent("offers.json")))) ?? []
-        // A complete list is 20 MB of JSON and takes a second or more to read on Apple TV, so the saved lists load off
-        // the main thread; views fill in on `changedNotification`, and lookups that need a source wait (`loaded()`).
-        let saved = listed.map(\.address), files = Dictionary(saved.map { ($0, file($0)) }, uniquingKeysWith: { first, _ in first })
-        loading = Task.detached(priority: .userInitiated) { [weak self] in
+        openRoot = root
+        let stored = Self.saved(in: root)
+        listed = stored.lists; switches = stored.switches; offered = stored.offers
+        loading = startLoading(stored.lists.map(\.address), root: root, generation: 0)
+    }
+
+    /// The lists, switches and offered lists a book folder holds, as `save()` wrote them.
+    static func saved(in root: URL) -> (lists: [NovelSourceList], switches: [String: Bool], offers: [NovelSourceOffer]) {
+        func read<T: Decodable>(_ name: String, _ type: T.Type) -> T? {
+            try? JSONDecoder().decode(type, from: Data(contentsOf: root.appendingPathComponent(name)))
+        }
+        return (read("lists.json", [NovelSourceList].self) ?? [], read("switches.json", [String: Bool].self) ?? [:],
+                read("offers.json", [NovelSourceOffer].self) ?? [])
+    }
+
+    /// Reads the saved lists' sources of `root`. A complete list is 20 MB of JSON and takes a second or more to read on
+    /// Apple TV, so the saved lists load off the main thread; views fill in on `changedNotification`, and lookups that
+    /// need a source wait (`loaded()`).
+    private func startLoading(_ addresses: [URL], root: URL, generation: Int) -> Task<Void, Never> {
+        let folder = root.appendingPathComponent("Lists", isDirectory: true)
+        let files = Dictionary(addresses.map { ($0, folder.appendingPathComponent(PluginChecksum.sha256(Data($0.absoluteString.utf8)) + ".json")) },
+                               uniquingKeysWith: { first, _ in first })
+        return Task.detached(priority: .userInitiated) { [weak self] in
             var read: [URL: [NovelSource]] = [:]
-            for address in saved {
+            for address in addresses {
+                if Task.isCancelled { return }
                 if let file = files[address], let data = try? Data(contentsOf: file) { read[address] = NovelSource.list(from: data) ?? [] }
             }
             guard let self else { return }
-            self.lock.withLock {
+            let current: Bool = self.lock.withLock {
+                // Another profile opened meanwhile: what was read is the last profile's.
+                guard self.generation == generation else { return false }
                 // A list added meanwhile is newer; a list removed meanwhile stays removed.
                 for (address, sources) in read where self.sourcesByList[address] == nil && self.listed.contains(where: { $0.address == address }) {
                     self.sourcesByList[address] = sources
                 }
+                self.loadedGeneration = generation
+                return true
             }
-            if !read.isEmpty { self.changed() }
+            if current, !read.isEmpty { self.changed() }
         }
     }
 
     private var loading: Task<Void, Never>?
     /// Returns once the saved lists are read.
-    public func loaded() async { await loading?.value }
+    public func loaded() async { await lock.withLock({ loading })?.value }
+    /// Whether the open profile's saved lists are read: until then a source missing from `all` may only not be read yet.
+    public var hasLoaded: Bool { lock.withLock { loadedGeneration == generation } }
+
+    /// Shows another profile's book source lists, their sources and switches from now on (#7599): what this one added
+    /// stays in its own folder, so a list added in one profile is never listed in another. A read or a download still
+    /// running for the last profile is dropped.
+    public func open(root next: URL) {
+        guard next.standardizedFileURL != root.standardizedFileURL else { return }
+        let stored = Self.saved(in: next)
+        switching.withLock { lock.withLock {
+            rootLock.withLock { openRoot = next }
+            generation += 1
+            loading?.cancel()
+            downloading?.cancel()
+            downloading = nil
+            lastDownload = .distantPast
+            listed = stored.lists
+            switches = stored.switches
+            offered = stored.offers
+            sourcesByList = [:]
+            loading = startLoading(stored.lists.map(\.address), root: next, generation: generation)
+        } }
+        changed()
+    }
+
+    /// The open profile's lists' generation, for a task that runs long to compare later (`add(_:data:ifOpen:)`).
+    var currentGeneration: Int { lock.withLock { generation } }
+
+    /// Held while another profile opens, and while a list downloaded in the background is added (`add(_:data:ifOpen:)`),
+    /// so a list never lands in a profile other than the one it was downloaded for. Taken before `lock`.
+    private let switching = NSLock()
+
+    /// Adds a list downloaded for the profile whose generation was `profile`, unless another profile opened since.
+    /// Returns nil then, and throws as `add` does.
+    @discardableResult
+    func add(_ address: URL, data: Data, ifOpen profile: Int) throws -> NovelSourceList? {
+        try switching.withLock {
+            guard lock.withLock({ generation == profile }) else { return nil }
+            return try add(address, data: data)
+        }
+    }
 
     private var downloading: Task<Void, Never>?
     private var lastDownload = Date.distantPast
@@ -75,12 +148,14 @@ public final class NovelSources: @unchecked Sendable {
         let pass: Task<Void, Never>? = lock.withLock {
             if let downloading { return downloading }
             guard nextMissing(tried: []) != nil, Date().timeIntervalSince(lastDownload) >= interval else { return nil }
+            let profile = generation
             let task = Task.detached(priority: .utility) { [weak self] in
                 var tried = Set<URL>()
-                while let self, let address = self.takeMissing(&tried) {
+                while let self, let address = self.takeMissing(&tried, generation: profile) {
                     // A list removed while it downloaded stays removed.
                     guard let data = try? await Self.download(address), self.lists.contains(where: { $0.address == address }) else { continue }
-                    _ = try? self.add(address, data: data)
+                    // Another profile opened while it downloaded: the list was the last profile's (#7599).
+                    _ = try? self.add(address, data: data, ifOpen: profile)
                 }
             }
             downloading = task
@@ -89,8 +164,10 @@ public final class NovelSources: @unchecked Sendable {
         await pass?.value
     }
     /// The next list to download in a pass; with none left, the pass ends.
-    private func takeMissing(_ tried: inout Set<URL>) -> URL? {
+    private func takeMissing(_ tried: inout Set<URL>, generation profile: Int) -> URL? {
         lock.withLock {
+            // A pass begun for another profile ends without touching this one's.
+            guard generation == profile, !Task.isCancelled else { return nil }
             guard let address = nextMissing(tried: tried) else {
                 downloading = nil; lastDownload = Date()
                 return nil
@@ -165,6 +242,7 @@ public final class NovelSources: @unchecked Sendable {
     }
     public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> [SourceRefresh.Failure] {
         var failures: [SourceRefresh.Failure] = []
+        let profile = currentGeneration
         for list in lists {
             if Task.isCancelled { break }
             guard SourceSync.fetchable(list.address) != nil, mode.isDue(fetched: list.updated) else { continue }
@@ -172,7 +250,8 @@ public final class NovelSources: @unchecked Sendable {
                 let data = try await Self.download(list.address, http: http)
                 try Task.checkCancellation()
                 guard lists.contains(where: { $0.address == list.address && $0.updated == list.updated }) else { continue }
-                try add(list.address, data: data)
+                // The lists are another profile's now (#7599): the rest of the pass was this one's.
+                guard try add(list.address, data: data, ifOpen: profile) != nil else { break }
             } catch {
                 if let failure = SourceRefresh.failure(.bookSourceList, item: list.address.absoluteString, name: Self.title(of: list), error) {
                     failures.append(failure)

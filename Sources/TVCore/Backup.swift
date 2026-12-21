@@ -129,10 +129,10 @@ public struct BackupDocument: Codable, Sendable, Equatable {
                       favorites: profiles.reduce(0) { $0 + $1.favorites.count + $1.musicCollections.count + $1.playlists.count },
                       history: profiles.reduce(0) { $0 + $1.history.count },
                       followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
-                      sources: musicSources.count + musicExtensions.count + bookLists.count + comicSourceCount
+                      sources: musicSources.count + musicExtensions.count + bookListCount + comicSourceCount
                         + livePluginSources.count + livePlugins.count + danmakuServers.count + (subtitleSources?.count ?? 0),
                       servers: servers.count,
-                      books: bookShelf.count,
+                      books: bookCount,
                       comics: comicCount)
     }
 
@@ -205,13 +205,16 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     /// The profile's own comics (#7714, #7700). Nil for the main profile, whose comics are the document's own fields where
     /// every build reads them, and in a backup from before profiles had their own (version 5 and older).
     public var comics: ProfileComics?
+    /// The profile's own books (#7599): its shelf, book source lists and switches. Nil for the main profile, whose books
+    /// are the document's own fields where every build reads them, and in a backup from before profiles had their own.
+    public var novels: ProfileNovels?
 
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
              pinnedSources, hiddenSources, hiddenHistorySources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
-             watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics
+             watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics, novels
     }
 
     public init(from decoder: Decoder) throws {
@@ -249,6 +252,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         settings = c.lossyMap(.settings)
         settingsKeys = c.contains(.settingsKeys) ? c.lossy(.settingsKeys) : nil
         comics = c.contains(.comics) ? try? c.decode(ProfileComics.self, forKey: .comics) : nil
+        novels = c.contains(.novels) ? try? c.decode(ProfileNovels.self, forKey: .novels) : nil
     }
 }
 
