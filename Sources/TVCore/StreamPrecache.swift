@@ -43,7 +43,7 @@ public actor StreamPrecache {
     }
 
     /// The megabytes `seconds` of video take at `bytesPerSecond`, for a short episode's next one fetched
-    /// from the start so a swipe to it plays at once: the first seconds, with room to probe the file.
+    /// from the start: the first seconds, with room to probe the file.
     /// Without a rate, the same 50 MB a minute `megabytes(minutes:)` assumes.
     public static func megabytes(seconds: Double, bytesPerSecond: Double?) -> Int {
         let perSecond = bytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 / Double(1 << 20) : nil } ?? 50.0 / 60
