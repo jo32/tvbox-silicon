@@ -49,6 +49,7 @@ struct TVPlayerEpisodesPanel: View {
         let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
         let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
+        let target = items.first(where: { $0.id == current?.id }) ?? items.first
         let title = current?.title ?? playing.name
         return VStack(alignment: .leading, spacing: 14) {
             if flags.count > 1 {
@@ -95,9 +96,9 @@ struct TVPlayerEpisodesPanel: View {
                 }
                 .scrollClipDisabled()
                 .focusSection()
-                .onAppear { if let id = current?.id, items.contains(where: { $0.id == id }) { proxy.scrollTo(id, anchor: .center) } }
+                .onAppear { if let id = target?.id { proxy.scrollTo(id, anchor: .center) } }
                 .onChange(of: flag) { _, _ in
-                    if let first = items.first(where: { $0.id == current?.id }) ?? items.first {
+                    if let first = target {
                         proxy.scrollTo(first.id, anchor: .leading)
                     }
                 }
@@ -106,7 +107,7 @@ struct TVPlayerEpisodesPanel: View {
         .padding(.top, 16).padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
-        .defaultFocus($focus, current.map { .episode($0.id) })
+        .defaultFocus($focus, target.map { .episode($0.id) })
         .accessibilityIdentifier("player.episodes.panel")
     }
 
@@ -149,6 +150,7 @@ struct TVPlayerEpisodesPanel: View {
         let current = playing.historyContext?.episode(in: episodes)
         let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines) ?? ""
         let items = episodes.filter { $0.flag == flag }
+        let target = items.first(where: { $0.id == current?.id }) ?? items.first
         let marks = watchMarks(items)
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(catalog.labels[$0.id] ?? EpisodeRow.title($0.name)))
@@ -222,16 +224,16 @@ struct TVPlayerEpisodesPanel: View {
                 }
                 .scrollClipDisabled()
                 .focusSection()
-                .onAppear { if let id = current?.id, items.contains(where: { $0.id == id }) { proxy.scrollTo(id, anchor: .center) } }
+                .onAppear { if let id = target?.id { proxy.scrollTo(id, anchor: .center) } }
                 .onChange(of: flag) { _, _ in
-                    if let first = items.first(where: { $0.id == current?.id }) ?? items.first { proxy.scrollTo(first.id, anchor: .leading) }
+                    if let first = target { proxy.scrollTo(first.id, anchor: .leading) }
                 }
             }
         }
         .padding(.top, 16).padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
-        .defaultFocus($focus, current.map { .episode($0.id) })
+        .defaultFocus($focus, target.map { .episode($0.id) })
         .accessibilityIdentifier("player.episodes.panel")
     }
 }

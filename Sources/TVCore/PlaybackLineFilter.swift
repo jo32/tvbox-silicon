@@ -2,7 +2,7 @@ import Foundation
 
 /// Which lines an episode picker offers (#4447). Some sources list both an original-quality line and a fast (lighter,
 /// transcoded) line for every drive ("夸克原画#01 / 夸克极速#01 / UC原画 / UC极速"), so the line strip fills up with
-/// duplicates. With Hide Fast Lines on, the fast ones are left out of the picker and only the original-quality lines
+/// duplicates. With Hide Fast Lines on, the fast ones are left out of the picker and all other lines
 /// remain. The lines themselves are untouched; when hiding them would leave nothing to pick (a source that offers
 /// only fast lines), every line stays shown.
 public enum PlaybackLineFilter {

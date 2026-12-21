@@ -1147,7 +1147,7 @@ struct FormSettingsView: View {
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
-    // Leaves the fast lines out of the line picker, keeping the original-quality ones (#4447).
+    // Hides recognized fast lines when another line remains (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
@@ -1527,10 +1527,10 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.controlsHideDelay")
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
-                // Leaves the fast lines out of the line picker, keeping the original-quality ones (#4447).
+                // Hides recognized fast lines when another line remains (#4447).
                 Toggle(isOn: $hideFastLines) {
-                    FormLabel(symbol: "bolt.slash.fill", tint: .orange, title: L10n.text("Hide Fast Lines"),
-                              subtitle: L10n.text("Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed."))
+                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Hide Fast Lines"),
+                              subtitle: L10n.text("Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
@@ -2851,7 +2851,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
-    // Leaves the fast lines out of the line picker, keeping the original-quality ones (#4447).
+    // Hides recognized fast lines when another line remains (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
@@ -3133,10 +3133,10 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.controlsHideDelay")
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
                 #endif
-                // Leaves the fast lines out of the line picker, keeping the original-quality ones (#4447).
+                // Hides recognized fast lines when another line remains (#4447).
                 Toggle(isOn: $hideFastLines) {
-                    FormLabel(symbol: "bolt.slash.fill", tint: .orange, title: L10n.text("Hide Fast Lines"),
-                              subtitle: L10n.text("Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed."))
+                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Hide Fast Lines"),
+                              subtitle: L10n.text("Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible."))
                 }
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
