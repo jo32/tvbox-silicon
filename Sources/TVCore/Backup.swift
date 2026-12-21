@@ -239,7 +239,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         hiddenLiveSources = c.lossy(.hiddenLiveSources)
         sourceOrder = c.lossy(.sourceOrder)
         sourceOrderOn = c.value(.sourceOrderOn, false)
-        watchNowRows = c.lossy(.watchNowRows)
+        watchNowRows = WatchNowLayout.normalized(c.lossy(.watchNowRows))
         watchNowHidden = c.contains(.watchNowHidden) ? c.lossy(.watchNowHidden) : nil
         sourceGroups = c.contains(.sourceGroups) ? c.lossy(.sourceGroups) : nil
         sourceAliases = c.contains(.sourceAliases) ? c.lossyMap(.sourceAliases) : nil

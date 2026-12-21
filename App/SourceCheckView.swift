@@ -58,6 +58,7 @@ extension Store {
         let check = sourceCheck
         if check.running { return L10n.text("Checking %lld of %lld", check.done, check.total) }
         guard check.finishedAt != nil else { return L10n.text("Find sources that stopped working") }
+        if let partial = check.partialStatus { return partial }
         let failing = check.failing.count
         return failing == 0 ? L10n.text("All responding") : L10n.text("%lld not responding", failing)
     }
@@ -89,7 +90,7 @@ struct SourceCheckView: View {
             }
             // Opening the page the first time starts a check, once the sources have loaded; coming back shows the latest one.
             .task(id: store.subscription == nil) {
-                if store.subscription != nil, !check.running, check.finishedAt == nil { store.checkSources() }
+                if store.subscription != nil, !check.running, check.outcomes.isEmpty { store.checkSources() }
             }
             #if DEBUG
             // `-qaRecheckSources <seconds>`: once the first check is done, Check These Again that many seconds later (#4418).
@@ -226,6 +227,7 @@ struct SourceCheckView: View {
                 : L10n.text("Checking %lld of %lld", check.done, check.total)
         }
         guard let date = check.finishedAt else { return L10n.text("Not checked yet") }
+        if let partial = check.partialStatus { return partial }
         return L10n.text("Last checked %@", date.formatted(date: .omitted, time: .shortened))
     }
 
@@ -243,7 +245,7 @@ struct SourceCheckView: View {
     /// Why a source is listed, and which subscription it came from.
     private func reason(_ site: Site) -> String {
         let why: String = switch store.sourceCheck.outcome(site) {
-        case .timedOut: L10n.text("No answer in %lld seconds", store.sourceCheck.deadline ?? SourceCheckDeadline.inUse)
+        case .timedOut: L10n.text("No answer in %lld seconds", store.sourceCheck.timeout(for: site) ?? SourceCheckDeadline.inUse)
         case .failed(let message): message
         default: ""
         }
@@ -306,3 +308,12 @@ private struct SourceCheckProgress: View {
     }
 }
 #endif
+
+private extension SourceCheck {
+    var partialStatus: String? {
+        let unchecked = sites.filter { outcomes[$0.id] == nil || waiting.contains($0.id) }.count
+        guard stopped || unchecked > 0 else { return nil }
+        let count = L10n.text("%lld not checked", unchecked)
+        return stopped ? L10n.text("Stopped.") + " " + count : count
+    }
+}

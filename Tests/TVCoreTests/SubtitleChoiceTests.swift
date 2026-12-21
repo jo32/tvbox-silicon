@@ -104,3 +104,15 @@ struct SubtitleChoiceTests {
         defaults.removePersistentDomain(forName: "SubtitleChoiceTests")
     }
 }
+
+@Test func subtitlePriorityKeepsOnlyTheTitlesOwnPick() throws {
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let track = TrackLabel.Option(displayName: "English", language: "en", title: nil)
+    SubtitleChoice.remember(track, for: "A", source: "s", in: defaults)
+    #expect(SubtitleChoice.preference(for: "B", source: "s", in: defaults) != nil)
+    defaults.set(try JSONEncoder().encode(SubtitlePriorityList.standard()), forKey: SubtitlePriorityList.key)
+    #expect(SubtitleChoice.preference(for: "B", source: "s", in: defaults) == nil)
+    #expect(SubtitleChoice.preference(for: "A", source: "s", in: defaults) != nil)
+    SubtitleChoice.remember(nil, for: "A", source: "s", in: defaults)
+    #expect(SubtitleChoice.preference(for: "A", source: "s", in: defaults) == .off)
+}

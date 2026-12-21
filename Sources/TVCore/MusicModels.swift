@@ -328,6 +328,8 @@ public struct MusicAttempt: Identifiable, Hashable, Sendable {
 
 /// The channel chosen for a track and why, with what is left to fall back on.
 public struct MusicPlaybackSelection: Sendable {
+    /// The preference that selected this stream, even after the network changes.
+    public var preference: MusicQualityPreference?
     public var track: MusicTrack
     public var candidate: MusicCandidate
     public var stream: ResolvedMusicStream
@@ -339,7 +341,8 @@ public struct MusicPlaybackSelection: Sendable {
     public var untried: [MusicCandidate]
 
     public init(track: MusicTrack, candidate: MusicCandidate, stream: ResolvedMusicStream, probe: MusicProbeResult, degraded: Bool,
-                attempts: [MusicAttempt], untried: [MusicCandidate]) {
+                attempts: [MusicAttempt], untried: [MusicCandidate], preference: MusicQualityPreference? = nil) {
+        self.preference = preference
         self.track = track
         self.candidate = candidate
         self.stream = stream

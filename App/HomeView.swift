@@ -54,7 +54,10 @@ struct HomeView: View {
         let layout = store.watchNowLayout
         return Set(HomeSection.allCases.filter { layout.shows($0.rawValue) })
     }
-    private var noAddedRows: Bool { store.watchNowLayout.sourceRows.isEmpty && store.watchNowLayout.customRows.isEmpty }
+    private var noAddedRows: Bool {
+        guard let config = store.subscription else { return true }
+        return store.watchNowRows(config, shown: []).isEmpty
+    }
     private var showsContinueWatching: Bool { store.watchNowLayout.shows(HomeSection.continueWatching.rawValue) }
     private var showsPinnedSources: Bool { store.watchNowLayout.shows(HomeSection.pinnedSources.rawValue) }
     private var showsRecommendations: Bool { store.watchNowLayout.shows(HomeSection.recommendations.rawValue) }
@@ -138,7 +141,7 @@ struct HomeView: View {
                     switch row {
                     case .section(let section): classicSection(section, config)
                     case .source(let site): WatchNowClassicSourceRow(site: site, config: config)
-                    case .custom(let site, let custom): WatchNowClassicCustomRow(site: site, custom: custom, config: config)
+                    case .custom(let site, let custom): WatchNowCustomRow(site: site, custom: custom, config: config, classic: true)
                     }
                 }
                 if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV),

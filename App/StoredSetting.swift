@@ -70,6 +70,9 @@ extension StoredSetting {
             $0.string(forKey: key) ?? wrappedValue
         }
     }
+    init(_ key: String, store: UserDefaults? = nil) where Value == Data? {
+        self.init(AppStorage(key, store: store), key: key, store: store) { $0.data(forKey: key) }
+    }
     init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value == Data {
         self.init(AppStorage(wrappedValue: wrappedValue, key, store: store), key: key, store: store) {
             $0.data(forKey: key) ?? wrappedValue

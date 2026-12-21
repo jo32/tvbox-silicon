@@ -310,3 +310,11 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(!site(.object(["type": .string("oval"), "ratio": .number(1.5)])).landscapeCovers)
     #expect(!site(.object(["type": .string("list")])).landscapeCovers)
 }
+
+@Test func pickerIdentifiersHideSignedAddresses() {
+    let address = "https://user:password@example.org/sub?token=secret"
+    let group = SourceGroup(kind: .subscription(address), title: "Test", sites: [])
+    let id = SourceLists.accessibilityID(group.id)
+    #expect(id.count == 64 && id.allSatisfy(\.isHexDigit))
+    #expect(id != SourceLists.accessibilityID(address + "2"))
+}

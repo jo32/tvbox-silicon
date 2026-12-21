@@ -196,3 +196,19 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     let offline = restored.readingStart(in: old, fromShelf: true)
     #expect(offline.chapter == 2 && offline.position == 0.6)
 }
+
+@Test func novelSyncKeepsLaterBookmarksAcrossSources() {
+    let a = NovelBook(sourceKey: "a", url: "https://a/1", name: "Book", author: "A")
+    let b = NovelBook(sourceKey: "b", url: "https://b/1", name: "Book", author: "A")
+    let mark = NovelBookmark(chapterIndex: 0, chapterTitle: "Start", position: 0.1, excerpt: "x")
+    let edited = NovelLibrary.ShelfBook(book: a, bookmarks: [mark])
+    let read = NovelLibrary.ShelfBook(book: b, chapterIndex: 2, position: 0.7)
+    let merged = edited.takingPlace(of: read)
+    #expect(merged.book == b && merged.chapterIndex == 2 && merged.position == 0.7)
+    #expect(merged.matchedBookmarks(in: []) == [mark])
+    var short = merged
+    let missing = NovelBookmark(chapterIndex: 9, chapterTitle: "Later", position: 0.2, excerpt: "y")
+    short.mark(missing)
+    #expect(short.matchedBookmarks(in: toc(["Start"])).last == missing)
+    #expect(merged.matchedBookmarks(in: toc(["Preface", "Start", "End"])).first?.chapterIndex == 1)
+}

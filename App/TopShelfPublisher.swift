@@ -127,9 +127,10 @@ import UniformTypeIdentifiers
             try? await Task.sleep(for: .milliseconds(250))
             if Task.isCancelled || Date().timeIntervalSince(start) > 600 { return }
         }
+        guard !Task.isCancelled, link.profile == nil || link.profile == store.profile.id else { return }
         switch link {
-        case .watch(let id, _):
-            guard let entry = store.playbackHistory.entries.first(where: { $0.id == id }) else { return }
+        case .watch:
+            guard let entry = link.watchEntry(in: store.visibleHistory) else { return }
             store.resume(entry)
         case .favorite(let id, _):
             guard case .video(let video)? = store.favorites.items.first(where: { $0.key == id }) else { return }
@@ -151,6 +152,8 @@ private struct TopShelfHost: ViewModifier {
         content
             .onChange(of: scenePhase) { _, phase in if phase == .background { TopShelfPublisher.publish(store, delay: .zero) } }
             .onChange(of: store.playing == nil) { _, closed in if closed { TopShelfPublisher.publish(store) } }
+            .onChange(of: store.hiddenHistorySources.revision) { TopShelfPublisher.publish(store) }
+            .onChange(of: store.hiddenSources.revision) { TopShelfPublisher.publish(store) }
             .onChange(of: store.favorites.items.count) { TopShelfPublisher.publish(store) }
             // The first load, a refresh and another profile's.
             .onChange(of: store.subscription?.importedAt, initial: true) { TopShelfPublisher.publish(store) }

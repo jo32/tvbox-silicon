@@ -147,7 +147,12 @@ public enum NovelLibrary {
         /// (#8254). Two devices that changed the same book — one reading on, one only marking a bookmark or finding
         /// new chapters — keep the later place and lose none of the other changes.
         public func takingPlace(of recent: ShelfBook) -> ShelfBook {
-            guard book.id == recent.book.id else { return recent }
+            guard book.id == recent.book.id else {
+                // Sync carries no contents. Match the bookmarks when the reader has the new source's chapters.
+                var entry = recent
+                entry.bookmarks = bookmarks
+                return entry
+            }
             var entry = self
             entry.book = recent.book
             entry.added = min(added, recent.added)
@@ -217,6 +222,18 @@ public enum NovelLibrary {
             bookmarks.insert(bookmark, at: at)
         }
 
+        public func matchedBookmarks(in chapters: [NovelChapter]) -> [NovelBookmark] {
+            bookmarks.map { mark in
+                let old = mark.chapterIndex
+                if chapters.indices.contains(old), chapters[old].title == mark.chapterTitle, !chapters[old].isVolume { return mark }
+                guard let index = NovelChapterMatch.index(title: mark.chapterTitle, index: old, in: chapters, clamp: false) else { return mark }
+                var moved = mark
+                moved.chapterIndex = index
+                moved.chapterTitle = chapters[index].title
+                return moved
+            }.sorted { ($0.chapterIndex, $0.position) < ($1.chapterIndex, $1.position) }
+        }
+
         /// Reads on from another source's copy (#1450): the place and the bookmarks move to the same chapters there,
         /// found by title, else by number.
         public mutating func follow(_ book: NovelBook, chapters: [NovelChapter]) {
@@ -224,11 +241,7 @@ public enum NovelLibrary {
             if let index = NovelChapterMatch.index(title: chapterTitle, index: chapterIndex, in: chapters) {
                 chapterIndex = index; chapterTitle = chapters[index].title
             }
-            for at in bookmarks.indices {
-                guard let index = NovelChapterMatch.index(title: bookmarks[at].chapterTitle, index: bookmarks[at].chapterIndex, in: chapters) else { continue }
-                bookmarks[at].chapterIndex = index; bookmarks[at].chapterTitle = chapters[index].title
-            }
-            bookmarks.sort { ($0.chapterIndex, $0.position) < ($1.chapterIndex, $1.position) }
+            bookmarks = matchedBookmarks(in: chapters)
             chapterCount = chapters.count
             chapterCountAtRead = chapters.count
             newChapters = 0
@@ -330,7 +343,7 @@ public enum NovelChapterMatch {
         return key(String(text[text.index(after: i)...]))
     }
 
-    public static func index(title: String, index: Int, in chapters: [NovelChapter]) -> Int? {
+    public static func index(title: String, index: Int, in chapters: [NovelChapter], clamp: Bool = true) -> Int? {
         let wanted = key(title)
         if !wanted.isEmpty {
             let same = chapters.filter { !$0.isVolume && key($0.title) == wanted }
@@ -343,7 +356,7 @@ public enum NovelChapterMatch {
                 if let nearest = sameName.min(by: { abs($0.index - index) < abs($1.index - index) }) { return nearest.index }
             }
         }
-        guard !chapters.isEmpty else { return nil }
+        guard !chapters.isEmpty, clamp || chapters.indices.contains(index) else { return nil }
         let at = min(max(0, index), chapters.count - 1)
         // A volume heading isn't read: the chapter after it.
         return chapters[at...].first { !$0.isVolume }?.index ?? chapters[..<at].last { !$0.isVolume }?.index

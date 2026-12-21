@@ -175,6 +175,11 @@ public final class MusicNetworkPath: @unchecked Sendable {
         }
         monitor.start(queue: DispatchQueue(label: "MusicNetworkPath", qos: .utility))
     }
+    /// Speculative video downloads wait for a confirmed inexpensive connection.
+    public var allowsEarlyPrecache: Bool {
+        guard let path = lock.withLock({ current }) else { return false }
+        return path.status == .satisfied && !path.isExpensive && !path.usesInterfaceType(.cellular)
+    }
     public var expensive: Bool {
         lock.withLock { current.map { $0.isExpensive || $0.usesInterfaceType(.cellular) } ?? false }
     }

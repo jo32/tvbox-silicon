@@ -117,6 +117,7 @@ import CoreAudio
     private(set) var skipOffer: PlaybackSkip?
     private var skippedSource = Set<PlaybackSkip>()
     /// Offers a source's Skip Intro / Outro button for a short window instead of the whole credits stretch (#8293).
+    @ObservationIgnored private var offerExpiry: Task<Void, Never>?
     private var skipOfferWindow = PlaybackSkipOfferWindow()
     @ObservationIgnored var skipMatchKey: ((Channel) -> String?)?
     @ObservationIgnored private var skipLookup: Task<Void, Never>?
@@ -266,6 +267,17 @@ import CoreAudio
         #if os(tvOS)
         // Only the TV button expires. Automatic skipping still uses the active marker (#8293).
         let offered = skipOfferWindow.offer(in: markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
+        // Paused playback may have no more samples before the deadline.
+        if offered != skipOffer {
+            offerExpiry?.cancel()
+            if let offered, let deadline = skipOfferWindow.deadline {
+                offerExpiry = Task { [weak self] in
+                    try? await Task.sleep(until: deadline, clock: .continuous)
+                    guard !Task.isCancelled, self?.skipOfferWindow.deadline == deadline, self?.skipOffer == offered else { return }
+                    self?.skipOffer = nil
+                }
+            }
+        }
         #else
         let offered = current
         #endif
@@ -393,6 +405,13 @@ import CoreAudio
     func markSkip(intro: Bool) {
         guard let settings = skipSettings.marking(intro: intro, at: currentSeconds, duration: duration) else { return }
         applySkipSettings(settings)
+    }
+
+    private func restartSkipPass() {
+        skipPass = EpisodeSkipPass()
+        skipOfferWindow.reset()
+        skippedSource.removeAll()
+        skipOffer = nil
     }
 
     /// Both samplers drive the same pass. AetherEngine and mpv have their own clock and seek directly (#8275).
@@ -3596,7 +3615,7 @@ import CoreAudio
                 if self.upcoming != nil { return }
                 self.saveHistory(completed: true); self.scrobble(.ended)
                 if self.looping {
-                    self.skipPass = EpisodeSkipPass()
+                    self.restartSkipPass()
                     self.player.seek(to: .zero); self.player.play()
                 } else { self.onPlaybackEnded?() }
             }
@@ -5485,7 +5504,7 @@ extension PlaybackSession {
             self.saveHistory(completed: true)
             if SleepTimer.shared.endsWithItem { _ = SleepTimer.shared.itemEnded(); return }
             if self.sleepFadeRevision != nil { return }
-            if self.looping { playback.seek(to: 0); playback.play() } else { self.onPlaybackEnded?() }
+            if self.looping { self.restartSkipPass(); playback.seek(to: 0); playback.play() } else { self.onPlaybackEnded?() }
         }
         playback.onFailure = { [weak self] message in
             guard let self, self.generation == active else { return }

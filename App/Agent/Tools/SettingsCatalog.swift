@@ -117,13 +117,14 @@ import TVCore
     }
 
     private static func numbers(_ id: String, _ key: String, _ title: String, page: @escaping () -> String, standard: Double,
-                                choices: @escaping () -> [Double], label: @escaping (Double) -> String = { Self.plain($0) },
+                                choices: @escaping () -> [Double], normalize: @escaping (Double) -> Double = { $0 },
+                                label: @escaping (Double) -> String = { Self.plain($0) },
                                 anchor: String? = nil, keywords: [String] = [],
                                 available: @escaping @MainActor (Store) -> Bool = { _ in true }) -> AgentSetting {
         AgentSetting(id: id, key: key, title: { L10n.text(title) }, titleKey: title, page: page, kind: .choice,
                      choices: { choices().map { AgentSetting.Choice(value: .number($0), label: label($0)) } },
                      keywords: keywords, anchor: anchor, available: available,
-                     read: { _ in .number(UserDefaults.standard.object(forKey: key) as? Double ?? standard) },
+                     read: { _ in .number(normalize(UserDefaults.standard.object(forKey: key) as? Double ?? standard)) },
                      write: { _, value in if let number = value.string.flatMap(Double.init) { UserDefaults.standard.set(number, forKey: key) } })
     }
 
@@ -360,7 +361,7 @@ import TVCore
         #if !os(tvOS)
         // The desktop player reads these three as well; Apple TV's transport bar does not.
         list.append(numbers("controls_hide_delay", PlayerControlsHideDelay.key, "Controls Hide After", page: controls,
-                            standard: 0, choices: { [0] + PlayerControlsHideDelay.choices },
+                            standard: 0, choices: { [0] + PlayerControlsHideDelay.choices }, normalize: PlayerControlsHideDelay.normalized,
                             label: { $0 == 0 ? L10n.text("Default") : L10n.text("%g s", $0) },
                             anchor: AppTools.platform == "macOS" ? "playback.controlsHideDelay" : "playback",
                             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏"]))
