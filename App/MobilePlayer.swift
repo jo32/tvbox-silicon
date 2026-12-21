@@ -198,8 +198,23 @@ struct MobilePlayerView: View {
     @State private var episodeFailure: EpisodeFailure?
     @State private var episodeFailureTask: Task<Void, Never>?
     @State private var askedEpisode = ""
+    /// A vertical slide across the middle of an upright full-screen picture, for the next or previous episode:
+    /// how far it has moved and how fast, judged when the finger lifts.
+    @State private var episodeSlide: (moved: CGFloat, velocity: CGFloat)?
+    /// The episode a slide just asked for, named over the picture for a moment.
+    @State private var episodeSlideName: String?
+    @State private var episodeSlideTask: Task<Void, Never>?
 
     private var presentation: PicturePresentation { PicturePresentation(fill: videoFill, aspect: pictureAspect) }
+
+    /// Short-drama swiping: full screen and upright, with another episode either way, a slide up or down
+    /// across the middle of the picture steps to it, as in a short-video feed. The sides keep brightness
+    /// and volume, sideways still seeks, and a zoomed picture still moves.
+    private var episodeSwipes: Bool {
+        !inline && !session.isLive && !pip.active && playingOn == nil && zoom == nil
+            && pictureArea.height > pictureArea.width
+            && (store.nextEpisode(after: channel) != nil || store.previousEpisode(before: channel) != nil)
+    }
 
     var body: some View {
         let picture = zoom == nil ? presentation : PicturePresentation(fill: .fit, aspect: pictureAspect)
@@ -281,7 +296,7 @@ struct MobilePlayerView: View {
             if playingOn != nil { Color.black.playerBleed(!inline) }
             // A tap on the picture shows or hides the controls; a tap on a control keeps them up (see `rows`).
             // Two taps on a side skip, touching and holding plays faster, and sliding sideways seeks.
-            PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels, moves: zoom != nil, pinch: pinched)
+            PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels, episodes: episodeSwipes, moves: zoom != nil, pinch: pinched)
             .playerBleed(!inline)
             // A zoom is for one shape of the player: turned, or resized in Split View, it goes back to the Picture Size.
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -310,6 +325,7 @@ struct MobilePlayerView: View {
             swipeLabel
             levelLabel
             episodeFailureLabel
+            episodeSlideLabel
             FrameSaverNotice(saver: frames, top: inline ? (chromeVisible ? 58 : 10) : chromeVisible ? 112 : 24)
                 .animation(.easeOut(duration: 0.2), value: chromeVisible)
             if let playingOn {
@@ -828,6 +844,10 @@ struct MobilePlayerView: View {
             self.zoom = zoom.clamped(picture: zoomPictureSize, in: pictureArea)
         case .ended where moveStart != nil:
             moveStart = nil
+        case .began(.episode):
+            cancelPendingTap()
+            episodeSlide = (0, 0)
+            hideChrome()
         case .began(.seek):
             cancelPendingTap()
             guard showsTransport, seekable, clock.duration > 0, !pip.active else { return }
@@ -855,7 +875,9 @@ struct MobilePlayerView: View {
             leveling = true
             hideChrome()
         case .moved(let moved, let size, let velocity):
-            if let swipeStart {
+            if episodeSlide != nil {
+                episodeSlide = (moved.height, velocity.height)
+            } else if let swipeStart {
                 // Step by step from where the scrub is, each step at its own speed's span: the whole swipe measured
                 // with the current speed jumped back toward the start as a fast flick slowed down (#2580).
                 let span = PictureSeek.span(for: velocity.width), step = moved.width - swipeMoved
@@ -868,6 +890,22 @@ struct MobilePlayerView: View {
                 if level.volume { systemVolume.set(level.value) } else { screen?.brightness = CGFloat(level.value); PlayerBrightness.choose(level.value) }
             }
         case .ended:
+            if let slide = episodeSlide {
+                episodeSlide = nil
+                // A clear slide, or a flick: up for the next episode, down for the one before.
+                let back: Bool? = slide.moved < -60 || slide.velocity < -500 ? false
+                    : slide.moved > 60 || slide.velocity > 500 ? true : nil
+                if let back, let step = store.step(back: back, from: channel, session: session), !step.busy {
+                    episodeSlideTask?.cancel()
+                    withAnimation(.easeOut(duration: 0.2)) { episodeSlideName = step.name }
+                    episodeSlideTask = Task {
+                        try? await Task.sleep(for: .seconds(1.2))
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.easeOut(duration: 0.3)) { episodeSlideName = nil }
+                    }
+                    step.go()
+                }
+            }
             if swipeStart != nil {
                 swipeStart = nil
                 clock.endScrub()
@@ -935,6 +973,22 @@ struct MobilePlayerView: View {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.3)) { episodeFailure = nil }
+        }
+    }
+
+    /// The episode a slide asked for, named in the middle of the picture while it starts.
+    @ViewBuilder private var episodeSlideLabel: some View {
+        if let episodeSlideName {
+            Text(EpisodeRow.title(episodeSlideName))
+                .font(.headline.weight(.semibold)).lineLimit(1)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .playerSurface(.regular, in: Capsule(), backed: true)
+                .environment(\.colorScheme, .dark)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .accessibilityIdentifier("player.episodeSlide")
         }
     }
 
@@ -2465,7 +2519,7 @@ private struct PictureGestures: UIViewRepresentable {
     enum Hold { case began, moved(CGSize), ended }
     /// Sideways seeks; up or down sets the brightness on the left half and the volume on the right. On a zoomed
     /// picture, any slide moves it (#4378).
-    enum Slide { case seek, brightness, volume, move }
+    enum Slide { case seek, brightness, volume, move, episode }
     /// Two fingers: where they began (in a view `in` big), the scale since then and where they are now, the end.
     enum Pinch { case began(at: CGPoint, in: CGSize), changed(scale: CGFloat, at: CGPoint), ended(scale: CGFloat) }
     enum Swipe { case began(Slide), moved(CGSize, in: CGSize, velocity: CGSize), ended }
@@ -2475,6 +2529,8 @@ private struct PictureGestures: UIViewRepresentable {
     let swipe: (Swipe) -> Void
     /// Whether slides up or down set the brightness and the volume.
     var levels = true
+    /// A slide up or down across the middle steps to the next or previous episode instead of setting a level.
+    var episodes = false
     /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
     var moves = false
     /// Pinched out or in, as in YouTube: fill the screen or fit the picture, or zoom it past Fill (#4378).
@@ -2553,7 +2609,13 @@ private struct PictureGestures: UIViewRepresentable {
             let velocity = pan.velocity(in: view)
             if abs(velocity.x) > abs(velocity.y) { slide = .seek; return true }
             let location = pan.location(in: view)
-            guard parent?.levels == true, PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
+            guard PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
+            // The middle third steps between episodes when that is on; the sides keep their levels.
+            if parent?.episodes == true, location.x > view.bounds.width / 3, location.x < view.bounds.width * 2 / 3 {
+                slide = .episode
+                return true
+            }
+            guard parent?.levels == true else { return false }
             slide = location.x < view.bounds.width / 2 ? .brightness : .volume
             return true
         }

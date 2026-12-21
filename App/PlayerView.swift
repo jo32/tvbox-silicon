@@ -4313,12 +4313,19 @@ extension Store {
         }
     }
     // Playback past the chosen progress begins fetching the next episode's beginning, as Senplayer's precache
-    // does, and resolves it for the queue and Next, too.
+    // does, and resolves it for the queue and Next, too. A short episode's next one is fetched from the
+    // start instead — its first seconds, off an expensive network — so swiping up to it plays at once.
     Task { [weak store, weak session] in
-        while let store, let session, store.playing == channel, store.precacheNext, store.autoPlayNext {
-            if session.duration > 0, session.position >= session.duration * Double(store.precacheProgress) / 100 {
-                store.precacheNextAhead(after: channel, position: session.position, duration: session.duration,
-                                        bytesPerSecond: session.transfer.required)
+        while let store, let session, store.playing == channel, store.precacheNext {
+            if session.duration > 0 {
+                if session.duration <= Store.nextAheadLength {
+                    store.precacheNextAhead(after: channel, position: session.position, duration: session.duration,
+                                            bytesPerSecond: session.transfer.required, early: true)
+                }
+                if store.autoPlayNext, session.position >= session.duration * Double(store.precacheProgress) / 100 {
+                    store.precacheNextAhead(after: channel, position: session.position, duration: session.duration,
+                                            bytesPerSecond: session.transfer.required)
+                }
             }
             try? await Task.sleep(for: .seconds(5))
         }

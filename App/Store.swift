@@ -207,7 +207,7 @@ import TVCore
     /// The progress percentages the player's menu offers.
     static let precacheProgressOptions = [50, 70, 90]
     /// The episode whose beginning was last fetched ahead, when, and how far the one playing had got then.
-    @ObservationIgnored private var precacheFor: (episode: Episode, at: Date, position: Double)?
+    @ObservationIgnored private var precacheFor: (episode: Episode, at: Date, position: Double, early: Bool)?
     private var episodeRequest = UUID()
     private var episodeTask: Task<Void, Never>?
     /// The next episode's stream, resolved while a short episode plays (#1021, #900): Next, the end of the episode and
@@ -2386,16 +2386,22 @@ import TVCore
     /// Playback past the chosen progress resolves the next episode — the queue and Next use it too, only
     /// earlier than the end of the episode — and begins fetching its beginning (`StreamPrecache`).
     /// `bytesPerSecond`: what the episode playing reads per second, which sizes the next one's prefix (`precacheMinutes`).
-    func precacheNextAhead(after channel: Channel, position: Double, duration: Double, bytesPerSecond: Double? = nil) {
-        guard precacheNext, autoPlayNext, playing == channel, duration > 0,
-              position >= duration * Double(precacheProgress) / 100,
+    /// `early`: a short episode's next one, fetched from the start — its first seconds only, and only off
+    /// an expensive network — so swiping to it plays at once instead of waiting for the chosen progress.
+    /// It needs no auto-play: the swipe is the viewer's own. The fuller prefix still comes at the progress.
+    func precacheNextAhead(after channel: Channel, position: Double, duration: Double, bytesPerSecond: Double? = nil,
+                           early: Bool = false) {
+        guard precacheNext, early || autoPlayNext, playing == channel, duration > 0,
+              early ? duration <= Self.nextAheadLength && !MusicNetworkPath.shared.expensive
+                    : position >= duration * Double(precacheProgress) / 100,
               let catalog = catalog(for: channel), let next = nextEpisode(after: channel) else { return }
         // Once per episode, renewed with its resolution while the episode plays on. A paused player asks nothing:
-        // it re-resolved and fetched the whole prefix again every five minutes while it sat there.
-        if let precacheFor, precacheFor.episode == next,
+        // it re-resolved and fetched the whole prefix again every five minutes while it sat there. An early few
+        // seconds don't stand in for the fuller prefix: that one is still fetched at the chosen progress.
+        if let precacheFor, precacheFor.episode == next, early || !precacheFor.early,
            Date().timeIntervalSince(precacheFor.at) < Self.nextAheadLifetime || position < precacheFor.position + 60 { return }
         if nextAheadTask?.episode == next { return }   // already resolving; it is fetched on a later tick
-        precacheFor = (next, Date(), position)
+        precacheFor = (next, Date(), position, early)
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -2409,8 +2415,11 @@ import TVCore
                     if nextAhead?.episode != next { nextAhead = (next, resolved, Date()) }
                 }
                 guard precacheNext else { return }
-                await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers, megabytes: StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond))
-                Diagnostics.shared.record(.info, "catalog", "next episode precached at \(precacheProgress)% flag=\(next.flag)")
+                await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
+                                                megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond)
+                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond))
+                Diagnostics.shared.record(.info, "catalog", early ? "next episode first seconds precached flag=\(next.flag)"
+                                                                  : "next episode precached at \(precacheProgress)% flag=\(next.flag)")
             } catch {
                 // `precacheFor` stays: a source that fails the next episode is asked again after `nextAheadLifetime` and
                 // another minute played, as a resolved one is, not on every 5-second tick, which sent it 12 requests a

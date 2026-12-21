@@ -42,6 +42,14 @@ public actor StreamPrecache {
         return min(largestMegabytes, max(20, Int((perMinute * Double(max(1, minutes))).rounded(.up))))
     }
 
+    /// The megabytes `seconds` of video take at `bytesPerSecond`, for a short episode's next one fetched
+    /// from the start so a swipe to it plays at once: the first seconds, with room to probe the file.
+    /// Without a rate, the same 50 MB a minute `megabytes(minutes:)` assumes.
+    public static func megabytes(seconds: Double, bytesPerSecond: Double?) -> Int {
+        let perSecond = bytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 / Double(1 << 20) : nil } ?? 50.0 / 60
+        return min(largestMegabytes, max(10, Int((perSecond * max(1, seconds)).rounded(.up))))
+    }
+
     /// Playback reaches this percentage before the next episode is fetched, as Senplayer's precache does.
     public static let defaultProgress = 70
     /// The progress percentages the player's menu offers.
@@ -60,6 +68,9 @@ public actor StreamPrecache {
         let session: RelaySession
         let local: URL
         let at: Date
+        /// How much of a single file was copied: a later warm asking for more (the chosen progress reached
+        /// after an early few seconds) copies again instead of settling for the smaller prefix.
+        let megabytes: Int
     }
 
     private var entry: Entry?
@@ -77,7 +88,7 @@ public actor StreamPrecache {
                      fileExtension: String? = nil) async {
         guard !Task.isCancelled else { return }
         if let entry {
-            if entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
+            if entry.url == url, entry.megabytes >= megabytes, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
             // A copy the player was given may still be playing; one it never took is closed now.
             if !handedOut.contains(where: { $0.session.id == entry.session.id }) { MediaRelay.shared.remove(entry.session.id) }
             self.entry = nil
@@ -103,7 +114,7 @@ public actor StreamPrecache {
             // A queue edit can cancel this warm while the connection opens. Its late answer must not replace the
             // new successor's copy; copies already handed to a player stay alive as before.
             try Task.checkCancellation()
-            entry = Entry(url: url, session: session, local: local, at: Date())
+            entry = Entry(url: url, session: session, local: local, at: Date(), megabytes: megabytes)
             Diagnostics.shared.record(.info, "precache", "next episode prefetched host=\(url.host() ?? "-") playlist=\(Self.isPlaylist(url))")
         } catch {
             MediaRelay.shared.remove(session.id)
