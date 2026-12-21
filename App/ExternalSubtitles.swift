@@ -38,6 +38,10 @@ import UniformTypeIdentifiers
             guard !language.isEmpty, let named = Locale.current.localizedString(forIdentifier: language) else { return name }
             return "\(named) · \(name)"
         }
+        /// The first lines of the file, for telling a bilingual one from a plain one (#8289); nil until it loads.
+        var sampleText: String? {
+            document.map { $0.cues.prefix(200).map(\.text).joined(separator: "\n") }
+        }
     }
 
     private(set) var entries: [Entry] = []
@@ -554,7 +558,8 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// The first of the source's files, or the first in the language last picked here (#6818).
+    /// The first of the source's files, or the first in the language last picked here (#6818), else the one the
+    /// viewer's saved subtitle priority picks (#8289).
     private var bestAutomaticEntry: Entry? {
         let offered = entries.filter { entry in
             guard !entry.imported, !isStreamed(entry), entry.id != secondarySelected else { return false }
@@ -562,6 +567,10 @@ import UniformTypeIdentifiers
             return true
         }
         if let preferredLanguage, let same = offered.first(where: { TrackLanguage.related($0.language, preferredLanguage) }) { return same }
+        if let list = SubtitlePriorityList.automatic(),
+           let index = list.best(offered, descriptor: { entry in
+               SubtitlePriority.Descriptor(language: entry.language, title: entry.name, text: entry.sampleText)
+           }) { return offered[index] }
         return offered.first
     }
 

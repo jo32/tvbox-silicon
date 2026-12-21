@@ -2286,9 +2286,12 @@ import CoreAudio
         SubtitleChoice.remember(description, for: subtitleScope, source: trackSource)
     }
 
-    /// A missing track may fall back for this episode. Only the viewer can change the remembered choice.
+    /// A missing track may fall back for this episode, and a video with no remembered pick takes the viewer's
+    /// subtitle priority when one is saved (#8289). Only the viewer can change the remembered choice.
     private func restoreSubtitleChoice(_ item: AVPlayerItem, tracks: MediaTracks.Group?, scope: String?, source: String?) -> Bool {
-        guard let preference = SubtitleChoice.preference(for: scope, source: source) else { return false }
+        guard let preference = SubtitleChoice.preference(for: scope, source: source) else {
+            return applySubtitlePriority(item, tracks: tracks)
+        }
         let option: AVMediaSelectionOption?
         switch preference {
         case .off:
@@ -2296,12 +2299,29 @@ import CoreAudio
             guard tracks.group.allowsEmptySelection else { return false }
             option = nil
         case .track(let choice):
-            guard let tracks, let index = choice.match(tracks.descriptions, in: scope) else { return false }
+            guard let tracks, let index = choice.match(tracks.descriptions, in: scope) else {
+                return applySubtitlePriority(item, tracks: tracks)
+            }
             option = tracks.options[index]
         }
         if let group = tracks?.group, item.currentMediaSelection.selectedMediaOption(in: group) != option {
             item.select(option, in: group)
         }
+        return true
+    }
+
+    /// With an order saved in Settings › Subtitle Priority (#8289), the embedded track of the first kind in that
+    /// order is selected when the viewer has no pick of their own for this title. Never writes a pick.
+    private func applySubtitlePriority(_ item: AVPlayerItem, tracks: MediaTracks.Group?) -> Bool {
+        guard let tracks, !tracks.options.isEmpty, let list = SubtitlePriorityList.automatic(),
+              let index = list.best(Array(tracks.options.indices), descriptor: { SubtitlePriority.Descriptor(tracks.descriptions[$0]) })
+        else { return false }
+        let option = tracks.options[index]
+        if item.currentMediaSelection.selectedMediaOption(in: tracks.group) != option {
+            item.select(option, in: tracks.group)
+        }
+        let kind = SubtitlePriority.classify(SubtitlePriority.Descriptor(tracks.descriptions[index]))
+        Diagnostics.shared.record(.info, "subtitles", "priority pick kind=\(kind.rawValue) index=\(index)")
         return true
     }
 
@@ -5286,19 +5306,33 @@ extension PlaybackSession {
         if externalSubtitles.selected != nil {
             mpv.selectSubtitle(nil)
             restored.append("subtitle=file")
-        } else if let preference = SubtitleChoice.preference(for: scope, source: trackSource) {
-            switch preference {
-            case .off:
+        } else {
+            switch SubtitleChoice.preference(for: scope, source: trackSource) {
+            case .some(.off):
                 mpv.selectSubtitle(nil)
                 restored.append("subtitle=off")
-            case .track(let choice):
+            case .some(.track(let choice)):
                 if let index = choice.match(subtitles.map(\.label), in: scope) {
                     mpv.selectSubtitle(subtitles[index].id)
                     restored.append("subtitle=\(subtitles[index].id)")
+                } else if let picked = prioritySubtitle(in: subtitles) {
+                    mpv.selectSubtitle(subtitles[picked].id)
+                    restored.append("subtitle=priority:\(subtitles[picked].id)")
+                }
+            case .none:
+                if let picked = prioritySubtitle(in: subtitles) {
+                    mpv.selectSubtitle(subtitles[picked].id)
+                    restored.append("subtitle=priority:\(subtitles[picked].id)")
                 }
             }
         }
         if !restored.isEmpty { Diagnostics.shared.record(.info, "mpv", "tracks restored \(restored.joined(separator: " "))") }
+    }
+
+    /// The mpv track the viewer's saved subtitle priority picks (#8289); nil with no saved order or nothing fitting.
+    private func prioritySubtitle(in tracks: [MPVTrack]) -> Int? {
+        guard let list = SubtitlePriorityList.automatic() else { return nil }
+        return list.best(tracks, descriptor: { SubtitlePriority.Descriptor($0) })
     }
 
     /// mpv or AetherEngine picked, and not failed on this episode yet: it plays the MP4s and HLS streams AVPlayer would

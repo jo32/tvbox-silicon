@@ -4667,3 +4667,13 @@
 "Sources in History" = "재생 기록의 소스";
 "Detail Description Follows the App's Language" = "상세 페이지 설명을 앱 언어에 맞추기";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "상세 페이지의 작품 설명을 앱 언어에 맞춰 간체자와 번체자 사이에서 변환합니다.";
+"Subtitle Priority" = "자막 우선순위";
+"English + Simplified Chinese" = "영어 + 간체 중국어";
+"English + Traditional Chinese" = "영어 + 번체 중국어";
+"Chinese translated from English" = "영어에서 번역한 중국어";
+"Chinese (Simplified)" = "간체 중국어";
+"Chinese (Traditional)" = "번체 중국어";
+"Other Subtitles" = "기타 자막";
+"Priority Order" = "우선순위";
+"Left Out" = "자동 선택에서 제외";
+"When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "동영상 재생을 시작했을 때 아직 그 동영상의 자막을 고르지 않았다면 이 순서에서 처음 맞는 자막 트랙이 자동으로 선택됩니다. 드래그해서 순서를 바꾸고(Apple TV에서는 길게 누르기) 체크를 풀면 제외됩니다. ‘표준으로 되돌리기’를 선택하면 자동 선택이 꺼집니다.";

@@ -4667,3 +4667,13 @@
 "Sources in History" = "Sources in History";
 "Detail Description Follows the App's Language" = "Detail Description Follows the App's Language";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language.";
+"Subtitle Priority" = "Subtitle Priority";
+"English + Simplified Chinese" = "English + Simplified Chinese";
+"English + Traditional Chinese" = "English + Traditional Chinese";
+"Chinese translated from English" = "Chinese translated from English";
+"Chinese (Simplified)" = "Chinese (Simplified)";
+"Chinese (Traditional)" = "Chinese (Traditional)";
+"Other Subtitles" = "Other Subtitles";
+"Priority Order" = "Priority Order";
+"Left Out" = "Left Out";
+"When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off.";
