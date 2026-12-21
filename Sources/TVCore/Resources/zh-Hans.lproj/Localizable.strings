@@ -4660,3 +4660,5 @@
 "Holiday Subscriptions" = "节日订阅";
 "Holiday Picks" = "节日片单";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "在圣诞、新年、春节等节日期间，App 会换上节日的配色和装饰，节日过后恢复你的主题。在下方选择一个主题，可在下个节日前关闭当前节日主题。";
+"Detail Description Follows the App's Language" = "影片介绍跟随界面语言";
+"A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "详情页的影片介绍会在简体和繁体中文之间转换，与 App 的界面语言一致。";
