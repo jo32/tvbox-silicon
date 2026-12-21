@@ -84,14 +84,14 @@ struct SubtitlePriorityTests {
             .init(kind: .bilingualSimplified, enabled: true),
             .init(kind: .simplifiedChinese, enabled: false),
         ])
-        mine.save(defaults)
+        defaults.set(try JSONEncoder().encode(mine), forKey: SubtitlePriorityList.key)
         #expect(SubtitlePriorityList.isSaved(defaults))
         let loaded = try #require(SubtitlePriorityList.automatic(defaults))
         #expect(loaded.wanted == [.traditionalChinese, .bilingualSimplified])
         #expect(loaded.items.prefix(3).map(\.kind) == [.traditionalChinese, .bilingualSimplified, .simplifiedChinese])
         // Kinds it never saved join the list unticked.
         #expect(loaded.items.contains { $0.kind == .english && !$0.enabled })
-        SubtitlePriorityList.reset(defaults)
+        defaults.removeObject(forKey: SubtitlePriorityList.key)
         #expect(!SubtitlePriorityList.isSaved(defaults))
         #expect(SubtitlePriorityList.automatic(defaults) == nil)
     }

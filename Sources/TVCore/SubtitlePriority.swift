@@ -209,7 +209,11 @@ public struct SubtitlePriorityList: Codable, Equatable, Sendable {
 
     /// The viewer's list, else the standard one. Kinds added since it was saved join it unticked.
     public static func load(_ defaults: UserDefaults = .standard) -> SubtitlePriorityList {
-        guard let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode(SubtitlePriorityList.self, from: data) else {
+        decode(defaults.data(forKey: key))
+    }
+
+    public static func decode(_ data: Data?) -> SubtitlePriorityList {
+        guard let data, let saved = try? JSONDecoder().decode(SubtitlePriorityList.self, from: data) else {
             return standard()
         }
         var seen = Set<SubtitlePriorityKind>()
@@ -220,18 +224,6 @@ public struct SubtitlePriorityList: Codable, Equatable, Sendable {
 
     /// Whether the viewer has changed the order; until then the app keeps its own choice for subtitles.
     public static func isSaved(_ defaults: UserDefaults = .standard) -> Bool { defaults.data(forKey: key) != nil }
-
-    public func save(_ defaults: UserDefaults = .standard) {
-        guard let data = try? JSONEncoder().encode(self) else { return }
-        defaults.set(data, forKey: Self.key)
-        NotificationCenter.default.post(name: Self.changed, object: nil)
-    }
-
-    /// Back to the standard order and off: the player stops picking by this list.
-    public static func reset(_ defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: key)
-        NotificationCenter.default.post(name: changed, object: nil)
-    }
 
     /// The list the player picks by, or nil until the viewer has saved an order: the app's own choice stays until
     /// then, as the settings page says.
