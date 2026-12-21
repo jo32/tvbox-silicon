@@ -765,6 +765,8 @@
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "이 주소에는 구독 %lld개가 있습니다. 모두 꺼진 상태로 추가되었으니 원하는 구독을 켜세요.";
 "%lld subscriptions could not be refreshed; their last copies stay in use." = "구독 %lld개를 새로 고칠 수 없어 마지막 사본을 계속 사용합니다.";
 "%lld sources could not be refreshed. Their last copies stay in use." = "소스 %lld개를 새로 고치지 못했습니다. 이전 사본을 계속 사용합니다.";
+"Couldn't Update" = "업데이트하지 못한 항목";
+"They keep their last copies until an update works." = "업데이트에 성공할 때까지 이전 사본을 계속 사용합니다.";
 "%@ could not be refreshed; its last copy stays in use." = "%@을(를) 새로 고칠 수 없어 마지막 사본을 계속 사용합니다.";
 "Responding normally" = "정상적으로 응답 중";
 "Slow or unreliable lately" = "최근 느리거나 불안정함";

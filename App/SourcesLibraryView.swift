@@ -180,7 +180,7 @@ struct SourcesLibraryView: View {
                             refresh: store.hasRefreshableSources ? { Task { await store.refreshSubscriptions() } } : nil)
                 .id("library.top")
                 // A failed add or refresh; a good one shows in the cards themselves.
-                if let message = store.importError ?? store.refreshNotice { StatusNotice(text: message) }
+                if let message = store.importError { StatusNotice(text: message) } else { RefreshFailuresNotice() }
                 sections(groups: groups, collections: collections, sites: sites)
             }
             .pageContainer()
@@ -401,7 +401,7 @@ struct SourcesLibraryView: View {
                                    refresh: store.hasRefreshableSources ? { Task { await store.refreshSubscriptions() } } : nil,
                                    add: openAdd)
                     // A failed add or refresh; a good one shows on the cards themselves.
-                    if let message = store.importError ?? store.refreshNotice { StatusNotice(text: message) }
+                    if let message = store.importError { StatusNotice(text: message) } else { RefreshFailuresNotice() }
                     overviewSubscriptions.padding(.top, OverviewMetrics.sectionGap)
                     overviewLibrary(sourceCount: sites.count).padding(.top, OverviewMetrics.sectionGap)
                 }
@@ -449,7 +449,7 @@ struct SourcesLibraryView: View {
         libraryScroll(refreshes: page == .subscriptions || page == .off) {
             switch page {
             case .subscriptions, .off:
-                if let message = store.refreshNotice { StatusNotice(text: message) }
+                RefreshFailuresNotice()
                 let groups = store.sourceGroups(includeHidden: false)
                 subscriptionSection(groups: groups, collections: libraryCollections(groups))
             case .drives: driveSection

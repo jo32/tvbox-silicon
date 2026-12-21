@@ -765,6 +765,8 @@
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "This address lists %lld subscriptions. They were added switched off; turn on the ones you want.";
 "%lld subscriptions could not be refreshed; their last copies stay in use." = "%lld subscriptions could not be refreshed; their last copies stay in use.";
 "%lld sources could not be refreshed. Their last copies stay in use." = "%lld sources could not be refreshed. Their last copies stay in use.";
+"Couldn't Update" = "Couldn't Update";
+"They keep their last copies until an update works." = "They keep their last copies until an update works.";
 "%@ could not be refreshed; its last copy stays in use." = "%@ could not be refreshed; its last copy stays in use.";
 "Responding normally" = "Responding normally";
 "Slow or unreliable lately" = "Slow or unreliable lately";
