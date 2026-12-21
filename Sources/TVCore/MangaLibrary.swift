@@ -117,6 +117,7 @@ public actor MangaImages {
 
     private let work = MangaImageWork()
     private var thumbnailRequests: [String: (url: String, headers: [String: String])] = [:]
+    private var prepareChains: [String: (UUID, Task<Bool, Never>)] = [:]
     private var thumbnailOrder: [String] = []
     private var thumbnailBytes = 0
     /// The reading cache: one file per image, named by its key's hash, indexed by size and last use (`MangaImageIndex`).
@@ -125,25 +126,44 @@ public actor MangaImages {
     private static func name(_ key: String) -> String { PluginChecksum.sha256(Data(key.utf8)) }
     private static func file(_ key: String) -> URL { folder.appendingPathComponent(name(key)) }
 
-    /// Covers on a list: asks the source for their request headers in one call.
-    public func prepareCovers(source: String, urls: [String]) async {
+    /// Covers on a list: asks the source for their request headers in one call. One prepare per source at a
+    /// time: a cover that failed before its headers were ready asks again for its own URL, and waits for the
+    /// batch already running instead of asking the source twice at once. True when a requested cover now has
+    /// headers (or another address) to load with, so a failed cover knows a retry is worth it.
+    @discardableResult
+    public func prepareCovers(source: String, urls: [String]) async -> Bool {
+        let previous = prepareChains[source]?.1
+        let token = UUID()
+        let task = Task { _ = await previous?.value; return await self.performPrepareCovers(source: source, urls: urls) }
+        prepareChains[source] = (token, task)
+        let useful = await task.value
+        if prepareChains[source]?.0 == token { prepareChains[source] = nil }
+        return useful
+    }
+
+    private func performPrepareCovers(source: String, urls: [String]) async -> Bool {
         let missing = urls.filter { thumbnailRequests[source + "\n" + $0] == nil && !$0.isEmpty }
-        guard !missing.isEmpty else { return }
-        let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing)
-        for url in missing {
-            let key = source + "\n" + url, value = answers[url] ?? (url, [:])
-            if let previous = thumbnailRequests.removeValue(forKey: key) {
-                thumbnailBytes -= Self.thumbnailCost(key, previous)
-                thumbnailOrder.removeAll { $0 == key }
+        if !missing.isEmpty {
+            let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing)
+            for url in missing {
+                let key = source + "\n" + url, value = answers[url] ?? (url, [:])
+                if let previous = thumbnailRequests.removeValue(forKey: key) {
+                    thumbnailBytes -= Self.thumbnailCost(key, previous)
+                    thumbnailOrder.removeAll { $0 == key }
+                }
+                let cost = Self.thumbnailCost(key, value)
+                guard cost <= 2 << 20 else { continue }
+                while thumbnailOrder.count >= 512 || thumbnailBytes > (2 << 20) - cost {
+                    guard !thumbnailOrder.isEmpty else { break }
+                    let oldest = thumbnailOrder.removeFirst()
+                    if let removed = thumbnailRequests.removeValue(forKey: oldest) { thumbnailBytes -= Self.thumbnailCost(oldest, removed) }
+                }
+                thumbnailRequests[key] = value; thumbnailOrder.append(key); thumbnailBytes += cost
             }
-            let cost = Self.thumbnailCost(key, value)
-            guard cost <= 2 << 20 else { continue }
-            while thumbnailOrder.count >= 512 || thumbnailBytes > (2 << 20) - cost {
-                guard !thumbnailOrder.isEmpty else { break }
-                let oldest = thumbnailOrder.removeFirst()
-                if let removed = thumbnailRequests.removeValue(forKey: oldest) { thumbnailBytes -= Self.thumbnailCost(oldest, removed) }
-            }
-            thumbnailRequests[key] = value; thumbnailOrder.append(key); thumbnailBytes += cost
+        }
+        return urls.contains { url in
+            guard let thumbnail = thumbnailRequests[source + "\n" + url] else { return false }
+            return !thumbnail.headers.isEmpty || thumbnail.url != url
         }
     }
 

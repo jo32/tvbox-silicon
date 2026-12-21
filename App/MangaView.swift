@@ -368,10 +368,12 @@ struct MangaSourceBrowse: View {
         do {
             let result = try await MangaRuntime.shared.explore(source, page: requested, cursor: nil)
             guard current() else { return }
-            await MangaImages.shared.prepareCovers(source: source, urls: result.shelves.flatMap { $0.comics.map(\.cover) })
-            guard current() else { return }
             shelves = result.shelves
             loadedPage = requested
+            // The shelves show now; their cover headers (one serial call per cover on a Tachiyomi source)
+            // are asked for behind them, and a cover that fails without them retries once they land.
+            let urls = result.shelves.flatMap { $0.comics.map(\.cover) }
+            Task { await MangaImages.shared.prepareCovers(source: source, urls: urls) }
         } catch {
             guard current() else { return }
             // Not this page any more: going back to the page held before must fetch it again, not show
@@ -773,7 +775,14 @@ struct MangaSearchView: View {
                 }
                 searched += 1
                 switch result {
-                case .success(let found): comics.append(contentsOf: found)
+                case .success(let found):
+                    comics.append(contentsOf: found)
+                    // Cover headers behind the results, not in the search lane: the lane takes the next
+                    // source now, and a cover that fails without its headers retries once they land.
+                    if !found.isEmpty {
+                        let key = source.key, urls = found.map(\.cover)
+                        Task { await MangaImages.shared.prepareCovers(source: key, urls: urls) }
+                    }
                 case .failure(let failure): failures.append((source.name, failure.message))
                 }
             }
@@ -788,9 +797,6 @@ struct MangaSearchView: View {
                 guard info.canSearch else { return [] }
                 let page = try await MangaRuntime.shared.search(source.key, keyword: keyword,
                     options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
-                if !page.comics.isEmpty {
-                    await MangaImages.shared.prepareCovers(source: source.key, urls: page.comics.map(\.cover))
-                }
                 return page.comics
             }
             return (source, .success(comics))

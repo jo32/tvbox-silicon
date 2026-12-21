@@ -490,7 +490,16 @@ struct MangaCover: View {
             image = nil; failed = false
             guard !url.isEmpty else { failed = true; return }
             do {
-                let data = try await MangaImages.shared.data(source: source, url: url, kind: .cover)
+                let data: Data
+                do {
+                    data = try await MangaImages.shared.data(source: source, url: url, kind: .cover)
+                } catch {
+                    // The list no longer waits for cover headers, so this cover may have asked without them.
+                    // Ask for its own now (behind any batch already running) and retry once if it got some.
+                    guard !Task.isCancelled,
+                          await MangaImages.shared.prepareCovers(source: source, urls: [url]) else { throw error }
+                    data = try await MangaImages.shared.data(source: source, url: url, kind: .cover)
+                }
                 let decoded = await Task.detached(priority: .userInitiated) { MangaImages.bitmap(data, width: 480) }.value
                 guard !Task.isCancelled else { return }
                 if let decoded { MangaCoverCache.shared.store(decoded, key); image = decoded } else { failed = true }
@@ -723,10 +732,14 @@ struct MangaComicGrid: View {
             guard gen == generation else { return }
             let known = Set(comics.map(\.id))
             let fresh = page.comics.filter { !known.contains($0.id) }
-            if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
             guard gen == generation else { return }
             comics += fresh
             next = page.next
+            // The page shows now; its cover headers are asked for behind it (see MangaCover's retry).
+            if let first = fresh.first {
+                let key = first.sourceKey, urls = fresh.map(\.cover)
+                Task { await MangaImages.shared.prepareCovers(source: key, urls: urls) }
+            }
             // A page of nothing new ends paging too: some sources answer every page past the last with the same
             // comics and a cursor, and following it would load forever.
             finished = page.next == nil || fresh.isEmpty
