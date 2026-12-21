@@ -11,8 +11,32 @@ public struct MangaRepositoryEntry: Codable, Hashable, Sendable, Identifiable {
     /// False for a Tachiyomi/Mihon extension with no JAR build: listed so the viewer can see
     /// what a repository holds, but only the JAR runs in Yingxia's plugin runtime, not the APK.
     public var installable: Bool = true
+    /// The languages its sources read in, as a Tachiyomi/Mihon index names them ("en", "zh",
+    /// "all" for one that reads in many); empty when the list doesn't say, as a Venera list doesn't.
+    /// The repository page's language filter reads this (#8387); `description` only spells it out.
+    public var languages: [String] = []
     var repository: URL?
     public var id: String { key ?? address.absoluteString }
+
+    init(name: String, key: String? = nil, address: URL, version: String, description: String,
+         installable: Bool = true, languages: [String] = [], repository: URL? = nil) {
+        self.name = name; self.key = key; self.address = address; self.version = version
+        self.description = description; self.installable = installable; self.languages = languages; self.repository = repository
+    }
+
+    private enum CodingKeys: String, CodingKey { case name, key, address, version, description, installable, languages, repository }
+    /// Entries saved before the language filter (#8387) have no languages; they read as none.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        name = try values.decode(String.self, forKey: .name)
+        key = try values.decodeIfPresent(String.self, forKey: .key)
+        address = try values.decode(URL.self, forKey: .address)
+        version = try values.decode(String.self, forKey: .version)
+        description = try values.decode(String.self, forKey: .description)
+        installable = try values.decodeIfPresent(Bool.self, forKey: .installable) ?? true
+        languages = try values.decodeIfPresent([String].self, forKey: .languages) ?? []
+        repository = try values.decodeIfPresent(URL.self, forKey: .repository)
+    }
 }
 
 /// A source the viewer installed.
@@ -579,7 +603,7 @@ enum TachiyomiRepository {
             if sourceNames.count > 1 { parts.append(sourceNames.joined(separator: ", ")) }
             let detail = parts.filter { !$0.isEmpty }.joined(separator: " · ")
             return MangaRepositoryEntry(name: name, key: packageName, address: packageURL, version: version,
-                                        description: detail, installable: isJar)
+                                        description: detail, installable: isJar, languages: languages)
         }
     }
 

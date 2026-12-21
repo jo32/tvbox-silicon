@@ -1132,6 +1132,7 @@
 
 /* Cloud Files */
 "Cloud Files" = "网盘文件";
+"Folders First" = "文件夹优先";
 "Cloud Drives" = "网盘";
 "Sign in to %@ to browse its files." = "登录%@后即可浏览其中的文件。";
 "This folder is protected by a password." = "此文件夹受密码保护。";
@@ -2278,6 +2279,7 @@
 "Theme" = "主题";
 "Font Size" = "字号";
 "Line Spacing" = "行距";
+"Lyrics Blur" = "歌词模糊";
 "Margins" = "页边距";
 "Appearance" = "外观";
 "Light" = "浅色";
@@ -3896,6 +3898,7 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "字体、字号、颜色、行距、下一句和悬浮歌词。";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "预览使用“标准”播放器样式。保持“默认”的颜色会沿用各样式自己的颜色。";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "逐字高亮会在逐字歌词中把正在唱的字染上这个颜色。不设置时，当前歌词以自己的颜色亮起。";
+"Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp." = "让正在唱的那句前后的歌词变得柔和，适用于“标准”和“黑胶唱机”样式。关闭后每一句都清晰显示。";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "在只显示一两行歌词的地方，正在唱的歌词下方会显示下一句。";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "在只显示一两行歌词的地方（如 iPhone 上的“录音室”样式和 iPad 页面下方的播放器），正在唱的歌词下方会显示下一句。";
 "Floating Lyrics" = "悬浮歌词";
@@ -4710,6 +4713,12 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "蜂窝数据";
 "Other Network" = "其他网络";
+"Cloud Comic Libraries" = "网盘漫画库";
+"Add as Comic Library" = "设为漫画库";
+"Remove Comic Library" = "移除漫画库";
+"No Comics in This Folder" = "此文件夹没有漫画";
+"Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "把漫画压缩包或图片文件夹放进此文件夹，就会显示在这里，封面取第一页。";
+"Smooth Mosaic Blocks" = "平滑马赛克块";
 "Lock Line" = "锁定当前线路";
 "Unlock Line" = "解除线路锁定";
 "Forget Remembered Line" = "清除记住的线路";

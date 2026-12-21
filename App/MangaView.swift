@@ -8,7 +8,7 @@ struct MangaView: View {
 
     var body: some View {
         Group {
-            if store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty {
+            if store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty && CloudComicLibraries.shared.libraries.isEmpty {
                 MangaWelcome()
             } else {
                 ScrollView {
@@ -35,6 +35,7 @@ struct MangaView: View {
                             let favorites = store.favoritesByUpdates.prefix(30)
                             MangaShelfRow(title: L10n.text("Favorites"), comics: favorites.map(\.comic),
                                           captions: MangaProgressText.updates(favorites.map(\.comic)), showsSource: store.sources.count > 1,
+                                          newChapters: MangaProgressText.newCounts(favorites.map(\.comic)),
                                           route: Route { AnyView(MangaLibraryView(kind: .favorites)) })
                         }
                         if !store.bookmarks.isEmpty {
@@ -48,10 +49,12 @@ struct MangaView: View {
                         // Comics with chapters cached to read offline (#3700).
                         MangaCachedShelf()
                         #endif
-                        if store.sources.isEmpty {
+                        // Folders of Cloud Files kept as comic libraries.
+                        CloudComicLibrariesShelf()
+                        if store.sources.isEmpty && CloudComicLibraries.shared.libraries.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
-                        } else {
+                        } else if !store.sources.isEmpty {
                             #if os(tvOS)
                             MangaSourceBar()
                             #endif
@@ -556,6 +559,7 @@ struct MangaCategoryComicsView: View {
     let param: String?
     let title: String
     @State private var info: MangaSourceInfo?
+    @State private var failure: String?
     @State private var values: [String] = []
     var body: some View {
         ScrollView {
@@ -564,18 +568,24 @@ struct MangaCategoryComicsView: View {
                     MangaOptionRows(options: info.categoryOptions, info: info, values: $values)
                     MangaComicGrid(load: { cursor in
                         try await MangaRuntime.shared.category(source, name: category, param: param, options: values, cursor: cursor)
-                    }, id: values.joined(separator: "|"))
-                }
+                    }, id: ([source, category, param.map { "1" + $0 } ?? "0"] + values).map { "\($0.count):\($0)" }.joined(separator: "|"))
+                } else if let failure {
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
+                                 action: L10n.text("Try Again")) { Task { await load() } }
+                } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
             }
             .padding(.vertical, Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
         .screenTitle(title)
-        .task {
-            if info == nil { info = try? await MangaRuntime.shared.info(source) }
-            if values.isEmpty, let info { values = MangaOptionRows.defaults(info.categoryOptions) }
-        }
+        .task { if info == nil { await load() } }
+    }
+
+    private func load() async {
+        failure = nil
+        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        if values.isEmpty, let info { values = MangaOptionRows.defaults(info.categoryOptions) }
     }
 }
 
@@ -583,7 +593,10 @@ struct MangaRankingView: View {
     let source: String
     @Environment(Store.self) private var store
     @State private var info: MangaSourceInfo?
-    @State private var option = ""
+    @State private var failure: String?
+    // Optional, not "": a ranking whose first choice's value is the empty string is a real choice,
+    // and with "" as both "not chosen yet" and that choice the grid below never appeared.
+    @State private var option: String?
 
     private var rankingPinScope: String { PinnedTabs.scope(kind: "mangaRanking", owner: source) }
     private func pinned(_ choice: (value: String, text: String)) -> Bool { store.pinnedTabs.contains(scope: rankingPinScope, id: choice.value) }
@@ -610,27 +623,36 @@ struct MangaRankingView: View {
                     .padding(.horizontal, Layout.gutter)
                     #else
                     SourceStrip(items: orderedOptions(info).map { .init(id: $0.value, name: info.text($0.text), pinned: pinned($0)) },
-                                selection: option, select: { option = $0 },
+                                selection: option ?? "", select: { option = $0 },
                                 actions: { id in AnyView(PinTabButton(pinned: store.pinnedTabs.contains(scope: rankingPinScope, id: id)) {
                                     store.pinnedTabs.toggle(scope: rankingPinScope, id: id)
                                     if store.pinnedTabs.contains(scope: rankingPinScope, id: id) { option = id }
                                 }) })
                         .padding(.horizontal, Layout.gutter)
                     #endif
-                    if !option.isEmpty {
-                        MangaComicGrid(load: { cursor in try await MangaRuntime.shared.ranking(source, option: option, cursor: cursor) }, id: option)
+                    if info.rankingOptions.isEmpty {
+                        EmptyResults(symbol: "chart.bar", title: L10n.text("No Results"))
+                    } else if let option {
+                        MangaComicGrid(load: { cursor in try await MangaRuntime.shared.ranking(source, option: option, cursor: cursor) },
+                                       id: [source, option].map { "\($0.count):\($0)" }.joined(separator: "|"))
                     }
-                }
+                } else if let failure {
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
+                                 action: L10n.text("Try Again")) { Task { await load() } }
+                } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
             }
             .padding(.vertical, Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
         .screenTitle(L10n.text("Ranking"))
-        .task {
-            if info == nil { info = try? await MangaRuntime.shared.info(source) }
-            if option.isEmpty, let info { option = orderedOptions(info).first?.value ?? "" }
-        }
+        .task { if info == nil { await load() } }
+    }
+
+    private func load() async {
+        failure = nil
+        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        if option == nil, let info { option = orderedOptions(info).first?.value }
     }
 }
 
@@ -641,6 +663,7 @@ struct MangaRankingView: View {
 /// never holds back the others.
 struct MangaSearchView: View {
     @State private var store = MangaStore.shared
+    @AppStorage("mangaSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     @State private var query = ""
     @State private var submitted = ""
     @State private var attempt = 0
@@ -658,7 +681,18 @@ struct MangaSearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                #if os(tvOS)
+                let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !typed.isEmpty {
+                    SearchQueryButton(query: typed) { remember(typed); submit() }
+                        .padding(.horizontal, Layout.gutter)
+                }
+                #endif
                 if submitted.isEmpty {
+                    recentSearches { item in
+                        query = item
+                        submit(force: true)
+                    }
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Comics"),
                                  message: L10n.text("Searches all %d installed sources.", store.sources.count))
                 } else if store.sources.isEmpty {
@@ -692,7 +726,7 @@ struct MangaSearchView: View {
                         }
                     } else {
                         LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                            ForEach(comics) { comic in
+                            ForEach(comics, id: \.identity) { comic in
                                 MangaComicLink(comic: comic, showsSource: true)
                             }
                         }
@@ -735,11 +769,31 @@ struct MangaSearchView: View {
     private func submit(force: Bool = false) {
         let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
+        if force { remember(key) }
         if key == submitted {
             if force { attempt += 1 }
         } else {
             submitted = key; attempt = 0
         }
+    }
+
+    private var history: [String] { SearchHistory.decode(historyData) }
+
+    /// Notes a search the viewer asked for (Return, or a past one picked), newest first, once each,
+    /// twenty deep, as on the video, music and live pages. Incognito searches are not noted (#3021);
+    /// the tvOS settle timer submits without `force`, so half-typed words are not noted either.
+    private func remember(_ text: String) {
+        guard Incognito.remembers else { return }
+        historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
+    }
+
+    /// Past searches, one tap each, above the empty page: a title searched yesterday is searched
+    /// again without typing it. Long press forgets one; Clear forgets all.
+    @ViewBuilder private func recentSearches(pick: @escaping (String) -> Void) -> some View {
+        RecentSearches(history: history, clear: { historyData = Data() },
+                       remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) },
+                       pick: pick)
+            .padding(.horizontal, Layout.gutter)
     }
 
     private func retry() { attempt += 1 }
@@ -773,7 +827,9 @@ struct MangaSearchView: View {
                 }
                 searched += 1
                 switch result {
-                case .success(let found): comics.append(contentsOf: found)
+                case .success(let found):
+                    let known = Set(comics.map(\.identity))
+                    comics.append(contentsOf: found.filter { !known.contains($0.identity) })
                 case .failure(let failure): failures.append((source.name, failure.message))
                 }
             }
@@ -805,19 +861,55 @@ struct MangaSearchView: View {
 /// results view (and its search options) that a shelf's "See All" already opens.
 struct MangaSourceSearchView: View {
     let source: String
+    @AppStorage("mangaSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     @State private var query = ""
     @State private var submitted = ""
+
+    private var history: [String] { SearchHistory.decode(historyData) }
+
+    /// The same past searches as the all-sources page (one history for comic searching), noted the
+    /// same way: Return or a picked word, never in incognito (#3021).
+    private func remember(_ text: String) {
+        guard Incognito.remembers else { return }
+        historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
+    }
+
     var body: some View {
         Group {
             if submitted.isEmpty {
-                EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search This Source"),
-                             message: L10n.text("Search this source by comic title or author."))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                        RecentSearches(history: history, clear: { historyData = Data() },
+                                       remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) }) { item in
+                            query = item
+                            remember(item)
+                            submitted = item
+                        }
+                        .padding(.horizontal, Layout.gutter)
+                        EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search This Source"),
+                                     message: L10n.text("Search this source by comic title or author."))
+                    }
+                    .padding(.vertical, Layout.gutter)
+                    .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                }
             } else {
                 MangaSourceResults(source: source, keyword: submitted)
             }
         }
+        #if os(tvOS)
+        .safeAreaInset(edge: .top, alignment: .leading) {
+            let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typed.isEmpty {
+                SearchQueryButton(query: typed) { remember(typed); submitted = typed }
+                    .padding(.horizontal, Layout.gutter)
+            }
+        }
+        #endif
         .catalogSearchable(text: $query, prompt: L10n.text("Comic title or author"))
-        .onSearchSubmit { submitted = query.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .onSearchSubmit {
+            submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            remember(submitted)
+        }
         #if os(tvOS)
         // The tvOS keyboard has no return key that submits: search as the text settles.
         .task(id: query) {
@@ -834,6 +926,7 @@ struct MangaSourceResults: View {
     let source: String
     let keyword: String
     @State private var info: MangaSourceInfo?
+    @State private var failure: String?
     @State private var values: [String] = []
     var body: some View {
         ScrollView {
@@ -842,20 +935,24 @@ struct MangaSourceResults: View {
                     MangaOptionRows(options: info.searchOptions, info: info, values: $values)
                     MangaComicGrid(load: { cursor in
                         try await MangaRuntime.shared.search(source, keyword: keyword, options: values.map(Optional.some), cursor: cursor)
-                    }, id: keyword + values.joined(separator: "|"))
-                }
+                    }, id: ([source, keyword] + values).map { "\($0.count):\($0)" }.joined(separator: "|"))
+                } else if let failure {
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
+                                 action: L10n.text("Try Again")) { Task { await load() } }
+                } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
             }
             .padding(.vertical, Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
         .screenTitle(keyword)
-        .task {
-            if info == nil { info = try? await MangaRuntime.shared.info(source) }
-            if values.isEmpty, let info {
-                values = MangaOptionRows.defaults(info.searchOptions)
-            }
-        }
+        .task { if info == nil { await load() } }
+    }
+
+    private func load() async {
+        failure = nil
+        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        if values.isEmpty, let info { values = MangaOptionRows.defaults(info.searchOptions) }
     }
 }
 
@@ -871,7 +968,8 @@ struct MangaLibraryView: View {
                 switch kind {
                 case .favorites:
                     ForEach(store.favoritesByUpdates) { favorite in
-                        MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true)
+                        MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true,
+                                       newChapters: store.newChapters(favorite.comic))
                             .contextMenu { Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) } }
                     }
                 case .history:
@@ -895,8 +993,18 @@ struct MangaLibraryView: View {
             if kind == .history, !store.history.isEmpty {
                 Button(L10n.text("Clear"), role: .destructive) { store.clearHistory() }
             }
+            if kind == .favorites, !store.favorites.isEmpty {
+                // Ask every favorite's source now, past the six-hour wait: new chapters shouldn't
+                // have to wait for the next automatic round to be badged.
+                Button { store.checkUpdates(force: true) } label: {
+                    if store.checkingUpdates { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                }
+                .disabled(store.checkingUpdates)
+                .accessibilityLabel(L10n.text("Check for Updates…"))
+            }
         }
         #endif
+        .onAppear { if kind == .favorites { store.checkUpdates() } }
     }
 }
 
@@ -914,6 +1022,15 @@ enum MangaProgressText {
     static func short(_ progress: MangaLibrary.Progress) -> String {
         let page = L10n.text("p. %d", progress.page + 1)
         return progress.chapterTitle.isEmpty ? page : "\(progress.chapterTitle) · \(page)"
+    }
+    /// New-chapter counts by comic identity, for the covers' badges.
+    @MainActor static func newCounts(_ comics: [MangaComic]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for comic in comics {
+            let count = MangaStore.shared.newChapters(comic)
+            if count > 0 { counts[comic.identity] = count }
+        }
+        return counts
     }
     /// "3 new" under the favorites that have new chapters, by comic.
     @MainActor static func updates(_ comics: [MangaComic]) -> [String: String] {

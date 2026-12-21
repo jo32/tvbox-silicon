@@ -120,7 +120,7 @@ public struct MangaShelf: Identifiable, Sendable {
     public var title: String
     public var comics: [MangaComic]
     public var viewMore: MangaJump?
-    public var id: String { title + "\(comics.first?.id ?? "")" }
+    public var id: String { title + "\(comics.first?.identity ?? "")" }
 }
 
 /// Where a "View more" button or a tag leads (Venera's PageJumpTarget).
