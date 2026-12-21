@@ -331,6 +331,12 @@ extension View {
     #endif
 
     #if os(iOS)
+    /// Keep the canvas from `blendingTabBar` visible at the scroll edge so posters don't show through
+    /// the tab bar (#2254, #8378). The floating bar on iOS 26 has its own material.
+    @ViewBuilder func opaqueTabBar() -> some View {
+        if #available(iOS 26, *) { self } else { toolbarBackground(.visible, for: .tabBar) }
+    }
+
     /// iOS 26: the tab bar shrinks to the current tab while scrolling down, unless switched off in Settings.
     @ViewBuilder func minimizesTabBarOnScroll(_ enabled: Bool) -> some View {
         if #available(iOS 26, *) { tabBarMinimizeBehavior(enabled ? .onScrollDown : .never) } else { self }
