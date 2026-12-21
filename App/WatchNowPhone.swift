@@ -122,6 +122,7 @@ struct WatchNowPhonePage: View {
             switch row {
             case .section(let section): sectionRow(section, jump: jump)
             case .source(let site): WatchNowPhoneSourceRail(site: site, config: config)
+            case .custom(let site, let custom): WatchNowPhoneCustomRail(site: site, custom: custom, config: config)
             }
         }
         WatchNowEditButton().padding(.top, 24)
@@ -632,10 +633,12 @@ struct WatchNowPhoneCategoryRail: View {
     @Environment(Store.self) private var store
     let title: String
     let category: String
+    /// A word to search the source for instead of a category (a custom row, #4900); empty for a category row.
+    var query: String = ""
     let client: CatalogClient
     let seeAll: Route
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
-    private var key: String { WatchNowRows.key(category: category, client: client) }
+    private var key: String { WatchNowRows.key(category: category, query: query, client: client) }
 
     var body: some View {
         let row = WatchNowRows.shared.rows[key]
@@ -664,7 +667,7 @@ struct WatchNowPhoneCategoryRail: View {
                 }
             }
         }
-        .task(id: key) { WatchNowRows.shared.load(category: category, client: client) }
+        .task(id: key) { WatchNowRows.shared.load(category: category, query: query, client: client) }
     }
 }
 

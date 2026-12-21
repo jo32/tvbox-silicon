@@ -3540,6 +3540,10 @@
 "Rows" = "Rows";
 "A source's row shows the picks on its home page. Its name opens the source." = "A source's row shows the picks on its home page. Its name opens the source.";
 "Add a Source's Row" = "Add a Source's Row";
+"Add a Category Row" = "Add a Category Row";
+"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now.";
+"This source has no categories to add." = "This source has no categories to add.";
+"This source's categories could not be loaded." = "This source's categories could not be loaded.";
 "Picks from this source" = "Picks from this source";
 "Press Left or Right to adjust. Press Select to seek." = "Press Left or Right to adjust. Press Select to seek.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now.";
