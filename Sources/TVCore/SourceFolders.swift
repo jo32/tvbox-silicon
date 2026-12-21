@@ -223,7 +223,12 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
     /// their places; added ones follow them in the order they were made, unless this device has no groups yet, when the
     /// backup's own order is kept (#7545).
     public nonisolated static func merged(_ local: [SourceFolder], _ backup: [SourceFolder]) -> [SourceFolder] {
-        var next = local
+        var next = arranged(local)
+        var last = next.compactMap(\.position).last ?? -1
+        for index in next.indices where next[index].position == nil {
+            last += 1
+            next[index].position = last
+        }
         var filed = Set(local.flatMap(\.keys))
         for group in backup {
             let keys = group.keys.filter { filed.insert($0).inserted }
