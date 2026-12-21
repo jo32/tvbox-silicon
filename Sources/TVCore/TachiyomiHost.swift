@@ -11,6 +11,13 @@ enum TachiyomiHost {
     /// One call to an installed source. Its archive is read from the sources folder, downloaded
     /// again first when this device has none (`MangaSources.fetchedData`).
     static func request(key: String, params: [String: String]) async throws -> [String: Any] {
+        // The installed revision is the archive's SHA-256, so a jar already stored under
+        // it needs no re-read of the whole archive and no re-hash on every call — a cover
+        // grid's headers asks used to pay both, per cover.
+        if let revision = MangaSources.shared.installed(key)?.revision,
+           let jar = EmbeddedJarHost.storedJar(digest: revision) {
+            return try await request(digest: revision, jar: jar, key: key, ext: key, params: params)
+        }
         let data = try await MangaSources.shared.fetchedData(key)
         return try await request(data: data, key: key, ext: key, params: params)
     }
@@ -27,6 +34,13 @@ enum TachiyomiHost {
         }
         try EmbeddedJarHost.refuseWebPage(data)
         let (digest, jar) = try EmbeddedJarHost.store(data)
+        return try await request(digest: digest, jar: jar, key: key, ext: ext, params: params)
+    }
+
+    private static func request(digest: String, jar: URL, key: String, ext: String, params: [String: String]) async throws -> [String: Any] {
+        guard EmbeddedJarHost.available else {
+            throw TVError.unsupported("The on-device plugin runtime is missing from this build.")
+        }
         let root = EmbeddedJarHost.storageRoot
         // Sources from one archive share a runtime, as TVBox spiders do; each source keeps its
         // own session, and the extension's preferences live under its package's profile, so an

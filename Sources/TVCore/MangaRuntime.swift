@@ -57,6 +57,32 @@ public actor MangaRuntime {
 
     private func isTachiyomi(_ key: String) -> Bool { MangaSources.shared.installed(key)?.isTachiyomi == true }
 
+    /// A Tachiyomi source's image headers per image host, for ten minutes: asking the
+    /// extension is a queued JVM call, and a cover grid or a chapter's pages ask for the
+    /// same host's headers dozens of times. Keyed by source, archive revision and host, so
+    /// an updated extension asks afresh; concurrent asks for one host share one call.
+    private var tachiyomiHeadersKept: [String: (date: Date, headers: [String: String])] = [:]
+    private var tachiyomiHeadersAsking: [String: Task<[String: String], Error>] = [:]
+
+    private func tachiyomiHeaders(_ key: String, url: String) async throws -> [String: String] {
+        let revision = MangaSources.shared.installed(key)?.revision ?? ""
+        let host = URL(string: url)?.host ?? url
+        let cacheKey = key + "|" + revision + "|" + host
+        if let kept = tachiyomiHeadersKept[cacheKey], Date().timeIntervalSince(kept.date) < 600 {
+            return kept.headers
+        }
+        if let asking = tachiyomiHeadersAsking[cacheKey] { return try await asking.value }
+        let task = Task { () throws -> [String: String] in
+            let value = try await TachiyomiHost.request(key: key, params: ["op": "headers", "url": url])
+            return TachiyomiSource.headers(value)
+        }
+        tachiyomiHeadersAsking[cacheKey] = task
+        defer { tachiyomiHeadersAsking[cacheKey] = nil }
+        let headers = try await task.value
+        tachiyomiHeadersKept[cacheKey] = (Date(), headers)
+        return headers
+    }
+
     /// A Tachiyomi source's mapped `info`, asking the extension once per archive revision.
     /// Settings the viewer saved are written back, in case the extension's own preferences
     /// (kept in its profile) were lost with a cache purge.
@@ -144,6 +170,7 @@ public actor MangaRuntime {
         if pythonHomes.removeValue(forKey: key) != nil || isPython(key) {
             Task { await ComicPythonHost.shared.close(key: key) }
         }
+        tachiyomiHeadersKept = tachiyomiHeadersKept.filter { !$0.key.hasPrefix(key + "|") }
         pageLists = pageLists.filter { !$0.key.hasPrefix(key + "|") }
         detailsKept = detailsKept.filter { !$0.key.hasPrefix(key + "|") }
         exploreKept = exploreKept.filter { !$0.key.hasPrefix(key + "|") }
@@ -523,12 +550,13 @@ extension MangaRuntime {
     /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad.
     public func thumbnailRequests(_ key: String, urls: [String]) async -> [String: (url: String, headers: [String: String])] {
         if isTachiyomi(key) {
-            // One at a time: the plugin worker queues only a couple of interactive calls, and
-            // a cover grid asking at once would be turned away as busy.
+            // One ask per image host, not per cover: the plugin worker queues only a couple
+            // of interactive calls, and a cover grid asking at once would be turned away as
+            // busy. Headers are kept per host (`tachiyomiHeaders`), so a grid on one host
+            // costs one call and the next screen none.
             var out: [String: (url: String, headers: [String: String])] = [:]
             for url in urls where !url.isEmpty {
-                guard let value = try? await TachiyomiHost.request(key: key, params: ["op": "headers", "url": url]) else { continue }
-                let headers = TachiyomiSource.headers(value)
+                guard let headers = try? await tachiyomiHeaders(key, url: url) else { continue }
                 if !headers.isEmpty { out[url] = (url, headers) }
             }
             return out
@@ -569,8 +597,7 @@ extension MangaRuntime {
                 throw TVError.unsupported(L10n.text("The page address is invalid."))
             }
             var request = MangaHTTP.Request(url: target)
-            let value = try await TachiyomiHost.request(key: key, params: ["op": "headers", "url": url])
-            request.headers = TachiyomiSource.headers(value)
+            request.headers = try await tachiyomiHeaders(key, url: url)
             return ImageConfig(id: 0, request: request, onResponse: false, modifyImage: false, onLoadFailed: false)
         }
         shelf.hold(key)

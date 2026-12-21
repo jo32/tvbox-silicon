@@ -242,15 +242,44 @@ public actor EmbeddedJarHost {
         }
     }
 
+    /// Digests whose stored jar this process already verified, with the archive's size:
+    /// every plugin call stores its archive again, and re-reading and re-hashing the whole
+    /// file each time is the same answer. A jar deleted or replaced under us is caught by
+    /// the existence and size check, and verified in full again.
+    private nonisolated static let verifiedJars = VerifiedJars()
+
+    private final class VerifiedJars: @unchecked Sendable {
+        private let lock = NSLock()
+        private var sizes: [String: Int] = [:]
+        func holds(_ digest: String, size: Int) -> Bool { lock.withLock { sizes[digest] == size } }
+        func keep(_ digest: String, size: Int) { lock.withLock { sizes[digest] = size } }
+    }
+
+    /// The stored jar for a digest a caller already knows (an installed source's revision
+    /// is its archive's SHA-256), when it is on disk: the archive itself need not be read
+    /// or hashed again just to name the same file.
+    static func storedJar(digest: String) -> URL? {
+        guard digest.count == 64, digest.allSatisfy({ $0.isHexDigit }) else { return nil }
+        let jar = storageRoot.appendingPathComponent("Jars", isDirectory: true)
+            .appendingPathComponent(digest + ".jar")
+        let size = (try? FileManager.default.attributesOfItem(atPath: jar.path)[.size] as? Int) ?? nil
+        return (size ?? 0) > 0 ? jar : nil
+    }
+
     /// Keeps a downloaded archive as Jars/<SHA-256>.jar, where the host reads it.
     static func store(_ data: Data) throws -> (digest: String, file: URL) {
         let digest = PluginChecksum.sha256(data)
         let archives = storageRoot.appendingPathComponent("Jars", isDirectory: true)
         try FileManager.default.createDirectory(at: archives, withIntermediateDirectories: true)
         let jar = archives.appendingPathComponent(digest + ".jar")
+        let storedSize = (try? FileManager.default.attributesOfItem(atPath: jar.path)[.size] as? Int) ?? nil
+        if verifiedJars.holds(digest, size: data.count), storedSize == data.count {
+            return (digest, jar)
+        }
         if (try? Data(contentsOf: jar)).map(PluginChecksum.sha256) != digest {
             try data.write(to: jar, options: .atomic)
         }
+        verifiedJars.keep(digest, size: data.count)
         return (digest, jar)
     }
 
