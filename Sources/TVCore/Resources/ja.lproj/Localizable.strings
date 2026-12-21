@@ -4769,3 +4769,5 @@
 "A source chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "ここで選んだソースだけをこの作品で検索します（検索対象に含まれていなくても検索します）。";
 "Reset to Default" = "デフォルトに戻す";
 "This source can’t be saved. Choose another source or reset to default." = "このソースは保存できません。別のソースを選ぶか、初期設定に戻してください。";
+"The plugin runtime is busy. Wait for the current source." = "プラグインの実行環境が使用中です。現在のソースの処理が終わるまでお待ちください。";
+"The source took too long to respond." = "ソースの応答がタイムアウトしました。";

@@ -4769,3 +4769,5 @@
 "A source chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "여기서 고른 소스만 이 작품에서 검색합니다. 검색할 소스에서 빠져 있어도 검색합니다.";
 "Reset to Default" = "기본값으로 재설정";
 "This source can’t be saved. Choose another source or reset to default." = "이 소스를 저장할 수 없습니다. 다른 소스를 선택하거나 기본값으로 재설정하세요.";
+"The plugin runtime is busy. Wait for the current source." = "플러그인 실행 환경이 사용 중입니다. 현재 소스의 처리가 끝날 때까지 기다려 주세요.";
+"The source took too long to respond." = "소스 응답 시간이 초과되었습니다.";
