@@ -4675,3 +4675,5 @@
 "Priority Order" = "優先順序";
 "Left Out" = "不參與自動選擇";
 "When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "開始播放且尚未為這部影片選過字幕時，會自動依此順序選擇第一類字幕。拖曳可調整順序（Apple TV 上長按移動），取消勾選則不參與。點「還原為標準順序」會關閉自動依優先順序選擇。";
+"Hide Fast Lines" = "隱藏極速線路";
+"Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed." = "在選集線路中隱藏「極速」「流暢」等快速線路，只列出原畫等高清線路。";
