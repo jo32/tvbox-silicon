@@ -70,11 +70,12 @@ final class FestivalMotion {
     }
 
     func step(to date: Date) {
-        defer { last = date }
-        guard let last else { return }
+        guard let last else { self.last = date; return }
+        // Another timeline already drew this frame.
+        guard date > last else { return }
+        self.last = date
         // A long gap (a paused timeline) is taken as one short frame rather than a leap.
         let dt = min(1.0 / 20, date.timeIntervalSince(last))
-        guard dt > 0 else { return }
         time += dt
         readSensors()
         let breeze = 10 + 26 * sin(time * 0.23) * sin(time * 0.071 + 1)
