@@ -154,7 +154,13 @@ public enum MangaJump: Hashable, Sendable {
 
 /// What an installed source offers, as its script describes itself.
 public struct MangaSourceInfo: Sendable {
-    public struct ExplorePage: Sendable, Hashable { public var title: String; public var type: String; public var paged: Bool }
+    public struct ExplorePage: Sendable, Hashable {
+        public var title: String; public var type: String; public var paged: Bool
+        /// Second-level filters the page itself declares (`optionList`, as `categoryComics` and
+        /// `search` already carry): a `multi-select` stacks several picks, a `select` picks one.
+        /// Empty for the Venera pages that declare none, which browse exactly as before.
+        public var options: [Option] = []
+    }
     public struct Option: Sendable, Hashable {
         public var type: String
         public var label: String
@@ -246,7 +252,7 @@ public struct MangaSourceInfo: Sendable {
         name = MangaValue.string(item["name"]) ?? key
         version = MangaValue.string(item["version"]) ?? ""
         translation = (item["translation"] as? [String: Any] ?? [:]).compactMapValues { MangaValue.string($0) }
-        explore = (item["explore"] as? [[String: Any]] ?? []).map { ExplorePage(title: MangaValue.string($0["title"]) ?? "", type: MangaValue.string($0["type"]) ?? "", paged: $0["paged"] as? Bool ?? true) }
+        explore = (item["explore"] as? [[String: Any]] ?? []).map { ExplorePage(title: MangaValue.string($0["title"]) ?? "", type: MangaValue.string($0["type"]) ?? "", paged: $0["paged"] as? Bool ?? true, options: Self.options($0["optionList"])) }
         let category = item["category"] as? [String: Any]
         categoryTitle = category.flatMap { MangaValue.string($0["title"]) }
         categoryParts = (category?["parts"] as? [[String: Any]] ?? []).map { part in

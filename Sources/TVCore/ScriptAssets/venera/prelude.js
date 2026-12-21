@@ -259,7 +259,8 @@ function describe() {
     try { locale = APP.locale; } catch {}
     return {
         name: s.name, key: s.key, version: s.version, minAppVersion: s.minAppVersion ?? '', url: s.url ?? '',
-        explore: (s.explore || []).map(page => ({ title: page.title ?? '', type: page.type ?? 'multiPageComicList', paged: typeof page.load === 'function' })),
+        explore: (s.explore || []).map(page => ({ title: page.title ?? '', type: page.type ?? 'multiPageComicList', paged: typeof page.load === 'function',
+            optionList: describeOptions(page.optionList) })),
         category,
         categoryComics: s.categoryComics ? { optionList: describeOptions(s.categoryComics.optionList),
             ranking: s.categoryComics.ranking ? { options: (s.categoryComics.ranking.options || []).map(String), paged: typeof s.categoryComics.ranking.load === 'function' } : null } : null,

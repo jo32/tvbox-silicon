@@ -21,3 +21,21 @@ import Testing
     #expect(MangaSourceInfo.Option.decodeMulti("[\"a\",\"b\"]") == ["a", "b"])
     #expect(MangaSourceInfo.Option.decodeMulti("not json") == [])
 }
+
+/// An explore page may declare second-level filters in its own `optionList` (the extension beyond
+/// Venera, whose explore pages carry none): they parse like category/search options, multi-select
+/// included, and a page declaring none stays option-free.
+@Test func mangaExplorePageOptions() throws {
+    let info = try MangaSourceInfo(["key": "exploretest", "name": "Explore Test",
+                                    "explore": [["title": "Latest", "type": "multiPageComicList", "paged": true,
+                                                 "optionList": [["type": "multi-select", "label": "tags",
+                                                                 "options": ["a-Alpha", "b-Beta"], "default": ["a"]],
+                                                                ["type": "select", "label": "sort",
+                                                                 "options": ["new-New", "hot-Hot"]]]],
+                                                ["title": "Plain", "type": "multiPageComicList", "paged": true]]])
+    #expect(info.explore[0].options.count == 2)
+    #expect(info.explore[0].options[0].isMultiSelect)
+    #expect(info.explore[0].options[0].defaultOptionValue == "[\"a\"]")
+    #expect(info.explore[0].options[1].defaultOptionValue == "new")
+    #expect(info.explore[1].options.isEmpty)
+}

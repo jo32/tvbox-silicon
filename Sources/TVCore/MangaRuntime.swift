@@ -280,15 +280,18 @@ public actor MangaRuntime {
 // MARK: - The Venera API, typed
 
 extension MangaRuntime {
-    public func explore(_ key: String, page index: Int, cursor: MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage) {
-        let kept = "\(key)|explore|\(index)"
+    /// `options` are the picks for the second-level filters an explore page declares in its own
+    /// `optionList` (a `multi-select` value is the JSON array string, as in search); a page that
+    /// declares none is called exactly as Venera calls it, with no extra argument.
+    public func explore(_ key: String, page index: Int, options: [String] = [], cursor: MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage) {
+        let kept = "\(key)|explore|\(index)|\(options.joined(separator: "\u{1}"))"
         if cursor == nil, let entry = exploreKept[kept], Date().timeIntervalSince(entry.date) < 10 * 60 { return entry.value }
-        let value = try await exploreAfresh(key, page: index, cursor: cursor)
+        let value = try await exploreAfresh(key, page: index, options: options, cursor: cursor)
         if cursor == nil { exploreKept[kept] = (Date(), value) }
         return value
     }
 
-    private func exploreAfresh(_ key: String, page index: Int, cursor: MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage) {
+    private func exploreAfresh(_ key: String, page index: Int, options: [String], cursor: MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage) {
         if isPython(key) {
             // The home list `homeContent` answered with; it does not page.
             guard index == 0, cursor == nil else { return ([], MangaPage(comics: [], next: nil)) }
@@ -306,9 +309,12 @@ extension MangaRuntime {
         let info = try await info(key)
         guard info.explore.indices.contains(index) else { return ([], MangaPage(comics: [], next: nil)) }
         let page = info.explore[index]
+        // Only a page that declared filters receives them, as `load(page, options)` /
+        // `loadNext(next, options)`; undeclared pages keep Venera's one-argument call.
+        let picks: [Any?] = page.options.isEmpty ? [] : [page.options.enumerated().map { options.indices.contains($0.offset) ? options[$0.offset] : $0.element.defaultOptionValue }]
         switch page.type {
         case "multiPartPage", "singlePageWithMultiPart":
-            let value = try await call(key, "explore.\(index).load", [NSNull()])
+            let value = try await call(key, "explore.\(index).load", [NSNull()] + picks)
             if let parts = value as? [Any] {
                 return (parts.compactMap { Self.shelf($0, source: key) }, MangaPage(comics: [], next: nil))
             }
@@ -318,7 +324,7 @@ extension MangaRuntime {
         case "mixed":
             let number: Int
             if case .page(let value) = cursor { number = value } else { number = 1 }
-            let value = try await call(key, "explore.\(index).load", [number]) as? [String: Any]
+            let value = try await call(key, "explore.\(index).load", [number] + picks) as? [String: Any]
             var shelves: [MangaShelf] = [], comics: [MangaComic] = []
             for part in value?["data"] as? [Any] ?? [] {
                 if part is [Any] { comics += MangaComic.list(part, source: key) } else if let shelf = Self.shelf(part, source: key) { shelves.append(shelf) }
@@ -326,7 +332,7 @@ extension MangaRuntime {
             let maxPage = MangaValue.int(value?["maxPage"])
             return (shelves, MangaPage(comics: comics, next: maxPage.map { number < $0 ? .page(number + 1) : nil } ?? nil))
         default:
-            return ([], try await list(key, page.paged ? "explore.\(index).load" : "explore.\(index).loadNext", cursor: cursor, paged: page.paged) { $0 })
+            return ([], try await list(key, page.paged ? "explore.\(index).load" : "explore.\(index).loadNext", cursor: cursor, paged: page.paged) { $0 + picks })
         }
     }
 

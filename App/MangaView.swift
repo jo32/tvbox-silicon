@@ -148,8 +148,12 @@ struct MangaSourceBrowse: View {
     @State private var loadingShelves = false
     /// The explore page answered, so no shelves means it had none rather than that it hasn't loaded yet.
     @State private var shelvesLoaded = false
-    /// The explore page the shelves hold, so coming back to this tab does not fetch them again (#4711).
-    @State private var loadedPage: Int?
+    /// Second-level filter picks per explore page, for pages that declare an `optionList`:
+    /// a `multi-select` stacks several tags, a `select` picks one. Undeclared pages show no row.
+    @State private var optionValues: [Int: [String]] = [:]
+    /// The page-and-picks the shelves hold, so coming back to this tab does not fetch them again
+    /// (#4711) and changing a second-level pick does.
+    @State private var loadedShelvesKey: String?
     @State private var shelfFailure: String?
 
     private var explorePinScope: String { PinnedTabs.scope(kind: "mangaExplore", owner: source) }
@@ -292,6 +296,13 @@ struct MangaSourceBrowse: View {
                          message: L10n.text("This source has no explore page. Search it, or open its categories."))
         } else {
             let item = info.explore[min(page, info.explore.count - 1)]
+            let values = optionValues[page] ?? MangaOptionRows.defaults(item.options)
+            VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            if !item.options.isEmpty {
+                MangaOptionRows(options: item.options, info: info, values: Binding(
+                    get: { optionValues[page] ?? MangaOptionRows.defaults(item.options) },
+                    set: { optionValues[page] = $0 }))
+            }
             switch item.type {
             case "multiPartPage", "singlePageWithMultiPart":
                 VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
@@ -308,11 +319,13 @@ struct MangaSourceBrowse: View {
                         MangaShelfRow(title: info.text(shelf.title), comics: shelf.comics, route: shelfRoute(shelf, info))
                     }
                 }
-                .task(id: page) { await loadShelves() }
+                .task(id: "\(page)-\(values.joined(separator: ","))") { await loadShelves() }
             case "mixed":
-                MangaMixedPage(source: source, page: page)
+                MangaMixedPage(source: source, page: page, options: values)
             default:
-                MangaComicGrid(load: { cursor in try await MangaRuntime.shared.explore(source, page: page, cursor: cursor).page }, id: "\(source)-\(page)")
+                MangaComicGrid(load: { cursor in try await MangaRuntime.shared.explore(source, page: page, options: values, cursor: cursor).page },
+                               id: "\(source)-\(page)-\(values.joined(separator: ","))")
+            }
             }
         }
     }
@@ -321,19 +334,21 @@ struct MangaSourceBrowse: View {
         // The task runs again on every appearance; the page already held needs no refetch (#4711).
         // A failed load records nothing, so Try Again still retries.
         let requested = page
-        guard loadedPage != requested else { return }
+        let values = optionValues[requested] ?? []
+        let key = "\(requested)-\(values.joined(separator: ","))"
+        guard loadedShelvesKey != key else { return }
         loadingShelves = true; shelfFailure = nil; shelvesLoaded = false
         defer { loadingShelves = false }
         do {
-            let result = try await MangaRuntime.shared.explore(source, page: requested, cursor: nil)
+            let result = try await MangaRuntime.shared.explore(source, page: requested, options: values, cursor: nil)
             await MangaImages.shared.prepareCovers(source: source, urls: result.shelves.flatMap { $0.comics.map(\.cover) })
             shelves = result.shelves
             shelvesLoaded = true
-            loadedPage = requested
+            loadedShelvesKey = key
         } catch {
             // Not this page any more: going back to the page held before must fetch it again, not show
             // this failure as its shelves.
-            shelves = []; shelfFailure = error.mangaMessage; loadedPage = nil
+            shelves = []; shelfFailure = error.mangaMessage; loadedShelvesKey = nil
         }
     }
 }
@@ -342,6 +357,7 @@ struct MangaSourceBrowse: View {
 private struct MangaMixedPage: View {
     let source: String
     let page: Int
+    var options: [String] = []
     @State private var shelves: [MangaShelf] = []
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
@@ -349,10 +365,10 @@ private struct MangaMixedPage: View {
                 MangaShelfRow(title: shelf.title, comics: shelf.comics, route: Route { AnyView(MangaShelfPage(title: shelf.title, comics: shelf.comics)) })
             }
             MangaComicGrid(load: { cursor in
-                let result = try await MangaRuntime.shared.explore(source, page: page, cursor: cursor ?? .page(1))
+                let result = try await MangaRuntime.shared.explore(source, page: page, options: options, cursor: cursor ?? .page(1))
                 if cursor == nil { await MainActor.run { shelves = result.shelves } }
                 return result.page
-            }, id: "\(source)-mixed-\(page)")
+            }, id: "\(source)-mixed-\(page)-\(options.joined(separator: ","))")
         }
     }
 }
