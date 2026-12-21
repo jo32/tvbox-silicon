@@ -1147,11 +1147,14 @@ struct FormSettingsView: View {
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
+    // Hides recognized fast lines when another line remains (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     /// The language picked here, "" for the system's.
     @State private var language = AppLanguage.launched
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
+    @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
     #endif
     #if os(iOS)
     /// Whether Trakt has a sign-in, for its tile; read again whenever Settings shows.
@@ -1516,7 +1519,8 @@ struct FormSettingsView: View {
                 .accessibilityIdentifier("settings.keepControlsVisible")
                 .settingsAnchor(.playbackRow("keepControls"))
                 // How long the controls stay up after the last interaction. 0 is the desktop's own delay.
-                Picker(selection: $controlsHideDelay) {
+                // A 3.5 s value saved before that choice was removed reads as 3 s (#6873).
+                Picker(selection: Binding(get: { PlayerControlsHideDelay.normalized(controlsHideDelay) }, set: { controlsHideDelay = $0 })) {
                     Text(L10n.text("Default")).tag(0.0)
                     ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
                 } label: {
@@ -1524,6 +1528,15 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.controlsHideDelay")
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
+                .onAppear { PlayerControlsHideDelay.migrate() }
+                // Hides recognized fast lines when another line remains (#4447).
+                Toggle(isOn: $hideFastLines) {
+                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Hide Fast Lines"),
+                              subtitle: L10n.text("Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.hideFastLines")
+                .settingsAnchor(.playbackRow("hideFastLines"))
                 // The desktop player's skip buttons step by this much.
                 Picker(selection: Binding(get: { SkipInterval.seconds(skipInterval) }, set: { skipInterval = $0 })) {
                     ForEach(SkipInterval.choices, id: \.self) { Text(L10n.text("%lld s", Int($0))).tag($0) }
@@ -1572,6 +1585,9 @@ struct FormSettingsView: View {
                 // Which languages online subtitle search shows, in what order (#6262).
                 FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
                     .settingsAnchor(.subtitleLanguages)
+                // The subtitle kinds automatic picking tries, in the viewer's order (#8289).
+                FormLink(symbol: "list.bullet", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                    .settingsAnchor(.subtitlePriority)
                 SubtitleTranslationEnginePicker()
                     .settingsAnchor(.translationEngine)
                 // Dolby Vision 7 with a full enhancement layer: both layers composed in AetherEngine (Docs/dolby-vision-fel.md).
@@ -2027,6 +2043,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     /// Expand Category Filters, on the Appearance page (#2113).
     case categoryFilterRows
     case contentScript
+    case detailScript
     /// Which sites' scores show (#5393), on the Appearance page.
     case ratingSources
     case playback
@@ -2049,6 +2066,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case subtitleStyle
     case subtitleSources
     case subtitleLanguages
+    case subtitlePriority
     case translationEngine
     case sharperPicture
     case smoothMotion
@@ -2116,7 +2134,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .mediaBadges, .categoryFilterRows, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -2143,8 +2161,8 @@ enum SettingsRowAnchor {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
             .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
-            .tabBarLabels, .collapseTabBar, .language, .contentScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
-            .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .translationEngine, .sharperPicture,
+            .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
+            .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
         ]
@@ -2272,6 +2290,7 @@ private extension FormSettingsView {
             }
         }
         if ContentText.offered { contentScriptToggle }
+        if DetailScript.offered() { detailScriptToggle }
     }
 
     var contentScriptToggle: some View {
@@ -2282,6 +2301,18 @@ private extension FormSettingsView {
         .settingsSwitch()
         .accessibilityIdentifier("settings.contentScript")
         .settingsAnchor(.contentScript)
+    }
+
+    /// Optional conversion for the synopsis alone (#8290, #8291).
+    var detailScriptToggle: some View {
+        Toggle(isOn: $detailDescriptionScript) {
+            FormLabel(symbol: "text.alignleft", tint: .blue, title: L10n.text("Detail Description Follows the App's Language"),
+                      subtitle: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
+        }
+        .settingsSwitch()
+        .disabled(showsContentInAppScript)
+        .accessibilityIdentifier("settings.detailScript")
+        .settingsAnchor(.detailScript)
     }
     #endif
 
@@ -2390,7 +2421,7 @@ private extension FormSettingsView {
             add(.extra(.lxSource(source)), title: source.info.name, section: L10n.text("Music"),
                 keywords: ["music", "lx", "洛雪", "音乐"])
         }
-        if !MangaStore.shared.repositories.isEmpty {
+        if !MangaStore.shared.repositories.isEmpty || !MangaStore.shared.sources.isEmpty {
             for repo in MangaStore.shared.repositories {
                 add(.extra(.manga(repo)), title: MangaSources.title(of: repo), section: L10n.text("Manga"),
                     keywords: ["manga", "comic", "漫画"])
@@ -2531,12 +2562,16 @@ private extension FormSettingsView {
             keywords: ["controls", "visible", "控制", "常显"])
         add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
             keywords: ["controls", "hide", "delay", "timer", "控制", "隐藏", "延迟"])
+        add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
+            keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
             keywords: ["subtitle", "style", "font", "字幕", "样式"])
         add(.playbackRow("subtitleSources"), title: L10n.text("Subtitle Sources"), section: secPlayback,
             keywords: ["subtitle", "source", "search", "字幕", "来源"])
         add(.playbackRow("subtitleLanguages"), title: L10n.text("Subtitle Languages"), section: secPlayback,
             keywords: ["subtitle", "language", "order", "字幕", "语言", "繁体", "简体"])
+        add(.playbackRow("subtitlePriority"), title: L10n.text("Subtitle Priority"), section: secPlayback,
+            keywords: ["subtitle", "priority", "order", "bilingual", "translated", "字幕", "优先", "优先级", "双语", "繁体", "简体"])
         if SubtitleTranslationEngine.onDeviceAvailable {
             add(.playbackRow("translationEngine"), title: L10n.text("Translation Engine"), section: secPlayback, subtitle: SubtitleTranslationEngine.note,
                 keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕", "边看边译", "边看边翻译"])
@@ -2588,6 +2623,10 @@ private extension FormSettingsView {
             add(.contentScript, title: L10n.text("Show Source Text in the App's Script"), section: secGeneral,
                 keywords: ["simplified", "traditional", "script", "convert", "简体", "繁体", "繁體", "简繁", "繁簡", "转换", "轉換"])
         }
+        if DetailScript.offered() {
+            add(.detailScript, title: L10n.text("Detail Description Follows the App's Language"), section: secGeneral,
+                keywords: ["detail", "description", "synopsis", "overview", "simplified", "traditional", "script", "convert", "简介", "詳情", "详情", "繁简", "简体", "繁体", "轉換", "转换"])
+        }
         if #available(iOS 26, *) {
             add(.collapseTabBar, title: L10n.text("Collapse Tab Bar When Scrolling"), section: secGeneral,
                 keywords: ["tab", "collapse", "scroll", "标签栏", "收起", "滚动"])
@@ -2598,6 +2637,10 @@ private extension FormSettingsView {
         if ContentText.offered {
             add(.contentScript, title: L10n.text("Show Source Text in the App's Script"), section: secGeneral,
                 keywords: ["simplified", "traditional", "script", "convert", "简体", "繁体", "繁體", "简繁", "繁簡", "转换", "轉換"])
+        }
+        if DetailScript.offered() {
+            add(.detailScript, title: L10n.text("Detail Description Follows the App's Language"), section: secGeneral,
+                keywords: ["detail", "description", "synopsis", "overview", "simplified", "traditional", "script", "convert", "简介", "詳情", "详情", "繁简", "简体", "繁体", "轉換", "转换"])
         }
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
@@ -2634,6 +2677,8 @@ private extension FormSettingsView {
             keywords: ["controls", "visible", "hide", "控件", "常显"])
         add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏", "延迟"])
+        add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
+            keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
         add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
             keywords: ["skip", "seek", "interval", "快进", "快退", "间隔"])
         add(.playbackRow("holdSpeed"), title: L10n.text("Touch and Hold Speed"), section: secPlayback,
@@ -2650,6 +2695,8 @@ private extension FormSettingsView {
             keywords: ["subtitle", "search", "shooter", "opensubtitles", "字幕", "刮削", "搜索"])
         add(.subtitleLanguages, title: L10n.text("Subtitle Languages"), section: secPlayback,
             keywords: ["subtitle", "language", "order", "字幕", "语言", "繁体", "简体"])
+        add(.subtitlePriority, title: L10n.text("Subtitle Priority"), section: secPlayback,
+            keywords: ["subtitle", "priority", "order", "bilingual", "translated", "字幕", "优先", "优先级", "双语", "繁体", "简体"])
         if SubtitleTranslationEngine.onDeviceAvailable {
             add(.translationEngine, title: L10n.text("Translation Engine"), section: secPlayback, subtitle: SubtitleTranslationEngine.note,
                 keywords: ["translate", "translation", "on-device", "offline", "subtitle", "翻译", "本地", "离线", "字幕", "边看边译", "边看边翻译"])
@@ -2806,6 +2853,8 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
+    // Hides recognized fast lines when another line remains (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
@@ -3076,8 +3125,9 @@ struct PlaybackSettingsView: View {
                 .settingsAnchor(.playbackRow("keepControls"))
                 #if !os(tvOS)
                 // How long the controls stay up after the last interaction (#3108). 0 is each place's own delay.
-                // Not on Apple TV: AVKit's own transport bar decides when it hides there.
-                Picker(selection: $controlsHideDelay) {
+                // Not on Apple TV: AVKit's own transport bar decides when it hides there. A 3.5 s value saved
+                // before that choice was removed reads as 3 s (#6873).
+                Picker(selection: Binding(get: { PlayerControlsHideDelay.normalized(controlsHideDelay) }, set: { controlsHideDelay = $0 })) {
                     Text(L10n.text("Default")).tag(0.0)
                     ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
                 } label: {
@@ -3085,7 +3135,16 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.controlsHideDelay")
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
+                .onAppear { PlayerControlsHideDelay.migrate() }
                 #endif
+                // Hides recognized fast lines when another line remains (#4447).
+                Toggle(isOn: $hideFastLines) {
+                    FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Hide Fast Lines"),
+                              subtitle: L10n.text("Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.hideFastLines")
+                .settingsAnchor(.playbackRow("hideFastLines"))
             }
             // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
             // Picture in Picture's button goes with its switch above.
@@ -3166,6 +3225,8 @@ struct PlaybackSettingsView: View {
                     .settingsAnchor(.playbackRow("subtitleSources"))
                 FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
                     .settingsAnchor(.playbackRow("subtitleLanguages"))
+                FormLink(symbol: "list.bullet", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                    .settingsAnchor(.playbackRow("subtitlePriority"))
                 Toggle(isOn: $showsPlaybackInfo) {
                     FormLabel(symbol: "info.circle.fill", tint: .blue, title: L10n.text("Show Video Info"))
                 }
@@ -3302,6 +3363,7 @@ struct AppearanceSettingsView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @AppStorage(CategoryFilterRows.key) private var expandsCategoryFilters = false
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
+    @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
     /// The language picked here, "" for the system's (#3617).
     @State private var language = AppLanguage.launched
     var body: some View {
@@ -3351,6 +3413,16 @@ struct AppearanceSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.contentScript")
                     .settingsAnchor(.contentScript)
+                }
+                if DetailScript.offered() {
+                    Toggle(isOn: $detailDescriptionScript) {
+                        FormLabel(symbol: "text.alignleft", tint: .blue, title: L10n.text("Detail Description Follows the App's Language"),
+                                  subtitle: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
+                    }
+                    .settingsSwitch()
+                    .disabled(showsContentInAppScript)
+                    .accessibilityIdentifier("settings.detailScript")
+                    .settingsAnchor(.detailScript)
                 }
             }
             SettingsGroup(footer: MediaBadgeSetting.note) {
@@ -4401,12 +4473,15 @@ struct TVSettingsView: View {
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
+    @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     // Both already steer playback here (ad segments are cut, the controls can stay up) but had no row.
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     // The player's video tags are their own switch, apart from Media Badges (#6483).
     @StoredSetting(PlaybackTags.key) private var showsTags = true
+    // Leaves the fast lines out of the line picker (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
 
     var body: some View {
         TVSettingsLayout {
@@ -4474,6 +4549,13 @@ struct TVSettingsView: View {
                         .accessibilityIdentifier("settings.contentScript")
                 }
             }
+            if DetailScript.offered() {
+                TVSettingsSection(footer: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language.")) {
+                    TVSettingsToggle(title: L10n.text("Detail Description Follows the App's Language"), isOn: $detailDescriptionScript)
+                        .disabled(showsContentInAppScript)
+                        .accessibilityIdentifier("settings.detailScript")
+                }
+            }
             TVSettingsSection(title: L10n.text("Playback"), footer: playbackFooter) {
                 if store.extrasUnlocked {
                     TVSettingsToggle(title: L10n.text("Show Danmaku"), isOn: $showsDanmaku)
@@ -4491,6 +4573,8 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.skipAds")
                 TVSettingsToggle(title: L10n.text("Keep Controls Visible"), isOn: $keepsControlsVisible)
                     .accessibilityIdentifier("settings.keepControlsVisible")
+                TVSettingsToggle(title: L10n.text("Hide Fast Lines"), isOn: $hideFastLines)
+                    .accessibilityIdentifier("settings.hideFastLines")
                 TVSettingsLink(title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
             }
@@ -4543,6 +4627,8 @@ struct TVSettingsView: View {
             TVSettingsSection(footer: L10n.text("Shows the video's format, resolution, frame rate and bitrate in a corner of the player.") + " " + L10n.text("Shows the download speed and the video's bitrate on one small line in a corner of the player.") + " " + L10n.text("Video Tags are the short labels above the progress bar in full screen, such as 4K and H265.")) {
                 TVSettingsLink(title: L10n.text("Subtitle Style")) { SubtitleStyleView() }
                 TVSettingsLink(title: L10n.text("Subtitle Sources")) { SubtitleSourcesView() }
+                TVSettingsLink(title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                    .accessibilityIdentifier("settings.subtitlePriority")
                 TVSettingsToggle(title: L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
                 // Each time it shows, it goes again after this long (#3035).
                 if showsPlaybackInfo {

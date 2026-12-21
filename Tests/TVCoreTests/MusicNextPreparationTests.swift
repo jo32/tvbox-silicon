@@ -43,6 +43,15 @@ import Testing
         #expect(await preparation.take(for: "old") == nil)
     }
 
+    @Test func qualityChangeReplacesTheSameSongsLookup() async {
+        let preparation = MusicNextPreparation()
+        preparation.prepare(for: "next", quality: .high) { Self.selection("next") }
+        preparation.prepare(for: "next", quality: .standard) { Self.selection("next") }
+        #expect(preparation.quality == .standard)
+        #expect(await preparation.take(for: "next") != nil)
+        #expect(preparation.quality == nil)
+    }
+
     @Test func failedPreparationFallsBackWithoutASelection() async {
         let preparation = MusicNextPreparation()
         preparation.prepare(for: "next") { throw MusicProviderError.noResource }

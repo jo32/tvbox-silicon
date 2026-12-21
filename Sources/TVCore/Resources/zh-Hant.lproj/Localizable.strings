@@ -588,6 +588,8 @@
 "Play %@" = "播放 %@";
 "Cache Episodes" = "快取劇集";
 "Select All" = "全選";
+"Expand All" = "全部展開";
+"Collapse All" = "全部摺疊";
 "Deselect All" = "取消全選";
 "Download Chapters" = "下載章節";
 "Select Chapters to Download" = "選擇要下載的章節";
@@ -1705,6 +1707,7 @@
 "The source returned no details for this comic." = "漫畫源沒有回傳這部漫畫的詳情。";
 "The source sent something that is not an image." = "漫畫源回傳的不是圖片。";
 "This address is not a Venera source list." = "此網址不是 Venera 源列表。";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "此網址是漫畫源列表（%lld 個源），不是單個源。已新增到「安裝來源」，請在那裡選擇要安裝的源。";
 "Not Yet Supported" = "暫不支援";
 "Chapter %@" = "第 %@ 話";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（.js）、TVBox Python 蜘蛛（.py）或 Tachiyomi/Mihon 擴充功能（.jar），每個源讀取一個網站，內容歸該網站所有。";
@@ -4116,6 +4119,7 @@
 "This private script is damaged, or was changed after it was encrypted." = "這個私有腳本已損毀，或在加密後被改動過。";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "顯示觀看者";
+"Show Popular Songs and Albums" = "顯示映匣熱播單曲和專輯";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "在探索頁的封面上顯示看過該作品的人的頭像。關閉後封面上不再顯示，作品詳情頁仍可查看觀看者。";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送：診斷日誌（僅開發者可見），以及「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」和「附帶診斷日誌」。";
@@ -4671,6 +4675,41 @@
 "Not found in music sources" = "音樂來源裡沒有找到";
 "Play All" = "全部播放";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "在聖誕、新年、新春等節日期間，App 會換上節日的配色和裝飾，節日過後恢復你的主題。在下方選擇一個主題，可在下個節日前關閉目前的節日主題。「節日頁面」可把節日的直播、影片和音樂放在「節日」標籤頁，或放在「立即觀看」的一列裡。";
+"Check Live Sources" = "檢測直播源";
+"Not checked" = "未檢測";
+"No answer in time" = "逾時未回應";
+"%lld channels" = "%lld 個頻道";
+"No channels were found in this playlist." = "這個播放清單裡沒有找到頻道。";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "每個直播源只請求一次頻道清單（每次幾個、限時），不會自動隱藏任何源。";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "隱藏的播放清單仍保留在「隱藏或顯示直播」中，可在那裡重新顯示。";
+"Hide %lld Playlists?" = "隱藏 %lld 個直播源？";
+"They stay in Hide or Show Live TV, where they can be shown again." = "它們會留在「隱藏或顯示直播」中，可在那裡重新顯示。";
+"%lld not checked" = "%lld 個未檢測";
+"Hide from Playback History" = "從播放記錄中隱藏";
+"Show in Playback History" = "在播放記錄中顯示";
+"Sources in History" = "播放記錄中的來源";
+"Detail Description Follows the App's Language" = "影片介紹跟隨介面語言";
+"A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "詳情頁的影片介紹會在簡體和繁體中文之間轉換，與 App 的介面語言一致。";
+"Subtitle Priority" = "字幕優先順序";
+"English + Simplified Chinese" = "英簡中";
+"English + Traditional Chinese" = "英繁中";
+"Chinese translated from English" = "英翻中";
+"Chinese (Simplified)" = "簡中";
+"Chinese (Traditional)" = "繁中";
+"Other Subtitles" = "其他字幕";
+"Priority Order" = "優先順序";
+"Left Out" = "不參與自動選擇";
+"When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "開始播放且尚未為這部影片選過字幕時，會自動依此順序選擇第一類字幕。拖曳可調整順序（Apple TV 上長按移動），取消勾選則不參與。點「還原為標準順序」會關閉自動依優先順序選擇。";
+"Hide Fast Lines" = "隱藏極速線路";
+"Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible." = "有其他線路可選時，隱藏標有「極速」「流暢」等字樣的快速線路。無法辨識的線路仍會顯示。";
+"Wi-Fi Audio Quality" = "Wi-Fi 線上音質";
+"Cellular Audio Quality" = "行動數據線上音質";
+"Download Audio Quality" = "下載音質";
+"Follow Default" = "跟隨預設";
+"Per Network" = "依網路";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "行動數據";
+"Other Network" = "其他網路";
 
 /* Checking a subscription before importing it (#3216) */
 "All sources responded" = "所有來源都有回應";

@@ -30,6 +30,7 @@ struct AccountView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StoredSetting(AudienceFaces.key) private var showFaces = true
     @StoredSetting(AudienceFaces.titlePageKey) private var showOnTitlePages = true
+    @StoredSetting(MusicHotShelvesSetting.key) private var showPopularShelves = true
     #if !os(tvOS)
     /// The viewer's own picture (#4038): asked for as the reader asks for its background.
     @State private var choosingPhoto = false
@@ -68,6 +69,7 @@ struct AccountView: View {
                 SettingsGroup(title: L10n.text("Audience"), footer: L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.") + " " + L10n.text("Turn off Show Who Watched on Title Pages to hide them on a title's own page too.")) {
                     showFacesRow
                     titlePageFacesRow
+                    popularShelvesRow
                 }
                 guideSection
                 messages
@@ -513,6 +515,7 @@ struct AccountView: View {
         SettingsGroup(title: L10n.text("Audience"), footer: footer + "\n\n" + L10n.text("Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.") + " " + L10n.text("Turn off Show Who Watched on Title Pages to hide them on a title's own page too.")) {
             showFacesRow
             titlePageFacesRow
+            popularShelvesRow
             #if os(tvOS)
             TVSettingsToggle(title: L10n.text("Share What I Watch"), isOn: sharing)
             if social.sharing { TVSettingsToggle(title: L10n.text("Show History on My Profile"), isOn: history) }
@@ -555,6 +558,19 @@ struct AccountView: View {
             Label { Text(L10n.text("Show Who Watched on Title Pages")) } icon: { SettingsIcon(symbol: "person.2.fill", tint: .orange) }
         }
         .accessibilityIdentifier("account.audience.showOnTitlePages")
+        #endif
+    }
+
+    /// Show Popular Songs and Albums: the Music page's two Popular on Yingxia shelves, on this device only (#8357).
+    @ViewBuilder private var popularShelvesRow: some View {
+        #if os(tvOS)
+        TVSettingsToggle(title: L10n.text("Show Popular Songs and Albums"), isOn: $showPopularShelves)
+            .accessibilityIdentifier("account.audience.showPopularShelves")
+        #else
+        Toggle(isOn: $showPopularShelves) {
+            Label { Text(L10n.text("Show Popular Songs and Albums")) } icon: { SettingsIcon(symbol: "music.note.list", tint: .pink) }
+        }
+        .accessibilityIdentifier("account.audience.showPopularShelves")
         #endif
     }
 

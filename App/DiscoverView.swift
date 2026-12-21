@@ -740,7 +740,12 @@ struct DiscoverView: View {
                 sectionHeading(DiscoverSection.popular.title)
                 #if os(tvOS)
                 DiscoverTVNativeShelf(items: items, identifier: "popular", landscape: false) { item in
-                    if let item { openRoute?(Route { AnyView(DiscoverDetailView(item: item)) }) }
+                    if let item {
+                        openRoute?(Route { AnyView(DiscoverDetailView(item: item)) })
+                    } else {
+                        // See All (the nil item), as the other native shelves open their full page (#8301).
+                        openRoute?(Route { AnyView(PopularListView(items: items)) })
+                    }
                 }.frame(height: 330 + DiscoverLayout.captionHeight + 48)
                 #else
                 DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
@@ -2033,6 +2038,17 @@ private struct DiscoverTVRankingCard: View {
         }
         .frame(width: 720, height: 700)
         .background(Color(white: 0.1)).clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous)).foregroundStyle(.white)
+    }
+}
+
+/// Popular on Yingxia's See All page (#8301): the shelf's titles in the grid the other See All pages use.
+private struct PopularListView: View {
+    let items: [TMDBCatalog.Item]
+    var body: some View {
+        DiscoverTVGrid(title: DiscoverSection.popular.title, items: items, identifier: "discover.popular.title",
+                       showsRating: true, reachedEnd: {}) { EmptyView() } footer: { EmptyView() }
+            .background { DiscoverCanvas(poster: items.first?.poster) }
+            .foregroundStyle(.white).preferredColorScheme(.dark)
     }
 }
 #endif

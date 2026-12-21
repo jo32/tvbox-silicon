@@ -31,6 +31,7 @@ import Testing
         #expect(extensions[0].languages == ["en"])
         #expect(extensions[0].home == "https://example.com")
         #expect(extensions[0].sourceNames == ["A"])
+        #expect(MangaSources.listedCount(data) == 1)
     }
 
     @Test func apkOnlyExtensionIsNotInstallable() throws {
