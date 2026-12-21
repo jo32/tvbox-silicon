@@ -4650,3 +4650,7 @@
 "Licensed" = "정식 라이선스";
 "Upcoming" = "연재 예정";
 "This source lists no categories." = "이 소스에는 카테고리가 없습니다.";
+"Edit ext" = "ext 편집";
+"The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed." = "이 소스의 ext를 JSON으로 편집합니다. 키체인에 이 소스 전용으로 저장되며 저장하면 즉시 적용됩니다. 구독 파일은 변경하지 않습니다.";
+"Use the Subscription's Value" = "구독 원래 값 사용";
+"Enter valid JSON." = "올바른 JSON을 입력하세요.";

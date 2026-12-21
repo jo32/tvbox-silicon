@@ -2296,6 +2296,8 @@ struct SiteView: View {
     #if !os(tvOS)
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
+    /// The source whose ext is being edited (#5071).
+    @State private var editingExt: Site?
     #endif
     /// The source as the subscription shows it now: renamed on this page, it keeps its key and takes the new name.
     private var shownSite: Site { store.subscription?.sites.first { $0.key == site.key } ?? site }
@@ -2553,6 +2555,9 @@ struct SiteView: View {
                     // Its own name and note (#7202), with the subscription's name beside them.
                     Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
                         .accessibilityIdentifier("source.alias." + site.key)
+                    // Its own ext (#5071), stored in the Keychain and applied to the merged subscription at once.
+                    Button { editingExt = shownSite } label: { Label(L10n.text("Edit ext"), menuIcon: "curlybraces") }
+                        .accessibilityIdentifier("source.ext." + site.key)
                     #endif
                     if site.isTelegram { TelegramPromosButton(site: site) }
                 }
@@ -2570,6 +2575,7 @@ struct SiteView: View {
         // An UP主's space names them in its hero; a title over it only repeated it.
         #if !os(tvOS)
         .sheet(item: $naming) { SourceAliasEditor(site: $0, origin: origin) }
+        .sheet(item: $editingExt) { SourceExtEditor(site: $0, origin: origin) }
         #endif
         // Under the viewer's name for it, renamed here too (#7202).
         .screenTitle(isBilibiliSpace ? "" : folder?.name ?? shownSite.name, shown: showsTopTitle).task {

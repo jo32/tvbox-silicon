@@ -4650,3 +4650,7 @@
 "Licensed" = "ライセンス取得済み";
 "Upcoming" = "連載予定";
 "This source lists no categories." = "このソースにはカテゴリがありません。";
+"Edit ext" = "ext を編集";
+"The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed." = "このソースの ext を JSON で編集します。キーチェーンにこのソース専用で保存され、保存するとすぐに反映されます。購読ファイルは変更しません。";
+"Use the Subscription's Value" = "購読の元の値に戻す";
+"Enter valid JSON." = "有効な JSON を入力してください。";

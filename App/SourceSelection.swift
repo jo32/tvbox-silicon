@@ -214,6 +214,89 @@ struct SourceAliasEditor: View {
     }
 }
 
+/// Edit ext for a source (#5071): view and change the `ext` its subscription gives it — an account, a cookie, a
+/// configuration object some sources need — without editing and re-importing the subscription file. Saved in the
+/// Keychain for this source only and applied at once; resetting brings back the subscription's own value.
+struct SourceExtEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let site: Site
+    let origin: URL
+    @State private var text: String
+    @State private var error: String?
+    private var custom: Bool { store.sourceExtOverrides.ext(for: site, origin: origin) != nil }
+
+    init(site: Site, origin: URL) {
+        self.site = site
+        self.origin = origin
+        _text = State(initialValue: site.raw["ext"].map(SourceExtOverrides.formatted) ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent(L10n.text("Source"), value: site.name)
+                }
+                Section {
+                    TextEditor(text: $text)
+                        .font(.system(.callout, design: .monospaced))
+                        .frame(minHeight: 220)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                        .accessibilityIdentifier("source.ext.text")
+                } header: {
+                    Text("ext")
+                } footer: {
+                    Text(L10n.text("The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed."))
+                }
+                if let error {
+                    Section {
+                        Text(error).foregroundStyle(.red)
+                    }
+                }
+                if custom {
+                    Section {
+                        Button(L10n.text("Use the Subscription's Value"), role: .destructive) {
+                            store.sourceExtOverrides.remove(for: site, origin: origin)
+                            dismiss()
+                        }
+                        .accessibilityIdentifier("source.ext.reset")
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(L10n.text("Edit ext"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Save")) { save() }
+                        .fontWeight(.semibold)
+                        .accessibilityIdentifier("source.ext.save")
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 520, height: 520)
+        #endif
+    }
+
+    private func save() {
+        do {
+            let value = try SourceExtOverrides.parse(text)
+            try store.sourceExtOverrides.set(value, for: site, origin: origin)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
 /// Name & Note in a source's menu (#7202); the page that holds the menu shows the editor.
 struct SourceAliasButton: View {
     let site: Site

@@ -4650,3 +4650,7 @@
 "Licensed" = "Licensed";
 "Upcoming" = "Upcoming";
 "This source lists no categories." = "This source lists no categories.";
+"Edit ext" = "Edit ext";
+"The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed." = "The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed.";
+"Use the Subscription's Value" = "Use the Subscription's Value";
+"Enter valid JSON." = "Enter valid JSON.";

@@ -4648,3 +4648,7 @@
 "Licensed" = "已獲授權";
 "Upcoming" = "即將連載";
 "This source lists no categories." = "這個來源沒有列出分類。";
+"Edit ext" = "編輯 ext";
+"The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed." = "以 JSON 編輯該源的 ext。只儲存在鑰匙圈中並僅用於此源，儲存後立即生效；不會改動訂閱檔案。";
+"Use the Subscription's Value" = "還原訂閱原值";
+"Enter valid JSON." = "請輸入有效的 JSON。";
