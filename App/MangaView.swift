@@ -35,6 +35,7 @@ struct MangaView: View {
                             let favorites = store.favoritesByUpdates.prefix(30)
                             MangaShelfRow(title: L10n.text("Favorites"), comics: favorites.map(\.comic),
                                           captions: MangaProgressText.updates(favorites.map(\.comic)), showsSource: store.sources.count > 1,
+                                          newChapters: MangaProgressText.newCounts(favorites.map(\.comic)),
                                           route: Route { AnyView(MangaLibraryView(kind: .favorites)) })
                         }
                         if !store.bookmarks.isEmpty {
@@ -897,7 +898,8 @@ struct MangaLibraryView: View {
                 switch kind {
                 case .favorites:
                     ForEach(store.favoritesByUpdates) { favorite in
-                        MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true)
+                        MangaComicLink(comic: favorite.comic, caption: MangaProgressText.updates([favorite.comic])[favorite.id], showsSource: true,
+                                       newChapters: store.newChapters(favorite.comic))
                             .contextMenu { Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) { store.toggleFavorite(favorite.comic) } }
                     }
                 case .history:
@@ -921,8 +923,18 @@ struct MangaLibraryView: View {
             if kind == .history, !store.history.isEmpty {
                 Button(L10n.text("Clear"), role: .destructive) { store.clearHistory() }
             }
+            if kind == .favorites, !store.favorites.isEmpty {
+                // Ask every favorite's source now, past the six-hour wait: new chapters shouldn't
+                // have to wait for the next automatic round to be badged.
+                Button { store.checkUpdates(force: true) } label: {
+                    if store.checkingUpdates { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                }
+                .disabled(store.checkingUpdates)
+                .accessibilityLabel(L10n.text("Check for Updates…"))
+            }
         }
         #endif
+        .onAppear { if kind == .favorites { store.checkUpdates() } }
     }
 }
 
@@ -940,6 +952,15 @@ enum MangaProgressText {
     static func short(_ progress: MangaLibrary.Progress) -> String {
         let page = L10n.text("p. %d", progress.page + 1)
         return progress.chapterTitle.isEmpty ? page : "\(progress.chapterTitle) · \(page)"
+    }
+    /// New-chapter counts by comic identity, for the covers' badges.
+    @MainActor static func newCounts(_ comics: [MangaComic]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for comic in comics {
+            let count = MangaStore.shared.newChapters(comic)
+            if count > 0 { counts[comic.identity] = count }
+        }
+        return counts
     }
     /// "3 new" under the favorites that have new chapters, by comic.
     @MainActor static func updates(_ comics: [MangaComic]) -> [String: String] {
