@@ -817,12 +817,12 @@ struct NovelReaderView: View {
                 ProgressView().appControlSize(.large)
             }
             #if os(tvOS)
-            // Apple TV: Text's options take the right side of the screen and the bar steps away, so the page shows
-            // beside them as they change.
-            if chrome, panel == .text {
+            // Apple TV: Text's and Theme's options take the right side of the screen and the bar steps away, so the
+            // page shows beside them as they change.
+            if chrome, panel == .text || panel == .theme {
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    textSidePanel
+                    if panel == .text { textSidePanel } else { themeSidePanel }
                 }
                 .transition(.move(edge: .trailing))
             } else if chrome {
@@ -866,8 +866,12 @@ struct NovelReaderView: View {
         }
         // Into the side panel when it opens, and back to Text when Back closes it.
         .onChange(of: panel) { old, new in
-            guard new == .text || old == .text else { return }
-            Task { try? await Task.sleep(for: .milliseconds(80)); controlFocus = new == .text ? "side.first" : "text" }
+            let side: Set<Panel?> = [.text, .theme]
+            guard side.contains(new) || side.contains(old) else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(80))
+                controlFocus = side.contains(new) ? "side.first" : old == .text ? "text" : "theme"
+            }
         }
         #endif
         .sheet(isPresented: $showContents) {
@@ -1892,10 +1896,7 @@ struct NovelReaderView: View {
         let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font
         let offered = NovelFontChoice.allCases.filter { $0 != .custom || fonts.hasCustomFont }
         let highlight = NovelDialogueHighlight.enabled
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 44) {
-                Text(L10n.text("Text")).font(.system(size: 44, weight: .bold)).padding(.leading, 28)
-                    .accessibilityAddTraits(.isHeader)
+        return sidePanel(L10n.text("Text")) {
                 TVSettingsSection {
                     sideStepper(L10n.text("Font Size"), value: $store.fontSize, range: NovelStore.fontRange, step: 1, first: true) { "\(Int($0))" }
                     sideStepper(L10n.text("Line Spacing"), value: $store.lineHeight, range: NovelStore.lineHeightRange, step: 0.05) { String(format: "%.2f", $0) }
@@ -1935,6 +1936,77 @@ struct NovelReaderView: View {
                         get: { highlight }, set: { NovelDialogueHighlight.enabled = $0; model.reconvert() }))
                     if highlight { dialogueColorRows }
                 }
+        }
+    }
+
+    /// Theme on Apple TV, as Text: the appearance, the page themes as rows each showing its colours, and the text and
+    /// page colours that can be set apart from the theme.
+    private var themeSidePanel: some View {
+        let pair = activeTheme.colors(dark: dark)
+        return sidePanel(L10n.text("Theme")) {
+            TVSettingsSection(title: L10n.text("Appearance")) {
+                ForEach(NovelAppearance.allCases) { appearance in
+                    TVSettingsAction(title: appearance.title, value: store.appearance == appearance ? "✓" : nil) { store.appearance = appearance }
+                        .focused($controlFocus, equals: appearance == NovelAppearance.allCases.first ? "side.first" : nil)
+                        .accessibilityAddTraits(store.appearance == appearance ? .isSelected : [])
+                }
+            }
+            // In Automatic the first list is the day's light half and a second picks the dark one (#3230).
+            themeRows(store.appearance == .automatic ? L10n.text("Light Theme") : L10n.text("Theme"),
+                      dark: store.appearance == .automatic ? false : dark, selection: store.theme) { store.theme = $0 }
+            if store.appearance == .automatic {
+                themeRows(L10n.text("Dark Theme"), dark: true, selection: store.darkTheme ?? store.theme) { store.darkTheme = $0 }
+            }
+            TVSettingsSection(title: L10n.text("Text Color")) {
+                ForEach(NovelTextColor.allCases) { choice in
+                    colorChoiceRow(choice.title, text: choice.color ?? pair.text, page: colors.background,
+                                   selected: store.textColor == choice) { store.textColor = choice }
+                }
+            }
+            TVSettingsSection(title: L10n.text("Page Color")) {
+                ForEach(NovelPageColor.allCases) { choice in
+                    colorChoiceRow(choice.title, text: colors.text, page: choice.color ?? pair.background,
+                                   selected: store.pageColor == choice) { store.pageColor = choice }
+                }
+            }
+        }
+    }
+
+    private func themeRows(_ title: String, dark: Bool, selection: NovelTheme, set: @escaping (NovelTheme) -> Void) -> some View {
+        TVSettingsSection(title: title) {
+            ForEach(NovelTheme.allCases) { theme in
+                let swatch = theme.colors(dark: dark)
+                colorChoiceRow(theme.title, text: swatch.text, page: swatch.background, selected: selection == theme) { set(theme) }
+            }
+        }
+    }
+
+    /// A choice drawn as "Aa" in its text colour on its page colour, with a tick on the chosen one.
+    private func colorChoiceRow(_ title: String, text: Color, page: Color, selected: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            HStack(spacing: 22) {
+                Text("Aa").font(.system(size: 26, weight: .semibold, design: .serif)).foregroundStyle(text)
+                    .frame(width: 84, height: 52)
+                    .background(page, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.2), lineWidth: 1) }
+                Text(title).font(.system(size: 29, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 24)
+                if selected { Image(systemName: "checkmark").font(.system(size: 26, weight: .semibold)) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        }
+        .glassRow()
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// The right side of the screen for a panel's rows, over the page in its own colour.
+    private func sidePanel<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 44) {
+                Text(title).font(.system(size: 44, weight: .bold)).padding(.leading, 28)
+                    .accessibilityAddTraits(.isHeader)
+                content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassRowInsets()
