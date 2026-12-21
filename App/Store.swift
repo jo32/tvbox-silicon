@@ -94,6 +94,11 @@ import TVCore
     /// The pre-import check running now (#3216). Cancelled when its page closes (through the page's task) or the
     /// profile changes; a cancelled check holds and imports nothing.
     @ObservationIgnored private var importCheck: Task<SubscriptionImportCheck.Report, Never>?
+    /// How many times another profile was opened since launch (#3216). With the profile's id it says which opening of
+    /// a profile an import was asked in, so switching away and back while an import waits still stops it.
+    @ObservationIgnored private var profileGeneration = 0
+    /// The profile an import asked for now belongs to (#3216); pages read it when the viewer taps Add.
+    var importOrigin: SubscriptionImportCheck.Origin { .init(profileID: profile.id, generation: profileGeneration) }
     @ObservationIgnored private var sourceRefresh: Task<Void, Never>?
     var error: String?
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
@@ -640,9 +645,10 @@ import TVCore
     /// profile it belongs to; RootView is rebuilt for the new profile, so no page of the last one stays on screen.
     func openProfile(_ target: Profile) {
         guard target.id != profile.id, switchesProfiles else { return }
-        // A pre-import check stops with the profile it was asked in, and what it held waits for no other (#3216).
+        // An import stops with the profile it was asked in, and what its check held waits for no other (#3216).
+        profileGeneration += 1
         importCheck?.cancel(); importCheck = nil
-        heldImports.drop(notIn: target.id)
+        heldImports.drop(notFrom: importOrigin)
         sourceCheck.stop()
         sourceRefresh?.cancel()
         RefreshFailures.shared.reset()
@@ -1002,7 +1008,11 @@ import TVCore
     /// (`heldImports`) and nothing of it is imported yet; without it, or with every item verified, the subscription
     /// goes in whole. Cancelling the caller's task (the page closed) or opening another profile stops the check, and
     /// then nothing of the subscription is held or imported.
-    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil, checkFor presenter: UUID? = nil) async {
+    /// `origin`: the profile open when the viewer tapped Add (`importOrigin`), bound before anything waits. An import
+    /// that no longer belongs to it, because the page closed or another profile opened (even one switched back) while
+    /// the address downloaded or the check ran, saves and holds nothing, whatever the address turned out to be.
+    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil, checkFor presenter: UUID? = nil,
+                            origin asked: SubscriptionImportCheck.Origin? = nil) async {
         guard !importing else {
             // A refresh, restore or another import is running: say so instead of dropping the import
             // silently, which read as "Confirm does nothing" while the sheet dismissed as if it had
@@ -1010,6 +1020,9 @@ import TVCore
             importError = L10n.text("Another import or refresh is running. Try again when it finishes.")
             return
         }
+        // Bound before the first wait (#3216). A page whose profile is no longer open adds nothing.
+        let origin = asked ?? importOrigin
+        guard origin == importOrigin, !Task.isCancelled else { return }
         importing = true; importError = nil; notice = nil
         defer { importing = false }
         var typed = (address ?? subscriptionAddress).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1033,14 +1046,20 @@ import TVCore
                 return
             }
             let url = try WebAddress.resolve(typed: typed)
-            switch try await http.subscriptionImport(url, fresh: true) {
+            // Every kind of address is saved below without waiting again, so this one guard covers them all: when the
+            // download returns to a closed page or another profile, nothing of it is kept and no check starts.
+            guard let fetched = try await SubscriptionImportCheck.owned(by: origin, current: { importOrigin }, {
+                try await http.subscriptionImport(url, fresh: true)
+            }) else { return }
+            switch fetched {
             case .subscription(let value):
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
                 // Only when the viewer asked for it, check the sources and live playlists first (#3216). With anything
                 // failed or not checked, the subscription waits for their pick in the review sheet of the page that
                 // asked; nothing is left out on their behalf.
                 if let presenter {
-                    let startedIn = profile.id
+                    // No check starts for a page that closed or a profile that changed (also guarded just above).
+                    guard !Task.isCancelled, origin == importOrigin else { return }
                     let timeout = Duration.seconds(SourceCheckDeadline.current)
                     let run = Task {
                         await SubscriptionImportCheck.inspect(
@@ -1048,13 +1067,15 @@ import TVCore
                             liveProbe: SubscriptionImportCheck.liveProbe())
                     }
                     importCheck = run
-                    let report = await withTaskCancellationHandler { await run.value } onCancel: { run.cancel() }
+                    let checked = await SubscriptionImportCheck.owned(by: origin, current: { importOrigin }, {
+                        await withTaskCancellationHandler { await run.value } onCancel: { run.cancel() }
+                    })
                     if importCheck == run { importCheck = nil }
                     // The page closed or the profile changed while the check ran: nothing of it is held or imported.
-                    guard !Task.isCancelled, !run.isCancelled, profile.id == startedIn else { return }
+                    guard let report = checked, !run.isCancelled else { run.cancel(); return }
                     if report.needsReview {
                         heldImports.hold(PendingImport(value: value, report: report, title: title, address: url.absoluteString,
-                                                       group: group, presenter: presenter, profileID: startedIn))
+                                                       group: group, presenter: presenter, origin: origin))
                         return
                     }
                 }
@@ -1169,8 +1190,8 @@ import TVCore
     /// checks that the profile the check was asked in is still the open one; otherwise nothing is saved.
     func finishPendingImport(_ choice: SubscriptionImportCheck.Choice, id: UUID) {
         guard let pending = heldImports.decide(id) else { return }
-        guard SubscriptionImportCheck.belongs(pending, to: profile.id) else {
-            heldImports.drop(notIn: profile.id)
+        guard SubscriptionImportCheck.belongs(pending, to: importOrigin) else {
+            heldImports.drop(notFrom: importOrigin)
             importError = L10n.text("The profile changed before the review ended, so this subscription wasn't imported.")
             return
         }
@@ -3170,7 +3191,7 @@ struct SyncedSubscription: Codable, Equatable, Sendable {
 }
 
 /// A subscription whose pre-import check found failed or unchecked items (#3216), held for the viewer to choose what
-/// to import, on the page that asked (`presenter`) and only for the profile it was asked in (`profileID`).
+/// to import, on the page that asked (`presenter`) and only for the opening of the profile it was asked in (`origin`).
 struct PendingImport: SubscriptionImportCheck.Held, Sendable {
     let id = UUID()
     let value: Subscription
@@ -3179,5 +3200,5 @@ struct PendingImport: SubscriptionImportCheck.Held, Sendable {
     let address: String
     let group: String?
     let presenter: UUID
-    let profileID: String
+    let origin: SubscriptionImportCheck.Origin
 }

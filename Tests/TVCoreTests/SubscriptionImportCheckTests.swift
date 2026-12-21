@@ -23,8 +23,10 @@ private struct HeldLink: SubscriptionImportCheck.Held, Equatable {
     let id = UUID()
     let name: String
     let presenter: UUID
-    let profileID: String
+    let origin: SubscriptionImportCheck.Origin
 }
+
+private let mainOpen = SubscriptionImportCheck.Origin(profileID: "main", generation: 0)
 
 private let channel = Channel(name: "CCTV1", url: URL(string: "https://live.example/1.m3u8")!)
 
@@ -185,9 +187,9 @@ private let channel = Channel(name: "CCTV1", url: URL(string: "https://live.exam
 @Test func subscriptionImportCheckReviewsHeldSubscriptionsOneByOne() {
     let page = UUID()
     var queue = SubscriptionImportCheck.ReviewQueue<HeldLink>()
-    let one = HeldLink(name: "one", presenter: page, profileID: "main")
-    let two = HeldLink(name: "two", presenter: page, profileID: "main")
-    let three = HeldLink(name: "three", presenter: page, profileID: "main")
+    let one = HeldLink(name: "one", presenter: page, origin: mainOpen)
+    let two = HeldLink(name: "two", presenter: page, origin: mainOpen)
+    let three = HeldLink(name: "three", presenter: page, origin: mainOpen)
     // Links held while the batch is still running are not shown yet, and none replaces another.
     for held in [one, two, three] { queue.hold(held) }
     #expect(queue.current == nil && queue.count == 3)
@@ -215,9 +217,9 @@ private let channel = Channel(name: "CCTV1", url: URL(string: "https://live.exam
 @Test func subscriptionImportCheckKeepsEachPagesHeldOnesToThatPage() {
     let first = UUID(), second = UUID()
     var queue = SubscriptionImportCheck.ReviewQueue<HeldLink>()
-    let a = HeldLink(name: "a", presenter: first, profileID: "main")
-    let b = HeldLink(name: "b", presenter: second, profileID: "main")
-    let c = HeldLink(name: "c", presenter: first, profileID: "main")
+    let a = HeldLink(name: "a", presenter: first, origin: mainOpen)
+    let b = HeldLink(name: "b", presenter: second, origin: mainOpen)
+    let c = HeldLink(name: "c", presenter: first, origin: mainOpen)
     for held in [a, b, c] { queue.hold(held) }
     // The second page's review shows its own, never the first page's.
     queue.show(for: second)
@@ -235,17 +237,20 @@ private let channel = Channel(name: "CCTV1", url: URL(string: "https://live.exam
 @Test func subscriptionImportCheckDropsHeldOnesOfAnotherProfile() {
     let page = UUID()
     var queue = SubscriptionImportCheck.ReviewQueue<HeldLink>()
-    let main = HeldLink(name: "main", presenter: page, profileID: "main")
-    let kids = HeldLink(name: "kids", presenter: page, profileID: "kids")
+    let main = HeldLink(name: "main", presenter: page, origin: mainOpen)
+    let kidsOpen = SubscriptionImportCheck.Origin(profileID: "kids", generation: 1)
+    let kids = HeldLink(name: "kids", presenter: page, origin: kidsOpen)
     queue.hold(main); queue.hold(kids)
     queue.show(for: page)
     #expect(queue.current == main)
     // Opening the "kids" profile drops what the main profile held, the one on screen included.
-    #expect(queue.drop(notIn: "kids") == 1)
+    #expect(queue.drop(notFrom: kidsOpen) == 1)
     #expect(queue.current == nil && queue.count == 1)
     // Before saving, a held one is checked against the open profile: it belongs only to the one it was asked in.
-    #expect(SubscriptionImportCheck.belongs(kids, to: "kids"))
-    #expect(!SubscriptionImportCheck.belongs(main, to: "kids"))
+    #expect(SubscriptionImportCheck.belongs(kids, to: kidsOpen))
+    #expect(!SubscriptionImportCheck.belongs(main, to: kidsOpen))
+    // Back in the main profile after "kids": the same profile, but another opening of it, so the old one doesn't belong.
+    #expect(!SubscriptionImportCheck.belongs(main, to: SubscriptionImportCheck.Origin(profileID: "main", generation: 2)))
 }
 
 @Test func subscriptionImportCheckHonorsEachPickInTheQueue() async {
@@ -255,7 +260,7 @@ private let channel = Channel(name: "CCTV1", url: URL(string: "https://live.exam
         let subscription: Subscription
         let report: SubscriptionImportCheck.Report
         let presenter: UUID
-        let profileID = "main"
+        let origin = mainOpen
     }
     let page = UUID()
     let mixed = makeSubscription(sites: [site("a"), site("b")], lives: [live("one")])
@@ -280,6 +285,86 @@ private let channel = Channel(name: "CCTV1", url: URL(string: "https://live.exam
     #expect(queue.isEmpty)
     // Verified only: the one that answered. Verified only with none answering: nothing. All: every source.
     #expect(imported == [["a"], nil, ["d", "e"]])
+}
+
+/// The profile an import belongs to, switched by a test while the import's download waits.
+@MainActor private final class OpenProfile {
+    var origin = SubscriptionImportCheck.Origin(profileID: "A", generation: 0)
+    /// Set by a download once it has started waiting, so the test switches profiles in the middle of it.
+    var downloading = false
+    func open(_ id: String) { origin = .init(profileID: id, generation: origin.generation + 1) }
+    func untilDownloading() async {
+        while !downloading { await Task.yield() }
+        downloading = false
+    }
+}
+
+/// A download that answers only when the test lets it, as a slow subscription address does.
+private actor Gate {
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var isOpen = false
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+    func open() { isOpen = true; waiters.forEach { $0.resume() }; waiters = [] }
+}
+
+@MainActor @Test func subscriptionImportCheckKeepsADownloadOnlyForTheProfileItStartedIn() async {
+    let profiles = OpenProfile()
+    let started = profiles.origin
+    // Nothing changes while the address downloads: the import goes on.
+    let kept = await SubscriptionImportCheck.owned(by: started, current: { profiles.origin }) { "subscription" }
+    #expect(kept == "subscription")
+
+    // A → B while the download waits: it returns to profile B, and nothing of it is kept.
+    let gate = Gate()
+    let toB = Task { @MainActor in
+        await SubscriptionImportCheck.owned(by: started, current: { profiles.origin }) { profiles.downloading = true; await gate.wait(); return "subscription" }
+    }
+    await profiles.untilDownloading()
+    profiles.open("B")
+    await gate.open()
+    #expect(await toB.value == nil)
+
+    // A → B → A while it waits: back in A, but not the opening it started in, so it is dropped too.
+    let back = Gate()
+    let startedAgain = SubscriptionImportCheck.Origin(profileID: "A", generation: profiles.origin.generation)
+    profiles.origin = startedAgain
+    let roundTrip = Task { @MainActor in
+        await SubscriptionImportCheck.owned(by: startedAgain, current: { profiles.origin }) { profiles.downloading = true; await back.wait(); return "subscription" }
+    }
+    await profiles.untilDownloading()
+    profiles.open("B"); profiles.open("A")
+    #expect(profiles.origin.profileID == "A")
+    await back.open()
+    #expect(await roundTrip.value == nil)
+}
+
+@MainActor @Test func subscriptionImportCheckDropsADownloadWhosePageClosed() async {
+    let profiles = OpenProfile()
+    let started = profiles.origin
+    // The page closes (its task is cancelled) while the address downloads; the download still answers.
+    let gate = Gate()
+    let page = Task { @MainActor in
+        await SubscriptionImportCheck.owned(by: started, current: { profiles.origin }) { profiles.downloading = true; await gate.wait(); return "subscription" }
+    }
+    await profiles.untilDownloading()
+    page.cancel()
+    await gate.open()
+    #expect(await page.value == nil)
+
+    // Once the import no longer belongs, the next step (the check) is not started at all.
+    let probes = Counter()
+    let late = Task { @MainActor in
+        withUnsafeCurrentTask { $0?.cancel() }
+        return await SubscriptionImportCheck.owned(by: started, current: { profiles.origin }) { await probes.add(); return 1 }
+    }
+    #expect(await late.value == nil)
+    profiles.open("B")
+    let stale = await SubscriptionImportCheck.owned(by: started, current: { profiles.origin }) { await probes.add(); return 1 }
+    #expect(stale == nil)
+    #expect(await probes.value == 0)
 }
 
 private actor Counter {

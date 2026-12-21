@@ -3601,10 +3601,11 @@ struct AddSubscriptionSheet: View {
 
     private func add() {
         guard canAdd else { return }
-        let askingPage = presenter
+        // The profile open at the tap (#3216): the import is for it, or nothing is added.
+        let askingPage = presenter, startedIn = store.importOrigin
         adding = Task {
-            await store.importSubscription(checkFor: checksBeforeImport ? askingPage : nil)
-            guard !Task.isCancelled, store.importError == nil else { return }
+            await store.importSubscription(checkFor: checksBeforeImport ? askingPage : nil, origin: startedIn)
+            guard !Task.isCancelled, store.importOrigin == startedIn, store.importError == nil else { return }
             if store.holdsImports(for: askingPage) { store.showHeldImports(for: askingPage) } else { dismiss() }
         }
     }

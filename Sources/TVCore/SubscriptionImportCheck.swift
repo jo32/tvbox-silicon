@@ -15,8 +15,8 @@ import Foundation
 public protocol HeldSubscriptionImport: Identifiable where ID == UUID {
     /// The page that asked for the check; only that page shows the review, and closing it drops the held ones.
     var presenter: UUID { get }
-    /// The profile open when the check was asked. It is imported only into that profile.
-    var profileID: String { get }
+    /// The profile open when the viewer asked to import. It is imported only while that same opening of it lasts.
+    var origin: SubscriptionImportCheck.Origin { get }
 }
 
 public enum SubscriptionImportCheck {
@@ -29,6 +29,30 @@ public enum SubscriptionImportCheck {
     public static let symbol = "checkmark.seal.fill"
     /// Whether the viewer asked for the check, in the defaults given. Off unless they turned it on.
     public static func isOn(_ defaults: UserDefaults) -> Bool { defaults.bool(forKey: key) }
+
+    /// Who an import is for: the profile open when the viewer asked, and which opening of it (`generation` counts
+    /// profile switches). Bound before the first wait of an import, so switching A → B → A while the download or the
+    /// check waits is told apart from never switching.
+    public struct Origin: Equatable, Sendable {
+        public let profileID: String
+        public let generation: Int
+        public init(profileID: String, generation: Int) {
+            self.profileID = profileID; self.generation = generation
+        }
+    }
+
+    /// Runs one waiting step of an import for `origin` (downloading the address, the check) and returns its result
+    /// only if the import still belongs there: the caller's task was not cancelled (its page closed) and `current()`
+    /// is still `origin` (no profile switch, even one switched back). Otherwise nil, and the caller saves and holds
+    /// nothing. A step is not started at all once the import no longer belongs, so no check starts after a cancel.
+    @MainActor
+    public static func owned<Value>(by origin: Origin, current: () -> Origin,
+                                    _ step: () async throws -> Value) async rethrows -> Value? {
+        guard !Task.isCancelled, current() == origin else { return nil }
+        let value = try await step()
+        guard !Task.isCancelled, current() == origin else { return nil }
+        return value
+    }
     public typealias SiteProbe = @Sendable (Site) async -> SourceCheck.Outcome
     public typealias LiveProbe = @Sendable (LiveSource) async throws -> [Channel]
 
@@ -244,10 +268,10 @@ public enum SubscriptionImportCheck {
         public mutating func drop(presenter: UUID) -> Int {
             drop { $0.presenter == presenter }
         }
-        /// Drops every held one that was not asked in `profileID`: the profile changed, so none of them is imported.
+        /// Drops every held one that was not asked in `origin`: the profile changed, so none of them is imported.
         @discardableResult
-        public mutating func drop(notIn profileID: String) -> Int {
-            drop { $0.profileID != profileID }
+        public mutating func drop(notFrom origin: Origin) -> Int {
+            drop { $0.origin != origin }
         }
         private mutating func drop(where gone: (Item) -> Bool) -> Int {
             var dropped = waiting.count
@@ -286,7 +310,7 @@ public enum SubscriptionImportCheck {
 extension SubscriptionImportCheck.ReviewQueue: Sendable where Item: Sendable {}
 
 extension SubscriptionImportCheck {
-    /// Whether a held subscription may still be imported: it was asked in the profile that is open now. A subscription
-    /// checked in one profile is never saved into another (#3216).
-    public static func belongs<Item: Held>(_ item: Item, to openProfileID: String) -> Bool { item.profileID == openProfileID }
+    /// Whether a held subscription may still be imported: it was asked in the profile that is open now, in this same
+    /// opening of it. A subscription checked in one profile is never saved into another (#3216).
+    public static func belongs<Item: Held>(_ item: Item, to current: Origin) -> Bool { item.origin == current }
 }

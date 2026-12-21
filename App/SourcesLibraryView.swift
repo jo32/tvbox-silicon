@@ -3832,7 +3832,8 @@ struct AddSourceSheet: View {
         guard canAdd else { return }
         let pending = links
         adding = true; failure = nil
-        let askingPage = presenter, startedIn = store.profile.id
+        // The profile open at the tap (#3216): every link of the batch is imported for it, or not at all.
+        let askingPage = presenter, startedIn = store.importOrigin
         addRun = Task {
             var failed: [String] = []
             var reason: String?
@@ -3841,12 +3842,13 @@ struct AddSourceSheet: View {
             // Every link is tried, in order: one held for review (#3216) waits in the store's queue while the rest go on.
             // Closing the page or opening another profile stops the batch; nothing after it is added.
             for link in pending {
-                guard !Task.isCancelled, store.profile.id == startedIn else { break }
-                await store.importSubscription(address: link, name: name.isEmpty ? nil : name, group: group, checkFor: checkFor)
+                guard !Task.isCancelled, store.importOrigin == startedIn else { break }
+                await store.importSubscription(address: link, name: name.isEmpty ? nil : name, group: group, checkFor: checkFor,
+                                               origin: startedIn)
                 if let error = store.importError { failed.append(link); reason = error }
             }
             adding = false
-            guard !Task.isCancelled, store.profile.id == startedIn else { return }
+            guard !Task.isCancelled, store.importOrigin == startedIn else { return }
             store.subscriptionAddress = ""
             if failed.isEmpty {
                 store.importError = nil
