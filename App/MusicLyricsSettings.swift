@@ -47,10 +47,12 @@ struct MusicLyricsSettingsView: View {
                     Text(L10n.text("The preview uses the Standard player style. Colors you leave at Default keep each style's own."))
                 }
                 // Right under the preview, so its outer lines can be watched softening while the slider moves.
-                Section {
-                    MusicLyricsBlurRow(strength: $look.appearance.blurStrength)
-                } footer: {
-                    Text(L10n.text("Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp."))
+                if #available(iOS 18, macOS 15, *) {
+                    Section {
+                        MusicLyricsBlurRow(strength: $look.appearance.blurStrength)
+                    } footer: {
+                        Text(L10n.text("Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp."))
+                    }
                 }
                 Section {
                     Picker(selection: fontSelection) {
@@ -305,12 +307,13 @@ struct MusicLyricsPreview: View {
 }
 
 extension MusicLyricsPreview {
-    /// The blur of a line next to the one being sung. Apple TV's lyrics, and Now Playing with Reduce Motion, have none.
+    /// Match Now Playing: only spring lyrics blur the surrounding lines.
     private func softness(_ look: MusicLyricsLook, size: CGFloat) -> CGFloat {
         #if os(tvOS)
         0
         #else
-        reduceMotion ? 0 : CGFloat(look.appearance.springBlurRadius(distance: 1, size: Double(size)))
+        guard #available(iOS 18, macOS 15, *), !reduceMotion else { return 0 }
+        return CGFloat(look.appearance.springBlurRadius(distance: 1, size: Double(size)))
         #endif
     }
 }
