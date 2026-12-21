@@ -144,17 +144,14 @@ struct PlayerEpisodesSheet: View {
             guard playing.url.scheme != DownloadLibrary.scheme else { return }
             await lookUp()
         }
-        // Other seasons of the series, the same seasons sheet the title page uses (#7743): its episode list plays
-        // the chosen season's episode in place, under that season's title.
         .sheet(isPresented: $showsSeasons) {
-            if let catalog = store.catalog(for: playing) {
+            let origin = playing
+            if let catalog = store.catalog(for: origin) {
                 SeasonsSheet(video: catalog.video, client: catalog.client, appColorScheme: nil,
-                             play: { seasonVideo, episode in
+                             play: { video, episode in
                                  picked = true
-                                 Task { @MainActor in
-                                     await store.playSeasonEpisode(episode, of: seasonVideo, client: catalog.client)
-                                 }
-                             }, open: nil)
+                                 store.selectEpisode(episode, from: origin, season: video)
+                             }, open: nil, inPlayer: true)
                     .environment(store)
             }
         }
@@ -370,7 +367,7 @@ struct PlayerEpisodesSheet: View {
             Text(catalog.video.name).font(.headline).lineLimit(1)
             Text("\(count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             Spacer(minLength: 8)
-            if SeasonsButton.offered(for: catalog.video, episodes: catalog.video.episodes.count, site: catalog.client.site) {
+            if SeasonsButton.offered(for: catalog.video, episodes: count, site: catalog.client.site) {
                 Button { showsSeasons = true } label: {
                     HStack(spacing: 3) {
                         Text(L10n.text("Other Seasons"))

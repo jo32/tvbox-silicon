@@ -7359,6 +7359,7 @@ struct SeasonsSheet: View {
     let appColorScheme: ColorScheme?
     let play: ((Video, Episode) -> Void)?
     let open: ((SeasonTitles.Found) -> Void)?
+    var inPlayer = false
     @Environment(\.dismiss) private var dismiss
     @State private var found: [SeasonTitles.Found]?
     @State private var failed: String?
@@ -7421,8 +7422,7 @@ struct SeasonsSheet: View {
                     Group {
                         if current || open != nil {
                             Button { if current { dismiss() } else { open?(item) } } label: { row(item, current: current) }
-                        } else if let play {
-                            // No page to push (the player's 选集): this season's episodes open in place (#7743).
+                        } else if inPlayer, let play {
                             NavigationLink { MergedSeasonsView(seasons: [item], client: client, play: play, close: { dismiss() }) } label: { row(item, current: false) }
                         } else {
                             NavigationLink { CatalogDestination(video: item.video, client: client) } label: { row(item, current: false) }
@@ -7481,7 +7481,7 @@ struct SeasonsSheet: View {
 /// seasons it skipped (#1627). One line per season — the first that can play, as a season's own page opens — and a
 /// season whose details fail, or come back with no episodes, is left out and named below the list. Picking an
 /// episode closes the sheet and plays it as the page behind would, under its own season's title.
-struct MergedSeasonsView: View {
+private struct MergedSeasonsView: View {
     let seasons: [SeasonTitles.Found]
     let client: CatalogClient
     let play: (Video, Episode) -> Void
