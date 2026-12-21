@@ -23,7 +23,9 @@
     // src/client-auth.ts: count | enforce | off, and the app signing key's public half (the private half is in no repo).
     "CLIENT_AUTH": "count", "CLIENT_KEYS": "api1:Oi4Y6jOiIwb8cfGJ/JN6mwAWcAbGIRWX+K001XEryM4=",
     // src/daily-limit.ts: requests a day per re-signed App ID or IP for clients without an App Attest pass (~5× an attested install's 90).
-    "DAILY_LIMIT_MODE": "enforce", "DAILY_LIMIT": "500" },
+    "DAILY_LIMIT_MODE": "enforce", "DAILY_LIMIT": "500",
+    // src/block.ts: User-Agent prefixes refused outright (403 code 40301), comma-separated.
+    "BLOCKED_AGENTS": "CarAuto/" },
   "analytics_engine_datasets": [{ "binding": "CLIENT_STATS", "dataset": "yingxia_client_auth" }],
   // Daily: drop expired answers.
   "triggers": { "crons": ["41 3 * * *"] },

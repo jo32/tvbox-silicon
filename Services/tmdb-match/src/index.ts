@@ -25,10 +25,11 @@ import { answer } from "./answers.ts";
 import { attestRoute, type AttestEnv } from "./attest-routes.ts";
 import { classify, routeGroup } from "./attest.ts";
 import { clientAuth, type ClientAuthEnv } from "./client-auth.ts";
+import { blockClient, type BlockEnv } from "./block.ts";
 import { dailyLimit, limitDay, type DailyLimitEnv } from "./daily-limit.ts";
 import { buildCalendar, type Calendar, calendarFor, type CalendarKind, type CalendarStore, coverSource, isRegion, servingCovers } from "./calendar.ts";
 
-interface Env extends AttestEnv, ClientAuthEnv, DailyLimitEnv {
+interface Env extends AttestEnv, ClientAuthEnv, DailyLimitEnv, BlockEnv {
   DB: D1Database;
   GEMINI_RELAY: DurableObjectNamespace<GeminiRelay>;
   MATCH_LIMITER: RateLimit;
@@ -563,6 +564,9 @@ async function lookup(request: Request, env: Env, ctx: ExecutionContext): Promis
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
+    // Banned clients first (src/block.ts), pictures included.
+    const banned = blockClient(request, env);
+    if (banned) return banned;
     // Server pass endpoints (src/attest-routes.ts), then the client check (src/client-auth.ts): the app's signature
     // or its App Attest pass, then the daily cap for clients without a pass (src/daily-limit.ts). Pictures
     // (cover/proxy) are neither counted nor checked.
