@@ -16,7 +16,7 @@ struct SubtitlePriorityView: View {
 
     var body: some View {
         #if os(tvOS)
-        SettingsPage(title: L10n.text("Subtitle Priority"), symbol: "list.number") {
+        SettingsPage(title: L10n.text("Subtitle Priority"), symbol: "list.bullet") {
             TVSettingsSection(title: L10n.text("Priority Order"), footer: L10n.text(Self.footerKey)) {
                 ForEach(enabled) { item in row(item).contextMenu { moves(item) } }
             }

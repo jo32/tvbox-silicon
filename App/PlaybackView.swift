@@ -2316,13 +2316,17 @@ import CoreAudio
         guard let tracks, !tracks.options.isEmpty, let list = SubtitlePriorityList.automatic(),
               let index = list.best(Array(tracks.options.indices), descriptor: { SubtitlePriority.Descriptor(tracks.descriptions[$0]) })
         else { return false }
+        if item === self.item, !externalSubtitles.acceptsEmbedded(.init(tracks.descriptions[index]), list: list) {
+            if tracks.group.allowsEmptySelection { item.select(nil, in: tracks.group) }
+            return false
+        }
         let option = tracks.options[index]
         if item.currentMediaSelection.selectedMediaOption(in: tracks.group) != option {
             item.select(option, in: tracks.group)
         }
         let kind = SubtitlePriority.classify(SubtitlePriority.Descriptor(tracks.descriptions[index]))
         Diagnostics.shared.record(.info, "subtitles", "priority pick kind=\(kind.rawValue) index=\(index)")
-        return true
+        return false // Only remembered picks suppress automatic files.
     }
 
     /// A missing track may fall back for this episode. Only the viewer can change the remembered choice.
@@ -5303,16 +5307,18 @@ extension PlaybackSession {
             restored.append("audio=\(audio[index].id)")
         }
         let subtitles = mpv.subtitleTracks
-        if externalSubtitles.selected != nil {
+        if externalSubtitles.selected != nil && (externalSubtitles.manuallyChoseFile || !SubtitlePriorityList.isSaved()) {
             mpv.selectSubtitle(nil)
             restored.append("subtitle=file")
         } else {
             switch SubtitleChoice.preference(for: scope, source: trackSource) {
             case .some(.off):
+                if SubtitlePriorityList.isSaved() { externalSubtitles.nativeChosen() }
                 mpv.selectSubtitle(nil)
                 restored.append("subtitle=off")
             case .some(.track(let choice)):
                 if let index = choice.match(subtitles.map(\.label), in: scope) {
+                    if SubtitlePriorityList.isSaved() { externalSubtitles.nativeChosen() }
                     mpv.selectSubtitle(subtitles[index].id)
                     restored.append("subtitle=\(subtitles[index].id)")
                 } else if let picked = prioritySubtitle(in: subtitles) {
@@ -5332,7 +5338,12 @@ extension PlaybackSession {
     /// The mpv track the viewer's saved subtitle priority picks (#8289); nil with no saved order or nothing fitting.
     private func prioritySubtitle(in tracks: [MPVTrack]) -> Int? {
         guard let list = SubtitlePriorityList.automatic() else { return nil }
-        return list.best(tracks, descriptor: { SubtitlePriority.Descriptor($0) })
+        guard let index = list.best(tracks, descriptor: { SubtitlePriority.Descriptor($0) }),
+              externalSubtitles.acceptsEmbedded(.init(tracks[index]), list: list) else {
+            if externalSubtitles.selected != nil { mpv?.selectSubtitle(nil) }
+            return nil
+        }
+        return index
     }
 
     /// mpv or AetherEngine picked, and not failed on this episode yet: it plays the MP4s and HLS streams AVPlayer would

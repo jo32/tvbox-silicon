@@ -45,6 +45,18 @@ struct SubtitlePriorityTests {
         #expect(SubtitlePriority.classify(.init(language: nil, title: "episode.srt", text: "これは日本語の字幕です。\n私たちは彼に会うと言いました。\n")) == .other)
     }
 
+    @Test func filesAndEmbeddedTracksShareOneRanking() {
+        let list = SubtitlePriorityList.standard(appLanguage: "zh-Hans")
+        let english = SubtitlePriority.Descriptor(language: "en")
+        let chinese = SubtitlePriority.Descriptor(language: "zh-Hans")
+        #expect(list.prefersFile(chinese, over: nil))
+        #expect(list.prefersFile(chinese, over: english))
+        #expect(!list.prefersFile(english, over: chinese))
+        #expect(!list.prefersFile(.init(language: "en", kind: .named("en.forced.srt")), over: nil))
+        #expect(!SubtitlePriorityList(items: []).prefersFile(chinese, over: nil))
+        #expect(SubtitlePriority.classify(.init(language: "ja", text: bilingualSimplified)) == .other)
+    }
+
     @Test func theStandardOrderFollowsTheAppLanguage() {
         #expect(SubtitlePriorityList.standard(appLanguage: "zh-Hans").wanted
                 == [.bilingualSimplified, .englishTranslatedChinese, .simplifiedChinese, .traditionalChinese,

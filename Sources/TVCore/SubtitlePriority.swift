@@ -67,6 +67,7 @@ public enum SubtitlePriority {
     /// (`简体`, `繁体`, `CHS`, `CHT`), else from the text, else from the language tag (`zh-Hans`, `zh-Hant`).
     public static func classify(_ descriptor: Descriptor) -> SubtitlePriorityKind {
         let language = SubtitleLanguage.normalized(descriptor.language ?? "")
+        if !language.isEmpty, !language.hasPrefix("zh"), language != "en" { return .other }
         let title = (descriptor.title ?? "").lowercased()
         let text = descriptor.text.map { String($0.prefix(40_000)) }
         let script = script(language: language, title: title, text: text)
@@ -75,13 +76,12 @@ public enum SubtitlePriority {
         if bilingualPhrases.contains(where: title.contains) {
             return script == "zh-Hant" ? .bilingualTraditional : .bilingualSimplified
         }
+        if language == "en" { return .english }
         if isTranslated(title: title) { return .englishTranslatedChinese }
         if text.map(isBilingual) == true {
             return script == "zh-Hant" ? .bilingualTraditional : .bilingualSimplified
         }
         if chinese { return script == "zh-Hant" ? .traditionalChinese : .simplifiedChinese }
-        if language == "en" { return .english }
-        if !language.isEmpty { return .other }
         if let text { return isEnglishText(text) ? .english : .other }
         return isEnglishTitle(title) ? .english : .other
     }
@@ -247,6 +247,12 @@ public struct SubtitlePriorityList: Codable, Equatable, Sendable {
 
     public func rank(of descriptor: SubtitlePriority.Descriptor) -> Int? {
         rank(of: SubtitlePriority.classify(descriptor))
+    }
+
+    /// Compare both kinds of automatic pick in the same order regardless of which loaded first.
+    public func prefersFile(_ file: SubtitlePriority.Descriptor, over embedded: SubtitlePriority.Descriptor?) -> Bool {
+        guard let embedded else { return best([file], descriptor: { $0 }) != nil }
+        return best([embedded, file], descriptor: { $0 }) == 1
     }
 
     /// The best of `candidates` by the saved order: the first ticked kind that one of them is, then a plain track

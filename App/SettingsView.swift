@@ -1574,7 +1574,7 @@ struct FormSettingsView: View {
                 FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
                     .settingsAnchor(.subtitleLanguages)
                 // The subtitle kinds automatic picking tries, in the viewer's order (#8289).
-                FormLink(symbol: "list.number", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                FormLink(symbol: "list.bullet", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
                     .settingsAnchor(.subtitlePriority)
                 SubtitleTranslationEnginePicker()
                     .settingsAnchor(.translationEngine)
@@ -3197,7 +3197,7 @@ struct PlaybackSettingsView: View {
                     .settingsAnchor(.playbackRow("subtitleSources"))
                 FormLink(symbol: "character.bubble", tint: .orange, title: L10n.text("Subtitle Languages")) { SubtitleLanguagesView() }
                     .settingsAnchor(.playbackRow("subtitleLanguages"))
-                FormLink(symbol: "list.number", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
+                FormLink(symbol: "list.bullet", tint: .orange, title: L10n.text("Subtitle Priority")) { SubtitlePriorityView() }
                     .settingsAnchor(.playbackRow("subtitlePriority"))
                 Toggle(isOn: $showsPlaybackInfo) {
                     FormLabel(symbol: "info.circle.fill", tint: .blue, title: L10n.text("Show Video Info"))
