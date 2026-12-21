@@ -33,6 +33,14 @@ struct TMDBMatchTests {
         // Nor is a size after the name.
         #expect(TMDBMatch.episodeNumber("2026.1080p中英字幕.mp4 [40G]") == nil)
         #expect(TMDBMatch.episodeNumber("第3集 700MB.mp4") == 3)
+        // #8346: a source that numbers episodes in Chinese words has no digit run. The picker reads 第五集 as
+        // episode 5, so the tile's big number and the TMDB episode match must agree with it.
+        #expect(TMDBMatch.episodeNumber("第五集") == 5)
+        #expect(TMDBMatch.episodeNumber("第十二集") == 12)
+        #expect(TMDBMatch.episodeNumber("第二集") == 2)
+        #expect(TMDBMatch.episodeNumber("某剧 第十二集 1080p.mp4") == 12)
+        // A date or a variety show's 期 is still not an episode.
+        #expect(TMDBMatch.episodeNumber("第20251220期") == nil)
     }
 
     // A title with a quality note in brackets reads as a different work than the same title bare, so the poster wall

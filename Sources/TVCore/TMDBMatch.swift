@@ -434,6 +434,10 @@ extension TMDBMatch {
             if digits.count == 4, (1900...2100).contains(value) { continue }
             return value
         }
+        // A name written with Chinese numerals (第五集, 第十二话) has no digit run for the loop above. The
+        // picker still reads it as a number through `EpisodeLabels`; use the same mark here so the tile's
+        // big number and the TMDB episode match agree with the label the viewer sees (#8346).
+        if let mark = EpisodeLabels.marked(String(text)), mark.episode > 0 { return mark.episode }
         return nil
     }
 
