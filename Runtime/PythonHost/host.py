@@ -21,6 +21,8 @@ import re
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import traceback
 import weakref
 import builtins
@@ -310,6 +312,30 @@ def checked(host, path, response, label):
 
 
 requests.Session.send = send
+
+_urlopen = urllib.request.urlopen
+
+
+def urlopen(url, *args, **kwargs):
+    """`urllib.request.urlopen`, recording its failures as `send` records requests': a spider that
+    fetches with urllib and swallows the error answers an empty list, and that answer should still
+    be able to say why (a comic spider's home page, say)."""
+    address = url.full_url if isinstance(url, urllib.request.Request) else str(url)
+    host = urlsplit(address).netloc
+    try:
+        response = _urlopen(url, *args, **kwargs)
+    except urllib.error.HTTPError as error:
+        record_failure(RemoteFailure(host, error.code, f'The source {host} returned HTTP {error.code}'))
+        raise
+    except (urllib.error.URLError, OSError) as error:
+        record_failure(RemoteFailure(host, 0, f'Network request failed: {error}'))
+        raise
+    if (failure := recorded_failure()) and failure.host == host:
+        record_failure(None)
+    return response
+
+
+urllib.request.urlopen = urlopen
 
 
 def envelope(error):
@@ -817,6 +843,7 @@ class Session:
         # loopback proxy, which serves its cover and page images, and answers the same
         # home/category/search/detail/play params as a video spider.
         self.comic = request.get('kind') == 'comic'
+        self.answered = False  # the first answer keeps what init() met (a domain probe, say)
         if not self.music:
             self.runtime.proxy_url = self.start_proxy()
         try:
@@ -1068,7 +1095,9 @@ class Session:
 
     def respond(self, params):
         spider = self.spider
-        record_failure(None)
+        if self.answered:
+            record_failure(None)
+        self.answered = True
         if self.music:
             from base.music_client import SearchFailure
             try:
@@ -1092,7 +1121,11 @@ class Session:
             result = spider.categoryContent(params['t'], params.get('pg') or '1', True, json.loads(params.get('filters') or '{}'))
         else:
             result = parsed(spider.homeContent(True))
-            if not result.get('list'):
+            # A comic spider that answered with a list of its own, empty included, already fetched
+            # its home page (some do the fetch inside homeContent): asking homeVideoContent too
+            # fetches the same page again, and a site that cannot be reached makes the reader
+            # wait through both timeouts before showing anything.
+            if not result.get('list') and not (self.comic and 'list' in result):
                 # Recommendations are optional: when only they fail, the home page keeps its categories.
                 try:
                     videos = parsed(spider.homeVideoContent())
@@ -1102,10 +1135,17 @@ class Session:
                     if not result.get('class'):
                         raise
                     log('PY_HOME_VIDEO_FAILED', error)
+                    if self.comic and not result.get('msg'):
+                        result['msg'] = str(recorded_failure() or error)
         if result is None or result == '' or result == {}:
             if recorded_failure():
                 raise recorded_failure()
             result = {}
+        elif isinstance(result, dict) and not result.get('list') and not result.get('url') \
+                and not result.get('pics') and not result.get('msg') and recorded_failure():
+            # An empty answer beside its categories: say why it is empty, so the reader shows
+            # the site's failure instead of an unexplained empty page.
+            result['msg'] = str(recorded_failure())
         result = bind_values(result, self.runtime.proxy_url)
         return {'result': json_safe(result) if isinstance(result, str) else json.dumps(json_safe(result), ensure_ascii=False, allow_nan=False)}
 
