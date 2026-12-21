@@ -81,9 +81,13 @@ private let apiTrack = MusicTrack(platform: .netease, songID: "42", title: "Silv
 
 @Test func springLyricsBlurDefaultsToLegacyStrengthAndScalesLinearly() {
     let standard = MusicLyricsAppearance.standard
-    for distance in 0...8, size in [28.0, 32.0] {
-        #expect(standard.springBlurRadius(distance: distance, size: size)
-                == Double(min(5, distance) + 1) * size * 0.018)
+    // Before the setting, MusicSpringLyrics blurred a line (min(5, rows away) + 1) x size x 0.018: the default keeps it.
+    for distance in 0...8 {
+        for size in [28.0, 32.0] {
+            #expect(standard.springBlurRadius(distance: distance, size: size) == Double(min(5, distance) + 1) * size * 0.018)
+            #expect(MusicLyricsAppearance.springBlurRadius(strength: 1, distance: distance, size: size)
+                    == standard.springBlurRadius(distance: distance, size: size))
+        }
     }
     let zero = MusicLyricsAppearance(blurStrength: 0)
     #expect(zero.springBlurRadius(distance: 4, size: 28) == 0)

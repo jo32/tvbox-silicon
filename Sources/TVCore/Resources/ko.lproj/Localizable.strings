@@ -2272,7 +2272,7 @@
 "Theme" = "테마";
 "Font Size" = "글자 크기";
 "Line Spacing" = "줄 간격";
-"Spring Lyrics Blur" = "스프링 가사 흐림";
+"Lyrics Blur" = "가사 흐림";
 "Margins" = "여백";
 "Appearance" = "모양";
 "Light" = "라이트";
@@ -3888,7 +3888,7 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "글꼴, 크기, 색상, 줄 간격, 다음 줄, 떠 있는 가사.";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "미리보기는 '표준' 플레이어 스타일입니다. '기본값'으로 둔 색상은 각 스타일의 고유 색상을 따릅니다.";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "단어 강조는 단어별 타이밍 가사에서 부르는 단어를 이 색으로 칠합니다. 설정하지 않으면 부르는 줄이 자체 색상으로 밝아집니다.";
-"Applies to Standard and Turntable. Off leaves every lyric line sharp." = "표준 및 턴테이블에 적용됩니다. 끄면 모든 가사 줄이 선명하게 표시됩니다.";
+"Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp." = "부르는 줄 앞뒤의 가사를 부드럽게 흐리게 합니다. '표준' 및 '턴테이블' 스타일에 적용됩니다. 끄면 모든 줄이 선명하게 보입니다.";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "가사가 한두 줄만 표시되는 곳에서 부르는 줄 아래에 다음 줄을 표시합니다.";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "iPhone의 '스튜디오'나 iPad 페이지 아래의 플레이어처럼 가사가 한두 줄만 표시되는 곳에서 부르는 줄 아래에 다음 줄을 표시합니다.";
 "Floating Lyrics" = "떠 있는 가사";

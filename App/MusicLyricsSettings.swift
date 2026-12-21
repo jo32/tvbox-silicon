@@ -12,7 +12,7 @@ struct MusicLyricsSettingsView: View {
         @Bindable var look = MusicLyricsLook.shared
         #if os(tvOS)
         TVSettingsSubpage(title: L10n.text("Lyrics"), hero: { MusicLyricsPreview().frame(width: 620, height: 300) }) {
-            TVSettingsSection(title: L10n.text("Appearance"), footer: Self.colorNote + " " + Self.blurNote) {
+            TVSettingsSection(title: L10n.text("Appearance"), footer: Self.colorNote) {
                 TVSettingsAction(title: L10n.text("Font"), value: fontValue) {
                     look.appearance.font = Self.cycle(MusicLyricsFace.offered.map(\.rawValue), after: look.face.rawValue)
                 }
@@ -21,9 +21,6 @@ struct MusicLyricsSettingsView: View {
                 }
                 TVSettingsAction(title: L10n.text("Line Spacing"), value: MusicLyricsStyle.title(look.appearance.lineSpacing)) {
                     look.appearance.lineSpacing = Self.cycle(MusicLyricsAppearance.spacings, after: look.appearance.lineSpacing)
-                }
-                TVSettingsAction(title: L10n.text("Spring Lyrics Blur"), value: Self.blurTitle(look.appearance.blurStrength)) {
-                    look.appearance.blurStrength = Self.cycle(MusicLyricsAppearance.blurStrengths, after: look.appearance.blurStrength)
                 }
                 colorAction(L10n.text("Sung Line Color"), \.sungColor)
                 colorAction(L10n.text("Other Lines Color"), \.upcomingColor)
@@ -49,6 +46,12 @@ struct MusicLyricsSettingsView: View {
                 } footer: {
                     Text(L10n.text("The preview uses the Standard player style. Colors you leave at Default keep each style's own."))
                 }
+                // Right under the preview, so its outer lines can be watched softening while the slider moves.
+                Section {
+                    MusicLyricsBlurRow(strength: $look.appearance.blurStrength)
+                } footer: {
+                    Text(L10n.text("Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp."))
+                }
                 Section {
                     Picker(selection: fontSelection) {
                         ForEach(MusicLyricsFace.offered) { Text($0.title).tag($0.rawValue) }
@@ -71,12 +74,6 @@ struct MusicLyricsSettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("music.lyricsLook.spacing")
-                    Picker(L10n.text("Spring Lyrics Blur"), selection: $look.appearance.blurStrength) {
-                        ForEach(Self.withCurrent(MusicLyricsAppearance.blurStrengths, look.appearance.blurStrength), id: \.self) {
-                            Text(Self.blurTitle($0)).tag($0)
-                        }
-                    }
-                    .accessibilityIdentifier("music.lyricsLook.blur")
                     colorRow(L10n.text("Sung Line Color"), \.sungColor, style: .white, id: "sung")
                     colorRow(L10n.text("Other Lines Color"), \.upcomingColor, style: .white.opacity(0.32), id: "upcoming")
                     colorRow(L10n.text("Word Highlight Color"), \.highlightColor, style: Color(look.appearance.sungColor ?? MusicLyricsColor(red: 1, green: 1, blue: 1)), id: "highlight")
@@ -87,7 +84,7 @@ struct MusicLyricsSettingsView: View {
                 } header: {
                     Text(L10n.text("Appearance"))
                 } footer: {
-                    Text(Self.colorNote + " " + Self.blurNote)
+                    Text(Self.colorNote)
                 }
                 Section {
                     Toggle(L10n.text("Show Next Line"), isOn: $look.appearance.showsNextLine).settingsSwitch()
@@ -126,19 +123,12 @@ struct MusicLyricsSettingsView: View {
     static var colorNote: String {
         L10n.text("Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color.")
     }
-    static var blurNote: String {
-        L10n.text("Applies to Standard and Turntable. Off leaves every lyric line sharp.")
-    }
     static var nextLineNote: String {
         #if os(tvOS)
         L10n.text("Where lyrics show as one or two lines, the next line shows under the one being sung.")
         #else
         L10n.text("Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung.")
         #endif
-    }
-
-    private static func blurTitle(_ strength: Double) -> String {
-        strength == 0 ? L10n.text("Off") : MusicLyricsStyle.title(strength)
     }
 
     /// The listed values, and the saved one if it isn't among them, so a picker never shows blank.
@@ -195,6 +185,47 @@ struct MusicLyricsSettingsView: View {
 }
 
 #if !os(tvOS)
+/// Lyrics Blur (#8405): how soft the lines around the one being sung are in Now Playing, from Off to twice the original
+/// blur, which stays the default. The slider sits between a sharp dot and a soft one, so its ends read without words;
+/// each step ticks, and the preview above blurs its outer lines to match.
+private struct MusicLyricsBlurRow: View {
+    @Binding var strength: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L10n.text("Lyrics Blur"))
+                Spacer()
+                Text(Self.title(strength)).monospacedDigit().foregroundStyle(.secondary)
+            }
+            Slider(value: $strength, in: MusicLyricsAppearance.blurStrengths, step: MusicLyricsAppearance.blurStep) {
+                Text(L10n.text("Lyrics Blur"))
+            } minimumValueLabel: {
+                dot(blur: 0)
+            } maximumValueLabel: {
+                dot(blur: 1.6)
+            }
+            .labelsHidden()
+            .accessibilityLabel(L10n.text("Lyrics Blur"))
+            .accessibilityValue(Self.title(strength))
+            .accessibilityIdentifier("music.lyricsLook.blur")
+        }
+        .sensoryFeedback(.selection, trigger: strength)
+    }
+
+    private func dot(blur: CGFloat) -> some View {
+        Image(systemName: "circle.fill").font(.system(size: 9)).foregroundStyle(.secondary).blur(radius: blur)
+            .frame(width: 18, height: 18).accessibilityHidden(true)
+    }
+
+    /// Off, Default (the original blur), or a percentage of it.
+    static func title(_ strength: Double) -> String {
+        if strength == 0 { return L10n.text("Off") }
+        if strength == MusicLyricsAppearance.standardBlurStrength { return L10n.text("Default") }
+        return MusicLyricsStyle.title(strength)
+    }
+}
+
 /// Floating Lyrics (#5169): a window over other apps on the Mac; Picture in Picture on iPhone and iPad.
 struct MusicFloatingLyricsSection: View {
     var body: some View {
@@ -231,7 +262,8 @@ struct MusicFloatingLyricsSection: View {
 #endif
 
 /// Three lines as Standard's Now Playing shows them, the middle one sung word by word, in the listener's face, size,
-/// spacing and colours. It loops while on screen; with Reduce Motion it holds the line half sung.
+/// spacing, colours and blur. It loops while on screen; with Reduce Motion it holds the line half sung, and like Now
+/// Playing then draws every line sharp.
 struct MusicLyricsPreview: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let lyrics = MusicLyrics.preview([L10n.text("The city lights fall like the rain"),
@@ -247,15 +279,17 @@ struct MusicLyricsPreview: View {
         let look = MusicLyricsLook.shared
         let size = base * look.scale
         let lit = look.sung(.white), rest = look.upcoming(.white.opacity(0.32))
+        let soft = softness(look, size: size)
         GeometryReader { proxy in
             let width = max(1, proxy.size.width - 40)
             VStack(alignment: .leading, spacing: size * 0.8 * look.lineSpacing) {
-                Text(lyrics.lines[0].text).font(look.font(size: size, weight: .bold)).foregroundStyle(rest)
+                Text(lyrics.lines[0].text).font(look.font(size: size, weight: .bold)).foregroundStyle(rest).blur(radius: soft)
                 MusicLyricsPreviewLine(line: lyrics.lines[1], size: size, width: width, lit: lit,
                                        highlight: look.highlight, reduceMotion: reduceMotion, faceKey: look.faceKey,
                                        font: look.face == .standard ? nil : look.face.boldFont(size: size))
-                Text(lyrics.lines[2].text).font(look.font(size: size, weight: .bold)).foregroundStyle(rest)
+                Text(lyrics.lines[2].text).font(look.font(size: size, weight: .bold)).foregroundStyle(rest).blur(radius: soft)
             }
+            .animation(.smooth(duration: 0.25), value: soft)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .padding(.horizontal, 20)
@@ -267,6 +301,17 @@ struct MusicLyricsPreview: View {
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.text("Preview"))
+    }
+}
+
+extension MusicLyricsPreview {
+    /// The blur of a line next to the one being sung. Apple TV's lyrics, and Now Playing with Reduce Motion, have none.
+    private func softness(_ look: MusicLyricsLook, size: CGFloat) -> CGFloat {
+        #if os(tvOS)
+        0
+        #else
+        reduceMotion ? 0 : CGFloat(look.appearance.springBlurRadius(distance: 1, size: Double(size)))
+        #endif
     }
 }
 
