@@ -1,5 +1,4 @@
 import Foundation
-import Network
 
 /// Which network a song is streaming over (#8155), so streaming quality can differ between Wi-Fi and cellular data.
 public enum MusicNetworkKind: String, Sendable, CaseIterable {
@@ -42,7 +41,7 @@ public enum MusicQualitySlot: String, CaseIterable, Identifiable, Sendable {
     public var symbol: String {
         switch self {
         case .wifi: "wifi"
-        case .cellular: "antenna.radiowaves.left.and.right"
+        case .cellular: "dot.radiowaves.left.and.right"
         case .download: "arrow.down.circle"
         }
     }
@@ -111,27 +110,4 @@ public extension MusicPreferences {
             }
         }
     }
-}
-
-/// Reports the kind of network the app is on, for choosing the streaming quality (#8155). Updated off the main
-/// thread by `NWPathMonitor`; `kind` is safe to read anywhere.
-public final class MusicNetworkMonitor: @unchecked Sendable {
-    public static let shared = MusicNetworkMonitor()
-    private let monitor = NWPathMonitor()
-    private let lock = NSLock()
-    private var kindNow: MusicNetworkKind = .other
-
-    private init() {
-        monitor.pathUpdateHandler = { [weak self] path in
-            guard let self else { return }
-            let kind = MusicQualityPolicy.networkKind(usesWifi: path.usesInterfaceType(.wifi),
-                                                      usesCellular: path.usesInterfaceType(.cellular),
-                                                      isExpensive: path.isExpensive)
-            self.lock.withLock { self.kindNow = kind }
-        }
-        monitor.start(queue: DispatchQueue(label: "MusicNetworkMonitor", qos: .utility))
-    }
-
-    /// The current network kind; `.other` until the first path update arrives.
-    public var kind: MusicNetworkKind { lock.withLock { kindNow } }
 }
