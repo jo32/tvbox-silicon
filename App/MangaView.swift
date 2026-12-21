@@ -661,6 +661,7 @@ struct MangaRankingView: View {
 /// never holds back the others.
 struct MangaSearchView: View {
     @State private var store = MangaStore.shared
+    @AppStorage("mangaSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     @State private var query = ""
     @State private var submitted = ""
     @State private var attempt = 0
@@ -679,6 +680,10 @@ struct MangaSearchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
                 if submitted.isEmpty {
+                    recentSearches { item in
+                        query = item
+                        submit(force: true)
+                    }
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Comics"),
                                  message: L10n.text("Searches all %d installed sources.", store.sources.count))
                 } else if store.sources.isEmpty {
@@ -755,11 +760,31 @@ struct MangaSearchView: View {
     private func submit(force: Bool = false) {
         let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
+        if force { remember(key) }
         if key == submitted {
             if force { attempt += 1 }
         } else {
             submitted = key; attempt = 0
         }
+    }
+
+    private var history: [String] { SearchHistory.decode(historyData) }
+
+    /// Notes a search the viewer asked for (Return, or a past one picked), newest first, once each,
+    /// twenty deep, as on the video, music and live pages. Incognito searches are not noted (#3021);
+    /// the tvOS settle timer submits without `force`, so half-typed words are not noted either.
+    private func remember(_ text: String) {
+        guard Incognito.remembers else { return }
+        historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
+    }
+
+    /// Past searches, one tap each, above the empty page: a title searched yesterday is searched
+    /// again without typing it. Long press forgets one; Clear forgets all.
+    @ViewBuilder private func recentSearches(pick: @escaping (String) -> Void) -> some View {
+        RecentSearches(history: history, clear: { historyData = Data() },
+                       remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) },
+                       pick: pick)
+            .padding(.horizontal, Layout.gutter)
     }
 
     private func retry() { attempt += 1 }
@@ -827,19 +852,46 @@ struct MangaSearchView: View {
 /// results view (and its search options) that a shelf's "See All" already opens.
 struct MangaSourceSearchView: View {
     let source: String
+    @AppStorage("mangaSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
     @State private var query = ""
     @State private var submitted = ""
+
+    private var history: [String] { SearchHistory.decode(historyData) }
+
+    /// The same past searches as the all-sources page (one history for comic searching), noted the
+    /// same way: Return or a picked word, never in incognito (#3021).
+    private func remember(_ text: String) {
+        guard Incognito.remembers else { return }
+        historyData = SearchHistory.encode(SearchHistory.adding(text, to: history))
+    }
+
     var body: some View {
         Group {
             if submitted.isEmpty {
-                EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search This Source"),
-                             message: L10n.text("Search this source by comic title or author."))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                        RecentSearches(history: history, clear: { historyData = Data() },
+                                       remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) }) { item in
+                            query = item
+                            remember(item)
+                            submitted = item
+                        }
+                        .padding(.horizontal, Layout.gutter)
+                        EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search This Source"),
+                                     message: L10n.text("Search this source by comic title or author."))
+                    }
+                    .padding(.vertical, Layout.gutter)
+                    .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                }
             } else {
                 MangaSourceResults(source: source, keyword: submitted)
             }
         }
         .catalogSearchable(text: $query, prompt: L10n.text("Comic title or author"))
-        .onSearchSubmit { submitted = query.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .onSearchSubmit {
+            submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            remember(submitted)
+        }
         #if os(tvOS)
         // The tvOS keyboard has no return key that submits: search as the text settles.
         .task(id: query) {

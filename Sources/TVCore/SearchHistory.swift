@@ -2,7 +2,7 @@ import Foundation
 
 /// A page's past searches, as "Recent Searches" offers them again: newest first, each once, twenty deep. Saved as
 /// JSON in the open profile's defaults, one key per kind of search (`videoSearchHistory`, `musicSearchHistory`,
-/// `liveSearchHistory`).
+/// `liveSearchHistory`, `mangaSearchHistory`).
 public enum SearchHistory {
     public static let limit = 20
 
