@@ -49,7 +49,12 @@ import TVCore
     private var resumeTask: Task<Void, Never>?
     /// Every enabled subscription merged in list order, plus configured cloud drives.
     var subscription: Subscription? {
-        didSet { subscriptionRevision &+= 1; refreshMusicSpiders() }
+        didSet {
+            subscriptionRevision &+= 1
+            refreshMusicSpiders()
+            // The latest finished source check comes back with the sources it asked (#8332).
+            if let subscription { sourceCheck.restore(from: subscription.sites) }
+        }
     }
     /// Bumps whenever `subscription` changes, so lists worked out from its sources can be kept until then.
     private(set) var subscriptionRevision = 0

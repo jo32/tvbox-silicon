@@ -26,14 +26,14 @@ extension Store {
     func checkSources(_ only: [Site]? = nil) {
         guard let config = subscription else { return }
         let sites = (only ?? orderedSites(config)).filter { !$0.isCloudFiles }
-        sourceCheck.start(sites, probe: Self.sourceProbe(config))
+        sourceCheck.start(sites, deadline: SourceCheckDeadline.current, probe: Self.sourceProbe(config))
     }
 
     /// Check These Again (#4418): asks only the sources the check listed as not responding, hidden ones too, since
     /// many are only briefly down. The others keep their answers; a source that answers now moves to Response Times.
     func recheckFailingSources() {
         guard let config = subscription else { return }
-        sourceCheck.recheck(sourceCheck.failing, probe: Self.sourceProbe(config))
+        sourceCheck.recheck(sourceCheck.failing, deadline: SourceCheckDeadline.current, probe: Self.sourceProbe(config))
     }
 
     /// One source's home page against the check's deadline.
@@ -243,7 +243,7 @@ struct SourceCheckView: View {
     /// Why a source is listed, and which subscription it came from.
     private func reason(_ site: Site) -> String {
         let why: String = switch store.sourceCheck.outcome(site) {
-        case .timedOut: L10n.text("No answer in %lld seconds", SourceCheckDeadline.inUse)
+        case .timedOut: L10n.text("No answer in %lld seconds", store.sourceCheck.deadline ?? SourceCheckDeadline.inUse)
         case .failed(let message): message
         default: ""
         }

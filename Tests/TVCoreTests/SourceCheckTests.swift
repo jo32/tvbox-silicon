@@ -222,6 +222,40 @@ private actor Gauge {
     #expect(!check.running && check.total == 0)
 }
 
+// #8332: a finished check is saved, and the next launch brings it back against the sources there are now
+// instead of starting over; sources gone since drop out, and with none left nothing is restored.
+@Test @MainActor func sourceCheckRestoresTheLatestFinishedCheck() async throws {
+    let suite = "sourceCheck.tests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let sites = (0..<4).map { Site(key: "s\($0)", name: "s\($0)", type: 1, api: "https://api.example/\($0)", raw: [:]) }
+    let check = SourceCheck(defaults: defaults)
+    check.start(sites, width: 4, deadline: 10) { site in
+        switch site.key {
+        case "s1": .failed("refused")
+        case "s3": .timedOut
+        default: .working(seconds: 0.2)
+        }
+    }
+    try await finish(check)
+
+    // s3 is gone from the subscription now; the rest come back with their answers and the deadline used.
+    let restored = SourceCheck(defaults: defaults)
+    #expect(restored.finishedAt == nil)
+    restored.restore(from: Array(sites.dropLast()))
+    #expect(restored.finishedAt == check.finishedAt)
+    #expect(restored.deadline == 10)
+    #expect(restored.sites.map(\.key) == ["s0", "s1", "s2"])
+    #expect(restored.failing.map(\.key) == ["s1"])
+    #expect(restored.responding.map(\.site.key) == ["s0", "s2"])
+    #expect(restored.done == restored.total)
+
+    // No source in common: nothing restored, so the page starts a fresh check as before.
+    let stranger = SourceCheck(defaults: defaults)
+    stranger.restore(from: [Site(key: "x", name: "x", type: 1, api: "https://api.example/x", raw: [:])])
+    #expect(stranger.finishedAt == nil && stranger.sites.isEmpty)
+}
+
 private actor AskedKeys {
     var keys: [String] = []
     func add(_ key: String) { keys.append(key) }
