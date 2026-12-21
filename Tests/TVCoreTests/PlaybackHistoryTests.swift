@@ -50,7 +50,8 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     let original = Episode(id: "9", name: "Episode 1", address: "fresh-1", flag: "line")
     #expect(context.episode(in: [next, original])?.address == "fresh-1")
     #expect(context.episode(in: [next]) == nil)
-    #expect(context.episode(in: [Episode(id: "1", name: "Episode 1", address: "different-line", flag: "other")]) == nil)
+    // The saved line is gone but the name is unique in the list: that is the episode (#8489).
+    #expect(context.episode(in: [Episode(id: "1", name: "Episode 1", address: "different-line", flag: "other")])?.address == "different-line")
     #expect(context.episode(in: [original, Episode(id: "10", name: "Episode 1", address: "ambiguous", flag: "line")]) == nil)
     // The details page opens on the line watched last even when it isn't the first line (#362).
     let otherLine = Episode(id: "20", name: "Episode 1", address: "first-line", flag: "other")
@@ -65,9 +66,14 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(context.missingEpisodeReason(in: [next, original]) == nil)
     #expect(context.missingEpisodeReason(in: []) == "empty")
     #expect(context.missingEpisodeReason(in: [Episode(id: "3", name: "Episode 2", address: "d", flag: "other")]) == "line")
-    #expect(context.missingEpisodeReason(in: [elsewhere]) == "line-other")
+    // A lone episode of that name on another line is found now (#8489), so nothing is missing.
+    #expect(context.missingEpisodeReason(in: [elsewhere]) == nil)
     #expect(context.missingEpisodeReason(in: [next]) == "name")
-    #expect(context.missingEpisodeReason(in: [next, elsewhere]) == "name-other")
+    #expect(context.missingEpisodeReason(in: [next, elsewhere]) == nil)
+    // Two other lines carrying the name stay ambiguous, and the reason still says so.
+    let elsewhereToo = Episode(id: "4", name: "Episode 1", address: "g", flag: "third")
+    #expect(context.missingEpisodeReason(in: [elsewhere, elsewhereToo]) == "line-other")
+    #expect(context.missingEpisodeReason(in: [next, elsewhere, elsewhereToo]) == "name-other")
     #expect(context.missingEpisodeReason(in: [Episode(id: "8", name: "Episode 1", address: "e", flag: "line"), Episode(id: "10", name: "Episode 1", address: "f", flag: "line")]) == "ambiguous")
 }
 
@@ -103,6 +109,22 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(PlaybackHistoryContext.lineFamily("百度原画#02") == "百度原画")
     #expect(PlaybackHistoryContext.lineFamily("线路#A") == "线路#A")
     #expect(PlaybackHistoryContext.lineFamily("#1") == "#1")
+}
+
+/// A source renames its lines outright: the saved line is gone, but the episode is still listed under the new
+/// line name. A name unique in the whole list identifies it; a name several lines share does not (#8489).
+@Test func historyFindsItsEpisodeOnARenamedLine() {
+    let context = historyContext()
+    let renamed = Episode(id: "7", name: "Episode 1", address: "renamed-line", flag: "高清线路")
+    let others = [Episode(id: "8", name: "Episode 2", address: "b", flag: "高清线路"),
+                  Episode(id: "9", name: "Episode 2", address: "c", flag: "备用线路")]
+    #expect(context.episode(in: others + [renamed]) == renamed)
+    // The same name on two lines is ambiguous: never guess which one was watched.
+    let twin = Episode(id: "10", name: "Episode 1", address: "twin", flag: "备用线路")
+    #expect(context.episode(in: [renamed, twin]) == nil)
+    // The saved line, when it is there, still wins over the renamed one.
+    let saved = Episode(id: "11", name: "Episode 1", address: "saved-line", flag: "line")
+    #expect(context.episode(in: [renamed, saved]) == saved)
 }
 
 @Test func playerTitleShowsADuplicatedNameOnlyOnce() {
