@@ -562,9 +562,17 @@ public enum ComicDownloadRetry {
             // Addresses listed before a pause or a relaunch may have expired: list the chapter again, once.
             let again = try await list(id, run: run, comic: comic, chapter: chapter)
             if again.count != pages.count { Self.clear(folder) }
+            else {
+                // Same count is not the same chapter: a page whose address moved (reordered, replaced) leaves
+                // the file at its index holding another page, which fetch would keep and mark completed.
+                for index in again.indices where again[index] != pages[index] {
+                    try? FileManager.default.removeItem(at: ComicDownloadPaths.page(folder, index))
+                }
+            }
             pages = again
             try await fetch(id, run: run, comic: comic, chapter: chapter, pages: pages, into: folder)
         }
+        guard isCurrent(id, run) else { throw CancellationError() }
         if !FileManager.default.fileExists(atPath: ComicDownloadPaths.cover(root, comic: comic.identity).path), let cover = await fetcher.cover(comic) {
             try? cover.write(to: ComicDownloadPaths.cover(root, comic: comic.identity), options: .atomic)
         }
@@ -595,26 +603,30 @@ public enum ComicDownloadRetry {
         counts[id] = pages.count - missing.count
         let fetcher = fetcher
         var failure: Error?
-        try await withThrowingTaskGroup(of: Error?.self) { group in
+        // Pages are written here, not in the child tasks: stop() only cancels, and a fetch that answers anyway
+        // (or after remove + re-download recreated the folder) must not land its bytes in a newer run's chapter.
+        try await withThrowingTaskGroup(of: (Int, Result<Data, Error>).self) { group in
             var next = missing.makeIterator()
             func add(_ index: Int) {
-                let url = pages[index], file = ComicDownloadPaths.page(folder, index)
+                let url = pages[index]
                 group.addTask {
                     do {
-                        let data = try await ComicDownloadRetry.run(fetcher.retry) { try await fetcher.page(comic, chapter, url) }
-                        try data.write(to: file, options: .atomic)
-                        return nil
-                    } catch { return error }
+                        return (index, .success(try await ComicDownloadRetry.run(fetcher.retry) { try await fetcher.page(comic, chapter, url) }))
+                    } catch { return (index, .failure(error)) }
                 }
             }
             for _ in 0..<Self.pagesAtOnce { if let index = next.next() { add(index) } }
-            while let result = try await group.next() {
+            while let (index, result) = try await group.next() {
                 guard isCurrent(id, run) else { throw CancellationError() }
-                if let result {
-                    if result is CancellationError || ComicDownloadRetry.stopsChapter(result) { throw result }
-                    failure = failure ?? result
-                } else {
-                    counts[id, default: 0] += 1
+                switch result {
+                case .success(let data):
+                    do {
+                        try data.write(to: ComicDownloadPaths.page(folder, index), options: .atomic)
+                        counts[id, default: 0] += 1
+                    } catch { failure = failure ?? error }
+                case .failure(let error):
+                    if error is CancellationError || ComicDownloadRetry.stopsChapter(error) { throw error }
+                    failure = failure ?? error
                 }
                 if let index = next.next() { add(index) }
             }

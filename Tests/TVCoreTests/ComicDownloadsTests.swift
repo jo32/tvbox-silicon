@@ -49,6 +49,19 @@ private final class LockedFlag: @unchecked Sendable {
     var value: Bool { get { lock.withLock { stored } } set { lock.withLock { stored = newValue } } }
 }
 
+/// A page fetch that ignores cancellation and answers only when released: the first call says "old", later "new".
+private final class PageGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var opened = false, count = 0
+    var calls: Int { lock.withLock { count } }
+    func release() { lock.withLock { opened = true } }
+    func page() async -> Data {
+        let mine = lock.withLock { count += 1; return count }
+        while !lock.withLock({ opened }) { try? await Task.sleep(for: .milliseconds(10)) }
+        return Data((mine == 1 ? "old" : "new").utf8)
+    }
+}
+
 @MainActor @Suite struct ComicDownloadsTests {
     let comic = MangaComic(id: "c1", sourceKey: "src", title: "Comic", cover: "https://img.test/cover.jpg")
     let chapters = (1...5).map { MangaChapter(id: "ch\($0)", title: "Chapter \($0)") }
@@ -287,6 +300,59 @@ private final class LockedFlag: @unchecked Sendable {
         #expect(library.items.first?.isActive == true)
         #expect(!library.waitingForWifi)
         library.pauseAll()
+    }
+
+    @Test func relistedSameCountDifferentOrderRefetchesMovedPages() async throws {
+        let root = folder(), site = ComicSite(count: 4)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let relist = LockedFlag(false), allow = LockedFlag(false)
+        let library = ComicDownloadLibrary(root: root, fetcher: ComicDownloadFetcher(
+            pages: { comic, chapter in
+                if relist.value {
+                    allow.value = true
+                    return (0..<4).reversed().map { "https://img.test/\(comic.id)/\(chapter ?? "one")/\($0).jpg" }
+                }
+                return await site.list(comic, chapter)
+            },
+            page: { _, _, url in
+                if url.hasSuffix("/1.jpg"), !allow.value { throw URLError(.timedOut) }
+                return try await site.page(url)
+            },
+            retry: { _, failures in failures < 1 ? .milliseconds(5) : nil }))
+        library.download([chapters[0]], of: comic, in: chapters)
+        let id = ComicDownload.id(comic: comic.identity, chapter: "ch1")
+        try await wait("failed") { library.item(id: id)?.status == .failed }
+        #expect(pageFiles(root, "ch1").count == 3)
+        // The retry's first fetch fails on the old list, the chapter is listed again — same four pages, reversed.
+        relist.value = true
+        library.retry(id)
+        try await wait("cached") { library.completed.count == 1 }
+        let pages = library.item(id: id)?.pages ?? []
+        #expect(pages == (0..<4).reversed().map { "https://img.test/c1/ch1/\($0).jpg" })
+        let folder = ComicDownloadPaths.chapterFolder(root, comic: comic.identity, chapter: "ch1")
+        for (index, url) in pages.enumerated() {
+            #expect(try Data(contentsOf: ComicDownloadPaths.page(folder, index)) == Data(url.utf8))
+        }
+    }
+
+    @Test func stoppedRunCannotWriteIntoRedownloadedChapter() async throws {
+        let root = folder(), gate = PageGate()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = ComicDownloadLibrary(root: root, fetcher: ComicDownloadFetcher(
+            pages: { comic, chapter in ["https://img.test/\(comic.id)/\(chapter ?? "one")/0.jpg"] },
+            page: { _, _, _ in await gate.page() },
+            retry: { _, _ in nil }))
+        library.download([chapters[0]], of: comic, in: chapters)
+        let id = ComicDownload.id(comic: comic.identity, chapter: "ch1")
+        try await wait("first fetch") { gate.calls >= 1 }
+        // Delete and re-download while the first fetch is still out; it answers after the folder is recreated.
+        library.remove([id])
+        library.download([chapters[0]], of: comic, in: chapters)
+        try await wait("second fetch") { gate.calls >= 2 }
+        gate.release()
+        try await wait("cached") { library.completed.count == 1 }
+        let folder = ComicDownloadPaths.chapterFolder(root, comic: comic.identity, chapter: "ch1")
+        #expect(try Data(contentsOf: ComicDownloadPaths.page(folder, 0)) == Data("new".utf8))
     }
 
     @Test func retryDelays() {
