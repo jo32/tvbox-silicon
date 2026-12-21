@@ -211,6 +211,7 @@ import TVCore
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { AccountStore.shared.resumeTelegram() }
                 }
+                .onChange(of: Incognito.shared.sessionID) { _, _ in DiscoverSources.discardStaleSearches() }
                 // A followed series may have aired new episodes since the last look (#1186), and a subscribed
                 // podcast published some (#8219): one check after the other.
                 .onChange(of: scenePhase, initial: true) { _, phase in

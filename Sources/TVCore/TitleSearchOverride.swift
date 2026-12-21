@@ -10,6 +10,20 @@ import Foundation
 /// still find it. The source is kept by its subscription's address and its own key, the way hides are, so another
 /// subscription's source with the same key is never taken for it.
 public enum TitleSearchOverride {
+    public struct Context: Hashable, Sendable {
+        public let profile: String
+        public let session: UUID?
+
+        public init(profile: String, privacy: Incognito = .shared) {
+            self.profile = profile
+            session = privacy.sessionID
+        }
+
+        @MainActor public func searchModel() -> SearchModel {
+            SearchModel(store: session == nil ? .shared : nil)
+        }
+    }
+
     public static let key = "discover.titleSearchOverrides"
     /// How many titles are kept; once more are set, the one set longest ago goes first.
     public static let limit = 200
@@ -35,7 +49,7 @@ public enum TitleSearchOverride {
             site.sourceKey == key && site.origin(or: origin).absoluteString == self.origin
         }
 
-        var isValid: Bool {
+        public var isValid: Bool {
             !origin.isEmpty && !key.isEmpty && origin.count <= TitleSearchOverride.maxIDLength && key.count <= TitleSearchOverride.maxIDLength
         }
     }
@@ -132,8 +146,7 @@ public enum TitleSearchOverride {
         return names + [word]
     }
 
-    /// The one source to ask, when the viewer chose one and it is still among `sites`; nil means every source is asked
-    /// as usual, also when the chosen one is gone (the page says so, rather than finding nothing).
+    /// A missing selection pauses the search until the viewer chooses again or clears it.
     public static func onlySite(_ choice: Choice?, in sites: [Site], origin: URL) -> Site? {
         guard let source = choice?.source else { return nil }
         return sites.first { source.matches($0, origin: origin) }

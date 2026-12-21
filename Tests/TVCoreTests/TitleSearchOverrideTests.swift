@@ -147,15 +147,38 @@ private func site(_ key: String, from subscription: URL? = nil) -> Site {
     #expect(TitleSearchOverride.names(["斗罗大陆2"], choice: choice) == ["斗罗大陆2"])
 }
 
-@Test func titleSearchOverrideSourceIsItsSubscriptionsAndFallsBackWhenGone() {
+@Test func titleSearchOverrideSourceIsItsSubscriptionsAndPausesWhenGone() {
     let mine = site("a", from: origin), theirs = site("a", from: other), plain = site("b")
     let chosen = TitleSearchOverride.Choice(source: TitleSearchOverride.Source(mine, origin: origin))
     #expect(TitleSearchOverride.onlySite(chosen, in: [theirs, plain, mine], origin: origin)?.provenance?.origin == origin)
-    // Another subscription's source with the same key is not the one chosen: every source is asked, and the page says so.
+    // Another subscription's source with the same key is not the one chosen: the search stays paused.
     #expect(TitleSearchOverride.onlySite(chosen, in: [theirs, plain], origin: origin) == nil)
     #expect(TitleSearchOverride.sourceMissing(chosen, in: [theirs, plain], origin: origin))
     // A source with no provenance resolves against the merged subscription's own address.
     let unmerged = TitleSearchOverride.Choice(source: TitleSearchOverride.Source(plain, origin: origin))
     #expect(TitleSearchOverride.onlySite(unmerged, in: [plain], origin: origin)?.key == "b")
     #expect(TitleSearchOverride.onlySite(unmerged, in: [plain], origin: other) == nil)
+}
+
+@MainActor @Test func titleSearchOverrideHiddenSourceDoesNotSelectAnotherSubscriptionsTwin() throws {
+    let hidden = HiddenSources(defaults: try freshDefaults())
+    let mine = site("a", from: origin), twin = site("a", from: other)
+    let choice = TitleSearchOverride.Choice(source: .init(mine, origin: origin))
+    hidden.insert(mine, origin: origin)
+    let shown = [mine, twin].filter { !hidden.contains($0, origin: origin) }
+    #expect(TitleSearchOverride.sourceMissing(choice, in: shown, origin: origin))
+    #expect(!TitleSearchOverride.sourceMissing(nil, in: shown, origin: origin))
+}
+
+@Test func titleSearchOverrideContextsChangeAcrossProfilesAndPrivateSessions() throws {
+    let mode = Incognito(defaults: try freshDefaults())
+    func context(_ id: String) -> TitleSearchOverride.Context { .init(profile: id, privacy: mode) }
+    let regular = context("a")
+    mode.isOn = true
+    let first = context("a")
+    #expect(first != regular && first != context("b"))
+    mode.isOn = false
+    #expect(context("a") == regular)
+    mode.isOn = true
+    #expect(context("a") != first)
 }

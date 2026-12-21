@@ -4758,13 +4758,14 @@
 "Search Keyword & Source…" = "검색어와 소스…";
 "Searching by “%@”" = "“%@”(으)로 검색 중";
 "Asking only %@" = "%@에서만 검색";
-"The source chosen for this title is no longer among your sources, so every source was asked." = "이 작품에 지정한 소스가 더 이상 없어 모든 소스를 검색했습니다.";
+"The selected source is unavailable. Choose another source or reset to default to search again." = "선택한 소스를 사용할 수 없습니다. 다른 소스를 선택하거나 기본값으로 재설정한 후 다시 검색하세요.";
 "Search This Title" = "이 작품 검색";
 "Search Keyword" = "검색어";
 "Up to %lld characters, on one line." = "한 줄로 최대 %lld자까지 입력할 수 있습니다.";
 "Leave it blank to search by the title's name, %@." = "비워 두면 작품명 “%@”(으)로 검색합니다.";
-"Incognito is on: this is used until the app quits and isn't saved." = "시크릿 모드가 켜져 있어 이 설정은 앱을 종료할 때까지만 쓰이고 저장되지 않습니다.";
+"This choice lasts only until you leave Incognito." = "이 선택은 시크릿 모드를 종료할 때까지 유지됩니다.";
 "Filter Sources" = "소스 필터";
 "Sources to Ask" = "이 작품에서 검색할 소스";
 "A source chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "여기서 고른 소스만 이 작품에서 검색합니다. 검색할 소스에서 빠져 있어도 검색합니다.";
 "Reset to Default" = "기본값으로 재설정";
+"This source can’t be saved. Choose another source or reset to default." = "이 소스를 저장할 수 없습니다. 다른 소스를 선택하거나 기본값으로 재설정하세요.";
