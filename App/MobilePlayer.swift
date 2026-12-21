@@ -92,8 +92,12 @@ struct MobilePlayerView: View {
         guard var content = waiting else { return nil }
         let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
         content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
-        // A stall's words keep off the controls' bottom rows while they show (`PlaybackWaitContent.controlsTop`).
-        if chromeVisible && !locked && showsTransport && topRowBottom > 0 { content.controlsTop = topRowBottom }
+        // The wait's words keep off the controls' bottom rows while they show, the first load's as well as a stall's
+        // (`PlaybackWaitContent.controlsTop`, #8439).
+        if let top = PlaybackWaitPlacement.wordsTop(controlsShow: chromeVisible && !locked, bottomRows: showsTransport,
+                                                     topRowBottom: Double(topRowBottom)) {
+            content.controlsTop = CGFloat(top)
+        }
         return content
     }
     /// The player panel (`PlayerPanel`): open, the page it opened on, and the sheet or prompt it asked for as it closed.
