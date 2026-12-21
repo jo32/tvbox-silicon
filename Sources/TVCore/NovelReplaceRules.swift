@@ -186,13 +186,14 @@ public enum NovelReplaceRules {
             var last = 0
             var grown = 0
             var failed: Skip?
-            let regex = self.regex, template = self.template, deadline = self.deadline, budget = self.budget
-            regex.enumerateMatches(in: text, options: [.reportProgress], range: NSRange(location: 0, length: source.length)) { match, _, stop in
-                if clock() >= deadline { failed = .timedOut; stop.pointee = true; return }
+            // Copies for the matcher's callback, so it doesn't capture this mutating pass.
+            let matcher = regex, replacing = template, end = deadline, room = budget
+            matcher.enumerateMatches(in: text, options: [.reportProgress], range: NSRange(location: 0, length: source.length)) { match, _, stop in
+                if clock() >= end { failed = .timedOut; stop.pointee = true; return }
                 guard let match else { return }
-                let replacement = regex.replacementString(for: match, in: text, offset: 0, template: template)
+                let replacement = matcher.replacementString(for: match, in: text, offset: 0, template: replacing)
                 grown += (replacement as NSString).length - match.range.length
-                if grown > budget { failed = .tooLong; stop.pointee = true; return }
+                if grown > room { failed = .tooLong; stop.pointee = true; return }
                 output += source.substring(with: NSRange(location: last, length: match.range.location - last))
                 output += replacement
                 last = match.range.location + match.range.length
