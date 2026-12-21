@@ -387,6 +387,9 @@ public final class PodcastStore: @unchecked Sendable {
         }
     }
 
+    /// Whether the library is kept on the device; false for isolated QA data, which lives in memory only.
+    public var isSaved: Bool { store != nil }
+
     public func show(_ feed: URL) -> PodcastShow? { shows.first { $0.feed == feed } }
     public func isSubscribed(_ feed: URL) -> Bool { show(feed) != nil }
 

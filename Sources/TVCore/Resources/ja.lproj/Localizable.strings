@@ -4754,3 +4754,4 @@
 "Lock Line" = "回線を固定";
 "Unlock Line" = "回線の固定を解除";
 "Forget Remembered Line" = "記憶した回線を消去";
+"%@ podcasts have new episodes" = "%@ 件のポッドキャストに新しいエピソードがあります";

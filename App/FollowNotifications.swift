@@ -125,6 +125,8 @@ enum FollowNotifications {
         task.expirationHandler = { Task { @MainActor in expire() } }
         work = Task { @MainActor in
             await checkNow(store: Store.shared)
+            // Podcasts' new episodes ride the same run, after the series (#8219): one task, one schedule.
+            await PodcastNotifications.checkNow(store: Store.shared)
             finish(success: true)
         }
     }
@@ -141,4 +143,93 @@ enum FollowNotifications {
         work = nil
     }
     #endif
+}
+
+/// Telling the listener when a subscribed podcast publishes new episodes (#8219), as followed series do
+/// (`FollowNotifications`, #1186): a local notification, worked out by comparing the episodes the podcast library
+/// fetched with the last check's baseline (TVCore's `PodcastUpdates`).
+///
+/// It runs at the follow check's moments and no others: when the app comes to the front, and on iOS inside the follow
+/// check's background refresh, one after the other, so there is no second background task or schedule. The feeds are
+/// fetched through `PodcastLibrary.refreshAll`, which skips any fetched in the last quarter hour, and only while alerts
+/// are on and allowed, so a listener who doesn't want them costs nothing. Podcasts are the app's, not a profile's
+/// (`Store.podcasts`), and so are their alerts.
+enum PodcastNotifications {
+    /// Whether the listener wants the alerts; the switch is in the Podcasts page's menu. Delivery also needs the
+    /// system's permission, asked for when a show is subscribed or the switch is turned on.
+    static let alertsEnabledKey = "podcastUpdateAlertsEnabled"
+    static var alertsEnabled: Bool { UserDefaults.standard.object(forKey: alertsEnabledKey) as? Bool ?? true }
+
+    private static let lastCheckKey = "podcastUpdateLastCheck"
+    /// Checks are at most this frequent, as the follow check's are.
+    private static let checkInterval: TimeInterval = 6 * 3600
+
+    // MARK: Checking
+
+    /// The one entry point, for the foreground and the background alike.
+    @MainActor static func checkNow(store: Store) async {
+        #if os(iOS) || os(macOS)
+        let library = store.podcasts
+        // QA's isolated data keeps podcasts in memory only; its checks keep nothing either.
+        guard library.isSaved else { return }
+        // Incognito: nothing is fetched, read or written for alerts while it is on.
+        guard Incognito.remembers else { return }
+        let defaults = UserDefaults.standard
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+        guard alertsEnabled, allowed, !library.shows.isEmpty else {
+            // Nothing is fetched for alerts nobody gets, and the baseline goes, so turning them on starts quiet.
+            PodcastUpdates.check(shows: library.shows, episodes: library.episodes, defaults: defaults, now: Date(),
+                                 alerting: false, incognito: .shared)
+            return
+        }
+        if let last = defaults.object(forKey: lastCheckKey) as? Date, Date().timeIntervalSince(last) < checkInterval { return }
+        defaults.set(Date(), forKey: lastCheckKey)
+        await library.refreshAll()
+        guard !Task.isCancelled else { return }
+        let updates = PodcastUpdates.check(shows: library.shows, episodes: library.episodes, defaults: defaults, now: Date(),
+                                           alerting: true, incognito: .shared)
+        guard !updates.isEmpty else { return }
+        await deliver(updates)
+        #endif
+    }
+
+    #if os(iOS) || os(macOS)
+    private static func deliver(_ updates: [PodcastUpdate]) async {
+        let center = UNUserNotificationCenter.current()
+        // A handful of shows get a word each; more become one summary instead of a stack of banners.
+        if updates.count > 5 {
+            let content = UNMutableNotificationContent()
+            content.title = L10n.text("New Episodes")
+            content.body = L10n.text("%@ podcasts have new episodes", String(updates.count))
+            content.sound = .default
+            let newest = updates.compactMap { $0.episodes.first?.published }.max() ?? Date()
+            try? await center.add(UNNotificationRequest(identifier: "podcast-summary-\(Int(newest.timeIntervalSince1970))",
+                                                         content: content, trigger: nil))
+            return
+        }
+        for update in updates {
+            guard let first = update.episodes.first else { continue }
+            let content = UNMutableNotificationContent()
+            // The show's and the episode's names only: never the feed's address.
+            content.title = update.show
+            content.body = update.episodes.count == 1
+                ? first.title
+                : L10n.text("%@ and %@ more", first.title, String(update.episodes.count - 1))
+            content.sound = .default
+            // One request per show and newest episode: a later check that finds the same episode replaces, not repeats.
+            try? await center.add(UNNotificationRequest(identifier: "podcast-\(update.id)\n\(first.guid)",
+                                                         content: content, trigger: nil))
+        }
+    }
+    #endif
+
+    // MARK: Permission
+
+    /// Asks for permission to notify, once, while the listener's intent is plainest: just after they subscribe, with
+    /// the alerts on. The follow check asks the same way, and a refusal is final for both.
+    static func requestAuthorizationIfNeeded() {
+        guard alertsEnabled else { return }
+        FollowNotifications.requestAuthorizationIfNeeded()
+    }
 }

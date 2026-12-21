@@ -211,9 +211,15 @@ import TVCore
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     if phase == .active { AccountStore.shared.resumeTelegram() }
                 }
-                // A followed series may have aired new episodes since the last look (#1186).
+                // A followed series may have aired new episodes since the last look (#1186), and a subscribed
+                // podcast published some (#8219): one check after the other.
                 .onChange(of: scenePhase, initial: true) { _, phase in
-                    if phase == .active { Task { await FollowNotifications.checkNow(store: store) } }
+                    if phase == .active {
+                        Task {
+                            await FollowNotifications.checkNow(store: store)
+                            await PodcastNotifications.checkNow(store: store)
+                        }
+                    }
                 }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background {
