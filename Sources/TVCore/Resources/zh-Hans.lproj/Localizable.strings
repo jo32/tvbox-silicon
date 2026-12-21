@@ -588,6 +588,8 @@
 "Play %@" = "播放 %@";
 "Cache Episodes" = "缓存剧集";
 "Select All" = "全选";
+"Expand All" = "全部展开";
+"Collapse All" = "全部折叠";
 "Deselect All" = "取消全选";
 "Download Chapters" = "下载章节";
 "Select Chapters to Download" = "选择要下载的章节";
@@ -1708,6 +1710,7 @@
 "The source returned no details for this comic." = "漫画源没有返回这部漫画的详情。";
 "The source sent something that is not an image." = "漫画源返回的不是图片。";
 "This address is not a Venera source list." = "此地址不是 Venera 源列表。";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "此地址是漫画源列表（%lld 个源），不是单个源。已添加到「安装来源」，请在那里选择要安装的源。";
 "Not Yet Supported" = "暂不支持";
 "Chapter %@" = "第 %@ 话";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "漫画源是 Venera 脚本（.js）、TVBox Python 蜘蛛（.py）或 Tachiyomi/Mihon 扩展（.jar），每个源读取一个网站，内容归该网站所有。";
@@ -3728,6 +3731,7 @@
 "Halftone" = "网点";
 "Unzip" = "拉链";
 "Denoise" = "降噪";
+"Smooth Mosaic Blocks" = "平滑马赛克块";
 "Spiral Wipe" = "螺旋擦除";
 "Dissolve" = "溶解";
 "Interference" = "干涉";
@@ -4116,6 +4120,7 @@
 "This private script is damaged, or was changed after it was encrypted." = "这个私有脚本已损坏，或在加密后被改动过。";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "显示观看者";
+"Show Popular Songs and Albums" = "显示映匣热播单曲和专辑";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "在发现页的封面上显示看过该作品的人的头像。关闭后封面上不再显示，作品详情页仍可查看观看者。";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "这条反馈还会一并发送：诊断日志（仅开发者可见），以及“附带信息”中显示的订阅列表和最近播放记录（会出现在公开的 Issue 中）。如果不想发送，请在发送前关闭“附带信息”和“附带诊断日志”。";
@@ -4671,3 +4676,38 @@
 "Not found in music sources" = "音乐源里没有找到";
 "Play All" = "全部播放";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "在圣诞、新年、春节等节日期间，App 会换上节日的配色和装饰，节日过后恢复你的主题。在下方选择一个主题，可在下个节日前关闭当前节日主题。“节日页面”可把节日的直播、影片和音乐放在“节日”标签页，或放在“现在观看”的一行里。";
+"Check Live Sources" = "检测直播源";
+"Not checked" = "未检测";
+"No answer in time" = "超时未响应";
+"%lld channels" = "%lld 个频道";
+"No channels were found in this playlist." = "这个播放列表里没有找到频道。";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "每个直播源只请求一次频道列表（每次几个、限时），不会自动隐藏任何源。";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "隐藏的播放列表仍保留在「隐藏或显示直播」中，可在那里重新显示。";
+"Hide %lld Playlists?" = "隐藏 %lld 个直播源？";
+"They stay in Hide or Show Live TV, where they can be shown again." = "它们会留在「隐藏或显示直播」中，可在那里重新显示。";
+"%lld not checked" = "%lld 个未检测";
+"Hide from Playback History" = "从播放历史中隐藏";
+"Show in Playback History" = "在播放历史中显示";
+"Sources in History" = "播放历史中的源";
+"Detail Description Follows the App's Language" = "影片介绍跟随界面语言";
+"A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "详情页的影片介绍会在简体和繁体中文之间转换，与 App 的界面语言一致。";
+"Subtitle Priority" = "字幕优先级";
+"English + Simplified Chinese" = "英简中";
+"English + Traditional Chinese" = "英繁中";
+"Chinese translated from English" = "英翻中";
+"Chinese (Simplified)" = "简中";
+"Chinese (Traditional)" = "繁中";
+"Other Subtitles" = "其他字幕";
+"Priority Order" = "优先顺序";
+"Left Out" = "不参与自动选择";
+"When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "开始播放且尚未为该视频选过字幕时，自动按此顺序选择第一类字幕。拖动可调整顺序（Apple TV 上长按移动），取消勾选则不参与。点「还原为标准顺序」会关闭自动按优先级选择。";
+"Hide Fast Lines" = "隐藏极速线路";
+"Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible." = "有其他线路可选时，隐藏标有「极速」「流畅」等字样的快速线路。无法识别的线路仍会显示。";
+"Wi-Fi Audio Quality" = "Wi-Fi 在线音质";
+"Cellular Audio Quality" = "蜂窝数据在线音质";
+"Download Audio Quality" = "下载音质";
+"Follow Default" = "跟随默认";
+"Per Network" = "按网络";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "蜂窝数据";
+"Other Network" = "其他网络";
