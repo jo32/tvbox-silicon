@@ -40,6 +40,9 @@ import Observation
     /// The deadline the latest check gave each source, in seconds, when the caller named one: a restored
     /// check's "No answer in %lld seconds" says what that check used, not today's choice.
     public private(set) var deadline: Int?
+    private var timeouts: [String: Int] = [:]
+    public func timeout(for site: Site) -> Int? { timeouts[site.id] }
+
     private var task: Task<Void, Never>?
     /// Which check is current, so a stopped one's late answers land nowhere.
     private var generation = 0
@@ -58,10 +61,13 @@ import Observation
         struct Entry: Codable {
             let id: String
             let outcome: Outcome
+            let timeout: Int?
         }
         let finishedAt: Date
         let deadline: Int?
         let stopped: Bool?
+        /// Retried sources with an older answer but none in this round.
+        let pending: Set<String>?
         let entries: [Entry]
     }
 
@@ -79,9 +85,11 @@ import Observation
             if case .failed(let message) = outcome {
                 outcome = .failed(String(Diagnostics.redact(message).prefix(256)))
             }
-            return Snapshot.Entry(id: Self.identity(site, origin: origin), outcome: outcome)
+            return Snapshot.Entry(id: Self.identity(site, origin: origin), outcome: outcome, timeout: timeouts[site.id])
         }
-        let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline, stopped: stopped, entries: entries)
+        let pending = round.filter { waiting.contains($0.id) }.map { Self.identity($0, origin: origin) }
+        let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline, stopped: stopped,
+                                pending: rechecking ? Set(pending) : nil, entries: entries)
         if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: Self.storageKey) }
     }
 
@@ -95,11 +103,14 @@ import Observation
         let byID = subscription.map { config in
             Dictionary(config.sites.map { (Self.identity($0, origin: config.origin), $0) }, uniquingKeysWith: { first, _ in first })
         } ?? [:]
-        let matched = snapshot.entries.compactMap { entry in byID[entry.id].map { (site: $0, outcome: entry.outcome) } }
+        let matched = snapshot.entries.compactMap { entry in byID[entry.id].map { (site: $0, outcome: entry.outcome, timeout: entry.timeout ?? snapshot.deadline) } }
         sites = matched.map(\.site)
         outcomes = Dictionary(matched.filter { $0.outcome != .skipped }.map { ($0.site.id, $0.outcome) }, uniquingKeysWith: { first, _ in first })
+        timeouts = [:]
+        for match in matched where match.outcome == .timedOut { timeouts[match.site.id] = match.timeout }
         round = sites
         waiting = Set(sites.map(\.id)).subtracting(outcomes.keys)
+        if let pending = snapshot.pending { waiting.formUnion(pending.compactMap { byID[$0]?.id }) }
         stopped = snapshot.stopped == true && !sites.isEmpty
         rechecking = false
         rechecked = nil
@@ -108,7 +119,7 @@ import Observation
         restored = true
     }
 
-    /// One requested source and how long it took, for the response-times list (#4105).
+    /// One answered source and how long it took, for the response-times list (#4105).
     public struct Response: Identifiable, Sendable {
         public let site: Site
         public let seconds: Double
@@ -143,6 +154,7 @@ import Observation
         self.origin = origin
         self.sites = sites
         outcomes = [:]
+        timeouts = [:]
         self.deadline = deadline
         begin(sites, again: false, width: width, probe: probe)
     }
@@ -174,6 +186,7 @@ import Observation
             await Self.run(round, width: width, probe: probe) { site, outcome in
                 guard let self, self.generation == current else { return }
                 guard outcome != .skipped else { return }
+                self.timeouts[site.id] = outcome == .timedOut ? self.deadline : nil
                 self.outcomes[site.id] = outcome
                 self.waiting.remove(site.id)
             }

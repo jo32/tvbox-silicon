@@ -262,6 +262,13 @@ private actor Gauge {
     restored.restore(from: nil)
     #expect(restored.finishedAt == nil && restored.outcomes.isEmpty)
     restored.restore(from: config(sites))
+    restored.recheck(restored.failing, deadline: 30) { $0.key == "s3" ? .skipped : .timedOut }
+    try await finish(restored)
+    let retry = SourceCheck(defaults: defaults)
+    retry.restore(from: config(sites))
+    #expect(retry.done == 3 && retry.total == 4)
+    #expect(retry.timeout(for: sites[1]) == 30)
+    #expect(retry.timeout(for: sites[3]) == 10)
     restored.recheck(restored.failing) { _ in .working(seconds: 1) }
     try await finish(restored)
     let next = SourceCheck(defaults: defaults)

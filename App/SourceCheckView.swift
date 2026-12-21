@@ -245,7 +245,7 @@ struct SourceCheckView: View {
     /// Why a source is listed, and which subscription it came from.
     private func reason(_ site: Site) -> String {
         let why: String = switch store.sourceCheck.outcome(site) {
-        case .timedOut: L10n.text("No answer in %lld seconds", store.sourceCheck.deadline ?? SourceCheckDeadline.inUse)
+        case .timedOut: L10n.text("No answer in %lld seconds", store.sourceCheck.timeout(for: site) ?? SourceCheckDeadline.inUse)
         case .failed(let message): message
         default: ""
         }
@@ -311,8 +311,7 @@ private struct SourceCheckProgress: View {
 
 private extension SourceCheck {
     var partialStatus: String? {
-        let missing = sites.count - outcomes.count
-        let unchecked = rechecking ? max(missing, waiting.count) : missing
+        let unchecked = sites.filter { outcomes[$0.id] == nil || waiting.contains($0.id) }.count
         guard stopped || unchecked > 0 else { return nil }
         let count = L10n.text("%lld not checked", unchecked)
         return stopped ? L10n.text("Stopped.") + " " + count : count
