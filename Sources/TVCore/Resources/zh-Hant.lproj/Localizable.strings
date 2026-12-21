@@ -4663,3 +4663,5 @@
 "Hide from Playback History" = "從播放記錄中隱藏";
 "Show in Playback History" = "在播放記錄中顯示";
 "Sources in History" = "播放記錄中的來源";
+"Detail Description Follows the App's Language" = "影片介紹跟隨介面語言";
+"A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "詳情頁的影片介紹會在簡體和繁體中文之間轉換，與 App 的介面語言一致。";
