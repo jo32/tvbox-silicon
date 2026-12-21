@@ -266,14 +266,20 @@ public enum RowOrder {
         rows.removeAll()
     }
 
-    public static func key(category: String, query: String = "", client: CatalogClient) -> String {
-        "\(client.origin)|\(client.site.key)|\(category)|\(query)"
+    public static func key(category: Category, client: CatalogClient) -> String {
+        let filters = CategoryFilter.initialChoices(category.filters)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return "\(client.origin)|\(client.site.key)|\(category.id)|" + String(decoding: try! encoder.encode(filters), as: UTF8.self)
     }
 
-    public func load(category: String, query: String = "", client: CatalogClient, force: Bool = false) {
-        let key = Self.key(category: category, query: query, client: client)
+    public func load(category: Category, client: CatalogClient, force: Bool = false) {
+        let key = Self.key(category: category, client: client)
         load(key, force: force, context: client.reportContext) {
-            try await PluginQueue.retrying { try await client.list(category: query.isEmpty ? category : nil, query: query, page: 1).videos }
+            let filters = CategoryFilter.initialChoices(category.filters)
+            return try await PluginQueue.retrying {
+                try await client.list(category: category.id, query: "", page: 1, filters: filters).videos
+            }
         }
     }
 

@@ -93,7 +93,7 @@ struct WatchNowTVSourceRail: View {
         let page = WatchNowHomes.page(site, config: config, home: home)
         Group {
             if let home, home.items.isEmpty, let first = home.categories.first {
-                WatchNowTVCategoryRail(title: site.name, category: first.id, client: client, seeAll: page)
+                WatchNowTVCategoryRail(title: site.name, category: first, client: client, seeAll: page)
             } else if let home, home.items.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     WatchNowTVHeading(title: site.name)
@@ -139,7 +139,7 @@ struct WatchNowPhoneSourceRail: View {
         let page = WatchNowHomes.page(site, config: config, home: home)
         Group {
             if let home, home.items.isEmpty, let first = home.categories.first {
-                WatchNowPhoneCategoryRail(title: site.name, category: first.id, client: client, seeAll: page)
+                WatchNowPhoneCategoryRail(title: site.name, category: first, client: client, seeAll: page)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     WatchNowPhoneHeading(title: site.name, route: page)
@@ -208,53 +208,51 @@ struct WatchNowClassicSourceRow: View {
     }
 }
 
-/// Where a custom row's heading goes: the source opened on its category, or searching for its word.
-private func customPage(_ site: Site, _ custom: WatchNowLayout.CustomRow, _ config: Subscription) -> Route {
-    Route {
-        AnyView(SiteView(site: site, origin: config.origin, jarURL: config.spiderURL,
-                         category: custom.kind == .category ? TVCore.Category(id: custom.value, name: custom.title) : nil))
-    }
-}
+/// Use the source's actual category for both the first page and See All. Rows from the same
+/// source share its home request, including the opening filters.
+struct WatchNowCustomRow: View {
+    @Environment(Store.self) private var store
+    let site: Site
+    let custom: WatchNowLayout.CustomRow
+    let config: Subscription
+    var classic = false
 
-#if os(tvOS)
-/// A custom row on Apple TV's Watch Now (#4900): the category rail, searching instead when the row says so.
-struct WatchNowTVCustomRail: View {
-    let site: Site
-    let custom: WatchNowLayout.CustomRow
-    let config: Subscription
     var body: some View {
-        WatchNowTVCategoryRail(title: custom.title, category: custom.kind == .category ? custom.value : "",
-                               client: CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL),
-                               seeAll: customPage(site, custom, config))
-            .accessibilityIdentifier("home.custom." + site.key)
+        let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
+        let key = WatchNowHomes.key(client)
+        Group {
+            if let category = store.watchNowHomes.homes[key]?.categories.first(where: { $0.id == custom.value }) {
+                let page = Route {
+                    AnyView(SiteView(site: site, origin: config.origin, jarURL: config.spiderURL, category: category))
+                }
+                #if os(tvOS)
+                WatchNowTVCategoryRail(title: category.name, category: category, client: client, seeAll: page)
+                #else
+                if classic {
+                    WatchNowClassicCustomRow(site: site, category: category, client: client, page: page)
+                } else {
+                    WatchNowPhoneCategoryRail(title: category.name, category: category, client: client, seeAll: page)
+                }
+                #endif
+            } else {
+                Color.clear.frame(height: 0)
+            }
+        }
+        .accessibilityIdentifier("home.custom." + site.key)
+        .task(id: store.profile.id + key) { store.watchNowHomes.load(client) }
     }
 }
-#else
-/// A custom row on Watch Now on iPhone and the Mac (#4900): the category rail, searching instead when the row says so.
-struct WatchNowPhoneCustomRail: View {
-    let site: Site
-    let custom: WatchNowLayout.CustomRow
-    let config: Subscription
-    var body: some View {
-        WatchNowPhoneCategoryRail(title: custom.title, category: custom.kind == .category ? custom.value : "",
-                                  client: CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL),
-                                  seeAll: customPage(site, custom, config))
-            .accessibilityIdentifier("home.custom." + site.key)
-    }
-}
-#endif
 
 /// A custom row in Watch Now's grid (a full-width iPad): its title, which opens the source on it, over its covers.
 struct WatchNowClassicCustomRow: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     let site: Site
-    let custom: WatchNowLayout.CustomRow
-    let config: Subscription
+    let category: TVCore.Category
+    let client: CatalogClient
+    let page: Route
 
     var body: some View {
-        let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
-        let category = custom.kind == .category ? custom.value : ""
         let key = WatchNowRows.key(category: category, client: client)
         let row = store.watchNowLayout.categoryRows.rows[key]
         Group {
@@ -262,7 +260,7 @@ struct WatchNowClassicCustomRow: View {
                 Color.clear.frame(height: 0)
             } else {
                 VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-                    SectionHeader(title: custom.title) { openRoute?(customPage(site, custom, config)) }
+                    SectionHeader(title: category.name) { openRoute?(page) }
                     if let row {
                         ChipRow {
                             HStack(alignment: .top, spacing: Layout.cardSpacing) {
@@ -292,7 +290,6 @@ struct WatchNowClassicCustomRow: View {
                 }
             }
         }
-        .accessibilityIdentifier("home.custom." + site.key)
         .task(id: store.profile.id + key) { store.watchNowLayout.categoryRows.load(category: category, client: client) }
     }
 }

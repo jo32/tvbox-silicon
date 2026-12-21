@@ -68,7 +68,7 @@ struct WatchNowTVPage: View {
             switch row {
             case .section(let section): sectionRow(section)
             case .source(let site): WatchNowTVSourceRail(site: site, config: config)
-            case .custom(let site, let custom): WatchNowTVCustomRail(site: site, custom: custom, config: config)
+            case .custom(let site, let custom): WatchNowCustomRow(site: site, custom: custom, config: config)
             }
         }
         WatchNowEditButton().focusSection()
@@ -550,13 +550,11 @@ private struct WatchNowTVFavorite: View {
 struct WatchNowTVCategoryRail: View {
     @Environment(Store.self) private var store
     let title: String
-    let category: String
-    /// A word to search the source for instead of a category (a custom row, #4900); empty for a category row.
-    var query: String = ""
+    let category: TVCore.Category
     let client: CatalogClient
     let seeAll: Route
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
-    private var key: String { WatchNowRows.key(category: category, query: query, client: client) }
+    private var key: String { WatchNowRows.key(category: category, client: client) }
 
     var body: some View {
         let row = store.watchNowLayout.categoryRows.rows[key]
@@ -585,7 +583,7 @@ struct WatchNowTVCategoryRail: View {
                 }
             }
         }
-        .task(id: store.profile.id + key) { store.watchNowLayout.categoryRows.load(category: category, query: query, client: client) }
+        .task(id: store.profile.id + key) { store.watchNowLayout.categoryRows.load(category: category, client: client) }
     }
 }
 

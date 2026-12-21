@@ -138,7 +138,7 @@ struct HomeView: View {
                     switch row {
                     case .section(let section): classicSection(section, config)
                     case .source(let site): WatchNowClassicSourceRow(site: site, config: config)
-                    case .custom(let site, let custom): WatchNowClassicCustomRow(site: site, custom: custom, config: config)
+                    case .custom(let site, let custom): WatchNowCustomRow(site: site, custom: custom, config: config, classic: true)
                     }
                 }
                 if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV),

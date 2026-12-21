@@ -249,3 +249,12 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     layout.remove(old)
     #expect(layout.customRows.isEmpty)
 }
+
+@Test @MainActor func watchNowSeparatesOpeningFilters() {
+    let client = CatalogClient(site: source("s"), origin: origin, jarURL: nil)
+    func key(_ initial: String) -> String {
+        let filter = CategoryFilter(key: "sort", name: "Sort", options: [], initial: initial)
+        return WatchNowRows.key(category: Category(id: "1", name: "Movies", filters: [filter]), client: client)
+    }
+    #expect(key("latest") != key("popular"))
+}
