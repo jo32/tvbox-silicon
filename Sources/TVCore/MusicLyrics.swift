@@ -395,7 +395,7 @@ extension MusicTrack {
     public var isInstrumental: Bool { tags.contains(.instrumental) || language == .instrumental }
 
     /// A spider may list only the title and artist. Use the stream length to identify the recording (#6744).
-    public func forLyrics(playbackDuration: Double?) -> MusicTrack {
+    public func forCatalogMatch(playbackDuration: Double?) -> MusicTrack {
         guard ids[.spider] != nil, duration == nil, let playbackDuration,
               playbackDuration.isFinite, playbackDuration > 0 else { return self }
         var copy = self

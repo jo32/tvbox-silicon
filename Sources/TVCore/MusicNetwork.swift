@@ -102,16 +102,7 @@ enum MusicHTTP {
     /// cancelled, so a late answer never arrives.
     static func withTimeout<T: Sendable>(_ seconds: TimeInterval, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
         guard seconds > 0 else { throw MusicProviderError.timeout }
-        return try await withThrowingTaskGroup(of: T.self) { group in
-            group.addTask { try await operation() }
-            group.addTask {
-                try await Task.sleep(for: .seconds(seconds))
-                throw MusicProviderError.timeout
-            }
-            defer { group.cancelAll() }
-            guard let first = try await group.next() else { throw MusicProviderError.timeout }
-            return first
-        }
+        return try await RaceGate.run(seconds: seconds, timeout: MusicProviderError.timeout, operation)
     }
 }
 

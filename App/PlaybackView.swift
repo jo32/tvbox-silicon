@@ -1111,6 +1111,11 @@ import CoreAudio
         if renewRefusedLink(after: failure, refused: refused, channel: channel, generation: generation, otherwise: { [weak self] in
             self?.giveUp(failure, item: item, channel: channel, url: url, refused: refused, network: network, proxyReason: proxyReason)
         }) { return }
+        // AVPlayer can reject even the repackaged file before reading a segment (#8023). Automatic
+        // can still give the original bytes to mpv, without declaring HDR unusable for every file.
+        if !showsPicture, !isLive, channel.replay == nil, PlayerEngine.effective == .automatic,
+           ContainerRescue.refusedContainer(failure), Remux.isRemuxed(url), !Remux.isSegmented(url),
+           startMPVIfConverting(channel, url: url, generation: generation, refusedFile: true) { return }
         rung = nil
         let detail = failure.map(Self.describe) ?? "-"
         // The proxy's own last failure when the once-a-second sample missed it (a lookup that failed at once).
@@ -5303,7 +5308,7 @@ extension PlaybackSession {
             || channel.url.scheme == DownloadLibrary.scheme && HLSProxy.isLoopbackPlaylist(url)
     }
 
-    fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID) -> Bool {
+    fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID, refusedFile: Bool = false) -> Bool {
         let file = Remux.isRemuxed(url) && !Remux.isSegmented(url)
         // An AV1 picture AVPlayer can't show here: AetherEngine plays it, also with AVPlayer picked (#8060).
         let av1 = file && AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: PlayerEngine.effective,
@@ -5319,7 +5324,11 @@ extension PlaybackSession {
                                                aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
             guard let chosen = fel || av1 ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
             converts = Remux.convertsHDRPicture(url)
-            guard MPVPlayback.forced || converts || fel || av1, let source = Remux.handOff(url) else { return false }
+            guard MPVPlayback.forced || converts || fel || av1 || refusedFile, let source = Remux.handOff(url) else { return false }
+            if refusedFile {
+                retrying(via: "container-mpv")
+                detachItem(); observation = nil
+            }
             engine = chosen; input = .file(source, name: channel.url.lastPathComponent)
         } else {
             // An HLS stream AVPlayer would read itself, with mpv or AetherEngine picked (#7119): the engine reads it.
@@ -5327,7 +5336,7 @@ extension PlaybackSession {
                   let chosen = PlayerEngine.effective.engine(after: failedEngines) else { return false }
             engine = chosen; input = .stream(url)
         }
-        mpvByChoice = !converts && !fel && !av1
+        mpvByChoice = !converts && !fel && !av1 && !refusedFile
         aetherForFEL = fel
         aetherForAV1 = av1
         stopMPV()
@@ -5337,7 +5346,7 @@ extension PlaybackSession {
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
-        let reason = fel ? "dv7-fel" : av1 ? "av1" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
+        let reason = refusedFile ? "refused-file" : fel ? "dv7-fel" : av1 ? "av1" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
         Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(reason) resume=\(Int(start ?? 0))s")
         do {
             try playback.start(input, start: start, speed: chosenSpeed, volume: player.volume, muted: player.isMuted)
@@ -5609,7 +5618,7 @@ extension PlaybackSession {
             switch engine {
             // AV1 that AVPlayer can't show stays in AetherEngine with either (`AV1Playback`).
             case .avPlayer: return !aetherForAV1
-            // Automatic plays in mpv only a file it would convert (`mpvByChoice` false).
+            // Automatic keeps mpv for a converted or refused file (`mpvByChoice` false).
             case .automatic: return aetherForFEL || aetherForAV1 ? false : mpvByChoice || mpv.engine != .mpv
             case .mpv, .aether: return mpv.engine != engine
             }
