@@ -345,7 +345,7 @@ struct HomeView: View {
                 .buttonStyle(.plain).frame(width: 44, height: 44)
                 .accessibilityIdentifier("home.continueWatching.clearHistory")
                 .historyDeleteConfirmation(isPresented: $confirmsClearHistory) {
-                    store.playbackHistory.remove(Set(store.visibleHistory.map(\.id)))
+                    store.removeHistory(Set(store.visibleHistory.map(\.id)))
                 }
             }
             ChipRow {

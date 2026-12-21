@@ -442,12 +442,15 @@ public enum WatchNowQueue {
     /// Watched titles whose source is not hidden, and whose source the viewer did not hide from the history only
     /// (`HiddenHistorySources`, #4497), one line per title (#2064). When a title sits under two subscription addresses,
     /// the newest line shows, unless only an older one `opens` (its source is on this device): then that one.
+    /// `mergingSources` folds a show watched on several sources into one line the same way (#5069, `oneLinePerShow`).
     public func visibleEntries(hiding hidden: HiddenSources, excludingHistory historyHidden: HiddenHistorySources? = nil,
+                               mergingSources: Bool = false,
                                opens: ((PlaybackHistoryContext) -> Bool)? = nil) -> [PlaybackHistoryEntry] {
         var visible = entries
         if let historyHidden, !historyHidden.isEmpty { visible = visible.filter { !historyHidden.contains($0.context) } }
         if !hidden.isEmpty { visible = visible.filter { !hidden.contains($0.context) } }
-        return Self.oneLinePerTitle(visible, opens: opens)
+        let lines = Self.oneLinePerTitle(visible, opens: opens)
+        return mergingSources ? Self.oneLinePerShow(lines, opens: opens) : lines
     }
 
     /// Where an episode stopped on another source's copy of this title (#5388): a page reached after switching sources

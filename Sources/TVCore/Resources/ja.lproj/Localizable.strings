@@ -4799,3 +4799,4 @@
 "Recent Subscriptions" = "最近使った配信設定";
 "Too many title details were requested from your network today. They load again after %@." = "今日はこのネットワークからの作品情報の取得回数が上限に達しました。%@以降に再び読み込めます。";
 "Couldn't load this title's details." = "この作品の情報を読み込めませんでした。";
+"Merge the Same Title from Other Sources" = "他のソースの同じ作品を1件にまとめる";
