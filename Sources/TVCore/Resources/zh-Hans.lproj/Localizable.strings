@@ -4724,3 +4724,7 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "把漫画压缩包或图片文件夹放进此文件夹，就会显示在这里，封面取第一页。";
 "Smooth Mosaic Blocks" = "平滑马赛克块";
 "What's New in Earlier Versions" = "历史版本新功能";
+"This comic file is no longer on this device. Add it again from its file or address." = "这个漫画文件已不在此设备上。请从文件或地址重新添加。";
+"This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB)." = "这不是漫画文件（ZIP、CBZ、RAR、CBR、7z、CB7 或 EPUB）。";
+"Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)" = "源或漫画文件地址（.js/.py/.jar/.zip/.cbz/.epub）";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own." = "漫画源是 Venera 脚本（.js）、TVBox Python 蜘蛛（.py）、Tachiyomi/Mihon 扩展（.jar），或单个漫画文件（.zip、.cbz、.rar、.cbr、.7z、.cb7、.epub）。脚本读取网站；网站内容归其所有。";

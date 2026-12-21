@@ -4726,3 +4726,7 @@
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "漫画アーカイブや画像フォルダをこのフォルダに入れると、最初のページを表紙としてここに表示されます。";
 "Smooth Mosaic Blocks" = "モザイクをなめらかに";
 "What's New in Earlier Versions" = "以前のバージョンの新機能";
+"This comic file is no longer on this device. Add it again from its file or address." = "この漫画ファイルはこのデバイスにありません。ファイルまたはアドレスから追加し直してください。";
+"This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB)." = "これは漫画ファイル（ZIP、CBZ、RAR、CBR、7z、CB7、EPUB）ではありません。";
+"Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)" = "ソースまたは漫画ファイルのアドレス（.js/.py/.jar/.zip/.cbz/.epub）";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own." = "漫画ソースは Venera スクリプト（.js）、TVBox Python スパイダー（.py）、Tachiyomi/Mihon 拡張（.jar）、または単一の漫画ファイル（.zip、.cbz、.rar、.cbr、.7z、.cb7、.epub）です。スクリプトはウェブサイトを読みます。その内容はウェブサイトのものです。";

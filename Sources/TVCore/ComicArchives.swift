@@ -29,6 +29,14 @@ actor ComicArchives {
     /// Forgets the open archives (tests).
     func reset() { open = [:]; order = []; provided = [:] }
 
+    /// Forgets one archive and the archives inside it: its file was replaced, so what is open
+    /// is the old copy's table of contents, not the new one's.
+    func forget(_ location: ComicLocation) {
+        let keys = open.keys.filter { $0 == location.key || $0.hasPrefix(location.key + "\n") }
+        for key in keys { open[key] = nil }
+        order.removeAll { keys.contains($0) }
+    }
+
     /// Bytes read for a drive's file instead of asking its drive (tests).
     private var provided: [String: any RandomAccessBytes] = [:]
     func provide(_ bytes: any RandomAccessBytes, for location: ComicLocation) { provided[location.key] = bytes }
@@ -219,21 +227,34 @@ enum ComicCache {
         let keeps = !location.drive.hasPrefix("local.")
         if keeps, let data = try? Data(contentsOf: file), let index = try? JSONDecoder().decode(ComicArchiveIndex.self, from: data) { return index }
         let started = ContinuousClock.now
-        let head = try await bytes.read(at: 0, count: 8)
-        let index: ComicArchiveIndex
-        if head.starts(with: ComicRar.rar4) || head.starts(with: ComicRar.rar5) {
-            index = try await ComicRar.index(bytes)
-        } else if head.starts(with: [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
-            index = try await ComicLibArchive.index7z(bytes)
-        } else {
-            index = try await ComicZip.index(bytes)
-        }
+        let index = try await freshIndex(bytes)
         Diagnostics.shared.record(.info, "comics", "index \(index.format.rawValue) solid=\(index.solid) entries=\(index.entries.count) in \(started.duration(to: .now))")
         if keeps, let data = try? JSONEncoder().encode(index) {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)
         }
         return index
+    }
+
+    /// An archive's table of contents read from its own bytes, never the cached index: a file
+    /// being verified before it replaces the kept copy must not pass on the old copy's index,
+    /// which is keyed by where it is and its size, and a replacement can share both.
+    static func freshIndex(_ bytes: any RandomAccessBytes) async throws -> ComicArchiveIndex {
+        let head = try await bytes.read(at: 0, count: 8)
+        if head.starts(with: ComicRar.rar4) || head.starts(with: ComicRar.rar5) {
+            return try await ComicRar.index(bytes)
+        } else if head.starts(with: [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
+            return try await ComicLibArchive.index7z(bytes)
+        } else {
+            return try await ComicZip.index(bytes)
+        }
+    }
+
+    /// Drops the cached index of an archive whose file was replaced, at either copy's size.
+    static func forgetIndex(_ location: ComicLocation, sizes: [Int64]) {
+        for size in Set(sizes) {
+            try? FileManager.default.removeItem(at: folder("Index", location.key + "|\(size)").appendingPathExtension("json"))
+        }
     }
 
     /// Unpacked archives past the limit go, oldest first, all but `keeping`.

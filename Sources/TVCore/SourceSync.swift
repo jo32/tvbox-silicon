@@ -297,7 +297,12 @@ extension MangaSources {
         var values: [String: SyncedMangaSource] = [:], used = 0
         for (rank, source) in installed.enumerated() where values[source.key] == nil {
             let origin = SourceSync.fetchable(source.origin)
-            let script = origin != nil ? nil : SourceSync.take(SourceSync.scriptFile(file(source.key)), used: &used, budget: SourceSync.mangaScriptBudget)
+            // A comic file is not a script and never travels as one: `scriptFile` reads its
+            // file whole, and an archive added from a file (no address to fetch it from
+            // again) runs to hundreds of megabytes. Its name and address sync; its copy
+            // stays on the device that has it.
+            let script = origin != nil || source.isFile ? nil
+                : SourceSync.take(SourceSync.scriptFile(file(source.key)), used: &used, budget: SourceSync.mangaScriptBudget)
             values[source.key] = SyncedMangaSource(name: source.name, version: source.version, origin: origin, rank: rank, script: script, kind: source.kind)
         }
         return values
@@ -313,7 +318,7 @@ extension MangaSources {
                 let value = item.value
                 var source = list.first { $0.key == item.id }
                     ?? MangaInstalledSource(key: item.id, name: value.name, version: value.version, origin: value.origin, installed: Date(), revision: "")
-                if let script = value.script {
+                if let script = value.script, value.kind != "file" {
                     if SourceSync.write(script, to: file(item.id, kind: value.kind)) { reset.insert(item.id) }
                     source.revision = PluginChecksum.sha256(Data(script.utf8))
                 } else if source.version != value.version, value.origin != nil {

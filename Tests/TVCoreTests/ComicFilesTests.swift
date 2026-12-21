@@ -265,4 +265,99 @@ struct ComicFilesTests {
         let fetched = await bytes.fetched
         #expect(fetched < 2_000_000, "read \(fetched) of \(archive.count) bytes")
     }
+
+    @Test func anEpubReadsInSpineOrder() async throws {
+        #expect(ComicNames.isArchive("Vol 1.EPUB"))
+        var maker = ZipMaker()
+        maker.add("mimetype", Data("application/epub+zip".utf8))
+        maker.add("META-INF/container.xml", Data(#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#.utf8))
+        maker.add("OEBPS/content.opf", Data(#"""
+            <package><manifest>
+            <item id="p2" href="pages/002.xhtml"/><item id="p1" href="pages/001.xhtml"/>
+            <item id="cover" href="images/cover.jpg"/>
+            </manifest><spine><itemref idref="p1"/><itemref idref="p2"/></spine></package>
+            """#.utf8))
+        maker.add("OEBPS/pages/001.xhtml", Data(#"<html><body><img src="../images/b.jpg"/></body></html>"#.utf8))
+        maker.add("OEBPS/pages/002.xhtml", Data(#"<html><body><img src="../images/a.jpg"/></body></html>"#.utf8))
+        maker.add("OEBPS/images/a.jpg", Self.page("second"))
+        maker.add("OEBPS/images/b.jpg", Self.page("first"))
+        maker.add("OEBPS/images/cover.jpg", Self.page("cover"))
+        let (_, volumes) = try await Self.volumes(MemoryBytes(data: maker.make()), name: "book.epub")
+        #expect(volumes.count == 1)
+        let pages = try await ComicFiles.pages(volumes[0].volume)
+        #expect(pages.count == 3)
+        #expect(try await ComicFiles.data(pages[0]) == Self.page("cover"))
+        #expect(try await ComicFiles.data(pages[1]) == Self.page("first"))
+        #expect(try await ComicFiles.data(pages[2]) == Self.page("second"))
+    }
+
+    /// A real 1x1 PNG, as a page that decodes.
+    static var picture: Data {
+        Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=")!
+    }
+
+    @Test func verifyReadableOpensTheStagedFileItself() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "comic-verify-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var good = ZipMaker()
+        good.add("001.png", Self.picture)
+        let staged = folder.appending(path: "staged.cbz")
+        try good.make().write(to: staged)
+        try await ComicFiles.verifyReadable(staged, name: "staged.cbz")
+        // Plain text named as a page is not a picture, however readable its bytes are.
+        var textPage = ZipMaker()
+        textPage.add("001.jpg", Self.page("first"))
+        try textPage.make().write(to: staged)
+        await #expect(throws: ComicArchiveError.self) { try await ComicFiles.verifyReadable(staged, name: "staged.cbz") }
+        // A bad first page does not condemn the archive when a later page decodes.
+        var mixed = ZipMaker()
+        mixed.add("001.jpg", Self.page("first"))
+        mixed.add("002.png", Self.picture)
+        try mixed.make().write(to: staged)
+        try await ComicFiles.verifyReadable(staged, name: "staged.cbz")
+        // A page that is there in the index but holds nothing does not pass, and neither
+        // does an archive with no pictures at all: the old copy stays until one does.
+        var empty = ZipMaker()
+        empty.add("001.jpg", Data())
+        try empty.make().write(to: staged)
+        await #expect(throws: ComicArchiveError.self) { try await ComicFiles.verifyReadable(staged, name: "staged.cbz") }
+        var text = ZipMaker()
+        text.add("readme.txt", Self.page("text"))
+        try text.make().write(to: staged)
+        await #expect(throws: ComicArchiveError.self) { try await ComicFiles.verifyReadable(staged, name: "staged.cbz") }
+    }
+
+    /// A same-size replacement must not inherit the old copy's nested or unpacked folders:
+    /// they are named from the copy itself, inner archives included, and forgotten with it.
+    @Test func derivedCacheFoldersNameTheNestedAndUnpackedCaches() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "comic-derived-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var inner = ZipMaker()
+        inner.add("001.png", Self.picture)
+        var outer = ZipMaker()
+        outer.add("Vol 1.cbz", inner.make(), deflate: true)
+        outer.add("cover.png", Self.picture)
+        let file = folder.appending(path: "set.cbz")
+        let bytes = outer.make()
+        try bytes.write(to: file)
+        let source = MangaInstalledSource(key: "file.derived-test.cbz", name: "set", version: "",
+                                          origin: nil, installed: Date(), revision: "", kind: "file")
+        let location = ComicFiles.fileLocation(source)
+        let folders = await ComicFiles.derivedCacheFolders(location, file: file)
+        let innerLocation = location.entering("Vol 1.cbz")
+        #expect(folders.contains(ComicCache.folder("Nested", innerLocation.key + "|\(bytes.count)")))
+        #expect(folders.contains(ComicCache.folder("Unpacked", location.key + "|\(bytes.count)")))
+        #expect(folders.contains(ComicCache.folder("Index", innerLocation.key + "|\(inner.make().count)").appendingPathExtension("json")))
+        // Planted as an earlier copy left them, they go when the file is forgotten.
+        for folder in folders {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("old".utf8).write(to: folder.appending(path: "archive"))
+        }
+        await ComicFiles.forgetFileCaches(source, sizes: [Int64(bytes.count)], folders: folders)
+        for folder in folders {
+            #expect(!FileManager.default.fileExists(atPath: folder.path))
+        }
+    }
 }
