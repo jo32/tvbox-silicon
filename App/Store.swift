@@ -30,6 +30,8 @@ import TVCore
     /// A source's category row in the viewer's order, with the chips they hid (#4157).
     private(set) var tabLayout: TabLayout
     private(set) var hiddenSources: HiddenSources
+    /// Sources whose titles stay out of Playback History and Continue Watching only (#4497).
+    private(set) var hiddenHistorySources: HiddenHistorySources
     /// Which sources searches ask, apart from hiding (#1552).
     private(set) var searchSources: SearchSources
     /// Live platforms and playlists the viewer turned off (#601, #837).
@@ -322,7 +324,7 @@ import TVCore
     /// What a cached `visibleHistory` or `visibleFavorites` was worked out from. Both lists share one stamp, so a change
     /// to either's inputs rebuilds both: cheap next to what they cost to work out.
     private struct VisibleStamp: Equatable {
-        let history: Int, favorites: Int, hidden: Int, subscription: Int
+        let history: Int, favorites: Int, hidden: Int, historyHidden: Int, subscription: Int
     }
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
     /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
@@ -353,10 +355,11 @@ import TVCore
     /// Playback history whose source is not hidden.
     var visibleHistory: [PlaybackHistoryEntry] {
         let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
-                                 hidden: hiddenSources.revision, subscription: subscriptionRevision)
+                                 hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
+                                 subscription: subscriptionRevision)
         if let cached = visibleHistoryCache, cached.stamp == stamp { return cached.entries }
         let present = presentSourceKeys
-        let entries = playbackHistory.visibleEntries(hiding: hiddenSources) { context in
+        let entries = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources) { context in
             // A title shows under the address this device's subscription has, when it is watched under two (#2064).
             guard context.sourceKey != CloudFiles.sourceKey else { return true }
             if context.origin.scheme == "tvbox-offline" { return true }
@@ -373,7 +376,8 @@ import TVCore
     /// source to check and pass through.
     var visibleFavorites: [FavoriteItem] {
         let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
-                                 hidden: hiddenSources.revision, subscription: subscriptionRevision)
+                                 hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
+                                 subscription: subscriptionRevision)
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
         guard subscription != nil else { return favorites.items }
@@ -481,6 +485,7 @@ import TVCore
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        hiddenHistorySources = HiddenHistorySources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
         #if os(macOS) || os(iOS)
@@ -643,6 +648,7 @@ import TVCore
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
+        hiddenHistorySources = HiddenHistorySources(defaults: library.playback)
         searchSources = SearchSources(defaults: library.playback)
         hiddenLiveSources = HiddenLiveSources(defaults: library.playback)
         sourceOrder = SourceOrder(defaults: library.playback)
@@ -1332,6 +1338,7 @@ import TVCore
         pinnedTabs.moveOrigin(from: old, to: new)
         tabLayout.moveOrigin(from: old, to: new)
         hiddenSources.moveOrigin(from: old, to: new)
+        hiddenHistorySources.moveOrigin(from: old, to: new)
         searchSources.moveOrigin(from: old, to: new)
         sourceOrder.moveOrigin(from: old, to: new)
         sourceFolders.moveOrigin(from: old, to: new)
@@ -1587,6 +1594,7 @@ import TVCore
     private func setUpCloudSync() {
         guard let sync = cloudSync else { return }
         let favorites = favorites, history = playbackHistory, pinned = pinnedSources, tabs = pinnedTabs, layout = tabLayout, hidden = hiddenSources, order = sourceOrder, folders = sourceFolders
+        let historyHidden = hiddenHistorySources
         let aliases = sourceAliases
         let hiddenLive = hiddenLiveSources, searched = searchSources, watchNow = watchNowLayout
         let followed = followedShows
@@ -1614,6 +1622,8 @@ import TVCore
                       apply: { layout.adoptHidden($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("hiddenSources", current: { Dictionary(hidden.savedKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { hidden.adopt($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
+        sync.register("hiddenHistorySources", current: { Dictionary(historyHidden.savedKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
+                      apply: { historyHidden.adopt($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("searchSources", current: { Dictionary(searched.syncItems.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
                       apply: { searched.adoptSync($0.sorted { ($0.stamp, $0.id) < ($1.stamp, $1.id) }.map(\.id)) })
         sync.register("hiddenLiveSources", current: { Dictionary(hiddenLive.savedKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
@@ -1660,6 +1670,7 @@ import TVCore
         tabs.onChange = { sync.changed("pinnedTabs") }
         layout.onChange = { sync.changed("tabOrder"); sync.changed("hiddenTabs") }
         hidden.onChange = { sync.changed("hiddenSources") }
+        historyHidden.onChange = { sync.changed("hiddenHistorySources") }
         hiddenLive.onChange = { sync.changed("hiddenLiveSources") }
         searched.onChange = { sync.changed("searchSources") }
         order.onChange = { sync.changed("sourceOrder"); sync.changed("sourceOrderOn") }
@@ -1860,7 +1871,8 @@ import TVCore
         BackupLibrary(defaults: defaults, favorites: favorites, playlists: playlists, followedShows: followedShows,
                       followedTitles: followedTitles, history: playbackHistory, pinned: pinnedSources, hidden: hiddenSources,
                       search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder,
-                      watchNow: watchNowLayout, folders: sourceFolders, aliases: sourceAliases, pinnedTabs: pinnedTabs, tabLayout: tabLayout)
+                      watchNow: watchNowLayout, folders: sourceFolders, aliases: sourceAliases, pinnedTabs: pinnedTabs, tabLayout: tabLayout,
+                      hiddenHistory: hiddenHistorySources)
     }
 
     /// Another profile's library, from what it saved.
