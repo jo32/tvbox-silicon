@@ -4712,3 +4712,8 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "셀룰러";
 "Other Network" = "기타 네트워크";
+"Cloud Comic Libraries" = "클라우드 만화 라이브러리";
+"Add as Comic Library" = "만화 라이브러리로 추가";
+"Remove Comic Library" = "만화 라이브러리 제거";
+"No Comics in This Folder" = "이 폴더에 만화가 없습니다";
+"Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "만화 압축 파일이나 그림 폴더를 이 폴더에 넣으면 첫 페이지를 표지로 여기에 표시됩니다.";

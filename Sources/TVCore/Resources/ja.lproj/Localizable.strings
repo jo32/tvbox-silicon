@@ -4712,3 +4712,8 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "モバイルデータ";
 "Other Network" = "その他のネットワーク";
+"Cloud Comic Libraries" = "クラウド漫画ライブラリ";
+"Add as Comic Library" = "漫画ライブラリにする";
+"Remove Comic Library" = "漫画ライブラリを外す";
+"No Comics in This Folder" = "このフォルダに漫画がありません";
+"Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "漫画アーカイブや画像フォルダをこのフォルダに入れると、最初のページを表紙としてここに表示されます。";

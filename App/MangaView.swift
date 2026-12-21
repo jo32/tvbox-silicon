@@ -8,7 +8,7 @@ struct MangaView: View {
 
     var body: some View {
         Group {
-            if store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty {
+            if store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty && CloudComicLibraries.shared.libraries.isEmpty {
                 MangaWelcome()
             } else {
                 ScrollView {
@@ -49,7 +49,9 @@ struct MangaView: View {
                         // Comics with chapters cached to read offline (#3700).
                         MangaCachedShelf()
                         #endif
-                        if store.sources.isEmpty {
+                        // Folders of Cloud Files kept as comic libraries.
+                        CloudComicLibrariesShelf()
+                        if store.sources.isEmpty && CloudComicLibraries.shared.libraries.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                         } else {
