@@ -1159,24 +1159,30 @@ class Session:
         else:
             result = parsed(spider.homeContent(True))
             # Clean empty lists may have recommendations. Don't repeat a failed comic fetch.
-            if not result.get('list') and not (self.comic_home and (recorded_failure() or result.get('msg'))):
+            failed = self.comic_home and (recorded_failure() or result.get('error') or result.get('errorCode')
+                                          or result.get('success') is False or str(result.get('code', 1)) not in ('1', '200', '0'))
+            if not result.get('list') and not failed:
                 # Recommendations are optional: when only they fail, the home page keeps its categories.
                 try:
                     videos = parsed(spider.homeVideoContent())
                     if videos.get('list'):
                         result['list'] = videos['list']
+                        if self.comic_home:
+                            result.pop('msg', None)
+                    elif self.comic_home and videos.get('msg'):
+                        result['msg'] = videos['msg']
                 except (Exception, SystemExit) as error:
                     if not result.get('class'):
                         raise
                     log('PY_HOME_VIDEO_FAILED', error)
-                    if self.comic_home and not result.get('msg'):
+                    if self.comic_home:
                         response['comicFailure'] = _failure(recorded_failure() or error)
         if result is None or result == '' or result == {}:
             if recorded_failure():
                 raise recorded_failure()
             result = {}
         elif self.comic_home and isinstance(result, dict) and not result.get('list') and not result.get('url') \
-                and not result.get('pics') and not result.get('msg') and recorded_failure() and not response:
+                and not result.get('pics') and recorded_failure() and not response:
             # An empty answer beside its categories: say why it is empty, so the reader shows
             # the site's failure instead of an unexplained empty page.
             response['comicFailure'] = _failure(recorded_failure())
