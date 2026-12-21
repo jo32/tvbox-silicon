@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import TVCore
@@ -310,4 +311,54 @@ private func settle(_ condition: () async -> Bool) async {
     await new.value
     _ = await retry.value
     #expect(await probe.peak == 1)
+}
+
+@MainActor private final class EnhancementSettings {
+    var tag = "smooth"
+}
+
+@MainActor @Test func mangaEnhancementBoundsNineForegroundJobsAndDiscardsChangedSettings() async throws {
+    let probe = ImageWorkProbe(), settings = EnhancementSettings()
+    let picture = try #require(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage())
+    let queue = MangaEnhancementQueue(currentTag: { settings.tag }) { image, width, _ in
+        if width == 1 { await probe.hold("scaling") }
+        return image
+    }
+    let active = Task { await queue.enhance(picture, width: 1, tag: "smooth") }
+    await probe.until(starts: 1)
+    var jobs: [Task<CGImage?, Never>] = []
+    for width in 2...10 {
+        jobs.append(Task { await queue.enhance(picture, width: CGFloat(width), tag: "sharp", foreground: true) })
+        await settle { @Sendable in await queue.queuedWidths.last == CGFloat(width) }
+    }
+    #expect(await queue.queuedWidths == (3...10).map { CGFloat($0) })
+    settings.tag = "sharp"
+    await probe.release("scaling")
+    #expect(await active.value == nil)
+    #expect(await jobs[0].value == nil)
+    for job in jobs.dropFirst() { #expect(await job.value === picture) }
+}
+
+@Test func mangaEnhancementCancelledPromotionRestoresPrefetchPriority() async throws {
+    let probe = ImageWorkProbe()
+    let picture = try #require(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage())
+    let queue = MangaEnhancementQueue(currentTag: { "smooth" }) { image, width, _ in
+        if width == 1 { await probe.hold("scaling") }
+        return image
+    }
+    let active = Task { await queue.enhance(picture, width: 1, tag: "smooth") }
+    await probe.until(starts: 1)
+    let first = Task { await queue.enhance(picture, width: 2, tag: "smooth") }
+    await settle { await queue.queuedWidths == [2] }
+    let second = Task { await queue.enhance(picture, width: 3, tag: "smooth") }
+    await settle { await queue.queuedWidths == [2, 3] }
+    let visible = Task { await queue.enhance(picture, width: 3, tag: "smooth", foreground: true) }
+    await settle { await queue.queuedWidths == [3, 2] }
+    visible.cancel()
+    #expect(await visible.value == nil)
+    #expect(await queue.queuedWidths == [2, 3])
+    await probe.release("scaling")
+    for job in [active, first, second] { #expect(await job.value === picture) }
 }
