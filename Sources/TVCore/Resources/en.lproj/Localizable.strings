@@ -4673,3 +4673,6 @@
 "Not found in music sources" = "Not found in music sources";
 "Play All" = "Play All";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now.";
+"Add Komga Server" = "Add Komga Server";
+"A Komga server's libraries become categories and its series comics. Leave Account empty to use an API key as the password. The account is kept in the Keychain." = "A Komga server's libraries become categories and its series comics. Leave Account empty to use an API key as the password. The account is kept in the Keychain.";
+"The Komga server did not accept this account. Check the user name and password, or the API key." = "The Komga server did not accept this account. Check the user name and password, or the API key.";

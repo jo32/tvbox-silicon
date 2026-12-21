@@ -30,12 +30,15 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     public var revision: String
     /// `"py"` for a TVBox Python spider read as a comic source (`ComicPythonSource`);
     /// `"tachiyomi"` for a source inside a Tachiyomi/Mihon extension (`TachiyomiSource`), kept
-    /// as its extension's `.jar`; nil for a Venera script, as every source installed before
-    /// the other kinds were read was. A Tachiyomi source's key is `<packageName>#<sourceId>`:
-    /// one entry per source, an extension may hold several, sharing the one archive.
+    /// as its extension's `.jar`; `"komga"` for a Komga server (`KomgaSource`), whose address
+    /// is the origin and whose account is kept with the sign-ins; nil for a Venera script, as
+    /// every source installed before the other kinds were read was. A Tachiyomi source's key
+    /// is `<packageName>#<sourceId>`: one entry per source, an extension may hold several,
+    /// sharing the one archive.
     public var kind: String? = nil
     public var isPython: Bool { kind == "py" }
     public var isTachiyomi: Bool { kind == "tachiyomi" }
+    public var isKomga: Bool { kind == "komga" }
     public var id: String { key }
     var updateKey: String { isTachiyomi ? MangaSources.packageName(of: key) : key }
 }
@@ -294,7 +297,7 @@ public final class MangaSources: @unchecked Sendable {
     /// from the same host) before trusting a list to replace an installed source.
     public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> [SourceRefresh.Failure] {
         let profile = root
-        let due = installed.filter { SourceSync.fetchable($0.origin) != nil && mode.isDue(fetched: $0.checked ?? $0.installed) }
+        let due = installed.filter { !$0.isKomga && SourceSync.fetchable($0.origin) != nil && mode.isDue(fetched: $0.checked ?? $0.installed) }
         guard !due.isEmpty else { return [] }
         let keys = Set(due.map(\.updateKey))
         var listings: [String: [MangaRepositoryEntry]] = [:]
@@ -360,7 +363,8 @@ public final class MangaSources: @unchecked Sendable {
 
     /// A manual update from the installed row also counts as a check, including an unchanged script.
     public func update(_ source: MangaInstalledSource) async throws {
-        guard let origin = SourceSync.fetchable(source.origin) else { throw TVError.invalidURL }
+        // A Komga source's origin is its server, not a script to fetch again.
+        guard !source.isKomga, let origin = SourceSync.fetchable(source.origin) else { throw TVError.invalidURL }
         let profile = root
         try await install(from: origin, replacing: source, manual: true)
         recordChecks([source.updateKey], profile: profile)
@@ -496,6 +500,31 @@ public final class MangaSources: @unchecked Sendable {
         return source
     }
 
+    /// Adds a Komga server as a comic source, or updates the account of the one already
+    /// added at that address. The server is asked for its libraries first, so a wrong
+    /// address or account adds nothing. `secret` is the password, or an API key when
+    /// `username` is empty; it is kept with the sources' sign-ins, in the Keychain.
+    @discardableResult
+    public func addKomga(name: String, address: URL, username: String, secret: String) async throws -> MangaInstalledSource {
+        let server = KomgaSource.Server(address: address, username: username, secret: secret)
+        _ = try await KomgaSource.libraries(server)
+        let key = KomgaSource.key(for: address)
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let source = MangaInstalledSource(key: key,
+                                          name: cleaned.isEmpty ? (address.host() ?? "Komga") : cleaned,
+                                          version: "", origin: address, installed: Date(),
+                                          revision: PluginChecksum.sha256(Data(address.absoluteString.utf8)),
+                                          kind: "komga")
+        lock.withLock {
+            if let index = list.firstIndex(where: { $0.key == key }) { list[index] = source } else { list.append(source) }
+            save()
+        }
+        MangaSourceData.shared.set(key, "account", [username, secret])
+        await MangaRuntime.shared.reset(key)
+        Diagnostics.shared.record(.info, "manga.install", "komga=\(address.host() ?? "")")
+        return source
+    }
+
     public func remove(_ key: String) async {
         let removed = installed(key)
         var archive: URL?
@@ -533,7 +562,7 @@ public final class MangaSources: @unchecked Sendable {
         guard let key = entry.key else { return false }
         let current = ["jar", "apk"].contains(entry.address.pathExtension.lowercased())
             ? installedExtension(key) : installed(key)
-        guard let current, SourceSync.fetchable(current.origin) != nil else { return false }
+        guard let current, !current.isKomga, SourceSync.fetchable(current.origin) != nil else { return false }
         return Self.compare(entry.version, current.version) == .orderedDescending
     }
 

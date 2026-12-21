@@ -4673,3 +4673,6 @@
 "Not found in music sources" = "音楽ソースに見つかりません";
 "Play All" = "すべて再生";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。「祝日のページ」で、祝日のライブ、映画、音楽を「祝日」タブか、「今すぐ観る」の列に置けます。";
+"Add Komga Server" = "Komga サーバーを追加";
+"A Komga server's libraries become categories and its series comics. Leave Account empty to use an API key as the password. The account is kept in the Keychain." = "Komga サーバーのライブラリがカテゴリに、シリーズが漫画になります。アカウントを空にすると API キーをパスワードとして使います。アカウントはキーチェーンに保存されます。";
+"The Komga server did not accept this account. Check the user name and password, or the API key." = "Komga サーバーがこのアカウントを受け付けませんでした。ユーザー名とパスワード、または API キーを確認してください。";
