@@ -386,3 +386,33 @@ final class CookieEchoServer: @unchecked Sendable {
     await runtime.forgetAll()
     #expect(try await calls() == 1)
 }
+
+/// A search can leave a shared promise with no job or timer to resolve it. Opening the source must get a
+/// fresh session after the engine reports that condition (#8022).
+@Test func strandedSearchPromiseDoesNotBreakTheNextHomeRequest() async throws {
+    let name = "pending-\(UUID().uuidString).js", file = ImportedFiles.directory.appendingPathComponent(name)
+    try FileManager.default.createDirectory(at: ImportedFiles.directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: file) }
+    try Data("""
+    let pending;
+    export default {
+        async search() {
+            pending = new Promise(resolve => {
+                const timer = setTimeout(resolve, 1000);
+                clearTimeout(timer);
+            });
+            await pending;
+        },
+        async home() { await pending; return { list: [] }; }
+    };
+    """.utf8).write(to: file)
+    let script = ImportedFiles.address(named: name)
+    let site = Site(key: "pending", name: "Pending", type: 3, api: script.absoluteString, raw: [:])
+    let runtime = ScriptRuntime()
+    func request(_ params: [String: String]) async throws -> [String: JSONValue] {
+        try await runtime.request(site: site, scriptURL: script, params: params, http: HTTPClient(), origin: script.deletingLastPathComponent())
+    }
+    await #expect(throws: TVError.self) { try await request(["wd": "query"]) }
+    #expect(try await request([:])["list"]?.array?.isEmpty == true)
+    await runtime.forgetAll()
+}
