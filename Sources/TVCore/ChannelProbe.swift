@@ -23,11 +23,12 @@ public actor ChannelProbe {
     /// The answers kept, one per address, readable without waiting a turn on the actor: the player chooses a live line
     /// to start on before playback (`LiveLineRanking`) and must not block the main thread for it (#8326). The one
     /// store for both the actor and that reading, so no second copy is kept. An answer counts while it is younger than
-    /// `lifetime`, as before; each new answer also drops the ones that are older, so addresses asked once and never
+    /// `lifetime`, as before; periodic sweeps drop the ones that are older, so addresses asked once and never
     /// again (a playlist scrolled past, a renewed URL) don't stay for the life of the app.
     final class Answers: @unchecked Sendable {
         private let lock = NSLock()
         private let lifetime: TimeInterval
+        private var nextSweep = Date.distantPast
         private var values: [String: (result: Result, at: Date)] = [:]
         init(lifetime: TimeInterval) { self.lifetime = lifetime }
 
@@ -40,7 +41,10 @@ public actor ChannelProbe {
 
         func store(_ result: Result, for url: URL, at date: Date) {
             lock.withLock {
-                values = values.filter { date.timeIntervalSince($0.value.at) < lifetime }
+                if date >= nextSweep {
+                    values = values.filter { date.timeIntervalSince($0.value.at) < lifetime }
+                    nextSweep = date.addingTimeInterval(min(60, lifetime))
+                }
                 values[url.absoluteString] = (result, date)
             }
         }

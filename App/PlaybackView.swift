@@ -456,26 +456,24 @@ import CoreAudio
     /// exact frame the video appears (#2636, #1629, #1956) instead of lagging behind it.
     func setDisplayReady(_ ready: Bool) {
         pictureReadiness.displayChanged(ready)
-        // A frame on screen: with the player playing, the live line that opened counts as working (#8326 review).
-        if ready { noteLivePlay(.picture); revealPictureIfReady() }
+        if ready { revealPictureIfReady() }
     }
     private func revealPictureIfReady() {
-        guard !showsPicture, let item, player.currentItem === item else { return }
+        guard let item, player.currentItem === item else { return }
         let hasFrameRate = item.tracks.contains { $0.assetTrack?.mediaType == .video && $0.isEnabled && $0.currentVideoFrameRate > 0 }
         guard pictureReadiness.shouldReveal(itemReady: item.status == .readyToPlay,
                                             pendingResume: pendingResume != nil || restoringPosition,
                                             checkingPicture: checkingPicture,
                                             repackagingSegments: repackagingSegments,
                                             hasVideoFrameRate: hasFrameRate) else { return }
+        noteLivePlay(.picture)
         showPicture(delay: 0, frame: true)
     }
     /// `frame`: a frame of the picture is ready; false when the player shows while only its sound plays.
     private func showPicture(delay: TimeInterval, frame: Bool = false) {
         guard !showsPicture else { return }
         showsPicture = true
-        // Without a frame this counts only for a stream that lists no picture (a radio line's sound): a video line that
-        // plays its sound over a black screen is confirmed once its frame shows (`setDisplayReady`).
-        if frame || !itemListsPicture { noteLivePlay(.picture) }
+        if !frame { confirmRadioIfPlaying() }
         noticeDriveCopy()
         releaseSound()
         countPlay(.started)
@@ -497,6 +495,13 @@ import CoreAudio
     private var itemListsPicture: Bool {
         guard let item = player.currentItem else { return false }
         return listsPicture == ObjectIdentifier(item) || item.tracks.contains { $0.assetTrack?.mediaType == .video }
+    }
+    /// Missing track metadata alone is not evidence of a radio stream.
+    @ObservationIgnored private var radioConfirmed = false
+    private func confirmRadioIfPlaying() {
+        guard radioConfirmed, let item, player.currentItem === item, !itemListsPicture,
+              item.tracks.contains(where: { $0.isEnabled && $0.assetTrack?.mediaType == .audio }) else { return }
+        noteLivePlay(.picture)
     }
     private func holdSound() {
         guard !soundHeld, !showsPicture, !player.isMuted else { return }
@@ -2449,6 +2454,7 @@ import CoreAudio
     /// lock keeps that owner, so an automatic line is automatic again once unlocked (#8326 review).
     @ObservationIgnored private var lineChosenByHand = false
     /// Whether the line that opened has really started playing, before it is remembered automatically (#8326 review).
+    private var lineMemoryRevision = 0
     @ObservationIgnored private var livePlayCheck = LiveLineMemory.PlayCheck()
     func start(_ channel: Channel, livePlaylist: Bool = false) {
         Self.current = self
@@ -2483,7 +2489,7 @@ import CoreAudio
         Diagnostics.shared.record(.info, "player", "line \(index + 1)/\(lines.count) chosen")
         line = index; triedLines = [index]; slowLines = []; lineChosenByHand = true
         // Remember an explicit choice for next time (#7325); automatic fallbacks stay as they were.
-        if let lineScope { LiveLineMemory.remember(index, of: lines, scope: lineScope, defaults: skipDefaults) }
+        if let lineScope { LiveLineMemory.remember(index, of: lines, scope: lineScope, defaults: skipDefaults); lineMemoryRevision += 1 }
         open(lines[index])
     }
 
@@ -2519,6 +2525,7 @@ import CoreAudio
     private func rememberLiveLine() {
         guard let lineScope, lines.count > 1, lines.indices.contains(line) else { return }
         LiveLineMemory.remember(line, of: lines, scope: lineScope, source: .automatic, defaults: skipDefaults)
+        lineMemoryRevision += 1
     }
 
     /// What the player reports for the line playing (`LiveLineMemory.PlayCheck`): the line is remembered the first time
@@ -2531,6 +2538,7 @@ import CoreAudio
     /// What is remembered for the live channel playing (#8326): read from the open profile's defaults, where the line
     /// itself is kept, and nil for a replay or a channel with one line.
     func rememberedLine() -> LiveLineMemory.Remembered? {
+        _ = lineMemoryRevision
         guard let lineScope, lines.count > 1 else { return nil }
         return LiveLineMemory.remembered(for: lineScope, defaults: skipDefaults)
     }
@@ -2546,12 +2554,14 @@ import CoreAudio
         } else {
             LiveLineMemory.setLocked(false, for: lineScope, defaults: skipDefaults)
         }
+        lineMemoryRevision += 1
     }
 
     /// Forgets the line remembered for the live channel playing, in the open profile's defaults (#8326).
     func forgetRememberedLine() {
         guard let lineScope else { return }
         LiveLineMemory.clear(lineScope, defaults: skipDefaults)
+        lineMemoryRevision += 1
     }
 
     /// One look at a line that isn't ready yet (`LineWait`), with what the sampler last read: false once the watch is
@@ -3106,8 +3116,13 @@ import CoreAudio
         // treated as radio, such a stream's sound played over the waiting screen (#5172). Only a stream
         // known to list no picture is exempt.
         if checkingSegmentsActive { Task { [weak self] in
-            guard await HLSPicture.listed(upstream, headers: channel.headers) != false,
-                  let self, self.generation == active, self.item === item else { return }
+            let listed = await HLSPicture.listed(upstream, headers: channel.headers)
+            guard let self, self.generation == active, self.item === item else { return }
+            if listed == false {
+                self.radioConfirmed = true
+                self.confirmRadioIfPlaying()
+                return
+            }
             self.listsPicture = ObjectIdentifier(item)
             if self.checkingSegmentsActive, !self.showsPicture, self.player.timeControlStatus == .playing { self.holdSound() }
         } }
@@ -3485,6 +3500,9 @@ import CoreAudio
     /// Follows the episode's item (ready, failed, ended), the player's state, and the transfer, for this playback.
     private func watch(_ item: AVPlayerItem, channel: Channel, url: URL, generation activeGeneration: UUID) {
         clearTimeline()
+        livePlayCheck = .init()
+        pictureReadiness.reset()
+        radioConfirmed = false
         self.item = item
         audioChoices = []; audioChoice = nil; observedAudioTracks = []; ungroupedUnplayable = []; liveReadyAt = nil; stuckPlayback.reset()
         mediaTracks.follow(item)
@@ -3673,6 +3691,7 @@ import CoreAudio
             Task { @MainActor [weak self] in
                 guard let self, self.generation == activeGeneration, self.item === item, self.player.currentItem === item else { return }
                 self.noteLivePlay(playing ? .playing : .notPlaying)
+                if playing { self.confirmRadioIfPlaying() }
                 if playing || waiting { self.replayReopenPaused = false }
                 if playing, !self.sleepFade.isActive, self.sleepFadeRevision != nil { self.cancelSleepFade() }
                 self.buffering = waiting

@@ -43,8 +43,6 @@ struct PlayerChannelsSheet: View {
     @State private var position: String?
     @State private var openingAnchor: UnitPoint = .center
     @State private var settled = false
-    /// Bumped when the remembered line or its lock changes, so the line controls read the memory afresh (#8326).
-    @State private var memoryRevision = 0
 
     static let symbol = "list.bullet.rectangle"
 
@@ -151,22 +149,20 @@ struct PlayerChannelsSheet: View {
     @ViewBuilder
     private func lineMemoryControls(_ playing: Channel) -> some View {
         if playing.replay == nil, session.lines.count > 1 {
-            let remembered = rememberedLine()
+            let remembered = session.rememberedLine()
             HStack(spacing: 14) {
                 Button {
                     session.setLineLocked(remembered?.locked != true)
-                    memoryRevision += 1
                 } label: {
                     Label(remembered?.locked == true ? L10n.text("Unlock Line") : L10n.text("Lock Line"),
-                          systemImage: remembered?.locked == true ? "lock.open" : "lock")
+                          menuIcon: "lock.fill")
                 }
                 .accessibilityIdentifier("player.lines.lock")
                 if remembered != nil {
                     Button {
                         session.forgetRememberedLine()
-                        memoryRevision += 1
                     } label: {
-                        Label(L10n.text("Forget Remembered Line"), systemImage: "arrow.uturn.backward")
+                        Label(L10n.text("Forget Remembered Line"), menuIcon: "arrow.counterclockwise")
                     }
                     .accessibilityIdentifier("player.lines.forget")
                 }
@@ -174,11 +170,6 @@ struct PlayerChannelsSheet: View {
             .font(.footnote)
             .buttonStyle(.borderless)
         }
-    }
-
-    private func rememberedLine() -> LiveLineMemory.Remembered? {
-        _ = memoryRevision
-        return session.rememberedLine()
     }
 
     private func row(_ item: Channel, current: Bool) -> some View {

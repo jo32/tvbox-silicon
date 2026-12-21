@@ -76,3 +76,28 @@ private func rankingLine(_ name: String, _ address: String) -> Channel {
     #expect(LiveLineRanking.startIndex(remembered: 1, lines: lines, replay: false, speed: fastLast) == 1)
     #expect(LiveLineRanking.startIndex(remembered: 1, lines: lines, replay: true, speed: counting) == 1)
 }
+
+@Test func liveLineRankingSamplesOnceAndPreservesCircularTies() {
+    let lines = (0..<3).map { rankingLine("TV", "https://example.org/\($0)") }
+    var reads = 0
+    let order = LiveLineRanking.fallbackOrder([2, 0], lines: lines, replay: false) { _ in
+        reads += 1
+        return .fast
+    }
+    #expect(order == [2, 0])
+    #expect(reads == 2)
+}
+
+@Test func liveLineSwitchIgnoresPreviousFrameWhilePlaying() {
+    var display = PictureReadiness()
+    display.displayChanged(true)
+    display.reset()
+    display.displayChanged(true)
+    var check = LiveLineMemory.PlayCheck()
+    let attempt = UUID()
+    #expect(!display.shouldReveal(itemReady: true, pendingResume: false, checkingPicture: false, repackagingSegments: false))
+    #expect(!check.note(.playing, line: 1, attempt: attempt))
+    display.displayChanged(false)
+    display.displayChanged(true)
+    #expect(display.hasFreshFrame && check.note(.picture, line: 1, attempt: attempt))
+}
