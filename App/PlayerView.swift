@@ -11,6 +11,19 @@ import MediaPlayer
 #endif
 import TVCore
 
+extension Store {
+    /// A video parked in Picture in Picture still needs its source and Now Playing after its screen closes (#8375).
+    var videoFloats: Bool {
+        #if os(iOS)
+        FloatingPlayback.shared.parked != nil
+        #elseif os(tvOS)
+        TVFloatingPlayback.shared.parked != nil
+        #else
+        false
+        #endif
+    }
+}
+
 struct PicturePresentation: Equatable {
     var fill = VideoFill.fit
     var aspect = PictureAspect.original

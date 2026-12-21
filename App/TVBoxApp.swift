@@ -244,7 +244,9 @@ import TVCore
                     #if !os(macOS)
                     if phase == .background { DownloadsLifecycle.enteredBackground() }
                     if phase == .active { DownloadsLifecycle.becameActive() }
-                    if phase == .background { BackgroundMemory.enteredBackground(playing: store.playing != nil || store.music.isPlaying) }
+                    if phase == .background {
+                        BackgroundMemory.enteredBackground(playing: store.playing != nil || store.videoFloats || store.music.isPlaying)
+                    }
                     if phase == .active { BackgroundMemory.becameActive() }
                     #endif
                     #if os(iOS)
