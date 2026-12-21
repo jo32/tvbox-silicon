@@ -60,7 +60,7 @@ import Observation
         finishedAt = nil
         running = true
         task = Task { [weak self] in
-            await Self.run(sources, width: width, probe: probe) { source, outcome in
+            await SourceCheck.run(sources, width: width, probe: probe) { source, outcome in
                 guard let self, self.generation == current else { return }
                 self.outcomes[source.id] = outcome
             }
@@ -81,26 +81,14 @@ import Observation
         finishedAt = Date()
     }
 
-    /// Asks `items` with `probe`, at most `width` at once and in their order, handing each answer to `report` as it
-    /// arrives. Once cancelled it asks nothing more.
-    nonisolated static func run<Item: Sendable, Answer: Sendable>(_ items: [Item], width: Int,
-                                                                  probe: @escaping @Sendable (Item) async -> Answer,
-                                                                  report: @escaping @MainActor (Item, Answer) -> Void) async {
-        await withTaskGroup(of: (Item, Answer).self) { group in
-            var next = 0
-            while next < min(max(width, 1), items.count) {
-                let item = items[next]
-                group.addTask { (item, await probe(item)) }
-                next += 1
-            }
-            while let (item, answer) = await group.next() {
-                await report(item, answer)
-                guard !Task.isCancelled, next < items.count else { continue }
-                let item = items[next]
-                group.addTask { (item, await probe(item)) }
-                next += 1
-            }
-        }
+    /// Stopped requests and offline skips both leave the playlist unchecked.
+    public var unchecked: Int { sources.count { outcomes[$0.id] == nil || outcomes[$0.id] == .skipped } }
+
+    public func reset() {
+        stop()
+        sources = []
+        outcomes = [:]
+        finishedAt = nil
     }
 
     /// Runs `operation` (returning how many channels the playlist listed) against a deadline. A late operation is

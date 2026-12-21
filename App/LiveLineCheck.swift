@@ -95,11 +95,12 @@ extension Store {
 }
 
 extension Store {
-    /// Check Live Sources (#5985): every shown live playlist, asked once for its channels, a few at a time; or only
-    /// `only`. Built-in platforms have no playlist of their own to ask and are left out, as Cloud Files drives are
-    /// left out of Check Sources.
-    func checkLiveSources(_ only: [LiveSource]? = nil) {
-        let sources = (only ?? liveSources).filter { !$0.isBuiltIn }
+    /// Built-in platforms have no playlist to ask.
+    var checkablePlaylists: [LiveSource] { liveSources.filter { !$0.isBuiltIn } }
+
+    func checkLiveSources() {
+        let sources = checkablePlaylists
+        guard !sources.isEmpty else { return }
         liveSourceCheck.start(sources) { source in
             await LiveSourceCheck.probe(timeout: .seconds(15)) {
                 try await HTTPClient().playlist(source).channels.count
@@ -111,14 +112,19 @@ extension Store {
     var liveSourceCheckSummary: String {
         let check = liveSourceCheck
         if check.running { return L10n.text("Checking %lld of %lld", check.done, check.total) }
-        guard check.finishedAt != nil else { return L10n.text("Not checked") }
+        guard check.finishedAt != nil, check.total > 0 else { return L10n.text("Not checked") }
         let failing = check.failing.count
+        let unchecked = check.unchecked
+        if unchecked > 0 {
+            let note = L10n.text("%lld not checked", unchecked)
+            return failing == 0 ? note : L10n.text("%lld not responding", failing) + " · " + note
+        }
         return failing == 0 ? L10n.text("All responding") : L10n.text("%lld not responding", failing)
     }
 }
 
 /// Check Live Sources (#5985): asks every live playlist for its channels once, then lists them with the answer;
-/// hiding the failing ones is the viewer's choice, one at a time or all at once, and Hide or Show Live TV brings
+/// hiding the failing ones is the viewer's choice, and Hide or Show Live TV brings
 /// them back. Nothing is hidden automatically.
 struct LiveSourceCheckView: View {
     @Environment(Store.self) private var store
@@ -128,32 +134,29 @@ struct LiveSourceCheckView: View {
         let check = store.liveSourceCheck
         let failing = check.failing
         let shown = failing.filter { !store.hiddenLiveSources.contains($0) }
-        let ordered = shown + failing.filter { store.hiddenLiveSources.contains($0) }
         List {
             Section {
-                ForEach(check.sources) { source in
-                    row(source)
-                }
-            } header: {
-                HStack {
-                    Text(check.running ? L10n.text("Checking %lld of %lld", check.done, check.total) : checkSummary(check))
-                    Spacer(minLength: 8)
-                    if check.running {
-                        Button(L10n.text("Stop")) { check.stop() }
-                    } else {
-                        Button(L10n.text("Check Again")) { store.checkLiveSources() }
+                if check.running || !store.checkablePlaylists.isEmpty {
+                    action(check.running ? L10n.text("Stop") : L10n.text("Check Again")) {
+                        if check.running { check.stop() } else { store.checkLiveSources() }
                     }
                 }
+            } header: {
+                Text(store.liveSourceCheckSummary)
             } footer: {
                 Text(L10n.text("Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically."))
             }
-            if !ordered.isEmpty {
+            if !failing.isEmpty {
                 Section {
-                    Button(L10n.text("Hide These")) { confirmsHiding = true }
+                    action(L10n.text("Hide These (%lld)", shown.count)) { confirmsHiding = true }
+                        .disabled(check.running || shown.isEmpty)
                         .accessibilityIdentifier("liveSourceCheck.hideAll")
                 } footer: {
                     Text(L10n.text("Hidden playlists stay in Hide or Show Live TV, where they can be shown again."))
                 }
+            }
+            ForEach(Array(check.sources.enumerated()), id: \.element.id) { index, source in
+                row(source).accessibilityIdentifier("liveSourceCheck.\(index)")
             }
         }
         .navigationTitle(L10n.text("Check Live Sources"))
@@ -171,10 +174,13 @@ struct LiveSourceCheckView: View {
         }
     }
 
-    private func checkSummary(_ check: LiveSourceCheck) -> String {
-        guard check.finishedAt != nil else { return L10n.text("Not checked") }
-        let failing = check.failing.count
-        return failing == 0 ? L10n.text("All responding") : L10n.text("%lld not responding", failing)
+    @ViewBuilder
+    private func action(_ title: String, perform: @escaping () -> Void) -> some View {
+        #if os(tvOS)
+        TVSettingsAction(title: title, action: perform)
+        #else
+        Button(title, action: perform)
+        #endif
     }
 
     private func setHidden(_ sources: [LiveSource], _ hidden: Bool) {
@@ -189,7 +195,7 @@ struct LiveSourceCheckView: View {
             statusIcon(outcome)
             VStack(alignment: .leading, spacing: 2) {
                 Text(source.name).lineLimit(1)
-                Text(source.url.host() ?? source.url.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let host = source.url.host() { Text(host).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)
             Text(outcomeText(outcome)).font(.caption)
@@ -197,7 +203,6 @@ struct LiveSourceCheckView: View {
             if hidden { Text(L10n.text("Hidden")).font(.caption).foregroundStyle(.secondary) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("liveSourceCheck." + source.id)
     }
 
     @ViewBuilder

@@ -76,6 +76,7 @@ private actor CheckMeter {
     for _ in 0..<300 where check.running { try? await Task.sleep(for: .milliseconds(5)) }
     #expect(!check.running)
     #expect(check.done == 8)
+    #expect(check.unchecked == 0)
     let maxActive = await meter.maxActive
     #expect(maxActive <= 3)
     #expect(maxActive >= 2)
@@ -93,7 +94,23 @@ private actor CheckMeter {
     #expect(!check.running)
     #expect(check.finishedAt != nil)
     #expect(check.done == 1)
+    #expect(check.unchecked == 1)
     try? await Task.sleep(for: .milliseconds(260))
     #expect(check.outcome(slow[1]) == nil)
     #expect(check.failing.isEmpty)
+}
+
+@MainActor
+@Test func liveSourceCheckSkipsOfflineAndClearsOldResults() async throws {
+    let source = checkSource("A", "https://a.example/list")
+    let check = LiveSourceCheck()
+    check.start([source]) { _ in .skipped }
+    for _ in 0..<200 where check.running { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(check.done == 1 && check.unchecked == 1)
+    check.reset()
+    #expect(check.sources.isEmpty && check.outcomes.isEmpty && check.finishedAt == nil)
+    check.start([source]) { _ in .timedOut }
+    check.reset()
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(!check.running && check.sources.isEmpty && check.outcomes.isEmpty && check.finishedAt == nil)
 }

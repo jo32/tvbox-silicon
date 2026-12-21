@@ -51,7 +51,11 @@ import TVCore
     private var resumeTask: Task<Void, Never>?
     /// Every enabled subscription merged in list order, plus configured cloud drives.
     var subscription: Subscription? {
-        didSet { subscriptionRevision &+= 1; refreshMusicSpiders() }
+        didSet {
+            subscriptionRevision &+= 1
+            if oldValue?.lives != subscription?.lives { liveSourceCheck.reset() }
+            refreshMusicSpiders()
+        }
     }
     /// Bumps whenever `subscription` changes, so lists worked out from its sources can be kept until then.
     private(set) var subscriptionRevision = 0
@@ -622,6 +626,7 @@ import TVCore
         guard target.id != profile.id, switchesProfiles else { return }
         sourceRefresh?.cancel()
         RefreshFailures.shared.reset()
+        liveSourceCheck.reset()
         music.stop()
         playing = nil
         cancelEpisodeSelection(); cancelResume()
