@@ -134,6 +134,9 @@ public final class NovelSources: @unchecked Sendable {
     @discardableResult
     public func add(_ address: URL, data: Data, name: String? = nil) throws -> NovelSourceList {
         guard let sources = NovelSource.list(from: data), !sources.isEmpty else {
+            if let reason = XiangseSources.failure(from: data) {
+                throw TVError.unsupported(L10n.text("This Xiangse book source can't be converted: %@.", reason))
+            }
             throw TVError.unsupported(L10n.text("This address is not a Legado book source list."))
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -229,6 +229,9 @@ extension HTTPClient {
         if let bundle = CatPawOpen.bundle(data, at: finalURL) { return .subscription(try await CatPawOpen.subscription(bundle: bundle, origin: finalURL, http: self)) }
         if let count = MangaSources.listedCount(data) { return .comicSources(count) }
         if let sources = NovelSource.list(from: data) { return .novelSources(sources.count, data) }
+        if let reason = XiangseSources.failure(from: data) {
+            throw TVError.unsupported(L10n.text("This Xiangse book source can't be converted: %@.", reason))
+        }
         if let pages = NovelSourceIndex.pages(from: data) { return .novelIndex(try await NovelSourceIndex.offers(pages: pages, http: self)) }
         if let servers = AListServer.list(from: data) { return .alist(servers) }
         if let entries = Subscription.directory(data, origin: finalURL) { return .directory(entries) }

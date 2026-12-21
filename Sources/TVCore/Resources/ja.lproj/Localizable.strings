@@ -2234,6 +2234,7 @@
 "The source returned an empty chapter." = "ソースが空の章を返しました。";
 "The source took too long to answer. Try again, or switch to another source." = "ソースの応答に時間がかかりすぎました。もう一度試すか、別のソースに切り替えてください。";
 "This address is not a Legado book source list." = "このアドレスは Legado のブックソースリストではありません。";
+"This Xiangse book source can't be converted: %@." = "この Xiangse ブックソースは変換できません：%@。";
 "This address is now a book source list. Add it again to use it for Novels." = "このアドレスはブックソースリストになりました。「小説」で使うには追加し直してください。";
 "This book's source is no longer in your book source lists." = "この本のソースはブックソースリストにもうありません。";
 "This chapter is not in the table of contents." = "この章は目次にありません。";

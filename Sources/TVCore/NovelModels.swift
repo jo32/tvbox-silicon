@@ -51,9 +51,13 @@ public struct NovelSource: Codable, Hashable, Sendable, Identifiable {
         revision = PluginChecksum.sha256(data)
     }
 
-    /// The sources a Legado book source file holds: a JSON array of sources, or one source object.
-    /// Nil when the data isn't one.
+    /// The sources a book source file holds: a Legado JSON array of sources or one source object, or a
+    /// Xiangse （香色闺阁） source file (JSON or `.xbs`) converted to the same shape. Nil when it is neither.
     public static func list(from data: Data) -> [NovelSource]? {
+        legadoList(from: data) ?? XiangseSources.list(from: data)
+    }
+
+    private static func legadoList(from data: Data) -> [NovelSource]? {
         guard let value = try? JSONSerialization.jsonObject(with: data) else { return nil }
         let objects: [[String: Any]]
         if let array = value as? [Any] { objects = array.compactMap { $0 as? [String: Any] } }

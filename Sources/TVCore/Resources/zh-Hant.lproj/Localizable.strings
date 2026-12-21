@@ -2234,6 +2234,7 @@
 "The source returned an empty chapter." = "書源傳回了空章節。";
 "The source took too long to answer. Try again, or switch to another source." = "書源回應太慢。請重試，或換一個書源。";
 "This address is not a Legado book source list." = "此地址不是閱讀書源列表。";
+"This Xiangse book source can't be converted: %@." = "這個香色閨閣書源無法轉換：%@。";
 "This address is now a book source list. Add it again to use it for Novels." = "此地址現在是書源列表。重新加入即可用於「小說」。";
 "This book's source is no longer in your book source lists." = "這本書的書源已不在你的書源列表中。";
 "This chapter is not in the table of contents." = "目錄中沒有這一章。";
