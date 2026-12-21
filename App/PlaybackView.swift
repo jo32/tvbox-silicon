@@ -202,13 +202,13 @@ import CoreAudio
 
     /// Skips the source's credits playing now: to their end, or for ending credits that run out the video, to the end.
     func skipSourceSegment() {
-        guard let skip = skipOffer, let item, item.status == .readyToPlay else { return }
+        guard let skip = skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
         skippedSource.insert(skip)
         skipOffer = nil
-        let length = item.duration.seconds
-        let target = length.isFinite && skip.end >= length - 1 ? max(0, length - 0.05) : skip.end
+        let length = mpv?.duration ?? item?.duration.seconds ?? 0
+        let target = length.isFinite && length > 0 && skip.end >= length - 1 ? max(0, length - 0.05) : skip.end
         Diagnostics.shared.record(.info, "player", "skip source \(skip.kind.rawValue) to=\(Int(target))")
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        jump(to: target)
     }
 
     /// Plays the intro after all, from where it was skipped.
@@ -256,13 +256,13 @@ import CoreAudio
 
     /// The source's credits: skipped by themselves when the viewer has intros and outros skipped and set no times of
     /// their own for this video; otherwise offered while they play.
-    private func updateSourceSkip(time: Double) {
+    private func updateSourceSkip(time: Double, playing: Bool) {
         // A source's own markers take priority for each kind. Online markers only fill what it did not supply.
         let online = remoteSkips.filter { skip in !sourceSkips.contains { $0.kind == skip.kind } }
         let current = PlaybackSkip.current(sourceSkips + online, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
         if current != skipOffer { skipOffer = current }
         // Only the source's own markers skip by themselves; online ones are crowd-sourced, so they offer Skip (#2653).
-        guard let current, sourceSkips.contains(current), player.rate > 0, skipSettings.enabled, skipSettings.introEnd == 0,
+        guard let current, sourceSkips.contains(current), playing, skipSettings.enabled, skipSettings.introEnd == 0,
               skipSettings.outroLength == 0 else { return }
         skipSourceSegment()
     }
@@ -355,13 +355,15 @@ import CoreAudio
     func beginEditingSkip() {
         cancelSleepFade()
         editingSkip = true
-        resumeAfterEditing = player.rate > 0
-        player.pause()
+        resumeAfterEditing = mpv?.isPlaying ?? (player.rate > 0)
+        pausePlayback()
     }
 
     func endEditingSkip() {
         editingSkip = false
-        if resumeAfterEditing { player.play() }
+        if resumeAfterEditing {
+            if let mpv { mpv.play() } else { player.play() }
+        }
         resumeAfterEditing = false
     }
 
@@ -380,34 +382,31 @@ import CoreAudio
     /// The intro ends, or the outro starts, where the picture is now (#808): Apple TV has no keyboard for a time.
     /// A place the rules refuse (an intro past five minutes, say) changes nothing.
     func markSkip(intro: Bool) {
-        guard let item = player.currentItem,
-              let settings = skipSettings.marking(intro: intro, at: player.currentTime().seconds, duration: item.duration.seconds) else { return }
+        guard let settings = skipSettings.marking(intro: intro, at: currentSeconds, duration: duration) else { return }
         applySkipSettings(settings)
     }
 
-    private func updateSkipping(_ item: AVPlayerItem) {
-        let time = player.currentTime().seconds
-        position = time.isFinite ? max(0, time) : 0
-        let length = item.duration.seconds
-        duration = length.isFinite ? max(0, length) : 0
-        guard skipScope != nil, !editingSkip, !seekingSegment, pendingResume == nil, !restoringPosition,
-              item.status == .readyToPlay else { return }
+    /// Both samplers drive the same pass. AetherEngine and mpv have their own clock and seek directly (#8275).
+    private func updateSkipping(time: Double, duration length: Double, playing: Bool) {
+        guard skipScope != nil, !editingSkip, !seekingSegment, pendingResume == nil, !restoringPosition else { return }
         loadRemoteSkipsIfNeeded(duration: length)
-        updateSourceSkip(time: time)
+        updateSourceSkip(time: time, playing: playing)
         updateSkipNotice(time: time, duration: length)
         var pass = skipPass
-        guard let target = pass.target(time: time, duration: length, playing: player.rate > 0, settings: skipSettings) else {
+        guard let target = pass.target(time: time, duration: length, playing: playing, settings: skipSettings) else {
             skipPass = pass
             return
         }
-        guard item.seekableTimeRanges.contains(where: { CMTimeRangeContainsTime($0.timeRangeValue, time: CMTime(seconds: target, preferredTimescale: 600)) }) else { return }
+        let destination = CMTime(seconds: target, preferredTimescale: 600)
+        if mpv == nil, item?.seekableTimeRanges.contains(where: { CMTimeRangeContainsTime($0.timeRangeValue, time: destination) }) != true { return }
         skipPass = pass
         // The intro skipped says so, with Undo, rather than jump without a word; the outro had its countdown.
         if time < skipSettings.introEnd, target == skipSettings.introEnd { showIntroSkipped(from: time) } else { skipNotice = nil }
+        Diagnostics.shared.record(.info, "player", "skip segment from=\(Int(time)) to=\(Int(target))")
+        if let mpv { return mpv.seek(to: target) }
         seekingSegment = true
         let activeGeneration = generation
-        Diagnostics.shared.record(.info, "player", "skip segment from=\(Int(time)) to=\(Int(target))")
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        player.seek(to: destination, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.generation == activeGeneration else { return }
                 self.seekingSegment = false
@@ -2851,6 +2850,12 @@ import CoreAudio
     /// #3806): the playing file's track, known as soon as the item is ready (before the first frame, when Start in
     /// Full Screen may already ask), else the player's own size. Nil while neither is.
     var pictureLandscape: Bool? {
+        // The session's AVPlayer is empty while another engine plays. Aether's native HLS layer knows
+        // the displayed size even when its stream has no track dimensions (#8360).
+        if let mpv {
+            let native = (mpv.pictureInPictureLayer as? AVPlayerLayer)?.player?.currentItem?.presentationSize
+            return native.flatMap(PictureShape.landscape) ?? PictureShape.landscape(CGSize(width: mpv.media.width, height: mpv.media.height))
+        }
         let item = player.currentItem
         let track = trackPicture.flatMap { item.map(ObjectIdentifier.init) == $0.item ? $0.size : nil }
         return PictureShape.landscape(track: track, presented: item?.presentationSize ?? .zero)
@@ -3641,7 +3646,11 @@ import CoreAudio
         guard let item, player.currentItem === item else { return true }
         restorePositionIfNeeded(item)
         if pendingResume == nil, !restoringPosition { markClock() }
-        updateSkipping(item)
+        let time = player.currentTime().seconds
+        position = time.isFinite ? max(0, time) : 0
+        let length = item.duration.seconds
+        duration = length.isFinite ? max(0, length) : 0
+        if item.status == .readyToPlay { updateSkipping(time: time, duration: length, playing: player.rate > 0) }
         throttleBoost(item)
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "qaRateLog") { logRate(item) }
@@ -5437,6 +5446,10 @@ extension PlaybackSession {
                 if tick % 4 == 0 {
                     self.sampleEngineTransfer(mpv, history: &history)
                     self.position = mpv.position; self.duration = mpv.duration
+                    // The engine reports zero until its first clock sample, even when resuming mid-episode.
+                    if mpv.started, !mpv.buffering, mpv.position > 0 {
+                        self.updateSkipping(time: mpv.position, duration: mpv.duration, playing: mpv.isPlaying)
+                    }
                     // A file: the seek bar shows once its length is known.
                     if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
                     self.paused = mpv.paused

@@ -1,5 +1,5 @@
 import AVFoundation
-import TVCore
+@testable import TVCore
 import XCTest
 @testable import PlaybackHistoryQA
 
@@ -101,6 +101,41 @@ final class PlaybackHistoryTests: XCTestCase {
         """# : #"{"status":"notFound","numbering":"season","unmatched":"","candidates":[]}"#
         return try JSONDecoder().decode(TMDBMatch.Answer.self, from: Data(json.utf8))
     }
+
+    #if os(iOS)
+    @MainActor func testEnginePictureAndIntroUseThePlayingFile() async throws {
+        let (session, _, file) = fixture()
+        let engine = PlayerEngine.current
+        defer { session.stop(); PlayerEngine.current = engine; try? FileManager.default.removeItem(at: file) }
+        PlayerEngine.current = .mpv
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "subtitles", withExtension: "mkv"))
+        let suite = UUID().uuidString
+        session.skipDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { session.skipDefaults.removePersistentDomain(forName: suite) }
+        session.player.isMuted = true
+        session.start(Channel(name: "Engine QA", url: clip, skipScope: "engine"))
+        try await waitUntil { session.mpv?.started == true }
+        XCTAssertNil(session.player.currentItem)
+        XCTAssertEqual(session.pictureLandscape, true)
+        session.applySkipSettings(EpisodeSkipSettings(enabled: true, introEnd: 12))
+        try await waitUntil { session.skipNotice != nil }
+        XCTAssertGreaterThanOrEqual(session.currentSeconds, 12)
+    }
+
+    @MainActor func testAutomaticPiPPreparesTheLayerWithoutStartingTheOverlayClock() async throws {
+        guard #available(iOS 17.4, *) else { throw XCTSkip("Layer readiness requires iOS 17.4") }
+        let (session, _, file) = fixture()
+        defer { session.stop(); try? FileManager.default.removeItem(at: file) }
+        try await start(session)
+        let feed = OverlayPictureInPictureFeed(session: session)
+        try await waitUntil { feed.displayLayer.isReadyForDisplay }
+        XCTAssertFalse(feed.hasPicture)
+        feed.willStart()
+        try await waitUntil { feed.hasPicture }
+        feed.didStop()
+        try await waitUntil { feed.displayLayer.isReadyForDisplay && !feed.hasPicture }
+    }
+    #endif
 
     @MainActor func testPausedEpisodeCannotReplaceRemoteHistoryOnTimerOrStop() async throws {
         let (session, history, file) = fixture()

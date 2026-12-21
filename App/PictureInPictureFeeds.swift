@@ -188,8 +188,7 @@ import UIKit
 /// Subtitles the app draws and danmaku in Picture in Picture (#6068, #6506, #2733). The window shows one layer's picture,
 /// and the player's layer has neither in it. With such subtitles or comments on, the window's source is this layer
 /// instead: while the window is up, and only then, AVPlayer's frames are scaled down (at most 1280x720, on the GPU) and
-/// the lines and comments drawn on them, on a queue of its own. With the window down nothing runs, and the layer, over
-/// the player's picture, stays empty and clear.
+/// the lines and comments drawn on them, on a queue of its own. With the window down the layer stays clear.
 @MainActor final class OverlayPictureInPictureFeed: PictureInPictureFeed {
     private let layer: AVSampleBufferDisplayLayer
     private let painter: OverlayPainter
@@ -199,6 +198,7 @@ import UIKit
     private var running = false
     private var observations: [NSKeyValueObservation] = []
     private var itemObservation: NSKeyValueObservation?
+    private var sizeObservation: NSKeyValueObservation?
     private var jumps: NSObjectProtocol?
     private var policy: AVPlayerAudiovisualBackgroundPlaybackPolicy?
     private weak var item: AVPlayerItem?
@@ -226,7 +226,7 @@ import UIKit
     }
 
     override var displayLayer: AVSampleBufferDisplayLayer { layer }
-    /// Empty and clear until `willStart`; the painter's first frame follows within a tick (33 ms).
+    /// A real video frame, for a manual start. The clear frame only prepares AVKit for automatic starts.
     override var hasPicture: Bool { painter.drewFrame }
 
     override func playbackChanged() {
@@ -238,8 +238,21 @@ import UIKit
     private func itemChanged() {
         let item = session?.player.currentItem
         itemObservation = item?.observe(\.duration) { [weak self] _, _ in Task { @MainActor [weak self] in self?.playbackChanged() } }
+        sizeObservation = item?.observe(\.presentationSize, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.prepareAutomaticStart() }
+        }
         playbackChanged()
         if running { follow(item) }
+    }
+
+    // AVKit checks the layer as the app leaves. Waiting until willResignActive to give it its first
+    // sample lost the first trip home (#8359). One clear frame keeps the player visible without running
+    // the overlay renderer throughout playback.
+    private func prepareAutomaticStart() {
+        guard !running, PictureInPicturePreference.startsWhenLeaving(),
+              let size = session?.player.currentItem?.presentationSize,
+              size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return }
+        painter.prepare(size)
     }
 
     override func willStart() {
@@ -272,6 +285,7 @@ import UIKit
         if let policy, let player = session?.player { player.audiovisualBackgroundPlaybackPolicy = policy }
         policy = nil
         layer.flushAndRemoveImage()
+        prepareAutomaticStart()
     }
 
     /// Takes the frames of `item` (nil: none).
@@ -411,6 +425,17 @@ private final class OverlayPainter: @unchecked Sendable {
     func jumped(to time: Double) {
         engine.jumped(to: time)
         lock.withLock { flushes = true; changed = true }
+    }
+
+    func prepare(_ picture: CGSize) {
+        queue.async { [self] in
+            let size = PictureInPictureFrame.size(width: Int(picture.width), height: Int(picture.height))
+            guard timer == nil, size.width > 0, let clear = buffer(size),
+                  CVPixelBufferLockBaseAddress(clear, []) == kCVReturnSuccess else { return }
+            if let bytes = CVPixelBufferGetBaseAddress(clear) { memset(bytes, 0, CVPixelBufferGetDataSize(clear)) }
+            CVPixelBufferUnlockBaseAddress(clear, [])
+            enqueue(clear, at: .zero, immediately: true, clear: true)
+        }
     }
 
     func start() {
@@ -559,7 +584,7 @@ private final class OverlayPainter: @unchecked Sendable {
         CTFrameDraw(text.fill, context)
     }
 
-    private func enqueue(_ buffer: CVPixelBuffer, at time: CMTime, immediately: Bool) {
+    private func enqueue(_ buffer: CVPixelBuffer, at time: CMTime, immediately: Bool, clear: Bool = false) {
         if format == nil || !CMVideoFormatDescriptionMatchesImageBuffer(format!, imageBuffer: buffer) {
             format = nil
             CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: buffer, formatDescriptionOut: &format)
@@ -577,7 +602,7 @@ private final class OverlayPainter: @unchecked Sendable {
         }
         if renderer.status == .failed { renderer.flush() }
         renderer.enqueue(sample)
-        lock.withLock { drew = true }
+        if !clear { lock.withLock { drew = true } }
     }
 }
 #endif
