@@ -1514,7 +1514,8 @@ struct FormSettingsView: View {
                 .accessibilityIdentifier("settings.keepControlsVisible")
                 .settingsAnchor(.playbackRow("keepControls"))
                 // How long the controls stay up after the last interaction. 0 is the desktop's own delay.
-                Picker(selection: $controlsHideDelay) {
+                // A 3.5 s value saved before that choice was removed reads as 3 s (#6873).
+                Picker(selection: Binding(get: { PlayerControlsHideDelay.normalized(controlsHideDelay) }, set: { controlsHideDelay = $0 })) {
                     Text(L10n.text("Default")).tag(0.0)
                     ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
                 } label: {
@@ -1522,6 +1523,7 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.controlsHideDelay")
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
+                .onAppear { PlayerControlsHideDelay.migrate() }
                 // The desktop player's skip buttons step by this much.
                 Picker(selection: Binding(get: { SkipInterval.seconds(skipInterval) }, set: { skipInterval = $0 })) {
                     ForEach(SkipInterval.choices, id: \.self) { Text(L10n.text("%lld s", Int($0))).tag($0) }
@@ -3074,8 +3076,9 @@ struct PlaybackSettingsView: View {
                 .settingsAnchor(.playbackRow("keepControls"))
                 #if !os(tvOS)
                 // How long the controls stay up after the last interaction (#3108). 0 is each place's own delay.
-                // Not on Apple TV: AVKit's own transport bar decides when it hides there.
-                Picker(selection: $controlsHideDelay) {
+                // Not on Apple TV: AVKit's own transport bar decides when it hides there. A 3.5 s value saved
+                // before that choice was removed reads as 3 s (#6873).
+                Picker(selection: Binding(get: { PlayerControlsHideDelay.normalized(controlsHideDelay) }, set: { controlsHideDelay = $0 })) {
                     Text(L10n.text("Default")).tag(0.0)
                     ForEach(PlayerControlsHideDelay.choices, id: \.self) { Text(L10n.text("%g s", $0)).tag($0) }
                 } label: {
@@ -3083,6 +3086,7 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.controlsHideDelay")
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
+                .onAppear { PlayerControlsHideDelay.migrate() }
                 #endif
             }
             // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
