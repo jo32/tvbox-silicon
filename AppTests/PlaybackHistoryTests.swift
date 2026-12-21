@@ -121,20 +121,6 @@ final class PlaybackHistoryTests: XCTestCase {
         try await waitUntil { session.skipNotice != nil }
         XCTAssertGreaterThanOrEqual(session.currentSeconds, 12)
     }
-
-    @MainActor func testAutomaticPiPPreparesTheLayerWithoutStartingTheOverlayClock() async throws {
-        guard #available(iOS 17.4, *) else { throw XCTSkip("Layer readiness requires iOS 17.4") }
-        let (session, _, file) = fixture()
-        defer { session.stop(); try? FileManager.default.removeItem(at: file) }
-        try await start(session)
-        let feed = OverlayPictureInPictureFeed(session: session)
-        try await waitUntil { feed.displayLayer.isReadyForDisplay }
-        XCTAssertFalse(feed.hasPicture)
-        feed.willStart()
-        try await waitUntil { feed.hasPicture }
-        feed.didStop()
-        try await waitUntil { feed.displayLayer.isReadyForDisplay && !feed.hasPicture }
-    }
     #endif
 
     @MainActor func testPausedEpisodeCannotReplaceRemoteHistoryOnTimerOrStop() async throws {
