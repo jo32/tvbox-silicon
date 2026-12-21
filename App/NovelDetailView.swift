@@ -632,6 +632,56 @@ struct NovelSourcePicker: View {
     }
 
     var body: some View {
+        #if os(tvOS)
+        tvBody
+        #else
+        listBody
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Apple TV: a Settings page, the book on the left and its sources as rows on the right, each with its newest chapter
+    /// under its name and a tick on the one being read. The phone's list, centred under the search keyboard, was a
+    /// narrow column of small print.
+    private var tvBody: some View {
+        TVSettingsSubpage(symbol: "arrow.left.arrow.right", title: L10n.text("Change Source"), subtitle: ContentText.display(book.name)) {
+            TVSettingsSection {
+                TVSettingsField(title: L10n.text("Search Sources"), text: $query, prose: true, emptyValue: L10n.text("All Sources"))
+            }
+            TVSettingsSection {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(all) { other in
+                        let current = other.sourceKey == book.sourceKey
+                        Button {
+                            pick(other)
+                            dismiss()
+                        } label: {
+                            TVSettingsRowLabel(title: store.name(of: other.sourceKey),
+                                               detail: other.lastChapter.isEmpty ? nil : L10n.text("Latest: %@", other.lastChapter),
+                                               value: current ? "✓" : nil)
+                        }
+                        .glassRow()
+                        .accessibilityAddTraits(current ? .isSelected : [])
+                    }
+                }
+                if all.isEmpty && !query.isEmpty {
+                    TVSettingsRowLabel(title: L10n.text("No Matching Sources")).foregroundStyle(.secondary).padding(.horizontal, 28)
+                }
+            }
+            // One row in one place: while the search runs it counts the sources asked, then offers to search again.
+            TVSettingsSection {
+                TVSettingsAction(title: searching ? L10n.text("Searched %lld of %lld sources", searched, store.searchable.count) : L10n.text("Search All Sources"),
+                                 busy: searching) { Task { await search(refresh: true) } }
+                    .disabled(searching)
+                    .monospacedDigit()
+                    .accessibilityIdentifier("novel.source.search")
+            }
+        }
+        .task { if alternatives.count <= 1 { await search() } }
+    }
+    #endif
+
+    private var listBody: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 ForEach(all) { other in

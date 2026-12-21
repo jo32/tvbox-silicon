@@ -880,7 +880,8 @@ struct NovelReaderView: View {
                 Task { await model.open(index, position: position) }
             }
         }
-        .sheet(isPresented: $showsSources) {
+        // Apple TV: the whole screen, as its other pages; a sheet there is a small card that squeezed the list.
+        .tvFullScreen(isPresented: $showsSources) {
             NavigationStack {
                 NovelSourcePicker(book: model.book, alternatives: []) { other in switchSource(to: other) }
                     #if !os(tvOS)
@@ -3197,5 +3198,16 @@ extension NovelReaderContents {
             .scrollContentBackground(.hidden)
             #endif
         }
+    }
+}
+
+private extension View {
+    /// A sheet, or on Apple TV a full-screen cover.
+    @ViewBuilder func tvFullScreen<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
+        #if os(tvOS)
+        fullScreenCover(isPresented: isPresented, content: content)
+        #else
+        sheet(isPresented: isPresented, content: content)
+        #endif
     }
 }
