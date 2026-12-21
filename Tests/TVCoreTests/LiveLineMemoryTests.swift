@@ -128,3 +128,66 @@ private func line(_ name: String, _ group: String, _ address: String) -> Channel
     LiveLineMemory.clearAll(defaults: defaults)
     #expect(LiveLineMemory.remembered(for: scope, defaults: defaults) == nil)
 }
+
+@Test func incognitoRemembersNoLineThatPlayedAndWritesNothing() throws {
+    let suite = "live.line." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let switchSuite = "live.line.incognito." + UUID().uuidString
+    let switchDefaults = try #require(UserDefaults(suiteName: switchSuite))
+    defer { switchDefaults.removePersistentDomain(forName: switchSuite) }
+    let incognito = Incognito(defaults: switchDefaults)
+    incognito.isOn = true
+
+    let lines = [line("News", "TV", "https://a.example/live.flv"), line("News", "TV", "https://a.example/live.m3u8"),
+                 line("News", "TV", "https://a.example/live2.m3u8")]
+    let scope = LiveLineMemory.scope(sourceID: "iptv", group: "TV", name: "News")
+    // The line that played is not saved: no channel name or address reaches the profile's defaults.
+    LiveLineMemory.remember(1, of: lines, scope: scope, source: .automatic, defaults: defaults, incognito: incognito)
+    #expect(defaults.data(forKey: LiveLineMemory.key) == nil)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults) == nil)
+
+    // What was remembered before stays as it was: an automatic line is neither replaced nor moved to the front.
+    incognito.isOn = false
+    LiveLineMemory.remember(2, of: lines, scope: scope, source: .automatic, defaults: defaults, incognito: incognito)
+    let otherScope = LiveLineMemory.scope(sourceID: "iptv", group: "TV", name: "Sports")
+    LiveLineMemory.remember(1, of: lines, scope: otherScope, source: .automatic, defaults: defaults, incognito: incognito)
+    let before = defaults.data(forKey: LiveLineMemory.key)
+    incognito.isOn = true
+    LiveLineMemory.remember(0, of: lines, scope: scope, source: .automatic, defaults: defaults, incognito: incognito)
+    #expect(defaults.data(forKey: LiveLineMemory.key) == before)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 2)
+
+    // A line the viewer chooses or locks is kept on purpose, as favorites are; Incognito leaves that alone.
+    LiveLineMemory.remember(1, of: lines, scope: scope, source: .manual, defaults: defaults, incognito: incognito)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.source == .manual)
+
+    // Off again: the line that played is remembered as before.
+    incognito.isOn = false
+    LiveLineMemory.clear(scope, defaults: defaults)
+    LiveLineMemory.remember(2, of: lines, scope: scope, source: .automatic, defaults: defaults, incognito: incognito)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.source == .automatic)
+}
+
+@Test func lockingAndForgettingStayInTheProfileTheyWereMadeIn() throws {
+    let first = "live.line.profile." + UUID().uuidString, second = "live.line.profile." + UUID().uuidString
+    let profile = try #require(UserDefaults(suiteName: first))
+    let other = try #require(UserDefaults(suiteName: second))
+    defer { profile.removePersistentDomain(forName: first); other.removePersistentDomain(forName: second) }
+
+    let lines = [line("News", "TV", "https://a.example/live.flv"), line("News", "TV", "https://a.example/live.m3u8")]
+    let scope = LiveLineMemory.scope(sourceID: "iptv", group: "TV", name: "News")
+    LiveLineMemory.remember(0, of: lines, scope: scope, defaults: other)
+
+    // Locked in one profile: the other profile's line is neither locked nor moved.
+    #expect(LiveLineMemory.lock(1, of: lines, scope: scope, defaults: profile))
+    #expect(LiveLineMemory.remembered(for: scope, defaults: profile)?.locked == true)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: other)?.locked == false)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: other) == 0)
+    // Unlocked and forgotten there: the other profile keeps its line.
+    #expect(LiveLineMemory.setLocked(false, for: scope, defaults: profile))
+    #expect(!LiveLineMemory.setLocked(true, for: LiveLineMemory.scope(sourceID: "iptv", group: "TV", name: "Sports"), defaults: other))
+    LiveLineMemory.clear(scope, defaults: profile)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: profile) == nil)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: other) == 0)
+}

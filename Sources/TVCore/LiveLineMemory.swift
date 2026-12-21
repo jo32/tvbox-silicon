@@ -8,7 +8,12 @@ import Foundation
 /// Keyed by the channel's stable identity (source, group, name), never by its address: playlists renew their URLs.
 /// Both the remembered line's address and its position are kept — the address survives a reorder of the lines, the
 /// position survives a renewal that only changed hosts. A manual choice is never replaced by an automatic memory,
-/// and a locked line is not replaced by either. Kept in the active profile's defaults, like the last channel.
+/// and a locked line is not replaced by either. Kept in the active profile's defaults, like the last channel: every
+/// call takes those defaults, so nothing falls back to the standard ones outside the profile.
+///
+/// In Incognito (#3021) nothing is remembered automatically: the line that played would save the channel's name and
+/// address, which is a record of what was watched. A line the viewer chooses or locks is kept on purpose, as favorites
+/// are, and forgetting one only removes.
 public enum LiveLineMemory {
     /// How a line came to be remembered: chosen by the viewer, or the line that played when the channel opened.
     public enum Source: String, Codable, Sendable {
@@ -63,7 +68,7 @@ public enum LiveLineMemory {
     }
 
     /// The line to start on for this channel, when one was remembered and is still among its lines.
-    public static func startIndex(for scope: String, lines: [Channel], defaults: UserDefaults = .standard) -> Int? {
+    public static func startIndex(for scope: String, lines: [Channel], defaults: UserDefaults) -> Int? {
         guard lines.count > 1, let entry = load(defaults).first(where: { $0.scope == scope }) else { return nil }
         // Prefer the address: a reorder must not pick a different line that happens to share the index.
         if let byURL = lines.firstIndex(where: { $0.url.absoluteString == entry.url }) { return byURL }
@@ -72,16 +77,18 @@ public enum LiveLineMemory {
     }
 
     /// What is remembered for `scope`, if anything: where it points, how it was remembered, and whether it's pinned.
-    public static func remembered(for scope: String, defaults: UserDefaults = .standard) -> Remembered? {
+    public static func remembered(for scope: String, defaults: UserDefaults) -> Remembered? {
         load(defaults).first(where: { $0.scope == scope })?.remembered
     }
 
     /// Remembers a line. An explicit choice (`.manual`) is the viewer's and is never replaced by an automatically
     /// remembered one (`.automatic`), and an automatically remembered one never replaces a locked line or a manual
     /// choice. A channel with one line has nothing to remember. `locked` keeps the existing lock when left nil.
+    /// An automatic one is not saved at all while `incognito` is on.
     public static func remember(_ index: Int, of lines: [Channel], scope: String, source: Source = .manual,
-                                locked: Bool? = nil, defaults: UserDefaults = .standard) {
+                                locked: Bool? = nil, defaults: UserDefaults, incognito: Incognito = .shared) {
         guard lines.indices.contains(index), lines.count > 1 else { return }
+        if source == .automatic, !incognito.remembers { return }
         let existing = load(defaults).first { $0.scope == scope }
         if source == .automatic, let existing, existing.source == .manual || (existing.locked ?? false) { return }
         let entry = Entry(scope: scope, url: lines[index].url.absoluteString, index: index, source: source,
@@ -94,7 +101,7 @@ public enum LiveLineMemory {
     /// Pins a line for a channel (often the one playing now), so automatic memories and fallbacks do not replace it.
     /// A channel with one line has nothing to lock; returns whether it was locked.
     @discardableResult
-    public static func lock(_ index: Int, of lines: [Channel], scope: String, defaults: UserDefaults = .standard) -> Bool {
+    public static func lock(_ index: Int, of lines: [Channel], scope: String, defaults: UserDefaults) -> Bool {
         guard lines.indices.contains(index), lines.count > 1 else { return false }
         remember(index, of: lines, scope: scope, source: .manual, locked: true, defaults: defaults)
         return true
@@ -102,7 +109,7 @@ public enum LiveLineMemory {
 
     /// Pins or unpins the line already remembered for `scope`; false when nothing was remembered for it.
     @discardableResult
-    public static func setLocked(_ locked: Bool, for scope: String, defaults: UserDefaults = .standard) -> Bool {
+    public static func setLocked(_ locked: Bool, for scope: String, defaults: UserDefaults) -> Bool {
         var entries = load(defaults)
         guard let index = entries.firstIndex(where: { $0.scope == scope }) else { return false }
         entries[index].locked = locked
@@ -112,7 +119,7 @@ public enum LiveLineMemory {
 
     /// Forgets the line remembered for `scope`, so the channel starts from its own order (or the fastest measured
     /// line) again.
-    public static func clear(_ scope: String, defaults: UserDefaults = .standard) {
+    public static func clear(_ scope: String, defaults: UserDefaults) {
         let entries = load(defaults)
         let kept = entries.filter { $0.scope != scope }
         guard kept.count != entries.count else { return }
@@ -120,7 +127,7 @@ public enum LiveLineMemory {
     }
 
     /// Forgets every remembered line.
-    public static func clearAll(defaults: UserDefaults = .standard) {
+    public static func clearAll(defaults: UserDefaults) {
         save([], defaults)
     }
 

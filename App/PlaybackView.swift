@@ -2501,10 +2501,30 @@ import CoreAudio
 
     /// Remembers the line that actually started playing for this live channel (#8326): next time it starts on the
     /// line that worked instead of trying from the first. A manual choice or a locked line is never replaced
-    /// (`LiveLineMemory.remember`); a replay has no live scope and is left alone.
+    /// (`LiveLineMemory.remember`); a replay has no live scope and is left alone, and in Incognito nothing is saved.
     private func rememberLiveLine() {
         guard let lineScope, lines.count > 1, lines.indices.contains(line) else { return }
         LiveLineMemory.remember(line, of: lines, scope: lineScope, source: .automatic, defaults: skipDefaults)
+    }
+
+    /// What is remembered for the live channel playing (#8326): read from the open profile's defaults, where the line
+    /// itself is kept, and nil for a replay or a channel with one line.
+    func rememberedLine() -> LiveLineMemory.Remembered? {
+        guard let lineScope, lines.count > 1 else { return nil }
+        return LiveLineMemory.remembered(for: lineScope, defaults: skipDefaults)
+    }
+
+    /// Locks the line playing now, or unlocks the remembered one, in the open profile's defaults (#8326).
+    func setLineLocked(_ locked: Bool) {
+        guard let lineScope, lines.count > 1 else { return }
+        if locked { LiveLineMemory.lock(line, of: lines, scope: lineScope, defaults: skipDefaults) }
+        else { LiveLineMemory.setLocked(false, for: lineScope, defaults: skipDefaults) }
+    }
+
+    /// Forgets the line remembered for the live channel playing, in the open profile's defaults (#8326).
+    func forgetRememberedLine() {
+        guard let lineScope else { return }
+        LiveLineMemory.clear(lineScope, defaults: skipDefaults)
     }
 
     /// One look at a line that isn't ready yet (`LineWait`), with what the sampler last read: false once the watch is

@@ -146,16 +146,15 @@ struct PlayerChannelsSheet: View {
     }
 
     /// Lock the line playing now, or forget the remembered line (#8326): a locked line is not replaced by an
-    /// automatic memory, and forgetting brings back the playlist's own order (or the fastest measured line).
+    /// automatic memory, and forgetting brings back the playlist's own order (or the fastest measured line). The
+    /// session reads and writes them in the open profile's defaults, with the same channel as it remembers lines by.
     @ViewBuilder
     private func lineMemoryControls(_ playing: Channel) -> some View {
         if playing.replay == nil, session.lines.count > 1 {
-            let scope = LiveLineMemory.scope(sourceID: playing.sourceID, group: playing.group, name: playing.name)
-            let remembered = rememberedLine(scope)
+            let remembered = rememberedLine()
             HStack(spacing: 14) {
                 Button {
-                    if remembered?.locked == true { _ = LiveLineMemory.setLocked(false, for: scope) }
-                    else { LiveLineMemory.lock(session.line, of: session.lines, scope: scope) }
+                    session.setLineLocked(remembered?.locked != true)
                     memoryRevision += 1
                 } label: {
                     Label(remembered?.locked == true ? L10n.text("Unlock Line") : L10n.text("Lock Line"),
@@ -164,7 +163,7 @@ struct PlayerChannelsSheet: View {
                 .accessibilityIdentifier("player.lines.lock")
                 if remembered != nil {
                     Button {
-                        LiveLineMemory.clear(scope)
+                        session.forgetRememberedLine()
                         memoryRevision += 1
                     } label: {
                         Label(L10n.text("Forget Remembered Line"), systemImage: "arrow.uturn.backward")
@@ -177,9 +176,9 @@ struct PlayerChannelsSheet: View {
         }
     }
 
-    private func rememberedLine(_ scope: String) -> LiveLineMemory.Remembered? {
+    private func rememberedLine() -> LiveLineMemory.Remembered? {
         _ = memoryRevision
-        return LiveLineMemory.remembered(for: scope)
+        return session.rememberedLine()
     }
 
     private func row(_ item: Channel, current: Bool) -> some View {

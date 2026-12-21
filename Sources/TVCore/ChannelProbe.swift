@@ -20,42 +20,50 @@ public actor ChannelProbe {
 
     public static let shared = ChannelProbe()
 
-    /// The speeds measured lately, readable without waiting a turn on the actor: the player chooses a live line to
-    /// start on before playback (`LiveLineRanking`) and must not block the main thread for it (#8326).
-    private final class RecentSpeeds: @unchecked Sendable {
+    /// The answers kept, one per address, readable without waiting a turn on the actor: the player chooses a live line
+    /// to start on before playback (`LiveLineRanking`) and must not block the main thread for it (#8326). The one
+    /// store for both the actor and that reading, so no second copy is kept. An answer counts while it is younger than
+    /// `lifetime`, as before; each new answer also drops the ones that are older, so addresses asked once and never
+    /// again (a playlist scrolled past, a renewed URL) don't stay for the life of the app.
+    final class Answers: @unchecked Sendable {
         private let lock = NSLock()
         private let lifetime: TimeInterval
-        private var values: [String: (speed: Speed, at: Date)] = [:]
+        private var values: [String: (result: Result, at: Date)] = [:]
         init(lifetime: TimeInterval) { self.lifetime = lifetime }
-        func store(_ url: URL, _ result: Result, at date: Date) {
-            let measured = ChannelProbe.speed(result)
-            lock.withLock { values[url.absoluteString] = (measured, date) }
-        }
-        func speed(for url: URL, now: Date) -> Speed? {
+
+        func result(for url: URL, now: Date) -> Result? {
             lock.withLock {
                 guard let kept = values[url.absoluteString], now.timeIntervalSince(kept.at) < lifetime else { return nil }
-                return kept.speed
+                return kept.result
             }
         }
+
+        func store(_ result: Result, for url: URL, at date: Date) {
+            lock.withLock {
+                values = values.filter { date.timeIntervalSince($0.value.at) < lifetime }
+                values[url.absoluteString] = (result, date)
+            }
+        }
+
+        /// How many addresses are kept, fresh or not yet dropped: for the tests.
+        var count: Int { lock.withLock { values.count } }
     }
 
-    private let lifetime: TimeInterval
     private let limit: Int
-    private let now: @Sendable () -> Date
+    private nonisolated let now: @Sendable () -> Date
     private let fetch: Fetch
-    private let recent: RecentSpeeds
-    private var results: [String: (result: Result, at: Date)] = [:]
+    nonisolated let answers: Answers
     private var active = 0
 
     public init(lifetime: TimeInterval = 300, limit: Int = 3, now: @escaping @Sendable () -> Date = Date.init,
                 fetch: @escaping Fetch = ChannelProbe.answerStatus) {
-        self.lifetime = lifetime; self.limit = max(1, limit); self.now = now; self.fetch = fetch
-        recent = RecentSpeeds(lifetime: lifetime)
+        self.limit = max(1, limit); self.now = now; self.fetch = fetch
+        answers = Answers(lifetime: lifetime)
     }
 
     /// The speed last measured for `url` while it is fresh, without awaiting the actor (`LiveLineRanking`).
     public nonisolated func cachedSpeed(_ url: URL) -> Speed? {
-        recent.speed(for: url, now: Date())
+        answers.result(for: url, now: now()).map(Self.speed)
     }
 
     /// Only web addresses: a plugin's, RTMP's or RTSP's would need the player's own reader.
@@ -70,9 +78,7 @@ public actor ChannelProbe {
 
     /// The answer kept for `url`, while it is fresh.
     public func cached(_ url: URL) -> Result? {
-        guard let kept = results[url.absoluteString], now().timeIntervalSince(kept.at) < lifetime else { return nil }
-        recent.store(url, kept.result, at: kept.at)
-        return kept.result
+        answers.result(for: url, now: now())
     }
 
     /// The address's response time, kept or measured; nil for an address it doesn't ask, or when the caller went away
@@ -103,9 +109,7 @@ public actor ChannelProbe {
             if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return nil }
             result = .failed
         }
-        let at = now()
-        results[url.absoluteString] = (result, at)
-        recent.store(url, result, at: at)
+        answers.store(result, for: url, at: now())
         return result
     }
 
