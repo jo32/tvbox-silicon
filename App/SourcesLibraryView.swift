@@ -1,9 +1,9 @@
 import SwiftUI
 import TVCore
 import UniformTypeIdentifiers
-#if os(iOS)
+#if canImport(UIKit)
 import UIKit
-#elseif os(macOS)
+#elseif canImport(AppKit)
 import AppKit
 #endif
 
@@ -3259,8 +3259,20 @@ private struct KubaiGlyph: View {
             if active { holding = true; play() }
         }
     }
+    /// Whether this artwork has a motion strip at all: most don't (49 of the catalog's stills do), and swapping
+    /// to a missing `<name>-motion` drew nothing while the row was hovered, pressed or focused (#7945). Those
+    /// icons stay on their still, as they do with Reduce Motion on.
+    private var hasMotion: Bool {
+        #if canImport(UIKit)
+        UIImage(named: name + "-motion") != nil
+        #elseif canImport(AppKit)
+        NSImage(named: name + "-motion") != nil
+        #else
+        false
+        #endif
+    }
     private func play() {
-        guard !reduceMotion, !playing else { return }
+        guard !reduceMotion, !playing, hasMotion else { return }
         playing = true
         Task { @MainActor in
             repeat {
