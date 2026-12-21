@@ -82,7 +82,10 @@ struct SearchWorkSourcesView: View {
                             CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL))
                         } label: { row(item) }
                         .glassRow()
-                        .contextMenu { HideSourceButton(site: item.site, origin: config.origin) }
+                        .contextMenu {
+                            HideSourceButton(site: item.site, origin: config.origin)
+                            HideHistorySourceButton(site: item.site, origin: config.origin)
+                        }
                         .accessibilityIdentifier("search.work.source")
                     }
                 }
