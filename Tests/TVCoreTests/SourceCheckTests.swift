@@ -200,12 +200,12 @@ private actor Gauge {
     try await finish(check)
 
     #expect(Set(await asked.keys) == ["s1", "s3", "s4"])
-    #expect(check.done == 3)
+    #expect(check.done == 2)
     #expect(check.failing.map(\.key) == ["s3", "s4"])
     #expect(check.outcome(sites[3]) == .timedOut)
     #expect(check.outcome(sites[4]) == .failed("still down"))
     #expect(check.responding.map(\.site.key) == ["s0", "s2", "s1"])
-    #expect(check.rechecked == SourceCheck.Rechecked(responding: 1, failing: 2))
+    #expect(check.rechecked == SourceCheck.Rechecked(responding: 1, failing: 1))
     #expect(!check.isAsking(sites[1]))
 
     // A full check afterwards starts over and forgets the recheck.
@@ -314,4 +314,24 @@ private actor Gate {
         for waiter in waiters { waiter.resume() }
         waiters = []
     }
+}
+
+@Test @MainActor func sourceCheckRestoresOnlyConclusiveAnswers() async throws {
+    let defaults = try #require(UserDefaults(suiteName: "check-\(UUID())"))
+    let sites = ["a", "b"].map { Site(key: $0, name: $0, type: 1, api: "https://example.org", raw: [:]) }
+    let config = Subscription(origin: URL(string: "https://example.org")!, importedAt: Date(), sites: sites, lives: [], raw: [:])
+    let check = SourceCheck(defaults: defaults)
+    check.start(sites, origin: config.origin) { $0.key == "a" ? .working(seconds: 1) : .skipped }
+    try await finish(check)
+    let restored = SourceCheck(defaults: defaults)
+    restored.restore(from: config)
+    #expect(restored.done == 1 && restored.total == 2)
+    check.start(sites, origin: config.origin) { _ in .skipped }
+    try await finish(check)
+    restored.restore(from: config)
+    #expect(restored.outcomes.isEmpty && restored.finishedAt == nil)
+    check.start(sites, origin: config.origin) { _ in .skipped }
+    check.stop()
+    restored.restore(from: config)
+    #expect(restored.stopped && restored.done == 0 && restored.total == 2)
 }

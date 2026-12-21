@@ -27,6 +27,7 @@ import Observation
     public private(set) var sites: [Site] = []
     /// By `Site.id`, as answers arrive.
     public private(set) var outcomes: [String: Outcome] = [:]
+    public private(set) var stopped = false
     public private(set) var finishedAt: Date?
     /// The sources the current (or latest) round asks: every source of a check, or only the ones asked again (#4418).
     public private(set) var round: [Site] = []
@@ -52,7 +53,7 @@ import Observation
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     /// The latest finished check as saved (#8332): when it finished, the deadline it used, and each
-    /// answered source's outcome in the order they were asked.
+    /// requested source's outcome in the order they were asked.
     private struct Snapshot: Codable {
         struct Entry: Codable {
             let id: String
@@ -60,6 +61,7 @@ import Observation
         }
         let finishedAt: Date
         let deadline: Int?
+        let stopped: Bool?
         let entries: [Entry]
     }
 
@@ -72,14 +74,14 @@ import Observation
     /// killed with the app otherwise loses its results, and opening the page starts over (#8332).
     private func save() {
         guard let finishedAt, let origin else { return }
-        let entries = sites.compactMap { site -> Snapshot.Entry? in
-            guard var outcome = outcomes[site.id] else { return nil }
+        let entries = sites.map { site in
+            var outcome = outcomes[site.id] ?? .skipped
             if case .failed(let message) = outcome {
                 outcome = .failed(String(Diagnostics.redact(message).prefix(256)))
             }
             return Snapshot.Entry(id: Self.identity(site, origin: origin), outcome: outcome)
         }
-        let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline, entries: entries)
+        let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline, stopped: stopped, entries: entries)
         if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: Self.storageKey) }
     }
 
@@ -95,17 +97,18 @@ import Observation
         } ?? [:]
         let matched = snapshot.entries.compactMap { entry in byID[entry.id].map { (site: $0, outcome: entry.outcome) } }
         sites = matched.map(\.site)
-        outcomes = Dictionary(matched.map { ($0.site.id, $0.outcome) }, uniquingKeysWith: { first, _ in first })
+        outcomes = Dictionary(matched.filter { $0.outcome != .skipped }.map { ($0.site.id, $0.outcome) }, uniquingKeysWith: { first, _ in first })
         round = sites
-        waiting = []
+        waiting = Set(sites.map(\.id)).subtracting(outcomes.keys)
+        stopped = snapshot.stopped == true && !sites.isEmpty
         rechecking = false
         rechecked = nil
         deadline = matched.isEmpty ? nil : snapshot.deadline
-        finishedAt = matched.isEmpty ? nil : snapshot.finishedAt
+        finishedAt = outcomes.isEmpty ? nil : snapshot.finishedAt
         restored = true
     }
 
-    /// One answered source and how long it took, for the response-times list (#4105).
+    /// One requested source and how long it took, for the response-times list (#4105).
     public struct Response: Identifiable, Sendable {
         public let site: Site
         public let seconds: Double
@@ -161,6 +164,7 @@ import Observation
         let current = generation
         self.round = round
         waiting = Set(round.map(\.id))
+        stopped = false
         rechecking = again
         rechecked = nil
         finishedAt = nil
@@ -169,12 +173,13 @@ import Observation
         task = Task { [weak self] in
             await Self.run(round, width: width, probe: probe) { site, outcome in
                 guard let self, self.generation == current else { return }
-                if !(again && outcome == .skipped) { self.outcomes[site.id] = outcome }
+                guard outcome != .skipped else { return }
+                self.outcomes[site.id] = outcome
                 self.waiting.remove(site.id)
             }
             guard let self, self.generation == current else { return }
             if again {
-                let answers = round.compactMap { self.outcomes[$0.id] }
+                let answers = round.filter { !self.waiting.contains($0.id) }.compactMap { self.outcomes[$0.id] }
                 self.rechecked = Rechecked(responding: answers.filter { if case .working = $0 { true } else { false } }.count,
                                            failing: answers.filter(\.isFailure).count)
             }
@@ -192,6 +197,7 @@ import Observation
         task = nil
         generation += 1
         running = false
+        stopped = true
         finishedAt = Date()
         save()
     }
