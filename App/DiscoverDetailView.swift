@@ -2490,9 +2490,11 @@ private struct DiscoverTitleSearchSheet: View {
                         }
                         .focusSection()
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 24)
+                    // Room inside the clip for a focused card's lift; the clip keeps rows that scroll up from drawing over
+                    // the title and its buttons (owner, 12-22).
+                    .padding(.horizontal, 24).padding(.vertical, 24)
                 }
-                .scrollClipDisabled()
+                .padding(.horizontal, -12)
             }
             .padding(.horizontal, 96).padding(.top, 64)
         }

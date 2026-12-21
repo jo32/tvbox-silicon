@@ -323,6 +323,7 @@ struct NovelExploreBrowse: View {
         // As on iPhone (owner, 12-22): a heading, then the source's name (it opens the list of sources to browse) and
         // Search This Source. It replaces a small bare text field and a chip for every book source that explores, which
         // with a list of thousands drew them all at once and made the page crawl.
+        let currentKey = current?.key
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Browse Books"))
             HStack(spacing: 20) {
@@ -354,7 +355,7 @@ struct NovelExploreBrowse: View {
                     ChipRow {
                         HStack(spacing: 10) {
                             ForEach(group.entries, id: \.key) { entry in
-                                Chip(title: ContentText.display(entry.kind.title), selected: entry.key == current?.key) { selected = entry.key }
+                                Chip(title: ContentText.display(entry.kind.title), selected: entry.key == currentKey) { selected = entry.key }
                             }
                         }
                     }
@@ -364,7 +365,7 @@ struct NovelExploreBrowse: View {
                     HStack(spacing: 10) {
                         ForEach(orderedLists, id: \.key) { entry in
                             let pinned = appStore.pinnedTabs.contains(scope: listPinScope, id: entry.key)
-                            Chip(title: ContentText.display(entry.kind.title), selected: entry.key == current?.key, symbol: pinned ? "pin.fill" : nil) { selected = entry.key }
+                            Chip(title: ContentText.display(entry.kind.title), selected: entry.key == currentKey, symbol: pinned ? "pin.fill" : nil) { selected = entry.key }
                                 .pinTabMenu(pinned: pinned) {
                                     appStore.pinnedTabs.toggle(scope: listPinScope, id: entry.key)
                                     if !pinned { selected = entry.key }
@@ -445,17 +446,27 @@ struct NovelExploreSourcePickerTV: View {
             TVSettingsSection {
                 TVSettingsField(title: L10n.text("Search Sources"), text: $query, prose: true, emptyValue: L10n.text("All"))
             }
-            TVSettingsSection {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach(shown) { item in
-                        let chosen = item.key == current
-                        TVSettingsAction(title: ContentText.display(item.name), value: chosen ? "✓" : nil) {
-                            store.exploreSource = item.key
-                            dismiss()
-                        }
-                        .accessibilityAddTraits(chosen ? .isSelected : [])
-                    }
+            // Books first; audiobook sources (听书, #1130), whose chapters play in the music player, under their own heading.
+            let books = shown.filter { !$0.isAudio }, audio = shown.filter(\.isAudio)
+            if !books.isEmpty {
+                TVSettingsSection(title: audio.isEmpty ? nil : L10n.text("Books")) { rows(books) }
+            }
+            if !audio.isEmpty {
+                TVSettingsSection(title: L10n.text("Audiobooks"),
+                                  footer: L10n.text("Their chapters are recordings, which play in the music player.")) { rows(audio) }
+            }
+        }
+    }
+
+    private func rows(_ sources: [NovelSource]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 4) {
+            ForEach(sources) { item in
+                let chosen = item.key == current
+                TVSettingsAction(title: ContentText.display(item.name), value: chosen ? "✓" : nil) {
+                    store.exploreSource = item.key
+                    dismiss()
                 }
+                .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
     }
