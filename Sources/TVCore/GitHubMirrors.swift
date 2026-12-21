@@ -42,7 +42,7 @@ final class GitHubMirrors: @unchecked Sendable {
             let parts = url.pathComponents.filter { $0 != "/" }
             return parts.count >= 4 && ["raw", "blob"].contains(parts[2])
         }
-        return url.absoluteString.firstMatch(of: #/^https?://[^/]+/(?:https?:/+)?github\.com/[^/]+/[^/]+/blob\//.#) != nil
+        return url.absoluteString.firstMatch(of: #/^https?://[^/]+/(?:https?:/+)?github\.com/[^/]+/[^/]+/blob/.+$/#) != nil
     }
 
     static func mirrors(of file: URL) -> [URL] {

@@ -191,6 +191,16 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
         #expect(MangaSources(root: comics.root).installed("good")?.checked != nil)
     }
 
+    @Test func aComicUpdateReturningAListDoesNotAddARepository() async throws {
+        let device = SourceSyncDevice(SourceSyncCloud())
+        defer { device.clean() }
+        device.installComic("old", version: "1", origin: "https://example.org/comics", code: "old")
+        let failures = await device.manga.refreshAll(.onLaunch, http: http)
+        #expect(failures.first?.kind == .comicSource)
+        #expect(device.manga.repositories.isEmpty)
+        #expect(try device.manga.code("old") == "old")
+    }
+
     @Test func oneCheckPerTachiyomiPackage() async throws {
         let device = SourceSyncDevice(SourceSyncCloud())
         defer { device.clean() }

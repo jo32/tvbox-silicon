@@ -113,3 +113,12 @@ private final class BlockedGitHubProtocol: URLProtocol, @unchecked Sendable {
             == "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb")
     #expect(await hosts.list == ["raw.githubusercontent.com", "raw.githubusercontent.com"])
 }
+
+@Test func proxiedBlobPagesSkipHTMLButRawAndPrivateAddressesKeepTheirProxy() async throws {
+    let proxy = "https://proxy.example/https://github.com/o/r/"
+    for path in ["blob/main/index.json", "raw/main/index.json", "blob/main/index.json?token=x", "blob/main/index.json#private"] {
+        let url = try #require(URL(string: proxy + path))
+        let first = try await GitHubMirrors().fetch(url, timeout: 25) { candidate, _ in candidate }
+        #expect(first.absoluteString == (path == "blob/main/index.json" ? "https://raw.githubusercontent.com/o/r/main/index.json" : url.absoluteString))
+    }
+}
