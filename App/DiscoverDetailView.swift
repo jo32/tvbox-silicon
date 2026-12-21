@@ -1542,41 +1542,36 @@ private struct DiscoverSourcePicker: View {
         .preferredColorScheme(.dark)
         .fullScreenCover(isPresented: $editingSearch) { titleSearch }
         #else
-        NavigationStack {
+        VStack(spacing: 0) {
+            header
+            Divider().opacity(0.6)
             ScrollViewReader { proxy in
-                List {
-                    // Which sources are asked, changed in place: closing it asks them again (owner, 12-20).
-                    Section {
-                        rangeRow
-                        titleSearchRow
-                    } footer: {
-                        DiscoverTitleSearchNote(sources: sources)
-                    }
-                    Section { options }
-                }
-                    .task {
-                        if let selected, sources.matches.contains(where: { $0.id == selected.id }) {
-                            proxy.scrollTo(selected.id, anchor: .center)
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(sources.matches) { match in
+                            DiscoverSourceRow(match: match, checked: match.id == selected?.id) { choose(match); dismiss() }
+                                .id(match.id)
                         }
+                        listFooter
                     }
+                    .padding(.horizontal, 16).padding(.vertical, 14)
+                }
+                .task {
+                    if let selected, sources.matches.contains(where: { $0.id == selected.id }) {
+                        proxy.scrollTo(selected.id, anchor: .center)
+                    }
+                }
             }
-            .navigationTitle(L10n.text("Change Source"))
-            #if os(iOS)
-            .listStyle(.insetGrouped)
-            .navigationBarTitleDisplayMode(.inline)
-            #else
-            .listStyle(.inset)
-            #endif
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } } }
         }
         .foregroundStyle(.primary)
-        .tint(.accentColor)
         #if os(iOS)
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         .presentationBackground(Color(uiColor: .systemGroupedBackground))
         #else
-        .frame(minWidth: 460, minHeight: 420)
+        .frame(minWidth: 520, idealWidth: 600, minHeight: 480, idealHeight: 580)
         #endif
+        // Which sources are asked, changed in place: closing it asks them again (owner, 12-20).
         .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         .sheet(isPresented: $editingSearch) { titleSearch }
         #endif
@@ -1587,34 +1582,79 @@ private struct DiscoverSourcePicker: View {
     }
 
     #if !os(tvOS)
-    /// The keyword and source this title is searched by (#8141), with what is set.
-    private var titleSearchRow: some View {
-        Button { editingSearch = true } label: {
-            HStack(spacing: 10) {
-                Label(L10n.text("Search Keyword & Source…"), menuIcon: "slider.horizontal.3")
+    /// The sheet's head: its title over the title being looked for, Done, what is searched and how far the search has got.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.text("Change Source")).font(.title2.weight(.bold)).lineLimit(1)
+                    Text(searchName).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Button(L10n.text("Done")) { dismiss() }
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("discover.sources.done")
             }
-            .contentShape(.rect)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    // Sources to Search, with whether every source is asked or only some.
+                    chip(L10n.text("Sources to Search"), symbol: "checklist",
+                         value: store.searchSources.isLimited ? L10n.text("Limited") : L10n.text("All Sources")) { editingRange = true }
+                        .accessibilityIdentifier("discover.sources.range")
+                    // The keyword and source this title is searched by (#8141).
+                    chip(L10n.text("Search Keyword & Source…"), symbol: "slider.horizontal.3") { editingSearch = true }
+                        .accessibilityIdentifier("discover.sources.titleSearch")
+                }
+            }
+            .scrollIndicators(.hidden)
+            VStack(alignment: .leading, spacing: 6) {
+                DiscoverTitleSearchNote(sources: sources)
+                if !sources.finished {
+                    ProgressView(value: Double(sources.search.completed), total: Double(max(1, sources.search.total)))
+                        .progressViewStyle(.linear).tint(.secondary)
+                    Text(L10n.text("Searched %lld of %lld sources", sources.search.completed, sources.search.total))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("discover.sources.titleSearch")
+        .padding(.horizontal, 20)
+        #if os(iOS)
+        .padding(.top, 24)
+        #else
+        .padding(.top, 20)
+        #endif
+        .padding(.bottom, 14)
     }
 
-    /// Sources to Search, with whether every source is asked or only some.
-    private var rangeRow: some View {
-        Button { editingRange = true } label: {
-            HStack(spacing: 10) {
-                Label(L10n.text("Sources to Search"), menuIcon: "checklist")
-                Spacer(minLength: 8)
-                Text(store.searchSources.isLimited ? L10n.text("Limited") : L10n.text("All Sources"))
-                    .foregroundStyle(.secondary).lineLimit(1)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+    /// A setting of the search as a capsule: its icon, its name, what it's set to.
+    private func chip(_ title: String, symbol: String, value: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Label(title, menuIcon: symbol).labelStyle(.titleAndIcon).lineLimit(1)
+                if let value { Text(value).foregroundStyle(.secondary).lineLimit(1) }
+                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
             }
-            .contentShape(.rect)
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Color.primary.opacity(0.07), in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("discover.sources.range")
+    }
+
+    /// Under the cards: why some results were left out, or that no source has the title.
+    @ViewBuilder private var listFooter: some View {
+        if let message = sources.search.resultLimitMessage {
+            Text(message).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+        }
+        if sources.finished && sources.matches.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.tertiary)
+                Text(L10n.text("None of your sources has this title.")).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 48)
+        }
     }
     #endif
 
@@ -1651,6 +1691,75 @@ private struct DiscoverSourcePicker: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// One copy of the title under Change Source, as a card: the source's initial (or its emoji) on a grey tile, its name
+/// with its taglines ("4K") as tags, and the copy's own name and remarks under it. The one showing is outlined and checked.
+private struct DiscoverSourceRow: View {
+    let match: SourceTitleMatch.Candidate
+    let checked: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let label = SourceLabel(match.site.name)
+        let name = label.parts.first ?? label.title
+        let tags = Array(label.parts.dropFirst().prefix(2))
+        let remarks = match.video.remarks.isEmpty ? match.video.year ?? "" : match.video.remarks
+        let detail = [match.video.name, remarks].filter { !$0.isEmpty }.joined(separator: " · ")
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(label.symbol ?? String(name.prefix(1)).uppercased())
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Self.tint(name))
+                    .frame(width: 34, height: 34)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(name).font(.body.weight(.semibold)).lineLimit(1)
+                        ForEach(tags.indices, id: \.self) { index in
+                            Text(tags[index]).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color.primary.opacity(0.08), in: Capsule())
+                        }
+                    }
+                    if !detail.isEmpty {
+                        Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                if checked {
+                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.primary)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(fill, in: shape)
+            .overlay { if checked { shape.strokeBorder(Color.primary.opacity(0.35), lineWidth: 1.5) } }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(checked ? .isSelected : [])
+        .accessibilityIdentifier("discover.sources.option")
+    }
+
+    private var fill: Color {
+        #if os(iOS)
+        Color(uiColor: .secondarySystemGroupedBackground)
+        #else
+        Color.primary.opacity(checked ? 0.08 : hovering ? 0.07 : 0.04)
+        #endif
+    }
+
+    /// A colour of its own for each source's initial, the same every launch (String's hash changes between launches).
+    private static func tint(_ name: String) -> Color {
+        let seed = name.unicodeScalars.reduce(UInt32(5381)) { ($0 &<< 5) &+ $0 &+ $1.value }
+        return Color(hue: Double(seed % 360) / 360, saturation: 0.55, brightness: 0.8)
+    }
+}
+#endif
 
 #if !os(tvOS)
 /// The Search Range editor over the title's page or its Change Source list. Closed with the range changed, the title's
