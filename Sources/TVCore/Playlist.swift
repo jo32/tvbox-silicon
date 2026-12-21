@@ -21,28 +21,19 @@ public enum Playlist {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { continue }
             if line.hasPrefix("#EXTM3U") {
-                defaults = catchupAttributes(in: line)
+                defaults = M3UAttributes.parse(line[...]).catchup
             } else if line.hasPrefix("#EXTINF:") {
-                // Commas inside quoted attributes are not the title separator.
-                var quoted = false
-                let separator = line.indices.first { i in
-                    if line[i] == "\"" { quoted.toggle() }
-                    return line[i] == "," && !quoted
-                }
-                name = separator.map { String(line[line.index(after: $0)...]) } ?? L10n.text("Unnamed channel")
-                group = attribute("group-title", in: line) ?? ""
-                logo = attribute("tvg-logo", in: line).flatMap { try? WebAddress.resolve($0, relativeTo: origin) }
-                guideID = [attribute("tvg-id", in: line), attribute("tvg-name", in: line)]
-                    .compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+                let parsed = M3UAttributes.parse(extinf: line)
+                name = parsed.title ?? L10n.text("Unnamed channel")
+                group = parsed.attributes.groupTitle ?? ""
+                logo = parsed.attributes.tvgLogo.flatMap { try? WebAddress.resolve($0, relativeTo: origin) }
+                guideID = parsed.attributes.guideID
                 entryHeaders = headers
-                let declaration = separator.map { String(line[..<$0]) } ?? line
-                let attributes = defaults.merging(catchupAttributes(in: declaration)) { _, entry in entry }
+                let attributes = defaults.merging(parsed.attributes.catchup) { _, entry in entry }
                 catchup = catchupDeclaration(attributes)
                 // APTV-style playlists put the headers on the entry itself; some servers answer only that user agent (#995).
-                if let agent = attribute("http-user-agent", in: line), !agent.isEmpty { entryHeaders["User-Agent"] = agent }
-                if let referrer = attribute("http-referrer", in: line) ?? attribute("http-referer", in: line), !referrer.isEmpty {
-                    entryHeaders["Referer"] = referrer
-                }
+                if let agent = parsed.attributes.httpUserAgent, !agent.isEmpty { entryHeaders["User-Agent"] = agent }
+                if let referrer = parsed.attributes.referrer, !referrer.isEmpty { entryHeaders["Referer"] = referrer }
             } else if line.hasPrefix("#EXTGRP:") {
                 group = String(line.dropFirst(8))
             } else if line.hasPrefix("#EXTVLCOPT:") {
@@ -134,7 +125,7 @@ public enum Playlist {
     public static func guideAddress(in text: String) -> String? {
         let header = text.prefix(4096).replacingOccurrences(of: "\u{FEFF}", with: "").components(separatedBy: .newlines)
             .first { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXTM3U") }
-        guard let header, let value = attribute("x-tvg-url", in: header) ?? attribute("url-tvg", in: header) else { return nil }
+        guard let header, let value = M3UAttributes.parse(header[...]).guideAddress else { return nil }
         let trimmed = value.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",")))
         return trimmed.isEmpty ? nil : trimmed
     }
@@ -165,11 +156,6 @@ public enum Playlist {
         return ChannelLine(url: url, headers: headers, catchup: catchup)
     }
 
-    private static func catchupAttributes(in text: String) -> [String: String] {
-        Dictionary(uniqueKeysWithValues: ["catchup", "catchup-source", "catchup-days", "catchup-replace", "catchup-timezone"].compactMap { key in
-            attribute(key, in: text, exact: true).map { (key, $0) }
-        })
-    }
     private static func catchupDeclaration(_ attributes: [String: String]) -> ChannelCatchup? {
         guard let source = attributes["catchup-source"], !source.isEmpty else { return nil }
         // An explicitly malformed/zero retention disables replay instead of silently becoming unlimited.
@@ -177,11 +163,102 @@ public enum Playlist {
         return ChannelCatchup(mode: attributes["catchup"] ?? "default", source: source, days: days,
                               replace: attributes["catchup-replace"], timeZone: attributes["catchup-timezone"])
     }
+}
 
-    private static func attribute(_ key: String, in text: String, exact: Bool = false) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: (exact ? "(?:^|\\s)" : "") + NSRegularExpression.escapedPattern(for: key) + "=\"([^\"]*)\""),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range(at: 1), in: text) else { return nil }
-        return String(text[range])
+/// Parses `#EXTM3U` and `#EXTINF` attribute declarations in a single pass without compiling per-key regular expressions.
+private struct M3UAttributes {
+    var groupTitle: String?
+    var tvgLogo: String?
+    var tvgID: String?
+    var tvgName: String?
+    var httpUserAgent: String?
+    var httpReferrer: String?
+    var httpReferer: String?
+    var xTvgURL: String?
+    var urlTvg: String?
+    var catchup: [String: String] = [:]
+
+    var guideID: String? {
+        [tvgID, tvgName].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+    }
+    var referrer: String? { httpReferrer ?? httpReferer }
+    var guideAddress: String? { xTvgURL ?? urlTvg }
+
+    static func parse(extinf line: String) -> (attributes: M3UAttributes, title: String?) {
+        // Commas inside quoted attributes are not the title separator.
+        let utf8 = line.utf8
+        var quoted = false
+        var separator: String.Index?
+        var i = utf8.startIndex
+        while i < utf8.endIndex {
+            let byte = utf8[i]
+            if byte == UInt8(ascii: "\"") {
+                quoted.toggle()
+            } else if byte == UInt8(ascii: ","), !quoted {
+                separator = i
+                break
+            }
+            i = utf8.index(after: i)
+        }
+        guard let separator else { return (parse(line[...]), nil) }
+        return (parse(line[..<separator]), String(line[utf8.index(after: separator)...]))
+    }
+
+    static func parse(_ text: Substring) -> M3UAttributes {
+        var result = M3UAttributes()
+        let utf8 = text.utf8
+        var index = utf8.startIndex
+        let end = utf8.endIndex
+
+        while index < end {
+            guard let eq = utf8[index...].firstIndex(of: UInt8(ascii: "=")) else { break }
+            let afterEq = utf8.index(after: eq)
+            guard afterEq < end, utf8[afterEq] == UInt8(ascii: "\"") else {
+                index = afterEq
+                continue
+            }
+            let valueStart = utf8.index(after: afterEq)
+            guard let valueEnd = utf8[valueStart...].firstIndex(of: UInt8(ascii: "\"")) else { break }
+
+            var keyStart = eq
+            while keyStart > index {
+                let prev = text.index(before: keyStart)
+                let ch = text[prev]
+                if ch.isWhitespace || ch == "," || ch == "\"" { break }
+                keyStart = prev
+            }
+
+            let key = text[keyStart..<eq]
+            let value = String(text[valueStart..<valueEnd])
+            switch key {
+            case "group-title":
+                if result.groupTitle == nil { result.groupTitle = value }
+            case "tvg-logo":
+                if result.tvgLogo == nil { result.tvgLogo = value }
+            case "tvg-id":
+                if result.tvgID == nil { result.tvgID = value }
+            case "tvg-name":
+                if result.tvgName == nil { result.tvgName = value }
+            case "http-user-agent":
+                if result.httpUserAgent == nil { result.httpUserAgent = value }
+            case "http-referrer":
+                if result.httpReferrer == nil { result.httpReferrer = value }
+            case "http-referer":
+                if result.httpReferer == nil { result.httpReferer = value }
+            case "x-tvg-url":
+                if result.xTvgURL == nil { result.xTvgURL = value }
+            case "url-tvg":
+                if result.urlTvg == nil { result.urlTvg = value }
+            case "catchup", "catchup-source", "catchup-days", "catchup-replace", "catchup-timezone":
+                if keyStart == text.startIndex || text[text.index(before: keyStart)].isWhitespace {
+                    let name = String(key)
+                    if result.catchup[name] == nil { result.catchup[name] = value }
+                }
+            default:
+                break
+            }
+            index = utf8.index(after: valueEnd)
+        }
+        return result
     }
 }
