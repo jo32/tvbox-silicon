@@ -37,3 +37,35 @@ public struct TitleScroll: Equatable, Sendable {
     /// One round: the start held, the move up, the end held, and the way back.
     public var period: Double { Self.leadIn + duration + Self.hold + Self.back }
 }
+
+/// The title in the iPhone and iPad player's top row (#4859): one line, cut at its end when the video's name is longer
+/// than the room beside Back and the buttons, so the end of a long file name, often the episode, couldn't be read while
+/// watching. While the controls show, the whole name moves sideways through that line in the same rounds as a TV
+/// search result's title: the start held, the move, the end held, the way back.
+extension TitleScroll {
+    /// Points a second for one line moving sideways. The player's title is the headline font, about 17 pt a CJK
+    /// character, so a little over two characters a second: slower than reading, so no word goes by unread.
+    public static let lineSpeed = 40.0
+
+    /// Nil when the name fits the line, or when either width isn't a usable number yet.
+    public init?(titleWidth: Double, shownWidth: Double, speed: Double = TitleScroll.lineSpeed) {
+        self.init(titleHeight: titleWidth, shownHeight: shownWidth, speed: speed)
+    }
+
+    /// How far the title has moved `time` seconds into its rounds, from 0 (its start shown) to `distance` (its end
+    /// shown). The player keeps the time across the controls hiding and showing again, so a round the 3 s auto-hide cut
+    /// short goes on from where it stopped rather than starting over and never reaching the end.
+    public func offset(at time: Double) -> Double {
+        guard time.isFinite, time > 0 else { return 0 }
+        var into = time.truncatingRemainder(dividingBy: period)
+        if into < Self.leadIn { return 0 }
+        into -= Self.leadIn
+        if into < duration { return distance * into / duration }
+        into -= duration
+        if into < Self.hold { return distance }
+        into -= Self.hold
+        // The way back eases in and out, as the TV card's does.
+        let part = min(into / Self.back, 1)
+        return distance * (1 - part * part * (3 - 2 * part))
+    }
+}
