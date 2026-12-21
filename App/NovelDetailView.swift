@@ -644,12 +644,12 @@ struct NovelSourcePicker: View {
     /// under its name and a tick on the one being read. The phone's list, centred under the search keyboard, was a
     /// narrow column of small print.
     private var tvBody: some View {
-        TVSettingsSubpage(symbol: "arrow.left.arrow.right", title: L10n.text("Change Source"), subtitle: ContentText.display(book.name)) {
+        TVSettingsListPage(symbol: "arrow.left.arrow.right", title: L10n.text("Change Source"), subtitle: ContentText.display(book.name)) {
             TVSettingsSection {
                 TVSettingsField(title: L10n.text("Search Sources"), text: $query, prose: true, emptyValue: L10n.text("All Sources"))
             }
             TVSettingsSection {
-                LazyVStack(alignment: .leading, spacing: 4) {
+                TVSettingsColumns {
                     ForEach(all) { other in
                         let current = other.sourceKey == book.sourceKey
                         Button {
@@ -673,7 +673,6 @@ struct NovelSourcePicker: View {
                 TVSettingsAction(title: searching ? L10n.text("Searched %lld of %lld sources", searched, store.searchable.count) : L10n.text("Search All Sources"),
                                  busy: searching) { Task { await search(refresh: true) } }
                     .disabled(searching)
-                    .monospacedDigit()
                     .accessibilityIdentifier("novel.source.search")
             }
         }

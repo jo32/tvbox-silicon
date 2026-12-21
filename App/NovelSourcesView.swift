@@ -215,7 +215,7 @@ struct NovelListView: View {
 
     var body: some View {
         #if os(tvOS)
-        TVSettingsSubpage(symbol: "text.book.closed", title: store.title(of: url), subtitle: L10n.text("%lld sources", sources.count)) {
+        TVSettingsListPage(symbol: "text.book.closed", title: store.title(of: url), subtitle: L10n.text("%lld sources", sources.count)) {
             // Like a subscription's: a name of the viewer's own instead of the address's (#1099).
             SettingsGroup {
                 TVSettingsField(title: L10n.text("Name"), text: Binding(get: { name }, set: { name = $0; store.renameList(url, to: $0) }), prose: true,
@@ -232,7 +232,7 @@ struct NovelListView: View {
             }
             if !signing.isEmpty {
                 SettingsGroup(title: L10n.text("Sign In"), footer: L10n.text("These sources can sign in to an account on their website.")) {
-                    LazyVStack(alignment: .leading, spacing: 4) {
+                    TVSettingsColumns {
                         ForEach(signing) { source in TVSettingsLink(title: source.name) { NovelSignInView(source: source) } }
                     }
                 }
@@ -240,7 +240,7 @@ struct NovelListView: View {
             SettingsGroup {
                 // Lazy: a list can hold thousands of sources (2,126 in one, owner 12-22), and drawing every row at once
                 // froze the page as it opened.
-                LazyVStack(alignment: .leading, spacing: 4) {
+                TVSettingsColumns {
                     ForEach(sources) { source in
                         let on = store.enabledKeys.contains(source.key)
                         Button { store.setEnabled(!on, [source.key]) } label: {

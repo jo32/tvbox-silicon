@@ -444,7 +444,7 @@ struct NovelExploreSourcePickerTV: View {
     }
 
     var body: some View {
-        TVSettingsSubpage(symbol: "text.book.closed", title: L10n.text("Book Sources"), subtitle: L10n.text("%lld sources", shown.count)) {
+        TVSettingsListPage(symbol: "text.book.closed", title: L10n.text("Book Sources"), subtitle: L10n.text("%lld sources", shown.count)) {
             TVSettingsSection {
                 TVSettingsField(title: L10n.text("Search Sources"), text: $query, prose: true, emptyValue: L10n.text("All"))
             }
@@ -461,7 +461,7 @@ struct NovelExploreSourcePickerTV: View {
     }
 
     private func rows(_ sources: [NovelSource]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 4) {
+        TVSettingsColumns {
             ForEach(sources) { item in
                 let chosen = item.key == current
                 TVSettingsAction(title: ContentText.display(item.name), value: chosen ? "✓" : nil) {

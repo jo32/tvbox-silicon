@@ -43,13 +43,14 @@ struct MangaSourcesView: View {
     /// Apple TV: a Settings subpage like the others under Settings, with glass rows rather than the system's list.
     private var tvBody: some View {
         SettingsPage(title: L10n.text("Comic Sources"), symbol: "books.vertical",
-                     subtitle: L10n.text("Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own.")) {
+                     subtitle: L10n.text("Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own."),
+                     wide: true) {
             SettingsGroup(title: L10n.text("Installed"),
                           footer: store.sources.isEmpty ? L10n.text("No comic sources yet. Open a comic source list in Subscriptions and install the sources you want.") : updateMessage) {
                 if canUpdate {
                     TVSettingsAction(title: L10n.text("Refresh All"), busy: working, action: updateAll).disabled(working)
                 }
-                ForEach(store.sources) { source in
+                TVSettingsColumns { ForEach(store.sources) { source in
                     let failure = failures.failure(.comicSource, source.key)
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         TVSettingsRowLabel(title: source.name, detail: source.version.isEmpty ? nil : source.version,
@@ -57,7 +58,7 @@ struct MangaSourcesView: View {
                                            warning: failure != nil, chevron: true)
                     }
                     .glassRow()
-                }
+                } }
             }
             if !store.repositories.isEmpty {
                 SettingsGroup(title: L10n.text("Install From")) {
@@ -326,7 +327,7 @@ struct MangaRepositoryView: View {
     #if os(tvOS)
     /// Apple TV: every source as a glass row; selecting one installs or updates it.
     private var tvBody: some View {
-        TVSettingsSubpage(symbol: "books.vertical", title: MangaSources.title(of: url),
+        TVSettingsListPage(symbol: "books.vertical", title: MangaSources.title(of: url),
                           subtitle: entries.map { L10n.text("%lld sources", $0.count) }) {
             if let entries, !entries.isEmpty {
                 if languages.count > 1 {
@@ -345,7 +346,7 @@ struct MangaRepositoryView: View {
                     if missing.count > 1 {
                         TVSettingsAction(title: L10n.text("Install All (%lld)", missing.count), busy: !busy.isEmpty) { installAll() }
                     }
-                    ForEach(shown) { tvRow($0) }
+                    TVSettingsColumns { ForEach(shown) { tvRow($0) } }
                 }
                 SettingsGroup {
                     TVSettingsAction(title: L10n.text("Remove Source List"), destructive: true) { store.removeRepository(url); dismiss() }

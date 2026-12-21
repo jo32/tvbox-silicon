@@ -819,10 +819,14 @@ struct NovelReaderView: View {
             #if os(tvOS)
             // Apple TV: Text's and Theme's options take the right side of the screen and the bar steps away, so the
             // page shows beside them as they change.
-            if chrome, panel == .text || panel == .theme {
+            if chrome, panel == .text || panel == .theme || panel == .listen {
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    if panel == .text { textSidePanel } else { themeSidePanel }
+                    switch panel {
+                    case .text: textSidePanel
+                    case .theme: themeSidePanel
+                    default: listenSidePanel
+                    }
                 }
                 .transition(.move(edge: .trailing))
             } else if chrome {
@@ -866,11 +870,11 @@ struct NovelReaderView: View {
         }
         // Into the side panel when it opens, and back to Text when Back closes it.
         .onChange(of: panel) { old, new in
-            let side: Set<Panel?> = [.text, .theme]
+            let side: Set<Panel?> = [.text, .theme, .listen]
             guard side.contains(new) || side.contains(old) else { return }
             Task {
                 try? await Task.sleep(for: .milliseconds(80))
-                controlFocus = side.contains(new) ? "side.first" : old == .text ? "text" : "theme"
+                controlFocus = side.contains(new) ? "side.first" : old == .text ? "text" : old == .theme ? "theme" : "listen"
             }
         }
         #endif
@@ -2013,6 +2017,91 @@ struct NovelReaderView: View {
     }
 
     /// The right side of the screen for a panel's rows, over the page in its own colour.
+    /// Listen as a side panel too: the player's buttons at the TV's size, then speed, sleep timer and voice as Settings
+    /// rows. In the bar its print was the phone's footnotes and its speeds six small pills.
+    private var listenSidePanel: some View {
+        let reading = NovelReadAloud.shared, kokoro = KokoroModel.shared
+        let active = reading.isReading(model)
+        let playing = active && reading.phase != .paused
+        let rates = NovelReadAloud.rates
+        let rateIndex = rates.firstIndex { abs($0 - reading.rate) < 0.01 } ?? 1
+        let timers: [NovelSleepTimer?] = [nil] + [15, 30, 45, 60, 90].map { .minutes($0) } + [.endOfChapter]
+        let timerIndex = timers.firstIndex(of: reading.sleepTimer) ?? 0
+        return sidePanel(L10n.text("Listen")) {
+            VStack(alignment: .leading, spacing: 40) {
+                HStack(spacing: 14) {
+                    Image(systemName: active && reading.phase == .playing ? "waveform" : "headphones")
+                        .symbolEffect(.variableColor.iterative, isActive: active && reading.phase == .playing)
+                    Text(reading.statusText(active: active)).lineLimit(1)
+                    if active, reading.phase == .starting || reading.phase == .buffering { ProgressView() }
+                }
+                .font(.system(size: 29, weight: .medium))
+                HStack(spacing: 28) {
+                    Button { reading.skip(-1) } label: { Image(systemName: "backward.fill") }
+                        .buttonStyle(NovelRoundButtonStyle()).disabled(!active)
+                        .accessibilityLabel(L10n.text("Previous Sentence"))
+                    Button { if active { reading.togglePause() } else { startReading() } } label: {
+                        Image(systemName: playing ? "pause.fill" : "play.fill").contentTransition(.symbolEffect(.replace))
+                    }
+                    .buttonStyle(NovelRoundButtonStyle(size: 96))
+                    .disabled(reading.waitsForModel)
+                    .focused($controlFocus, equals: "side.first")
+                    .accessibilityLabel(playing ? L10n.text("Pause") : L10n.text("Read Aloud"))
+                    Button { reading.skip(1) } label: { Image(systemName: "forward.fill") }
+                        .buttonStyle(NovelRoundButtonStyle()).disabled(!active)
+                        .accessibilityLabel(L10n.text("Next Sentence"))
+                    if active {
+                        Button { reading.stop() } label: { Image(systemName: "stop.fill") }
+                            .buttonStyle(NovelRoundButtonStyle())
+                            .accessibilityLabel(L10n.text("Stop Reading Aloud"))
+                    }
+                }
+                if let failure = reading.failure {
+                    Text(failure).font(.system(size: 23)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if active, reading.kokoroFailed {
+                    Text(L10n.text("The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help."))
+                        .font(.system(size: 23)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 28)
+            TVSettingsSection {
+                sideStepper(L10n.text("Speed"), value: Binding(get: { Double(rateIndex) }, set: { reading.rate = rates[Int($0)] }),
+                            range: 0...Double(rates.count - 1), step: 1) { NovelReadAloudPanel.rateLabel(rates[Int($0)]) }
+                // One row that steps through the choices: seven rows for a timer outweighed the rest of the panel.
+                TVSettingsAction(title: L10n.text("Sleep Timer"), value: reading.sleepTimer?.title ?? L10n.text("Off")) {
+                    reading.setSleepTimer(timers[(timerIndex + 1) % timers.count])
+                }
+            }
+            if reading.voice.isKokoro, !kokoro.isReady {
+                let progress: Double? = if case .downloading(let done) = kokoro.state { done } else { nil }
+                TVSettingsSection(title: L10n.text("Natural Voice"), footer: {
+                    if case .failed(let message) = kokoro.state { return message }
+                    return L10n.text("Kokoro reads in a natural voice, right on this device. It downloads once (%@).",
+                                     kokoro.downloadSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "388 MB")
+                }()) {
+                    if let progress {
+                        TVSettingsAction(title: L10n.text("Downloading…"), value: progress.formatted(.percent.precision(.fractionLength(0))), busy: true) {
+                            kokoro.cancel(); reading.cancelPending()
+                        }
+                    } else {
+                        TVSettingsAction(title: L10n.text("Download Voice")) { kokoro.download() }
+                    }
+                    TVSettingsAction(title: L10n.text("Use System Voice")) { reading.voice = .system }
+                }
+            }
+            TVSettingsSection(title: L10n.text("Voice")) {
+                let voices = (Kokoro.isAvailable ? NovelVoice.kokoroWomen + NovelVoice.kokoroMen + NovelVoice.kokoroEnglish : [])
+                    + [NovelVoice.system] + (NovelAISpeechSettings.stored != nil ? [NovelVoice.ai] : [])
+                ForEach(voices, id: \.self) { voice in
+                    TVSettingsAction(title: voice.title, value: voice == reading.voice ? "✓" : nil) { reading.voice = voice }
+                        .accessibilityAddTraits(voice == reading.voice ? .isSelected : [])
+                }
+            }
+        }
+        .task { await kokoro.loadSize() }
+        .onAppear { reading.showSettings(for: model.book.id) }
+    }
+
     private func sidePanel<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 44) {
@@ -2031,7 +2120,8 @@ struct NovelReaderView: View {
         .frame(width: 780)
         .frame(maxHeight: .infinity)
         .background {
-            Rectangle().fill(colors.background.opacity(0.96))
+            // Opaque: the page's lines showed through a nearly opaque panel and crossed its rows.
+            Rectangle().fill(colors.background)
                 .shadow(color: .black.opacity(0.35), radius: 40)
                 .ignoresSafeArea()
         }
@@ -3031,9 +3121,10 @@ struct NovelRoundButtonStyle: ButtonStyle {
             #if os(tvOS)
             // Apple TV: bigger, and white with a dark symbol under focus, as the system's round buttons.
             configuration.label
-                .font(.system(size: 28, weight: .semibold))
+                // 72 unless a larger one is asked for (Listen's play button).
+                .font(.system(size: max(72, size) * 0.39, weight: .semibold))
                 .foregroundStyle(focused ? AnyShapeStyle(Color.black) : AnyShapeStyle(.primary))
-                .frame(width: 72, height: 72)
+                .frame(width: max(72, size), height: max(72, size))
                 .glassSurface(focused ? .regular.tint(.white).interactive() : .regular, in: Circle())
                 .scaleEffect(configuration.isPressed ? 1.05 : focused ? 1.15 : 1)
                 .opacity(enabled ? 1 : 0.35)

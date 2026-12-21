@@ -229,6 +229,8 @@ struct SettingsPage<Content: View>: View {
     var symbol = "gearshape"
     var subtitle: String? = nil
     var glassCards = false
+    /// A long list: on Apple TV a header across the top and rows across the screen (`TVSettingsListPage`).
+    var wide = false
     @ViewBuilder var content: Content
     #if !os(tvOS)
     /// A search result can point at a row on this pushed page; scroll to it and mark it once it lands
@@ -238,7 +240,8 @@ struct SettingsPage<Content: View>: View {
     #endif
     var body: some View {
         #if os(tvOS)
-        TVSettingsSubpage(symbol: symbol, title: title, subtitle: subtitle) { content }
+        if wide { TVSettingsListPage(symbol: symbol, title: title, subtitle: subtitle) { content } }
+        else { TVSettingsSubpage(symbol: symbol, title: title, subtitle: subtitle) { content } }
         #else
         ScrollViewReader { proxy in
             Form { Group { content }.settingsRows(glass: glassCards) }.settingsForm(title)
@@ -4818,7 +4821,8 @@ struct TVSettingsSection<Content: View>: View {
             }
             content
             if let footer, !footer.isEmpty {
-                Text(footer).font(.system(size: 22)).foregroundStyle(.tertiary)
+                // Secondary, not tertiary: the faint grey was hard to read across a room.
+                Text(footer).font(.system(size: 23)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 28).padding(.top, 8)
             }
@@ -5078,6 +5082,56 @@ struct TVSettingsSubpage<Hero: View, Content: View>: View {
 extension TVSettingsSubpage where Hero == TVSettingsSymbol {
     init(symbol: String, title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
         self.init(title: title, subtitle: subtitle, hero: { TVSettingsSymbol(name: symbol) }, content: content)
+    }
+}
+
+/// A long list on Apple TV: the page's symbol, name and note in a header across the top, and its rows in the full width
+/// of the screen below, scrolling with it. The two-column page left a third of the screen to one symbol and squeezed a
+/// list of sources into the rest (owner, 12-22). Sections of short rows go into two columns (`TVSettingsColumns`).
+struct TVSettingsListPage<Content: View>: View {
+    let symbol: String
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var content: Content
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 48) {
+                HStack(alignment: .center, spacing: 28) {
+                    Image(systemName: symbol).font(.system(size: 46, weight: .medium)).foregroundStyle(.secondary)
+                        .frame(width: 104, height: 104)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(title).font(.system(size: 48, weight: .bold)).lineLimit(1)
+                        if let subtitle, !subtitle.isEmpty {
+                            Text(subtitle).font(.system(size: 25)).foregroundStyle(.secondary).lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: 1300, alignment: .leading)
+                }
+                .padding(.horizontal, 28)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassRowInsets()
+            .padding(.top, 20).padding(.bottom, 60)
+        }
+        .scrollClipDisabled()
+        .tvFocusSection()
+        .padding(.horizontal, Layout.gutter)
+        .screenBackdrop()
+        .screenTitle("")
+    }
+}
+
+/// Rows two to a line on a `TVSettingsListPage`: a list of sources fills the screen's width rather than one long column.
+struct TVSettingsColumns<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 40, alignment: .top), GridItem(.flexible(), spacing: 40, alignment: .top)],
+                  alignment: .leading, spacing: 4) { content }
     }
 }
 

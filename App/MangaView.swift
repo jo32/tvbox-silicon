@@ -120,17 +120,17 @@ private struct MangaSourcePickerTV: View {
     @State private var store = MangaStore.shared
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        TVSettingsSubpage(symbol: "books.vertical", title: L10n.text("Switch Source"),
+        TVSettingsListPage(symbol: "books.vertical", title: L10n.text("Switch Source"),
                           subtitle: store.currentSource.map { ContentText.display($0.name) }) {
             TVSettingsSection(title: L10n.text("Comic Sources")) {
-                ForEach(store.sources) { source in
+                TVSettingsColumns { ForEach(store.sources) { source in
                     let chosen = source.key == store.currentSource?.key
                     TVSettingsAction(title: ContentText.display(source.name), value: chosen ? "✓" : nil) {
                         store.selectedSource = source.key
                         dismiss()
                     }
                     .accessibilityAddTraits(chosen ? .isSelected : [])
-                }
+                } }
             }
             TVSettingsSection {
                 TVSettingsLink(title: L10n.text("Comic Sources")) { MangaSourcesView() }
