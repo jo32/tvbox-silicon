@@ -4466,6 +4466,8 @@ struct PlaybackBadges: View {
     @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.badges.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
+    /// Whether each badge sits on its glass tile (#6480); read through `PlaybackTagStyle.badgeBackground`.
+    @StoredSetting(PlaybackTagStyle.badgeBackgroundKey) private var badgeBackground = true
     /// A badge pack's address: its pictures show in place of the tags in the badges look (#6001).
     @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
     @State private var badges: [BadgePack.Badge] = []
@@ -4474,11 +4476,13 @@ struct PlaybackBadges: View {
 
     private var style: PlaybackTagStyle {
         // The look in force (PlaybackTagStyle.look): no saved look keeps the default pack's badges, as before
-        // badges were a look of their own. Reading the two settings redraws the row when either changes.
-        _ = look; _ = badgePack
+        // badges were a look of their own. Reading the settings redraws the row when any of them changes; the
+        // tiles' switch is read as Settings reads it, so a value a switch can't hold keeps the tiles on both.
+        _ = look; _ = badgePack; _ = badgeBackground
         let effective = PlaybackTagStyle.look(stored: UserDefaults.standard.string(forKey: PlaybackTagStyle.lookKey),
                                                badgeAddress: UserDefaults.standard.string(forKey: BadgePack.addressKey))
-        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden),
+                                badgeBackground: PlaybackTagStyle.badgeBackground(UserDefaults.standard.object(forKey: PlaybackTagStyle.badgeBackgroundKey)))
     }
 
     var body: some View {
@@ -4544,7 +4548,9 @@ struct PlaybackBadges: View {
 }
 
 /// A badge pack's pictures in a row, each about as tall as a tag's capsule, in place of the tags. `tags` stand
-/// in when not one picture loads (its host blocked or down): the row stayed blank (#8545).
+/// in when not one picture loads (its host blocked or down): the row stayed blank (#8545). Each picture sits on its
+/// own tile while `style.badgeTiles`; with Settings › Video Tag Style › Badge Background off (#6480), the pictures
+/// alone, with the shadow Classic controls give them and the same spacing.
 struct PlaybackBadgeRow: View {
     let badges: [BadgePack.Badge]
     let tags: [PlaybackInfo.Tag]
@@ -4564,7 +4570,7 @@ struct PlaybackBadgeRow: View {
     private var row: some View {
         let scale = style.size.scale
         // Each badge on its own small tile, apart from the others (spacing 0: tiles never blend);
-        // glass, unless Classic controls, where the tile is just the picture and its shadow.
+        // glass, unless Classic controls or the tiles turned off, where the tile is just the picture and its shadow.
         return GlassGroup(spacing: 0) {
             HStack(spacing: Metrics.spacing * scale) {
                 if incognito {
@@ -4573,7 +4579,7 @@ struct PlaybackBadgeRow: View {
                         .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
                 }
                 ForEach(badges, id: \.self) { badge in
-                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale) { missing.insert(badge.image) }
+                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale, tile: style.badgeTiles) { missing.insert(badge.image) }
                         .accessibilityLabel(badge.name)
                 }
             }
@@ -4589,6 +4595,8 @@ struct PlaybackBadgeRow: View {
         let url: URL
         let height: CGFloat
         let scale: Double
+        /// Glass behind the picture (`PlaybackTagStyle.badgeTiles`).
+        let tile: Bool
         let onMissing: () -> Void
         @State private var trimmed: Trimmed?
         final class Trimmed {
@@ -4611,7 +4619,7 @@ struct PlaybackBadgeRow: View {
                         .offset(y: height * (shown.bottom - shown.top) / 2)
                         .frame(height: height)
                         .padding(.horizontal, Metrics.tileInset * scale).padding(.vertical, Metrics.tileInset * 0.6 * scale)
-                        .playerSurface(.regular, in: RoundedRectangle(cornerRadius: Metrics.corner * scale, style: .continuous))
+                        .modifier(BadgeTile(shows: tile, corner: Metrics.corner * scale))
                 } else {
                     Color.clear.frame(width: 0, height: height)
                 }
@@ -4636,6 +4644,21 @@ struct PlaybackBadgeRow: View {
                 let shown = Trimmed(ink, top: tips.top, bottom: tips.bottom)
                 Self.cache.setObject(shown, forKey: url as NSURL)
                 trimmed = shown
+            }
+        }
+    }
+
+    /// The glass tile behind a badge, or, with the tiles off (#6480), no surface at all: the picture keeps its
+    /// padding, so the row is as wide as with tiles and nothing moves when the switch flips, and the shadow
+    /// Classic controls draw under it, so a white badge still reads over a bright frame.
+    private struct BadgeTile: ViewModifier {
+        let shows: Bool
+        let corner: CGFloat
+        @ViewBuilder func body(content: Content) -> some View {
+            if shows {
+                content.playerSurface(.regular, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+            } else {
+                content.shadow(color: .black.opacity(0.55), radius: 3, y: 1)
             }
         }
     }

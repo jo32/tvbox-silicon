@@ -3,12 +3,15 @@ import TVCore
 
 /// Settings › Playback › Video Tag Style (#3935): how the tags over the seek bar look (plain type, dark capsules,
 /// colored capsules or a badge pack's pictures, #6001), their size, and which tags show, with a preview of them
-/// over a picture. The badge pack's address is kept whichever look is picked, and editable only for badges.
+/// over a picture. The badge pack's address is kept whichever look is picked, and editable only for badges, as is
+/// the switch that takes the glass tile from behind each badge (#6480).
 struct PlaybackTagStyleView: View {
     @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.badges.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
     @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
+    /// Glass behind each badge (#6480); read through `PlaybackTagStyle.badgeBackground`, as the player reads it.
+    @StoredSetting(PlaybackTagStyle.badgeBackgroundKey) private var badgeBackground = true
     /// Whether the pack at the address loads: how many badges it has, or that it can't be read.
     @State private var packStatus = ""
     /// The pack's badges for the preview's tags.
@@ -16,6 +19,7 @@ struct PlaybackTagStyleView: View {
 
     private var packFooter: String {
         let about = L10n.text("A badge pack is a JSON file of patterns and pictures, as UZN and Rex use. Its badges show in place of the tags when the style above is Badges.")
+            + "\n" + L10n.text("Turn off Badge Background to show each badge's picture alone, without the glass behind it.")
         return packStatus.isEmpty ? about : packStatus + "\n" + about
     }
 
@@ -81,11 +85,18 @@ struct PlaybackTagStyleView: View {
     private var style: PlaybackTagStyle {
         // The look in force, not just the saved one: before badges were a look, no saved look meant the default
         // pack's badges, and a cleared address meant the plain tags (PlaybackTagStyle.look). Reading the two
-        // settings here is what redraws this page when either changes.
-        _ = look; _ = badgePack
+        // settings here is what redraws this page when either changes; the badges' tiles likewise.
+        _ = look; _ = badgePack; _ = badgeBackground
         let effective = PlaybackTagStyle.look(stored: UserDefaults.standard.string(forKey: PlaybackTagStyle.lookKey),
                                                badgeAddress: UserDefaults.standard.string(forKey: BadgePack.addressKey))
-        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden),
+                                badgeBackground: PlaybackTagStyle.badgeBackground(UserDefaults.standard.object(forKey: PlaybackTagStyle.badgeBackgroundKey)))
+    }
+
+    /// The badges' tiles as the player draws them: a value a switch can't hold shows on here too, and flipping
+    /// the switch saves a real on or off over it.
+    private var badgeBackgroundBinding: Binding<Bool> {
+        Binding(get: { style.badgeBackground }, set: { badgeBackground = $0 })
     }
 
     /// The pack is fetched only in the badges look, so a look switch must
@@ -119,6 +130,8 @@ struct PlaybackTagStyleView: View {
             }
             TVSettingsSection(title: L10n.text("Badge Pack"), footer: packFooter) {
                 TVSettingsField(title: L10n.text("Badge Pack URL"), text: $badgePack, emptyValue: L10n.text("Off"))
+                    .disabled(style.look != .badges)
+                TVSettingsToggle(title: L10n.text("Badge Background"), isOn: badgeBackgroundBinding)
                     .disabled(style.look != .badges)
             }
         }
@@ -161,6 +174,12 @@ struct PlaybackTagStyleView: View {
                     #endif
                     .disabled(style.look != .badges)
                     .accessibilityIdentifier("settings.tagStyle.badgePack")
+                Toggle(isOn: badgeBackgroundBinding) {
+                    FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Badge Background"))
+                }
+                .settingsSwitch()
+                .disabled(style.look != .badges)
+                .accessibilityIdentifier("settings.tagStyle.badgeBackground")
             }
         }
         .task(id: packTaskID) { await checkPack() }

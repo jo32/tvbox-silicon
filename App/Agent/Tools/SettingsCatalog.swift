@@ -509,6 +509,15 @@ import TVCore
                   standard: PlaybackTagStyle.Size.standard.rawValue,
                   choices: { PlaybackTagStyle.Size.allCases.map { ($0.rawValue, $0.title) } },
                   keywords: ["tags", "size", "标签", "大小"]),
+            // The glass tile behind each badge (#6480): off draws the pack's pictures alone.
+            AgentSetting(
+                id: "tag_badge_background", key: PlaybackTagStyle.badgeBackgroundKey, title: { L10n.text("Badge Background") },
+                titleKey: "Badge Background", page: tagStyle, kind: .bool,
+                keywords: ["badges", "background", "glass", "transparent", "徽章", "背景", "气泡", "透明"],
+                read: { _ in .bool(PlaybackTagStyle.load().badgeBackground) },
+                write: { _, value in
+                    UserDefaults.standard.set(AgentArguments.flag(value) ?? true, forKey: PlaybackTagStyle.badgeBackgroundKey)
+                }),
         ]
         for kind in PlaybackTagStyle.Kind.allCases {
             tagSettings.append(AgentSetting(
