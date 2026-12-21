@@ -4616,6 +4616,8 @@ struct VideoDetailView: View {
         .controlButton().appControlSize(.large)
         .accessibilityLabel(title).help(title)
         .accessibilityIdentifier("detail.favorite")
+        // The heart's menu puts the title in a video playlist (#6024); its episodes' menus put one episode in.
+        .contextMenu { VideoPlaylistMenuItems(item: videoFavorite()) }
     }
 
     /// Searches every source for this title; Search shows the results (#2434). Selecting Search is the

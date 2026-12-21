@@ -6,6 +6,8 @@ public enum PlaybackEndDecision: Equatable, Sendable {
     case nextFile
     /// Play the video's next episode.
     case nextEpisode
+    /// Play the next entry of the video playlist being played in order (#6024).
+    case nextInPlaylist
     /// Nothing more to play: the player stays where it is.
     case stay
     /// Nothing more to play, and the player closes back to the page it was opened from (the video's detail page), as
@@ -23,5 +25,21 @@ public enum PlaybackEnd {
         if hasNextFile { return .nextFile }
         if hasNextEpisode { return .nextEpisode }
         return leavesAtEnd ? .exit : .stay
+    }
+
+    /// The same choice while a video playlist may be playing in order (#6024). Its next entry comes after a single
+    /// episode or file, in place of the title's next episode or the folder's next file, and after a whole title's last
+    /// episode. Once its last entry ends the playlist is done: the player stays, or on Apple TV closes, as at the end of
+    /// a last episode. Anything else (no playlist, or what ended isn't its entry) ends as `decision` says. With Auto-play
+    /// Next off the player stays, as for episodes.
+    public static func decision(hasNextFile: Bool, hasNextEpisode: Bool, autoPlayNext: Bool, leavesAtEnd: Bool,
+                                playlist: VideoPlaylistStep) -> PlaybackEndDecision {
+        guard autoPlayNext else { return .stay }
+        switch playlist {
+        case .next: return .nextInPlaylist
+        case .finished: return leavesAtEnd ? .exit : .stay
+        case .withinItem, .notPlaylist:
+            return decision(hasNextFile: hasNextFile, hasNextEpisode: hasNextEpisode, autoPlayNext: autoPlayNext, leavesAtEnd: leavesAtEnd)
+        }
     }
 }

@@ -98,6 +98,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private(set) var favorites: Favorites
     /// The listener's own playlists (#1568).
     private(set) var playlists: MusicPlaylists
+    /// The viewer's own video playlists, played in their order (#6024).
+    private(set) var videoPlaylists: VideoPlaylists
     /// Music › Podcasts (#7406): the shows subscribed to and where listening is in each episode. The app's, not a profile's.
     let podcasts: PodcastLibrary
     /// A playlist's name being asked for, at the root of the window (`musicPlaylistPrompts`, #3551).
@@ -548,6 +550,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         favorites = profileFavorites
         MusicOwnModel.install(profileFavorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
+        videoPlaylists = VideoPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
@@ -715,6 +718,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
+        videoPlaylists = VideoPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         searchModel.order = sourceOrder
@@ -1490,6 +1494,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         SourceHealth.shared.moveOrigin(from: old, to: new)
         playbackHistory.moveOrigin(from: old, to: new)
         favorites.moveOrigin(from: old, to: new)
+        videoPlaylists.moveOrigin(from: old, to: new)
         EpisodeSkipSettings.moveOrigin(from: old, to: new, defaults: playbackDefaults)
         TitleSpeed.moveOrigin(from: old, to: new, defaults: playbackDefaults)
         TitlePicture.moveOrigin(from: old, to: new, defaults: playbackDefaults)
