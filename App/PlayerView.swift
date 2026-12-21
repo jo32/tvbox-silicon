@@ -231,7 +231,7 @@ struct PlaybackView: View {
                                  markSkip: { session.markSkip(intro: $0) },
                                  onlineSkips: session.looksUpSkipsOnline, setOnlineSkips: { session.looksUpSkipsOnline = $0 },
                                  chapters: session.chapters,
-                                 exitWhileWaiting: session.showsPicture ? nil : { dismiss() }, backPressed: pressedBack,
+                                 exitWhileWaiting: session.showsPicture ? nil : { dismiss() }, backPressed: pressedBack, zap: channelZap,
                                  episodes: episodeChoices, channels: channelChoices,
                                  lines: session.lines.indices.map { L10n.text("Line %@", "\($0 + 1)") }, line: session.line,
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
@@ -587,6 +587,16 @@ struct PlaybackView: View {
 
     private func episodeAction(_ step: PlayerStep?) -> EpisodeAction? {
         step.map { EpisodeAction(name: $0.name, busy: $0.busy, channel: $0.channel, play: $0.go) }
+    }
+
+    /// Up and down on the remote while a live channel plays with the picture bare (#5044, #4538): the channel above or
+    /// below in the list it was picked from, the same switch as the Previous and Next Channel buttons (`store.playing`).
+    private var channelZap: (@MainActor (LiveChannelZap.Direction) -> Void)? {
+        guard LiveChannelZap.offered(live: session.isLive, channel: channel, showsPicture: session.showsPicture,
+                                     failed: session.error != nil, lineup: store.lineup(for: channel)) else { return nil }
+        return { [store, channel] direction in
+            if let other = LiveChannelZap.target(from: channel, in: store.lineup(for: channel), going: direction) { store.playing = other }
+        }
     }
 
     /// Finding danmaku by hand from the player's Danmaku menu (#1089). None for live channels: their comments are the room's.
@@ -1598,6 +1608,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var exitWhileWaiting: (() -> Void)? = nil
     /// Back with none of AVKit's controls up, which would close the player.
     var backPressed: (@MainActor () -> Void)? = nil
+    /// The remote's up and down clicks while a live channel plays bare (#5044, #4538): the channel above or below in its
+    /// list. Nil while it loads, for a replay or a list of one: the clicks are AVKit's then.
+    var zap: (@MainActor (LiveChannelZap.Direction) -> Void)? = nil
     var episodes: EpisodeChoices? = nil
     var channels: ChannelChoices? = nil
     /// A live channel's lines, for the Lines menu (#679), and the one playing.
@@ -1752,14 +1765,53 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         #endif
         let back = UITapGestureRecognizer()
+        /// Up and down clicks for `NativePlayerView.zap` (#5044). Presses only: a swipe on the touch surface never
+        /// reaches them, so swiping down still opens the info panel.
+        let zapUp = UITapGestureRecognizer(), zapDown = UITapGestureRecognizer()
+        var zap: (@MainActor (LiveChannelZap.Direction) -> Void)?
         override init() {
             super.init()
             back.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
             back.delegate = self
             back.addTarget(self, action: #selector(pressedBack))
+            let zaps: [(UITapGestureRecognizer, UIPress.PressType)] = [(zapUp, .upArrow), (zapDown, .downArrow)]
+            for (recognizer, press) in zaps {
+                recognizer.allowedPressTypes = [NSNumber(value: press.rawValue)]
+                recognizer.allowedTouchTypes = []
+                recognizer.isEnabled = false
+                recognizer.delegate = self
+            }
+            zapUp.addTarget(self, action: #selector(pressedUp))
+            zapDown.addTarget(self, action: #selector(pressedDown))
         }
         @objc private func pressedBack() { exit?() }
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+        @objc private func pressedUp() { zapped(up: true) }
+        @objc private func pressedDown() { zapped(up: false) }
+        private func zapped(up: Bool) {
+            MainActor.assumeIsolated { zap?(LiveChannelZap.Direction(up: up)) }
+        }
+        private func isZap(_ recognizer: UIGestureRecognizer) -> Bool { recognizer === zapUp || recognizer === zapDown }
+        /// Checked at each click, not only when SwiftUI updates the view: the transport bar and the info panel come and
+        /// go without a new body, and a click while they show moves through them as before.
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard isZap(gestureRecognizer) else { return true }
+            return MainActor.assumeIsolated {
+                LiveChannelZap.handles(offered: zap != nil, controlsShown: transportBar?.visible == true,
+                                       presenting: controller?.presentedViewController != nil)
+            }
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            !isZap(gestureRecognizer)
+        }
+        /// AVKit's own up and down press handling waits for a zap click to fail, so a click that switched the channel
+        /// doesn't also bring up the transport bar. Its swipes and other presses are untouched.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            guard isZap(gestureRecognizer), !isZap(other), other !== back else { return false }
+            return MainActor.assumeIsolated {
+                let arrows = [UIPress.PressType.upArrow, .downArrow].map { NSNumber(value: $0.rawValue) }
+                return other.allowedPressTypes.contains { arrows.contains($0) }
+            }
+        }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -1841,6 +1893,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         context.coordinator.host = host
         controller.view.addGestureRecognizer(context.coordinator.back)
+        controller.view.addGestureRecognizer(context.coordinator.zapUp)
+        controller.view.addGestureRecognizer(context.coordinator.zapDown)
         #if DEBUG
         // `-qaSync <seconds>` opens Subtitle & Sound Sync that long after the player opens (`SyncPanel.qaPick`).
         if let syncSession, SyncPanel.qaOpenAfter > 0 {
@@ -1887,6 +1941,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.exit = exitWhileWaiting
         context.coordinator.back.isEnabled = exitWhileWaiting != nil
         context.coordinator.backPressed = backPressed
+        context.coordinator.zap = zap
+        context.coordinator.zapUp.isEnabled = zap != nil
+        context.coordinator.zapDown.isEnabled = zap != nil
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
         // Only whether there are comments decides the tabs: a live room's chat adds a comment at a time, and rebuilding
         // every tab for each one reset the panel and lost its focus (#4350). New comments refresh the kept Danmaku tab below.
