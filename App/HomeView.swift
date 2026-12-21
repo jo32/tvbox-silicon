@@ -82,6 +82,7 @@ struct HomeView: View {
             }
         }
         .screenBackdrop()
+        .festivalCelebration()
         .historyDetailsDestination()
         .task {
             // Yield so this navigation paints the placeholders before the source row and posters are laid out.
@@ -127,6 +128,10 @@ struct HomeView: View {
     @ViewBuilder private var sections: some View {
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
             if let config = store.subscription {
+                #if !os(tvOS)
+                // A holiday's greeting and picks lead the rows while it lasts (inside this page's own margins).
+                FestivalShelf(gutter: 0)
+                #endif
                 // In the viewer's order, with the sources they added (#3808).
                 ForEach(store.watchNowRows(config, shown: shownSections)) { row in
                     switch row {

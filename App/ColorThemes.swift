@@ -21,6 +21,9 @@ enum ColorTheme: String, CaseIterable, Identifiable, Sendable {
     // strip) and four colours for icons.
     case sunshineBeach = "SunshineBeach", watermelon = "Watermelon", tropical = "Tropical", sunsetSky = "SunsetSky"
     case mintLemonade = "MintLemonade", peachSoda = "PeachSoda", neonNight = "NeonNight", aurora = "Aurora"
+    // Holidays: mixed themes with decorations of their own (FestivalOrnaments). Worn by themselves while the holiday
+    // lasts (Festivals), and there to pick any time.
+    case christmas = "Christmas", newYear = "NewYear", springFestival = "SpringFestival"
     case custom = "Custom"
 
     static let standard = ColorTheme.classic
@@ -55,12 +58,33 @@ enum ColorTheme: String, CaseIterable, Identifiable, Sendable {
         case .peachSoda: L10n.text("Peach Soda")
         case .neonNight: L10n.text("Neon Night")
         case .aurora: L10n.text("Aurora")
+        case .christmas: L10n.text("Christmas")
+        case .newYear: L10n.text("New Year")
+        case .springFestival: L10n.text("Spring Festival")
         case .custom: L10n.text("Custom")
         }
     }
 
     /// The theme's colours, made once (Custom's whenever its colours change).
     var palette: ThemePalette { self == .custom ? ColorThemes.shared.customPalette : ThemePalette.all[self]! }
+
+    /// The holiday whose decorations the theme draws over page backgrounds; nil for the everyday themes.
+    var festival: FestivalFeed.Style? {
+        switch self {
+        case .christmas: .christmas
+        case .newYear: .newYear
+        case .springFestival: .springFestival
+        default: nil
+        }
+    }
+
+    init(_ festival: FestivalFeed.Style) {
+        switch festival {
+        case .christmas: self = .christmas
+        case .newYear: self = .newYear
+        case .springFestival: self = .springFestival
+        }
+    }
 }
 
 /// One theme's colours, light and dark.
@@ -217,6 +241,21 @@ struct ThemePalette: Sendable {
                        onStatus: Color(white: 0.06),
                        decor: [rgb(0.36, 0.90, 0.62), rgb(0.66, 0.52, 1.0), rgb(0.22, 0.80, 0.86), rgb(1.0, 0.52, 0.76)],
                        light: rgb(0.10, 0.55, 0.45), dark: rgb(0.45, 0.95, 0.70)),
+        // Pine and holly with gold: a green canvas warming to berry red, a red title bar, a gold strip.
+        .christmas: mixed(canvas: [152, 140, 354], sidebar: [150, 140], title: 354, status: Color(red: 0.95, green: 0.74, blue: 0.28),
+                          onStatus: Color(white: 0.06),
+                          decor: [rgb(0.94, 0.26, 0.30), rgb(0.24, 0.74, 0.46), rgb(1.0, 0.80, 0.32), rgb(0.62, 0.86, 1.0)],
+                          light: rgb(0.75, 0.12, 0.17), dark: rgb(1.0, 0.47, 0.47)),
+        // Midnight into violet, lit with champagne gold.
+        .newYear: mixed(canvas: [232, 255, 285], sidebar: [235, 250], title: 228, status: Color(red: 1.0, green: 0.80, blue: 0.36),
+                        onStatus: Color(white: 0.06),
+                        decor: [rgb(1.0, 0.80, 0.32), rgb(1.0, 0.46, 0.70), rgb(0.66, 0.54, 1.0), rgb(0.36, 0.84, 1.0)],
+                        light: rgb(0.70, 0.46, 0.0), dark: rgb(1.0, 0.82, 0.40)),
+        // Lantern red to amber, with gold.
+        .springFestival: mixed(canvas: [356, 8, 30], sidebar: [355, 5], title: 0, status: Color(red: 1.0, green: 0.78, blue: 0.26),
+                               onStatus: Color(white: 0.06),
+                               decor: [rgb(0.96, 0.24, 0.24), rgb(1.0, 0.78, 0.26), rgb(1.0, 0.52, 0.24), rgb(1.0, 0.50, 0.60)],
+                               light: rgb(0.78, 0.10, 0.12), dark: rgb(1.0, 0.78, 0.32)),
         // Neutral greys with no tint, and a near-black canvas.
         .graphite: ThemePalette(accentLight: Color(white: 0.12), accentDark: Color(white: 0.92), onAccentLight: .white, onAccentDark: Color(white: 0.06),
                                 backdropLight: Color(white: 0.965), backdropDark: Color(white: 0.02),
@@ -363,14 +402,22 @@ struct ThemeRGB: Equatable, Sendable {
     static let key = "colorTheme"
     static let customKey = "colorThemeCustom"
 
-    private(set) var current: ColorTheme
+    /// The theme in use: a holiday's while the app wears one, else the viewer's own.
+    var current: ColorTheme { holiday ?? chosen }
+    /// The theme the viewer picked (Classic until they do).
+    private(set) var chosen: ColorTheme
+    /// A holiday's theme, worn over the chosen one while the holiday lasts (`wear`).
+    private(set) var holiday: ColorTheme?
+    /// The holiday being worn, by its feed ID: picking a theme takes it off until the next holiday.
+    @ObservationIgnored private var wornFestival: String?
+    static let declinedKey = "colorTheme.declinedFestival"
     /// Custom's colours by element, as picked; the rest are Violet's.
     private(set) var custom: [CustomThemeElement: ThemeRGB]
     private(set) var customPalette: ThemePalette
 
     private init() {
         let defaults = UserDefaults.standard
-        current = defaults.string(forKey: Self.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard
+        chosen = defaults.string(forKey: Self.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard
         let saved = defaults.dictionary(forKey: Self.customKey) as? [String: String] ?? [:]
         let custom = Dictionary(uniqueKeysWithValues: saved.compactMap { key, value in
             CustomThemeElement(rawValue: key).flatMap { element in ThemeRGB(saved: value).map { (element, $0) } }
@@ -409,9 +456,32 @@ struct ThemeRGB: Equatable, Sendable {
         return (customColor(.canvasTop).luminance + customColor(.canvasBottom).luminance) / 2 > 0.18 ? .light : .dark
     }
 
+    /// Wears a holiday's theme over the chosen one (`festival` names the holiday), or takes it off (nil). A holiday
+    /// whose theme the viewer took off by picking one of their own stays off.
+    func wear(_ theme: ColorTheme?, festival: String?) {
+        wornFestival = theme == nil ? nil : festival
+        let declined = festival != nil && UserDefaults.standard.string(forKey: Self.declinedKey) == festival
+        let next = declined ? nil : theme
+        if holiday != next { holiday = next }
+    }
+
+    /// Reads the saved choice again (a restored backup wrote it), so it shows at once; a holiday's theme stays on.
+    func reloadChoice() {
+        let saved = UserDefaults.standard.string(forKey: Self.key).flatMap(ColorTheme.init(rawValue:)) ?? .standard
+        if chosen != saved { chosen = saved }
+    }
+
+    /// Lets the holiday's theme on again after the viewer took it off (Holiday Themes switched back on).
+    func allowHoliday() { UserDefaults.standard.removeObject(forKey: Self.declinedKey) }
+
     func choose(_ theme: ColorTheme) {
-        guard theme != current else { return }
-        current = theme
+        // Picking a theme while a holiday's is on means wanting that one: the holiday's comes off until the next.
+        if holiday != nil {
+            if let wornFestival { UserDefaults.standard.set(wornFestival, forKey: Self.declinedKey) }
+            holiday = nil
+        }
+        guard theme != chosen else { return }
+        chosen = theme
         if theme == .standard { UserDefaults.standard.removeObject(forKey: Self.key) }
         else { UserDefaults.standard.set(theme.rawValue, forKey: Self.key) }
     }
@@ -487,6 +557,7 @@ struct ColorThemeSettingsView: View {
 
     var body: some View {
         SettingsPage(title: L10n.text("Color Theme"), symbol: "swatchpalette", glassCards: true) {
+            HolidayThemesGroup()
             #if os(tvOS)
             SettingsGroup(footer: note) {
                 ForEach(ColorTheme.choices) { theme in

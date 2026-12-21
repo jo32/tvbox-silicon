@@ -10,6 +10,8 @@ import TVCore
     #endif
     @State private var updates = Updates()
     @State private var announcements = Announcements()
+    /// Made with the app, so a holiday's theme is on from the first frame.
+    @State private var festivals = Festivals.shared
     /// The assistant (App/Agent), shown on Watch Now and Discover once turned on in Settings.
     @State private var assistant = AssistantController()
     #if os(iOS)
@@ -112,6 +114,7 @@ import TVCore
                     #endif
                     await announcements.check()
                 }
+                .task { await festivals.check() }
                 #if os(tvOS) || os(macOS)
                 .task { BilibiliCastController.shared.start(store) }
                 .onChange(of: store.extrasUnlocked) { _, unlocked in if unlocked { BilibiliCastController.shared.start(store) } }
@@ -254,7 +257,7 @@ import TVCore
                     if phase == .background { FollowNotifications.scheduleBackgroundTask() }
                     #endif
                     // Apple TV and Mac sessions run for days; look again when the app comes back.
-                    if phase == .active { Task { await updates.check(); await announcements.check() } }
+                    if phase == .active { Task { await updates.check(); await announcements.check(); await festivals.check() } }
                 }
                 #if os(tvOS)
                 .preferredColorScheme(.dark)

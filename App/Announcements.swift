@@ -14,53 +14,28 @@ import TVCore
     var hasReadMessages: Bool { all.contains { seen.contains($0.id) } }
     private var pending: [MessageFeed.Message] = []
     private var feed: MessageFeed
-    private var checking = false
-    private var lastChecked: Date?
+    private let cache: FeedCache<MessageFeed>
     private let build: MessageFeed.Build
     private let defaults: UserDefaults
-    private let address: URL
-    private static let interval: TimeInterval = 15 * 60
 
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
         self.defaults = defaults
-        var version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        var number = Int(bundle.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
         var address = MessageFeed.address
         #if DEBUG
-        // QA: `-qaMessageFeed <url>` reads another feed (a file:// path works on simulators); `-qaVersion 1.7.7`
-        // and `-qaBuild 27` pretend to be another build.
+        // QA: `-qaMessageFeed <url>` reads another feed (a file:// path works on simulators).
         if let value = defaults.string(forKey: "qaMessageFeed"), let url = URL(string: value) { address = url }
-        if let value = defaults.string(forKey: "qaVersion") { version = value }
-        if defaults.object(forKey: "qaBuild") != nil { number = defaults.integer(forKey: "qaBuild") }
         #endif
-        build = MessageFeed.Build(appStore: Distribution.isAppStore, version: version, number: number)
-        self.address = address
-        feed = defaults.data(forKey: Keys.feed).flatMap { try? JSONDecoder().decode(MessageFeed.self, from: $0) } ?? MessageFeed(messages: [])
-        lastChecked = defaults.object(forKey: Keys.checked) as? Date
+        build = .app(defaults: defaults, bundle: bundle)
+        cache = FeedCache(name: "messages", address: address, empty: MessageFeed(messages: []), defaults: defaults)
+        feed = cache.feed
         refresh()
     }
 
     /// Asks whether the feed changed at most every quarter hour (`force`, as pulling to refresh, asks anyway); an
     /// unchanged feed costs a 304 without a body. Between checks the saved copy decides (a message may have started).
     func check(force: Bool = false) async {
-        guard !checking else { return }
-        if !force, let lastChecked, Date().timeIntervalSince(lastChecked) < Self.interval { refresh(); return }
-        checking = true
-        defer { checking = false }
-        do {
-            // The validator only counts with the saved copy it names.
-            let known = defaults.data(forKey: Keys.feed) == nil ? nil
-                : defaults.data(forKey: Keys.validator).flatMap { try? JSONDecoder().decode(MessageFeed.Validator.self, from: $0) }
-            if case .changed(let fetched, let validator) = try await MessageFeed.fetch(address, ifChangedFrom: known) {
-                feed = fetched
-                defaults.set(try? JSONEncoder().encode(fetched), forKey: Keys.feed)
-                defaults.set(try? JSONEncoder().encode(validator), forKey: Keys.validator)
-            }
-            lastChecked = Date()
-            defaults.set(lastChecked, forKey: Keys.checked)
-        } catch {
-            Diagnostics.shared.record(.warning, "messages", "Message feed check failed: \(error.localizedDescription)")
-        }
+        await cache.check(force: force)
+        if feed != cache.feed { feed = cache.feed }
         refresh()
     }
 
@@ -102,9 +77,6 @@ import TVCore
     }
 
     private enum Keys {
-        static let feed = "messages.feed"
-        static let validator = "messages.validator"
-        static let checked = "messages.lastChecked"
         static let seen = "messages.seen"
         static let cleared = "messages.cleared"
     }
