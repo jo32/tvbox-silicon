@@ -362,3 +362,22 @@ private func settle(_ condition: () async -> Bool) async {
     await probe.release("scaling")
     for job in [active, first, second] { #expect(await job.value === picture) }
 }
+
+@Test func visibleReadersJoiningAndLeavingDoNotFreeDownloadSlots() async throws {
+    let work = MangaImageWork(), probe = ImageWorkProbe()
+    let downloads = (0..<6).map { i in
+        Task(priority: .utility) { try await work.data(key: "\(i)", page: true) { try await probe.load("\(i)") } }
+    }
+    await probe.until(starts: 4)
+    await settle { await work.queuedCount == 2 }
+    let keys = await probe.starts.prefix(2)
+    let readers = keys.map { key in
+        Task(priority: .userInitiated) { try await work.data(key: key, page: true) { Data() } }
+    }
+    for key in keys { await settle { await work.waiters(for: key) == 2 } }
+    for reader in readers { reader.cancel(); _ = await reader.result }
+    #expect(await work.busySlots == 4)
+    #expect(await work.queuedCount == 2)
+    for i in 0..<6 { await probe.release("\(i)") }
+    for download in downloads { _ = try await download.value }
+}

@@ -21,6 +21,7 @@ actor MangaImageWork {
     private var pending: [String: Flight] = [:]
     private var queue: [(key: String, id: UUID)] = []
     private var running = 0
+    /// Joining a running download never frees its slot. Only queued work can be promoted.
     private var runningBackground: Set<UUID> = []
     static let slots = 6
     /// The most slots downloads and prefetch may hold at once; the rest are kept for on-screen work.
@@ -34,7 +35,6 @@ actor MangaImageWork {
                 guard !Task.isCancelled else { continuation.resume(throwing: CancellationError()); return }
                 if var flight = pending[key] {
                     flight.waiters[waiter] = (priority, continuation)
-                    if priority > .medium { runningBackground.remove(flight.id) }
                     pending[key] = flight
                     drain()
                 } else {
