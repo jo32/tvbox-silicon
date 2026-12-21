@@ -90,3 +90,41 @@ import Observation
         for item in dropped { item.continuation.resume(returning: fallback) }
     }
 }
+
+public enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
+
+extension ImportedFiles {
+    /// Books and subscriptions share a picker. Do not release either for import until
+    /// the viewer accepts all conflicts against the current contents of the folder.
+    @MainActor public static func resolve(_ files: [URL], ask: (Plan) async -> ImportConflictChoice)
+        async -> (books: [URL], files: [URL], plan: Plan, choice: ImportConflictChoice)? {
+        var books: [URL] = [], rest: [URL] = []
+        for file in files {
+            if isLocalBook(file) { books.append(file) } else { rest.append(file) }
+        }
+        let picked = rest.map(\.lastPathComponent)
+        func current() -> Plan { plan(forNames: picked, existing: Set(names())) }
+        var proposed = current()
+        while proposed.hasConflicts {
+            guard !Task.isCancelled else { return nil }
+            let choice = await ask(proposed)
+            guard choice != .cancel, !Task.isCancelled else { return nil }
+            let updated = current()
+            if updated == proposed { return (books, rest, proposed, choice) }
+            proposed = updated
+        }
+        return (books, rest, proposed, .replace)
+    }
+
+    /// A picked file that is a local novel rather than a subscription: EPUB and PDF always, TXT unless
+    /// its head reads as a live playlist (the parser's own sniff, on a prefix so a long novel is not
+    /// decoded whole just to route it).
+    private static func isLocalBook(_ file: URL) -> Bool {
+        guard let format = NovelLocalBook.Format.from(name: file.lastPathComponent) else { return false }
+        guard format == .txt else { return true }
+        let scoped = file.startAccessingSecurityScopedResource()
+        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
+        return !Subscription.isLivePlaylist(Data(data.prefix(262_144)), origin: file)
+    }
+}

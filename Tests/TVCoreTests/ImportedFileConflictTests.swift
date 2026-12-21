@@ -34,14 +34,14 @@ import Testing
     let plan = ImportedFiles.plan(forNames: ["tvbox.json", "other.json", "TVBox.json", "TVBox.json"],
                                   existing: ["tvbox.json", "tvbox 2.json"])
     #expect(plan.hasConflicts)
-    #expect(plan.items.map(\.name) == ["tvbox.json", "other.json", "TVBox.json", "TVBox.json"])
+    #expect(plan.items.map(\.name) == ["tvbox.json", "other.json", "tvbox.json", "tvbox.json"])
     #expect(plan.items.map(\.isConflict) == [true, false, true, true])
     // The first copy takes the first free number after the names already stored ("tvbox 3.json"), then the next.
     #expect(plan.items.map(\.keptName) == ["tvbox 3.json", "other.json", "TVBox 4.json", "TVBox 5.json"])
-    #expect(plan.conflictingNames == ["tvbox.json", "TVBox.json", "TVBox.json"])
+    #expect(plan.conflictingNames == ["tvbox.json", "tvbox.json", "tvbox.json"])
     #expect(plan.keptNames == ["tvbox 3.json", "TVBox 4.json", "TVBox 5.json"])
     // The first file is the subscription; the later ones are files it may use by name, so Keep Both can't rename them.
-    #expect(plan.siblingConflicts == ["TVBox.json", "TVBox.json"])
+    #expect(plan.siblingConflicts == ["tvbox.json", "tvbox.json"])
     #expect(!plan.canKeepBoth)
 
     // Nothing clashes: every file keeps its own name, whether or not earlier copies stay.

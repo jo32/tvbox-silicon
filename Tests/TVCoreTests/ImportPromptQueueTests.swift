@@ -114,15 +114,19 @@ private enum Choice: Equatable, Sendable { case replace, keepBoth, cancel }
     let queue = PromptQueue<String, Choice>(fallback: .cancel)
     let page = UUID()
     queue.appear(page)
-    var books: [String] = []
-    queue.start(page) {
-        guard await queue.ask("duplicate.json", presenter: page) != .cancel else { return }
-        books.append("picked.epub")
+    let book = URL(fileURLWithPath: "/picked.epub")
+    let config = URL(fileURLWithPath: "/duplicate.json")
+    let pick = await ImportedFiles.resolve([book, config, config]) { plan in
+        #expect(plan.items.count == 2)
+        return .cancel
     }
+    #expect(pick == nil)
+    let accepted = await ImportedFiles.resolve([book, config, config]) { _ in .replace }
+    #expect(accepted?.books == [book])
+    #expect(accepted?.files == [config, config])
+    queue.start(page) { _ = await queue.ask("duplicate.json", presenter: page) }
     await settle(queue, count: 1)
     queue.dismissAll()
     #expect(await queue.ask("late.json", presenter: page) == .cancel)
-    await Task.yield()
-    #expect(books.isEmpty)
     #expect(queue.count == 0)
 }

@@ -16,9 +16,6 @@ struct ImportConflict: Equatable, Sendable {
     var canKeepBoth: Bool { siblingNames.isEmpty }
 }
 
-/// The answer to an `ImportConflict`: replace the existing file(s), keep both copies, or leave everything as it is.
-enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
-
 /// What importing picked files came to. Cancelled is told apart from failed and from imported, so a page that closes
 /// after a successful import stays open when the viewer cancelled the picker or the question about a clashing name.
 enum FileImportOutcome: Sendable { case imported, failed, cancelled }
@@ -1245,27 +1242,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     @discardableResult
     func importSubscriptionFiles(_ files: [URL], group: String? = nil, presenter: UUID) async -> FileImportOutcome {
         guard !files.isEmpty else { return .cancelled }
-        // A local novel picked here (TXT / EPUB / PDF) goes to the Novels shelf, not through subscription
-        // parsing, which only answered "the data isn't in the right format". A TXT live playlist is not a
-        // novel: it keeps the subscription path, told apart by the same sniff the parser uses.
-        var books: [URL] = [], rest: [URL] = []
-        for file in files {
-            if Self.isLocalBook(file) { books.append(file) } else { rest.append(file) }
-        }
-        // A picked file named like one already in the app (or like another of this pick) used to replace that copy
-        // without a word (#1682). Now the viewer chooses; keeping both stores the new copy under a free name.
-        let names = rest.map(\.lastPathComponent)
-        var plan = ImportedFiles.plan(forNames: names, existing: Set(ImportedFiles.names()))
-        var choice = ImportConflictChoice.replace
-        while plan.hasConflicts {
-            choice = await askImportConflict(plan, presenter: presenter)
-            if choice == .cancel { return .cancelled }
-            // Questions come one at a time, so another import may have stored files while this one waited: when the
-            // names it showed changed, it is asked again, and the files go in as the viewer saw them.
-            let now = ImportedFiles.plan(forNames: names, existing: Set(ImportedFiles.names()))
-            if now == plan { break }
-            plan = now
-        }
+        guard let pick = await ImportedFiles.resolve(files, ask: { plan in
+            await askImportConflict(plan, presenter: presenter)
+        }) else { return .cancelled }
+        let (books, rest, plan, choice) = pick
         // Keep Both would rename a file the subscription refers to by name: refused before anything is written (the
         // question doesn't offer it then, so this only guards the answer).
         if choice == .keepBoth, plan.hasConflicts, !plan.canKeepBoth {
@@ -1344,17 +1324,6 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         let conflict = ImportConflict(names: names, keptNames: plan.keptNames, existingTitle: existing, siblingNames: plan.siblingConflicts)
         return await importConflicts.ask(conflict, presenter: presenter)
-    }
-    /// A picked file that is a local novel rather than a subscription: EPUB and PDF always, TXT unless
-    /// its head reads as a live playlist (the parser's own sniff, on a prefix so a long novel is not
-    /// decoded whole just to route it).
-    private static func isLocalBook(_ file: URL) -> Bool {
-        guard let format = NovelLocalBook.Format.from(name: file.lastPathComponent) else { return false }
-        guard format == .txt else { return true }
-        let scoped = file.startAccessingSecurityScopedResource()
-        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
-        return !Subscription.isLivePlaylist(Data(data.prefix(262_144)), origin: file)
     }
     /// Sources can be updated even in a profile without video subscriptions.
     var hasRefreshableSources: Bool {
