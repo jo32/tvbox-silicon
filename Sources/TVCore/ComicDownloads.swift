@@ -180,13 +180,15 @@ public final class ComicDownloadIndex: @unchecked Sendable {
 
 /// How cached chapters are fetched: the app's source runtime, or a test's stand-in.
 public struct ComicDownloadFetcher: Sendable {
-    public var pages: @Sendable (MangaComic, String?) async throws -> [String]
+    /// A chapter's page addresses; `fresh` asks the source again instead of taking the runtime's kept
+    /// page list, whose addresses may be the expired ones a relist exists to replace.
+    public var pages: @Sendable (MangaComic, String?, Bool) async throws -> [String]
     public var page: @Sendable (MangaComic, String?, String) async throws -> Data
     public var cover: @Sendable (MangaComic) async -> Data?
     /// How long to wait before asking again after a failure (`ComicDownloadRetry.delay`), nil to give up.
     public var retry: @Sendable (Error, Int) -> Duration?
 
-    public init(pages: @escaping @Sendable (MangaComic, String?) async throws -> [String],
+    public init(pages: @escaping @Sendable (MangaComic, String?, Bool) async throws -> [String],
                 page: @escaping @Sendable (MangaComic, String?, String) async throws -> Data,
                 cover: @escaping @Sendable (MangaComic) async -> Data? = { _ in nil },
                 retry: @escaping @Sendable (Error, Int) -> Duration? = { ComicDownloadRetry.delay(after: $0, failures: $1) }) {
@@ -196,7 +198,10 @@ public struct ComicDownloadFetcher: Sendable {
     /// As the reader asks: the source's page list, and each page through `MangaImages` with the source's own request
     /// and hooks. Pages skip the reading cache, which they would only fill twice.
     public static let live = ComicDownloadFetcher(
-        pages: { comic, chapter in try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapter) },
+        pages: { comic, chapter, fresh in
+            if fresh { await MangaRuntime.shared.forgetPages(comic.sourceKey, comic: comic.id, chapter: chapter) }
+            return try await MangaRuntime.shared.pages(comic.sourceKey, comic: comic.id, chapter: chapter)
+        },
         page: { comic, chapter, url in
             try await MangaImages.shared.data(source: comic.sourceKey, url: url, kind: .page, comic: comic.id, chapter: chapter, keeps: false)
         },
@@ -554,64 +559,102 @@ public enum ComicDownloadRetry {
         let folder = ComicDownloadPaths.chapterFolder(root, comic: comic.identity, chapter: chapter ?? "")
         var pages = item(id: id)?.pages ?? []
         let listed = pages.isEmpty
-        if listed { pages = try await list(id, run: run, comic: comic, chapter: chapter) }
+        if listed {
+            pages = try await list(id, run: run, comic: comic, chapter: chapter, fresh: false)
+            guard isCurrent(id, run) else { throw CancellationError() }
+            let listedPages = pages
+            update(id) { $0.pages = listedPages; $0.saved = 0 }
+            save()
+        }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             try await fetch(id, run: run, comic: comic, chapter: chapter, pages: pages, into: folder)
         } catch where !listed && !(error is CancellationError) {
-            // Addresses listed before a pause or a relaunch may have expired: list the chapter again, once.
-            let again = try await list(id, run: run, comic: comic, chapter: chapter)
-            if again.count != pages.count { Self.clear(folder) }
+            guard isCurrent(id, run) else { throw CancellationError() }
+            // Addresses listed before a pause or a relaunch may have expired: list the chapter again, once,
+            // past the runtime's kept page list, which holds those same addresses.
+            let again = try await list(id, run: run, comic: comic, chapter: chapter, fresh: true)
+            guard isCurrent(id, run) else { throw CancellationError() }
+            // Files the new list no longer names are invalidated before the new list is saved, so the
+            // saved list never points at another page's bytes; a deletion that fails fails the chapter
+            // with the old list still saved, and Retry tries the whole relist again.
+            if again.count != pages.count { try Self.clear(folder) }
             else {
                 // Same count is not the same chapter: a page whose address moved (reordered, replaced) leaves
                 // the file at its index holding another page, which fetch would keep and mark completed.
                 for index in again.indices where again[index] != pages[index] {
-                    try? FileManager.default.removeItem(at: ComicDownloadPaths.page(folder, index))
+                    let file = ComicDownloadPaths.page(folder, index)
+                    if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
                 }
             }
             pages = again
+            let kept = pages.indices.filter { FileManager.default.fileExists(atPath: ComicDownloadPaths.page(folder, $0).path) }.count
+            update(id) { $0.pages = again; $0.saved = kept }
+            save()
             try await fetch(id, run: run, comic: comic, chapter: chapter, pages: pages, into: folder)
         }
         guard isCurrent(id, run) else { throw CancellationError() }
-        if !FileManager.default.fileExists(atPath: ComicDownloadPaths.cover(root, comic: comic.identity).path), let cover = await fetcher.cover(comic) {
-            try? cover.write(to: ComicDownloadPaths.cover(root, comic: comic.identity), options: .atomic)
+        let coverFile = ComicDownloadPaths.cover(root, comic: comic.identity)
+        if !FileManager.default.fileExists(atPath: coverFile.path), let cover = await fetcher.cover(comic) {
+            guard isCurrent(id, run) else { throw CancellationError() }
+            // Staged off the main actor under this run's own name, renamed into place only if this run
+            // is still the current one: a stopped run writes no cover for a chapter that was removed,
+            // and a cover another chapter landed meanwhile is not overwritten.
+            let staged = coverFile.deletingLastPathComponent().appending(path: ".cover-\(run.uuidString).tmp")
+            defer { try? FileManager.default.removeItem(at: staged) }
+            var stagedCover = false
+            do { try await Task.detached { try cover.write(to: staged) }.value; stagedCover = true } catch {}
+            guard isCurrent(id, run) else { throw CancellationError() }
+            if stagedCover { try? FileManager.default.moveItem(at: staged, to: coverFile) }
         }
+        guard isCurrent(id, run) else { throw CancellationError() }
         let size = await Task.detached { DownloadLibrary.allocatedSize(folder) }.value
+        guard isCurrent(id, run) else { throw CancellationError() }
         let count = pages.count
         finish(id, run: run) { $0.status = .completed; $0.saved = count; $0.size = size; $0.finished = Date() }
     }
 
-    /// The chapter's pages from its source, after the source's previous list finished.
-    private func list(_ id: String, run: UUID, comic: MangaComic, chapter: String?) async throws -> [String] {
+    /// The chapter's pages from its source, after the source's previous list finished. Saving the list is
+    /// the caller's: a relist invalidates the files the new list moved before the new list is saved.
+    private func list(_ id: String, run: UUID, comic: MangaComic, chapter: String?, fresh: Bool) async throws -> [String] {
         let previous = listing[comic.sourceKey], fetcher = fetcher
         let work = Task { () async throws -> [String] in
             await previous?.value
-            return try await ComicDownloadRetry.run(fetcher.retry) { try await fetcher.pages(comic, chapter) }
+            return try await ComicDownloadRetry.run(fetcher.retry) { try await fetcher.pages(comic, chapter, fresh) }
         }
         listing[comic.sourceKey] = Task { _ = try? await work.value }
         let pages = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
         guard isCurrent(id, run) else { throw CancellationError() }
-        update(id) { $0.pages = pages; $0.saved = 0 }
-        save()
         return pages
     }
 
     /// The pages not on disk yet, `pagesAtOnce` at a time. A page that fails after its retries fails the chapter once
     /// the others are in, so Retry has only it left to fetch; without a connection the chapter stops at once.
+    /// Each page is staged by its child task, off the main actor, in this run's own folder beside the
+    /// chapter's; only this loop renames a staged page into the chapter, after checking the run is
+    /// still current, with no suspension between the check and the rename. stop() only cancels, and a
+    /// fetch that answers anyway (or after remove + re-download recreated the folder) stages into the
+    /// old run's folder and is discarded with it, never landing in a newer run's chapter.
     private func fetch(_ id: String, run: UUID, comic: MangaComic, chapter: String?, pages: [String], into folder: URL) async throws {
+        guard isCurrent(id, run) else { throw CancellationError() }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let missing = pages.indices.filter { !FileManager.default.fileExists(atPath: ComicDownloadPaths.page(folder, $0).path) }
         counts[id] = pages.count - missing.count
+        guard !missing.isEmpty else { return }
+        let staging = folder.deletingLastPathComponent().appending(path: ".staging-\(run.uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
         let fetcher = fetcher
         var failure: Error?
-        // Pages are written here, not in the child tasks: stop() only cancels, and a fetch that answers anyway
-        // (or after remove + re-download recreated the folder) must not land its bytes in a newer run's chapter.
-        try await withThrowingTaskGroup(of: (Int, Result<Data, Error>).self) { group in
+        try await withThrowingTaskGroup(of: (Int, Result<URL, Error>).self) { group in
             var next = missing.makeIterator()
             func add(_ index: Int) {
-                let url = pages[index]
+                let url = pages[index], staged = staging.appending(path: String(format: "%04d", index + 1))
                 group.addTask {
                     do {
-                        return (index, .success(try await ComicDownloadRetry.run(fetcher.retry) { try await fetcher.page(comic, chapter, url) }))
+                        let data = try await ComicDownloadRetry.run(fetcher.retry) { try await fetcher.page(comic, chapter, url) }
+                        try data.write(to: staged)
+                        return (index, .success(staged))
                     } catch { return (index, .failure(error)) }
                 }
             }
@@ -619,9 +662,9 @@ public enum ComicDownloadRetry {
             while let (index, result) = try await group.next() {
                 guard isCurrent(id, run) else { throw CancellationError() }
                 switch result {
-                case .success(let data):
+                case .success(let staged):
                     do {
-                        try data.write(to: ComicDownloadPaths.page(folder, index), options: .atomic)
+                        try FileManager.default.moveItem(at: staged, to: ComicDownloadPaths.page(folder, index))
                         counts[id, default: 0] += 1
                     } catch { failure = failure ?? error }
                 case .failure(let error):
@@ -634,9 +677,9 @@ public enum ComicDownloadRetry {
         if let failure { throw failure }
     }
 
-    private nonisolated static func clear(_ folder: URL) {
-        try? FileManager.default.removeItem(at: folder)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    private nonisolated static func clear(_ folder: URL) throws {
+        if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
     private func finish(_ id: String, run: UUID, _ change: (inout ComicDownload) -> Void) {
