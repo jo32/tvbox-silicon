@@ -53,8 +53,12 @@ struct MobilePlayerView: View {
     /// Save Frame in the options (#1342).
     @State private var frames = FrameSaver()
     /// Fit, Fill or Stretch; kept for the next video, as other players do.
-    @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
-    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
+    /// The global size, for titles without their own (#8257).
+    @StoredSetting(VideoFill.key) private var globalVideoFill = VideoFill.fit
+    @StoredSetting(PictureAspect.key) private var globalPictureAspect = PictureAspect.original
+    /// This title's size: its remembered one, else the global.
+    @State private var videoFill = VideoFill.fit
+    @State private var pictureAspect = PictureAspect.original
     /// The picture pinched past Fill and moved (#4378), over Fit's gravity; nil shows it at the Picture Size. This
     /// video's alone, at this player size: never kept.
     @State private var zoom: PictureZoom?
@@ -75,6 +79,31 @@ struct MobilePlayerView: View {
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
+    /// Loads this title's remembered picture size, else the global (#8257).
+    private func loadTitlePicture() {
+        if let scope = channel.skipScope, let own = TitlePicture.picture(for: scope, defaults: store.playbackDefaults) {
+            videoFill = own.fill; pictureAspect = own.aspect
+        } else { videoFill = globalVideoFill; pictureAspect = globalPictureAspect }
+    }
+    /// The global size changed elsewhere (Settings): follow it unless this title has its own (#8257).
+    private func syncGlobalPicture() {
+        if let scope = channel.skipScope, TitlePicture.picture(for: scope, defaults: store.playbackDefaults) != nil { return }
+        videoFill = globalVideoFill; pictureAspect = globalPictureAspect
+    }
+    private func rememberTitlePicture() {
+        // No title to key on (live, a loose file): the size is the global one, as before (#8257).
+        guard let scope = channel.skipScope else {
+            globalVideoFill = videoFill; globalPictureAspect = pictureAspect; return
+        }
+        TitlePicture.remember(fill: videoFill, aspect: pictureAspect, for: scope,
+                              globalFill: globalVideoFill, globalAspect: globalPictureAspect, defaults: store.playbackDefaults)
+    }
+
+    /// User picks save explicitly; load/sync assign the state directly and never save (#8257).
+    private func pickVideoFill(_ fill: VideoFill) { videoFill = fill; rememberTitlePicture() }
+    private func pickPictureAspect(_ aspect: PictureAspect) { pictureAspect = aspect; rememberTitlePicture() }
+    private var videoFillBinding: Binding<VideoFill> { Binding(get: { videoFill }, set: { pickVideoFill($0) }) }
+    private var pictureAspectBinding: Binding<PictureAspect> { Binding(get: { pictureAspect }, set: { pickPictureAspect($0) }) }
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
     @State private var showsSubtitleSettings = false
@@ -409,6 +438,10 @@ struct MobilePlayerView: View {
         .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
             if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
         }
+        .onAppear { loadTitlePicture() }
+        .onChange(of: channel.skipScope) { _, _ in loadTitlePicture() }
+        .onChange(of: globalVideoFill) { _, _ in syncGlobalPicture() }
+        .onChange(of: globalPictureAspect) { _, _ in syncGlobalPicture() }
         .onAppear {
             // Whichever engine is already playing: `onChange` above only fires when the engine changes, so a
             // screen shown again over an mpv/AetherEngine session (back from Picture in Picture, say) attached
@@ -733,7 +766,7 @@ struct MobilePlayerView: View {
         case .ended(let scale):
             guard let start = pinchStart?.zoom, let zoom else {
                 guard abs(scale - 1) > 0.1 else { return }
-                withAnimation(.easeInOut(duration: 0.25)) { videoFill = scale > 1 ? .fill : .fit }
+                withAnimation(.easeInOut(duration: 0.25)) { pickVideoFill(scale > 1 ? .fill : .fit) }
                 return
             }
             pinchStart = nil
@@ -755,7 +788,7 @@ struct MobilePlayerView: View {
             // Unless another pinch took it meanwhile.
             guard zoom == end, pinchStart == nil else { return }
             zoom = nil
-            if let fill { videoFill = fill }
+            if let fill { pickVideoFill(fill) }
         }
     }
 
@@ -1379,7 +1412,7 @@ struct MobilePlayerView: View {
             // Aspect Ratio menu (#5305, #6923). Both are in the panel's tiles and Picture page too.
             if !inline { AnyView(Group {
                 if showsPictureSizeButton {
-                    Button { videoFill = videoFill.nextSize } label: {
+                    Button { pickVideoFill(videoFill.nextSize) } label: {
                         Image(systemName: videoFill.symbol).font(.playerGlyph).frame(width: 24, height: 24)
                     }
                     .chromeButton()
@@ -1439,7 +1472,7 @@ struct MobilePlayerView: View {
     private var pictureSwitches: Bool { VideoEnhancement.offered }
 
     private var pictureAspectPicker: some View {
-        Picker(L10n.text("Picture Aspect Ratio"), selection: $pictureAspect) {
+        Picker(L10n.text("Picture Aspect Ratio"), selection: pictureAspectBinding) {
             ForEach(PictureAspect.allCases, id: \.self) { aspect in
                 Text(aspect.title).tag(aspect)
             }
@@ -1507,7 +1540,7 @@ struct MobilePlayerView: View {
 
     private func panel(docked: Bool) -> some View {
         PlayerPanel(channel: channel, session: session, inline: inline, docked: docked, start: panelStart,
-                    showsDanmaku: $showsDanmaku, smoothsVideo: $smoothsVideo, frames: frames, canSaveFrame: playingOn == nil,
+                    showsDanmaku: $showsDanmaku, smoothsVideo: $smoothsVideo, videoFill: videoFillBinding, pictureAspect: pictureAspectBinding, frames: frames, canSaveFrame: playingOn == nil,
                     setSpeed: { endBoost(); session.setSpeed($0) }, perform: performPanel, close: closePanel)
     }
 
