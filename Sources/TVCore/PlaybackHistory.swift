@@ -106,11 +106,14 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         // file's size and folder, is still unique there.
         let line = Self.lineFamily(episodeFlag)
         let renumbered = episodes.filter { $0.flag != episodeFlag && Self.lineFamily($0.flag) == line && $0.name == episodeName }
-        if renumbered.count == 1 { return renumbered.first }
-        // A source may also rename its lines outright (not just renumber them), leaving the saved line gone while
-        // the episode itself is still listed under the new name (#8489). When exactly one episode in the whole
-        // list carries the saved name, that is the episode; a name several lines share stays ambiguous.
-        guard !episodeName.isEmpty else { return nil }
+        return renumbered.count == 1 ? renumbered.first : nil
+    }
+
+    /// Only Continue Watching has a fresh, complete list to tell a renamed line from a partial result.
+    public func resumeEpisode(inFreshDetail episodes: [Episode]) -> Episode? {
+        if let match = episode(in: episodes) { return match }
+        guard !episodeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !episodes.contains(where: { $0.flag == episodeFlag }) else { return nil }
         let named = episodes.filter { $0.name == episodeName }
         return named.count == 1 ? named.first : nil
     }

@@ -2816,15 +2816,14 @@ import TVCore
             // their detail first so an expiring media address never becomes a resume shortcut.
             let useCache = site.type == 3 || site.type == 4
             var video = try await client.detail(entry.context.videoID, cached: useCache)
-            var matched = entry.context.episode(in: video.episodes)
-            if matched == nil, useCache {
+            let cached = useCache ? entry.context.episode(in: video.episodes) : nil
+            if useCache, cached == nil {
                 // A six-hour detail snapshot can hold an episode list the source has since changed.
                 // A fresh search finds it, so ask the source again before giving up.
                 try Task.checkCancellation()
                 video = try await client.detail(entry.context.videoID)
-                matched = entry.context.episode(in: video.episodes)
             }
-            guard var episode = matched else {
+            guard var episode = cached ?? entry.context.resumeEpisode(inFreshDetail: video.episodes) else {
                 missing = entry.context.missingEpisodeReason(in: video.episodes)
                 // Which episode it was and how far in: the record is dropped here, so the message is all that is left
                 // of it, and "an episode" alone left the viewer guessing which one to look for (#5464).
@@ -2835,7 +2834,7 @@ import TVCore
             catch {
                 try Task.checkCancellation()
                 video = try await client.detail(entry.context.videoID)
-                guard let refreshed = entry.context.episode(in: video.episodes) else { throw error }
+                guard let refreshed = entry.context.resumeEpisode(inFreshDetail: video.episodes) else { throw error }
                 episode = refreshed
                 let firstError = error
                 do {
@@ -2860,7 +2859,7 @@ import TVCore
             // the details name the port it has now.
             if useCache, await PlaybackFailure.loopbackPortRefuses(channel.url) {
                 try Task.checkCancellation()
-                if let fresh = try? await client.detail(entry.context.videoID), let refreshed = entry.context.episode(in: fresh.episodes),
+                if let fresh = try? await client.detail(entry.context.videoID), let refreshed = entry.context.resumeEpisode(inFreshDetail: fresh.episodes),
                    let renewed = try? await client.playback(refreshed) {
                     Diagnostics.shared.record(.info, "catalog", "resume source=\(entry.context.sourceKey) saved details named a dead loopback port; read again")
                     video = fresh; episode = refreshed; channel = renewed
