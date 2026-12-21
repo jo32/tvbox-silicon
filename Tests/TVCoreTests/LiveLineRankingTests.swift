@@ -96,7 +96,7 @@ private func rankingLine(_ name: String, _ address: String) -> Channel {
     var check = LiveLineMemory.PlayCheck()
     let attempt = UUID()
     #expect(!display.shouldReveal(itemReady: true, pendingResume: false, checkingPicture: false, repackagingSegments: false))
-    #expect(!check.note(.playing, line: 1, attempt: attempt))
+    #expect(check.note(.playing, line: 1, attempt: attempt) == false)
     display.displayChanged(false)
     display.displayChanged(true)
     #expect(display.hasFreshFrame && check.note(.picture, line: 1, attempt: attempt))

@@ -250,25 +250,25 @@ private func line(_ name: String, _ group: String, _ address: String) -> Channel
     let open = UUID()
     var check = LiveLineMemory.PlayCheck()
     // Ready alone, or playing without a frame (an FLV line that buffers on a black screen), is not enough.
-    #expect(!check.note(.itemReady, line: 0, attempt: open))
-    #expect(!check.note(.playing, line: 0, attempt: open))
+    #expect(check.note(.itemReady, line: 0, attempt: open) == false)
+    #expect(check.note(.playing, line: 0, attempt: open) == false)
     // It stalls before the frame shows: the frame alone doesn't count either.
-    #expect(!check.note(.notPlaying, line: 0, attempt: open))
-    #expect(!check.note(.picture, line: 0, attempt: open))
+    #expect(check.note(.notPlaying, line: 0, attempt: open) == false)
+    #expect(check.note(.picture, line: 0, attempt: open) == false)
     // Playing again with the frame on screen: confirmed, once.
-    #expect(check.note(.playing, line: 0, attempt: open))
-    #expect(!check.note(.playing, line: 0, attempt: open))
-    #expect(!check.note(.picture, line: 0, attempt: open))
+    #expect(check.note(.playing, line: 0, attempt: open) == true)
+    #expect(check.note(.playing, line: 0, attempt: open) == false)
+    #expect(check.note(.picture, line: 0, attempt: open) == false)
 
     // A fallback to line 1 in the same play waits for its own confirmation.
-    #expect(!check.note(.itemReady, line: 1, attempt: open))
-    #expect(!check.note(.picture, line: 1, attempt: open))
-    #expect(check.note(.playing, line: 1, attempt: open))
+    #expect(check.note(.itemReady, line: 1, attempt: open) == false)
+    #expect(check.note(.picture, line: 1, attempt: open) == false)
+    #expect(check.note(.playing, line: 1, attempt: open) == true)
 
     // mpv or AetherEngine: its first frame is the confirmation; a new play starts over.
     let next = UUID()
-    #expect(check.note(.engineFirstFrame, line: 1, attempt: next))
-    #expect(!check.note(.engineFirstFrame, line: 1, attempt: next))
+    #expect(check.note(.engineFirstFrame, line: 1, attempt: next) == true)
+    #expect(check.note(.engineFirstFrame, line: 1, attempt: next) == false)
     // A new play of the same line, still only ready, is not confirmed by the previous play's frame.
-    #expect(!check.note(.itemReady, line: 1, attempt: UUID()))
+    #expect(check.note(.itemReady, line: 1, attempt: UUID() == true) == false)
 }
