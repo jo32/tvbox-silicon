@@ -161,7 +161,7 @@ enum CloudComics {
 /// The folders of Cloud Files kept as comic libraries, on the Manga page: each opens as a shelf of its comics.
 /// A library whose drive is no longer in Cloud Files stays listed, so it can still be taken off.
 struct CloudComicLibrariesShelf: View {
-    @State private var libraries = CloudComicLibraries.shared
+    let libraries: CloudComicLibraries
 
     var body: some View {
         if !libraries.libraries.isEmpty {

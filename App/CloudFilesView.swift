@@ -320,9 +320,10 @@ struct CloudFolderView: View {
     }
 
     private func comicLibraryButton(_ file: CloudFile) -> some View {
-        Button(L10n.text(CloudComicLibraries.shared.contains(drive: drive, folder: file.id)
+        let libraries = MangaStore.shared.cloudLibraries
+        return Button(L10n.text(libraries.contains(drive: drive, folder: file.id)
                          ? "Remove Comic Library" : "Add as Comic Library"), menuIcon: "books.vertical") {
-            CloudComicLibraries.shared.toggle(drive: drive, folder: file.id, name: file.name)
+            libraries.toggle(drive: drive, folder: file.id, name: file.name)
         }
     }
 

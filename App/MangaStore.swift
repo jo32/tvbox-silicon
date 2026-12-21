@@ -10,6 +10,7 @@ import TVCore
     static let shared = MangaStore()
 
     private(set) var sources: [MangaInstalledSource] = MangaSources.shared.installed
+    private(set) var cloudLibraries = CloudComicLibraries()
     private(set) var repositories: [URL] = MangaSources.shared.repositories
     /// Where the open profile keeps its comics; the main profile's until the store opens another (`open`).
     @ObservationIgnored private(set) var storage = MangaProfileStorage.main
@@ -141,6 +142,7 @@ import TVCore
         guard next != storage else { return }
         storage = next
         profileDefaults = defaults
+        cloudLibraries = CloudComicLibraries(defaults: defaults)
         generation += 1
         MangaGridKept.shared.invalidate()
         checkingUpdates = false
