@@ -3,18 +3,13 @@ import TVCore
 
 // MARK: Watch Now's holiday row and page
 
-/// The holiday's card: a little scene (FestivalAtmosphere.swift) with its artwork and the greeting in metal. Shown at the
-/// top of Watch Now as a still picture, and alive at the top of the holiday's page, which passes its `motion`.
+/// The holiday's card on Watch Now: a still frame of the holiday's scene (FestivalAtmosphere.swift) with its artwork and
+/// the greeting in metal. It opens the holiday's page.
 struct FestivalBanner: View {
     let festival: FestivalFeed.Festival
     var large = false
-    var motion: FestivalMotion?
     /// The leading artwork plays its motion once as the card appears.
     @State private var waving = false
-    /// Taps blow left and right in turn.
-    @State private var side = 1.0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
 
     #if os(tvOS)
     private var metrics: (icon: CGFloat, title: CGFloat, subtitle: CGFloat, height: CGFloat, padding: CGFloat) {
@@ -32,32 +27,16 @@ struct FestivalBanner: View {
     #endif
 
     var body: some View {
-        Group {
-            if let motion, !reduceMotion {
-                TimelineView(.animation(paused: scenePhase.hidesApp)) { timeline in
-                    let _ = motion.step(to: timeline.date)
-                    card(motion.frame)
-                }
-                #if !os(tvOS)
-                .contentShape(Rectangle())
-                .onTapGesture { side = -side; motion.gust(0.8 * side) }
-                .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded {
-                    motion.gust(max(-1.5, min(1.5, $0.predictedEndTranslation.width / 250)))
-                })
-                #endif
-            } else {
-                card(.still)
+        card(.still)
+            .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+            .environment(\.colorScheme, .dark)
+            .accessibilityElement(children: .combine)
+            .task {
+                waving = true
+                try? await Task.sleep(for: .milliseconds(1100))
+                waving = false
             }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
-        .environment(\.colorScheme, .dark)
-        .accessibilityElement(children: .combine)
-        .task {
-            waving = true
-            try? await Task.sleep(for: .milliseconds(1100))
-            waving = false
-        }
     }
 
     private func card(_ frame: FestivalFrame) -> some View {
@@ -175,13 +154,22 @@ struct FestivalSectionPage: View {
     }
 }
 
-/// The holiday's page, as the Holidays tab or opened from Watch Now's row: its card, then the live channels, films and
-/// songs it picks, and the subscriptions it offers.
+/// The holiday's page, as the Holidays tab or opened from Watch Now's row, laid out as Discover is: a hero as wide as the
+/// screen with the holiday's clips (FestivalHero.swift), then rows of its films, its live channels, its songs and the
+/// subscriptions it offers. The holiday's weather drifts over all of it, the far flakes behind the rows and a few near
+/// ones in front.
 struct FestivalPage: View {
     let festival: FestivalFeed.Festival
-    @Environment(Store.self) private var store
     @State private var festivals = Festivals.shared
     @State private var motion: FestivalMotion
+    @State private var player = FestivalHeroPlayer()
+    @State private var scroll = FestivalScroll()
+    @State private var selection = 0
+    @State private var onScreen = false
+    #if os(macOS)
+    /// Scrolled past the hero's foot: the toolbar's scroll edge comes back.
+    @State private var pastHero = false
+    #endif
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -190,55 +178,137 @@ struct FestivalPage: View {
         _motion = State(initialValue: FestivalMotion(style: festival.style))
     }
 
+    private var heroes: [FestivalFeed.Hero] { festival.heroes ?? [] }
     private var animates: Bool { !reduceMotion && !scenePhase.hidesApp }
 
     var body: some View {
-        let offers = festivals.offers(festival)
-        ScrollView {
-            VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-                FestivalBanner(festival: festival, large: true, motion: motion)
-                if festival.live?.isEmpty == false { FestivalLiveSection(festival: festival) }
-                if let picks = festival.picks, !picks.isEmpty {
-                    VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-                        FestivalHeader(title: L10n.text("Holiday Picks"))
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: DiscoverLayout.posterWidth), spacing: DiscoverLayout.spacing, alignment: .top)],
-                                  alignment: .leading, spacing: Layout.gridRowSpacing) {
-                            ForEach(picks) { FestivalPickCard(pick: $0) }
-                        }
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let heroHeight = DiscoverLayout.heroHeight(width)
+            let hero = heroes.indices.contains(selection) ? heroes[selection] : nil
+            ZStack(alignment: .top) {
+                FestivalHeroBackdrop(festival: festival, hero: hero, player: player, motion: motion, scroll: scroll,
+                                     size: CGSize(width: width, height: heroHeight), active: onScreen && scenePhase == .active, animates: animates)
+                FestivalWeather(style: festival.style, motion: motion, layers: 0...1, animates: animates)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 30) {
+                        FestivalHeroPager(festival: festival, heroes: heroes, selection: $selection, player: player, motion: motion)
+                            .frame(width: width, height: heroHeight)
+                            .tvFocusSection()
+                        FestivalRows(festival: festival)
                     }
-                    .tvFocusSection()
+                    .padding(.bottom, 28)
+                    .modifier(DiscoverScrollReader(space: "festivalScroll"))
                 }
-                // Music only where the app has its Music section (App Store builds before a subscription don't).
-                if let songs = festival.music, !songs.isEmpty, !store.hiddenSections.contains(.music) {
-                    FestivalMusicSection(songs: songs)
-                }
-                if !offers.isEmpty {
-                    VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-                        FestivalHeader(title: L10n.text("Holiday Subscriptions"))
-                        ForEach(offers) { FestivalOfferRow(offer: $0) }
-                    }
-                    .tvFocusSection()
-                }
+                .coordinateSpace(name: "festivalScroll")
+                .modifier(DiscoverScrollObserver { value in
+                    // Past the hero nothing follows the scroll, so the offset stops there (as Discover's does, #3412).
+                    let y = min(value, heroHeight)
+                    if scroll.y != y { scroll.y = y }
+                    #if os(macOS)
+                    let past = heroHeight > 0 && value > heroHeight - 140
+                    if pastHero != past { pastHero = past }
+                    #endif
+                })
+                .scrollIndicators(.hidden)
             }
-            .pageContainer()
+            // The clip for the hero's shape: an upright one on a phone held upright.
+            .task(id: hero?.video(upright: heroHeight > width)) { await player.load(hero?.video(upright: heroHeight > width)) }
         }
-        .scrollIndicators(.hidden)
-        // The weather's far layers drift behind the page's cards, its near layer, sparse and out of focus, in front.
-        .background { FestivalWeather(style: festival.style, motion: motion, layers: 0...1, animates: animates) }
+        .background { ThemeCanvas(palette: ColorTheme(festival.style).palette, dark: true).ignoresSafeArea() }
         .overlay { FestivalWeather(style: festival.style, motion: motion, layers: 2...2, animates: animates) }
-        .screenBackdrop()
-        .screenTitle(festival.title.text())
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .navigationTitle("")
+        #if os(tvOS)
+        .toolbar(.hidden, for: .navigationBar)
+        .ignoresSafeArea()
+        #else
+        #if os(iOS)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        #endif
+        // The hero runs under the status and navigation bars, as Discover's does.
+        .ignoresSafeArea(edges: .top)
+        #endif
+        #if os(macOS)
+        .heroUnderToolbar(!pastHero, scheme: .dark)
+        #endif
         .musicPlayerInset()
-        .onAppear { motion.start() }
-        .onDisappear { motion.stop() }
+        .onAppear { onScreen = true; motion.start() }
+        .onDisappear { onScreen = false; motion.stop(); player.setActive(false) }
         .onChange(of: animates) { _, animates in animates ? motion.start() : motion.stop() }
+        .onAppear {
+            // Each clip loops until it comes round, then the next one plays.
+            player.looped = { [heroes] in
+                guard heroes.count > 1 else { return }
+                withAnimation(.easeInOut(duration: 0.35)) { selection = (selection + 1) % heroes.count }
+            }
+        }
     }
 }
 
+/// The page under the hero: the holiday's films, live channels, songs and subscriptions, as Discover's rows.
+private struct FestivalRows: View {
+    let festival: FestivalFeed.Festival
+    @Environment(Store.self) private var store
+    @State private var festivals = Festivals.shared
+
+    var body: some View {
+        let offers = festivals.offers(festival)
+        VStack(alignment: .leading, spacing: 30) {
+            if let picks = festival.picks, !picks.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    FestivalHeader(title: L10n.text("Holiday Picks"))
+                    #if os(tvOS)
+                    WatchNowTVRow { ForEach(picks) { FestivalPickCard(pick: $0) } }
+                    #else
+                    DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
+                        LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
+                            ForEach(picks) { pick in
+                                RouteLink { DiscoverDetailView(item: pick.catalogItem) } label: {
+                                    DiscoverTile(item: pick.catalogItem).frame(width: DiscoverLayout.posterWidth)
+                                }
+                                .tmdbCardButton()
+                                .accessibilityIdentifier("festival.pick." + pick.id)
+                            }
+                        }
+                        .padding(.horizontal, DiscoverLayout.gutter)
+                    }
+                    #endif
+                }
+                .tvFocusSection()
+            }
+            if festival.live?.isEmpty == false { FestivalLiveSection(festival: festival) }
+            // Music only where the app has its Music section (App Store builds before a subscription don't).
+            if let songs = festival.music, !songs.isEmpty, !store.hiddenSections.contains(.music) {
+                FestivalMusicSection(songs: songs)
+            }
+            if !offers.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    FestivalHeader(title: L10n.text("Holiday Subscriptions"))
+                    VStack(spacing: 12) { ForEach(offers) { FestivalOfferRow(offer: $0) } }
+                        .padding(.horizontal, DiscoverLayout.gutter)
+                }
+                .tvFocusSection()
+            }
+        }
+    }
+}
+
+/// A row's heading, as Discover's.
 private struct FestivalHeader: View {
     let title: String
+    var trailing: AnyView?
     var body: some View {
-        Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.system(size: DiscoverLayout.heading, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            trailing
+        }
+        .frame(height: DiscoverLayout.headingHeight, alignment: .top)
+        .padding(.horizontal, DiscoverLayout.gutter)
     }
 }
 
@@ -253,7 +323,7 @@ private struct FestivalLiveSection: View {
         Group {
             if let channels = festivals.liveChannels {
                 if !channels.isEmpty {
-                    VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                    VStack(alignment: .leading, spacing: 0) {
                         FestivalHeader(title: L10n.text("Holiday Live TV"))
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
                             ForEach(channels) { channel in
@@ -262,11 +332,12 @@ private struct FestivalLiveSection: View {
                                 }
                             }
                         }
+                        .padding(.horizontal, DiscoverLayout.gutter)
                     }
                     .tvFocusSection()
                 }
             } else {
-                VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                VStack(alignment: .leading, spacing: 0) {
                     FestivalHeader(title: L10n.text("Holiday Live TV"))
                     ProgressView().frame(maxWidth: .infinity, minHeight: 60)
                 }
@@ -276,69 +347,77 @@ private struct FestivalLiveSection: View {
     }
 }
 
-/// The holiday's songs: Play All, or one and the ones after it. Each is looked for in the catalogs as it comes up.
+/// The holiday's songs as a row of covers: Play All, or one and the ones after it. Each is looked for in the catalogs
+/// as it comes up.
 private struct FestivalMusicSection: View {
     let songs: [FestivalFeed.Song]
     @Environment(Store.self) private var store
     @State private var festivals = Festivals.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            HStack(alignment: .firstTextBaseline) {
-                FestivalHeader(title: L10n.text("Holiday Music"))
-                Spacer(minLength: 12)
-                Button { festivals.playSongs(songs, from: 0, on: store.music) } label: {
-                    Label(L10n.text("Play All"), systemImage: "play.fill")
-                }
-                #if !os(tvOS)
-                .buttonStyle(.bordered).buttonBorderShape(.capsule)
-                #endif
-                .accessibilityIdentifier("festival.music.playAll")
+        VStack(alignment: .leading, spacing: 0) {
+            FestivalHeader(title: L10n.text("Holiday Music"), trailing: AnyView(playAll))
+            #if os(tvOS)
+            WatchNowTVRow { covers }
+            #else
+            DiscoverRail(arrowCenter: DiscoverLayout.posterWidth / 2) {
+                LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) { covers }
+                    .padding(.horizontal, DiscoverLayout.gutter)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
-                ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                    FestivalSongRow(song: song) { festivals.playSongs(songs, from: index, on: store.music) }
-                }
-            }
+            #endif
         }
         .tvFocusSection()
     }
+
+    @ViewBuilder private var covers: some View {
+        ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+            FestivalSongCard(song: song) { festivals.playSongs(songs, from: index, on: store.music) }
+        }
+    }
+
+    private var playAll: some View {
+        Button { festivals.playSongs(songs, from: 0, on: store.music) } label: {
+            Label(L10n.text("Play All"), systemImage: "play.fill").font(.system(size: DiscoverLayout.secondary + 1, weight: .semibold))
+        }
+        #if !os(tvOS)
+        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+        #endif
+        .accessibilityIdentifier("festival.music.playAll")
+    }
 }
 
-private struct FestivalSongRow: View {
+/// A song's cover with its title and artists under it, as Discover's tiles; while it's being looked for, a spinner on it.
+private struct FestivalSongCard: View {
     let song: FestivalFeed.Song
     let play: () -> Void
     @State private var festivals = Festivals.shared
-    #if os(tvOS)
-    private let artwork: CGFloat = 80
-    #else
-    private let artwork: CGFloat = 50
-    #endif
+    private var side: CGFloat { DiscoverLayout.posterWidth }
 
     var body: some View {
         let missing = festivals.missingSongs.contains(song.id)
         Button(action: play) {
-            HStack(spacing: 14) {
-                MusicArtwork(url: festivals.songs[song.id]?.artwork ?? song.cover, size: artwork)
-                    .frame(width: artwork, height: artwork)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(song.title).font(.headline).foregroundStyle(.primary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                MusicArtwork(url: festivals.songs[song.id]?.artwork ?? song.cover, size: side)
+                    .frame(width: side, height: side)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
+                    .overlay {
+                        if festivals.findingSong == song.id {
+                            ProgressView().padding(10).glassSurface(.regular, in: Circle())
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(song.title).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                     Text(missing ? L10n.text("Not found in music sources") : song.artists.joined(separator: " / "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.system(size: DiscoverLayout.secondary)).foregroundStyle(.white.opacity(0.56)).lineLimit(1)
                 }
-                Spacer(minLength: 0)
-                if festivals.findingSong == song.id {
-                    ProgressView()
-                } else if !missing {
-                    Image(systemName: "play.fill").font(.callout).foregroundStyle(.secondary)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: DiscoverLayout.captionHeight)
             }
-            .contentShape(Rectangle())
+            .frame(width: side)
         }
-        .rowCardButton()
+        .cardButton()
         .disabled(missing)
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .contentPanel()
         .opacity(missing ? 0.55 : 1)
         .accessibilityIdentifier("festival.song." + song.title)
     }

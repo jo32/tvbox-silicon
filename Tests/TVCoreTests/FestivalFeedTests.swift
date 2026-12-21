@@ -77,6 +77,22 @@ private func feed(_ json: String) throws -> FestivalFeed {
     #expect(song.importSong.title == "Happy New Year" && song.importSong.artists == ["ABBA"])
 }
 
+@Test func festivalReadsHeroClips() throws {
+    let decoded = try feed("""
+    {"festivals": [{"id": "x", "style": "christmas", "title": {"en": "Hi"}, "end": "2030-01-01",
+      "heroes": [{"id": "sled", "video": "https://example.com/sled.mp4", "portraitVideo": "https://example.com/sled-tall.mp4",
+                  "title": {"en": "Merry Christmas"}},
+                 {"id": "tree", "video": "https://example.com/tree.mp4"}]}]}
+    """)
+    let heroes = try #require(decoded.festivals.first?.heroes)
+    #expect(heroes.map(\.id) == ["sled", "tree"])
+    #expect(heroes[0].video(upright: true).lastPathComponent == "sled-tall.mp4")
+    #expect(heroes[0].video(upright: false).lastPathComponent == "sled.mp4")
+    // Without an upright clip a phone shows the wide one.
+    #expect(heroes[1].video(upright: true).lastPathComponent == "tree.mp4")
+    #expect(heroes[0].title?.text(language: "en") == "Merry Christmas" && heroes[1].title == nil)
+}
+
 /// The published file: a mistake there would take every holiday away, so check what a test can.
 @Test func websiteFestivalsAreValid() throws {
     let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../website/public/festivals.json")
@@ -102,6 +118,11 @@ private func feed(_ json: String) throws -> FestivalFeed {
             #expect(!FestivalFeed.LiveChannel.key(channel.name).isEmpty, "\(festival.id): a live channel needs a name")
             if let url = channel.url { #expect(url.scheme != nil, "\(festival.id): \(channel.name)'s url is not an address") }
         }
+        for hero in festival.heroes ?? [] {
+            #expect(hero.video.scheme == "https" && hero.portraitVideo.map { $0.scheme == "https" } != false,
+                    "\(festival.id): clip \(hero.id) needs https videos")
+        }
+        #expect(Set((festival.heroes ?? []).map(\.id)).count == (festival.heroes ?? []).count, "\(festival.id): a clip is listed twice")
         for song in festival.music ?? [] {
             #expect(!song.title.isEmpty && !song.artists.isEmpty, "\(festival.id): a song needs a title and an artist")
             if let cover = song.cover { #expect(cover.scheme == "https", "\(festival.id): \(song.title) needs an https cover") }

@@ -21,6 +21,8 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         /// The greeting ("Merry Christmas") and a line under it.
         public var title: LocalizedText
         public var subtitle: LocalizedText?
+        /// Clips at the top of the holiday's page (the app's mascot celebrating), played muted one after another.
+        public var heroes: [Hero]?
         /// Films and shows for the holiday, as TMDB titles: they open on Discover's page, which finds them on the
         /// viewer's sources.
         public var picks: [Pick]?
@@ -40,13 +42,33 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         public var start: String?
         public var end: String?
 
-        public init(id: String, style: Style, title: LocalizedText, subtitle: LocalizedText? = nil, picks: [Pick]? = nil,
+        public init(id: String, style: Style, title: LocalizedText, subtitle: LocalizedText? = nil, heroes: [Hero]? = nil, picks: [Pick]? = nil,
                     live: [LiveChannel]? = nil, music: [Song]? = nil, subscriptions: [Offer]? = nil, platforms: [String]? = nil, channels: [String]? = nil, start: String?, end: String?) {
-            self.id = id; self.style = style; self.title = title; self.subtitle = subtitle; self.picks = picks
+            self.id = id; self.style = style; self.title = title; self.subtitle = subtitle; self.heroes = heroes; self.picks = picks
             self.live = live; self.music = music
             self.subscriptions = subscriptions; self.platforms = platforms; self.channels = channels
             self.start = start; self.end = end
         }
+    }
+
+    /// A clip at the top of the holiday's page, as Discover's hero shows a trailer: an MP4 (H.264 or HEVC) on our own
+    /// site, downloaded once and looped muted until the next clip; the viewer can turn its sound on.
+    public struct Hero: Codable, Sendable, Equatable, Identifiable {
+        public var id: String
+        /// A 16:9 clip: Apple TV, the Mac, iPad, and phones held sideways.
+        public var video: URL
+        /// An upright clip (9:16 or 2:3) for phones held upright; without one they show the middle of `video`.
+        public var portraitVideo: URL?
+        /// Shown over the clip, in place of the holiday's greeting and its line.
+        public var title: LocalizedText?
+        public var subtitle: LocalizedText?
+
+        public init(id: String, video: URL, portraitVideo: URL? = nil, title: LocalizedText? = nil, subtitle: LocalizedText? = nil) {
+            self.id = id; self.video = video; self.portraitVideo = portraitVideo; self.title = title; self.subtitle = subtitle
+        }
+
+        /// The clip for a picture `upright` (taller than wide) or not.
+        public func video(upright: Bool) -> URL { upright ? portraitVideo ?? video : video }
     }
 
     public struct Pick: Codable, Sendable, Equatable, Identifiable {
