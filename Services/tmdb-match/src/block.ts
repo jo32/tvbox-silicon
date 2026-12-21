@@ -1,22 +1,23 @@
-// Clients banned outright, by User-Agent (README "Banned clients"). BLOCKED_AGENTS: comma-separated, case-insensitive
-// prefixes of the User-Agent header, e.g. "CarAuto/" (12-21: one Tencent Cloud server relaying ~10k requests a day
-// under "CarAuto/1.0 (iOS)"). Checked before anything else, pictures included; refused with 403 code 40301.
+// Clients banned outright, by User-Agent. BLOCKED_AGENTS is a Worker secret (wrangler secret put), not in this repo:
+// comma-separated, case-insensitive; an entry matches the start of the User-Agent, or anywhere when it begins with "*".
+// Checked before anything else, pictures included. A banned request gets a bare 404, the same as an unknown path:
+// nothing says why.
 
 export interface BlockEnv {
   BLOCKED_AGENTS?: string;
 }
 
-export function blockedAgent(userAgent: string | null, list: string | undefined): string | undefined {
+export function blockedAgent(userAgent: string | null, list: string | undefined): boolean {
   const agent = (userAgent ?? "").trim().toLowerCase();
-  if (!agent) return undefined;
-  return (list ?? "").split(",").map((entry) => entry.trim()).find((prefix) => prefix && agent.startsWith(prefix.toLowerCase()));
+  if (!agent) return false;
+  return (list ?? "").split(",").some((raw) => {
+    const entry = raw.trim().toLowerCase();
+    if (entry.startsWith("*")) return entry.length > 1 && agent.includes(entry.slice(1));
+    return entry !== "" && agent.startsWith(entry);
+  });
 }
 
 // A response to send instead, or undefined to go on.
 export function blockClient(request: Request, env: BlockEnv): Response | undefined {
-  if (!blockedAgent(request.headers.get("user-agent"), env.BLOCKED_AGENTS)) return undefined;
-  return Response.json(
-    { error: "blocked", code: 40301, reason: "banned-client", message: "This client may not use Yingxia's service. 此客户端不得使用映匣的服务。" },
-    { status: 403, headers: { "cache-control": "no-store", "x-yingxia-limit": "40301 banned-client" } },
-  );
+  return blockedAgent(request.headers.get("user-agent"), env.BLOCKED_AGENTS) ? new Response(null, { status: 404 }) : undefined;
 }

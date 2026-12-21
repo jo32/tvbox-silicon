@@ -245,8 +245,8 @@ The number: 12-21 an attested install made about 90 requests a day here (3.9 per
 App IDs: median 67, at most 361), so `DAILY_LIMIT` = 500 ≈ 5×. `DAILY_LIMIT_MODE`: enforce | count | off.
 `DAILY_LIMIT_ALLOW`: keys never limited, comma-separated. The daily cron drops rows older than a week.
 
-A refused request: 429, `Retry-After`, header `X-Yingxia-Limit: <code> <reason>`, body
-`{"error": "daily-limit", "code", "reason", "limit", "retryAfter", "message"}` (message in English + Chinese):
+A refused request: 429, `Retry-After`, body `{"error": "daily-limit", "code", "retryAfter", "message"}`. One message for
+every code; the response never names the reason:
 
 | code | reason | the request |
 |------|--------|-------------|
@@ -257,9 +257,8 @@ A refused request: 429, `Retry-After`, header `X-Yingxia-Limit: <code> <reason>`
 
 ### Banned clients
 
-`BLOCKED_AGENTS` (src/block.ts): User-Agent prefixes refused outright, case-insensitive, comma-separated, before any
-other check (pictures too): 403 `{"error": "blocked", "code": 40301, "reason": "banned-client"}`. Now `CarAuto/`:
-one Tencent Cloud server (154.8.220.238) that relayed ~10k requests a day as "CarAuto/1.0 (iOS)" (12-21).
+`BLOCKED_AGENTS` (src/block.ts) is a Worker secret, not in this repo: User-Agent prefixes (or `*substring`) refused
+before any other check, pictures too, with a bare 404. Set it with `wrangler secret put BLOCKED_AGENTS`.
 
 Who hit it:
 
