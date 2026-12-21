@@ -352,8 +352,10 @@ struct NovelExploreBrowse: View {
                     if let heading = group.heading {
                         Text(ContentText.display(heading)).font(.headline).foregroundStyle(.secondary)
                     }
+                    // Lazy: a source may list hundreds of categories (起点中文 has 326), and a chip for each drawn at
+                    // once held the main thread for seconds when the page opened (owner, 12-22).
                     ChipRow {
-                        HStack(spacing: 10) {
+                        LazyHStack(spacing: 10) {
                             ForEach(group.entries, id: \.key) { entry in
                                 Chip(title: ContentText.display(entry.kind.title), selected: entry.key == currentKey) { selected = entry.key }
                             }
@@ -362,7 +364,7 @@ struct NovelExploreBrowse: View {
                 }
             } else if lists.count > 1 {
                 ChipRow {
-                    HStack(spacing: 10) {
+                    LazyHStack(spacing: 10) {
                         ForEach(orderedLists, id: \.key) { entry in
                             let pinned = appStore.pinnedTabs.contains(scope: listPinScope, id: entry.key)
                             Chip(title: ContentText.display(entry.kind.title), selected: entry.key == currentKey, symbol: pinned ? "pin.fill" : nil) { selected = entry.key }

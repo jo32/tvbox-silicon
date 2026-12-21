@@ -220,7 +220,13 @@ import TVCore
     private func recompute() {
         enabledSources = sources.filter { enabledKeys.contains($0.key) }
         searchable = enabledSources.filter(\.searchable)
+        #if os(tvOS)
+        // Apple TV's Novels browses books only: audiobook sources (听书) filled its source list and their recordings
+        // didn't belong there (owner, 12-22). Search still finds their titles.
+        explorable = enabledSources.filter { $0.explorable && !$0.isAudio }
+        #else
         explorable = enabledSources.filter(\.explorable)
+        #endif
         var counts: [String: Int] = [:]
         for source in searchable { for group in source.groups { counts[group, default: 0] += 1 } }
         searchGroups = counts.map { (name: $0.key, count: $0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
