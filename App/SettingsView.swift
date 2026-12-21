@@ -1232,6 +1232,16 @@ struct FormSettingsView: View {
             } header: {
                 Text(L10n.text("Library"))
             }
+            // One categorised home for the reader's gestures, pages and text (#8192 follow-up), instead of entries
+            // scattered between the reader's panel and Settings. The reader still has its own quick controls.
+            Section {
+                FormLink(symbol: "book.pages", tint: .indigo, title: L10n.text("Novel Reading"),
+                         subtitle: L10n.text("Gestures, pages and text")) { NovelReadingSettingsView() }
+                    .accessibilityIdentifier("settings.novelReading")
+                    .settingsAnchor(.novelReading)
+            } header: {
+                Text(L10n.text("Reading"))
+            }
             // Two tiles side by side, so the way to the developer reads as a place, not two more rows.
             Section {
                 HStack(spacing: 12) {
@@ -2003,6 +2013,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case livePlugins
     case comicSources
     case bookSources
+    /// Novel Reading settings: gestures, pages and text (#8192 follow-up).
+    case novelReading
     case extra(SubscriptionExtra)
     case bilibili
     case douyin
@@ -2406,6 +2418,8 @@ private extension FormSettingsView {
             add(.bookSources, title: L10n.text("Book Sources"), section: L10n.text("Novels"),
                 keywords: ["novel", "book", "legado", "小说", "书源"])
         }
+        add(.novelReading, title: L10n.text("Novel Reading"), section: L10n.text("Reading"),
+            keywords: ["novel", "book", "read", "back", "swipe", "小说", "听书", "返回", "阅读"])
 
         if store.extrasUnlocked {
             add(.bilibili, title: L10n.text("Bilibili"), section: secSubs, subtitle: bilibiliSummary,
@@ -4442,6 +4456,8 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Sidebar")) { TVSidebarSettingsView() }
                     .accessibilityIdentifier("settings.sidebar")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
+                TVSettingsLink(title: L10n.text("Novel Reading")) { NovelReadingSettingsView() }
+                    .accessibilityIdentifier("settings.novelReading")
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                 TVSettingsLink(title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) { ColorThemeSettingsView() }

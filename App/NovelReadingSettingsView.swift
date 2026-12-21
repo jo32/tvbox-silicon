@@ -1,0 +1,156 @@
+import SwiftUI
+import TVCore
+
+/// The reader's settings in one place under Settings (#8192 follow-up): the gestures and options that used to be
+/// reachable only from the reader's bottom panel, grouped by what they change. The reader panel keeps its own quick
+/// controls and a link here, so nothing is taken away and there is a single, categorised home for the values.
+/// Every value lives in `NovelStore`, so this page and the reader edit the same settings and defaults.
+struct NovelReadingSettingsView: View {
+    @State private var store = NovelStore.shared
+    @State private var fonts = NovelFonts.shared
+
+    var body: some View {
+        SettingsPage(title: L10n.text("Novel Reading"), symbol: "book.pages", subtitle: L10n.text("Gestures, pages and text")) {
+            backSection
+            pageSection
+            textSection
+            appearanceSection
+            resetSection
+        }
+        .task { fonts.prepare(store.font) }
+    }
+
+    // MARK: Back gestures
+
+    private var backSection: some View {
+        SettingsGroup(title: L10n.text("Back Gestures"),
+                      footer: L10n.text("Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls.")) {
+            Toggle(isOn: $store.swipeBack) {
+                FormLabel(symbol: "arrow.right.to.line", tint: .indigo,
+                          title: L10n.text("Swipe from Left Edge to Go Back"),
+                          subtitle: L10n.text("Drag right from the left edge to leave the book."))
+            }
+            .settingsSwitch()
+            .accessibilityIdentifier("settings.novel.swipeBack")
+            Toggle(isOn: $store.swipeUpBack) {
+                FormLabel(symbol: "arrow.up.to.line", tint: .indigo,
+                          title: L10n.text("Swipe Up from Bottom Edge to Go Back"),
+                          subtitle: L10n.text("Drag up from the bottom edge to leave the book."))
+            }
+            .settingsSwitch()
+            .accessibilityIdentifier("settings.novel.swipeUpBack")
+        }
+    }
+
+    // MARK: Pages and scroll
+
+    private var pageSection: some View {
+        SettingsGroup(title: L10n.text("Pages & Scrolling")) {
+            Picker(selection: $store.pageTurn) {
+                ForEach(NovelPageTurn.allCases) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "book.pages", tint: .cyan, title: L10n.text("Reading Layout"))
+            }
+            .accessibilityIdentifier("settings.novel.pageTurn")
+            #if os(iOS)
+            if store.pageTurn == .pages {
+                Picker(selection: $store.curl) {
+                    Text(L10n.text("Slide")).tag(false)
+                    Text(L10n.text("Curl")).tag(true)
+                } label: {
+                    FormLabel(symbol: "book.pages", tint: .cyan, title: L10n.text("Page Turn"))
+                }
+            }
+            #endif
+            #if !os(tvOS)
+            Toggle(isOn: $store.tapToTurn) {
+                FormLabel(symbol: "hand.tap", tint: .teal, title: L10n.text("Tap to Turn Pages"))
+            }
+            .settingsSwitch()
+            if store.tapToTurn, store.pageTurn == .pages {
+                Picker(selection: $store.tapTurnMode) {
+                    ForEach(NovelTapTurnMode.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "arrow.left.and.right", tint: .teal, title: L10n.text("Tap Turn Direction"))
+                }
+            }
+            #endif
+            Stepper(value: $store.autoAdvancePagesPerMinute, in: NovelStore.autoAdvanceRange, step: 1) {
+                FormLabel(symbol: "timer", tint: .orange, title: L10n.text("Automatic Reading Speed"),
+                          subtitle: "\(Int(store.autoAdvancePagesPerMinute)) \(L10n.text("pages per minute"))")
+            }
+            .accessibilityIdentifier("settings.novel.autoSpeed")
+        }
+    }
+
+    // MARK: Text
+
+    private var textSection: some View {
+        SettingsGroup(title: L10n.text("Text & Spacing")) {
+            Stepper(value: $store.fontSize, in: NovelStore.fontRange, step: 1) {
+                FormLabel(symbol: "textformat.size", tint: .purple, title: L10n.text("Font Size"), subtitle: "\(Int(store.fontSize))")
+            }
+            Stepper(value: $store.lineHeight, in: NovelStore.lineHeightRange, step: 0.05) {
+                FormLabel(symbol: "line.3.horizontal", tint: .purple, title: L10n.text("Line Spacing"),
+                          subtitle: String(format: "%.2f", store.lineHeight))
+            }
+            Stepper(value: $store.paragraphSpacing, in: NovelStore.paragraphSpacingRange, step: 0.1) {
+                FormLabel(symbol: "paragraphsign", tint: .purple, title: L10n.text("Paragraph Spacing"),
+                          subtitle: String(format: "%.1f", store.paragraphSpacing))
+            }
+            Stepper(value: $store.margin, in: NovelStore.marginRange, step: 2) {
+                FormLabel(symbol: "arrow.left.and.right.square", tint: .purple, title: L10n.text("Side Margins"), subtitle: "\(Int(store.margin))")
+            }
+            Stepper(value: $store.verticalMargin, in: NovelStore.verticalMarginRange, step: 2) {
+                FormLabel(symbol: "arrow.up.and.down.square", tint: .purple, title: L10n.text("Top & Bottom"), subtitle: "\(Int(store.verticalMargin))")
+            }
+            Picker(selection: $store.script) {
+                Text(L10n.text("Original Text")).tag(NovelScript.original)
+                Text(L10n.text("Traditional")).tag(NovelScript.traditional)
+                Text(L10n.text("Simplified")).tag(NovelScript.simplified)
+            } label: {
+                FormLabel(symbol: "character", tint: .purple, title: L10n.text("Chinese Script"))
+            }
+        }
+    }
+
+    // MARK: Appearance
+
+    private var appearanceSection: some View {
+        SettingsGroup(title: L10n.text("Theme & Background")) {
+            Picker(selection: $store.appearance) {
+                ForEach(NovelAppearance.allCases) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "circle.lefthalf.filled", tint: .pink, title: L10n.text("Appearance"))
+            }
+            Picker(selection: $store.theme) {
+                ForEach(NovelTheme.allCases) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "paintpalette", tint: .pink, title: L10n.text("Theme"))
+            }
+            Picker(selection: $store.textColor) {
+                ForEach(NovelTextColor.allCases) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "textformat", tint: .pink, title: L10n.text("Text Colour"))
+            }
+            Picker(selection: $store.pageColor) {
+                ForEach(NovelPageColor.allCases) { Text($0.title).tag($0) }
+            } label: {
+                FormLabel(symbol: "square.fill", tint: .pink, title: L10n.text("Page Colour"))
+            }
+            Toggle(isOn: $store.alwaysShowStatusBar) {
+                FormLabel(symbol: "menu.bars.show", tint: .gray, title: L10n.text("Always Show Status Bar"))
+            }
+            .settingsSwitch()
+        }
+    }
+
+    private var resetSection: some View {
+        SettingsGroup(footer: L10n.text("Resets only reading settings to their defaults. Books, sources and the bookshelf are left alone.")) {
+            Button { store.resetReaderSettings() } label: {
+                FormLabel(symbol: "arrow.counterclockwise", tint: .red, title: L10n.text("Reset Reading Settings"))
+            }
+            .accessibilityIdentifier("settings.novel.reset")
+        }
+    }
+}

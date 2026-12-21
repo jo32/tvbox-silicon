@@ -4671,3 +4671,22 @@
 "Not found in music sources" = "音樂來源裡沒有找到";
 "Play All" = "全部播放";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "在聖誕、新年、新春等節日期間，App 會換上節日的配色和裝飾，節日過後恢復你的主題。在下方選擇一個主題，可在下個節日前關閉目前的節日主題。「節日頁面」可把節日的直播、影片和音樂放在「節日」標籤頁，或放在「立即觀看」的一列裡。";
+
+"Novel Reading" = "小說閱讀";
+"Gestures, pages and text" = "手勢、翻頁與文字";
+"Back Gestures" = "返回手勢";
+"Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "從螢幕邊緣內開始滑動。在本文區域滑動仍會翻頁，縱向滑動仍會捲動章節。";
+"Swipe from Left Edge to Go Back" = "從左邊緣滑動返回";
+"Drag right from the left edge to leave the book." = "從左邊緣向右拖動即可離開本書。";
+"Swipe Up from Bottom Edge to Go Back" = "從底部邊緣上滑返回";
+"Drag up from the bottom edge to leave the book." = "從底部邊緣向上拖動即可離開本書。";
+"Pages & Scrolling" = "翻頁與捲動";
+"Reading Layout" = "閱讀排版";
+"Automatic Reading Speed" = "自動閱讀速度";
+"pages per minute" = "頁/分鐘";
+"Text & Spacing" = "文字與間距";
+"Theme & Background" = "主題與背景";
+"Text Colour" = "文字顏色";
+"Page Colour" = "頁面顏色";
+"Resets only reading settings to their defaults. Books, sources and the bookshelf are left alone." = "僅將閱讀設定回復為預設值，不影響書籍、書源和書架。";
+"Reset Reading Settings" = "重置閱讀設定";

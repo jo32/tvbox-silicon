@@ -4673,3 +4673,22 @@
 "Not found in music sources" = "音楽ソースに見つかりません";
 "Play All" = "すべて再生";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。「祝日のページ」で、祝日のライブ、映画、音楽を「祝日」タブか、「今すぐ観る」の列に置けます。";
+
+"Novel Reading" = "小説リーディング";
+"Gestures, pages and text" = "ジェスチャ、ページと文字";
+"Back Gestures" = "戻るジェスチャ";
+"Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "画面の端からドラッグしてください。本文内での横スワイプはページ送り、縦スワイプはスクロールのままです。";
+"Swipe from Left Edge to Go Back" = "左端からスワイプして戻る";
+"Drag right from the left edge to leave the book." = "左端から右へドラッグすると本を閉じます。";
+"Swipe Up from Bottom Edge to Go Back" = "下端から上にスワイプして戻る";
+"Drag up from the bottom edge to leave the book." = "下端から上へドラッグすると本を閉じます。";
+"Pages & Scrolling" = "ページとスクロール";
+"Reading Layout" = "読書レイアウト";
+"Automatic Reading Speed" = "自動読み上げ速度";
+"pages per minute" = "ページ/分";
+"Text & Spacing" = "文字と間隔";
+"Theme & Background" = "テーマと背景";
+"Text Colour" = "文字色";
+"Page Colour" = "ページ色";
+"Resets only reading settings to their defaults. Books, sources and the bookshelf are left alone." = "読書設定だけを初期値に戻します。書籍、書源、本棚には影響しません。";
+"Reset Reading Settings" = "読書設定をリセット";
