@@ -84,8 +84,8 @@ struct SourceFolderMenu: View {
     }
 }
 
-/// Add Sources, Rename and Delete for a group, in its card's or chip's menu. Add Sources opens a sheet, which never
-/// settles over a pushed Apple TV page (#272): there sources move in one at a time, from their own menus.
+/// Add Sources, Rename, Move Up or Down and Delete for a group, in its card's or chip's menu. Add Sources opens a sheet,
+/// which never settles over a pushed Apple TV page (#272): there sources move in one at a time, from their own menus.
 struct SourceFolderActions: View {
     @Environment(Store.self) private var store
     let folder: SourceFolder
@@ -99,6 +99,23 @@ struct SourceFolderActions: View {
         }
         #endif
         Button { rename(folder) } label: { Label(L10n.text("Rename Group…"), menuIcon: "pencil") }
+        // Groups line up as the viewer puts them (#7545), as subscriptions do from their cards' menus; Apple TV
+        // included, as these are plain buttons.
+        let folders = store.sourceFolders.folders
+        if folders.count > 1, let index = folders.firstIndex(where: { $0.id == folder.id }) {
+            Button { withAnimation(.smooth) { store.sourceFolders.move(folder.id, by: -1) } } label: {
+                Label(L10n.text("Move Up"), menuIcon: "arrow.up")
+            }
+            .disabled(index == 0)
+            Button { withAnimation(.smooth) { store.sourceFolders.move(folder.id, by: 1) } } label: {
+                Label(L10n.text("Move Down"), menuIcon: "arrow.down")
+            }
+            .disabled(index == folders.count - 1)
+            Button { withAnimation(.smooth) { store.sourceFolders.move(folder.id, by: -Int.max) } } label: {
+                Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line")
+            }
+            .disabled(index == 0)
+        }
         // Deleting a group loses nothing: its sources go back to their subscriptions, so it asks no question.
         Button(role: .destructive) { withAnimation(.smooth) { store.sourceFolders.delete(folder.id) } } label: {
             Label(L10n.text("Delete Group"), menuIcon: "trash")
