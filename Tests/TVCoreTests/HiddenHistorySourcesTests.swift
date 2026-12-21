@@ -171,3 +171,10 @@ private func scratchDefaults(_ label: String) throws -> (UserDefaults, String) {
     phone.sync.flush()
     #expect(first.isEmpty)
 }
+
+@Test func historySourceIdentifiersHideSignedOrigins() {
+    let key = "https://user:password@example.org/sub?token=secret|site"
+    let id = SourceLists.accessibilityID(key)
+    #expect(id.count == 64 && id.allSatisfy(\.isHexDigit))
+    #expect(id != SourceLists.accessibilityID(key + "2"))
+}
