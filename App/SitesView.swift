@@ -271,7 +271,7 @@ struct SitesView: View {
             } else {
                 #if !os(tvOS)
                 // Every subscription off: the one opened from its card still offers Turn On.
-                if pick == nil, let entry = onlySubscription { emptySubscription(entry) } else {
+                if pick == nil, let entry = onlySubscription { emptySubscription(entry, padded: true) } else {
                     EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription from the + on the Sources tab."), fills: true)
                 }
                 #else
@@ -460,8 +460,10 @@ struct SitesView: View {
 
     #if !os(tvOS)
     /// A subscription's page with no sources to list: it's off (Turn On), or on with none loaded, failed, or every source
-    /// filed into the viewer's groups or hidden (Refresh, and the reason when it failed).
-    @ViewBuilder private func emptySubscription(_ entry: SubscriptionEntry) -> some View {
+    /// filed into the viewer's groups or hidden (Refresh, and the reason when it failed). A subscription that carries
+    /// live playlists lists those instead (#8344): a live-only subscription's page said "No Sources Yet" and offered
+    /// no way to its channels, though Now Watching showed them.
+    @ViewBuilder private func emptySubscription(_ entry: SubscriptionEntry, padded: Bool = false) -> some View {
         if !entry.enabled {
             EmptyResults(symbol: "pause.circle", title: L10n.text("Turned Off"),
                          message: L10n.text("Turn this subscription on to see its sources."),
@@ -470,6 +472,46 @@ struct SitesView: View {
             }
             .disabled(store.importing)
             .accessibilityIdentifier("sources.subscription.off")
+        } else if let document = store.documents[entry.address], !document.lives.isEmpty {
+            VStack(alignment: .leading, spacing: Layout.cardSpacing) {
+                HStack(spacing: 8) {
+                    Text(L10n.text("Live Playlists")).font(.headline).lineLimit(1)
+                    Text("\(document.lives.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                ForEach(document.lives) { source in
+                    RouteLink { ChannelListView(source: source) } label: {
+                        HStack(spacing: 14) {
+                            IconTile(symbol: "dot.radiowaves.left.and.right", tint: .red, size: 40)
+                            Text(source.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .contentPanel(cornerRadius: 22)
+                    .accessibilityIdentifier("sources.subscription.live." + source.id)
+                }
+                // The sources are still missing for a reason worth saying; a live-only subscription has none to miss.
+                if let error = store.subscriptionErrors[entry.address] {
+                    Text(error).font(.subheadline).foregroundStyle(.secondary)
+                } else if !document.sites.isEmpty {
+                    Text(L10n.text("Its sources haven't loaded, or they're all in your groups or hidden."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Button { Task { await store.refreshSubscription(entry) } } label: {
+                    Label(L10n.text("Refresh"), systemImage: "arrow.clockwise").padding(.horizontal, 8)
+                }
+                .controlButton()
+                .disabled(store.importing)
+            }
+            .padding(padded ? Layout.gutter : 0)
+            .frame(maxWidth: Layout.maxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("sources.subscription.live")
         } else {
             EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"),
                          message: store.subscriptionErrors[entry.address]
