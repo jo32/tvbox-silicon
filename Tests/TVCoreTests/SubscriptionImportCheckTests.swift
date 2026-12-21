@@ -142,16 +142,19 @@ private let channel = Channel(name: "CCTV1", url: URL(string: "https://live.exam
     // verified, and the probes after the cancel are not called.
     let subscription = makeSubscription(sites: ["a", "b", "c", "d"].map(site), lives: [live("one"), live("two")])
     let asked = Counter()
+    let secondStarted = Gate(), finish = Gate()
     let run = Task {
         await SubscriptionImportCheck.inspect(subscription, width: 1, siteProbe: { site in
             await asked.add()
             if site.key == "a" { return .working(seconds: 0.1) }
-            try? await Task.sleep(for: .seconds(30))
+            await secondStarted.open()
+            await finish.wait()
             return Task.isCancelled ? .skipped : .working(seconds: 30)
         }, liveProbe: { _ in await asked.add(); return [channel] })
     }
-    try? await Task.sleep(for: .milliseconds(200))
+    await secondStarted.wait()
     run.cancel()
+    await finish.open()
     let report = await run.value
     #expect(report.sites.map(\.site.key) == ["a", "b", "c", "d"])
     #expect(report.verifiedSites.map(\.key) == ["a"])
