@@ -106,3 +106,18 @@ private func context(_ episode: String = "1") -> PlaybackHistoryContext {
     library.recordPlayback(id: "e1", profile: "main", position: 60, duration: 600)
     #expect(library.item(id: "e1")?.watchProgress?["main"]?.position == 60)
 }
+
+@Test func incognitoNeitherCreatesNorClearsTitlePictures() throws {
+    let defaults = try #require(UserDefaults(suiteName: "picture-\(UUID())"))
+    let mode = try freshIncognito()
+    func pick(_ fill: VideoFill, _ scope: String) {
+        TitlePicture.remember(fill: fill, aspect: .original, for: scope, globalFill: .fit, globalAspect: .original,
+                              defaults: defaults, incognito: mode)
+    }
+    pick(.fill, "saved")
+    mode.isOn = true
+    pick(.fit, "saved")
+    pick(.fill, "private")
+    #expect(TitlePicture.picture(for: "saved", defaults: defaults)?.fill == .fill)
+    #expect(TitlePicture.picture(for: "private", defaults: defaults) == nil)
+}

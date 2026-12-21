@@ -867,7 +867,7 @@ struct MusicLevelGlyph: View {
                        catalogs: catalogs.isEmpty ? mine.map(\.0.platform) : catalogs)
         }
         // Lossless First passed over complete lossy audio from a source above the one playing: said so on its row.
-        if let current, preferences.quality == .losslessPreferred, current.probe.format.isLossless,
+        if let current, current.preference == .losslessPreferred, current.probe.format.isLossless,
            let playing = rows.firstIndex(where: \.isCurrent) {
             for index in rows.indices {
                 rows[index].pinned = preferences.lossyFirst.contains(rows[index].source)

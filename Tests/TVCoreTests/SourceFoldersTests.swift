@@ -380,3 +380,10 @@ private func defaults() throws -> (UserDefaults, String) {
     #expect(restored[0].name == "Second" && restored[0].position == -1)
     #expect(restored[2].position == nil)
 }
+
+@Test func olderImportsFollowPlacedAndUnplacedLocalGroups() {
+    let local = [SourceFolder(id: "a", name: "A", created: .now),
+                 SourceFolder(id: "b", name: "B", created: .now, position: 9)]
+    let imported = SourceFolder(id: "c", name: "C", created: .distantPast)
+    #expect(SourceFolders.merged(local, [imported]).map(\.id) == ["b", "a", "c"])
+}

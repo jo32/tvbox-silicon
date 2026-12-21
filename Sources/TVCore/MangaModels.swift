@@ -11,6 +11,8 @@ public struct MangaComic: Codable, Hashable, Sendable, Identifiable {
     public var description: String
     public var stars: Double?
     public var identity: String { sourceKey + "@" + id }
+    /// A spider may put its session port in the comic ID as well as the cover.
+    public var carriesPythonProxy: Bool { id.contains("/py-proxy") || cover.contains("/py-proxy") }
 
     public init(id: String, sourceKey: String, title: String, subtitle: String = "", cover: String = "", tags: [String] = [], description: String = "", stars: Double? = nil) {
         self.id = id; self.sourceKey = sourceKey; self.title = title; self.subtitle = subtitle; self.cover = cover

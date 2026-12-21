@@ -107,7 +107,8 @@ import TVCore
             save(force: true)
             prefetch()
             precacheNextChapter(after: chapter)
-        } catch {
+        } catch is CancellationError { return }
+        catch {
             guard mine == generation else { return }
             failure = error.mangaMessage
             failedOpen = (chapter, page)
@@ -711,7 +712,7 @@ struct MangaPageImage: View {
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
     private func upscale(_ shown: CGImage, tag: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
-        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width, tag: tag),
+        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width, tag: tag, foreground: true),
               !Task.isCancelled, tag == MangaPageUpscaling.cacheTag else { return }
         if fitsScreen { model.keepDecoded(better, enhanced: true, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
         image = better

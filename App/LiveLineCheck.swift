@@ -133,6 +133,8 @@ struct LiveSourceCheckView: View {
     var body: some View {
         let check = store.liveSourceCheck
         let failing = check.failing
+        let names = Dictionary(store.livePlaylistGroups(check.sources).flatMap(\.sources).map { ($0.url, $0.name) },
+                               uniquingKeysWith: { first, _ in first })
         let shown = failing.filter { !store.hiddenLiveSources.contains($0) }
         List {
             Section {
@@ -156,7 +158,7 @@ struct LiveSourceCheckView: View {
                 }
             }
             ForEach(Array(check.sources.enumerated()), id: \.element.id) { index, source in
-                row(source).accessibilityIdentifier("liveSourceCheck.\(index)")
+                row(source, name: names[source.url] ?? source.name).accessibilityIdentifier("liveSourceCheck.\(index)")
             }
         }
         .navigationTitle(L10n.text("Check Live Sources"))
@@ -188,13 +190,13 @@ struct LiveSourceCheckView: View {
     }
 
     @ViewBuilder
-    private func row(_ source: LiveSource) -> some View {
+    private func row(_ source: LiveSource, name: String) -> some View {
         let outcome = store.liveSourceCheck.outcome(source)
         let hidden = store.hiddenLiveSources.contains(source)
         HStack(spacing: 12) {
             statusIcon(outcome)
             VStack(alignment: .leading, spacing: 2) {
-                Text(source.name).lineLimit(1)
+                Text(name).lineLimit(1)
                 if let host = source.url.host() { Text(host).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 8)

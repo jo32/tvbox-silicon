@@ -285,13 +285,13 @@ struct SourceFolderPicker: View {
                             .buttonStyle(.plain)
                             .disabled(searching)
                             .accessibilityValue("\(ticked)/\(group.sites.count)")
-                            .accessibilityIdentifier("sources.group.picker.fold." + group.id)
+                            .accessibilityIdentifier("sources.group.picker.fold." + SourceLists.accessibilityID(group.id))
                             Spacer()
                             Button(L10n.text(groupAll ? "Deselect All" : "Select All")) {
                                 if groupAll { selected.subtract(groupKeys) } else { selected.formUnion(groupKeys) }
                             }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier("sources.group.picker.selectAll." + group.id)
+                            .accessibilityIdentifier("sources.group.picker.selectAll." + SourceLists.accessibilityID(group.id))
                         }
                     }
                 }

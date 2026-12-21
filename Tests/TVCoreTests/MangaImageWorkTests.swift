@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import TVCore
@@ -250,4 +251,114 @@ private func settle(_ condition: () async -> Bool) async {
     await probe.release("shown")
     for i in 0..<4 { await probe.release("\(i)") }
     for task in downloads + [shown] { _ = try await task.value }
+}
+
+@Test func mangaCoverWaitsForDelayedRewrite() async throws {
+    let probe = ImageWorkProbe()
+    let images = MangaImages(lane: MangaSearchLane()) { _, urls in
+        await probe.hold("rewrite")
+        return [urls[0]: ("https://example.org/real", [:])]
+    }
+    let token = images.expectCoverPreparation(source: "s", urls: ["raw"])
+    async let cover = images.coverRequest(source: "s", url: "raw")
+    let batch = Task {
+        defer { images.finishCoverPreparation(source: "s", token: token) }
+        await images.prepareCovers(source: "s", urls: ["raw"])
+    }
+    await probe.until(starts: 1)
+    await probe.release("rewrite")
+    await batch.value
+    let answer = try await cover
+    #expect(answer.url == "https://example.org/real")
+    #expect(await probe.starts == ["rewrite"])
+}
+
+@Test func mangaCoverFailureCanRetryWithoutCachingTheRawAddress() async throws {
+    let probe = ImageWorkProbe()
+    await probe.release("ask")
+    let images = MangaImages(lane: MangaSearchLane()) { _, urls in
+        await probe.hold("ask")
+        return await probe.starts.count == 1 ? [:] : [urls[0]: ("https://example.org/retry", [:])]
+    }
+    await #expect(throws: URLError.self) { try await images.coverRequest(source: "s", url: "raw") }
+    let answer = try await images.coverRequest(source: "s", url: "raw")
+    #expect(answer.url == "https://example.org/retry")
+}
+
+@Test func mangaReplacementAndHeadersShareWidthOne() async {
+    let probe = ImageWorkProbe(), lane = MangaSearchLane()
+    let images = MangaImages(lane: lane) { key, _ in
+        await probe.hold(key)
+        return [:]
+    }
+    let old = Task { await images.prepareCovers(source: "old", urls: ["one"], generation: 1, width: 1) }
+    await probe.until(starts: 1)
+    old.cancel()
+    let new = Task {
+        guard await lane.acquire(generation: 2, width: 1) else { return }
+        await probe.hold("search")
+        await lane.release()
+    }
+    await settle { await lane.waiting == 1 }
+    let retry = Task { try? await images.coverRequest(source: "retry", url: "two") }
+    await settle { await lane.waiting == 2 }
+    await probe.release("old")
+    await probe.until(starts: 2)
+    #expect(await probe.starts == ["old", "search"])
+    await probe.release("search")
+    await probe.release("retry")
+    _ = await old.value
+    await new.value
+    _ = await retry.value
+    #expect(await probe.peak == 1)
+}
+
+@MainActor private final class EnhancementSettings {
+    var tag = "smooth"
+}
+
+@MainActor @Test func mangaEnhancementBoundsNineForegroundJobsAndDiscardsChangedSettings() async throws {
+    let probe = ImageWorkProbe(), settings = EnhancementSettings()
+    let picture = try #require(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage())
+    let queue = MangaEnhancementQueue(currentTag: { settings.tag }) { image, width, _ in
+        if width == 1 { await probe.hold("scaling") }
+        return image
+    }
+    let active = Task { await queue.enhance(picture, width: 1, tag: "smooth") }
+    await probe.until(starts: 1)
+    var jobs: [Task<CGImage?, Never>] = []
+    for width in 2...10 {
+        jobs.append(Task { await queue.enhance(picture, width: CGFloat(width), tag: "sharp", foreground: true) })
+        await settle { @Sendable in await queue.queuedWidths.last == CGFloat(width) }
+    }
+    #expect(await queue.queuedWidths == (3...10).map { CGFloat($0) })
+    settings.tag = "sharp"
+    await probe.release("scaling")
+    #expect(await active.value == nil)
+    #expect(await jobs[0].value == nil)
+    for job in jobs.dropFirst() { #expect(await job.value === picture) }
+}
+
+@Test func mangaEnhancementCancelledPromotionRestoresPrefetchPriority() async throws {
+    let probe = ImageWorkProbe()
+    let picture = try #require(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage())
+    let queue = MangaEnhancementQueue(currentTag: { "smooth" }) { image, width, _ in
+        if width == 1 { await probe.hold("scaling") }
+        return image
+    }
+    let active = Task { await queue.enhance(picture, width: 1, tag: "smooth") }
+    await probe.until(starts: 1)
+    let first = Task { await queue.enhance(picture, width: 2, tag: "smooth") }
+    await settle { await queue.queuedWidths == [2] }
+    let second = Task { await queue.enhance(picture, width: 3, tag: "smooth") }
+    await settle { await queue.queuedWidths == [2, 3] }
+    let visible = Task { await queue.enhance(picture, width: 3, tag: "smooth", foreground: true) }
+    await settle { await queue.queuedWidths == [3, 2] }
+    visible.cancel()
+    #expect(await visible.value == nil)
+    #expect(await queue.queuedWidths == [2, 3])
+    await probe.release("scaling")
+    for job in [active, first, second] { #expect(await job.value === picture) }
 }

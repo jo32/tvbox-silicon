@@ -3233,37 +3233,50 @@ struct GlyphTile: View {
 
 /// A Kubai artwork that plays its own motion while its button is pressed (a long press holds it), under the pointer, or
 /// focused on Apple TV, as the icons do on hover on icons.kubai.design. The motion is `<name>-motion` in
-/// Assets.xcassets/Kubai: its frames side by side at 30 fps, captured in Chrome from the kubai-icons package (moving in
+/// Assets.xcassets/Kubai: two rows of frames at 60 fps, captured in Chrome from the kubai-icons package (moving in
 /// to the held pose, then back to rest). Only a playing icon loads its frames.
 private struct KubaiGlyph: View {
     let name: String
     let side: CGFloat
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var frame: Int?
+    @State private var started: Date?
     @State private var holding = false
-    @State private var playing = false
-    private static let frames = 31, held = 15
+    private var playing: Bool { started != nil }
+    private static let columns = 31, held = 30, last = 60
+
     var body: some View {
         Group {
-            if let frame {
-                Image(name + "-motion").resizable().interpolation(.high)
-                    .frame(width: side * CGFloat(Self.frames), height: side)
-                    .offset(x: -side * CGFloat(frame))
-                    .frame(width: side, height: side, alignment: .leading)
-                    .clipped()
+            if let started, !reduceMotion {
+                TimelineView(.animation(paused: holding)) { tick in
+                    let frame = holding ? Self.held : min(Self.last, max(0, Int(tick.date.timeIntervalSince(started) * 60)))
+                    Image(name + "-motion").resizable().interpolation(.high)
+                        .frame(width: side * CGFloat(Self.columns), height: side * 2)
+                        .offset(x: -side * CGFloat(frame % Self.columns), y: -side * CGFloat(frame / Self.columns))
+                        .frame(width: side, height: side, alignment: .topLeading)
+                        .clipped()
+                        .onChange(of: frame) { _, index in
+                            #if os(macOS)
+                            if active, index >= Self.held { holding = true; return }
+                            #endif
+                            if index == Self.last { self.started = active ? tick.date : nil }
+                        }
+                }
             } else {
                 Image(name).resizable().interpolation(.high).scaledToFit().frame(width: side, height: side)
             }
         }
         .onChange(of: active) { _, on in
-            holding = on
             if on { play() }
+            else if holding { started = Date().addingTimeInterval(-0.5); holding = false }
         }
-        .onAppear {
-            if active { holding = true; play() }
+        .onAppear { if active { play() } }
+        .onDisappear { stop() }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { stop() } else if active { play() }
         }
     }
+
     /// Whether this artwork has a motion strip at all: most don't (49 of the catalog's stills do), and swapping
     /// to a missing `<name>-motion` drew nothing while the row was hovered, pressed or focused (#7945). Those
     /// icons stay on their still, as they do with Reduce Motion on.
@@ -3278,23 +3291,12 @@ private struct KubaiGlyph: View {
     }
     private func play() {
         guard !reduceMotion, !playing, hasMotion else { return }
-        playing = true
-        Task { @MainActor in
-            repeat {
-                for index in 0..<Self.frames {
-                    frame = index
-                    try? await Task.sleep(for: .milliseconds(33))
-                    #if os(macOS)
-                    // Under the pointer the moved pose holds, as on the website; a click plays straight through.
-                    while index == Self.held, holding { try? await Task.sleep(for: .milliseconds(33)) }
-                    #endif
-                }
-                // A finger held down (or Apple TV focus) keeps it moving, the whole motion again and again, so a long
-                // press shows it even for icons whose motion is small; a quick tap plays it once.
-            } while holding
-            frame = nil
-            playing = false
-        }
+        started = Date()
+    }
+
+    private func stop() {
+        started = nil
+        holding = false
     }
 }
 

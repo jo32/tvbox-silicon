@@ -569,7 +569,7 @@ struct ReleaseHistoryView: View {
                     #if os(tvOS)
                     // Each feature is a row the remote can land on, which is how the page scrolls.
                     Button {} label: { row(index, feature).frame(maxWidth: .infinity, alignment: .leading) }
-                        .buttonStyle(TVReadingRowStyle())
+                        .glassRow()
                     #else
                     row(index, feature)
                     #endif

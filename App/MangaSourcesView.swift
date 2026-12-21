@@ -642,7 +642,8 @@ struct MangaSourceSettingsView: View {
             info = try await MangaRuntime.shared.info(key)
             signedIn = MangaSourceData.shared.isSignedIn(key)
             if cookies.count != info?.cookieFields.count { cookies = Array(repeating: "", count: info?.cookieFields.count ?? 0) }
-        } catch { failure = error.mangaMessage }
+        } catch is CancellationError { return }
+        catch { failure = error.mangaMessage }
     }
 
     #if !os(tvOS)

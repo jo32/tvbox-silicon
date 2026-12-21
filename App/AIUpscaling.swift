@@ -265,26 +265,16 @@ struct PlayerUpscalerMenu: View {
     }
 }
 
-/// Upscales comic pages, one at a time (a page's feature maps take a few hundred MB, and the GPU does one at a time
-/// anyway). A page waits for its models to download, shown as it is meanwhile.
+/// The worker owns the lazy engine and Core Image context. Its synchronous GPU work
+/// leaves the queue free to handle cancellations and promote the page on screen.
 actor MangaPageEnhancer {
-    static let shared = MangaPageEnhancer()
+    private static let worker = MangaPageEnhancer()
+    static let shared = MangaEnhancementQueue(currentTag: { MangaPageUpscaling.cacheTag }) { image, width, tag in
+        await worker.run(image, width: width, tag: tag)
+    }
+
     private lazy var context = CIContext()
     private var engine: AIUpscaleEngine?
-    /// Runs by picture: a page turned to while it is being upscaled ahead waits for that run rather than starting another.
-    private var running: [ObjectIdentifier: Task<CGImage?, Never>] = [:]
-
-    /// `image` upscaled to the `width` the reader decodes pages at (the screen and room to zoom) with the reader's choice, or nil when it needs none, isn't
-    /// chosen, or can't be done (the model download failed; too big a page).
-    func enhance(_ image: CGImage, width: CGFloat, tag: String) async -> CGImage? {
-        let id = ObjectIdentifier(image)
-        if let run = running[id] { return await run.value }
-        let run = Task { await self.run(image, width: width, tag: tag) }
-        running[id] = run
-        let result = await run.value
-        running[id] = nil
-        return result
-    }
 
     private func run(_ image: CGImage, width: CGFloat, tag: String) async -> CGImage? {
         guard tag == MangaPageUpscaling.cacheTag, width > 0, image.width * image.height <= 3_000_000 else { return nil }

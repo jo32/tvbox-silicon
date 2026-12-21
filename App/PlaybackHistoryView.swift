@@ -664,7 +664,7 @@ struct HistorySourceFilterMenu: View {
                     Button { store.hiddenHistorySources.toggle(source.context) } label: {
                         Label(source.name, menuIcon: hidden ? "eye.slash" : "checkmark")
                     }
-                    .accessibilityIdentifier("history.source." + source.id)
+                    .accessibilityIdentifier("history.source." + SourceLists.accessibilityID(source.id))
                 }
             } label: {
                 Label(L10n.text("Sources in History"), menuIcon: "line.3.horizontal.decrease").lineLimit(1)
