@@ -320,11 +320,14 @@ struct GlobalSearchView: View {
         // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
         let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
             : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
-        return [all] + ordered.map { site in
+        // Sources that answered with results come first (#6214), most results first; ties keep the order above, so
+        // the viewer's own source order still decides among them. All Sources stays first.
+        let items = ordered.map { site in
             SearchSourceItem(id: site.id, name: site.name,
                              count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
                              dot: store.health(of: site).warning, site: site)
         }
+        return [all] + SearchSources.byResultCount(items) { $0.count }
     }
 
     /// The chips of the source strip: `sourceItems` without the sources that answered with nothing (#5260) —
@@ -2129,6 +2132,7 @@ struct RecommendationsView: View {
     /// the tvOS picker passes one that closes its sheet first.
     @ViewBuilder private func sourceActions(_ candidate: Site, leave: @escaping (@escaping () -> Void) -> Void = { $0() }) -> some View {
         HideSourceButton(site: candidate, origin: config.origin)
+        HideHistorySourceButton(site: candidate, origin: config.origin)
         WatchNowRowButton(site: candidate, origin: config.origin)
         Button {
             leave {

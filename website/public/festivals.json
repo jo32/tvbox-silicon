@@ -11,11 +11,11 @@
         "ko": "메리 크리스마스"
       },
       "subtitle": {
-        "en": "Cozy films for the holidays, picked by Yingxia",
-        "zh-Hans": "影匣为你挑选的温暖圣诞片单",
-        "zh-Hant": "影匣為你挑選的溫暖聖誕片單",
-        "ja": "影匣が選んだ、あたたかいクリスマス映画",
-        "ko": "잉샤가 고른 따뜻한 크리스마스 영화"
+        "en": "Cozy films, Christmas songs and holiday TV, picked by Yingxia",
+        "zh-Hans": "影匣为你挑选的温暖圣诞电影、圣诞歌和节日直播",
+        "zh-Hant": "影匣為你挑選的溫暖聖誕電影、聖誕歌和節日直播",
+        "ja": "影匣が選んだ、あたたかいクリスマス映画とクリスマスソング",
+        "ko": "잉샤가 고른 따뜻한 크리스마스 영화와 캐롤"
       },
       "picks": [
         {
@@ -214,6 +214,114 @@
           "backdrop": "https://images.tmdb.org/t/p/w780/bvk2AAH64lP2YZs02Q3jskfHT8j.jpg"
         }
       ],
+      "live": [
+        {
+          "name": "CCTV-6"
+        },
+        {
+          "name": "CCTV-15"
+        }
+      ],
+      "music": [
+        {
+          "title": "All I Want for Christmas Is You",
+          "artists": [
+            "Mariah Carey"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/c6/b7/27/c6b727f7-3a32-6b43-cee2-05bb71daf1cf/dj.itfmdeif.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Last Christmas",
+          "artists": [
+            "Wham!"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/47/55/0c/47550cd6-7ef5-bf86-c194-c7695d63c759/dj.xuditatj.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Jingle Bell Rock",
+          "artists": [
+            "Bobby Helms"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ef/1a/c2/ef1ac2d5-7f9e-fa8b-3f9c-5cac6a56a1ca/24UMGIM45455.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Santa Tell Me",
+          "artists": [
+            "Ariana Grande"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/f7/3f/e6/f73fe688-8f4a-3d7b-1394-9e1997f27b99/15UMGIM78630.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "It's Beginning to Look a Lot Like Christmas",
+          "artists": [
+            "Michael Bublé"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/37/2d/6e/372d6e16-7a32-91f0-1a03-0f2d9dbe389e/093624942788.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Rockin' Around the Christmas Tree",
+          "artists": [
+            "Brenda Lee"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/d4/ea/6b/d4ea6b89-f9ac-f476-270d-66931315bc4c/06UMGIM02727.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Feliz Navidad",
+          "artists": [
+            "José Feliciano"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/cf/a7/f8/cfa7f807-e9a6-758d-97e0-f1cd843b5a20/mzi.vcbwvmqu.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Let It Snow! Let It Snow! Let It Snow!",
+          "artists": [
+            "Dean Martin"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6d/32/de/6d32de28-bb37-dc40-7df4-8b103a00b41a/196874716779.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Mistletoe",
+          "artists": [
+            "Justin Bieber"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/71/b9/49/71b9493c-57d3-c2dc-0ef0-d38417d7e937/11UMGIM34123.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Underneath the Tree",
+          "artists": [
+            "Kelly Clarkson"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ee/40/2d/ee402d50-4a55-bcbe-b71c-6690784d4d37/886444201209.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "圣诞结",
+          "artists": [
+            "陈奕迅"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/56/e6/66/56e6661d-e570-782f-fbc8-e7b12e38f1a7/EEG3035V1-_-.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "クリスマス・イブ",
+          "artists": [
+            "山下達郎"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/47/73/9c/47739cae-c18c-4ab6-1a47-1c46c8ba3153/4547366593389.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Merry Christmas Mr. Lawrence",
+          "artists": [
+            "坂本龍一"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/7b/a2/ce/7ba2ce4d-a220-9715-7704-b11efff6a1be/881036000000_cover.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "White Christmas",
+          "artists": [
+            "Bing Crosby"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/22/42/2c224295-e7da-4b7b-82e2-841f659ba4a0/17UM1IM15005.rgb.jpg/600x600bb.jpg"
+        }
+      ],
       "start": "2026-12-20T00:00:00+08:00",
       "end": "2026-12-27T00:00:00+08:00"
     },
@@ -392,6 +500,84 @@
           "backdrop": "https://images.tmdb.org/t/p/w780/rQaHA74pevnGsxcKGaoZVGWe9TC.jpg"
         }
       ],
+      "live": [
+        {
+          "name": "湖南卫视"
+        },
+        {
+          "name": "浙江卫视"
+        },
+        {
+          "name": "东方卫视"
+        },
+        {
+          "name": "江苏卫视"
+        },
+        {
+          "name": "北京卫视"
+        },
+        {
+          "name": "东南卫视"
+        }
+      ],
+      "music": [
+        {
+          "title": "Happy New Year",
+          "artists": [
+            "ABBA"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/03/bb/30/03bb30c3-e87f-d935-3906-2c44d6cc440e/14UMGIM07613.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "New Year's Day",
+          "artists": [
+            "Taylor Swift"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/eb/e6/06/ebe606da-e00f-82d3-47f3-b79904eed541/17UM1IM24651.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "What Are You Doing New Year's Eve?",
+          "artists": [
+            "Ella Fitzgerald"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/b6/0b/c0/b60bc03c-e899-8bf7-0632-8067aa00795b/06UMGIM12344.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Auld Lang Syne (The New Year's Anthem)",
+          "artists": [
+            "Mariah Carey"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/06/65/46/06654617-67c9-cb45-824f-af8d9f201e1c/00602527605128.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Celebration",
+          "artists": [
+            "Kool & The Gang"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/ad/28/93/ad2893b3-364e-70d4-96df-e991092fc562/06UMGIM01158.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "New Year's Day",
+          "artists": [
+            "U2"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6b/0a/0d/6b0a0d5b-2831-06e9-3471-3befad197c1d/17UMGIM87714.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "明年今日",
+          "artists": [
+            "陈奕迅"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music4/v4/1b/fd/52/1bfd52f1-8fe8-9407-d459-0ec38092dca8/eason_cover.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "倒数",
+          "artists": [
+            "邓紫棋"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/55/0a/ed/550aedc0-c4dd-710d-f500-7fb682646ea0/192562834923.jpg/600x600bb.jpg"
+        }
+      ],
       "start": "2026-12-30T00:00:00+08:00",
       "end": "2027-01-04T00:00:00+08:00"
     },
@@ -568,6 +754,77 @@
           "year": 2023,
           "poster": "https://images.tmdb.org/t/p/w342/jAZzFYS36UFT0SKhKVmEY7qShal.jpg",
           "backdrop": "https://images.tmdb.org/t/p/w780/94cS0mzODEoNIXFT7nhPcI8V4IJ.jpg"
+        }
+      ],
+      "live": [
+        {
+          "name": "CCTV-1"
+        },
+        {
+          "name": "CCTV-3"
+        },
+        {
+          "name": "CCTV-4"
+        },
+        {
+          "name": "北京卫视"
+        },
+        {
+          "name": "东方卫视"
+        },
+        {
+          "name": "湖南卫视"
+        }
+      ],
+      "music": [
+        {
+          "title": "恭喜发财",
+          "artists": [
+            "刘德华"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music118/v4/d2/72/c0/d272c037-15fc-e5f1-8a6c-5b5e2fa0f723/646492897355.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "好运来",
+          "artists": [
+            "祖海"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/f9/28/7a/f9287a05-ec24-2a5d-189d-1357024080bf/4711099657377.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "好日子",
+          "artists": [
+            "宋祖英"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ab/2a/55/ab2a5544-2c79-dfa4-8898-ac603b69518a/4896010480828.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "难忘今宵",
+          "artists": [
+            "李谷一"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/77/e4/8e/77e48eb9-0929-3e56-9492-43b1e3312749/cover.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "常回家看看",
+          "artists": [
+            "陈红"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/ad/73/ec/ad73ec5e-3d0f-6204-2539-011f6b776df7/4711099674473.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "恭喜恭喜",
+          "artists": [
+            "姚莉"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/4f/87/45/4f874535-cfd2-297e-6bb5-c2e9887397ce/cover.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "喜刷刷",
+          "artists": [
+            "噢买尬"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/89/63/5a/89635ad6-57d9-c98b-0080-7ec77a33151c/4894965113839.jpg/600x600bb.jpg"
         }
       ],
       "start": "2027-02-03T00:00:00+08:00",

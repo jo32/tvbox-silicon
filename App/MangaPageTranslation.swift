@@ -476,6 +476,10 @@ import Vision
     private nonisolated static func recognize(_ image: CGImage) -> [(box: CGRect, text: String)] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
+        // Vision's floor is 1/32 of the picture's height, and a bubble's glyphs in a square tile (or a whole page)
+        // sit under it: small text is dropped without a word. A hundredth keeps them and still skips the artwork's
+        // specks.
+        request.minimumTextHeight = 0.01
         request.usesLanguageCorrection = false
         request.automaticallyDetectsLanguage = false
         let wanted = ["ja-JP", "ko-KR", "zh-Hans", "zh-Hant", "en-US"]
