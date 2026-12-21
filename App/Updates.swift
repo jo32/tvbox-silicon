@@ -113,6 +113,16 @@ import TVCore
         }
     }
 
+    /// Earlier releases' notes, newest first, for What's New in Earlier Versions in Settings (#8200). From the same
+    /// feed as What's New, so the bundled copy covers it offline; the App Store shows its own notes.
+    var history: [ReleaseFeed.Release] {
+        switch Self.channel {
+        case .direct: feed.history(before: current)
+        case .testFlight: feed.testFlightHistory(before: build)
+        case .none: []
+        }
+    }
+
     /// Once per launch: queue What's New after an update, then look for a newer release.
     /// `returning` says whether someone used the app before this build recorded versions.
     func launched(returning: Bool) async {
@@ -533,6 +543,59 @@ struct ReleaseNotesView: View {
         static let heroSpacing: CGFloat = 12, textWidth: CGFloat = 520
         static let card: CGFloat = 260, cardGap: CGFloat = 14, captionGap: CGFloat = 12, cardTitle: CGFloat = 16, cardDetail: CGFloat = 14
         static let tile: CGFloat = 50, tileGap: CGFloat = 14
+        #endif
+    }
+}
+
+// MARK: Earlier versions
+
+/// What's New in Earlier Versions, pushed from Settings (#8200): one group per release, newest first, each feature as
+/// its icon tile, title and description, as What's New lists them. `Updates.history` caps the releases.
+struct ReleaseHistoryView: View {
+    let releases: [ReleaseFeed.Release]
+
+    var body: some View {
+        #if os(tvOS)
+        SettingsPage(title: L10n.text("What's New in Earlier Versions"), symbol: "clock.arrow.circlepath") { groups }
+        #else
+        SettingsPage(title: L10n.text("What's New in Earlier Versions"), glassCards: true) { groups }
+        #endif
+    }
+
+    @ViewBuilder private var groups: some View {
+        ForEach(releases) { release in
+            SettingsGroup(title: L10n.text("Version %@", release.version), footer: release.date) {
+                ForEach(Array(release.features(for: ReleaseFeed.platform).enumerated()), id: \.offset) { index, feature in
+                    #if os(tvOS)
+                    // Each feature is a row the remote can land on, which is how the page scrolls.
+                    Button {} label: { row(index, feature).frame(maxWidth: .infinity, alignment: .leading) }
+                        .buttonStyle(TVReadingRowStyle())
+                    #else
+                    row(index, feature)
+                    #endif
+                }
+            }
+        }
+    }
+
+    private func row(_ index: Int, _ feature: ReleaseFeed.Feature) -> some View {
+        HStack(alignment: .top, spacing: Size.gap) {
+            ReleaseArt(symbol: feature.symbol, index: index, tile: Size.tile)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(feature.title.text()).font(.headline)
+                Text(feature.detail.text()).font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private enum Size {
+        #if os(tvOS)
+        static let tile: CGFloat = 64, gap: CGFloat = 24
+        #else
+        static let tile: CGFloat = 36, gap: CGFloat = 12
         #endif
     }
 }

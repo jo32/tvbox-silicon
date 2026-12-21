@@ -1711,6 +1711,9 @@ struct FormSettingsView: View {
                     .tint(.primary)
                     .settingsAnchor(.releaseNotes)
                 }
+                if !updates.history.isEmpty {
+                    FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
+                }
                 FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
                     .settingsAnchor(.licenses)
             } header: {
@@ -1767,6 +1770,9 @@ struct FormSettingsView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }.formRowButton()
                     .settingsAnchor(.releaseNotes)
+                }
+                if !updates.history.isEmpty {
+                    FormLink(symbol: "clock.arrow.circlepath", tint: .indigo, title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
                 }
                 FormLink(symbol: "doc.plaintext.fill", tint: .gray, title: L10n.text("Open Source Licenses")) { LicensesView() }
                     .settingsAnchor(.licenses)
@@ -4711,6 +4717,9 @@ struct TVSettingsView: View {
                 Button(action: updates.showCurrentNotes) {
                     TVSettingsRowLabel(title: L10n.text("What's New in Version %@", updates.displayVersion), chevron: true)
                 }.glassRow()
+            }
+            if !updates.history.isEmpty {
+                TVSettingsLink(title: L10n.text("What's New in Earlier Versions")) { ReleaseHistoryView(releases: updates.history) }
             }
         }
     }
