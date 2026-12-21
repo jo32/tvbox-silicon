@@ -12,7 +12,8 @@ struct DiscoverSearchView: View {
     @State private var path = NavigationPath()
     @State private var query = ""
     @State private var feed: TMDBCatalog.SearchFeed = .popular
-    @State private var filter: TMDBCatalog.Filter?
+    /// Opens with the filters the last search was left with, in this profile (#6173).
+    @State private var filter: TMDBCatalog.Filter? = DiscoverSearchMemory.filter(in: Profiles.shared.currentDefaults)
     @State private var filterSection: DiscoverFilterSection?
     @State private var expanded: Set<TMDBCatalog.SearchKind> = []
     @State private var focused = false
@@ -106,6 +107,7 @@ struct DiscoverSearchView: View {
         #endif
         .task(id: request) { expanded.removeAll(); await model.load(request) }
         .onChange(of: path.count) { _, value in if value > 0 { focused = false; filterSection = nil } }
+        .onChange(of: filter) { _, value in DiscoverSearchMemory.save(value, in: Profiles.shared.currentDefaults) }
         #if os(iOS)
         // The player over this sheet: the app's own cover is under the sheet, and a presentation from there
         // tears the sheet down, so the viewer lands back on the page under it (#1618). The topmost sheet
@@ -559,7 +561,8 @@ struct DiscoverMacSearchView: View {
     @State private var query = ""
     @State private var searching = true
     @State private var feed: TMDBCatalog.SearchFeed = .popular
-    @State private var filter: TMDBCatalog.Filter?
+    /// Opens with the filters the last search was left with, in this profile (#6173).
+    @State private var filter: TMDBCatalog.Filter? = DiscoverSearchMemory.filter(in: Profiles.shared.currentDefaults)
     @State private var filterSection: DiscoverFilterSection?
     @State private var expanded: Set<TMDBCatalog.SearchKind> = []
     @State private var revision = 0
@@ -605,6 +608,7 @@ struct DiscoverMacSearchView: View {
             }
         }
         .task(id: request) { expanded.removeAll(); await model.load(request) }
+        .onChange(of: filter) { _, value in DiscoverSearchMemory.save(value, in: Profiles.shared.currentDefaults) }
     }
 
     private var filters: some View {
