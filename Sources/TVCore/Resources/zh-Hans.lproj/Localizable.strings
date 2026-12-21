@@ -4660,3 +4660,5 @@
 "Holiday Subscriptions" = "节日订阅";
 "Holiday Picks" = "节日片单";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "在圣诞、新年、春节等节日期间，App 会换上节日的配色和装饰，节日过后恢复你的主题。在下方选择一个主题，可在下个节日前关闭当前节日主题。";
+"Hide Fast Lines" = "隐藏极速线路";
+"Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed." = "在选集线路中隐藏「极速」「流畅」等快速线路，只列出原画等高清线路。";

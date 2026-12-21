@@ -3603,6 +3603,8 @@ struct VideoDetailView: View {
     /// What each line's names say (4K, Dolby Vision), summed up under the title (#2542).
     @State private var lineTags: [String: MediaTags] = [:]
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    /// Settings › Playback: leave the fast lines (极速/流畅…) out of the line picker (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @State private var error: String?
     @State private var busy = false
     @State private var pendingPlan: PlaybackPlan?
@@ -3658,11 +3660,14 @@ struct VideoDetailView: View {
     @State private var tmdb = TMDBLookup()
     @State private var sourceDouban: DoubanRating.Match?
     @State private var editingDouban = false
-    private var flags: [String] {
+    /// Every line the source lists, in order.
+    private var allFlags: [String] {
         var seen = Set<String>()
         return (detail?.episodes ?? []).map(\.flag).filter { seen.insert($0).inserted }
     }
-    private var activeFlag: String { flags.contains(selectedFlag ?? "\u{0}") ? selectedFlag! : (flags.first ?? "") }
+    /// The lines the picker offers: all of them, or only the original-quality ones with Hide Fast Lines on (#4447).
+    private var flags: [String] { PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines) }
+    private var activeFlag: String { PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag, hideFast: hideFastLines) ?? "" }
     /// The active line's episodes. `activeFlag` goes through every episode, so it is read once, not once per episode:
     /// in the filter it made each page update quadratic (4 lines of 1,000 episodes took seconds, and iOS killed the app).
     private var activeEpisodes: [Episode] {

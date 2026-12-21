@@ -4662,3 +4662,5 @@
 "Holiday Subscriptions" = "祝日のサブスクリプション";
 "Holiday Picks" = "祝日のおすすめ";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。";
+"Hide Fast Lines" = "高速回線を非表示";
+"Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed." = "「极速」「流畅」などの高速回線をエピソードの回線選択から外し、オリジナル画質の回線だけを表示します。";
