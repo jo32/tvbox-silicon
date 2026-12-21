@@ -4650,3 +4650,5 @@
 "Licensed" = "ライセンス取得済み";
 "Upcoming" = "連載予定";
 "This source lists no categories." = "このソースにはカテゴリがありません。";
+"Hide Fast Lines" = "高速回線を非表示";
+"Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed." = "「极速」「流畅」などの高速回線をエピソードの回線選択から外し、オリジナル画質の回線だけを表示します。";

@@ -4648,3 +4648,5 @@
 "Licensed" = "已获授权";
 "Upcoming" = "即将连载";
 "This source lists no categories." = "这个源没有列出分类。";
+"Hide Fast Lines" = "隐藏极速线路";
+"Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed." = "在选集线路中隐藏「极速」「流畅」等快速线路，只列出原画等高清线路。";

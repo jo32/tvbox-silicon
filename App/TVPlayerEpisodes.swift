@@ -12,6 +12,8 @@ struct TVPlayerEpisodesPanel: View {
     @FocusState private var focus: Focus?
     /// The show's TMDB match, as the details page kept it: the episodes' stills.
     @State private var tmdb = TMDBLookup()
+    /// Settings › Playback: leave the fast lines out of the line picker (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
 
     private enum Focus: Hashable { case line(String), episode(Episode.ID) }
 
@@ -43,8 +45,9 @@ struct TVPlayerEpisodesPanel: View {
     private func cachedContent(_ allItems: [DownloadItem]) -> some View {
         let current = allItems.first { $0.id == playing.url.host() }
         var seen = Set<String>()
-        let flags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
-        let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.source.flag ?? flags.first ?? ""
+        let allFlags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
+        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
         let title = current?.title ?? playing.name
         return VStack(alignment: .leading, spacing: 14) {
@@ -141,9 +144,10 @@ struct TVPlayerEpisodesPanel: View {
     private func content(_ catalog: PlaybackCatalog) -> some View {
         let episodes = catalog.video.episodes
         var seen = Set<String>()
-        let flags = episodes.map(\.flag).filter { seen.insert($0).inserted }
+        let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
+        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
         let current = playing.historyContext?.episode(in: episodes)
-        let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.flag ?? flags.first ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let marks = watchMarks(items)
         let titles = Dictionary(items.map {

@@ -4650,3 +4650,5 @@
 "Licensed" = "정식 라이선스";
 "Upcoming" = "연재 예정";
 "This source lists no categories." = "이 소스에는 카테고리가 없습니다.";
+"Hide Fast Lines" = "빠른 회선 숨기기";
+"Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed." = "에피소드 회선 선택에서 极速, 流畅 같은 빠른 회선을 빼고 원본 화질 회선만 표시합니다.";

@@ -1145,6 +1145,8 @@ struct FormSettingsView: View {
     @StoredSetting(AdSkip.key) private var skipsAds = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
+    // Leaves the fast lines out of the line picker, keeping the original-quality ones (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     /// The language picked here, "" for the system's.
@@ -1522,6 +1524,14 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.controlsHideDelay")
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
+                // Leaves the fast lines out of the line picker, keeping the original-quality ones (#4447).
+                Toggle(isOn: $hideFastLines) {
+                    FormLabel(symbol: "bolt.slash.fill", tint: .orange, title: L10n.text("Hide Fast Lines"),
+                              subtitle: L10n.text("Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.hideFastLines")
+                .settingsAnchor(.playbackRow("hideFastLines"))
                 // The desktop player's skip buttons step by this much.
                 Picker(selection: Binding(get: { SkipInterval.seconds(skipInterval) }, set: { skipInterval = $0 })) {
                     ForEach(SkipInterval.choices, id: \.self) { Text(L10n.text("%lld s", Int($0))).tag($0) }
@@ -2529,6 +2539,8 @@ private extension FormSettingsView {
             keywords: ["controls", "visible", "控制", "常显"])
         add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
             keywords: ["controls", "hide", "delay", "timer", "控制", "隐藏", "延迟"])
+        add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
+            keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
             keywords: ["subtitle", "style", "font", "字幕", "样式"])
         add(.playbackRow("subtitleSources"), title: L10n.text("Subtitle Sources"), section: secPlayback,
@@ -2632,6 +2644,8 @@ private extension FormSettingsView {
             keywords: ["controls", "visible", "hide", "控件", "常显"])
         add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏", "延迟"])
+        add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
+            keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
         add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
             keywords: ["skip", "seek", "interval", "快进", "快退", "间隔"])
         add(.playbackRow("holdSpeed"), title: L10n.text("Touch and Hold Speed"), section: secPlayback,
@@ -2804,6 +2818,8 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
+    // Leaves the fast lines out of the line picker, keeping the original-quality ones (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     @AppStorage(VideoEnhancement.upscaleKey) private var upscalesVideo = false
     @AppStorage(VideoEnhancement.smoothKey) private var smoothsVideo = false
@@ -3084,6 +3100,14 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.controlsHideDelay")
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
                 #endif
+                // Leaves the fast lines out of the line picker, keeping the original-quality ones (#4447).
+                Toggle(isOn: $hideFastLines) {
+                    FormLabel(symbol: "bolt.slash.fill", tint: .orange, title: L10n.text("Hide Fast Lines"),
+                              subtitle: L10n.text("Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.hideFastLines")
+                .settingsAnchor(.playbackRow("hideFastLines"))
             }
             // Which buttons the player shows (#3358), and one more to save the frame across from the lock (#2182).
             // Picture in Picture's button goes with its switch above.
@@ -4394,6 +4418,8 @@ struct TVSettingsView: View {
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     // The player's video tags are their own switch, apart from Media Badges (#6483).
     @StoredSetting(PlaybackTags.key) private var showsTags = true
+    // Leaves the fast lines out of the line picker (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
 
     var body: some View {
         TVSettingsLayout {
@@ -4478,6 +4504,8 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.skipAds")
                 TVSettingsToggle(title: L10n.text("Keep Controls Visible"), isOn: $keepsControlsVisible)
                     .accessibilityIdentifier("settings.keepControlsVisible")
+                TVSettingsToggle(title: L10n.text("Hide Fast Lines"), isOn: $hideFastLines)
+                    .accessibilityIdentifier("settings.hideFastLines")
                 TVSettingsLink(title: L10n.text("Loading Animation")) { LoadingAnimationSettingsView() }
                 TVSettingsLink(title: L10n.text("Play a URL")) { TVPlayURLPage() }
             }

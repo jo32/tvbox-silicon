@@ -4650,3 +4650,5 @@
 "Licensed" = "Licensed";
 "Upcoming" = "Upcoming";
 "This source lists no categories." = "This source lists no categories.";
+"Hide Fast Lines" = "Hide Fast Lines";
+"Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed." = "Leaves fast lines such as 极速 or 流畅 out of the episode line picker, so only original-quality lines are listed.";
