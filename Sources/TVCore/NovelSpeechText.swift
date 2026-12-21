@@ -6,6 +6,8 @@ public struct NovelSpokenSentence: Hashable, Sendable {
     public let range: NSRange
     /// What is spoken.
     public let text: String
+    /// Quoted dialogue, which Read Aloud can give a voice of its own.
+    public let dialogue: Bool
 }
 
 /// Cuts a novel's text into the sentences Read Aloud speaks and highlights one at a time.
@@ -34,10 +36,12 @@ public enum NovelSpeechText {
             while upper > lower, isSpace(string.character(at: upper - 1)) { upper -= 1 }
             start = end
             guard upper > lower else { return }
-            for piece in cut(NSRange(location: lower, length: upper - lower), in: string, limit: limit) {
-                let spoken = string.substring(with: piece)
-                if spoken.unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) }) {
-                    result.append(NovelSpokenSentence(range: piece, text: spoken))
+            for part in dialogueParts(NSRange(location: lower, length: upper - lower), in: string) {
+                for piece in cut(part.range, in: string, limit: limit) {
+                    let spoken = string.substring(with: piece)
+                    if spoken.unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) }) {
+                        result.append(NovelSpokenSentence(range: piece, text: spoken, dialogue: part.dialogue))
+                    }
                 }
             }
         }
@@ -65,6 +69,23 @@ public enum NovelSpeechText {
         }
         emit(length)
         return result
+    }
+
+    /// A sentence in narration and quoted-dialogue parts (`NovelDialogueHighlight`'s pairs, the same ones the
+    /// reader colours), so each part can be read in its own voice. A sentence with no dialogue is one part.
+    private static func dialogueParts(_ range: NSRange, in string: NSString) -> [(range: NSRange, dialogue: Bool)] {
+        let quoted = NovelDialogueHighlight.ranges(in: string.substring(with: range) as NSString)
+        guard !quoted.isEmpty else { return [(range, false)] }
+        var parts: [(range: NSRange, dialogue: Bool)] = []
+        var cursor = range.location
+        for quote in quoted {
+            let start = range.location + quote.location
+            if start > cursor { parts.append((NSRange(location: cursor, length: start - cursor), false)) }
+            parts.append((NSRange(location: start, length: quote.length), true))
+            cursor = start + quote.length
+        }
+        if cursor < NSMaxRange(range) { parts.append((NSRange(location: cursor, length: NSMaxRange(range) - cursor), false)) }
+        return parts
     }
 
     /// A sentence longer than `limit` in pieces: each cut after the last comma before the limit (not too near the

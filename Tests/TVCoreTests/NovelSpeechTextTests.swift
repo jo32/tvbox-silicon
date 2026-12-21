@@ -23,6 +23,19 @@ import Testing
         #expect(texts(text) == ["第一句。", "第二句，还没完", "“第三句！”"])
     }
 
+    @Test func dialogueIsCutFromNarration() {
+        let text = "他推开门。“你来了。”她没有抬头。「坐吧。」"
+        let sentences = NovelSpeechText.sentences(in: text)
+        #expect(sentences.map(\.text) == ["他推开门。", "“你来了。”", "她没有抬头。", "「坐吧。」"])
+        #expect(sentences.map(\.dialogue) == [false, true, false, true])
+        let string = text as NSString
+        for sentence in sentences { #expect(string.substring(with: sentence.range) == sentence.text) }
+        // Narration before a quote in the same sentence is its own part; the full stop after the quote says nothing.
+        let mixed = NovelSpeechText.sentences(in: "他说：“走吧。”")
+        #expect(mixed.map(\.text) == ["他说：", "“走吧。”"])
+        #expect(mixed.map(\.dialogue) == [false, true])
+    }
+
     @Test func punctuationAloneIsNotSpoken() {
         #expect(texts("……\n。。。\n——\n好。") == ["好。"])
     }

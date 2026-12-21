@@ -23,6 +23,8 @@ struct NovelUtterance: Hashable, Sendable {
     let text: String
     /// The chapter's heading, read before its first sentence.
     var heading = false
+    /// Quoted dialogue, read in `dialogueVoice` when one is chosen.
+    var dialogue = false
 }
 
 enum NovelSpeechScript {
@@ -41,7 +43,8 @@ enum NovelSpeechScript {
         }
         for sentence in NovelSpeechText.sentences(in: body) {
             result.append(NovelUtterance(chapter: chapter, index: result.count,
-                                         range: NSRange(location: decoration + sentence.range.location, length: sentence.range.length), text: sentence.text))
+                                         range: NSRange(location: decoration + sentence.range.location, length: sentence.range.length),
+                                         text: sentence.text, dialogue: sentence.dialogue))
         }
         return result
     }
@@ -381,6 +384,17 @@ private enum SystemSpeech {
             if isActive, let current { restart(at: Cursor(chapter: current.chapter, index: current.index)) }
         }
     }
+    /// A second voice for quoted dialogue; nil reads dialogue in `voice`, as before. Kept for every book, where
+    /// `voice` and `rate` are each book's own.
+    var dialogueVoice: NovelVoice? {
+        didSet {
+            guard dialogueVoice != oldValue else { return }
+            if let dialogueVoice { UserDefaults.standard.set(dialogueVoice.id, forKey: Self.dialogueVoiceKey) }
+            else { UserDefaults.standard.removeObject(forKey: Self.dialogueVoiceKey) }
+            kokoroFailed = false
+            if isActive, let current { restart(at: Cursor(chapter: current.chapter, index: current.index)) }
+        }
+    }
     /// 0.5–2.5, applied while playing (the sounds are made at normal speed, so the cache holds for every speed).
     var rate: Double {
         didSet {
@@ -438,6 +452,7 @@ private enum SystemSpeech {
     #endif
 
     static let voiceKey = "novel.readAloud.voice"
+    static let dialogueVoiceKey = "novel.readAloud.dialogueVoice"
     static let rateKey = "novel.readAloud.rate"
     static let rates: [Double] = [0.75, 1, 1.25, 1.5, 1.75, 2]
     /// Sound made ahead of the voice: enough to ride out a slow sentence or a chapter fetch.
@@ -450,6 +465,7 @@ private enum SystemSpeech {
     private init() {
         let stored = UserDefaults.standard.string(forKey: Self.voiceKey).flatMap(NovelVoice.init(id:))
         voice = stored ?? (Kokoro.isAvailable ? NovelVoice.defaultKokoro : .system)
+        dialogueVoice = UserDefaults.standard.string(forKey: Self.dialogueVoiceKey).flatMap(NovelVoice.init(id:))
         let savedRate = UserDefaults.standard.double(forKey: Self.rateKey)
         rate = savedRate > 0 ? min(2.5, max(0.5, savedRate)) : 1
         observe()
@@ -796,7 +812,7 @@ private enum SystemSpeech {
 
     /// A sentence's sound, from the book's cache or made now (then kept).
     private func sound(for utterance: NovelUtterance) async throws -> [Float] {
-        let voice = voice
+        let voice = utterance.dialogue ? dialogueVoice ?? voice : voice
         let file = NovelSpeechCache.file(utterance.text, in: NovelSpeechCache.folder(book: reader?.book.id ?? "", voice: voice))
         if let cached = await Task.detached(priority: .userInitiated, operation: { NovelSpeechCache.read(file) }).value, !cached.isEmpty {
             return cached

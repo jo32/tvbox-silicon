@@ -4256,6 +4256,7 @@
 "Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";
 "Turned Off" = "オフにしたもの";
 "Dialogue Highlight" = "対話ハイライト";
+"Dialogue Voice" = "対話の声";
 "Single Color" = "単色";
 "Gradient" = "グラデーション";
 "Add Color" = "色を追加";

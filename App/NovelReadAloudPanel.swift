@@ -23,6 +23,7 @@ struct NovelReadAloudPanel: View {
                 status
                 Spacer(minLength: 8)
                 voiceMenu
+                dialogueVoiceMenu
                 sleepMenu
             }
             transport
@@ -178,6 +179,31 @@ struct NovelReadAloudPanel: View {
         .accessibilityLabel(L10n.text("Voice"))
     }
     #endif
+
+    /// A second voice for quoted dialogue, or Off to read it in the narration voice.
+    private var dialogueVoiceMenu: some View {
+        Menu {
+            Picker(L10n.text("Dialogue Voice"), selection: Binding(get: { reading.dialogueVoice }, set: { reading.dialogueVoice = $0 })) {
+                Text(L10n.text("Off")).tag(NovelVoice?.none)
+                if Kokoro.isAvailable {
+                    Section(L10n.text("Women")) { ForEach(NovelVoice.kokoroWomen) { Text($0.title).tag(Optional($0)) } }
+                    Section(L10n.text("Men")) { ForEach(NovelVoice.kokoroMen) { Text($0.title).tag(Optional($0)) } }
+                    Section(L10n.text("English")) { ForEach(NovelVoice.kokoroEnglish) { Text($0.title).tag(Optional($0)) } }
+                }
+                Text(NovelVoice.system.title).tag(Optional(NovelVoice.system))
+                if NovelAISpeechSettings.stored != nil { Text(NovelVoice.ai.title).tag(Optional(NovelVoice.ai)) }
+            }
+        } label: {
+            Image(systemName: reading.dialogueVoice == nil ? "quote.bubble" : "quote.bubble.fill").font(.footnote)
+        }
+        .menuStyle(.button)
+        #if !os(tvOS)
+        .buttonStyle(.plain)
+        #endif
+        .accessibilityLabel(L10n.text("Dialogue Voice"))
+        .accessibilityValue(reading.dialogueVoice?.title ?? L10n.text("Off"))
+        .accessibilityIdentifier("novel.readAloud.dialogueVoice")
+    }
 
     private var sleepMenu: some View {
         Menu {
