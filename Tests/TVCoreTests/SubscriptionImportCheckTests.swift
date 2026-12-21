@@ -126,7 +126,10 @@ private let channel = Channel(name: "CCTV1", url: URL(string: "https://live.exam
                                                        liveProbe: { _ in [channel] })
     #expect(!report.needsReview)
     #expect(report.verifiedSites.map(\.key) == ["a"] && report.verifiedLives.map(\.name) == ["one"])
-    #expect(SubscriptionImportCheck.filtered(subscription, report: report) == subscription)
+    let filtered = SubscriptionImportCheck.filtered(subscription, report: report)
+    #expect(filtered.sites == subscription.sites)
+    #expect(filtered.lives == subscription.lives)
+    #expect(filtered.raw == subscription.raw)
 
     // A subscription with nothing to check needs no review either.
     let empty = makeSubscription(sites: [], lives: [])
@@ -402,4 +405,20 @@ private actor Counter {
     batch.cancel()
     await batch.value
     #expect(session.queue.isEmpty)
+}
+
+@Test func subscriptionImportCheckStagedScriptIsVisibleOnlyDuringProbe() async throws {
+    let url = URL(string: "https://example.org/test.js")!
+    let cache = PluginDownloads()
+    let old = Data("original".utf8), new = Data("replacement".utf8)
+    await cache.store(old, for: url)
+    let stage = ImportScript()
+    await stage.stage(new, for: url)
+    _ = await stage.probe {
+        let data = try? await cache.data(at: url, http: HTTPClient())
+        #expect(data == new)
+        return .init(sites: [], lives: [])
+    }
+    let after = try await cache.data(at: url, http: HTTPClient())
+    #expect(after == old)
 }
