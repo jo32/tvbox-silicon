@@ -189,6 +189,7 @@ public final class LXSourceLibrary: @unchecked Sendable {
         guard !script.isEmpty, script.utf8.count <= Self.scriptLimit else { throw TVError.unsupported(L10n.text("This file is not an LX Music source.")) }
         // Adding a source again keeps one entry (#1177: people added the same file three times). The same text only turns
         // it back on; a newer text from the address it came from replaces it in its place.
+        try Task.checkCancellation()
         let previous = target ?? existing(script: script, origin: origin)
         if let previous, (try? Data(contentsOf: file(previous.id))) == Data(script.utf8) {
             if target == nil, !previous.enabled { setEnabled(previous.id, true) }
@@ -198,6 +199,7 @@ public final class LXSourceLibrary: @unchecked Sendable {
         var source = LXSource(id: previous?.id ?? UUID().uuidString, info: info, sources: [:], origin: origin ?? previous?.origin,
                               added: previous?.added ?? Date(), checksum: PluginChecksum.sha256(Data(script.utf8)))
         if let previous { await runtime.close(previous.id) }
+        try Task.checkCancellation()
         let declared = try await runtime.start(source, script: script)
         source.sources = declared.filter { LXSourceKey.platform($0.key) != nil }
         guard !source.sources.isEmpty else {

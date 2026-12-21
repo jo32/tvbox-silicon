@@ -514,6 +514,7 @@ public final class PodcastStore: @unchecked Sendable {
                 }
                 Diagnostics.shared.record(.info, "podcasts", "feed unreadable host=\(feed.host() ?? "-") (\(error)); \(parsed.episodes.count) episodes from the directory")
             }
+            try Task.checkCancellation()
             parsed.show.appleID = appleID
             failures[key] = nil
             fetchedAt[key] = Date()

@@ -3590,12 +3590,12 @@ struct AddSubscriptionSheet: View {
         .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
         // The check the viewer asked for found failed or unchecked items (#3216): they pick what to import.
-        .heldImportReview(store, presenter: presenter) { dismiss() }
+        .heldImportReview(store, presenter: presenter)
         // Closing the page stops its check, and what it held is not imported (#3216). The review on top of it doesn't
         // count: the one on screen is dropped by the review itself if the page goes while it shows.
         .onDisappear {
             adding?.cancel()
-            if store.pendingImport(for: presenter) == nil { store.dropHeldImports(for: presenter) }
+            store.reviews.dropHeldImports(for: presenter)
         }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             // A failed pick says why instead of vanishing (#3683), through the same path as the Sources page's picker, so
@@ -3616,7 +3616,7 @@ struct AddSubscriptionSheet: View {
         adding = Task {
             await store.importSubscription(checkFor: checksBeforeImport ? askingPage : nil, origin: startedIn)
             guard !Task.isCancelled, store.importOrigin == startedIn, store.importError == nil else { return }
-            if store.holdsImports(for: askingPage) { store.showHeldImports(for: askingPage) } else { dismiss() }
+            dismiss()
         }
     }
 }

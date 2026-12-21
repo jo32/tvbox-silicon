@@ -4750,3 +4750,4 @@
 "Import Verified Only (%lld)" = "確認済みだけインポート（%lld）";
 "Nothing was verified, so Import Verified Only has nothing to import." = "確認済みの項目がないため、「確認済みだけインポート」でインポートするものはありません。";
 "The profile changed before the review ended, so this subscription wasn't imported." = "確認が終わる前にプロフィールが切り替わったため、この配信設定はインポートしていません。";
+"Refreshing this subscription can bring back excluded items." = "この購読を更新すると、除外した項目が再び表示されることがあります。";

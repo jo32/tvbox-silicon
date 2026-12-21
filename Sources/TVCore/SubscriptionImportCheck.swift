@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Checking a subscription before importing it (#3216): asks each source for its home page and reads each live
 /// playlist once, so the viewer can import only what was verified — or everything. Every item ends up in one of three
@@ -47,7 +48,7 @@ public enum SubscriptionImportCheck {
     /// nothing. A step is not started at all once the import no longer belongs, so no check starts after a cancel.
     @MainActor
     public static func owned<Value>(by origin: Origin, current: () -> Origin,
-                                    _ step: () async throws -> Value) async rethrows -> Value? {
+                                    _ step: @MainActor () async throws -> Value) async rethrows -> Value? {
         guard !Task.isCancelled, current() == origin else { return nil }
         let value = try await step()
         guard !Task.isCancelled, current() == origin else { return nil }
@@ -85,13 +86,12 @@ public enum SubscriptionImportCheck {
     }
 
     /// One live playlist's answer: how many channels it listed, why it failed, or that it was never read.
-    public struct LiveResult: Equatable, Sendable, Identifiable {
+    public struct LiveResult: Equatable, Sendable {
         public let source: LiveSource
         public let channels: Int
         public let failure: String?
         /// Not read: offline, or the check was cancelled first. Neither verified nor failed.
         public let unchecked: Bool
-        public var id: String { source.id }
         public var ok: Bool { status == .verified }
         public var status: Status {
             if unchecked { return .unchecked }
@@ -202,9 +202,9 @@ public enum SubscriptionImportCheck {
     /// was verified, nothing is left: it is never the whole subscription again.
     public static func filtered(_ subscription: Subscription, report: Report) -> Subscription {
         let keepSites = Set(report.verifiedSites.map(\.id))
-        let keepLives = Set(report.verifiedLives.map(\.id))
         let sites = subscription.sites.filter { keepSites.contains($0.id) }
-        let lives = subscription.lives.filter { keepLives.contains($0.id) }
+        // Two live entries can share a name and URL but use different credentials.
+        let lives = zip(subscription.lives, report.lives).compactMap { $1.ok ? $0 : nil }
         guard sites.count != subscription.sites.count || lives.count != subscription.lives.count else { return subscription }
         return Subscription(origin: subscription.origin, importedAt: subscription.importedAt,
                             sites: sites, lives: lives, raw: subscription.raw)
@@ -313,4 +313,49 @@ extension SubscriptionImportCheck {
     /// Whether a held subscription may still be imported: it was asked in the profile that is open now, in this same
     /// opening of it. A subscription checked in one profile is never saved into another (#3216).
     public static func belongs<Item: Held>(_ item: Item, to current: Origin) -> Bool { item.origin == current }
+}
+
+extension SubscriptionImportCheck {
+    @MainActor @Observable public final class ReviewSession<Item: Held & Sendable> {
+        public private(set) var queue = ReviewQueue<Item>()
+        private var owner: (UUID, UUID)?
+        public init() {}
+
+        // The import slot stays occupied until the sheet closes, so at most one document waits.
+        private var decision: CheckedContinuation<Choice, Never>?
+        private var picked: Choice?
+
+        public func review(_ pending: Item) async -> Choice {
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    owner = (pending.presenter, pending.id)
+                    decision = continuation
+                    queue.hold(pending)
+                    queue.show(for: pending.presenter)
+                }
+            } onCancel: {
+                Task { @MainActor in self.dropHeldImports(for: pending.presenter, id: pending.id) }
+            }
+        }
+
+        public func finishPendingImport(_ choice: Choice, id: UUID) {
+            guard queue.decide(id) != nil else { return }
+            picked = choice
+        }
+
+        public func dropHeldImports(for presenter: UUID, id: UUID? = nil) {
+            guard let owner, owner.0 == presenter, id == nil || id == owner.1 else { return }
+            picked = .cancel
+            reviewClosed(for: presenter)
+        }
+
+        public func reviewClosed(for presenter: UUID) {
+            guard owner?.0 == presenter else { return }
+            owner = nil
+            queue.drop(presenter: presenter)
+            decision?.resume(returning: picked ?? .cancel)
+            decision = nil
+            picked = nil
+        }
+    }
 }

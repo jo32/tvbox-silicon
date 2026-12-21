@@ -112,7 +112,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Subscriptions the viewer asked to check whose check found failed or unchecked sources or live playlists
     /// (#3216), each waiting for the viewer to choose what to import, in the order their links were added, kept to the
     /// page and the profile that asked. None is dropped while its page is open and its profile stays open.
-    private(set) var heldImports = SubscriptionImportCheck.ReviewQueue<PendingImport>()
+    let reviews = SubscriptionImportCheck.ReviewSession<PendingImport>()
     /// The pre-import check running now (#3216). Cancelled when its page closes (through the page's task) or the
     /// profile changes; a cancelled check holds and imports nothing.
     @ObservationIgnored private var importCheck: Task<SubscriptionImportCheck.Report, Never>?
@@ -675,7 +675,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // An import stops with the profile it was asked in, and what its check held waits for no other (#3216).
         profileGeneration += 1
         importCheck?.cancel(); importCheck = nil
-        heldImports.drop(notFrom: importOrigin)
+        if let pending = reviews.queue.current { reviews.dropHeldImports(for: pending.presenter) }
         sourceCheck.stop()
         sourceRefresh?.cancel()
         RefreshFailures.shared.reset()
@@ -1069,8 +1069,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard let listed = try await PodcastDirectory.feed(appleID: appleID, http: http) else {
                     return L10n.text("This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.")
                 }
+                guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                 let known = podcasts.isSubscribed(listed.feed)
                 let fetched = try await podcasts.refresh(listed.feed, appleID: appleID, http: http)
+                guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                 podcasts.subscribe(fetched.show, episodes: fetched.episodes)
                 notice = known ? L10n.text("You already subscribe to the podcast “%@”.", fetched.show.title)
                     : L10n.text("Subscribed to the podcast “%@”. Listen in Music › Podcasts.", fetched.show.title)
@@ -1078,10 +1080,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 return nil
             }
             let url = try WebAddress.resolve(typed: typed)
-            // Every kind of address is saved below without waiting again, so this one guard covers them all: when the
-            // download returns to a closed page or another profile, nothing of it is kept and no check starts.
+            let staging = presenter == nil ? nil : ImportScript()
             guard let fetched = try await SubscriptionImportCheck.owned(by: origin, current: { importOrigin }, {
-                try await http.subscriptionImport(url, fresh: true)
+                try await http.subscriptionImport(url, fresh: true, staging: staging)
             }) else { throw CancellationError() }
             switch fetched {
             case .subscription(let value):
@@ -1089,14 +1090,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 // Only when the viewer asked for it, check the sources and live playlists first (#3216). With anything
                 // failed or not checked, the subscription waits for their pick in the review sheet of the page that
                 // asked; nothing is left out on their behalf.
-                if let presenter {
+                var selected = value
+                if let presenter, let staging {
                     // No check starts for a page that closed or a profile that changed (also guarded just above).
                     guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                     let timeout = Duration.seconds(SourceCheckDeadline.current)
                     let run = Task {
-                        await SubscriptionImportCheck.inspect(
-                            value, siteProbe: SubscriptionImportCheck.siteProbe(value, timeout: timeout),
-                            liveProbe: SubscriptionImportCheck.liveProbe())
+                        await staging.probe {
+                            await SubscriptionImportCheck.inspect(
+                                value, siteProbe: SubscriptionImportCheck.siteProbe(value, timeout: timeout),
+                                liveProbe: SubscriptionImportCheck.liveProbe())
+                        }
                     }
                     importCheck = run
                     let checked = await SubscriptionImportCheck.owned(by: origin, current: { importOrigin }, {
@@ -1106,12 +1110,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     // The page closed or the profile changed while the check ran: nothing of it is held or imported.
                     guard let report = checked, !run.isCancelled else { throw CancellationError() }
                     if report.needsReview {
-                        heldImports.hold(PendingImport(value: value, report: report, title: title, address: url.absoluteString,
-                                                       group: group, presenter: presenter, origin: origin))
-                        return nil
+                        let pending = PendingImport(value: value, report: report, title: title, address: url.absoluteString,
+                                                    group: group, presenter: presenter, origin: origin)
+                        let choice = await reviews.review(pending)
+                        guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
+                        guard let picked = SubscriptionImportCheck.selected(value, report: report, choice: choice) else { return nil }
+                        selected = picked
                     }
+                    await staging.accept()
+                    guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                 }
-                keepImported(value, title: title, url: url, group: group)
+                keepImported(selected, title: title, url: url, group: group)
             case .directory(let entries):
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
                 subscriptions += added
@@ -1135,6 +1144,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 // An LX Music source plays music, so it joins Music's own sources (#1177). A file's copy has no address
                 // to fetch it again from.
                 let added = Set(LXSourceLibrary.shared.sources.map(\.id))
+                guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                 let source = try await LXSourceLibrary.shared.add(script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
                 notice = added.contains(source.id) ? L10n.text("“%@” is already added.", source.info.name)
                     : L10n.text("Added the LX Music source “%@”. Music plays songs through it; manage it in Sources › Music.", source.info.name)
@@ -1208,37 +1218,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     /// The held subscription `presenter`'s review shows now, if any (#3216).
-    func pendingImport(for presenter: UUID) -> PendingImport? { heldImports.current(for: presenter) }
-
-    /// Whether `presenter` still has held subscriptions to review.
-    func holdsImports(for presenter: UUID) -> Bool { heldImports.holds(for: presenter) }
-
-    /// Puts `presenter`'s next held subscription up for review (#3216): once its links have all been tried, and then
-    /// each time the review of the one before has closed, so the subscriptions are reviewed one by one.
-    func showHeldImports(for presenter: UUID) { heldImports.show(for: presenter) }
-
-    /// `presenter`'s page closed (#3216): what it held is dropped without importing anything.
-    func dropHeldImports(for presenter: UUID) { heldImports.drop(presenter: presenter) }
-
-    /// Imports the held subscription `id` exactly as the viewer picked (#3216): Import Verified Only brings only the
-    /// items that answered, Import All every item, Cancel nothing, and Import Verified Only with nothing verified
-    /// imports nothing rather than everything. Only the one on screen can be decided, and only once. Before saving it
-    /// checks that the profile the check was asked in is still the open one; otherwise nothing is saved.
-    func finishPendingImport(_ choice: SubscriptionImportCheck.Choice, id: UUID) {
-        guard let pending = heldImports.decide(id) else { return }
-        guard SubscriptionImportCheck.belongs(pending, to: importOrigin) else {
-            heldImports.drop(notFrom: importOrigin)
-            importError = L10n.text("The profile changed before the review ended, so this subscription wasn't imported.")
-            return
-        }
-        if !heldImports.holds(for: pending.presenter) { subscriptionAddress = ""; subscriptionName = "" }
-        guard let url = URL(string: pending.address),
-              let value = SubscriptionImportCheck.selected(pending.value, report: pending.report, choice: choice) else { return }
-        importError = nil; notice = nil
-        keepImported(value, title: pending.title, url: url, group: pending.group)
-        saveSubscriptionList()
-        rebuildSubscription()
-    }
+    func pendingImport(for presenter: UUID) -> PendingImport? { reviews.queue.current(for: presenter) }
 
     /// The file picker's answer. When the picker could not hand the files over, it says why instead of doing nothing
     /// (#3683: the picked script was ticked, Open closed the picker, and nothing was added or shown).

@@ -371,3 +371,35 @@ private actor Counter {
     private(set) var value = 0
     func add() { value += 1 }
 }
+
+@Test func subscriptionImportCheckDistinguishesLiveHeaders() {
+    let first = live("same")
+    let second = LiveSource(name: first.name, url: first.url, headers: ["Referer": "https://example.org"])
+    let value = makeSubscription(sites: [], lives: [first, second])
+    let report = SubscriptionImportCheck.Report(sites: [], lives: [.init(source: first, channels: 1),
+                                                                 .init(source: second, failure: "failed")])
+    #expect(SubscriptionImportCheck.filtered(value, report: report).lives == [first])
+}
+
+@MainActor @Test func subscriptionImportCheckWaitsForDismissalBeforeSecondDownload() async throws {
+    let session = SubscriptionImportCheck.ReviewSession<HeldLink>()
+    let page = UUID()
+    var downloaded = 0
+    let batch = Task {
+        for name in ["one", "two"] {
+            downloaded += 1
+            _ = await session.review(HeldLink(name: name, presenter: page, origin: mainOpen))
+        }
+    }
+    for _ in 0..<1000 where session.queue.current == nil { await Task.yield() }
+    let first = try #require(session.queue.current)
+    session.finishPendingImport(.all, id: first.id)
+    await Task.yield()
+    #expect(downloaded == 1)
+    session.reviewClosed(for: page)
+    for _ in 0..<1000 where session.queue.current == nil { await Task.yield() }
+    #expect(session.queue.current?.name == "two")
+    batch.cancel()
+    await batch.value
+    #expect(session.queue.isEmpty)
+}
