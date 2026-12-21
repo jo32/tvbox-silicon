@@ -4661,7 +4661,20 @@
 "Hide Holiday Row" = "祝日の列を隠す";
 "Holiday Subscriptions" = "祝日のサブスクリプション";
 "Holiday Picks" = "祝日のおすすめ";
-"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。";
+
+/* The Holidays tab and Holiday Page */
+"Holidays" = "祝日";
+"Holiday Live TV" = "祝日のライブ";
+"Holiday Music" = "祝日の音楽";
+"Holiday Page" = "祝日のページ";
+"First Tab" = "先頭のタブ";
+"Last Tab" = "最後のタブ";
+"On Watch Now" = "今すぐ観るに表示";
+"Not found in music sources" = "音楽ソースに見つかりません";
+"Play All" = "すべて再生";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。「祝日のページ」で、祝日のライブ、映画、音楽を「祝日」タブか、「今すぐ観る」の列に置けます。";
+
+/* Checking a subscription before importing it (#3216) */
 "All sources responded" = "すべてのソースが応答しました";
 "%lld sources not responding" = "%lld 件のソースが応答しません";
 "%lld live playlists not responding" = "%lld 件のライブ プレイリストが応答しません";

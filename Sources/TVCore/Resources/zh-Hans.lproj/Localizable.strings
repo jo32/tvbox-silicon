@@ -4659,7 +4659,20 @@
 "Hide Holiday Row" = "隐藏节日栏";
 "Holiday Subscriptions" = "节日订阅";
 "Holiday Picks" = "节日片单";
-"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "在圣诞、新年、春节等节日期间，App 会换上节日的配色和装饰，节日过后恢复你的主题。在下方选择一个主题，可在下个节日前关闭当前节日主题。";
+
+/* The Holidays tab and Holiday Page */
+"Holidays" = "节日";
+"Holiday Live TV" = "节日直播";
+"Holiday Music" = "节日音乐";
+"Holiday Page" = "节日页面";
+"First Tab" = "第一个标签";
+"Last Tab" = "最后一个标签";
+"On Watch Now" = "放在现在观看";
+"Not found in music sources" = "音乐源里没有找到";
+"Play All" = "全部播放";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "在圣诞、新年、春节等节日期间，App 会换上节日的配色和装饰，节日过后恢复你的主题。在下方选择一个主题，可在下个节日前关闭当前节日主题。“节日页面”可把节日的直播、影片和音乐放在“节日”标签页，或放在“现在观看”的一行里。";
+
+/* Checking a subscription before importing it (#3216) */
 "All sources responded" = "所有源都有响应";
 "%lld sources not responding" = "%lld 个源无响应";
 "%lld live playlists not responding" = "%lld 条直播线路无响应";
