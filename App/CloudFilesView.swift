@@ -402,10 +402,8 @@ struct CloudFolderView: View {
     /// Keeps a folder or file at the top of the list, or takes the pin off (#1715).
     private func pinButton(_ file: CloudFile) -> some View {
         let pinned = CloudPins.shared.contains(drive: drive, file: file)
-        return Button {
+        return Button(L10n.text(pinned ? "Unpin" : "Pin to Top"), menuIcon: "pin") {
             CloudPins.shared.toggle(drive: drive, file: file)
-        } label: {
-            Label(L10n.text(pinned ? "Unpin" : "Pin to Top"), systemImage: pinned ? "pin.slash" : "pin")
         }
     }
 
