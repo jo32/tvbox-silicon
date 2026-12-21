@@ -4285,9 +4285,9 @@ extension Store {
             if session.duration > 0 { return store.resolveNextAhead(after: channel, duration: session.duration) }
         }
     }
-    // Playback past the chosen progress — or the start of the outro, when ending credits are skipped (#4166) —
-    // begins fetching the next episode's beginning, as Senplayer's precache does, and resolves it for the queue
-    // and Next, too.
+    // Playback past the chosen progress — or, when ending credits are skipped, a minute before they start, where the
+    // player leaves for the next episode (#4166) — begins fetching the next episode's beginning, as Senplayer's
+    // precache does, and resolves it for the queue and Next, too.
     Task { [weak store, weak session] in
         while let store, let session, store.playing == channel, store.precacheNext, store.autoPlayNext {
             let skip = session.skipSettings
@@ -4295,7 +4295,7 @@ extension Store {
                 store.precacheNextAhead(after: channel, position: session.position, duration: session.duration,
                                         skip: skip, bytesPerSecond: session.transfer.required)
             }
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .seconds(StreamPrecache.checkInterval))
         }
     }
     session.upcomingEpisode = { [weak store] in await store?.upcomingEpisode(after: channel) }

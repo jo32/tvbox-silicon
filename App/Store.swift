@@ -2361,9 +2361,9 @@ import TVCore
         nextAheadTask = (next, task)
     }
 
-    /// Playback past the chosen progress — or, when Skip Intro / Outro is on and the episode has an outro, from where
-    /// the outro starts (#4166) — resolves the next episode — the queue and Next use it too, only earlier than the end
-    /// of the episode — and begins fetching its beginning (`StreamPrecache`).
+    /// Playback past the chosen progress — or, when Skip Intro / Outro is on and the episode has an outro, `outroLead`
+    /// before the outro starts, if that comes first (#4166) — resolves the next episode — the queue and Next use it too,
+    /// only earlier than the end of the episode — and begins fetching its beginning (`StreamPrecache.nextEpisodeStart`).
     /// `skip`: the playing title's intro and outro settings, which decide when fetching starts.
     /// `bytesPerSecond`: what the episode playing reads per second, which sizes the next one's prefix (`precacheMinutes`).
     func precacheNextAhead(after channel: Channel, position: Double, duration: Double, skip: EpisodeSkipSettings, bytesPerSecond: Double? = nil) {
