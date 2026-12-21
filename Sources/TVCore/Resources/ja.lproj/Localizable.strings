@@ -2272,6 +2272,7 @@
 "Theme" = "テーマ";
 "Font Size" = "文字サイズ";
 "Line Spacing" = "行間";
+"Spring Lyrics Blur" = "スプリング歌詞のぼかし";
 "Margins" = "余白";
 "Appearance" = "外観";
 "Light" = "ライト";
@@ -3887,6 +3888,7 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "フォント、サイズ、色、行間、次の行、フローティング歌詞。";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "プレビューは「標準」プレーヤースタイルです。「デフォルト」のままの色は、各スタイル本来の色になります。";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "単語ハイライトは、単語ごとにタイミングのある歌詞で、歌われた単語をこの色にします。設定しない場合、歌唱中の行は自身の色で光ります。";
+"Applies to Standard and Turntable. Off leaves every lyric line sharp." = "標準とターンテーブルに適用されます。オフではすべての歌詞行が鮮明に表示されます。";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "歌詞が 1〜2 行だけ表示される場所で、歌唱中の行の下に次の行を表示します。";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "iPhone の「スタジオ」や iPad のページ下部のプレーヤーなど、歌詞が 1〜2 行だけ表示される場所で、歌唱中の行の下に次の行を表示します。";
 "Floating Lyrics" = "フローティング歌詞";
