@@ -92,13 +92,15 @@ private func songs(_ ids: String...) -> [MusicTrack] { ids.map(song) }
 /// Removing a song still to come shifts the places after it; the played songs and the current one keep theirs.
 @Test func removingAnUpcomingSongRenumbersTheRows() {
     var queue = MusicQueue(tracks: songs("a", "b", "c", "d"), start: 1)
-    #expect(queue.removeUpcoming(at: 2))
+    let removed = queue.removeUpcoming(at: 2)
+    #expect(removed)
     let rows = queue.upNextRows()
     #expect(rows.map(\.track.title) == ["a", "b", "d"])
     #expect(rows.map(\.position) == [0, 1, 2])
     #expect(rows.map(\.state) == [.heard, .current, .upcoming])
     // A played row is listed, but still not the queue's to drop.
-    #expect(!queue.removeUpcoming(at: 0))
+    let removedPlayed = queue.removeUpcoming(at: 0)
+    #expect(!removedPlayed)
 }
 
 /// The same song queued twice gets a row for each place, told apart by position.
