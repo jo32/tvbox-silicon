@@ -152,8 +152,8 @@ struct MusicSpringLyrics: View {
                     MusicSpringLyricRow(line: line, index: index, size: size, translationSize: translationSize,
                                         alignment: MusicLyricAlignment.shown(for: line, primaryAgent: primaryAgent),
                                         showsTranslation: showsTranslation, lit: lit, sung: !lit && index < (current ?? -1),
-                                        blur: CGFloat(MusicLyricsAppearance(blurStrength: blurStrength)
-                                            .springBlurRadius(distance: distance + 1, size: Double(size), browsing: browsing, current: lit)),
+                                        blur: CGFloat(MusicLyricsAppearance.springBlurRadius(strength: blurStrength, distance: distance,
+                                                                                             size: Double(size), browsing: browsing, current: lit)),
                                         blurs: blurStrength > 0, motion: wave.motion(for: index), music: music)
                         .equatable()
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { layout.rows[index] = $0 }

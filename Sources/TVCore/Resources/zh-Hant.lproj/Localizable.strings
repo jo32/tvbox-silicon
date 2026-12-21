@@ -2275,7 +2275,7 @@
 "Theme" = "主題";
 "Font Size" = "字級";
 "Line Spacing" = "行距";
-"Spring Lyrics Blur" = "彈性歌詞模糊強度";
+"Lyrics Blur" = "歌詞模糊";
 "Margins" = "頁邊距";
 "Appearance" = "外觀";
 "Light" = "淺色";
@@ -3897,7 +3897,7 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "字體、字級、顏色、行距、下一句和懸浮歌詞。";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "預覽使用「標準」播放器樣式。維持「預設」的顏色會沿用各樣式自己的顏色。";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "逐字醒目會在逐字歌詞中把正在唱的字染上這個顏色。未設定時，目前歌詞以自己的顏色亮起。";
-"Applies to Standard and Turntable. Off leaves every lyric line sharp." = "適用於標準和黑膠唱機樣式。關閉後所有歌詞行都清晰顯示。";
+"Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp." = "讓正在唱的那句前後的歌詞變得柔和，適用於「標準」和「黑膠唱機」樣式。關閉後每一句都清晰顯示。";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "在只顯示一兩行歌詞的地方，正在唱的歌詞下方會顯示下一句。";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "在只顯示一兩行歌詞的地方（如 iPhone 上的「錄音室」樣式和 iPad 頁面下方的播放器），正在唱的歌詞下方會顯示下一句。";
 "Floating Lyrics" = "懸浮歌詞";

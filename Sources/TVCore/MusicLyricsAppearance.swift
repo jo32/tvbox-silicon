@@ -53,7 +53,9 @@ public struct MusicLyricsAppearance: Equatable, Sendable {
     public static let standardBlurStrength = 1.0
     public static let scales = [0.7, 0.8, 0.9, 1.0, 1.15, 1.3, 1.5, 1.75, 2.0]
     public static let spacings = [0.6, 0.8, 1.0, 1.25, 1.5, 2.0]
-    public static let blurStrengths = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+    /// Lyrics Blur runs from Off to twice the original strength, in quarter steps.
+    public static let blurStrengths = 0.0...2.0
+    public static let blurStep = 0.25
 
     /// A `MusicLyricsFace` raw value; empty for the style's own face.
     public var font: String
@@ -78,7 +80,7 @@ public struct MusicLyricsAppearance: Equatable, Sendable {
         self.upcomingColor = upcomingColor
         self.highlightColor = highlightColor
         self.showsNextLine = showsNextLine
-        self.blurStrength = Self.clamped(blurStrength, 0...2, fallback: Self.standardBlurStrength)
+        self.blurStrength = Self.clamped(blurStrength, Self.blurStrengths, fallback: Self.standardBlurStrength)
     }
 
     public static let standard = MusicLyricsAppearance()
@@ -113,11 +115,16 @@ public struct MusicLyricsAppearance: Equatable, Sendable {
         put(Self.blurKey, blurStrength == Self.standardBlurStrength ? nil : blurStrength)
     }
 
-    /// Radius for a line `distance` rows from the one being sung. The original, fixed strength is 100%; the current
-    /// line and every line while browsing by hand are unblurred. The view uses zero strength to omit the blur.
+    /// Radius for a line `distance` rows from the one being sung (the blur stops growing five rows out). At the default
+    /// strength it is the original fixed blur; the current line and every line while browsing by hand are unblurred.
     public func springBlurRadius(distance: Int, size: Double, browsing: Bool = false, current: Bool = false) -> Double {
-        guard !browsing, !current, blurStrength > 0, size > 0 else { return 0 }
-        return Double(min(5, max(0, distance)) + 1) * size * 0.018 * blurStrength
+        Self.springBlurRadius(strength: blurStrength, distance: distance, size: size, browsing: browsing, current: current)
+    }
+
+    public static func springBlurRadius(strength: Double, distance: Int, size: Double, browsing: Bool = false,
+                                        current: Bool = false) -> Double {
+        guard !browsing, !current, strength > 0, size > 0 else { return 0 }
+        return Double(min(5, max(0, distance)) + 1) * size * 0.018 * strength
     }
 
     private static func clamped(_ value: Double, _ range: ClosedRange<Double>, fallback: Double) -> Double {
