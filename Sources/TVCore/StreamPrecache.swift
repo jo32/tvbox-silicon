@@ -103,6 +103,7 @@ public actor StreamPrecache {
         let megabytes: Int
     }
 
+    private var generation = 0
     private var entry: Entry?
     /// Copies handed to the player (`served`), oldest first. After an auto-advance the episode playing IS its warmed
     /// copy, read for the whole episode, so warming the next link must not close it: a handed-out copy closes only
@@ -118,11 +119,13 @@ public actor StreamPrecache {
                      fileExtension: String? = nil) async {
         guard !Task.isCancelled else { return }
         if let entry {
-            if entry.url == url, entry.megabytes >= megabytes, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
+            if entry.url == url, Self.isPlaylist(url) || entry.megabytes >= megabytes, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
             // A copy the player was given may still be playing; one it never took is closed now.
             if !handedOut.contains(where: { $0.session.id == entry.session.id }) { MediaRelay.shared.remove(entry.session.id) }
             self.entry = nil
         }
+        generation += 1
+        let request = generation
         let session = RelaySession(origin: url, headers: headers, trusting: false)
         do {
             let local: URL
@@ -144,6 +147,7 @@ public actor StreamPrecache {
             // A queue edit can cancel this warm while the connection opens. Its late answer must not replace the
             // new successor's copy; copies already handed to a player stay alive as before.
             try Task.checkCancellation()
+            guard generation == request else { throw CancellationError() }
             entry = Entry(url: url, session: session, local: local, at: Date(), megabytes: megabytes)
             Diagnostics.shared.record(.info, "precache", "next episode prefetched host=\(url.host() ?? "-") playlist=\(Self.isPlaylist(url))")
         } catch {

@@ -207,6 +207,7 @@ import TVCore
     /// The progress percentages the player's menu offers.
     static let precacheProgressOptions = [50, 70, 90]
     /// The episode whose beginning was last fetched ahead, when, and how far the one playing had got then.
+    @ObservationIgnored private var precacheTask: Task<Void, Never>?
     @ObservationIgnored private var precacheFor: (episode: Episode, at: Date, position: Double, early: Bool)?
     private var episodeRequest = UUID()
     private var episodeTask: Task<Void, Never>?
@@ -641,6 +642,7 @@ import TVCore
         playing = nil
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
+        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil
         liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
@@ -2404,9 +2406,14 @@ import TVCore
         if let precacheFor, precacheFor.episode == next, early || !precacheFor.early,
            Date().timeIntervalSince(precacheFor.at) < Self.nextAheadLifetime || position < precacheFor.position + 60 { return }
         if nextAheadTask?.episode == next { return }   // already resolving; it is fetched on a later tick
+        // Let the early copy finish before asking for more. A playlist needs no second fetch.
+        let previous = precacheTask
+        if precacheFor?.episode != next { previous?.cancel() }
         precacheFor = (next, Date(), position, early)
-        Task { [weak self] in
-            guard let self else { return }
+        precacheTask = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled, playing == channel, precacheNext,
+                  !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
             do {
                 let resolved: Channel
                 if let ahead = nextAhead, ahead.episode == next, Date().timeIntervalSince(ahead.at) < Self.nextAheadLifetime {
@@ -2598,7 +2605,8 @@ import TVCore
                 let resolved = try await catalog.client.resolvePlayback(plan, choice: choice)
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 // The next episode resolved ahead is in the quality before: it is resolved again, in this one.
-                self.nextAheadTask?.task.cancel(); self.nextAheadTask = nil; self.nextAhead = nil; self.precacheFor = nil
+                self.nextAheadTask?.task.cancel(); self.nextAheadTask = nil; self.nextAhead = nil
+                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil
                 let fresh = self.catalogChannel(resolved, video: catalog.video, episode: episode, client: catalog.client, resumePosition: resume)
                 self.playing = fresh
                 // Kept for the source once its picture shows: a source can hand over an address that then doesn't play,
