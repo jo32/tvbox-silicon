@@ -73,7 +73,9 @@ struct WatchNowLayoutGroups: View {
                     #if os(tvOS)
                     SettingsPage(title: L10n.text("Add a Category Row"), symbol: "rectangle.stack.fill") {
                         SettingsGroup {
-                            ForEach(store.recommendationSites(config)) { site in
+                            let sites = store.recommendationSites(config)
+                            if sites.isEmpty { CategoryPickerBack() }
+                            ForEach(sites) { site in
                                 TVSettingsLink(title: site.name) { WatchNowCategoryPicker(site: site, config: config) }
                             }
                         }
@@ -225,6 +227,9 @@ private struct WatchNowCategoryPicker: View {
         Group {
             SettingsPage(title: site.name, symbol: "rectangle.stack.fill", glassCards: true) {
                 SettingsGroup(footer: L10n.text("Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now.")) {
+                    #if os(tvOS)
+                    if categories?.isEmpty != false { CategoryPickerBack() }
+                    #endif
                     if let categories {
                         if categories.isEmpty {
                             Text(L10n.text("This source has no categories to add.")).foregroundStyle(.secondary)
@@ -286,3 +291,12 @@ private struct WatchNowCategoryPicker: View {
         } catch { failed = true }
     }
 }
+
+#if os(tvOS)
+private struct CategoryPickerBack: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        TVSettingsAction(title: L10n.text("Back")) { dismiss() }
+    }
+}
+#endif

@@ -54,7 +54,10 @@ struct HomeView: View {
         let layout = store.watchNowLayout
         return Set(HomeSection.allCases.filter { layout.shows($0.rawValue) })
     }
-    private var noAddedRows: Bool { store.watchNowLayout.sourceRows.isEmpty && store.watchNowLayout.customRows.isEmpty }
+    private var noAddedRows: Bool {
+        guard let config = store.subscription else { return true }
+        return store.watchNowRows(config, shown: []).isEmpty
+    }
     private var showsContinueWatching: Bool { store.watchNowLayout.shows(HomeSection.continueWatching.rawValue) }
     private var showsPinnedSources: Bool { store.watchNowLayout.shows(HomeSection.pinnedSources.rawValue) }
     private var showsRecommendations: Bool { store.watchNowLayout.shows(HomeSection.recommendations.rawValue) }
