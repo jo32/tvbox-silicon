@@ -304,7 +304,8 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
             if let own = try await MusicOwnPlayback.selection(for: track, download: true) {
                 selection = own
             } else {
-                selection = try await resolver.select(track, preference: preferences.quality)
+                // Downloads follow their own quality setting when set (#8155), else the default.
+                selection = try await resolver.select(track, preference: preferences.downloadPreference)
             }
         } catch MusicProviderError.noChannels where resolver.hasChannels {
             // LX Music sources were asked and had nothing for this song: said as the player says it, not as

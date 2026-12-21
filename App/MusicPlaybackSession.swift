@@ -177,6 +177,9 @@ typealias MusicTrack = TVCore.MusicTrack
     var preferences = MusicPreferences.load() {
         didSet { if preferences != oldValue { preferences.save(); dropPrepared(); dropIncoming() } }
     }
+    /// The quality for a song started now (#8155): the Wi‑Fi or cellular override for the network the app is on, else
+    /// the default. A song already playing keeps its quality until the listener changes it or starts another song.
+    private var onlinePreference: MusicQualityPreference { preferences.quality(for: MusicNetworkMonitor.shared.kind) }
     let library: MusicLibrary
 
     /// Made again when the system's media services restart (`replacePlayer`).
@@ -853,7 +856,7 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         }
         #endif
-        let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
+        let resolver = MusicResolver(preferences: preferences), preference = onlinePreference, cache = cache
         task = Task {
             do {
                 var chosen = try await resolver.refresh(candidate, track: track, preference: preference, cache: cache)
@@ -947,7 +950,7 @@ typealias MusicTrack = TVCore.MusicTrack
         guard phase == .playing, selection != nil, activeRepeat != .one, !SleepTimer.shared.endsWithItem,
               MusicPreparedSelection.isDue(position: position, duration: duration), let next = upcoming,
               next.source == nil, MusicDownloadLibrary.shared.localSelection(for: next) == nil,
-              !MusicSongCache.shared.has(next, preference: preferences.quality) else { return }
+              !MusicSongCache.shared.has(next, preference: onlinePreference) else { return }
         if nextPreparation.contains(next.id), prepared.map({ $0.usable(for: next.id) }) != false { return }
         let preferences = preferences
         #if DEBUG
@@ -963,7 +966,7 @@ typealias MusicTrack = TVCore.MusicTrack
                 if next.isOwn {
                     selection = try await MusicOwnPlayback.selection(for: next)
                     guard selection != nil else { throw MusicProviderError.noResource }
-                } else { selection = try await MusicResolver(preferences: preferences).select(next, preference: preferences.quality, cache: cache) }
+                } else { selection = try await MusicResolver(preferences: preferences).select(next, preference: preferences.quality(for: MusicNetworkMonitor.shared.kind), cache: cache) }
             }
             guard let selection else { throw MusicProviderError.noResource }
             Diagnostics.shared.record(.info, "music", String(format: "next song ready after %.1fs", Date().timeIntervalSince(started)))
@@ -1042,7 +1045,7 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         }
         if let source = track.source { dropPrepared(); loadSource(source, track: track, at: resumeAt, run: run); return }
-        let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
+        let resolver = MusicResolver(preferences: preferences), preference = onlinePreference, cache = cache
         // A song played lately plays from the copy kept on this device, at once and offline (#7151).
         if let kept = MusicSongCache.shared.selection(for: track, preference: preference) {
             dropPrepared()
@@ -1734,7 +1737,7 @@ typealias MusicTrack = TVCore.MusicTrack
         let at = currentSeconds, previous = selection.probe
         startWatch?.cancel()
         let step = recovery.next(failed: selection.candidate, untried: alternatives)
-        let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
+        let resolver = MusicResolver(preferences: preferences), preference = onlinePreference, cache = cache
         switch step {
         case .giveUp:
             failureDetail = reason
@@ -2043,7 +2046,7 @@ typealias MusicTrack = TVCore.MusicTrack
         dropIncoming()
         let selection: MusicPlaybackSelection, cache: MusicStreamCache
         if let saved = MusicDownloadLibrary.shared.localSelection(for: next)
-            ?? MusicSongCache.shared.selection(for: next, preference: preferences.quality) {
+            ?? MusicSongCache.shared.selection(for: next, preference: onlinePreference) {
             selection = saved; cache = MusicStreamCache()
         } else if let prepared, prepared.usable(for: next.id) {
             selection = prepared.selection; cache = prepared.cache

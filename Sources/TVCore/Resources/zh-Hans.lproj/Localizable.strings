@@ -4660,3 +4660,11 @@
 "Holiday Subscriptions" = "节日订阅";
 "Holiday Picks" = "节日片单";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "在圣诞、新年、春节等节日期间，App 会换上节日的配色和装饰，节日过后恢复你的主题。在下方选择一个主题，可在下个节日前关闭当前节日主题。";
+"Wi-Fi Audio Quality" = "Wi-Fi 在线音质";
+"Cellular Audio Quality" = "蜂窝数据在线音质";
+"Download Audio Quality" = "下载音质";
+"Follow Default" = "跟随默认";
+"Per Network" = "按网络";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "蜂窝数据";
+"Other Network" = "其他网络";
