@@ -1132,6 +1132,7 @@
 
 /* Cloud Files */
 "Cloud Files" = "网盘文件";
+"Folders First" = "文件夹优先";
 "Cloud Drives" = "网盘";
 "Sign in to %@ to browse its files." = "登录%@后即可浏览其中的文件。";
 "This folder is protected by a password." = "此文件夹受密码保护。";
@@ -4712,4 +4713,3 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "蜂窝数据";
 "Other Network" = "其他网络";
-"Folders First" = "文件夹优先";

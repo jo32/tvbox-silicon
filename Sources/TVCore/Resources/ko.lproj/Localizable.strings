@@ -1133,6 +1133,7 @@
 
 /* Cloud Files */
 "Cloud Files" = "클라우드 파일";
+"Folders First" = "폴더 먼저";
 "Cloud Drives" = "클라우드 드라이브";
 "Sign in to %@ to browse its files." = "%@에 로그인하여 파일을 탐색하세요.";
 "This folder is protected by a password." = "이 폴더는 암호로 보호되어 있습니다.";
@@ -4714,4 +4715,3 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "셀룰러";
 "Other Network" = "기타 네트워크";
-"Folders First" = "폴더 먼저";

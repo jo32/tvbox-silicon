@@ -1132,6 +1132,7 @@
 
 /* Cloud Files */
 "Cloud Files" = "網盤檔案";
+"Folders First" = "資料夾優先";
 "Cloud Drives" = "網盤";
 "Sign in to %@ to browse its files." = "登入%@後即可瀏覽其中的檔案。";
 "This folder is protected by a password." = "此檔案夾受密碼保護。";
@@ -4712,4 +4713,3 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "行動數據";
 "Other Network" = "其他網路";
-"Folders First" = "資料夾優先";

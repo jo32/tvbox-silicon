@@ -1133,6 +1133,7 @@
 
 /* Cloud Files */
 "Cloud Files" = "Cloud Files";
+"Folders First" = "Folders First";
 "Cloud Drives" = "Cloud Drives";
 "Sign in to %@ to browse its files." = "Sign in to %@ to browse its files.";
 "This folder is protected by a password." = "This folder is protected by a password.";
@@ -4714,4 +4715,3 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "Cellular";
 "Other Network" = "Other Network";
-"Folders First" = "Folders First";

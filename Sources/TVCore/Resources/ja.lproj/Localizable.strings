@@ -1132,6 +1132,7 @@
 
 /* Cloud Files */
 "Cloud Files" = "クラウドファイル";
+"Folders First" = "フォルダを先頭に";
 "Cloud Drives" = "クラウドドライブ";
 "Sign in to %@ to browse its files." = "%@ にサインインするとファイルを閲覧できます。";
 "This folder is protected by a password." = "このフォルダはパスワードで保護されています。";
@@ -4714,4 +4715,3 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "モバイルデータ";
 "Other Network" = "その他のネットワーク";
-"Folders First" = "フォルダを先頭に";
