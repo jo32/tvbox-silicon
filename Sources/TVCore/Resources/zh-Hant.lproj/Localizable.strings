@@ -4749,3 +4749,6 @@
 "Nothing was verified, so Import Verified Only has nothing to import." = "沒有任何項目通過驗證，「只匯入已驗證項」沒有可匯入的內容。";
 "The profile changed before the review ended, so this subscription wasn't imported." = "選擇完成前設定檔已切換，這個訂閱沒有匯入。";
 "Refreshing this subscription can bring back excluded items." = "重新整理此訂閱後，排除的項目可能會再次出現。";
+"Lock Line" = "鎖定目前線路";
+"Unlock Line" = "解除線路鎖定";
+"Forget Remembered Line" = "清除記住的線路";

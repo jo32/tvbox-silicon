@@ -4751,3 +4751,6 @@
 "Nothing was verified, so Import Verified Only has nothing to import." = "Nothing was verified, so Import Verified Only has nothing to import.";
 "The profile changed before the review ended, so this subscription wasn't imported." = "The profile changed before the review ended, so this subscription wasn't imported.";
 "Refreshing this subscription can bring back excluded items." = "Refreshing this subscription can bring back excluded items.";
+"Lock Line" = "Lock Line";
+"Unlock Line" = "Unlock Line";
+"Forget Remembered Line" = "Forget Remembered Line";

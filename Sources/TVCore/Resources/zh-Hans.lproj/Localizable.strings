@@ -4749,3 +4749,6 @@
 "Nothing was verified, so Import Verified Only has nothing to import." = "没有任何项目通过验证，“只导入已验证项”没有可导入的内容。";
 "The profile changed before the review ended, so this subscription wasn't imported." = "选择完成前档案已切换，这个订阅没有导入。";
 "Refreshing this subscription can bring back excluded items." = "刷新此订阅后，排除的项目可能会重新出现。";
+"Lock Line" = "锁定当前线路";
+"Unlock Line" = "解除线路锁定";
+"Forget Remembered Line" = "清除记住的线路";
