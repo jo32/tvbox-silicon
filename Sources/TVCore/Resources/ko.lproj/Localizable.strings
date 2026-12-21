@@ -4650,3 +4650,6 @@
 "Licensed" = "정식 라이선스";
 "Upcoming" = "연재 예정";
 "This source lists no categories." = "이 소스에는 카테고리가 없습니다.";
+"Lock Line" = "회선 고정";
+"Unlock Line" = "회선 고정 해제";
+"Forget Remembered Line" = "기억된 회선 지우기";

@@ -4648,3 +4648,6 @@
 "Licensed" = "已获授权";
 "Upcoming" = "即将连载";
 "This source lists no categories." = "这个源没有列出分类。";
+"Lock Line" = "锁定当前线路";
+"Unlock Line" = "解除线路锁定";
+"Forget Remembered Line" = "清除记住的线路";

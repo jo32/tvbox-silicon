@@ -4650,3 +4650,6 @@
 "Licensed" = "ライセンス取得済み";
 "Upcoming" = "連載予定";
 "This source lists no categories." = "このソースにはカテゴリがありません。";
+"Lock Line" = "回線を固定";
+"Unlock Line" = "回線の固定を解除";
+"Forget Remembered Line" = "記憶した回線を消去";

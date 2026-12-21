@@ -4648,3 +4648,6 @@
 "Licensed" = "已獲授權";
 "Upcoming" = "即將連載";
 "This source lists no categories." = "這個來源沒有列出分類。";
+"Lock Line" = "鎖定目前線路";
+"Unlock Line" = "解除線路鎖定";
+"Forget Remembered Line" = "清除記住的線路";

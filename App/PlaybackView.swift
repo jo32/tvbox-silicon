@@ -2417,7 +2417,11 @@ import CoreAudio
         // FLV line can buffer without a picture while a later HLS line plays. Kept by the channel, not by a line, as
         // merged lines from other playlists carry their own source; a replay starts on its first line.
         lineScope = channel.replay == nil ? LiveLineMemory.scope(sourceID: channel.sourceID, group: channel.group, name: channel.name) : nil
-        let start = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: lines, defaults: skipDefaults) } ?? 0
+        // The line chosen by hand or remembered from the last play (#7325, #8326); else the fastest line already
+        // measured (Check Lines, the response times), without asking anything new.
+        let remembered = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: lines, defaults: skipDefaults) }
+        let measured = LiveLineRanking.preferredIndex(lines, speed: { ChannelProbe.shared.cachedSpeed($0) })
+        let start = remembered ?? measured ?? 0
         line = start; triedLines = [start]; slowLines = []
         // The remembered line, else the channel itself, unless Check Lines hid its first line.
         open(lines.indices.contains(start) ? lines[start] : all.first ?? channel)
@@ -2440,7 +2444,12 @@ import CoreAudio
         guard lines.count > 1 else { return false }
         if let readyAt = lineReadyAt, readyAt.duration(to: .now) > .seconds(60) { triedLines = [line]; slowLines = [] }
         let others = (1..<lines.count).map { (line + $0) % lines.count }
-        guard let next = others.first(where: { !triedLines.contains($0) }) ?? others.first(where: slowLines.contains) else { return false }
+        let untried = others.filter { !triedLines.contains($0) }
+        let candidates = untried.isEmpty ? others.filter { slowLines.contains($0) } : untried
+        // Among the lines left, try the fastest one already measured, keeping the playlist's order for lines with
+        // the same or no measurement (#8326).
+        guard let next = LiveLineRanking.orderedIndices(candidates, lines: lines,
+                                                         speed: { ChannelProbe.shared.cachedSpeed($0) }).first else { return false }
         Diagnostics.shared.record(.warning, "player", "line \(line + 1)/\(lines.count) \(failure.map(Self.describe) ?? reason ?? "not ready"); trying line \(next + 1)")
         let failed = line
         line = next; triedLines.insert(next); slowLines.remove(next)
@@ -2451,6 +2460,14 @@ import CoreAudio
         retrying(via: "line")
         note(L10n.text("Line %@ didn't play. Trying line %@.", "\(failed + 1)", "\(next + 1)"))
         return true
+    }
+
+    /// Remembers the line that actually started playing for this live channel (#8326): next time it starts on the
+    /// line that worked instead of trying from the first. A manual choice or a locked line is never replaced
+    /// (`LiveLineMemory.remember`); a replay has no live scope and is left alone.
+    private func rememberLiveLine() {
+        guard let lineScope, lines.count > 1, lines.indices.contains(line) else { return }
+        LiveLineMemory.remember(line, of: lines, scope: lineScope, source: .automatic, defaults: skipDefaults)
     }
 
     /// One look at a line that isn't ready yet (`LineWait`), with what the sampler last read: false once the watch is
@@ -3405,6 +3422,7 @@ import CoreAudio
                     }
                     if self.isLive { self.liveReadyAt = .now }
                     self.lineReadyAt = .now; self.lineWatch?.cancel(); self.lineWatch = nil
+                    self.rememberLiveLine()
                     self.noteRungRecovered(url)
                     self.syncAudioTracks(item, generation: activeGeneration, force: true)
                     Task { [weak self] in
