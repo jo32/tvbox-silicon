@@ -170,3 +170,43 @@ import Testing
     defaults.set(false, forKey: PictureInPicturePreference.key)
     #expect(!PictureInPicturePreference.isOn(defaults))
 }
+
+@Test func controlsHideDelayChoicesIncludeOneAndAHalfAndFourSeconds() {
+    let choices = PlayerControlsHideDelay.choices
+    #expect(choices == [1, 1.5, 2, 2.5, 3, 4, 5])
+    #expect(choices == choices.sorted())
+    #expect(Set(choices).count == choices.count)
+    #expect(choices.contains(1.5))
+    #expect(choices.contains(4))
+    #expect(!choices.contains(3.5))
+}
+
+@Test func controlsHideDelayReadsAndNormalizesStoredValues() throws {
+    let name = "controls-hide-delay-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+
+    // Unset (or 0): each place keeps its own delay.
+    #expect(PlayerControlsHideDelay.value(fallback: 2.5, defaults) == 2.5)
+    defaults.set(1.5, forKey: PlayerControlsHideDelay.key)
+    #expect(PlayerControlsHideDelay.value(fallback: 2.5, defaults) == 1.5)
+    defaults.set(4.0, forKey: PlayerControlsHideDelay.key)
+    #expect(PlayerControlsHideDelay.value(fallback: 2.5, defaults) == 4)
+    // A 3.5 s value saved before the choice was removed plays and shows as 3 s.
+    defaults.set(3.5, forKey: PlayerControlsHideDelay.key)
+    #expect(PlayerControlsHideDelay.value(fallback: 2.5, defaults) == 3)
+    #expect(PlayerControlsHideDelay.normalized(3.5) == 3)
+    #expect(PlayerControlsHideDelay.normalized(2.5) == 2.5)
+    #expect(PlayerControlsHideDelay.normalized(0) == 0)
+    // Zero or below falls back to the place's own delay.
+    defaults.set(-1.0, forKey: PlayerControlsHideDelay.key)
+    #expect(PlayerControlsHideDelay.value(fallback: 2.5, defaults) == 2.5)
+    // migrate rewrites 3.5 once and leaves other stored values alone.
+    defaults.set(3.5, forKey: PlayerControlsHideDelay.key)
+    PlayerControlsHideDelay.migrate(defaults)
+    #expect(defaults.double(forKey: PlayerControlsHideDelay.key) == 3)
+    PlayerControlsHideDelay.migrate(defaults)
+    #expect(defaults.double(forKey: PlayerControlsHideDelay.key) == 3)
+    // Every choice round-trips unnormalized.
+    for choice in PlayerControlsHideDelay.choices { #expect(PlayerControlsHideDelay.normalized(choice) == choice) }
+}

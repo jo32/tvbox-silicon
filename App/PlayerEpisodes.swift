@@ -69,6 +69,8 @@ struct PlayerEpisodesSheet: View {
     @AppStorage("episodesReversed") private var reversesEpisodes = false
     /// The viewer chose an episode here: the sheet closes once it plays.
     @State private var picked = false
+    /// The Other Seasons sheet (#7743): the player's 选集 can switch to another season of the same series.
+    @State private var showsSeasons = false
 
     /// The Episodes button's symbol, which the player's wait also shows when another line may be faster.
     static let symbol = "rectangle.stack"
@@ -141,6 +143,17 @@ struct PlayerEpisodesSheet: View {
         .task(id: store.catalog(for: playing)?.video.id) {
             guard playing.url.scheme != DownloadLibrary.scheme else { return }
             await lookUp()
+        }
+        .sheet(isPresented: $showsSeasons) {
+            let origin = playing
+            if let catalog = store.catalog(for: origin) {
+                SeasonsSheet(video: catalog.video, client: catalog.client, appColorScheme: nil,
+                             play: { video, episode in
+                                 picked = true
+                                 store.selectEpisode(episode, from: origin, season: video)
+                             }, open: nil, inPlayer: true)
+                    .environment(store)
+            }
         }
     }
 
@@ -354,6 +367,21 @@ struct PlayerEpisodesSheet: View {
             Text(catalog.video.name).font(.headline).lineLimit(1)
             Text("\(count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             Spacer(minLength: 8)
+            if SeasonsButton.offered(for: catalog.video, episodes: count, site: catalog.client.site) {
+                Button { showsSeasons = true } label: {
+                    HStack(spacing: 3) {
+                        Text(L10n.text("Other Seasons"))
+                        Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Brand.accent)
+                    .frame(minHeight: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.text("Other Seasons"))
+                .accessibilityLabel(L10n.text("Other Seasons"))
+                .accessibilityIdentifier("player.seasons")
+            }
             if tmdb.details != nil { TMDBBadge() }
             Button { reversesEpisodes.toggle() } label: {
                 Image(systemName: "arrow.up.arrow.down")

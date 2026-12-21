@@ -7351,7 +7351,7 @@ struct SeasonsButton: View {
 /// The seasons found on the source, this one checked. One search when it opens, one more for the next season by its
 /// own name when the first didn't bring it, and one for each season below this one the answers skipped: some sources
 /// answer with only a few titles (#1627).
-private struct SeasonsSheet: View {
+struct SeasonsSheet: View {
     let video: Video
     let client: CatalogClient
     /// The app's look: a Discover page paints itself in its artwork's colours, so the sheet's inherited text would
@@ -7359,6 +7359,7 @@ private struct SeasonsSheet: View {
     let appColorScheme: ColorScheme?
     let play: ((Video, Episode) -> Void)?
     let open: ((SeasonTitles.Found) -> Void)?
+    var inPlayer = false
     @Environment(\.dismiss) private var dismiss
     @State private var found: [SeasonTitles.Found]?
     @State private var failed: String?
@@ -7421,6 +7422,8 @@ private struct SeasonsSheet: View {
                     Group {
                         if current || open != nil {
                             Button { if current { dismiss() } else { open?(item) } } label: { row(item, current: current) }
+                        } else if inPlayer, let play {
+                            NavigationLink { MergedSeasonsView(seasons: [item], client: client, play: play, close: { dismiss() }) } label: { row(item, current: false) }
                         } else {
                             NavigationLink { CatalogDestination(video: item.video, client: client) } label: { row(item, current: false) }
                         }
@@ -7450,36 +7453,10 @@ private struct SeasonsSheet: View {
     }
 
     private func search() async {
-        let own = SeasonTitles.parse(video.name)
         do {
-            var results = try await client.list(category: nil, query: own.core, page: 1).videos
-            guard !Task.isCancelled else { return }
-            var seasons = SeasonTitles.seasons(of: video, among: results)
-            let next = (own.season ?? 1) + 1
-            if !seasons.contains(where: { $0.season == next }),
-               let query = own.season == nil ? own.core + "第二季" : SeasonTitles.renamed(video.name, season: next),
-               let more = try? await client.list(category: nil, query: query, page: 1).videos {
-                results += more
-                seasons = SeasonTitles.seasons(of: video, among: results)
-            }
-            // A source answering with only its first few seasons skips those between them and this one (#1627):
-            // each missing season is looked up by its own name, three at a time.
-            let queries = SeasonTitles.gaps(in: seasons).compactMap { SeasonTitles.renamed(video.name, season: $0) }
-            if !queries.isEmpty, !Task.isCancelled {
-                let client = client
-                results += await withTaskGroup(of: [Video].self) { group in
-                    var pending = queries.makeIterator()
-                    var found: [Video] = []
-                    for _ in 0..<3 {
-                        if let query = pending.next() { group.addTask { (try? await client.list(category: nil, query: query, page: 1).videos) ?? [] } }
-                    }
-                    while let videos = await group.next() {
-                        found += videos
-                        if let query = pending.next() { group.addTask { (try? await client.list(category: nil, query: query, page: 1).videos) ?? [] } }
-                    }
-                    return found
-                }
-                seasons = SeasonTitles.seasons(of: video, among: results)
+            let client = client
+            let seasons = try await SeasonTitles.discover(for: video) { query in
+                try await client.list(category: nil, query: query, page: 1).videos
             }
             guard !Task.isCancelled else { return }
             Diagnostics.shared.record(.info, "seasons", "source=\(client.site.key) found=\(seasons.map(\.season))")

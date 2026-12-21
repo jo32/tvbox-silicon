@@ -41,6 +41,8 @@ import TVCore
     private(set) var sourceAliases: SourceAliases
     /// Check Sources (#3626): kept here so a check goes on while its page is closed.
     let sourceCheck = SourceCheck()
+    /// Check Live Sources (#5985): likewise kept here while its page is closed.
+    let liveSourceCheck = LiveSourceCheck()
     /// Keeps the viewer's library the same on their other devices; nil for tests and QA's isolated data. Only the main
     /// profile's library syncs: it is suspended while another profile is open.
     let cloudSync: CloudSync?
@@ -49,7 +51,11 @@ import TVCore
     private var resumeTask: Task<Void, Never>?
     /// Every enabled subscription merged in list order, plus configured cloud drives.
     var subscription: Subscription? {
-        didSet { subscriptionRevision &+= 1; refreshMusicSpiders() }
+        didSet {
+            subscriptionRevision &+= 1
+            if oldValue?.lives != subscription?.lives { liveSourceCheck.reset() }
+            refreshMusicSpiders()
+        }
     }
     /// Bumps whenever `subscription` changes, so lists worked out from its sources can be kept until then.
     private(set) var subscriptionRevision = 0
@@ -620,6 +626,7 @@ import TVCore
         guard target.id != profile.id, switchesProfiles else { return }
         sourceRefresh?.cancel()
         RefreshFailures.shared.reset()
+        liveSourceCheck.reset()
         music.stop()
         playing = nil
         cancelEpisodeSelection(); cancelResume()
@@ -2580,43 +2587,51 @@ import TVCore
         }
     }
 
-    func selectEpisode(_ episode: Episode, from channel: Channel, failed: ((String) -> Void)? = nil) {
-        guard playing == channel, let catalog = catalog(for: channel),
-              catalog.video.episodes.contains(episode) else { return }
+    /// A season picked in Other Seasons has its own history and episode list, even when episode IDs repeat.
+    func selectEpisode(_ episode: Episode, from channel: Channel, season: Video? = nil, failed: ((String) -> Void)? = nil) {
+        guard playing == channel, let catalog = catalog(for: channel) else { return }
+        let video = season ?? catalog.video
+        guard video.episodes.contains(episode) else { return }
+        let sameTitle = video.id == catalog.video.id
+        let client = sameTitle ? catalog.client : subscription.map { catalog.client.applying($0) } ?? catalog.client
         cancelEpisodeSelection()
         let request = episodeRequest
         resolvingEpisode = episode; episodeError = nil
         // The episode playing, on another line (one too slow to watch, say): it goes on from here, not from the start (#1300).
         PlaybackSession.current?.saveHistory()
         let resume = channel.historyContext.flatMap { context in playbackHistory.entries.first { $0.id == context.id } }
-            .flatMap { $0.context.episodeID == channel.historyContext?.episodeID ? $0.resumePosition(for: episode, among: catalog.video.episodes) : nil }
+            .flatMap { sameTitle && $0.context.episodeID == channel.historyContext?.episodeID ? $0.resumePosition(for: episode, among: video.episodes) : nil }
         episodeTask = Task { [weak self] in
             guard let self else { return }
             defer { if self.episodeRequest == request { self.resolvingEpisode = nil; self.episodeTask = nil } }
             do {
                 // Resolved ahead while a short episode played, Next starts it at once.
                 let resolved: Channel
-                if let ahead = await self.nextAhead(for: episode) { resolved = ahead } else { resolved = await self.precached(try await catalog.client.playback(episode)) }
+                if sameTitle, let ahead = await self.nextAhead(for: episode) {
+                    resolved = ahead
+                } else {
+                    resolved = await self.precached(try await client.playback(episode))
+                }
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
-                self.playing = self.catalogChannel(resolved, video: catalog.video, episode: episode, client: catalog.client, resumePosition: resume)
+                self.playing = self.catalogChannel(resolved, video: video, episode: episode, client: client, resumePosition: resume)
             } catch {
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
-                Diagnostics.shared.failure("catalog", "episode \(catalog.client.reportContext) flag=\(episode.flag)", error)
+                Diagnostics.shared.failure("catalog", "episode \(client.reportContext) flag=\(episode.flag)", error)
                 // The plugin's line data for this title expired while the device slept (#4131, #4081), so every
                 // line of it failed and Next/Previous dead-ended, though Continue Watching played: resume asks for
                 // the details again. Do the same here, then try the episode's other lines, and only surface the
                 // first error when none of them plays (#3513).
                 let firstError = error
-                let context = PlaybackHistoryContext(origin: catalog.client.origin, site: catalog.client.site, video: catalog.video, episode: episode)
+                let context = PlaybackHistoryContext(origin: client.origin, site: client.site, video: video, episode: episode)
                 // Next, Previous or another episode of the same line may go on to another line as automatic line
                 // fallback does: never to a drive line that would ask to sign in. A line the viewer (or that fallback)
                 // chose is only asked for again.
                 let sameLine = episode.flag == channel.historyContext?.episodeFlag
                 let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
-                let recovered = try? await EpisodeRecovery.recover(context, in: catalog.video,
+                let recovered = try? await EpisodeRecovery.recover(context, in: video,
                                                                    otherLine: { sameLine && CloudDrive.canAutoPlay($0.flag, accounts: accounts) },
-                                                                   details: { try await catalog.client.detail(catalog.video.id) },
-                                                                   play: { await self.precached(try await catalog.client.playback($0)) })
+                                                                   details: { try await client.detail(video.id) },
+                                                                   play: { await self.precached(try await client.playback($0)) })
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 guard let recovered else {
                     let reason = ErrorPresentation.reason(for: firstError)
@@ -2624,11 +2639,11 @@ import TVCore
                     failed?(reason)
                     return
                 }
-                Diagnostics.shared.record(.info, "catalog", "episode \(catalog.client.reportContext) recovered"
+                Diagnostics.shared.record(.info, "catalog", "episode \(client.reportContext) recovered"
                                           + (recovered.episode.flag == episode.flag ? " on its line" : " on another line"))
                 // The fresh details go on to the player, so its later Next/Previous use the new list.
                 self.playing = self.catalogChannel(recovered.played, video: recovered.video, episode: recovered.episode,
-                                                   client: catalog.client, resumePosition: resume)
+                                                   client: client, resumePosition: resume)
             }
         }
     }

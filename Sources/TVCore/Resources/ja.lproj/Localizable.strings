@@ -4673,3 +4673,13 @@
 "Not found in music sources" = "音楽ソースに見つかりません";
 "Play All" = "すべて再生";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。「祝日のページ」で、祝日のライブ、映画、音楽を「祝日」タブか、「今すぐ観る」の列に置けます。";
+"Check Live Sources" = "ライブソースをチェック";
+"Not checked" = "未チェック";
+"No answer in time" = "時間内に応答なし";
+"%lld channels" = "%lld チャンネル";
+"No channels were found in this playlist." = "このプレイリストにはチャンネルが見つかりませんでした。";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "各ライブプレイリストにチャンネルを一度だけ問い合わせます（少数ずつ、短い期限付き）。自動で隠すことはありません。";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "隠したプレイリストは「ライブを隠す/表示」に残り、そこで再表示できます。";
+"Hide %lld Playlists?" = "%lld 個のプレイリストを隠しますか？";
+"They stay in Hide or Show Live TV, where they can be shown again." = "それらは「ライブを隠す/表示」に残り、そこで再表示できます。";
+"%lld not checked" = "%lld 件未チェック";

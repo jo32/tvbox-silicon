@@ -209,15 +209,31 @@ public enum PlayerControlsVisibility {
     }
 }
 
-/// How long the player's controls stay up after the last interaction, before hiding on their own (#3108).
+/// How long the player's controls stay up after the last interaction, before hiding on their own (#3108, #6873).
 /// Unset (0) keeps each place's current delay: 3 s on iPhone, 3.5 s elsewhere in the player, 2.5 s on desktop.
+/// The choices step by 0.5 s up to 3 s and by 1 s after that: 1.5 s and 4 s were asked for, 3.5 s removed (#6873).
 public enum PlayerControlsHideDelay {
     public static let key = "player.controlsHideDelay"
-    public static let choices: [Double] = [1, 2, 2.5, 3, 3.5, 5]
+    public static let choices: [Double] = [1, 1.5, 2, 2.5, 3, 4, 5]
 
+    /// The delay as it plays now, or the place's own delay when nothing was saved. A 3.5 s value saved before the
+    /// choice was removed reads as 3 s, the nearest remaining choice (#6873).
     public static func value(fallback: Double, _ defaults: UserDefaults = .standard) -> Double {
         let saved = defaults.double(forKey: key)
-        return saved > 0 ? saved : fallback
+        return saved > 0 ? normalized(saved) : fallback
+    }
+
+    /// A saved value moved onto today's choices: the removed 3.5 s choice becomes 3 s; every other value is kept
+    /// as it is (0 stays 0, meaning the place's own delay). A picker without the saved value's tag would show no
+    /// selection, so the settings pickers read and write through this.
+    public static func normalized(_ saved: Double) -> Double {
+        saved == 3.5 ? 3 : saved
+    }
+
+    /// Rewrites a 3.5 s value saved before the choice was removed to 3 s, once, when Settings opens (#6873).
+    public static func migrate(_ defaults: UserDefaults = .standard) {
+        guard defaults.double(forKey: key) == 3.5 else { return }
+        defaults.set(3.0, forKey: key)
     }
 }
 
