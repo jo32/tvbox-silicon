@@ -265,4 +265,29 @@ struct ComicFilesTests {
         let fetched = await bytes.fetched
         #expect(fetched < 2_000_000, "read \(fetched) of \(archive.count) bytes")
     }
+
+    @Test func anEpubReadsInSpineOrder() async throws {
+        #expect(ComicNames.isArchive("Vol 1.EPUB"))
+        var maker = ZipMaker()
+        maker.add("mimetype", Data("application/epub+zip".utf8))
+        maker.add("META-INF/container.xml", Data(#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#.utf8))
+        maker.add("OEBPS/content.opf", Data(#"""
+            <package><manifest>
+            <item id="p2" href="pages/002.xhtml"/><item id="p1" href="pages/001.xhtml"/>
+            <item id="cover" href="images/cover.jpg"/>
+            </manifest><spine><itemref idref="p1"/><itemref idref="p2"/></spine></package>
+            """#.utf8))
+        maker.add("OEBPS/pages/001.xhtml", Data(#"<html><body><img src="../images/b.jpg"/></body></html>"#.utf8))
+        maker.add("OEBPS/pages/002.xhtml", Data(#"<html><body><img src="../images/a.jpg"/></body></html>"#.utf8))
+        maker.add("OEBPS/images/a.jpg", Self.page("second"))
+        maker.add("OEBPS/images/b.jpg", Self.page("first"))
+        maker.add("OEBPS/images/cover.jpg", Self.page("cover"))
+        let (_, volumes) = try await Self.volumes(MemoryBytes(data: maker.make()), name: "book.epub")
+        #expect(volumes.count == 1)
+        let pages = try await ComicFiles.pages(volumes[0].volume)
+        #expect(pages.count == 3)
+        #expect(try await ComicFiles.data(pages[0]) == Self.page("cover"))
+        #expect(try await ComicFiles.data(pages[1]) == Self.page("first"))
+        #expect(try await ComicFiles.data(pages[2]) == Self.page("second"))
+    }
 }

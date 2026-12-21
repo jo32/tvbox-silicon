@@ -29,6 +29,9 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     /// The script's checksum: a changed script restarts the source's runtime.
     public var revision: String
     /// `"py"` for a TVBox Python spider read as a comic source (`ComicPythonSource`);
+    /// `"file"` for one comic file added by address or from a file (ZIP, CBZ, RAR, CBR, 7z,
+    /// CB7 or EPUB), kept as it came and read through the comic archive reader; its key is
+    /// `file.<hash>.<extension>`, so the file's own name is the key.
     /// `"tachiyomi"` for a source inside a Tachiyomi/Mihon extension (`TachiyomiSource`), kept
     /// as its extension's `.jar`; nil for a Venera script, as every source installed before
     /// the other kinds were read was. A Tachiyomi source's key is `<packageName>#<sourceId>`:
@@ -36,6 +39,7 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     public var kind: String? = nil
     public var isPython: Bool { kind == "py" }
     public var isTachiyomi: Bool { kind == "tachiyomi" }
+    public var isFile: Bool { kind == "file" }
     public var id: String { key }
     var updateKey: String { isTachiyomi ? MangaSources.packageName(of: key) : key }
 }
@@ -158,7 +162,7 @@ public final class MangaSources: @unchecked Sendable {
     func code(_ key: String) throws -> String {
         // A Tachiyomi source's archive is no script: it is never read as one.
         let kind = installed(key)?.kind
-        return try String(contentsOf: file(key, kind: kind == "tachiyomi" ? nil : kind), encoding: .utf8)
+        return try String(contentsOf: file(key, kind: kind == "tachiyomi" || kind == "file" ? nil : kind), encoding: .utf8)
     }
 
     func file(_ key: String) -> URL { file(key, kind: installed(key)?.kind) }
@@ -166,6 +170,8 @@ public final class MangaSources: @unchecked Sendable {
     func file(_ key: String, kind: String?) -> URL {
         // An extension's sources share its archive, named for the package they came from.
         if kind == "tachiyomi" { return folder.appendingPathComponent(Self.packageName(of: key) + ".jar") }
+        // A comic file's key already ends in its extension.
+        if kind == "file" { return folder.appendingPathComponent(key) }
         return folder.appendingPathComponent(key + (kind == "py" ? ".py" : ".js"))
     }
 
@@ -216,6 +222,25 @@ public final class MangaSources: @unchecked Sendable {
             save()
         }
         return data
+    }
+
+    /// A comic file's kept copy, downloaded again from where it came from when this device
+    /// has none, as an extension's archive is (`fetchedData`): a file another device added
+    /// by address arrives through iCloud sync as its name and address only. A file added
+    /// from this device has no address, so its copy is the only one.
+    func fetchedFile(_ key: String) async throws -> URL {
+        let kept = file(key, kind: "file")
+        if FileManager.default.fileExists(atPath: kept.path) { return kept }
+        guard let origin = installed(key)?.origin else {
+            throw TVError.unsupported(L10n.text("This comic file is no longer on this device. Add it again from its file or address."))
+        }
+        let (data, _) = try await HTTPClient().get(origin, limit: 512_000_000)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: kept, options: .atomic)
+        lock.withLock {
+            if let index = list.firstIndex(where: { $0.key == key }) { list[index].revision = PluginChecksum.sha256(data); save() }
+        }
+        return kept
     }
 
     /// Writes the lists; callers hold `lock`.
@@ -387,8 +412,20 @@ public final class MangaSources: @unchecked Sendable {
         }
         // Fresh: a host serving the script with a long max-age would otherwise lock installs and
         // updates to the cached copy for days, so an updated source never arrives.
-        let (data, _) = try await http.get(address, fresh: true)
+        // A comic file runs far past a script's size; it is kept whole, up to 512 MB.
+        let limit = ComicNames.isArchive(address.lastPathComponent) ? 512_000_000 : 20_000_000
+        let (data, landed) = try await http.get(address, fresh: true, limit: limit)
         try Task.checkCancellation()
+        // A comic file's own address (a ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB direct link,
+        // after any redirect): kept as a source of its own and read as a comic, instead of
+        // being read as a script and refused. An address that doesn't answer fails above,
+        // with the connection's own reason.
+        if entry == nil, ComicNames.isArchive(landed.lastPathComponent) {
+            if let current, current.isFile, PluginChecksum.sha256(data) == current.revision,
+               FileManager.default.fileExists(atPath: file(current.key, kind: "file").path) { return current }
+            return try await install(file: data, name: landed.lastPathComponent.removingPercentEncoding ?? landed.lastPathComponent,
+                                     origin: address, replacing: current)
+        }
         // A source list's address pasted here (a Tachiyomi repository's `index.pb`/`index.json`,
         // a Venera `index.json`) is not one source: add it as a list, where its sources are
         // chosen, instead of failing to read the index as a script.
@@ -447,6 +484,58 @@ public final class MangaSources: @unchecked Sendable {
         Diagnostics.shared.record(.info, "manga.install",
                                   "extension=\(packageName) sources=\(sources.count) version=\(entry?.version ?? "")")
         return sources[0]
+    }
+
+    /// Installs one comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB) as a source of its
+    /// own: the file is kept as it came and read through the comic archive reader, its
+    /// volumes as chapters and its first page as the cover. The archive is opened before
+    /// anything is kept, so a file with no pictures in it installs nothing and says why.
+    /// Added by address, its key is the address's, so adding or updating the same address
+    /// replaces it; added from a file, its key is the file's own, so the same file twice
+    /// is one source.
+    @discardableResult
+    public func install(file data: Data, name: String) async throws -> MangaInstalledSource {
+        try await install(file: data, name: name, origin: nil, replacing: nil)
+    }
+
+    @discardableResult
+    func install(file data: Data, name: String, origin: URL?, replacing current: MangaInstalledSource?) async throws -> MangaInstalledSource {
+        let ext = (name as NSString).pathExtension.lowercased()
+        guard ComicNames.archiveExtensions.contains(ext) else {
+            throw TVError.unsupported(L10n.text("This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB)."))
+        }
+        if let current, !current.isFile { throw TVError.invalidConfiguration }
+        let revision = PluginChecksum.sha256(data)
+        let seed = origin?.absoluteString ?? revision
+        let key = current?.key ?? "file." + String(PluginChecksum.sha256(Data(seed.utf8)).prefix(16)) + "." + ext
+        let title = ComicNames.title(name)
+        let source = MangaInstalledSource(key: key, name: title.isEmpty ? name : title, version: "",
+                                          origin: origin ?? current?.origin, installed: current?.installed ?? Date(),
+                                          repository: nil, revision: revision, kind: "file")
+        let previous = installed(key)
+        try lock.withLock {
+            try Task.checkCancellation()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: file(key, kind: "file"), options: .atomic)
+            if let index = list.firstIndex(where: { $0.key == key }) { list[index] = source } else { list.append(source) }
+            save()
+        }
+        do {
+            // Opened as the reader will open it: no pictures, a damaged archive or a
+            // password is refused here, not on the comic's page.
+            _ = try await ComicFiles.details(ComicFiles.fileLocation(source).token, sourceKey: key)
+        } catch {
+            lock.withLock {
+                if let previous, let index = list.firstIndex(where: { $0.key == key }) { list[index] = previous }
+                else { list.removeAll { $0.key == key } }
+                save()
+            }
+            if previous == nil { try? FileManager.default.removeItem(at: file(key, kind: "file")) }
+            throw error
+        }
+        await MangaRuntime.shared.reset(key)
+        Diagnostics.shared.record(.info, "manga.install", "file=\(name) bytes=\(data.count)")
+        return source
     }
 
     @discardableResult
@@ -517,6 +606,7 @@ public final class MangaSources: @unchecked Sendable {
         }
         try? FileManager.default.removeItem(at: file(key, kind: nil))
         try? FileManager.default.removeItem(at: file(key, kind: "py"))
+        if removed?.isFile == true { try? FileManager.default.removeItem(at: file(key, kind: "file")) }
         if let archive { try? FileManager.default.removeItem(at: archive) }
         await forgetData(key)
         await MangaRuntime.shared.reset(key)

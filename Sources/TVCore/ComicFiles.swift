@@ -47,6 +47,8 @@ public struct ComicLocation: Codable, Hashable, Sendable {
     func entering(_ path: String) -> ComicLocation { ComicLocation(drive: drive, id: id, name: name, isFolder: false, inner: inner + [path]) }
     /// The archive's or folder's own name.
     var ownName: String { inner.last.map { $0.split(separator: "/").last.map(String.init) ?? $0 } ?? name }
+    /// This location as a comic's id (`ComicFiles.token`).
+    var token: String { ComicFiles.token(self) }
     /// The `tvbox-files:` address of the drive's file.
     var fileURL: URL {
         var address = URLComponents()
@@ -82,9 +84,22 @@ public enum ComicFiles {
         comic(ComicLocation(drive: drive.key, id: id, name: name, isFolder: true, parent: parent), drive: drive)
     }
 
-    private static func comic(_ location: ComicLocation, drive: CloudFilesDrive?) -> MangaComic {
+    private static func comic(_ location: ComicLocation, drive: CloudFilesDrive?, sourceKey: String = sourceKey) -> MangaComic {
         MangaComic(id: token(location), sourceKey: sourceKey, title: location.isFolder ? location.name : ComicNames.title(location.name),
                    subtitle: drive?.name ?? "")
+    }
+
+    /// Where an installed comic file (`kind: "file"`) is: its source key is its drive, so
+    /// its volumes, chapters and pages are this reader's, under its own source.
+    static func fileLocation(_ source: MangaInstalledSource) -> ComicLocation {
+        let ext = (source.key as NSString).pathExtension
+        return ComicLocation(drive: source.key, id: source.key,
+                             name: ext.isEmpty ? source.name : source.name + "." + ext, isFolder: false)
+    }
+
+    /// An installed comic file as its source's one comic, its first page as its cover.
+    static func fileComic(_ source: MangaInstalledSource) async throws -> MangaComic {
+        try await details(token(fileLocation(source)), sourceKey: source.key).comic
     }
 
     /// Where a comic of Cloud Files is; nil for any other comic.
@@ -93,11 +108,11 @@ public enum ComicFiles {
     }
 
     /// The comic's volumes as chapters (none when it is one volume), and its first page as its cover.
-    static func details(_ id: String) async throws -> MangaDetails {
+    static func details(_ id: String, sourceKey: String = sourceKey) async throws -> MangaDetails {
         guard let location = decode(ComicLocation.self, id) else { throw TVError.invalidURL }
         let found = try await volumes(location)
         guard let first = found.first else { throw ComicArchiveError.noImages }
-        var comic = comic(location, drive: CloudFiles.drive(key: location.drive))
+        var comic = comic(location, drive: CloudFiles.drive(key: location.drive), sourceKey: sourceKey)
         comic.id = id
         comic.cover = (try? await pages(first.volume).first) ?? ""
         let chapters = found.count == 1 ? [] : found.map { MangaChapter(id: token($0.volume), title: $0.title) }
@@ -169,6 +184,12 @@ public enum ComicFiles {
     private static func walk(archive location: ComicLocation, path: [String], depth: Int,
                              into found: inout [(volume: ComicVolume, path: [String])]) async throws {
         let archive = try await ComicArchives.shared.archive(location)
+        // An EPUB is one book however its pictures are foldered inside: one volume, its
+        // pages in the book's own order (`epubPages`), not a chapter per folder.
+        if ComicNames.ext(location.ownName) == "epub" {
+            found.append((ComicVolume(location: location, folder: nil), path))
+            return
+        }
         let entries = archive.index.entries.filter { !ComicNames.hidden($0.path) }
         enum Item { case folder(String), archive(ComicArchiveEntry) }
         var items: [(key: String, item: Item)] = []
@@ -244,11 +265,70 @@ public enum ComicFiles {
             let paths = archive.index.entries.map(\.path).filter { path in
                 ComicNames.isImage(path) && !ComicNames.hidden(path) && (volume.folder == nil || directory(path) == volume.folder)
             }
-            pages = ComicNames.sorted(paths).map { token(ComicPage(location: volume.location, entry: $0)) }
+            let ordered = ComicNames.ext(volume.location.ownName) == "epub"
+                ? await epubPages(archive, images: paths) : ComicNames.sorted(paths)
+            pages = ordered.map { token(ComicPage(location: volume.location, entry: $0)) }
         }
         guard !pages.isEmpty else { throw ComicArchiveError.noImages }
         await ComicMemo.shared.keep(pages: pages, for: key)
         return pages
+    }
+
+    /// An EPUB's pictures in reading order: the spine's order, a fixed-layout page's
+    /// picture where the spine names the page, the picture itself where it names one
+    /// directly. Pictures the spine never reaches (a cover kept apart, say) go first when
+    /// they are named as one, else last; a book whose spine can't be read falls back to
+    /// name order, as a ZIP's pages read.
+    static func epubPages(_ archive: OpenComicArchive, images: [String]) async -> [String] {
+        let byPath = Dictionary(images.map { ($0, $0) }, uniquingKeysWith: { first, _ in first })
+        func text(_ path: String) async -> String? {
+            (try? await archive.data(path)).map { String(decoding: $0, as: UTF8.self) }
+        }
+        func attribute(_ name: String, in tag: String) -> String? {
+            guard let range = tag.range(of: name + "=\"") ?? tag.range(of: name + "='") else { return nil }
+            let rest = tag[range.upperBound...]
+            guard let end = rest.firstIndex(of: tag[tag.index(before: range.upperBound)]) else { return nil }
+            return String(rest[..<end])
+        }
+        func tags(_ name: String, in xml: String) -> [String] {
+            xml.components(separatedBy: "<" + name).dropFirst().map { String($0.prefix { $0 != ">" }) }
+        }
+        func resolve(_ href: String, from folder: String) -> String {
+            var parts = folder.isEmpty ? [] : folder.split(separator: "/").map(String.init)
+            for part in href.removingPercentEncoding?.split(separator: "/") ?? href.split(separator: "/") {
+                if part == ".." { if !parts.isEmpty { parts.removeLast() } }
+                else if part != "." { parts.append(String(part)) }
+            }
+            return parts.joined(separator: "/")
+        }
+        guard let container = await text("META-INF/container.xml"),
+              let opf = tags("rootfile", in: container).compactMap({ attribute("full-path", in: $0) }).first,
+              let book = await text(opf) else { return ComicNames.sorted(images) }
+        let folder = directory(opf)
+        var items: [String: String] = [:]
+        for item in tags("item", in: book) {
+            if let id = attribute("id", in: item), let href = attribute("href", in: item) {
+                items[id] = resolve(href, from: folder)
+            }
+        }
+        var ordered: [String] = []
+        for reference in tags("itemref", in: book) {
+            guard let id = attribute("idref", in: reference), let path = items[id] else { continue }
+            if byPath[path] != nil {
+                if !ordered.contains(path) { ordered.append(path) }
+            } else if let page = await text(path) {
+                // A spine page naming its picture, as fixed-layout books lay one out.
+                for tag in tags("img", in: page) + tags("image", in: page) {
+                    guard let source = attribute("src", in: tag) ?? attribute("xlink:href", in: tag) ?? attribute("href", in: tag) else { continue }
+                    let picture = resolve(source, from: directory(path))
+                    if byPath[picture] != nil, !ordered.contains(picture) { ordered.append(picture) }
+                }
+            }
+        }
+        guard !ordered.isEmpty else { return ComicNames.sorted(images) }
+        let rest = ComicNames.sorted(images.filter { !ordered.contains($0) })
+        let covers = rest.filter { $0.lowercased().contains("cover") }
+        return covers + ordered + rest.filter { !covers.contains($0) }
     }
 
     /// A page's bytes.
@@ -259,12 +339,20 @@ public enum ComicFiles {
     }
 
     /// Whether a page is read from this device, and so isn't worth keeping in the pictures cache.
-    static func isLocal(_ page: String) -> Bool { decode(ComicPage.self, page)?.location.drive.hasPrefix("local.") ?? false }
+    static func isLocal(_ page: String) -> Bool {
+        let drive = decode(ComicPage.self, page)?.location.drive ?? ""
+        return drive.hasPrefix("local.") || drive.hasPrefix("file.")
+    }
 
     // MARK: Reading the drive
 
     /// A drive's file to read by range: through a block cache from a link or an SMB share, straight from a file here.
     static func bytes(_ location: ComicLocation) async throws -> any RandomAccessBytes {
+        // An installed comic file's kept copy, fetched again from its address when this
+        // device has none (`MangaSources.fetchedFile`).
+        if location.drive.hasPrefix("file.") {
+            return try LocalFileBytes(try await MangaSources.shared.fetchedFile(location.drive))
+        }
         guard let drive = CloudFiles.drive(key: location.drive) else { throw TVError.unsupported(L10n.text("This file's drive is no longer in Cloud Files.")) }
         let url = location.fileURL
         let source = try await CloudFiles.source(url)

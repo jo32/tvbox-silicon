@@ -61,7 +61,7 @@ public enum ComicArchiveError: LocalizedError, Equatable, Sendable {
 /// Names and order of what comic archives and folders hold.
 public enum ComicNames {
     public static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "avif", "jxl", "tif", "tiff"]
-    public static let archiveExtensions: Set<String> = ["zip", "cbz", "rar", "cbr", "7z", "cb7"]
+    public static let archiveExtensions: Set<String> = ["zip", "cbz", "rar", "cbr", "7z", "cb7", "epub"]
 
     public static func isImage(_ name: String) -> Bool { imageExtensions.contains(ext(name)) && !hidden(name) }
     public static func isArchive(_ name: String) -> Bool { archiveExtensions.contains(ext(name)) && !hidden(name) }

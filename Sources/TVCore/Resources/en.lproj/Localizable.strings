@@ -4712,3 +4712,7 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "Cellular";
 "Other Network" = "Other Network";
+"This comic file is no longer on this device. Add it again from its file or address." = "This comic file is no longer on this device. Add it again from its file or address.";
+"This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB)." = "This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB).";
+"Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)" = "Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own." = "Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own.";
