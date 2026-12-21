@@ -404,8 +404,8 @@ import TVCore
 
     // MARK: Sources
 
-    func install(_ address: URL) async throws {
-        try await MangaSources.shared.install(from: address)
+    func install(_ address: URL, profile: URL? = nil) async throws {
+        try await MangaSources.shared.install(from: address, profile: profile)
         reloadSources()
     }
     func install(_ entry: MangaRepositoryEntry) async throws {
