@@ -114,9 +114,13 @@ function json(response, value) {
 }
 const time = () => new Date().toTimeString().slice(0, 8);
 
-function printDeviceLine(line) {
+// A device can log a line that is valid JSON but not an object (a bare `null`, a string, a number). Reading
+// `entry.source` off such a value throws and aborts the whole log batch, losing the real lines after it. Treat
+// anything but a plain object like unparseable text: print it as-is and keep going.
+export function printDeviceLine(line) {
     let entry;
     try { entry = JSON.parse(line); } catch { out(dim(line)); return; }
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) { out(dim(line)); return; }
     const where = dim(`${time()} ${entry.device ?? 'device'}`);
     const source = entry.source ? cyan(entry.source) + ' ' : '';
     if (entry.kind === 'call') {

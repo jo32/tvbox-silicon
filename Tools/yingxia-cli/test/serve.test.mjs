@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { printDeviceLine } from '../src/commands/serve.mjs';
 
 const cli = fileURLToPath(new URL('../bin/yingxia.mjs', import.meta.url));
 const freePort = () => new Promise(resolve => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
@@ -61,4 +62,26 @@ for (const name of ['my.yxjs', 'my.yxpy']) test(`serve wraps a private script in
 test('serve says that a JAR needs its class name', async t => {
     const { until } = await serve(t, { 'spider.jar': 'PK' }, 'spider.jar');
     await until(/warning: .*name the class with --api/);
+});
+
+// A device log line that is valid JSON but not an object must not abort the batch (and drop the lines after it).
+test('serve prints a non-object device log line as-is instead of throwing', t => {
+    const written = [];
+    const real = process.stdout.write;
+    process.stdout.write = chunk => { written.push(String(chunk)); return true; };
+    try {
+        for (const line of ['null', '"just a string"', '123', '[]', 'not json']) {
+            assert.doesNotThrow(() => printDeviceLine(line), line);
+        }
+    } finally { process.stdout.write = real; }
+    const text = written.join('');
+    assert.match(text, /null/);
+    assert.match(text, /just a string/);
+    // Real device lines still parse into their kind, so the readable format survives.
+    written.length = 0;
+    process.stdout.write = chunk => { written.push(String(chunk)); return true; };
+    try { printDeviceLine(JSON.stringify({ kind: 'call', device: 'iPhone', method: 'home', ok: true, ms: 12 })); }
+    finally { process.stdout.write = real; }
+    assert.match(written.join(''), /iPhone/);
+    assert.match(written.join(''), /home/);
 });
