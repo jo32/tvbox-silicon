@@ -581,7 +581,7 @@ struct MangaShelfRow<Content: View>: View {
         #if os(tvOS)
         // Watch Now's rail: its heading, covers that lift, and See All waiting at the start of the row.
         WatchNowTVRail(title: title, seeAll: route.map { WatchNowTVSeeAll(height: WatchNowTVCover.height, route: $0) }, gutter: gutter) {
-            ForEach(comics) { comic in
+            ForEach(comics, id: \.identity) { comic in
                 link(comic)
                     .frame(width: MangaLayout.cardWidth)
             }
@@ -597,7 +597,7 @@ struct MangaShelfRow<Content: View>: View {
     private var row: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: Layout.cardSpacing) {
-                ForEach(comics) { comic in
+                ForEach(comics, id: \.identity) { comic in
                     link(comic)
                         .frame(width: MangaLayout.cardWidth)
                 }
@@ -640,7 +640,7 @@ struct MangaShelfPage: View {
         ScrollView {
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(shown) { MangaComicLink(comic: $0) }
+                ForEach(shown, id: \.identity) { MangaComicLink(comic: $0) }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
@@ -672,9 +672,9 @@ struct MangaComicGrid: View {
     var body: some View {
         VStack(spacing: 0) {
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(comics) { comic in
+                ForEach(comics, id: \.identity) { comic in
                     MangaComicLink(comic: comic)
-                        .onAppear { if comic.id == comics.last?.id { Task { await more() } } }
+                        .onAppear { if comic.identity == comics.last?.identity { Task { await more() } } }
                 }
             }
             .padding(.horizontal, Layout.gutter)
@@ -721,8 +721,8 @@ struct MangaComicGrid: View {
         do {
             let page = try await load(comics.isEmpty ? nil : next)
             guard gen == generation else { return }
-            let known = Set(comics.map(\.id))
-            let fresh = page.comics.filter { !known.contains($0.id) }
+            let known = Set(comics.map(\.identity))
+            let fresh = page.comics.filter { !known.contains($0.identity) }
             if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
             guard gen == generation else { return }
             comics += fresh

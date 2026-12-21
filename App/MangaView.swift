@@ -692,7 +692,7 @@ struct MangaSearchView: View {
                         }
                     } else {
                         LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                            ForEach(comics) { comic in
+                            ForEach(comics, id: \.identity) { comic in
                                 MangaComicLink(comic: comic, showsSource: true)
                             }
                         }
@@ -773,7 +773,9 @@ struct MangaSearchView: View {
                 }
                 searched += 1
                 switch result {
-                case .success(let found): comics.append(contentsOf: found)
+                case .success(let found):
+                    let known = Set(comics.map(\.identity))
+                    comics.append(contentsOf: found.filter { !known.contains($0.identity) })
                 case .failure(let failure): failures.append((source.name, failure.message))
                 }
             }
