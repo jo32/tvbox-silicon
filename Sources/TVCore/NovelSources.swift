@@ -7,6 +7,10 @@ public struct NovelSourceList: Codable, Hashable, Sendable, Identifiable {
     public var updated: Date
     /// The viewer's name for it (#1099); nil shows `NovelSources.title(of:)` of the address.
     public var name: String? = nil
+    /// Entries of the saved file that couldn't be converted (a Xiangse list converted in part), as
+    /// "alias: reason"; nil when the whole file converted. Kept with the list so adding it can name
+    /// what was left out instead of dropping those entries silently.
+    public var failures: [String]? = nil
     public var id: URL { address }
 }
 
@@ -133,12 +137,26 @@ public final class NovelSources: @unchecked Sendable {
     /// keeps the name the viewer gave it, unless `name` gives another.
     @discardableResult
     public func add(_ address: URL, data: Data, name: String? = nil) throws -> NovelSourceList {
+        let failures = XiangseSources.failures(from: data)
         guard let sources = NovelSource.list(from: data), !sources.isEmpty else {
+            if !failures.isEmpty {
+                throw TVError.unsupported(L10n.text("This Xiangse book source can't be converted: %@.", failures.joined(separator: "; ")))
+            }
             throw TVError.unsupported(L10n.text("This address is not a Legado book source list."))
+        }
+        // A refresh that converts only in part must not replace the list already saved: the entries
+        // that failed this time were readable before, so keep the previous copy and say which failed.
+        // (A list with no saved copy yet — first add, or one synced from another device whose file
+        // never arrived — imports what converted and carries the failures on the list instead.)
+        let previous = lock.withLock { listed.contains { $0.address == address } }
+            && (lock.withLock { sourcesByList[address]?.isEmpty == false } || FileManager.default.fileExists(atPath: file(address).path))
+        if previous, !failures.isEmpty {
+            throw TVError.unsupported(L10n.text("The refreshed list couldn't be converted in full, so the previous list was kept: %@.", failures.joined(separator: "; ")))
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file(address), options: .atomic)
-        var list = NovelSourceList(address: address, count: sources.count, updated: Date(), name: Self.cleaned(name))
+        var list = NovelSourceList(address: address, count: sources.count, updated: Date(), name: Self.cleaned(name),
+                                   failures: failures.isEmpty ? nil : failures)
         lock.withLock {
             if list.name == nil { list.name = listed.first { $0.address == address }?.name }
             sourcesByList[address] = sources

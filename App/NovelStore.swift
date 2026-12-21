@@ -255,9 +255,11 @@ import TVCore
 
     // MARK: Lists and sources
 
-    func addList(_ url: URL, data: Data, name: String? = nil) throws {
-        try NovelSources.shared.add(url, data: data, name: name)
+    @discardableResult
+    func addList(_ url: URL, data: Data, name: String? = nil) throws -> NovelSourceList {
+        let list = try NovelSources.shared.add(url, data: data, name: name)
         reloadSources()
+        return list
     }
     func removeList(_ url: URL) { NovelSources.shared.remove(url); reloadSources() }
     /// A list's name in rows and titles: the viewer's own (#1099), else what its address gives.
@@ -268,10 +270,12 @@ import TVCore
     }
     func offer(_ offers: [NovelSourceOffer]) { NovelSources.shared.offer(offers); reloadSources() }
     /// Downloads an offered list and adds it.
-    func add(_ offer: NovelSourceOffer) async throws {
+    @discardableResult
+    func add(_ offer: NovelSourceOffer) async throws -> NovelSourceList {
         // The page's label for it, unless it only repeats the address's.
-        try await NovelSources.shared.refresh(offer.address, name: offer.name == NovelSources.title(of: offer.address) ? nil : offer.name)
+        let list = try await NovelSources.shared.refresh(offer.address, name: offer.name == NovelSources.title(of: offer.address) ? nil : offer.name)
         reloadSources()
+        return list
     }
     /// Downloads every list again; one that fails keeps its last copy.
     func refreshLists() async -> [SourceRefresh.Failure] {
@@ -279,9 +283,11 @@ import TVCore
         reloadSources()
         return failures
     }
-    func refresh(_ url: URL) async throws {
-        try await NovelSources.shared.refresh(url)
+    @discardableResult
+    func refresh(_ url: URL) async throws -> NovelSourceList {
+        let list = try await NovelSources.shared.refresh(url)
         reloadSources()
+        return list
     }
     func setEnabled(_ enabled: Bool, _ keys: [String]) {
         NovelSources.shared.setEnabled(enabled, for: keys)

@@ -202,3 +202,88 @@ import Testing
     let saved = try JSONDecoder().decode(NovelLibrary.ShelfBook.self, from: JSONSerialization.data(withJSONObject: object))
     #expect(saved.newChapters == 1 && names([local, saved]) == ["local", "old"])
 }
+
+/// A Xiangse （香色闺阁） source file — alias wrapper, XPath rules with `||@js:` tails, a scripted
+/// `requestInfo`, a `bookWorld` category — converts to a Legado source the novel engine can run.
+@Test func xiangseSourceConverts() throws {
+    let file = """
+    {"示例站":{"sourceName":"示例站","sourceUrl":"https://books.example/","sourceType":"text","enable":1,"weight":"9999",
+     "httpHeaders":{"User-Agent":"UA"},
+     "searchBook":{"actionID":"searchBook","parserID":"DOM","responseFormatType":"html",
+       "requestInfo":"@js:return {'url':config.host+'search?q='+encodeURIComponent(params.keyWord),'httpHeaders':config.httpHeaders};",
+       "list":"//ul/li","bookName":"//a/text()||@js:return String(result||'').trim();","author":"//span/text()","detailUrl":"//a/@href"},
+     "bookDetail":{"actionID":"bookDetail","parserID":"DOM","responseFormatType":"html","requestInfo":"%@result",
+       "title":"//h1/text()","desc":"//div[@class='intro']/text()"},
+     "chapterList":{"actionID":"chapterList","parserID":"DOM","responseFormatType":"html","requestInfo":"%@result",
+       "list":"//div[@id='chapters']/a","title":"//text()","url":"//@href"},
+     "chapterContent":{"actionID":"chapterContent","parserID":"DOM","responseFormatType":"html","requestInfo":"%@result",
+       "content":"//div[@id='content']/text()"},
+     "bookWorld":{"玄幻":{"actionID":"bookWorld","parserID":"DOM","responseFormatType":"html",
+       "requestInfo":"@js:return config.host+'cat/'+params.pageIndex;",
+       "list":"//ul/li","bookName":"//a/text()","detailUrl":"//a/@href"}}}}
+    """
+    let sources = try #require(NovelSource.list(from: Data(file.utf8)))
+    #expect(sources.count == 1)
+    #expect(sources[0].name == "示例站" && sources[0].searchable && sources[0].explorable && !sources[0].disabledByList)
+    #expect(sources[0].group == "香色闺阁")
+    let object = try #require(JSONSerialization.jsonObject(with: Data(sources[0].json.utf8)) as? [String: Any])
+    #expect((object["searchUrl"] as? String)?.contains("__xsRequest") == true)
+    #expect((object["jsLib"] as? String)?.contains("__xsReq_searchBook") == true)
+    let ruleSearch = try #require(object["ruleSearch"] as? [String: Any])
+    #expect(ruleSearch["bookList"] as? String == "//ul/li")
+    #expect((ruleSearch["name"] as? String)?.contains("(function()") == true)
+    #expect(((object["ruleToc"] as? [String: Any])?["chapterList"] as? String) == "//div[@id='chapters']/a")
+    #expect(((object["ruleContent"] as? [String: Any])?["content"] as? String) == "//div[@id='content']/text()")
+}
+
+/// The same source as an `.xbs` file (XXTEA over the JSON) imports too.
+@Test func xiangseXBSConverts() throws {
+    let encoded = "MWr3cIdrakBrXsSciRCzVhU25SemAnT4I/DsV87qafNdAVKyp50erEj1OqCxZ775dai938qCWJGGISPj2WR+lWAqzFpc7Lvtaw9216DLBFHF3lm1IGXP+79u4P3lrrYyfYqkZ7CAlEFDSzHmhSLFZ+iSYnbJhQcqU2BtCUXuBe8T9WfxFyAxsWEa27tcWAieVgIjw4liiSRoJUZ/8DZDgF6lCcr5cHyXAxAZrti8MV/sOMkLm0RjujH8d8F0aTpzsYtNQPy4NjFatu3Dc61J6Vj8VfS55gYjUO1KPrCemOVycatcvEqAcV5qeR9MGpDDH6/Hp53h+lObVqDA5daAbx6L7eowsUIzm9GybSY5yGyf8rJrB1cHYstrOqUex0DaPaDDtVSBlWZ9OPRTlFYqWK4xE1HzayxluKY3eHMDJOZA2kKxhwi4z8CuNPFpY2325e78FZy7wv472aewd0wrY9gOKXQ+g7FM7sXQVOHTZR+zOdFsXeAW2D8BVGGJHzC3qqhEiEP8ek30/75Y++AUK+D7UF+lfnfzeSdPKKtJ9ACeDvG/Mf0fnlca5/N/VSv/oDp49hcDq8GfsuBR5OtYja3Ivo16dGBo7LLa9YEsJgYphvG4pxXFT/s7KWYPRsssfQLwNN99XCYlAdtPtdVfpkfMskGNb1ZIuLhOJMq+gLol61kEc9YSuGBYiMs1vhAfgYpQJjLzTM2kTT+yAy92lAdnQ1gbsPCG8VgrrfYKgQoVA8pXmqRqJfartbRNZHea1QZzPEn4HJ5ARhG1Imjb+VdLmr69jaWesM+1IfKhiNa38gH72VEk8hZ4LkIBn8cuhtsagCzpRxwcyegMXICSr6okmP3oui5e1+ejjD96KmHNeB64+7x2iGBzGZyoY9iRLAXnO9stzVydl76xnfJM2TKjQx9A4db/csmMFhzehJyJTBXlLF1NOISKzcgqhBjPNjLCJrJlXftDdGLrpyuIAgSwL70J6Ji7m8ZA/pscVz51Hx6NFbfT+L+ciuzKe793teFOQU4Sn2CTjwbapbK8eZFVWV0JIRD4W6s0Zqg5WX/GlD0qLHIVk76XAiKs9fAlYK6MaQkom/OHZSqF8rGF4xwDi+TS7rcNsU//AQXOnC/Py2IORZg0kES85Qyt/usfT6wCK85NUK9dXNx+YnAP/lBBkoX64G2oq1+ALVCCm9Mw9cV1uMC9XsCaNpzwYIGdnyGnCSwD1yMYPZiab9DoZHG00qWgqFe3UIv3URT79+uCdqzGMM9v7GjE0/eMh1964LLCNXruRMeOtYMHuhlGJM2hJ7wjUreXL5fAn/FNEuy2tbReDqdnMgL7m3pPeCyeR+Hov7EscYq0jXs9H7N1RGByvPzNLhykzo8GzUGh7LMJKeIAVdvD8uwu4/qcEbtveXZBg4+OZmzY9qrwAqWre0gr+FVoO6lStzZx5IYcWRcnt0QXRLqNKWY1WZGRL+1+zDS+RRFpsK0dZVIjG1Y+TNvABpB2ir5QUNdGTT5FvSiFIV8HCEIkoH4UuSHPgey9wfg0Tb9qOgDJqcuu+ZiHHiYpUx4RJpL8OH+PV5nXiKRa/eoSUIikafJz94UTUEG9t8jDBmhF2vXgzvIXpxHVP95ouMFcfBueKxlHxncOTd4="
+    let data = try #require(Data(base64Encoded: encoded))
+    #expect(NovelSource.list(from: data)?.map(\.name) == ["示例站"])
+}
+
+/// A Xiangse source that cannot convert (a JS parser) is refused with its reason, not imported broken;
+/// a Legado subscription source, which also carries `sourceUrl`, is not mistaken for one.
+@Test func xiangseUnsupportedSaysWhy() {
+    let file = """
+    {"示例站":{"sourceName":"示例站","sourceUrl":"https://books.example/","sourceType":"text",
+     "searchBook":{"actionID":"searchBook","parserID":"JS","requestInfo":"%@result","list":"//ul/li"},
+     "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a"},
+     "chapterContent":{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}}}
+    """
+    #expect(NovelSource.list(from: Data(file.utf8)) == nil)
+    #expect(XiangseSources.failures(from: Data(file.utf8)).first?.contains("JS parser") == true)
+    #expect(XiangseSources.failures(from: Data(#"{"sourceUrl":"https://a","sourceName":"x","ruleArticles":"a"}"#.utf8)).isEmpty)
+}
+
+/// A Xiangse file where one entry converts and another doesn't: the good one imports and the failure
+/// is named on the list, not dropped silently. Refreshing that list with another partial file keeps
+/// the previous copy instead of replacing it with the incomplete conversion.
+@Test func xiangsePartialImportNamesFailuresAndRefreshKeepsPrevious() throws {
+    func file(good: String) -> Data {
+        Data("""
+        {"\(good)":{"sourceName":"\(good)","sourceUrl":"https://\(good).example/","sourceType":"text",
+         "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a"},
+         "chapterContent":{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}},
+         "坏站":{"sourceName":"坏站","sourceUrl":"https://bad.example/","sourceType":"text",
+         "searchBook":{"actionID":"searchBook","parserID":"JS","requestInfo":"%@result","list":"//ul/li"},
+         "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a"},
+         "chapterContent":{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}}}
+        """.utf8)
+    }
+    #expect(XiangseSources.failures(from: file(good: "好站")).count == 1)
+    #expect(XiangseSources.failures(from: file(good: "好站")).first?.contains("坏站") == true)
+    let root = FileManager.default.temporaryDirectory.appending(path: "novel-xiangse-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = NovelSources(root: root)
+    let address = URL(string: "https://lists.example/xiangse.json")!
+    let list = try store.add(address, data: file(good: "好站"))
+    #expect(list.count == 1 && list.failures?.count == 1)
+    #expect(store.sources(in: address).map(\.name) == ["好站"])
+    let saved = try Data(contentsOf: store.file(address))
+    #expect(throws: (any Error).self) { try store.add(address, data: file(good: "新站")) }
+    #expect(store.sources(in: address).map(\.name) == ["好站"])
+    #expect(store.lists.first?.count == 1)
+    #expect(try Data(contentsOf: store.file(address)) == saved)
+}

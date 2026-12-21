@@ -1042,8 +1042,11 @@ import TVCore
             case .novelSources(let count, let data):
                 // Book source lists feed Novels (and show it); they are listed under Subscriptions too.
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
-                try NovelStore.shared.addList(url, data: data, name: title)
+                let list = try NovelStore.shared.addList(url, data: data, name: title)
                 notice = L10n.text("Added a Legado book source list (%lld sources). Search and read in Novels.", count)
+                if let failures = list.failures, !failures.isEmpty {
+                    notice = (notice ?? "") + " " + L10n.text("Some Xiangse book sources couldn't be converted: %@.", failures.joined(separator: "; "))
+                }
             case .novelIndex(let offers):
                 // A page of lists (or a Legado subscription source that opens one): Book Sources offers them one by one.
                 NovelStore.shared.offer(offers)
@@ -1496,6 +1499,12 @@ import TVCore
             subscriptionErrors[entry.address] = error.localizedDescription
             failures.append(.init(.subscription, item: entry.address, name: entry.title, reason: SourceRefresh.reason(error)))
         }
+        // A book source list that converted in part: what imported is kept, and the entries that
+        // couldn't convert are named in the refresh report instead of dropped silently.
+        func failuresReport(_ entry: SubscriptionEntry, _ listFailures: [String]) {
+            failures.append(.init(.bookSourceList, item: entry.address, name: entry.title,
+                                  reason: L10n.text("Some Xiangse book sources couldn't be converted: %@.", listFailures.joined(separator: "; "))))
+        }
         // An entry a directory (多仓) listed, or one whose address changed kind, can hold anything
         // `subscriptionImport` tells apart. Route each kind where adding the address by hand would
         // put it, instead of leaving a switched-on row that only reports its kind; the placeholder
@@ -1519,8 +1528,11 @@ import TVCore
             case .success(.novelSources(_, let data)):
                 guard let url else { continue }
                 do {
-                    try NovelStore.shared.addList(url, data: data, name: name)
+                    let list = try NovelStore.shared.addList(url, data: data, name: name)
                     routed.insert(entry.address)
+                    if let failures = list.failures, !failures.isEmpty {
+                        failuresReport(entry, failures)
+                    }
                 } catch { fail(entry, error) }
             case .success(.novelIndex(let offers)):
                 NovelStore.shared.offer(offers)

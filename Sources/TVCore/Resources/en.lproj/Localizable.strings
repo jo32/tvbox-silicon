@@ -2237,6 +2237,9 @@
 "The source returned an empty chapter." = "The source returned an empty chapter.";
 "The source took too long to answer. Try again, or switch to another source." = "The source took too long to answer. Try again, or switch to another source.";
 "This address is not a Legado book source list." = "This address is not a Legado book source list.";
+"This Xiangse book source can't be converted: %@." = "This Xiangse book source can't be converted: %@.";
+"Some Xiangse book sources couldn't be converted: %@." = "Some Xiangse book sources couldn't be converted: %@.";
+"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "The refreshed list couldn't be converted in full, so the previous list was kept: %@.";
 "This address is now a book source list. Add it again to use it for Novels." = "This address is now a book source list. Add it again to use it for Novels.";
 "This book's source is no longer in your book source lists." = "This book's source is no longer in your book source lists.";
 "This chapter is not in the table of contents." = "This chapter is not in the table of contents.";

@@ -2234,6 +2234,9 @@
 "The source returned an empty chapter." = "소스에서 빈 챕터를 반환했습니다.";
 "The source took too long to answer. Try again, or switch to another source." = "소스가 응답하는 데 너무 오래 걸렸습니다. 다시 시도하거나 다른 소스로 전환하세요.";
 "This address is not a Legado book source list." = "이 주소는 Legado 책 소스 목록이 아닙니다.";
+"This Xiangse book source can't be converted: %@." = "이 Xiangse 책 소스는 변환할 수 없습니다: %@.";
+"Some Xiangse book sources couldn't be converted: %@." = "일부 Xiangse 책 소스는 변환할 수 없었습니다: %@.";
+"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "새로 고친 목록을 완전히 변환할 수 없어 이전 목록을 유지했습니다: %@.";
 "This address is now a book source list. Add it again to use it for Novels." = "이 주소는 이제 책 소스 목록입니다. ‘소설’에서 사용하려면 다시 추가하세요.";
 "This book's source is no longer in your book source lists." = "이 책의 소스가 더 이상 책 소스 목록에 없습니다.";
 "This chapter is not in the table of contents." = "이 챕터는 목차에 없습니다.";

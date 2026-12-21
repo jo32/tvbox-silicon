@@ -152,7 +152,12 @@ struct NovelSourcesView: View {
         adding.insert(offer.address); offerErrors[offer.address] = nil
         Task {
             defer { adding.remove(offer.address) }
-            do { try await store.add(offer) } catch { offerErrors[offer.address] = error.novelMessage }
+            do {
+                let list = try await store.add(offer)
+                if let failures = list.failures, !failures.isEmpty {
+                    offerErrors[offer.address] = L10n.text("Some Xiangse book sources couldn't be converted: %@.", failures.joined(separator: "; "))
+                }
+            } catch { offerErrors[offer.address] = error.novelMessage }
         }
     }
 
@@ -317,7 +322,11 @@ struct NovelListView: View {
         working = true; message = nil
         Task {
             defer { working = false }
-            do { try await store.refresh(url); message = L10n.text("Refreshed.") }
+            do {
+                let list = try await store.refresh(url)
+                message = list.failures.flatMap { $0.isEmpty ? nil : L10n.text("Some Xiangse book sources couldn't be converted: %@.", $0.joined(separator: "; ")) }
+                    ?? L10n.text("Refreshed.")
+            }
             catch { message = error.novelMessage }
         }
     }
