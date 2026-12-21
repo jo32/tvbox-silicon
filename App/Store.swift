@@ -366,7 +366,7 @@ import TVCore
         return entries
     }
     /// Continue Watching: the visible history but titles marked watched (#3833), which leave it until played again.
-    var continueWatching: [PlaybackHistoryEntry] { visibleHistory.filter { !$0.isWatched } }
+    var continueWatching: [PlaybackHistoryEntry] { WatchNowQueue.continueWatching(visibleHistory) }
     /// Favorites whose source is still in the current subscription, mirroring `visibleHistory`: a favorite from a
     /// disabled subscription is hidden until that subscription is back on, instead of failing at tap time (#2783).
     /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
