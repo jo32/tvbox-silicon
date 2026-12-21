@@ -1346,15 +1346,20 @@ def _retire(keep, keep_session=None):
     pressure one that served recently; exempting every recently used source would defeat the cap. When every
     excess source is actively serving the cap stays exceeded until a release rechecks it (`_recheck_cap`).
     Call with `_slots_lock` held."""
+    if len(_slots) <= MAX_SESSIONS:
+        return []
+
     def rank(item):
-        session = item[1].session
-        return (session is not None and session.streaming(), item[1].used)
+        slot = item[1]
+        session = slot.session
+        released = slot is keep or (keep_session is not None and session is keep_session)
+        return (released, session is not None and session.streaming(), slot.used)
 
     retired = []
     for key, slot in sorted(_slots.items(), key=rank):
         if len(_slots) <= MAX_SESSIONS:
             break
-        if slot is keep or slot.session is keep_session or slot.users or not slot.lock.acquire(blocking=False):
+        if slot.users or not slot.lock.acquire(blocking=False):
             continue
         if slot.session is not None and slot.session.proxy_busy():
             slot.lock.release()
@@ -1371,8 +1376,7 @@ def _retire(keep, keep_session=None):
 
 def _recheck_cap(keep=None, keep_session=None):
     """`_retire` again after a release — a proxy that stopped serving, a caller that stopped waiting — for a
-    cap that was left exceeded while every excess source was protected. The source just released is kept:
-    its answer, or the covers it just handed out, are the ones in use."""
+    cap that was left exceeded while every excess source was protected. Use the newly released slot last."""
     with _slots_lock:
         if len(_slots) <= MAX_SESSIONS:
             return

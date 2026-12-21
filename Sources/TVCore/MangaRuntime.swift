@@ -113,7 +113,7 @@ public actor MangaRuntime {
     /// A Python spider's `homeContent`, mapped (`ComicPythonSource.Home`), kept while its
     /// script is unchanged: it names the categories and filters every other call needs, and
     /// asking again would make the spider fetch its home page for every screen.
-    private var pythonHomes: [String: (date: Date, revision: String, home: ComicPythonSource.Home)] = [:]
+    private var pythonHomes: [String: (date: Date, revision: String, metadataOnly: Bool, home: ComicPythonSource.Home)] = [:]
 
     private func isPython(_ key: String) -> Bool { sources.installed(key)?.isPython == true }
 
@@ -195,11 +195,11 @@ public actor MangaRuntime {
     /// explore page is: it names the categories and filters every other call needs, and asking
     /// again would make the spider fetch its home page for every screen — but kept for the
     /// script's whole life, its home list was the one from whenever the app first asked.
-    private func pythonHome(_ key: String) async throws -> ComicPythonSource.Home {
+    private func pythonHome(_ key: String, forExplore: Bool = false) async throws -> ComicPythonSource.Home {
         guard let installed = sources.installed(key) else {
             throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
         }
-        if let kept = pythonHomes[key], kept.revision == installed.revision,
+        if let kept = pythonHomes[key], kept.revision == installed.revision, !(forExplore && kept.metadataOnly),
            Date().timeIntervalSince(kept.date) < 10 * 60 { return kept.home }
         let flight = flightKey(key, key)
         if pythonHomeFlights.task(for: flight) != nil { return try await answer(key, flight, in: pythonHomeFlights) }
@@ -214,16 +214,20 @@ public actor MangaRuntime {
             let value = try await pythonRequest(key, params: [:])
             let home = ComicPythonSource.home(value, key: key, name: installed.name)
             guard mayPublish(key, flight), pythonHomeFlights.isCurrent(flight, id) else { throw CancellationError() }
-            pythonHomes[key] = (Date(), flight.revision, home)
+            // Keep the categories and filters without keeping a session's loopback port.
+            var reusable = home
+            let metadataOnly = home.comics.contains(where: \.carriesPythonProxy)
+            if metadataOnly { reusable.comics = [] }
+            pythonHomes[key] = (Date(), flight.revision, metadataOnly, reusable)
             return home
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             // A refresh that fails keeps the home already known, rather than taking the
             // source's categories away with it; the next refresh is a TTL later, not per screen.
-            if let kept = pythonHomes[key], kept.revision == installed.revision {
+            if let kept = pythonHomes[key], kept.revision == installed.revision, !kept.metadataOnly {
                 guard mayPublish(key, flight), pythonHomeFlights.isCurrent(flight, id) else { throw CancellationError() }
-                pythonHomes[key] = (Date(), kept.revision, kept.home)
+                pythonHomes[key] = (Date(), kept.revision, false, kept.home)
                 return kept.home
             }
             throw error
@@ -400,7 +404,8 @@ extension MangaRuntime {
         let task = Task { () throws -> (shelves: [MangaShelf], page: MangaPage) in
             let value = try await self.exploreAfresh(key, page: index, cursor: nil)
             if self.mayPublish(key, flight), self.exploreFlights.isCurrent(flight, id),
-               !Self.carriesPythonProxy(value.shelves.flatMap(\.comics).map(\.cover) + value.page.comics.map(\.cover)) {
+               !value.shelves.contains(where: { $0.comics.contains(where: \.carriesPythonProxy) }),
+               !value.page.comics.contains(where: \.carriesPythonProxy) {
                 self.exploreKept[kept] = (Date(), flight.revision, value)
             }
             return value
@@ -413,13 +418,7 @@ extension MangaRuntime {
         if isPython(key) {
             // The home list `homeContent` answered with; it does not page.
             guard index == 0, cursor == nil else { return ([], MangaPage(comics: [], next: nil)) }
-            var home = try await pythonHome(key)
-            if Self.carriesPythonProxy(home.comics.map(\.cover)) {
-                // The kept home's covers name the port of the session that answered then, which may since have
-                // closed; ask again so they name the current session's port.
-                pythonHomes.removeValue(forKey: key)
-                home = try await pythonHome(key)
-            }
+            let home = try await pythonHome(key, forExplore: true)
             if home.comics.isEmpty, !home.message.isEmpty {
                 // Consume info's failed home once. Retry should ask the spider again.
                 pythonHomes.removeValue(forKey: key)
@@ -595,7 +594,8 @@ extension MangaRuntime {
             details = try MangaDetails(try await call(key, "comic.loadInfo", [id], seconds: 120), id: id, source: key)
         }
         if mayPublish(key, flight), detailsFlights.isCurrent(flight, flightID),
-           !Self.carriesPythonProxy([details.comic.cover] + details.thumbnails + details.recommend.map(\.cover)) {
+           !details.comic.carriesPythonProxy, !details.recommend.contains(where: \.carriesPythonProxy),
+           !Self.carriesPythonProxy([id, details.url] + details.thumbnails + details.chapters.map(\.id)) {
             if detailsKept.count > 60 { detailsKept = detailsKept.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
             detailsKept[kept] = (Date(), flight.revision, details)
         }
@@ -637,7 +637,7 @@ extension MangaRuntime {
             images = MangaValue.strings(value?["images"])
         }
         guard !images.isEmpty else { throw TVError.unsupported(L10n.text("This chapter has no pages.")) }
-        if mayPublish(key, flight), pagesFlights.isCurrent(flight, flightID), !Self.carriesPythonProxy(images) {
+        if mayPublish(key, flight), pagesFlights.isCurrent(flight, flightID), !Self.carriesPythonProxy([comic, chapter ?? ""] + images) {
             if pageLists.count > 40 { pageLists = pageLists.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
             pageLists[id] = (Date(), flight.revision, images)
         }

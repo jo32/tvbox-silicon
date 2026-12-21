@@ -283,7 +283,7 @@ final class LocalJarProcess: @unchecked Sendable {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 60, repeating: 60)
         timer.setEventHandler { [weak self] in
-            guard let self, !self.hasRecentMediaActivity, Date().timeIntervalSince(self.lastUse) > 300 else { return }
+            guard let self, !self.isServingProxy, !self.hasRecentMediaActivity, Date().timeIntervalSince(self.lastUse) > 300 else { return }
             self.shutdown()
         }
         self.timer = timer; timer.resume()
