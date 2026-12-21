@@ -15,6 +15,7 @@ struct MangaSourcesView: View {
     /// What updating an installed source from its address came to, under the Installed list.
     @State private var updateMessage: String?
     @State private var filter = ""
+    private let failures = RefreshFailures.shared
 
     private var canUpdate: Bool { store.sources.contains { $0.origin != nil } }
 
@@ -22,9 +23,10 @@ struct MangaSourcesView: View {
         guard !working else { return }
         working = true; updateMessage = nil
         Task {
-            let failures = await MangaSources.shared.refreshAll()
+            let failed = await MangaSources.shared.refreshAll()
             store.reloadSources()
-            updateMessage = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
+            failures.replace([.comicSource, .comicSourceList], with: failed)
+            updateMessage = SourceRefresh.notice(failed) ?? L10n.text("Refreshed.")
             working = false
         }
     }
@@ -48,9 +50,11 @@ struct MangaSourcesView: View {
                     TVSettingsAction(title: L10n.text("Refresh All"), busy: working, action: updateAll).disabled(working)
                 }
                 ForEach(store.sources) { source in
+                    let failure = failures.failure(.comicSource, source.key)
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         TVSettingsRowLabel(title: source.name, detail: source.version.isEmpty ? nil : source.version,
-                                           value: MangaSourceData.shared.isSignedIn(source.key) ? L10n.text("Signed In") : nil, chevron: true)
+                                           value: failure?.reason ?? (MangaSourceData.shared.isSignedIn(source.key) ? L10n.text("Signed In") : nil),
+                                           warning: failure != nil, chevron: true)
                     }
                     .glassRow()
                 }
@@ -58,7 +62,8 @@ struct MangaSourcesView: View {
             if !store.repositories.isEmpty {
                 SettingsGroup(title: L10n.text("Install From")) {
                     ForEach(store.repositories, id: \.self) { url in
-                        TVSettingsLink(title: MangaSources.title(of: url)) { MangaRepositoryView(url: url) }
+                        let failure = failures.failure(.comicSourceList, url.absoluteString)
+                        TVSettingsLink(title: MangaSources.title(of: url), value: failure?.reason, warning: failure != nil) { MangaRepositoryView(url: url) }
                     }
                 }
             }
@@ -111,8 +116,10 @@ struct MangaSourcesView: View {
                 ForEach(shown) { source in
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         HStack {
+                            let failure = failures.failure(.comicSource, source.key)
                             FormLabel(symbol: "book.closed.fill", tint: .orange, title: source.name,
-                                      subtitle: source.version.isEmpty ? source.key : "\(source.key) · \(source.version)")
+                                      subtitle: failure?.reason ?? (source.version.isEmpty ? source.key : "\(source.key) · \(source.version)"),
+                                      warning: failure != nil)
                             Spacer()
                             if MangaSourceData.shared.isSignedIn(source.key) {
                                 Image(systemName: "person.crop.circle.badge.checkmark").foregroundStyle(.secondary)
@@ -152,7 +159,8 @@ struct MangaSourcesView: View {
                 Section {
                     ForEach(shownRepositories, id: \.self) { url in
                         RouteLink { MangaRepositoryView(url: url) } label: {
-                            FormLabel(symbol: "books.vertical.fill", tint: .orange, title: MangaSources.title(of: url))
+                            let failure = failures.failure(.comicSourceList, url.absoluteString)
+                            FormLabel(symbol: "books.vertical.fill", tint: .orange, title: MangaSources.title(of: url), subtitle: failure?.reason, warning: true)
                         }
                         #if !os(tvOS)
                         .contextMenu {
@@ -218,8 +226,12 @@ struct MangaSourcesView: View {
             do {
                 try await MangaSources.shared.update(source)
                 store.reloadSources()
+                failures.update(.comicSource, source.key, failure: nil)
                 updateMessage = L10n.text("Updated “%@”.", source.name)
-            } catch { updateMessage = error.mangaMessage }
+            } catch {
+                failures.update(.comicSource, source.key, failure: SourceRefresh.failure(.comicSource, item: source.key, name: source.name, error))
+                updateMessage = error.mangaMessage
+            }
         }
     }
 
@@ -718,15 +730,6 @@ private struct MangaSettingField: View {
             FormLabel(symbol: "text.cursor", tint: .gray, title: title)
         }
         #endif
-    }
-}
-
-extension MangaSources {
-    /// A source list's name in Settings: the one the viewer gave it (#3501), else Venera's by name,
-    /// any other by its host.
-    static func title(of url: URL) -> String {
-        shared.repositoryName(url)
-            ?? (url == veneraRepository ? L10n.text("Venera Source List") : (url.host() ?? url.absoluteString))
     }
 }
 

@@ -1058,10 +1058,16 @@ struct StatusNotice: View {
     let text: String
     var symbol: String = "exclamationmark.triangle.fill"
     var tint: Color = Brand.amber
+    /// A chevron at the end, for a notice that opens the details.
+    var disclosure = false
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol).foregroundStyle(tint)
             Text(text).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+            if disclosure {
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
         }
         .font(.subheadline)
         .frame(maxWidth: .infinity, alignment: .leading)

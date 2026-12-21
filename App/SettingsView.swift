@@ -888,6 +888,8 @@ struct FormLabel: View {
     var tint: Color = .gray
     let title: String
     var subtitle: String? = nil
+    /// The subtitle says what went wrong (in amber).
+    var warning = false
     /// The Pro or Core tag after the subtitle (SettingsRow.tag).
     var tag: MemberTag.Kind? = nil
     var body: some View {
@@ -896,7 +898,7 @@ struct FormLabel: View {
                 Text(title)
                 if let subtitle, !subtitle.isEmpty {
                     HStack(spacing: 6) {
-                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        Text(subtitle).font(.caption).foregroundStyle(warning ? AnyShapeStyle(Brand.amber) : AnyShapeStyle(.secondary))
                         if let tag { MemberTag(kind: tag) }
                     }
                 } else if let tag {

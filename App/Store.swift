@@ -82,11 +82,7 @@ import TVCore
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
     /// iPhone and iPad that alert closed the Add Subscription sheet over it and took the viewer out of the form (#357).
     var importError: String?
-    var notice: String? {
-        didSet { refreshNotice = nil }
-    }
-    /// The Sources status row shows refresh failures, never unrelated successful import messages.
-    private(set) var refreshNotice: String?
+    var notice: String?
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
         didSet {
@@ -623,6 +619,7 @@ import TVCore
     func openProfile(_ target: Profile) {
         guard target.id != profile.id, switchesProfiles else { return }
         sourceRefresh?.cancel()
+        RefreshFailures.shared.reset()
         music.stop()
         playing = nil
         cancelEpisodeSelection(); cancelResume()
@@ -1187,33 +1184,34 @@ import TVCore
     }
 
     func refreshSubscriptions() async { await refreshSubscriptions(mode: .onLaunch) }
+    /// Update All, waiting for the other kinds of sources as well (the failure list's Try Again).
+    func refreshAllSources() async {
+        await refreshSubscriptions()
+        await sourceRefresh?.value
+    }
 
     private func refreshSubscriptions(mode: SubscriptionAutoUpdate) async {
         guard !importing, !Task.isCancelled else { return }
         sourceRefresh?.cancel()
         let entries = subscriptions.filter { $0.enabled && mode.isDue(fetched: documents[$0.address]?.importedAt) }
+        var failed: [SourceRefresh.Failure] = []
         if !entries.isEmpty || mode == .onLaunch {
             importing = true; importError = nil; notice = nil
-            await fetch(entries)
+            failed = await fetch(entries)
             importing = false
         }
-        let failed = entries.filter { subscriptionErrors[$0.address] != nil && !ImportedFiles.isMissing($0.address) }.count
-        if failed > 0 {
-            notice = L10n.text("%lld subscriptions could not be refreshed; their last copies stay in use.", failed)
-            refreshNotice = notice
+        RefreshFailures.shared.replace([.subscription], with: failed)
+        if !failed.isEmpty {
+            notice = L10n.text("%lld subscriptions could not be refreshed; their last copies stay in use.", failed.count)
         }
 
         // A slow script or repository must not keep the video import spinner up or prevent switching profiles.
-        let before = notice
         sourceRefresh = Task(priority: .utility) { [weak self] in
             let extensions = MusicExtensionLibrary.shared.extensions
-            let extra = await SourceRefresh.run(mode)
+            let failures = await SourceRefresh.run(mode)
             guard !Task.isCancelled, let self else { return }
             if extensions != MusicExtensionLibrary.shared.extensions { self.musicHomes.sourcesChanged(.ext) }
-            if extra > 0, self.notice == before {
-                self.notice = SourceRefresh.notice(failed + extra)
-                self.refreshNotice = self.notice
-            }
+            RefreshFailures.shared.replace(SourceRefresh.Kind.libraries, with: failures)
         }
     }
     /// The key of Sources › Auto Update Subscriptions (a global setting, shared by profiles).
@@ -1240,10 +1238,10 @@ import TVCore
         guard !importing, entry.enabled else { return }
         importing = true; importError = nil; notice = nil
         defer { importing = false }
-        await fetch([entry])
-        if subscriptionErrors[entry.address] != nil, !ImportedFiles.isMissing(entry.address) {
+        let failure = await fetch([entry]).first
+        RefreshFailures.shared.update(.subscription, entry.address, failure: failure)
+        if failure != nil {
             notice = L10n.text("%@ could not be refreshed; its last copy stays in use.", entry.title)
-            refreshNotice = notice
         }
     }
     func setSubscription(_ entry: SubscriptionEntry, enabled: Bool) async {
@@ -1457,7 +1455,9 @@ import TVCore
 
     /// Fetches subscriptions side by side, keeps what arrives, and shows the merged result. A
     /// subscription that turns out to be a directory is replaced by the ones it lists, switched off.
-    private func fetch(_ entries: [SubscriptionEntry]) async {
+    /// Returns the entries that failed, each with why; their last copies stay.
+    @discardableResult
+    private func fetch(_ entries: [SubscriptionEntry]) async -> [SourceRefresh.Failure] {
         // A file added on another device has no copy here to read. Its row says so; it is not fetched, counted or
         // reported as a failed refresh (#842).
         let entries = entries.filter { entry in
@@ -1476,6 +1476,11 @@ import TVCore
             var all: [(SubscriptionEntry, Result<SubscriptionImport, any Error>)] = []
             for await result in group { all.append(result) }
             return all
+        }
+        var failures: [SourceRefresh.Failure] = []
+        func fail(_ entry: SubscriptionEntry, _ error: Error) {
+            subscriptionErrors[entry.address] = error.localizedDescription
+            failures.append(.init(.subscription, item: entry.address, name: entry.title, reason: SourceRefresh.reason(error)))
         }
         // An entry a directory (多仓) listed, or one whose address changed kind, can hold anything
         // `subscriptionImport` tells apart. Route each kind where adding the address by hand would
@@ -1502,7 +1507,7 @@ import TVCore
                 do {
                     try NovelStore.shared.addList(url, data: data, name: name)
                     routed.insert(entry.address)
-                } catch { subscriptionErrors[entry.address] = error.localizedDescription }
+                } catch { fail(entry, error) }
             case .success(.novelIndex(let offers)):
                 NovelStore.shared.offer(offers)
                 routed.insert(entry.address)
@@ -1514,7 +1519,7 @@ import TVCore
                 do {
                     _ = try await LXSourceLibrary.shared.add(script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
                     routed.insert(entry.address)
-                } catch { subscriptionErrors[entry.address] = error.localizedDescription }
+                } catch { fail(entry, error) }
             case .success(.feed(let address, let document)) where PodcastFeed.isPodcast(document):
                 // A feed of sound files goes to Music › Podcasts, as it does when added (#7406).
                 let episodes = PodcastFeed.episodes(document, feed: address)
@@ -1528,7 +1533,7 @@ import TVCore
                 routed.insert(entry.address)
             case .failure(let error):
                 Diagnostics.shared.failure("subscription", "refresh host=\(URL(string: entry.address)?.host() ?? "-")", error)
-                subscriptionErrors[entry.address] = error.localizedDescription
+                fail(entry, error)
             }
         }
         if !routed.isEmpty {
@@ -1540,6 +1545,7 @@ import TVCore
         // mid-search emptied the search and showed recent searches again (#4488). A search started after it asks the new
         // copies (`SearchModel.search` starts over when the subscription changes).
         rebuildSubscription(resetting: false)
+        return failures
     }
     /// Adds what an OPML list names: article feeds to RSS, as always, and outlines marked
     /// `type="podcast"` to Music › Podcasts, unfetched until Podcasts refreshes them. A podcast

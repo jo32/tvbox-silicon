@@ -123,16 +123,37 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
             #expect(request.url?.path == "/due")
             throw URLError(.notConnectedToInternet)
         }
-        #expect(await device.lx.refreshAll(.daily, transport: offline) == 1)
-        #expect(await device.extensions.refreshAll(.everyThreeDays, transport: offline) == 1)
+        #expect(await device.lx.refreshAll(.daily, transport: offline).count == 1)
+        #expect(await device.extensions.refreshAll(.everyThreeDays, transport: offline).count == 1)
         let same = ScriptedTransport { _ in Data("old".utf8) }
-        #expect(await device.lx.refreshAll(.daily, transport: same) == 0)
-        #expect(await device.extensions.refreshAll(.everyThreeDays, transport: same) == 0)
-        #expect(await device.lx.refreshAll(.daily, transport: offline) == 0)
-        #expect(await device.extensions.refreshAll(.daily, transport: offline) == 0)
+        #expect(await device.lx.refreshAll(.daily, transport: same).count == 0)
+        #expect(await device.extensions.refreshAll(.everyThreeDays, transport: same).count == 0)
+        #expect(await device.lx.refreshAll(.daily, transport: offline).count == 0)
+        #expect(await device.extensions.refreshAll(.daily, transport: offline).count == 0)
         let failed = ScriptedTransport { _ in throw URLError(.notConnectedToInternet) }
-        #expect(await device.lx.refreshAll(.onLaunch, transport: failed) == 2)
-        #expect(await device.extensions.refreshAll(.onLaunch, transport: failed) == 2)
+        #expect(await device.lx.refreshAll(.onLaunch, transport: failed).count == 2)
+        #expect(await device.extensions.refreshAll(.onLaunch, transport: failed).count == 2)
+    }
+
+    @Test func failuresNameTheItemAndSayWhy() async throws {
+        let device = SourceSyncDevice(SourceSyncCloud())
+        defer { device.clean() }
+        device.addLX("Night Radio", origin: "https://example.org/lx", script: "old")
+        let slow = ScriptedTransport { _ in throw URLError(.timedOut) }
+        let failures = await device.lx.refreshAll(.onLaunch, transport: slow)
+        #expect(failures.map(\.name) == ["Night Radio"])
+        #expect(failures.first?.kind == .lxSource && failures.first?.item == device.lx.sources.first?.id)
+        #expect(failures.first?.reason == L10n.text("It took too long to answer."))
+        let cancelled = ScriptedTransport { _ in throw CancellationError() }
+        #expect(await device.lx.refreshAll(.onLaunch, transport: cancelled).isEmpty)
+    }
+
+    @Test func noticeNamesALoneSubscriptionAndCountsTheRest() {
+        let home = SourceRefresh.Failure(.subscription, item: "https://a.example/tv.json", name: "Home", reason: "HTTP 404")
+        let books = SourceRefresh.Failure(.bookSourceList, item: "https://b.example/books.json", name: "Books", reason: "HTTP 500")
+        #expect(SourceRefresh.notice([]) == nil)
+        #expect(SourceRefresh.notice([home]) == L10n.text("%@ could not be refreshed; its last copy stays in use.", "Home"))
+        #expect(SourceRefresh.notice([home, books]) == L10n.text("%lld sources could not be refreshed. Their last copies stay in use.", 2))
     }
 
     @Test func bookListsAreDueIndependentlyAndKeepSwitches() async throws {
@@ -140,16 +161,16 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
         defer { device.clean() }
         let books = device.novels
         let url = URL(string: "https://example.org/books")!
-        #expect(await books.refreshAll(.off, http: http) == 0)
+        #expect(await books.refreshAll(.off, http: http).count == 0)
         let data = Data(#"[{"bookSourceUrl":"https://a.example","bookSourceName":"Old","searchUrl":"/s","ruleSearch":{}}]"#.utf8)
         try books.add(url, data: data, name: "Mine")
         try books.add(URL(string: "https://example.org/notDue")!, data: data)
         books.setEnabled(false, for: books.all.map(\.key))
         books.lock.withLock { books.listed[0].updated = .distantPast }
-        #expect(await books.refreshAll(.everySevenDays, http: http) == 0)
+        #expect(await books.refreshAll(.everySevenDays, http: http).count == 0)
         #expect(books.lists.first?.updated != .distantPast && books.lists.first?.name == "Mine")
         #expect(books.enabled.isEmpty)
-        #expect(await books.refreshAll(.onLaunch, http: http) == 1)
+        #expect(await books.refreshAll(.onLaunch, http: http).count == 1)
     }
 
     @Test func comicsUseRepositoryVersionsAndRetryOnlyTheBrokenScript() async throws {
@@ -161,12 +182,12 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
             device.installComic(key, version: "1", origin: key == "local" ? nil : "https://example.org/\(key).js", code: "old")
         }
         comics.lock.withLock { for index in comics.list.indices { comics.list[index].installed = .distantPast } }
-        #expect(await comics.refreshAll(.daily, http: http) == 1)
+        #expect(await comics.refreshAll(.daily, http: http).count == 1)
         #expect(comics.installed("good")?.version == "2")
         #expect(try comics.code("bad") == "old")
         #expect(comics.installed("bad")?.checked == nil && comics.installed("local")?.checked == nil)
-        #expect(await comics.refreshAll(.daily, http: http) == 1)
-        #expect(await comics.refreshAll(.onLaunch, http: http) == 1)
+        #expect(await comics.refreshAll(.daily, http: http).count == 1)
+        #expect(await comics.refreshAll(.onLaunch, http: http).count == 1)
         #expect(MangaSources(root: comics.root).installed("good")?.checked != nil)
     }
 
@@ -184,11 +205,11 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
                 comics.list[index].installed = .distantPast
             }
         }
-        #expect(await comics.refreshAll(.daily, http: http) == 0)
+        #expect(await comics.refreshAll(.daily, http: http).count == 0)
         #expect(comics.installed.allSatisfy { $0.checked != nil })
         comics.lock.withLock { for index in comics.list.indices { comics.list[index].version = "1" } }
-        #expect(await comics.refreshAll(.daily, http: http) == 0)
-        #expect(await comics.refreshAll(.onLaunch, http: http) == 1)
+        #expect(await comics.refreshAll(.daily, http: http).count == 0)
+        #expect(await comics.refreshAll(.onLaunch, http: http).count == 1)
     }
 
     @Test func liveChecksLoadBeforeReplacingAndSkipMissingOrigins() async throws {
@@ -203,12 +224,12 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
             saved.installed[2].source = nil
             saved.installed[1].installedAt = .distantPast
         }
-        #expect(await plugins.refreshAll(.daily, http: http) == 1)
+        #expect(await plugins.refreshAll(.daily, http: http).count == 1)
         #expect(plugins.installed("good")?.version == "1")
-        #expect(await plugins.refreshAll(.onLaunch, http: http) == 1)
+        #expect(await plugins.refreshAll(.onLaunch, http: http).count == 1)
         #expect(plugins.installed("good")?.version == "2")
         #expect(plugins.installed("bad")?.version == "1")
         #expect(try String(contentsOf: plugins.directory("bad").appending(path: "index.js"), encoding: .utf8) == "old")
-        #expect(await plugins.refreshAll(.daily, http: http) == 1)
+        #expect(await plugins.refreshAll(.daily, http: http).count == 1)
     }
 }
