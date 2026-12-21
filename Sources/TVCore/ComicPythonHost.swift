@@ -32,7 +32,11 @@ actor ComicPythonHost {
              // The host reads `?extend=` off the api address when no ext is given; a comic
              // spider's ext is the address it was installed from, when it has one.
              "api": .string(origin?.absoluteString ?? ""), "key": .string(key), "ext": .string(""),
-             "params": .object(params.mapValues(JSONValue.string)), "timeoutSeconds": .number(170)]
+             "params": .object(params.mapValues(JSONValue.string)),
+             // The home call is the browse page's first load (init, homeContent and the home
+             // list in one): a site that cannot be reached should say so in about a minute,
+             // not spin through the long deadline a chapter's pages may need.
+             "timeoutSeconds": .number(params.isEmpty ? 60 : 170)]
         }
     }
 

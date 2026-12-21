@@ -241,6 +241,28 @@ for name, classes in (('g', [{'type_id': '1'}]), ('h', [])):
     home = json.loads(host.handle(json.dumps(dict(session=name, script=recommends, cache=job + '/' + name, api='x', key=name, params={}))))
     if classes: assert json.loads(home['result'])['class'] == classes, home
     else: assert 'page is down' in home['error'], home
+# A comic spider whose homeContent fetched its own list and came back empty (its site could not
+# be reached, fetched with urllib and swallowed) is not asked for homeVideoContent as well, and
+# its empty answer carries the site's failure beside the categories.
+comic = job + '/comic-empty.py'
+with open(comic, 'w') as stream:
+    stream.write("""
+import urllib.request
+from base.spider import Spider
+class Spider(Spider):
+    def homeContent(self, filter):
+        try:
+            urllib.request.urlopen('http://127.0.0.1:9/newmanga', timeout=2)
+        except Exception:
+            pass
+        return {'class': [{'type_id': '1', 'type_name': 'all'}], 'list': []}
+    def homeVideoContent(self):
+        raise AssertionError('homeVideoContent asked after an explicit list')
+""")
+home = json.loads(host.handle(json.dumps(dict(session='comic-empty', kind='comic', script=comic,
+                                               cache=job + '/comic-empty', api='x', key='comic-empty', params={}))))
+result = json.loads(home['result'])
+assert result['class'] and result['list'] == [] and 'Network request failed' in result['msg'], home
 # Some scripts declare a bare `class Spider:` without the base class; the base's defaults fill the gaps.
 plain = job + '/plain.py'
 with open(plain, 'w') as stream:

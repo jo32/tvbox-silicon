@@ -120,6 +120,9 @@ public actor MangaRuntime {
         if let kept = pythonHomes[key], kept.revision == installed.revision { return kept.home }
         let value = try await pythonRequest(key, params: [:])
         let home = ComicPythonSource.home(value, key: key, name: installed.name)
+        // A home page that came back empty with a reason is not kept: the site may answer
+        // next time, and keeping it would show the same empty page until the script changes.
+        if home.comics.isEmpty, !home.message.isEmpty { return home }
         // Fetching a synced source's script records its revision.
         pythonHomes[key] = (MangaSources.shared.installed(key)?.revision ?? installed.revision, home)
         return home
@@ -292,7 +295,9 @@ extension MangaRuntime {
         if isPython(key) {
             // The home list `homeContent` answered with; it does not page.
             guard index == 0, cursor == nil else { return ([], MangaPage(comics: [], next: nil)) }
-            return ([], MangaPage(comics: try await pythonHome(key).comics, next: nil))
+            let home = try await pythonHome(key)
+            if home.comics.isEmpty, !home.message.isEmpty { throw TVError.unsupported(home.message) }
+            return ([], MangaPage(comics: home.comics, next: nil))
         }
         if isTachiyomi(key) {
             let (info, _) = try await tachiyomiInfo(key)

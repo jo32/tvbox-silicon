@@ -145,3 +145,16 @@ import Testing
     let list = #"[{"name":"SM","key":"sm","fileName":"sm.py","version":"1"},{"name":"V","key":"v","url":"https://example.com/v.js"}]"#
     #expect(MangaSources.listedCount(Data(list.utf8)) == 2)
 }
+
+@Test func pythonSpiderEmptyHomeKeepsItsReason() {
+    // Categories beside an empty home list and the site's failure in `msg`: the explore
+    // page shows the reason instead of an unexplained empty grid.
+    let home = ComicPythonSource.home([
+        "class": [["type_id": "1", "type_name": "全部"]],
+        "list": [],
+        "msg": "Network request failed: timed out",
+    ], key: "wm", name: "WM")
+    #expect(home.comics.isEmpty)
+    #expect(home.message == "Network request failed: timed out")
+    #expect(home.info.categoryParts.first?.categories == ["全部"])
+}

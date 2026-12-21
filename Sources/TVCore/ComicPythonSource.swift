@@ -60,6 +60,9 @@ enum ComicPythonSource {
         var filterKeys: [String]
         var categories: [Category]
         var comics: [MangaComic]
+        /// Why the home list is empty, when the spider or its site said (`msg` beside the
+        /// categories): the explore page shows it instead of an unexplained empty grid.
+        var message: String = ""
     }
 
     static func home(_ value: [String: Any], key: String, name: String) -> Home {
@@ -105,7 +108,8 @@ enum ComicPythonSource {
                 params: categories.map { Optional($0.id) })],
             categoryOptions: options, hasCategoryComics: !categories.isEmpty, canSearch: true)
         return Home(info: info, filterKeys: keptKeys, categories: categories,
-                    comics: comics(value["list"], source: key))
+                    comics: comics(value["list"], source: key),
+                    message: MangaValue.string(value["msg"]) ?? "")
     }
 
     /// The `extend` dict for a category call: the reader's positional picks under their
