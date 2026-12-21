@@ -59,3 +59,72 @@ private func line(_ name: String, _ group: String, _ address: String) -> Channel
     LiveLineMemory.remember(0, of: [news], scope: newsScope, defaults: defaults)
     #expect(LiveLineMemory.startIndex(for: newsScope, lines: [news], defaults: defaults) == nil)
 }
+
+@Test func automaticMemoryIsKeptUntilTheViewerChoosesByHand() throws {
+    let suite = "live.line." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let lines = [line("News", "TV", "https://a.example/live.flv"), line("News", "TV", "https://a.example/live.m3u8"),
+                 line("News", "TV", "https://a.example/live2.m3u8")]
+    let scope = LiveLineMemory.scope(sourceID: nil, group: "TV", name: "News")
+    // A line that played is remembered automatically: the next visit starts on it.
+    LiveLineMemory.remember(2, of: lines, scope: scope, source: .automatic, defaults: defaults)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 2)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.source == .automatic)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.locked == false)
+    // A later automatic line replaces an automatic one (the viewer did not choose either).
+    LiveLineMemory.remember(1, of: lines, scope: scope, source: .automatic, defaults: defaults)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 1)
+    // A manual choice wins, and automatic memories never overwrite it.
+    LiveLineMemory.remember(0, of: lines, scope: scope, source: .manual, defaults: defaults)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.source == .manual)
+    LiveLineMemory.remember(2, of: lines, scope: scope, source: .automatic, defaults: defaults)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 0)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.source == .manual)
+}
+
+@Test func lockingAPinsTheLineAndForgettingRestoresTheDefault() throws {
+    let suite = "live.line." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let lines = [line("News", "TV", "https://a.example/live.flv"), line("News", "TV", "https://a.example/live.m3u8")]
+    let scope = LiveLineMemory.scope(sourceID: nil, group: "TV", name: "News")
+    #expect(!LiveLineMemory.setLocked(true, for: scope, defaults: defaults))
+    #expect(!LiveLineMemory.lock(0, of: [lines[0]], scope: scope, defaults: defaults))
+    #expect(LiveLineMemory.lock(1, of: lines, scope: scope, defaults: defaults))
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.locked == true)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.source == .manual)
+    // Automatic memory never replaces a locked line, even a different one.
+    LiveLineMemory.remember(0, of: lines, scope: scope, source: .automatic, defaults: defaults)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 1)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.locked == true)
+    // Unlocking keeps the remembered line.
+    #expect(LiveLineMemory.setLocked(false, for: scope, defaults: defaults))
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.locked == false)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 1)
+    // Checking an unlocked manual choice is still manual after an automatic attempt.
+    // Forgetting makes the channel start from its own order again.
+    LiveLineMemory.clear(scope, defaults: defaults)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == nil)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults) == nil)
+    LiveLineMemory.clear(scope, defaults: defaults)
+}
+
+@Test func oldEntriesWithoutSourceOrLockReadAsManualUnlocked() throws {
+    let suite = "live.line." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let scope = LiveLineMemory.scope(sourceID: "iptv", group: "Sports", name: "Game")
+    let json = #"[{"scope":"\#(scope)","url":"https://cdn.example/backup.m3u8","index":1}]"#
+    defaults.set(Data(json.utf8), forKey: LiveLineMemory.key)
+    let remembered = try #require(LiveLineMemory.remembered(for: scope, defaults: defaults))
+    #expect(remembered.source == .manual)
+    #expect(remembered.locked == false)
+    let lines = [line("Game", "Sports", "https://cdn.example/main.flv"), line("Game", "Sports", "https://cdn.example/backup.m3u8")]
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 1)
+    LiveLineMemory.clearAll(defaults: defaults)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults) == nil)
+}

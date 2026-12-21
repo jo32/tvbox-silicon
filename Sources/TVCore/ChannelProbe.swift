@@ -20,16 +20,42 @@ public actor ChannelProbe {
 
     public static let shared = ChannelProbe()
 
+    /// The speeds measured lately, readable without waiting a turn on the actor: the player chooses a live line to
+    /// start on before playback (`LiveLineRanking`) and must not block the main thread for it (#8326).
+    private final class RecentSpeeds: @unchecked Sendable {
+        private let lock = NSLock()
+        private let lifetime: TimeInterval
+        private var values: [String: (speed: Speed, at: Date)] = [:]
+        init(lifetime: TimeInterval) { self.lifetime = lifetime }
+        func store(_ url: URL, _ result: Result, at date: Date) {
+            let measured = ChannelProbe.speed(result)
+            lock.withLock { values[url.absoluteString] = (measured, date) }
+        }
+        func speed(for url: URL, now: Date) -> Speed? {
+            lock.withLock {
+                guard let kept = values[url.absoluteString], now.timeIntervalSince(kept.at) < lifetime else { return nil }
+                return kept.speed
+            }
+        }
+    }
+
     private let lifetime: TimeInterval
     private let limit: Int
     private let now: @Sendable () -> Date
     private let fetch: Fetch
+    private let recent: RecentSpeeds
     private var results: [String: (result: Result, at: Date)] = [:]
     private var active = 0
 
     public init(lifetime: TimeInterval = 300, limit: Int = 3, now: @escaping @Sendable () -> Date = Date.init,
                 fetch: @escaping Fetch = ChannelProbe.answerStatus) {
         self.lifetime = lifetime; self.limit = max(1, limit); self.now = now; self.fetch = fetch
+        recent = RecentSpeeds(lifetime: lifetime)
+    }
+
+    /// The speed last measured for `url` while it is fresh, without awaiting the actor (`LiveLineRanking`).
+    public nonisolated func cachedSpeed(_ url: URL) -> Speed? {
+        recent.speed(for: url, now: Date())
     }
 
     /// Only web addresses: a plugin's, RTMP's or RTSP's would need the player's own reader.
@@ -45,6 +71,7 @@ public actor ChannelProbe {
     /// The answer kept for `url`, while it is fresh.
     public func cached(_ url: URL) -> Result? {
         guard let kept = results[url.absoluteString], now().timeIntervalSince(kept.at) < lifetime else { return nil }
+        recent.store(url, kept.result, at: kept.at)
         return kept.result
     }
 
@@ -76,7 +103,9 @@ public actor ChannelProbe {
             if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return nil }
             result = .failed
         }
-        results[url.absoluteString] = (result, now())
+        let at = now()
+        results[url.absoluteString] = (result, at)
+        recent.store(url, result, at: at)
         return result
     }
 
