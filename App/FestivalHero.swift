@@ -10,15 +10,15 @@ import CryptoKit
 // the Mac's arrows or the remote move between them, and the speaker button turns the sound on. Until a clip is on the
 // device, and for a holiday without clips, the hero is the holiday's living scene (FestivalAtmosphere.swift).
 
-/// The clips, downloaded once into Caches and played from there: a looping clip streamed from the site would be
-/// fetched again on every loop.
-actor FestivalVideoCache {
-    static let shared = FestivalVideoCache()
+/// The holiday's clips and pictures, downloaded once into Caches and read from there: a looping clip streamed from the
+/// site would be fetched again on every loop.
+actor FestivalAssetCache {
+    static let shared = FestivalAssetCache()
     private var pending: [URL: Task<URL?, Never>] = [:]
 
     func file(for url: URL) async -> URL? {
         if url.isFileURL { return url }
-        let folder = URL.cachesDirectory.appending(path: "FestivalVideos", directoryHint: .isDirectory)
+        let folder = URL.cachesDirectory.appending(path: "FestivalAssets", directoryHint: .isDirectory)
         let digest = SHA256.hash(data: Data(url.absoluteString.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
         let target = folder.appending(path: digest + "." + (url.pathExtension.isEmpty ? "mp4" : url.pathExtension))
         if FileManager.default.fileExists(atPath: target.path) { return target }
@@ -42,8 +42,9 @@ actor FestivalVideoCache {
     }
 }
 
-/// The hero's player: one clip at a time, looping, muted until the viewer turns the sound on.
-@MainActor @Observable final class FestivalHeroPlayer {
+/// A player for the holiday's clips (the hero's, the background's, the overlay's): one clip at a time, looping, muted
+/// until the viewer turns the sound on.
+@MainActor @Observable final class FestivalClipPlayer {
     let player = AVQueuePlayer()
     /// The clip is playing, so its picture can replace the scene.
     private(set) var ready = false
@@ -66,7 +67,7 @@ actor FestivalVideoCache {
         guard remote != url else { return }
         stop()
         url = remote
-        guard let remote, let file = await FestivalVideoCache.shared.file(for: remote), !Task.isCancelled, url == remote else { return }
+        guard let remote, let file = await FestivalAssetCache.shared.file(for: remote), !Task.isCancelled, url == remote else { return }
         let looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: file))
         self.looper = looper
         loops = looper.observe(\.loopCount, options: [.new]) { [weak self] looper, _ in
@@ -123,19 +124,21 @@ actor FestivalVideoCache {
 struct FestivalHeroBackdrop: View {
     let festival: FestivalFeed.Festival
     let hero: FestivalFeed.Hero?
-    let player: FestivalHeroPlayer
+    let player: FestivalClipPlayer
     let motion: FestivalMotion
     let scroll: FestivalScroll
     let size: CGSize
     /// The page is on screen and the app in front.
     let active: Bool
     let animates: Bool
+    /// Draws the style's scene until a clip plays: false when the feed gives the page a background of its own.
+    var scenery = true
 
     var body: some View {
         let y = max(0, scroll.y)
         let playing = active && y < size.height * 0.35
         ZStack {
-            if hero == nil || !player.ready {
+            if scenery, hero == nil || !player.ready {
                 FestivalHeroScene(style: festival.style, motion: motion, size: size, animates: animates && y < size.height)
             }
             if hero != nil {
@@ -182,7 +185,7 @@ struct FestivalHeroPager: View {
     let festival: FestivalFeed.Festival
     let heroes: [FestivalFeed.Hero]
     @Binding var selection: Int
-    let player: FestivalHeroPlayer
+    let player: FestivalClipPlayer
     let motion: FestivalMotion
     #if os(macOS)
     @State private var hovering = false
@@ -237,9 +240,10 @@ struct FestivalHeroPager: View {
         VStack(spacing: 10) {
             Spacer(minLength: 0)
             VStack(spacing: 10) {
-                FestivalMetalText(text: hero?.title?.text() ?? festival.title.text(), size: titleSize, style: festival.style, light: 0.32)
+                FestivalTitle(festival: festival, text: hero?.title?.text(), size: titleSize, light: 0.32)
                 if let subtitle = (hero?.subtitle ?? festival.subtitle)?.text(), !subtitle.isEmpty {
-                    Text(subtitle).font(.system(size: subtitleSize, weight: .medium)).foregroundStyle(.white.opacity(0.9))
+                    Text(subtitle).font(.system(size: subtitleSize, weight: .medium))
+                        .foregroundStyle(Color(festival: festival.colors?.secondaryText) ?? .white.opacity(0.9))
                         .multilineTextAlignment(.center).lineLimit(2)
                         .shadow(color: .black.opacity(0.55), radius: 3, y: 1)
                 }
@@ -320,7 +324,8 @@ private struct FestivalHeroButtonStyle: ButtonStyle {
 #endif
 
 #if os(macOS)
-private struct FestivalVideoLayer: NSViewRepresentable {
+/// A clip's picture, transparent where the clip is (HEVC with alpha).
+struct FestivalVideoLayer: NSViewRepresentable {
     let player: AVPlayer
     final class Host: NSView {
         let video = AVPlayerLayer()
@@ -345,7 +350,8 @@ private struct FestivalVideoLayer: NSViewRepresentable {
     static func dismantleNSView(_ view: Host, coordinator: ()) { view.video.player = nil }
 }
 #else
-private struct FestivalVideoLayer: UIViewRepresentable {
+/// A clip's picture, transparent where the clip is (HEVC with alpha).
+struct FestivalVideoLayer: UIViewRepresentable {
     let player: AVPlayer
     final class Host: UIView {
         override class var layerClass: AnyClass { AVPlayerLayer.self }
@@ -354,6 +360,8 @@ private struct FestivalVideoLayer: UIViewRepresentable {
     func makeUIView(context: Context) -> Host {
         let view = Host()
         view.isUserInteractionEnabled = false
+        view.isOpaque = false
+        view.backgroundColor = .clear
         view.video.videoGravity = .resizeAspectFill
         view.video.player = player
         return view

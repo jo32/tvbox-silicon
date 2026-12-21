@@ -233,3 +233,150 @@ private func defaults() throws -> (UserDefaults, String) {
     let available = off.sites.filter { !(allOff[folder.id] ?? []).contains(SourceFolders.key($0, origin: off.origin)) }
     #expect(available.map(\.key) == ["available"])
 }
+
+/// The viewer's groups line up as they put them (#7545), from each group's menu: Move Up, Move Down and Move to Top.
+@Test @MainActor func sourceGroupsMoveUpDownAndToTheTop() throws {
+    let (store, suite) = try defaults()
+    defer { store.removePersistentDomain(forName: suite) }
+    let origin = URL(string: "https://one.example/a.json")!
+    let folders = SourceFolders(defaults: store)
+    let names = ["A", "B", "C"]
+    for (index, name) in names.enumerated() {
+        try #require(folders.create(named: name, origin: origin, now: Date(timeIntervalSince1970: Double(100 + index))) != nil)
+    }
+    let order = { folders.folders.map(\.name) }
+    let id = { (name: String) in folders.folders.first { $0.name == name }!.id }
+    // Never moved, groups keep the order they were made in, and save no place.
+    #expect(order() == ["A", "B", "C"])
+    #expect(folders.folders.allSatisfy { $0.position == nil })
+
+    var changes = 0
+    folders.onChange = { changes += 1 }
+    let revision = folders.revision
+    folders.move(id("C"), by: -1)
+    #expect(order() == ["A", "C", "B"])
+    #expect(folders.revision == revision + 1)
+    folders.move(id("A"), by: Int.max)
+    #expect(order() == ["C", "B", "A"])
+    folders.move(id("B"), by: -Int.max)
+    #expect(order() == ["B", "C", "A"])
+    #expect(changes == 3)
+
+    // Past either end, or for a group that isn't there, nothing changes and nothing syncs.
+    folders.move(id("B"), by: -1)
+    folders.move(id("A"), by: 1)
+    folders.move("gone", by: 1)
+    #expect(order() == ["B", "C", "A"])
+    #expect(changes == 3)
+
+    // Saved with the library, places and all.
+    #expect(SourceFolders(defaults: store).folders.map(\.name) == ["B", "C", "A"])
+    // A group made since follows the arranged ones, and moves like them.
+    try #require(folders.create(named: "D", origin: origin, now: Date(timeIntervalSince1970: 50)) != nil)
+    #expect(SourceFolders.arranged(folders.folders).map(\.name) == ["B", "C", "A", "D"])
+    folders.adopt(folders.folders)
+    #expect(order() == ["B", "C", "A", "D"])
+    folders.move(id("D"), by: -2)
+    #expect(order() == ["B", "D", "C", "A"])
+    #expect(SourceFolders(defaults: store).folders.map(\.name) == ["B", "D", "C", "A"])
+}
+
+/// Groups saved before they had places decode as they were, in the order they were made, and a group never moved
+/// saves the same JSON as before, so an older app reads it unchanged.
+@Test @MainActor func sourceGroupsSavedBeforePlacesDecodeInTheOrderMade() throws {
+    let (store, suite) = try defaults()
+    defer { store.removePersistentDomain(forName: suite) }
+    let saved = #"[{"id":"a","name":"Earlier","created":100,"keys":["o|a"]},{"id":"b","name":"Later","created":200,"keys":[]}]"#
+    store.set(Data(saved.utf8), forKey: SourceFolders.storageKey)
+    let folders = SourceFolders(defaults: store)
+    #expect(folders.folders.map(\.id) == ["a", "b"])
+    #expect(folders.folders.allSatisfy { $0.position == nil })
+    #expect(folders.folders[0].keys == ["o|a"])
+    let encoded = try #require(String(data: JSONEncoder().encode(folders.folders[0]), encoding: .utf8))
+    #expect(!encoded.contains("position"))
+
+    // The first move gives every group a place, in the order shown.
+    folders.move("b", by: -1)
+    #expect(folders.folders.map(\.id) == ["b", "a"])
+    #expect(folders.folders.map(\.position) == [0, 1])
+    let reread = try JSONDecoder().decode([SourceFolder].self, from: try #require(store.data(forKey: SourceFolders.storageKey)))
+    #expect(reread == folders.folders)
+}
+
+/// iCloud merges each group's newest change. Once every group has a place a move changes only the moved group, so two
+/// devices moving different groups at once both keep their move, and no group is ever lost.
+@Test @MainActor func sourceGroupMovesFromTwoDevicesMergeWithoutLosingAGroup() throws {
+    let (one, oneSuite) = try defaults(), (two, twoSuite) = try defaults()
+    defer { one.removePersistentDomain(forName: oneSuite); two.removePersistentDomain(forName: twoSuite) }
+    let start = ["a", "b", "c", "d"].enumerated().map { index, id in
+        SourceFolder(id: id, name: id.uppercased(), created: Date(timeIntervalSince1970: Double(100 + index)), position: Double(index))
+    }
+    let first = SourceFolders(defaults: one), second = SourceFolders(defaults: two)
+    first.adopt(start)
+    second.adopt(start)
+
+    first.move("d", by: -Int.max)
+    second.move("a", by: Int.max)
+    #expect(first.syncValues.filter { entry in entry.value != start.first { $0.id == entry.key } }.keys.sorted() == ["d"])
+    #expect(second.syncValues.filter { entry in entry.value != start.first { $0.id == entry.key } }.keys.sorted() == ["a"])
+
+    // Each group's newest value: d from the first device, a from the second, the rest as they were.
+    var merged = first.syncValues
+    merged["a"] = second.syncValues["a"]
+    first.adopt(Array(merged.values))
+    second.adopt(Array(merged.values))
+    #expect(first.folders.map(\.id) == ["d", "b", "c", "a"])
+    #expect(second.folders == first.folders)
+
+    // Two devices can leave two groups at one place: every group still shows, the older first, and a move into the
+    // tie gives each group its own place again.
+    let tied = [SourceFolder(id: "x", name: "X", created: Date(timeIntervalSince1970: 300), position: 1),
+                SourceFolder(id: "y", name: "Y", created: Date(timeIntervalSince1970: 200), position: 1),
+                SourceFolder(id: "z", name: "Z", created: Date(timeIntervalSince1970: 100), position: 0)]
+    first.adopt(tied)
+    #expect(first.folders.map(\.id) == ["z", "y", "x"])
+    let revision = first.revision
+    first.adopt(tied.reversed())
+    #expect(first.revision == revision)
+    first.move("z", by: 1)
+    #expect(first.folders.map(\.id) == ["y", "z", "x"])
+    #expect(Set(first.folders.compactMap(\.position)).count == 3)
+}
+
+/// Moving a group between the same two again and again splits the gap between their places until it can't, then
+/// gives every group a place again; the order shown is always the one asked for.
+@Test @MainActor func sourceGroupsKeepTheirOrderAcrossManyMovesBetweenTheSameTwo() throws {
+    let (store, suite) = try defaults()
+    defer { store.removePersistentDomain(forName: suite) }
+    let folders = SourceFolders(defaults: store)
+    folders.adopt(["a", "b", "c", "d"].enumerated().map { index, id in
+        SourceFolder(id: id, name: id, created: Date(timeIntervalSince1970: Double(index)), position: Double(index))
+    })
+    var expected = folders.folders.map(\.id)
+    for _ in 0..<200 {
+        let last = expected.removeLast()
+        expected.insert(last, at: 1)
+        folders.move(last, by: -(expected.count - 2))
+        #expect(folders.folders.map(\.id) == expected)
+    }
+    let places = folders.folders.compactMap(\.position)
+    #expect(places.count == 4)
+    #expect(places == places.sorted() && Set(places).count == 4)
+    #expect(SourceFolders(defaults: store).folders.map(\.id) == expected)
+}
+
+/// A backup's groups keep its order on a device with none yet; on a device with groups of its own, those keep their
+/// places and the backup's other groups follow, in the order they were made.
+@Test func backupGroupsKeepTheirOrderOnlyWhereTheDeviceHasNone() {
+    let backup = [SourceFolder(id: "b1", name: "First", created: Date(timeIntervalSince1970: 300), position: 0),
+                  SourceFolder(id: "b2", name: "Second", created: Date(timeIntervalSince1970: 100), position: 1)]
+    #expect(SourceFolders.merged([], backup).map(\.id) == ["b1", "b2"])
+    #expect(SourceFolders.merged([], backup).map(\.position) == [0, 1])
+
+    let local = [SourceFolder(id: "l1", name: "Mine", created: Date(timeIntervalSince1970: 500), position: 0),
+                 SourceFolder(id: "l2", name: "Second", created: Date(timeIntervalSince1970: 400), keys: ["o|a"], position: -1)]
+    let restored = SourceFolders.merged(local, backup)
+    #expect(restored.map(\.id) == ["l2", "l1", "b1"])
+    #expect(restored[0].name == "Second" && restored[0].position == -1)
+    #expect(restored[2].position == nil)
+}

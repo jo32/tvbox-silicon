@@ -66,10 +66,12 @@ final class OpeningGate {
         notifyAll();
     }
 
-    /** Whether the request is a search; searches yield to everything else. */
+    /** Whether the request is a search; searches yield to everything else. A TVBox spider
+     *  searches by "wd"; a Tachiyomi source by op "search", and used to count as foreground
+     *  work here, so its searches never yielded to a detail or a chapter opening. */
     static boolean search(org.json.JSONObject input) {
         var params = input.optJSONObject("params");
-        return params != null && params.has("wd");
+        return params != null && (params.has("wd") || "search".equals(params.optString("op")));
     }
 
     /** The request's stop time, set by the app's {@code cancel} command; null when it has none. */
