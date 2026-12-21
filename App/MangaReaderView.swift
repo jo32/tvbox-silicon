@@ -37,10 +37,9 @@ import TVCore
     /// it used to fail in silence, leaving only the "Next:" heading and a vanished spinner.
     private(set) var nextFailure: String?
     private var refreshingPages: Set<Int> = []
-    /// Chapters `open` is fetching now. While one is on screen, a slow or failed open used to show nothing at all:
+    /// Whether the latest chapter is still opening. While one is on screen, a slow or failed open used to show nothing at all:
     /// Next Chapter seemed to do nothing while a site made requests wait, or after it refused (#1726).
-    private var openings = 0
-    var opening: Bool { openings > 0 }
+    private(set) var opening = false
     /// Which `open` is current. Chapter fetches answer in whatever order the site pleases, so a slow
     /// open (or the next chapter loading on at a chapter's end) could land after the viewer had already
     /// jumped elsewhere and put its chapter over, or after, the one now being read. Only the latest
@@ -99,8 +98,10 @@ import TVCore
         failedOpen = nil
         generation += 1
         let mine = generation
-        openings += 1
-        defer { openings -= 1 }
+        opening = true
+        loadingNext = false
+        nextFailure = nil
+        defer { if mine == generation { opening = false } }
         do {
             let pages = try await fetch(chapter)
             guard mine == generation else { return }
@@ -133,10 +134,10 @@ import TVCore
 
     /// Appends the next chapter, for reading on without a break.
     func loadNext() async {
-        guard let last = loaded.last, last.index + 1 < chapters.count, !loadingNext else { return }
+        guard let last = loaded.last, last.index + 1 < chapters.count, !opening, !loadingNext else { return }
         let mine = generation
         loadingNext = true
-        defer { loadingNext = false }
+        defer { if mine == generation { loadingNext = false } }
         do {
             let pages = try await fetch(last.index + 1)
             guard mine == generation, loaded.last?.index == last.index else { return }
@@ -1007,7 +1008,10 @@ private struct MangaChapterEnd: View {
             }
         }
         .padding(.vertical, 48).frame(maxWidth: .infinity)
-        .onAppear { model.markChapterRead(chapter); Task { await model.loadNext() } }
+        .onAppear { model.markChapterRead(chapter) }
+        .task(id: model.opening) {
+            if !model.opening, model.loaded.last?.index == chapter { await model.loadNext() }
+        }
     }
 }
 
