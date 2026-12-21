@@ -4662,3 +4662,13 @@
 "Holiday Subscriptions" = "명절 구독";
 "Holiday Picks" = "명절 추천작";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "크리스마스, 새해, 춘절 같은 명절 동안 앱이 명절의 색과 장식으로 바뀌고, 명절이 끝나면 내 테마로 돌아옵니다. 아래에서 테마를 고르면 다음 명절까지 명절 테마가 꺼집니다.";
+"Subtitle Priority" = "자막 우선순위";
+"English + Simplified Chinese" = "영어 + 간체 중국어";
+"English + Traditional Chinese" = "영어 + 번체 중국어";
+"Chinese translated from English" = "영어에서 번역한 중국어";
+"Chinese (Simplified)" = "간체 중국어";
+"Chinese (Traditional)" = "번체 중국어";
+"Other Subtitles" = "기타 자막";
+"Priority Order" = "우선순위";
+"Left Out" = "자동 선택에서 제외";
+"When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "동영상 재생을 시작했을 때 아직 그 동영상의 자막을 고르지 않았다면 이 순서에서 처음 맞는 자막 트랙이 자동으로 선택됩니다. 드래그해서 순서를 바꾸고(Apple TV에서는 길게 누르기) 체크를 풀면 제외됩니다. ‘표준으로 되돌리기’를 선택하면 자동 선택이 꺼집니다.";
