@@ -75,9 +75,13 @@ private func scratchDefaults(_ label: String) throws -> (UserDefaults, String) {
     let historyHidden = HiddenHistorySources(defaults: defaults)
     #expect(history.visibleEntries(hiding: hidden, excludingHistory: historyHidden).map(\.context.videoID) == ["vB", "vA"])
 
+    let poster = TopShelfLink.watch(id: contextA.id, profile: nil)
+    #expect(poster.watchEntry(in: history.entries) != nil)
+
     // Hiding A from the history only takes its title out of the history list; the entry stays saved and B is untouched.
     historyHidden.insert(siteA, origin: subA)
     #expect(history.visibleEntries(hiding: hidden, excludingHistory: historyHidden).map(\.context.videoID) == ["vB"])
+    #expect(poster.watchEntry(in: history.visibleEntries(hiding: hidden, excludingHistory: historyHidden)) == nil)
     // The source itself is not hidden: Watch Now and search still ask it.
     #expect(!hidden.contains(siteA, origin: subA))
     #expect(history.entries.count == 2)
