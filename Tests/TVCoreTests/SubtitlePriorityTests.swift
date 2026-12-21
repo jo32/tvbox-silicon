@@ -10,6 +10,8 @@ struct SubtitlePriorityTests {
     private let bilingualTraditional = "Hello there, how are you?\n這個時候你還沒來。\nWe said we would meet him.\n我們說過了，你會見到他的。\n"
 
     @Test func tracksAreClassifiedByTitleLanguageAndLines() {
+        #expect(SubtitlePriority.classify(.init(language: nil, title: "CHS")) == .simplifiedChinese)
+        #expect(SubtitlePriority.classify(.init(language: nil, title: "CHT")) == .traditionalChinese)
         // Language tags alone.
         #expect(SubtitlePriority.classify(.init(language: "en", title: "English")) == .english)
         #expect(SubtitlePriority.classify(.init(language: "zh-Hans", title: nil)) == .simplifiedChinese)

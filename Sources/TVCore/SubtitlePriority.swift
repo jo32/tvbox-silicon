@@ -72,7 +72,7 @@ public enum SubtitlePriority {
         let text = descriptor.text.map { String($0.prefix(40_000)) }
         let script = script(language: language, title: title, text: text)
         let chinese = language.hasPrefix("zh")
-            || ((language.isEmpty || language == "zh") && (containsChinese(title) || text.map(isChineseText) == true))
+            || (language.isEmpty && (script != nil || containsChinese(title) || text.map(isChineseText) == true))
         if bilingualPhrases.contains(where: title.contains) {
             return script == "zh-Hant" ? .bilingualTraditional : .bilingualSimplified
         }
