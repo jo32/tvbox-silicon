@@ -132,6 +132,14 @@ import Testing
     #expect(live == [.playPause])
 }
 
+@Test func castingKeepsDoubleTapsFromRestartingTheLocalPlayer() {
+    for choice in PictureDoubleTap.allCases {
+        let action = choice.effective(canToggleFullScreen: true, playingElsewhere: true)
+        #expect(action == (choice == .fullScreen ? .fullScreen : .off))
+        #expect(choice.effective(canToggleFullScreen: false, playingElsewhere: true) == .off)
+    }
+}
+
 @Test func backgroundSoundTakesThePlaceOfPictureInPictureOnLeaving() {
     let name = "background-sound-\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: name)!
