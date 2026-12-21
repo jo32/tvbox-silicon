@@ -232,6 +232,96 @@ import Testing
         #expect(StreamPrecache.sniffedExtension(.unknown) == nil)
     }
 
+    /// #4166: without Skip Intro / Outro or an outro time, the next episode's beginning is fetched at the chosen
+    /// share of the episode, as before.
+    @Test func theNextEpisodeStartsAtTheChosenProgressWithoutAnOutro() {
+        let off = EpisodeSkipSettings(enabled: false, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 2700, skip: off, progressPercent: 70) == 1890)
+        #expect(!StreamPrecache.shouldWarmNext(position: 1889, duration: 2700, skip: off, progressPercent: 70))
+        #expect(StreamPrecache.shouldWarmNext(position: 1890, duration: 2700, skip: off, progressPercent: 70))
+        let noOutro = EpisodeSkipSettings(enabled: true, introEnd: 90)
+        #expect(!StreamPrecache.shouldWarmNext(position: 1889, duration: 2700, skip: noOutro, progressPercent: 70))
+        #expect(StreamPrecache.shouldWarmNext(position: 1890, duration: 2700, skip: noOutro, progressPercent: 70))
+        // Settings that skip nothing (the intro ends after the outro starts) keep the percentage too.
+        let invalid = EpisodeSkipSettings(enabled: true, introEnd: 2600, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 2700, skip: invalid, progressPercent: 90) == 2430)
+    }
+
+    /// #4166: a skipped outro moves the start earlier only when the percentage would come too close to it, and
+    /// never later: at 70% a 45-minute episode with a two-minute outro still starts at 31:30.
+    @Test func aSkippedOutroOnlyMovesTheStartEarlier() {
+        let skip = EpisodeSkipSettings(enabled: true, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 2700, skip: skip, progressPercent: 70) == 1890)
+        // 90% of a 24-minute episode (1296 s) comes after its 2:30 outro starts (1290 s), where the player leaves:
+        // fetching starts a minute before the outro instead.
+        let long = EpisodeSkipSettings(enabled: true, outroLength: 150)
+        #expect(StreamPrecache.nextEpisodeStart(in: 1440, skip: long, progressPercent: 90) == 1290 - StreamPrecache.outroLead)
+        #expect(!StreamPrecache.shouldWarmNext(position: 1229, duration: 1440, skip: long, progressPercent: 90))
+        #expect(StreamPrecache.shouldWarmNext(position: 1230, duration: 1440, skip: long, progressPercent: 90))
+        // A scene after the credits doesn't change where the outro, and so the skip, starts.
+        let tail = EpisodeSkipSettings(enabled: true, outroLength: 150, outroTail: 30)
+        #expect(StreamPrecache.nextEpisodeStart(in: 1440, skip: tail, progressPercent: 90) == 1230)
+        // An outro that starts within a minute of the beginning starts at once.
+        let short = EpisodeSkipSettings(enabled: true, outroLength: 50)
+        #expect(StreamPrecache.nextEpisodeStart(in: 100, skip: short, progressPercent: 70) == 0)
+        #expect(StreamPrecache.shouldWarmNext(position: 0, duration: 100, skip: short, progressPercent: 70))
+    }
+
+    /// #4166, jo32's review: the outro is skipped the moment playback reaches its start, so the next episode must
+    /// already be fetching by then, and at least one check of the player earlier, whatever the choices.
+    @Test func fetchingStartsBeforeTheOutroIsSkipped() {
+        let lead = StreamPrecache.checkInterval
+        #expect(StreamPrecache.outroLead > lead)
+        for duration in [300.0, 720, 1440, 2700, 5400] {
+            for outroLength in [30.0, 90, 150, 240] {
+                let skip = EpisodeSkipSettings(enabled: true, introEnd: 20, outroLength: outroLength)
+                guard let outro = skip.outro(in: duration), skip.validationError(duration: duration) == nil else { continue }
+                for progress in StreamPrecache.progresses {
+                    // Exactly where the player skips, and one check before it: both already fetch.
+                    #expect(StreamPrecache.shouldWarmNext(position: outro.lowerBound, duration: duration, skip: skip, progressPercent: progress))
+                    #expect(StreamPrecache.shouldWarmNext(position: max(0, outro.lowerBound - lead), duration: duration, skip: skip, progressPercent: progress))
+                }
+            }
+        }
+    }
+
+    /// #4166, jo32's review: the 5-second check sees the position only every `checkInterval`, from wherever playback
+    /// started, so the threshold is crossed between two checks. Whatever the offset, a check finds it before the outro
+    /// starts, where a start at the outro itself could fall after the skip.
+    @Test func aCheckFallsBetweenTheThresholdAndTheSkippedOutro() {
+        let interval = StreamPrecache.checkInterval
+        let cases: [(duration: Double, outro: Double, progress: Int)] = [(1440, 150, 90), (1440, 120, 90), (2700, 120, 70),
+                                                                        (600, 300, 50), (100, 50, 70)]
+        for item in cases {
+            let skip = EpisodeSkipSettings(enabled: true, outroLength: item.outro)
+            let skipAt = item.duration - item.outro
+            for offset in stride(from: 0.0, to: interval, by: 0.25) {
+                var position = offset
+                while !StreamPrecache.shouldWarmNext(position: position, duration: item.duration, skip: skip, progressPercent: item.progress) {
+                    position += interval
+                    if position > item.duration { break }
+                }
+                #expect(position < skipAt, "\(item) offset \(offset): first fetch at \(position) s, outro skipped at \(skipAt) s")
+            }
+        }
+    }
+
+    /// #4166: a video with no length or a NaN length has nowhere to start and never triggers a warm.
+    @Test func anUnknownDurationNeverWarmsTheNextEpisode() {
+        let skip = EpisodeSkipSettings(enabled: true, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 0, skip: skip, progressPercent: 70) == nil)
+        #expect(StreamPrecache.nextEpisodeStart(in: -60, skip: skip, progressPercent: 70) == nil)
+        #expect(StreamPrecache.nextEpisodeStart(in: .nan, skip: skip, progressPercent: 70) == nil)
+        #expect(StreamPrecache.nextEpisodeStart(in: .infinity, skip: skip, progressPercent: 70) == nil)
+        #expect(!StreamPrecache.shouldWarmNext(position: 0, duration: 0, skip: skip, progressPercent: 70))
+        #expect(!StreamPrecache.shouldWarmNext(position: 600, duration: .nan, skip: skip, progressPercent: 70))
+        #expect(!StreamPrecache.shouldWarmNext(position: .nan, duration: 2700, skip: skip, progressPercent: 70))
+        // An outro longer than the video is not an outro this video has: the percentage still applies.
+        let tooLong = EpisodeSkipSettings(enabled: true, outroLength: 120)
+        #expect(StreamPrecache.nextEpisodeStart(in: 60, skip: tooLong, progressPercent: 50) == 30)
+        #expect(StreamPrecache.shouldWarmNext(position: 30, duration: 60, skip: tooLong, progressPercent: 50))
+    }
+
     private static func status(of local: URL) async throws -> Int? {
         var request = URLRequest(url: local)
         request.setValue("bytes=0-99", forHTTPHeaderField: "Range")

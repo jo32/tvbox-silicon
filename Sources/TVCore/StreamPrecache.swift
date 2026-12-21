@@ -46,6 +46,36 @@ public actor StreamPrecache {
     public static let defaultProgress = 70
     /// The progress percentages the player's menu offers.
     public static let progresses = [50, 70, 90]
+
+    /// How often the player asks whether playback has reached `nextEpisodeStart`, in seconds.
+    public static let checkInterval: Double = 5
+    /// How long before a skipped outro the next episode's beginning is fetched at the latest (#4166). The player seeks
+    /// past the outro the moment it starts, so a fetch that waited for that moment came after the episode had moved
+    /// on, and the 5-second check could miss it outright. A minute covers more than one check (`checkInterval`), then
+    /// resolving the next episode's link and fetching its prefix while this one still plays.
+    public static let outroLead: Double = 60
+
+    /// Where playback must reach before the next episode's beginning is fetched: the chosen share of the video,
+    /// `progressPercent` (Senplayer's way). With Skip Intro / Outro on and an outro this video has room for
+    /// (`EpisodeSkipSettings.outro(in:)`), the player leaves for the next episode where the outro starts, so fetching
+    /// starts `outroLead` before then whenever the percentage comes later (#4166): 90% of a 24-minute episode (21:36)
+    /// came after its 2:30 outro started (21:30) and never fetched anything. Nil while the duration is unknown, so a
+    /// live stream or an unloaded item fetches nothing.
+    public static func nextEpisodeStart(in duration: Double, skip: EpisodeSkipSettings, progressPercent: Int) -> Double? {
+        guard duration.isFinite, duration > 0 else { return nil }
+        let progress = duration * Double(progressPercent) / 100
+        // The same test `EpisodeSkipPass.target` makes before it skips the outro.
+        guard skip.enabled, skip.validationError(duration: duration) == nil, let outro = skip.outro(in: duration) else { return progress }
+        return min(progress, max(0, outro.lowerBound - outroLead))
+    }
+
+    /// Whether playback at `position` seconds has reached `nextEpisodeStart`, so the next episode's beginning is
+    /// fetched now. False while the duration is unknown, and for a position that is not a number.
+    public static func shouldWarmNext(position: Double, duration: Double, skip: EpisodeSkipSettings, progressPercent: Int) -> Bool {
+        guard position.isFinite, let start = nextEpisodeStart(in: duration, skip: skip, progressPercent: progressPercent) else { return false }
+        return position >= start
+    }
+
     /// The first segments of a playlist copied whole: a few seconds of media each, enough to start on while
     /// the rest plays as it always did.
     static let segmentCount = 3
