@@ -39,7 +39,7 @@ import TVCore
     private(set) var sourceFolders: SourceFolders
     /// The viewer's names and notes for sources (#7202), shown in the merged subscription.
     private(set) var sourceAliases: SourceAliases
-    /// The viewer's own `ext` for sources (#5071), kept in the Keychain and applied to the merged subscription.
+    /// The open profile's own `ext` for sources (#5071), kept in the Keychain and applied to the merged subscription.
     private(set) var sourceExtOverrides: SourceExtOverrides
     /// Check Sources (#3626): kept here so a check goes on while its page is closed.
     let sourceCheck = SourceCheck()
@@ -492,7 +492,7 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         sourceAliases = SourceAliases(defaults: library.playback)
-        sourceExtOverrides = SourceExtOverrides()
+        sourceExtOverrides = SourceExtOverrides(profile: profile.id)
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
         podcasts = PodcastLibrary(store: defaults === UserDefaults.standard && !Self.isolated(defaults) ? Self.openPodcastStore() : nil)
         let profileFavorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
@@ -652,7 +652,7 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         sourceAliases = SourceAliases(defaults: library.playback)
-        sourceExtOverrides = SourceExtOverrides()
+        sourceExtOverrides = SourceExtOverrides(profile: profile.id)
         favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
@@ -688,6 +688,8 @@ import TVCore
     /// Re-checks whether another profile still unlocks shared sections after one is deleted (#1853).
     func profileRemoved() {
         refreshOtherProfileExtras()
+        // The ext a deleted profile saved for its sources (#5071) goes with it.
+        sourceExtOverrides.keep(profiles: Set(Profiles.shared.all.map(\.id)))
     }
 
     /// Updates `otherProfileUnlocksExtras` when the open profile itself has no working subscription.
@@ -1327,6 +1329,9 @@ import TVCore
         if let old, old.absoluteString != value.origin.absoluteString,
            !documents.values.contains(where: { $0.origin.absoluteString == old.absoluteString }) {
             moveSavedState(from: old, to: value.origin)
+            // A source's own ext is a credential for the plugin the old address served (#5071): never moved, so a
+            // source of the new address with the same key can't read it.
+            sourceExtOverrides.forget(origins: [old.absoluteString])
         }
         saveSubscriptionList()
         rebuildSubscription()
@@ -1342,7 +1347,6 @@ import TVCore
         sourceOrder.moveOrigin(from: old, to: new)
         sourceFolders.moveOrigin(from: old, to: new)
         sourceAliases.moveOrigin(from: old, to: new)
-        sourceExtOverrides.moveOrigin(from: old, to: new)
         SourceHealth.shared.moveOrigin(from: old, to: new)
         playbackHistory.moveOrigin(from: old, to: new)
         favorites.moveOrigin(from: old, to: new)
@@ -1380,6 +1384,8 @@ import TVCore
         if !orphaned.isEmpty {
             SourceVariables.forget(configs: orphaned)
             SourceCookies.forget(configs: orphaned)
+            // The open profile's own ext for their sources too (#5071): adding the address again starts without them.
+            sourceExtOverrides.forget(origins: orphaned)
             Task { await DriveAccess.shared.revoke(configs: orphaned) }
         }
         pruneLiveFavorites(from: removedLiveSources)
