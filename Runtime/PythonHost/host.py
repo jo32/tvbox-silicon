@@ -1132,6 +1132,7 @@ class Session:
     def respond(self, params):
         spider = self.spider
         self.comic_home = self.comic and not params
+        response = {}
         record_failure(self.init_failure if self.comic_home else None)
         self.init_failure = None
         if self.music:
@@ -1169,18 +1170,19 @@ class Session:
                         raise
                     log('PY_HOME_VIDEO_FAILED', error)
                     if self.comic_home and not result.get('msg'):
-                        result['msg'] = str(recorded_failure() or type(error).__name__)
+                        response['comicFailure'] = _failure(recorded_failure() or error)
         if result is None or result == '' or result == {}:
             if recorded_failure():
                 raise recorded_failure()
             result = {}
         elif self.comic_home and isinstance(result, dict) and not result.get('list') and not result.get('url') \
-                and not result.get('pics') and not result.get('msg') and recorded_failure():
+                and not result.get('pics') and not result.get('msg') and recorded_failure() and not response:
             # An empty answer beside its categories: say why it is empty, so the reader shows
             # the site's failure instead of an unexplained empty page.
-            result['msg'] = str(recorded_failure())
+            response['comicFailure'] = _failure(recorded_failure())
         result = bind_values(result, self.runtime.proxy_url)
-        return {'result': json_safe(result) if isinstance(result, str) else json.dumps(json_safe(result), ensure_ascii=False, allow_nan=False)}
+        response['result'] = json_safe(result) if isinstance(result, str) else json.dumps(json_safe(result), ensure_ascii=False, allow_nan=False)
+        return response
 
     def close(self):
         if self.modules_closed:

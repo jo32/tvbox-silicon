@@ -84,11 +84,17 @@ actor ComicPythonHost {
         if envelope["errorCode"]?.string == "request_cancelled" { throw CancellationError() }
         if let error = PluginFailure.message(envelope) { throw TVError.unsupported(error) }
         guard let text = envelope["result"]?.string, !text.isEmpty,
-              let value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
+              var value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
             throw TVError.unsupported(L10n.text("The plugin returned no content. Try another source."))
         }
+        if let failure = envelope["comicFailure"]?.object {
+            // A Python exception is diagnostic text. Only the host's network failures have a specific reason.
+            let code = failure["errorCode"]?.string
+            let reason = code == "source_http" || code == "source_network" ? PluginFailure.message(failure) : nil
+            value["comicFailure"] = reason ?? L10n.text("The plugin runtime could not complete this request. Try again or use another source.")
+        }
         // A spider that could not answer says why in `msg` beside an empty list or address.
-        if let message = MangaValue.string(value["msg"]), !message.isEmpty,
+        if let message = MangaValue.string(value["comicFailure"] ?? value["msg"]), !message.isEmpty,
            (value["list"] as? [Any])?.isEmpty != false, MangaValue.strings(value["pics"]).isEmpty,
            MangaValue.string(value["url"])?.isEmpty != false, value["class"] == nil {
             throw TVError.unsupported(message)

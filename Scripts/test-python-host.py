@@ -264,8 +264,10 @@ class Spider(Spider):
 request = dict(session='comic-empty', kind='comic', script=comic, cache=job + '/comic-empty', api='x', key='comic-empty', params={})
 def read_home(request):
     return json.loads(json.loads(host.handle(json.dumps(request)))['result'])
-result = read_home(request)
-assert result['class'] and not result['list'] and result['msg'] == 'Network request failed: 127.0.0.1', result
+reply = json.loads(host.handle(json.dumps(request)))
+result = json.loads(reply['result'])
+assert result['class'] and not result['list'] and 'msg' not in result, result
+assert reply['comicFailure']['errorCode'] == 'source_network' and reply['comicFailure']['host'] == '127.0.0.1', reply
 assert read_home(request)['list'] == [{'vod_id': '2'}]
 video = read_home(dict(request, kind='video', session='comic-control', cache=job + '/ordinary'))
 assert video['list'] == [{'vod_id': '1'}] and 'msg' not in video, video

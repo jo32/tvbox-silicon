@@ -189,3 +189,17 @@ import Testing
     #expect(processes.map(\.isRunning) == [true, true, false, true, true])
 }
 #endif
+
+@Test func comicHostFailuresAreLocalizedBesideCategories() throws {
+    for code in ["source_network", "script_error"] {
+        let failure: [String: JSONValue] = ["errorCode": .string(code), "error": .string("ValueError"), "host": .string("example.org")]
+        let value = try ComicPythonHost.result([
+            "result": .string(#"{"class":[{"type_id":"1","type_name":"All"}],"list":[]}"#),
+            "comicFailure": .object(failure)
+        ])
+        let home = ComicPythonSource.home(value, key: "s", name: "S")
+        #expect(home.info.categoryParts.first?.categories == ["All"])
+        #expect(home.message == (code == "source_network" ? PluginFailure.message(failure)
+            : L10n.text("The plugin runtime could not complete this request. Try again or use another source.")))
+    }
+}
