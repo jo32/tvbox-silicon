@@ -1,6 +1,9 @@
 import SwiftUI
 import AVKit
 import TVCore
+#if !os(tvOS)
+import Network
+#endif
 #if os(macOS)
 import IOKit.ps
 #endif
@@ -2700,6 +2703,7 @@ extension VideoFill {
 /// shows; the simulator, which has none, shows the time alone. The battery is a gauge, and with Battery Percentage
 /// on the number sits inside it, as the status bar shows it (#3359). iOS tells apps the level in steps of 5%, so a
 /// number read 60% beside the system's 62% (#1366); that discrepancy already applied to the percentage option.
+/// With Show Network Type on, the network's kind sits before the battery (#6793).
 struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
     /// Kept on the picture while the controls are hidden (`PlayerStatusCorner`, #3061, #2089); off unless chosen.
@@ -2713,6 +2717,9 @@ struct PlayerStatusBadge: View {
     var grouped = true
     @State private var battery = PlayerBattery()
     @StoredSetting(BatteryPercentage.key) private var showsPercentage = false
+    /// The network's kind beside the battery (#6793), watched only while it shows.
+    @State private var connection = PlayerConnection()
+    @StoredSetting(ConnectionStatus.key) private var showsConnection = false
 
     var body: some View {
         // The time over the battery, as the status bar stacks them (#5842): side by side the pair was wide enough to
@@ -2723,15 +2730,28 @@ struct PlayerStatusBadge: View {
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
             }
-            if let level = battery.level {
-                BatteryGauge(level: level, charging: battery.charging, showsPercentage: showsPercentage)
+            // The network before the battery, as the status bar orders them; on the battery's row, so the pair keeps
+            // its two rows. Without a battery (the simulator, a desktop Mac) it has the row to itself.
+            let network = ConnectionStatus.shown(connection.kind, enabled: showsConnection)
+            if battery.level != nil || network != nil {
+                HStack(spacing: 4) {
+                    if let network, let symbol = network.symbol {
+                        Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                            .accessibilityLabel(network.title)
+                    }
+                    if let level = battery.level {
+                        BatteryGauge(level: level, charging: battery.charging, showsPercentage: showsPercentage)
+                    }
+                }
             }
         }
         .font(.system(size: 14, weight: .semibold)).monospacedDigit()
         .lineLimit(1).fixedSize()
         .padding(.leading, grouped ? 14 : 0).padding(.trailing, grouped ? 6 : 0).frame(height: grouped ? 44 : nil)
-        .onAppear { battery.start() }
-        .onDisappear { battery.stop() }
+        .onAppear { battery.start(); if showsConnection { connection.start() } }
+        .onDisappear { battery.stop(); connection.stop() }
+        // Turned on or off from the player's own panel while the readout shows.
+        .onChange(of: showsConnection) { _, on in if on { connection.start() } else { connection.stop() } }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("player.status")
     }
@@ -2793,6 +2813,45 @@ struct PlayerStatusCorner: View {
             .shadow(color: .black.opacity(0.35), radius: 3)
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The network's kind for the status (#6793), from a path monitor of its own that runs only while its readout shows
+/// with the switch on: started on appear, cancelled on disappear or when the switch goes off. The controls' readout
+/// and the corner's (#3061) each have one, as each has its battery. Only the kind is read from a path: no network
+/// name, address or carrier.
+@MainActor @Observable final class PlayerConnection {
+    /// nil until the monitor's first path, and again once stopped.
+    private(set) var kind: ConnectionKind?
+    @ObservationIgnored private var monitor: NWPathMonitor?
+    /// The running monitor's; a path a cancelled monitor had already queued doesn't set the kind.
+    @ObservationIgnored private var run = UUID()
+
+    func start() {
+        guard monitor == nil else { return }
+        let monitor = NWPathMonitor(), run = UUID()
+        self.run = run
+        monitor.pathUpdateHandler = { [weak self] path in
+            let kind = ConnectionKind.kind(satisfied: path.status == .satisfied, wifi: path.usesInterfaceType(.wifi),
+                                           cellular: path.usesInterfaceType(.cellular), wired: path.usesInterfaceType(.wiredEthernet))
+            // Delivered on the main queue, in the order the paths came, so an older one never lands after a newer.
+            MainActor.assumeIsolated { self?.update(kind, run: run) }
+        }
+        monitor.start(queue: .main)
+        self.monitor = monitor
+    }
+
+    private func update(_ kind: ConnectionKind, run: UUID) {
+        guard run == self.run else { return }
+        self.kind = kind
+    }
+
+    func stop() {
+        monitor?.pathUpdateHandler = nil
+        monitor?.cancel()
+        monitor = nil
+        run = UUID()
+        kind = nil
     }
 }
 

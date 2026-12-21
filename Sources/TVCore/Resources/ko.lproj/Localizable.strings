@@ -4799,3 +4799,6 @@
 "Recent Subscriptions" = "최근 사용한 구독";
 "Too many title details were requested from your network today. They load again after %@." = "오늘 이 네트워크에서 작품 정보를 너무 많이 요청했습니다. %@ 이후에 다시 불러올 수 있습니다.";
 "Couldn't load this title's details." = "이 작품의 정보를 불러올 수 없습니다.";
+"Ethernet" = "이더넷";
+"No Connection" = "연결 없음";
+"Show Network Type" = "네트워크 유형 표시";

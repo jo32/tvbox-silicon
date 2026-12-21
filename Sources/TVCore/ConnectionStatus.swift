@@ -1,0 +1,60 @@
+import Foundation
+
+/// The kind of network the player's status shows beside the battery (#6793): Wi-Fi, cellular data, a cable, or none.
+/// Only the kind is read and shown: no network name, address or carrier, and nothing about it is stored or logged.
+public enum ConnectionKind: String, CaseIterable, Sendable {
+    case wifi
+    case cellular
+    case wired
+    /// No path that can carry traffic now.
+    case offline
+    /// Satisfied over none of the three (a simulator's host network, an interface the system reports as other):
+    /// nothing is shown for it, rather than a guess.
+    case other
+
+    /// From a path's status and the interface types it uses, as `NWPathMonitor` reports them, so the rule is tested
+    /// without a network. A path that can't carry traffic now is offline. Where a path uses more than one type, a
+    /// cable wins over Wi-Fi and Wi-Fi over cellular, the order the system prefers them in. A path's cost alone
+    /// (`isExpensive`) doesn't make it cellular: a personal hotspot is joined over Wi-Fi, and Wi-Fi is what shows.
+    public static func kind(satisfied: Bool, wifi: Bool, cellular: Bool, wired: Bool) -> ConnectionKind {
+        guard satisfied else { return .offline }
+        if wired { return .wired }
+        if wifi { return .wifi }
+        if cellular { return .cellular }
+        return .other
+    }
+
+    /// The SF Symbol shown in the status, as the status bar draws each; nil shows nothing.
+    public var symbol: String? {
+        switch self {
+        case .wifi: "wifi"
+        case .cellular: "cellularbars"
+        case .wired: "cable.connector.horizontal"
+        case .offline: "wifi.slash"
+        case .other: nil
+        }
+    }
+
+    /// What VoiceOver reads for the symbol.
+    public var title: String {
+        switch self {
+        case .wifi: L10n.text("Wi-Fi")
+        case .cellular: L10n.text("Cellular")
+        case .wired: L10n.text("Ethernet")
+        case .offline: L10n.text("No Connection")
+        case .other: L10n.text("Other Network")
+        }
+    }
+}
+
+/// The switch beside Battery Percentage (#6793). Off unless chosen, as the status's other extras are; while it is off
+/// no network is watched. A display choice of this device, kept with the time and battery's own switches.
+public enum ConnectionStatus {
+    public static let key = "player.showsNetworkType"
+
+    /// The kind to draw: nothing while the switch is off, or before the first path arrives.
+    public static func shown(_ kind: ConnectionKind?, enabled: Bool) -> ConnectionKind? {
+        guard enabled, let kind, kind.symbol != nil else { return nil }
+        return kind
+    }
+}
