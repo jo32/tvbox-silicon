@@ -321,13 +321,13 @@ private func settle(_ condition: () async -> Bool) async {
     let probe = ImageWorkProbe(), settings = EnhancementSettings()
     let picture = try #require(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage())
-    let queue = MangaEnhancementQueue(currentTag: { settings.tag }) { image, width, _ in
+    let queue = MangaEnhancementQueue(currentTag: { settings.tag }) { image, width, _, _ in
         if width == 1 { await probe.hold("scaling") }
-        return image
+        return (image, .upscaled)
     }
     let active = Task { await queue.enhance(picture, width: 1, tag: "smooth") }
     await probe.until(starts: 1)
-    var jobs: [Task<CGImage?, Never>] = []
+    var jobs: [Task<MangaEnhancementQueue.Output?, Never>] = []
     for width in 2...10 {
         jobs.append(Task { await queue.enhance(picture, width: CGFloat(width), tag: "sharp", foreground: true) })
         await settle { @Sendable in await queue.queuedWidths.last == CGFloat(width) }
@@ -337,16 +337,16 @@ private func settle(_ condition: () async -> Bool) async {
     await probe.release("scaling")
     #expect(await active.value == nil)
     #expect(await jobs[0].value == nil)
-    for job in jobs.dropFirst() { #expect(await job.value === picture) }
+    for job in jobs.dropFirst() { #expect(await job.value?.image === picture) }
 }
 
 @Test func mangaEnhancementCancelledPromotionRestoresPrefetchPriority() async throws {
     let probe = ImageWorkProbe()
     let picture = try #require(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage())
-    let queue = MangaEnhancementQueue(currentTag: { "smooth" }) { image, width, _ in
+    let queue = MangaEnhancementQueue(currentTag: { "smooth" }) { image, width, _, _ in
         if width == 1 { await probe.hold("scaling") }
-        return image
+        return (image, .upscaled)
     }
     let active = Task { await queue.enhance(picture, width: 1, tag: "smooth") }
     await probe.until(starts: 1)
@@ -360,7 +360,7 @@ private func settle(_ condition: () async -> Bool) async {
     #expect(await visible.value == nil)
     #expect(await queue.queuedWidths == [2, 3])
     await probe.release("scaling")
-    for job in [active, first, second] { #expect(await job.value === picture) }
+    for job in [active, first, second] { #expect(await job.value?.image === picture) }
 }
 
 @Test func visibleReadersJoiningAndLeavingDoNotFreeDownloadSlots() async throws {
@@ -380,4 +380,17 @@ private func settle(_ condition: () async -> Bool) async {
     #expect(await work.queuedCount == 2)
     for i in 0..<6 { await probe.release("\(i)") }
     for download in downloads { _ = try await download.value }
+}
+
+@Test func smoothedPagesCanRetryOnlyTheUpscale() async throws {
+    let picture = try #require(CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0)?.makeImage())
+    let queue = MangaEnhancementQueue(currentTag: { "both" }) { image, _, _, stage in
+        (image, stage == .original ? .smoothed : .upscaled)
+    }
+    let first = try #require(await queue.enhance(picture, width: 100, tag: "both"))
+    #expect(first.stage == .smoothed)
+    let retry = try #require(await queue.enhance(first.image, width: 100, tag: "both", stage: first.stage))
+    #expect(retry.stage == .upscaled)
+    #expect(await queue.enhance(retry.image, width: 100, tag: "both", stage: retry.stage) == nil)
 }

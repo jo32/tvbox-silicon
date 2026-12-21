@@ -121,11 +121,14 @@ struct MangaImageRequest: Hashable, Sendable {
 /// Upscales comic pages, one at a time (a page's feature maps take a few hundred MB, and the GPU does one at a time
 /// anyway). A page waits for its models to download, shown as it is meanwhile.
 public actor MangaEnhancementQueue {
+    public enum Stage: Sendable { case original, smoothed, upscaled }
+    public typealias Output = (image: CGImage, stage: Stage)
+
     private let currentTag: @MainActor @Sendable () -> String
-    private let process: @Sendable (CGImage, CGFloat, String) async -> CGImage?
+    private let process: @Sendable (CGImage, CGFloat, String, Stage) async -> Output?
 
     public init(currentTag: @escaping @MainActor @Sendable () -> String,
-                process: @escaping @Sendable (CGImage, CGFloat, String) async -> CGImage?) {
+                process: @escaping @Sendable (CGImage, CGFloat, String, Stage) async -> Output?) {
         self.currentTag = currentTag
         self.process = process
     }
@@ -137,6 +140,7 @@ public actor MangaEnhancementQueue {
         let picture: ObjectIdentifier
         let width: CGFloat
         let tag: String
+        let stage: Stage
     }
 
     /// One caller waiting for a run, and whether it is the page on screen. Foreground is tracked per waiter, not
@@ -144,7 +148,7 @@ public actor MangaEnhancementQueue {
     /// however long the pages upscaled ahead keep waiting for it.
     private struct Waiter {
         let foreground: Bool
-        let continuation: CheckedContinuation<CGImage?, Never>
+        let continuation: CheckedContinuation<Output?, Never>
     }
 
     private final class Job {
@@ -164,9 +168,9 @@ public actor MangaEnhancementQueue {
 
     var queuedWidths: [CGFloat] { queue.map(\.width) }
 
-    public func enhance(_ image: CGImage, width: CGFloat, tag: String, foreground: Bool = false) async -> CGImage? {
-        guard !Task.isCancelled, width > 0 else { return nil }
-        let key = Key(picture: ObjectIdentifier(image), width: width, tag: tag)
+    public func enhance(_ image: CGImage, width: CGFloat, tag: String, stage: Stage = .original, foreground: Bool = false) async -> Output? {
+        guard !Task.isCancelled, width > 0, stage != .upscaled else { return nil }
+        let key = Key(picture: ObjectIdentifier(image), width: width, tag: tag, stage: stage)
         let waiter = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
@@ -238,13 +242,13 @@ public actor MangaEnhancementQueue {
         active = key
         let image = job.image
         Task(priority: job.foreground ? .userInitiated : .medium) {
-            let result = await process(image, key.width, key.tag)
+            let result = await process(image, key.width, key.tag, key.stage)
             let current = await currentTag()
             finish(key, key.tag == current ? result : nil)
         }
     }
 
-    private func finish(_ key: Key, _ result: CGImage?) {
+    private func finish(_ key: Key, _ result: Output?) {
         active = nil
         jobs.removeValue(forKey: key)?.waiters.values.forEach { $0.continuation.resume(returning: result) }
         pump()
