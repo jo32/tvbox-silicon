@@ -191,7 +191,7 @@ struct SourceFolderPicker: View {
                     TextField(L10n.text("Find a source"), text: $query)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("sources.group.picker.search")
-                    HStack {
+                    let actions = Group {
                         Button(L10n.text(allSelected ? "Deselect All" : "Select All")) {
                             if allSelected { selected.subtract(visible) } else { selected.formUnion(visible) }
                         }
@@ -208,6 +208,10 @@ struct SourceFolderPicker: View {
                         }
                         .disabled(shown.isEmpty || searching)
                         .accessibilityIdentifier("sources.group.picker.expandAll")
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack { actions }.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading) { actions }.fixedSize(horizontal: false, vertical: true)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -264,7 +268,6 @@ struct SourceFolderPicker: View {
                             .buttonStyle(.plain)
                             .disabled(searching)
                             .accessibilityValue("\(ticked)/\(group.sites.count)")
-                            .accessibilityHint(L10n.text(folded ? "Expand All" : "Collapse All"))
                             .accessibilityIdentifier("sources.group.picker.fold." + group.id)
                             Spacer()
                             Button(L10n.text(groupAll ? "Deselect All" : "Select All")) {
