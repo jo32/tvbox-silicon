@@ -565,6 +565,7 @@ struct AccountView: View {
     @ViewBuilder private var popularShelvesRow: some View {
         #if os(tvOS)
         TVSettingsToggle(title: L10n.text("Show Popular Songs and Albums"), isOn: $showPopularShelves)
+            .accessibilityIdentifier("account.audience.showPopularShelves")
         #else
         Toggle(isOn: $showPopularShelves) {
             Label { Text(L10n.text("Show Popular Songs and Albums")) } icon: { SettingsIcon(symbol: "music.note.list", tint: .pink) }
