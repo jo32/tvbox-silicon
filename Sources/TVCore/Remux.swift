@@ -440,13 +440,17 @@ final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
             do { return try await RangeConnection.open(address, headers: fields, from: offset, configuration: configuration, counter: counter) }
             catch {
                 if TransientRetry.isCancellation(error) || Task.isCancelled { throw error }
-                if TransientRetry.urlCode(error) == .cannotConnectToHost, EmbeddedJarHost.isPluginProxy(address),
+                let refused = TransientRetry.urlCode(error) == .cannotConnectToHost && LoopbackPlaylist.isLoopback(address)
+                if refused, EmbeddedJarHost.isPluginProxy(address),
                    let moved = try? await EmbeddedJarHost.shared.recoverProxy(address), moved != address {
                     Diagnostics.shared.record(.warning, "remux", "plugin proxy listens again port=\(moved.port ?? 0)")
                     lock.withLock { url = moved }
                     continue
                 }
-                if TransientRetry.isExpired(error), let renewal, lock.withLock({ renewedAt.map { Date().timeIntervalSince($0) > 60 } ?? true }) {
+                // Suspension can take the port of a source or its precached copy. Resolve the episode again
+                // just as for an expired link, so the next range starts where the buffered bytes ended (#8375).
+                if refused || TransientRetry.isExpired(error), let renewal,
+                   lock.withLock({ renewedAt.map { Date().timeIntervalSince($0) > 60 } ?? true }) {
                     lock.withLock { renewedAt = Date() }
                     if let fresh = await renewal(), Int64(fresh.length) == length, fresh.url != address {
                         Diagnostics.shared.record(.info, "remux", "link renewed host=\(fresh.url.host() ?? "-")")

@@ -244,6 +244,33 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
         await stream.clear()
     }
 
+    /// After suspension the cached prefix still plays, but the listener that served it is gone (#8375).
+    @Test(arguments: [true, false])
+    func aRemuxReadPastThePrefixRenewsADeadLoopbackLink(sameLength: Bool) async throws {
+        let bytes = file(4096)
+        FlakyServer.add("paused.mkv", bytes)
+        let fresh = FlakyServer.link("paused.mkv", budget: 2)
+        let configuration = FlakyServer.session.configuration
+        let counter = CloudCounter()
+        let prefix = try await RangeConnection.open(fresh, headers: [:], from: 0, through: 511,
+                                                    configuration: configuration, counter: counter)
+        let stale = URL(string: "http://127.0.0.1:1/relay/episode/0.mkv")!
+        let renewals = Counter()
+        let source = StreamingRemuxSource(url: stale, headers: [:], configuration: configuration, counter: counter, first: prefix) {
+            renewals.add()
+            return CloudStreams.Source(url: fresh, headers: [:], length: sameLength ? bytes.count : bytes.count + 1, name: "paused.mkv")
+        }
+        defer { Task { await source.close() } }
+        #expect(try await source.read(at: 480, count: 32) == bytes[480..<512])
+        #expect(renewals.value == 0)
+        if sameLength {
+            #expect(try await source.read(at: 512, count: 64) == bytes[512..<576])
+        } else {
+            await #expect(throws: URLError.self) { _ = try await source.read(at: 512, count: 64) }
+        }
+        #expect(renewals.value == 1)
+    }
+
     /// A loopback proxy that moved and refuses on its new port too: the new port is tried once at once, then the read
     /// waits like any dropped connection and gives up, instead of retrying on the shared refresh's outcome for 10 s.
     @Test func aProxyRefusingOnItsNewPortIsNotRetriedInALoop() async throws {
