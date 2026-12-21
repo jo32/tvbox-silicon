@@ -261,6 +261,8 @@ import TVCore
         list.append(flag("icloud_sync", CloudSync.enabledKey, "iCloud Sync", page: general, standard: true, anchor: "iCloudSync",
                          keywords: ["sync", "同步"], available: { $0.cloudSync != nil },
                          changed: { store, on in store.cloudSync?.setEnabled(on) }))
+        list.append(flag("check_before_importing", SubscriptionImportCheck.key, "Check Before Importing", page: general, standard: false,
+                         keywords: ["subscription", "sources", "订阅", "片源"], available: notTV))
         list.append(integers("update_subscriptions_on_launch", Store.autoUpdateIntervalKey, "Auto Update Subscriptions", page: general, standard: 0,
                          choices: { SubscriptionAutoUpdate.allCases.map { ($0.rawValue, $0.title) } },
                          keywords: ["subscription", "refresh", "订阅", "更新"], available: { $0.hasRefreshableSources }))

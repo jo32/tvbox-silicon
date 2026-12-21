@@ -3524,6 +3524,12 @@ struct AddSubscriptionSheet: View {
     @FocusState private var focused: Bool
     @State private var choosesFile = false
     @State private var adding: Task<Void, Never>?
+    /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
+    @State private var conflictPresenter = UUID()
+    /// Check Before Importing (#3216), shared with Add a Source: off unless the viewer turns it on.
+    @AppStorage(SubscriptionImportCheck.key) private var checksBeforeImport = false
+    /// This page, for the subscriptions its check holds back (#3216): only it shows their review, and closing it drops them.
+    @State private var presenter = UUID()
     private var canAdd: Bool { !store.importing && !store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -3546,6 +3552,12 @@ struct AddSubscriptionSheet: View {
                     if let error = store.importError { Text(error).foregroundStyle(Brand.amber) }
                     else { Text(L10n.text("Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server.")) }
                 }
+                Section {
+                    Toggle(isOn: $checksBeforeImport) {
+                        FormLabel(symbol: SubscriptionImportCheck.symbol, tint: .green, title: L10n.text("Check Before Importing"))
+                    }
+                    .disabled(store.importing)
+                } footer: { Text(L10n.text("Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are.")) }
                 Section {
                     Button { choosesFile = true } label: {
                         FormLabel(symbol: "doc.badge.plus", tint: .orange, title: L10n.text("Add from File…"))
@@ -3577,21 +3589,34 @@ struct AddSubscriptionSheet: View {
         // jumped. Autofocus stays: it is what makes the paste-address flow work.
         .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
+        // The check the viewer asked for found failed or unchecked items (#3216): they pick what to import.
+        .heldImportReview(store, presenter: presenter)
+        // Closing the page stops its check, and what it held is not imported (#3216). The review on top of it doesn't
+        // count: the one on screen is dropped by the review itself if the page goes while it shows.
+        .onDisappear {
+            adding?.cancel()
+            store.reviews.dropHeldImports(for: presenter)
+        }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             // A failed pick says why instead of vanishing (#3683), through the same path as the Sources page's picker, so
             // it is also in the error report; a cancelled picker is not an error.
-            Task {
-                await store.importSubscriptionFiles(result)
-                if store.importError == nil, case .success = result { dismiss() }
+            store.importConflicts.start(conflictPresenter) {
+                // Cancelling the picker or the question about a clashing name keeps the sheet open (#1682).
+                if await store.importSubscriptionFiles(result, presenter: conflictPresenter) == .imported { dismiss() }
             }
         }
+        // A picked file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog(presenter: conflictPresenter)
     }
 
     private func add() {
         guard canAdd else { return }
+        // The profile open at the tap (#3216): the import is for it, or nothing is added.
+        let askingPage = presenter, startedIn = store.importOrigin
         adding = Task {
-            await store.importSubscription()
-            if !Task.isCancelled, store.importError == nil { dismiss() }
+            await store.importSubscription(checkFor: checksBeforeImport ? askingPage : nil, origin: startedIn)
+            guard !Task.isCancelled, store.importOrigin == startedIn, store.importError == nil else { return }
+            dismiss()
         }
     }
 }
@@ -3641,10 +3666,8 @@ extension View {
     func copyingFileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], allowsMultipleSelection: Bool = false,
                              onCompletion: @escaping (Result<[URL], Error>) -> Void) -> some View {
         #if os(iOS)
-        sheet(isPresented: isPresented) {
-            CopyingDocumentPicker(types: allowedContentTypes, multiple: allowsMultipleSelection, isPresented: isPresented, picked: onCompletion)
-                .ignoresSafeArea()
-        }
+        modifier(CopyingPickerSheet(isPresented: isPresented, types: allowedContentTypes,
+                                    multiple: allowsMultipleSelection, completion: onCompletion))
         #else
         fileImporter(isPresented: isPresented, allowedContentTypes: allowedContentTypes,
                      allowsMultipleSelection: allowsMultipleSelection, onCompletion: onCompletion)
@@ -3654,6 +3677,24 @@ extension View {
 #endif
 
 #if os(iOS)
+/// Present any follow-up question only after the picker has left the screen.
+private struct CopyingPickerSheet: ViewModifier {
+    @Binding var isPresented: Bool
+    let types: [UTType]
+    let multiple: Bool
+    let completion: (Result<[URL], Error>) -> Void
+    @State private var result: Result<[URL], Error>?
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented, onDismiss: {
+            if let result { self.result = nil; completion(result) }
+        }) {
+            CopyingDocumentPicker(types: types, multiple: multiple, isPresented: $isPresented) { result = $0 }
+                .ignoresSafeArea()
+        }
+    }
+}
+
 /// The system file picker, handing over copies (`asCopy`). A cancel reports nothing, as `fileImporter` does.
 private struct CopyingDocumentPicker: UIViewControllerRepresentable {
     let types: [UTType]
