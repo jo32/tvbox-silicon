@@ -323,7 +323,7 @@ struct DiscoverAiringTile: View {
                 Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 caption.lineLimit(1)
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(next ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.56)))
+                    .foregroundStyle(next ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.white.opacity(0.56)))
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
         }
         .accessibilityElement(children: .combine)
@@ -337,13 +337,18 @@ struct DiscoverAiringTile: View {
 
     @ViewBuilder private var caption: some View {
         let own = DiscoverAiring.ownScores(item, source: source)
-        let color = next ? Brand.accent : .primary.opacity(0.56)
+        // The page is always on its dark canvas with white text, but an explicit `.primary` resolves by the
+        // app's appearance and drew the facts and rating digits black on it in light mode (#8345); Discover's
+        // own cards pass the white family on dark for the same reason.
+        let color = next ? Brand.accent : .white.opacity(0.56)
+        let badgeColor = next ? Brand.accent : .white.opacity(0.8)
         if let work = item.tmdb {
             // When and which episode, then the scores, on the one line Discover's cards share: the episode gives way first.
             scoresLine(CatalogRatings(item: item.catalogItem(work, rating: own.tmdb), size: DiscoverLayout.secondary, compact: true,
-                                      facts: DiscoverAiring.facts(item), factsColor: color, bangumi: own.bangumi))
+                                      facts: DiscoverAiring.facts(item), factsColor: color, badgeColor: badgeColor, bangumi: own.bangumi))
         } else if let bangumi = own.bangumi.flatMap(RatingValue.bangumi) {
-            scoresLine(CardFactsLine(facts: DiscoverAiring.facts(item), values: [bangumi], size: DiscoverLayout.secondary, factsColor: color))
+            scoresLine(CardFactsLine(facts: DiscoverAiring.facts(item), values: [bangumi], size: DiscoverLayout.secondary,
+                                     factsColor: color, badgeColor: badgeColor))
         } else {
             Text(DiscoverAiring.caption(item))
         }
