@@ -1813,7 +1813,7 @@ struct RecommendationsView: View {
         forceRefresh = true; revision += 1
         guard rails, let loadedSite = model.site else { return }
         let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
-        for item in model.categories.prefix(4) { WatchNowRows.shared.load(category: item.id, client: client, force: true) }
+        for item in model.categories.prefix(4) { store.watchNowLayout.categoryRows.load(category: item.id, client: client, force: true) }
     }
 
     /// Opens the Sources page to choose the source from, as on every platform; choosing comes back here.
@@ -2023,7 +2023,7 @@ struct RecommendationsView: View {
             .task(id: "\(model.site?.key ?? "")|" + model.categories.prefix(4).map(\.id).joined(separator: ",")) {
                 guard let loadedSite = model.site else { return }
                 let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
-                for item in model.categories.prefix(4) { WatchNowRows.shared.load(category: item.id, client: client) }
+                for item in model.categories.prefix(4) { store.watchNowLayout.categoryRows.load(category: item.id, client: client) }
             }
             if let error = model.error {
                 HStack(spacing: 24) {
@@ -2089,7 +2089,7 @@ struct RecommendationsView: View {
             .task(id: "\(model.site?.key ?? "")|" + model.categories.prefix(4).map(\.id).joined(separator: ",")) {
                 guard let loadedSite = model.site else { return }
                 let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
-                for item in model.categories.prefix(4) { WatchNowRows.shared.load(category: item.id, client: client) }
+                for item in model.categories.prefix(4) { store.watchNowLayout.categoryRows.load(category: item.id, client: client) }
             }
             if let error = model.error {
                 VStack(alignment: .leading, spacing: 10) {

@@ -46,6 +46,7 @@ public enum RowOrder {
     static let hiddenKey = "watchNowLayout.hidden.v1"
     /// Each section's switch was one setting for the whole app, `homeShows.<section>`, before it was the profile's.
     public static let legacySwitchPrefix = "homeShows."
+    public let categoryRows = WatchNowRows()
     private var saved: [String]
     /// The sections switched off, by id.
     private var hidden: [String]
@@ -196,5 +197,56 @@ public enum RowOrder {
         defaults.set(rows, forKey: Self.key)
         revision += 1
         onChange?()
+    }
+}
+
+/// Watch Now's category rows, kept until the profile changes. A row older than ten minutes loads again when it comes on
+/// screen, showing the old covers until the new ones arrive; a load runs to the end even if the row scrolls away. Apple TV and iPhone share it.
+@MainActor @Observable public final class WatchNowRows {
+    public struct Row { public var videos: [Video]; var date: Date }
+    public private(set) var rows: [String: Row] = [:]
+    @ObservationIgnored private var loading: [String: Task<Void, Never>] = [:]
+
+    /// Sync may still retain the outgoing layout after the profile closes.
+    public func close() {
+        for task in loading.values { task.cancel() }
+        loading.removeAll()
+        rows.removeAll()
+    }
+
+    public static func key(category: String, query: String = "", client: CatalogClient) -> String {
+        "\(client.origin)|\(client.site.key)|\(category)|\(query)"
+    }
+
+    public func load(category: String, query: String = "", client: CatalogClient, force: Bool = false) {
+        let key = Self.key(category: category, query: query, client: client)
+        load(key, force: force, context: client.reportContext) {
+            try await PluginQueue.retrying { try await client.list(category: query.isEmpty ? category : nil, query: query, page: 1).videos }
+        }
+    }
+
+    func load(_ key: String, force: Bool, context: String, fetch: @escaping @Sendable () async throws -> [Video]) {
+        if !force, let row = rows[key], Date().timeIntervalSince(row.date) < 600 { return }
+        guard loading[key] == nil else { return }
+        loading[key] = Task { [weak self] in
+            defer { if !Task.isCancelled { self?.loading[key] = nil } }
+            guard !Task.isCancelled else { return }
+            do {
+                // Rows of one plugin source start together (Discover starts four at once), and its queue turns
+                // away calls past the few it holds: wait and ask again, or the row would be gone for ten minutes.
+                let page = try await fetch()
+                guard let self, !Task.isCancelled else { return }
+                var seen = Set<String>()
+                let videos = page.filter { seen.insert($0.id).inserted }
+                if rows[key]?.videos != videos { rows[key] = Row(videos: videos, date: Date()) } else { rows[key]?.date = Date() }
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                Diagnostics.shared.failure("catalog", "watch now row \(context)", error)
+                // Keep covers already shown; a row that never loaded goes away.
+                if rows[key] == nil { rows[key] = Row(videos: [], date: Date()) }
+            }
+            guard let self else { return }
+            if rows.count > 40, let oldest = rows.min(by: { $0.value.date < $1.value.date })?.key { rows[oldest] = nil }
+        }
     }
 }

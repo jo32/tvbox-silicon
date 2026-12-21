@@ -24,6 +24,7 @@ import TVCore
     private(set) var playbackDefaults: UserDefaults
     private(set) var pinnedSources: PinnedSources
     /// Watch Now's row order and the sources whose home rows it shows (#3808).
+    private(set) var watchNowHomes = WatchNowHomes()
     private(set) var watchNowLayout: WatchNowLayout
     /// Category chips pinned to the front of their rows, per source, playlist or platform.
     private(set) var pinnedTabs: PinnedTabs
@@ -659,6 +660,8 @@ import TVCore
         bindDownloadRemoval()
         sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
+        watchNowLayout.categoryRows.close()
+        watchNowHomes = WatchNowHomes()
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)

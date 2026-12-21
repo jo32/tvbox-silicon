@@ -39,7 +39,6 @@ extension Store {
 /// Each added source's home, kept for the app's life as category rows are (`WatchNowRows`): older than ten minutes, it
 /// loads again when its row comes on screen, showing the old covers until then.
 @MainActor @Observable final class WatchNowHomes {
-    static let shared = WatchNowHomes()
     struct Home { var items: [Recommendation]; var categories: [TVCore.Category]; var failed: Bool; var date: Date }
     private(set) var homes: [String: Home] = [:]
     @ObservationIgnored private var loading: Set<String> = []
@@ -90,7 +89,7 @@ struct WatchNowTVSourceRail: View {
 
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
-        let home = WatchNowHomes.shared.homes[WatchNowHomes.key(client)]
+        let home = store.watchNowHomes.homes[WatchNowHomes.key(client)]
         let page = WatchNowHomes.page(site, config: config, home: home)
         Group {
             if let home, home.items.isEmpty, let first = home.categories.first {
@@ -124,7 +123,7 @@ struct WatchNowTVSourceRail: View {
             }
         }
         .accessibilityIdentifier("home.source." + site.key)
-        .task(id: WatchNowHomes.key(client)) { WatchNowHomes.shared.load(client) }
+        .task(id: store.profile.id + WatchNowHomes.key(client)) { store.watchNowHomes.load(client) }
     }
 }
 #else
@@ -136,7 +135,7 @@ struct WatchNowPhoneSourceRail: View {
 
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
-        let home = WatchNowHomes.shared.homes[WatchNowHomes.key(client)]
+        let home = store.watchNowHomes.homes[WatchNowHomes.key(client)]
         let page = WatchNowHomes.page(site, config: config, home: home)
         Group {
             if let home, home.items.isEmpty, let first = home.categories.first {
@@ -164,7 +163,7 @@ struct WatchNowPhoneSourceRail: View {
             }
         }
         .accessibilityIdentifier("home.source." + site.key)
-        .task(id: WatchNowHomes.key(client)) { WatchNowHomes.shared.load(client) }
+        .task(id: store.profile.id + WatchNowHomes.key(client)) { store.watchNowHomes.load(client) }
     }
 }
 #endif
@@ -178,7 +177,7 @@ struct WatchNowClassicSourceRow: View {
 
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
-        let home = WatchNowHomes.shared.homes[WatchNowHomes.key(client)]
+        let home = store.watchNowHomes.homes[WatchNowHomes.key(client)]
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: site.name) { openRoute?(WatchNowHomes.page(site, config: config, home: home)) }
             if let home, !home.items.isEmpty {
@@ -205,7 +204,7 @@ struct WatchNowClassicSourceRow: View {
             }
         }
         .accessibilityIdentifier("home.source." + site.key)
-        .task(id: WatchNowHomes.key(client)) { WatchNowHomes.shared.load(client) }
+        .task(id: store.profile.id + WatchNowHomes.key(client)) { store.watchNowHomes.load(client) }
     }
 }
 
@@ -257,7 +256,7 @@ struct WatchNowClassicCustomRow: View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
         let category = custom.kind == .category ? custom.value : ""
         let key = WatchNowRows.key(category: category, client: client)
-        let row = WatchNowRows.shared.rows[key]
+        let row = store.watchNowLayout.categoryRows.rows[key]
         Group {
             if let row, row.videos.isEmpty {
                 Color.clear.frame(height: 0)
@@ -294,7 +293,7 @@ struct WatchNowClassicCustomRow: View {
             }
         }
         .accessibilityIdentifier("home.custom." + site.key)
-        .task(id: key) { WatchNowRows.shared.load(category: category, client: client) }
+        .task(id: store.profile.id + key) { store.watchNowLayout.categoryRows.load(category: category, client: client) }
     }
 }
 

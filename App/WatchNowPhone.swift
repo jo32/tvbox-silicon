@@ -641,7 +641,7 @@ struct WatchNowPhoneCategoryRail: View {
     private var key: String { WatchNowRows.key(category: category, query: query, client: client) }
 
     var body: some View {
-        let row = WatchNowRows.shared.rows[key]
+        let row = store.watchNowLayout.categoryRows.rows[key]
         Group {
             if let row, row.videos.isEmpty {
                 // An empty or failing category leaves no row behind.
@@ -667,7 +667,7 @@ struct WatchNowPhoneCategoryRail: View {
                 }
             }
         }
-        .task(id: key) { WatchNowRows.shared.load(category: category, query: query, client: client) }
+        .task(id: store.profile.id + key) { store.watchNowLayout.categoryRows.load(category: category, query: query, client: client) }
     }
 }
 

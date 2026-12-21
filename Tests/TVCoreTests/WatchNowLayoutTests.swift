@@ -182,3 +182,21 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     layout.remove(layout.customRows[0])
     #expect(layout.customRows.count == 1)
 }
+
+@Test @MainActor func watchNowCategoryRequestsAndAnswersBelongToOneProfile() async throws {
+    let first = WatchNowLayout(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+    let second = WatchNowLayout(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+    let (stream, answer) = AsyncStream.makeStream(of: [Video].self)
+    first.categoryRows.load("same", force: false, context: "") {
+        for await videos in stream { return videos }
+        return []
+    }
+    first.categoryRows.close()
+    second.categoryRows.load("same", force: false, context: "") { [Video(id: "new", name: "New")] }
+    answer.yield([Video(id: "old", name: "Old")])
+    answer.finish()
+    let end = ContinuousClock.now + .seconds(5)
+    while second.categoryRows.rows.isEmpty, ContinuousClock.now < end { await Task.yield() }
+    #expect(first.categoryRows.rows.isEmpty)
+    #expect(second.categoryRows.rows["same"]?.videos.first?.id == "new")
+}
