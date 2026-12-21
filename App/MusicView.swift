@@ -679,6 +679,9 @@ struct MusicTrackRow: View {
     var removeFromHistory: (() -> Void)?
     /// On a playlist's page: takes this song out of the playlist, from the row's menu.
     var removeFromPlaylist: (() -> Void)?
+    /// Off on a playlist's page (#8134): the artist and album under the title are plain text, so a tap there plays the
+    /// song; their pages stay in the row's menu. Apple TV's line is always plain.
+    var linksByline = true
     /// In Cached Songs: exports the saved copy from the row's menu.
     var export: (() -> Void)?
     /// On an artist's page (#7269): that artist, left out of the line under a song only they sing, which then names
@@ -756,8 +759,9 @@ struct MusicTrackRow: View {
                 Text([soloOnPage ? nil : track.displayArtistLine, number == nil ? track.displayAlbum : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 #else
-                // The artist and the album open their pages; the rest of the row plays the song. Plain text while picking.
-                MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: !picking)
+                // The artist and the album open their pages; the rest of the row plays the song. Plain text while picking, and
+                // where the list turns the links off.
+                MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: linksByline && !picking)
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 #endif
             }
@@ -1003,7 +1007,7 @@ struct MusicBylineLinks: View {
     var separator = " — "
     var showsArtist = true
     var showsAlbum = true
-    /// Off: the same line as plain text, as while songs are being picked.
+    /// Off: the same line as plain text, as while songs are being picked and in a playlist's rows.
     var linked = true
 
     var body: some View {
