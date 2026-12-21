@@ -365,8 +365,8 @@ import TVCore
         // The entry's identity can change with its source's author spelling: drop it under the old one, and under
         // the new one, so a book read from two sources never sits on the shelf twice.
         let oldID = entry.id
-        entry.read(chapter, of: book, count: count, chapters: chapters)
-        entry.position = min(1, max(0, position)); entry.seconds = seconds; entry.updated = Date()
+        // Saving the same place again (opening, leaving or backgrounding the reader) keeps `updated` (#8254).
+        entry.record(chapter, of: book, count: count, position: position, seconds: seconds, chapters: chapters)
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
         saveShelf(deferDiskWrite: deferDiskWrite)

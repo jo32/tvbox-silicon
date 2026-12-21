@@ -36,21 +36,31 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     /// That date must survive delayed uploads; otherwise an idle/offline device's old position can win on reconnect.
     /// `movedAt`, for a reading place, is when the place last moved: a value that moved since its last stamp takes that
     /// date, so the place read last wins even when it is noticed late; any other edit (a bookmark) is stamped when noticed.
+    /// With `combining`, such an edit takes `combining(place, edited)` so it keeps the newer place this record already
+    /// holds instead of rolling it back.
     @discardableResult public mutating func note(_ current: [String: Value], now: Date, modifiedAt: ((Value) -> Date)? = nil,
-                                                 movedAt: ((Value) -> Date)? = nil) -> Bool {
+                                                 movedAt: ((Value) -> Date)? = nil,
+                                                 combining: ((Value, Value) -> Value)? = nil) -> Bool {
         var changed = false
         for (id, value) in current where records[id]?.value != value {
-            let previous = records[id]?.stamp
+            let previous = records[id]
+            var stored = value
             let stamp: Date
             if let modifiedAt {
                 stamp = modifiedAt(value)
             } else if let movedAt {
                 let moved = movedAt(value)
-                stamp = previous.map { moved > $0 ? moved : Self.after($0, now) } ?? moved
+                if let previous, let kept = previous.value, let combining, moved <= previous.stamp, movedAt(kept) > moved {
+                    // A bookmark or new chapters here: the place another device reached more recently stays.
+                    stored = combining(kept, value)
+                    stamp = Self.after(previous.stamp, now)
+                } else {
+                    stamp = previous.map { moved > $0.stamp ? moved : Self.after($0.stamp, now) } ?? moved
+                }
             } else {
-                stamp = Self.after(previous, now)
+                stamp = Self.after(previous?.stamp, now)
             }
-            records[id] = CloudSyncRecord(value: value, stamp: stamp)
+            records[id] = CloudSyncRecord(value: stored, stamp: stamp)
             changed = true
         }
         for (id, record) in records where record.value != nil && current[id] == nil {
@@ -85,10 +95,41 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     }
 
     /// Takes each item's newer change from another device's ledger. True when a value changed here.
-    @discardableResult public mutating func merge(_ other: Self) -> Bool {
+    /// With `movedAt` and `combining`, a change that did not move the reading place (a bookmark, new chapters) keeps
+    /// the place read more recently from either side, with the other changes of the copy edited later
+    /// (`combining(place, edited)`): the later place wins and the edit still travels.
+    @discardableResult public mutating func merge(_ other: Self, movedAt: ((Value) -> Date)? = nil,
+                                                 combining: ((Value, Value) -> Value)? = nil) -> Bool {
         var changed = false
         for (id, theirs) in other.records {
             if let mine = records[id] {
+                if let movedAt, let combining, let myValue = mine.value, let theirValue = theirs.value, myValue != theirValue {
+                    let myMoved = movedAt(myValue), theirMoved = movedAt(theirValue)
+                    if mine.stamp > theirs.stamp {
+                        if theirMoved > myMoved {
+                            let combined = combining(theirValue, myValue)
+                            if combined != myValue {
+                                records[id] = CloudSyncRecord(value: combined, stamp: mine.stamp)
+                                changed = true
+                            }
+                        }
+                        continue
+                    }
+                    if mine.stamp < theirs.stamp {
+                        let combined = myMoved > theirMoved ? combining(myValue, theirValue) : theirValue
+                        if records[id]?.value != combined || records[id]?.stamp != theirs.stamp { changed = true }
+                        records[id] = CloudSyncRecord(value: combined, stamp: theirs.stamp)
+                        continue
+                    }
+                    if myMoved != theirMoved {
+                        let combined = myMoved > theirMoved ? combining(myValue, theirValue) : combining(theirValue, myValue)
+                        if combined != mine.value {
+                            records[id] = CloudSyncRecord(value: combined, stamp: mine.stamp)
+                            changed = true
+                        }
+                        continue
+                    }
+                }
                 if mine.stamp > theirs.stamp { continue }
                 // Two devices that stamped different values alike would each keep their own and send it back forever;
                 // both pick the same one instead.
@@ -146,6 +187,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     let limit: Int
     let modifiedAt: ((Value) -> Date)?
     let movedAt: ((Value) -> Date)?
+    let combining: ((Value, Value) -> Value)?
     let current: @MainActor () -> [String: Value]
     let apply: @MainActor ([CloudSyncItem<Value>]) -> Void
     var ledger: CloudSyncLedger<Value>
@@ -156,9 +198,10 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     var rejoining = false
 
     init(key: String, file: URL, delay: Duration, limit: Int, modifiedAt: ((Value) -> Date)?, movedAt: ((Value) -> Date)?,
-         current: @escaping @MainActor () -> [String: Value], apply: @escaping @MainActor ([CloudSyncItem<Value>]) -> Void) {
+         combining: ((Value, Value) -> Value)?, current: @escaping @MainActor () -> [String: Value],
+         apply: @escaping @MainActor ([CloudSyncItem<Value>]) -> Void) {
         self.key = key; self.file = file; self.delay = delay; self.limit = limit; self.current = current; self.apply = apply
-        self.modifiedAt = modifiedAt; self.movedAt = movedAt
+        self.modifiedAt = modifiedAt; self.movedAt = movedAt; self.combining = combining
         ledger = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(CloudSyncLedger<Value>.self, from: $0) } ?? CloudSyncLedger()
     }
 
@@ -180,10 +223,10 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         let forgot = rejoining && ledger.forgetMissing(local)
         rejoining = false
         let restamped = ledger.useModificationDates(modifiedAt)
-        let noted = ledger.note(local, now: now, modifiedAt: modifiedAt, movedAt: movedAt)
+        let noted = ledger.note(local, now: now, modifiedAt: modifiedAt, movedAt: movedAt, combining: combining)
         remote.useModificationDates(modifiedAt)
         remote.prune(before: cutoff)
-        let incoming = ledger.merge(remote)
+        let incoming = ledger.merge(remote, movedAt: movedAt, combining: combining)
         ledger.prune(before: cutoff)
         if forgot || restamped || noted || incoming { save() }
         if incoming { apply(ledger.live) }
@@ -204,7 +247,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
             // emptying them.
             let hadRecords = !ledger.records.isEmpty
             ledger = CloudSyncLedger()
-            let noted = ledger.note(current(), now: now, modifiedAt: modifiedAt, movedAt: movedAt)
+            let noted = ledger.note(current(), now: now, modifiedAt: modifiedAt, movedAt: movedAt, combining: combining)
             if hadRecords || noted { save() }
             if noted { push(cloud) }
             return true
@@ -289,18 +332,20 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     /// `current` is what this device holds now, by id; `apply` replaces it with the merged result.
     /// `delay` batches changes before upload. `modifiedAt`, when supplied, orders values by their actual change
     /// date instead of upload time; it also reads that date from older versions' ledger records. `movedAt` orders a
-    /// reading place by when it moved and its other edits by when they were noticed (see `CloudSyncLedger.note`).
+    /// reading place by when it moved and its other edits by when they were noticed (see `CloudSyncLedger.note`),
+    /// and `combining` joins a newer place with another device's later bookmark or chapter updates.
     /// `limit` is the most compressed bytes the kind may take in iCloud.
     public func register<Value: Codable & Equatable & Sendable>(_ key: String, delay: Duration = .seconds(3),
                                                                 limit: Int = CloudSync.valueLimit,
                                                                 modifiedAt: ((Value) -> Date)? = nil,
                                                                 movedAt: ((Value) -> Date)? = nil,
+                                                                combining: ((Value, Value) -> Value)? = nil,
                                                                 current: @escaping @MainActor () -> [String: Value],
                                                                 apply: @escaping @MainActor ([CloudSyncItem<Value>]) -> Void) {
         let cloudKey = "sync." + key
         if channels[cloudKey] == nil { order.append(cloudKey) }
         channels[cloudKey] = SyncChannel(key: cloudKey, file: directory.appending(path: key + ".json"), delay: delay, limit: limit,
-                                         modifiedAt: modifiedAt, movedAt: movedAt, current: current, apply: apply)
+                                         modifiedAt: modifiedAt, movedAt: movedAt, combining: combining, current: current, apply: apply)
     }
 
     /// Listens for other devices' changes and merges everything once.
