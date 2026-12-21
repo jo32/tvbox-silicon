@@ -31,6 +31,21 @@ import Testing
     #expect(ledger.records[entry.id]?.stamp == start.addingTimeInterval(650))
 }
 
+/// #8254: a bookmark added to a copy at an older place, noticed later, keeps the newer place the ledger holds.
+@Test func aBookmarkAtAnOlderPlaceKeepsTheNewerPlaceInTheLedger() {
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    var ledger = CloudSyncLedger<NovelLibrary.ShelfBook>()
+    let readOn = syncBook(1, chapter: 12, updated: start.addingTimeInterval(100))
+    ledger.note([readOn.id: readOn], now: start.addingTimeInterval(110), movedAt: \.updated, combining: NovelLibrary.combining)
+    var edited = syncBook(1, chapter: 5, updated: start)
+    edited.mark(NovelBookmark(chapterIndex: 5, chapterTitle: "第5章 红月", position: 0.2, excerpt: "…", created: start.addingTimeInterval(200)))
+    ledger.note([edited.id: edited], now: start.addingTimeInterval(300), movedAt: \.updated, combining: NovelLibrary.combining)
+    #expect(ledger.records[edited.id]?.value?.chapterIndex == 12)
+    #expect(ledger.records[edited.id]?.value?.updated == start.addingTimeInterval(100))
+    #expect(ledger.records[edited.id]?.value?.bookmarks.count == 1)
+    #expect(ledger.records[edited.id]?.stamp == start.addingTimeInterval(300))
+}
+
 /// Fills a device the way a heavy user's library looks, from real-world sizes: LX scripts of 5–90 KB, a Venera
 /// repository's worth of comic sources, a 3,000-source book list toggled wholesale, a full Continue Reading.
 @MainActor private func fill(_ device: SourceSyncDevice) {

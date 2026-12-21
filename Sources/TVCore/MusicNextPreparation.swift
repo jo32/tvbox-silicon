@@ -6,6 +6,7 @@ import Foundation
 @MainActor public final class MusicNextPreparation {
     public init() {}
     public private(set) var prepared: MusicPreparedSelection?
+    public private(set) var quality: MusicQualityPreference?
     private var trackID: String?
     private var task: Task<MusicPreparedSelection?, Never>?
     private var revision = UUID()
@@ -16,11 +17,12 @@ import Foundation
         self.trackID == trackID && (task != nil || prepared != nil)
     }
 
-    public func prepare(for trackID: String, now: Date = Date(),
+    public func prepare(for trackID: String, quality: MusicQualityPreference? = nil, now: Date = Date(),
                         load: @escaping @Sendable () async throws -> MusicPreparedSelection,
                         ready: @escaping @MainActor (MusicPreparedSelection) -> Void = { _ in }) {
-        if self.trackID != trackID || prepared.map({ !$0.usable(for: trackID, now: now) }) == true { cancel() }
+        if self.trackID != trackID || self.quality != quality || prepared.map({ !$0.usable(for: trackID, now: now) }) == true { cancel() }
         guard task == nil, prepared == nil, attempts < 3, now >= retryAt else { return }
+        self.quality = quality
         self.trackID = trackID
         attempts += 1
         let request = revision
@@ -57,7 +59,7 @@ import Foundation
     public func cancel() {
         revision = UUID()
         task?.cancel(); task = nil
-        prepared = nil; trackID = nil
+        prepared = nil; trackID = nil; quality = nil
         attempts = 0; retryAt = .distantPast
     }
 }

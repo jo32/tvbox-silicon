@@ -271,7 +271,7 @@ struct SitesView: View {
             } else {
                 #if !os(tvOS)
                 // Every subscription off: the one opened from its card still offers Turn On.
-                if pick == nil, let entry = onlySubscription { emptySubscription(entry) } else {
+                if pick == nil, let entry = onlySubscription { ScrollView { emptySubscription(entry, padded: true) } } else {
                     EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription from the + on the Sources tab."), fills: true)
                 }
                 #else
@@ -460,8 +460,10 @@ struct SitesView: View {
 
     #if !os(tvOS)
     /// A subscription's page with no sources to list: it's off (Turn On), or on with none loaded, failed, or every source
-    /// filed into the viewer's groups or hidden (Refresh, and the reason when it failed).
-    @ViewBuilder private func emptySubscription(_ entry: SubscriptionEntry) -> some View {
+    /// filed into the viewer's groups or hidden (Refresh, and the reason when it failed). A subscription that carries
+    /// live playlists lists those instead (#8344): a live-only subscription's page said "No Sources Yet" and offered
+    /// no way to its channels, though Now Watching showed them.
+    @ViewBuilder private func emptySubscription(_ entry: SubscriptionEntry, padded: Bool = false) -> some View {
         if !entry.enabled {
             EmptyResults(symbol: "pause.circle", title: L10n.text("Turned Off"),
                          message: L10n.text("Turn this subscription on to see its sources."),
@@ -470,6 +472,47 @@ struct SitesView: View {
             }
             .disabled(store.importing)
             .accessibilityIdentifier("sources.subscription.off")
+        } else if let document = store.documents[entry.address], !document.lives.isEmpty {
+            VStack(alignment: .leading, spacing: Layout.cardSpacing) {
+                HStack(spacing: 8) {
+                    Text(L10n.text("Live Playlists")).font(.headline).lineLimit(1)
+                    Text("\(document.lives.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                ForEach(document.lives.indices, id: \.self) { index in
+                    let source = document.lives[index]
+                    RouteLink { ChannelListView(source: source) } label: {
+                        HStack(spacing: 14) {
+                            SettingsIcon(symbol: "dot.radiowaves.left.and.right", tint: .red, size: 40)
+                            Text(source.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .padding(14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .contentPanel(cornerRadius: 22)
+                    .accessibilityIdentifier("sources.subscription.live.\(index)")
+                }
+                // The sources are still missing for a reason worth saying; a live-only subscription has none to miss.
+                if let error = store.subscriptionErrors[entry.address] {
+                    Text(error).font(.subheadline).foregroundStyle(.secondary)
+                } else if !document.sites.isEmpty {
+                    Text(L10n.text("Its sources haven't loaded, or they're all in your groups or hidden."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Button { Task { await store.refreshSubscription(entry) } } label: {
+                    Label(L10n.text("Refresh"), systemImage: "arrow.clockwise").padding(.horizontal, 8)
+                }
+                .controlButton()
+                .disabled(store.importing)
+            }
+            .padding(padded ? Layout.gutter : 0)
+            .frame(maxWidth: Layout.maxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("sources.subscription.live")
         } else {
             EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"),
                          message: store.subscriptionErrors[entry.address]
@@ -589,6 +632,7 @@ struct SitesView: View {
                     if group.kind == .pinned { MovePinnedSourceButton(site: site, origin: config.origin) }
                     WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin)
+                    HideHistorySourceButton(site: site, origin: config.origin)
                     #if !os(tvOS)
                     SourceAliasButton(site: site) { naming = $0 }
                     #endif
@@ -1069,6 +1113,7 @@ struct SourceSearchMatches: View {
             MovePinnedSourceButton(site: site, origin: config.origin)
             WatchNowRowButton(site: site, origin: config.origin)
             HideSourceButton(site: site, origin: config.origin)
+            HideHistorySourceButton(site: site, origin: config.origin)
             SourceAliasButton(site: site) { naming = $0 }
             SourceMediaKindMenu(site: site, origin: config.origin)
         }
@@ -1598,6 +1643,21 @@ struct HideSourceButton: View {
         Button { store.hiddenSources.toggle(site, origin: origin) } label: {
             Label(L10n.text(hidden ? "Unhide Source" : "Hide Source"), systemImage: hidden ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.hide." + site.key)
+    }
+}
+
+/// Keeps a source's titles out of Playback History and Continue Watching while the source stays in Watch Now, search
+/// and the Sources page (#4497, with #4915, #2538 and #8288).
+struct HideHistorySourceButton: View {
+    @Environment(Store.self) private var store
+    let site: Site
+    let origin: URL
+    var body: some View {
+        let hidden = store.hiddenHistorySources.contains(site, origin: origin)
+        Button { store.hiddenHistorySources.toggle(site, origin: origin) } label: {
+            Label(L10n.text(hidden ? "Show in Playback History" : "Hide from Playback History"),
+                  menuIcon: hidden ? "clock.arrow.circlepath" : "eye.slash")
+        }.accessibilityIdentifier("source.hideHistory." + site.key)
     }
 }
 
@@ -3609,6 +3669,8 @@ struct VideoDetailView: View {
     /// What each line's names say (4K, Dolby Vision), summed up under the title (#2542).
     @State private var lineTags: [String: MediaTags] = [:]
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    /// Settings › Playback: leave the fast lines (极速/流畅…) out of the line picker (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @State private var error: String?
     @State private var busy = false
     @State private var pendingPlan: PlaybackPlan?
@@ -3664,11 +3726,14 @@ struct VideoDetailView: View {
     @State private var tmdb = TMDBLookup()
     @State private var sourceDouban: DoubanRating.Match?
     @State private var editingDouban = false
-    private var flags: [String] {
+    /// Every line the source lists, in order.
+    private var allFlags: [String] {
         var seen = Set<String>()
         return (detail?.episodes ?? []).map(\.flag).filter { seen.insert($0).inserted }
     }
-    private var activeFlag: String { flags.contains(selectedFlag ?? "\u{0}") ? selectedFlag! : (flags.first ?? "") }
+    /// The lines the picker offers: all of them, or only the original-quality ones with Hide Fast Lines on (#4447).
+    private var flags: [String] { PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines) }
+    private var activeFlag: String { PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag, hideFast: hideFastLines) ?? "" }
     /// The active line's episodes. `activeFlag` goes through every episode, so it is read once, not once per episode:
     /// in the filter it made each page update quadratic (4 lines of 1,000 episodes took seconds, and iOS killed the app).
     private var activeEpisodes: [Episode] {
@@ -4241,14 +4306,12 @@ struct VideoDetailView: View {
     private func translatableTexts(_ detail: Video) -> [String] { [currentVideo().name, originalSynopsis(detail)] }
     /// TMDB's story when it has one, else the source's synopsis.
     private func originalSynopsis(_ detail: Video) -> String {
-        // Shown in the app's script (`ContentText`): TMDB's story when it has one (its zh-TW may be
-        // missing and fall back), else the source's own synopsis, which sources write in Simplified.
-        if let story = tmdb.details?.story, !story.isEmpty { return ContentText.display(story) }
+        if let story = tmdb.details?.story, !story.isEmpty { return DetailScript.display(story) }
         // The Bilibili source adds a video's hot comments to its synopsis; the page lists its comments itself.
         if client.site.isBilibili, BilibiliAPI.isVideo(detail.id), let range = detail.synopsis.range(of: "—— 热门评论 ——") {
-            return ContentText.display(String(detail.synopsis[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines))
+            return DetailScript.display(String(detail.synopsis[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        return detail.displaySynopsis
+        return DetailScript.display(detail.synopsis)
     }
     /// The Bilibili source's UP主: the director it links to their space (`up_<mid>`).
     private var bilibiliCreator: (mid: Int, name: String)? {
@@ -7357,7 +7420,7 @@ struct SeasonsButton: View {
 /// The seasons found on the source, this one checked. One search when it opens, one more for the next season by its
 /// own name when the first didn't bring it, and one for each season below this one the answers skipped: some sources
 /// answer with only a few titles (#1627).
-private struct SeasonsSheet: View {
+struct SeasonsSheet: View {
     let video: Video
     let client: CatalogClient
     /// The app's look: a Discover page paints itself in its artwork's colours, so the sheet's inherited text would
@@ -7365,6 +7428,7 @@ private struct SeasonsSheet: View {
     let appColorScheme: ColorScheme?
     let play: ((Video, Episode) -> Void)?
     let open: ((SeasonTitles.Found) -> Void)?
+    var inPlayer = false
     @Environment(\.dismiss) private var dismiss
     @State private var found: [SeasonTitles.Found]?
     @State private var failed: String?
@@ -7427,6 +7491,8 @@ private struct SeasonsSheet: View {
                     Group {
                         if current || open != nil {
                             Button { if current { dismiss() } else { open?(item) } } label: { row(item, current: current) }
+                        } else if inPlayer, let play {
+                            NavigationLink { MergedSeasonsView(seasons: [item], client: client, play: play, close: { dismiss() }) } label: { row(item, current: false) }
                         } else {
                             NavigationLink { CatalogDestination(video: item.video, client: client) } label: { row(item, current: false) }
                         }
@@ -7456,36 +7522,10 @@ private struct SeasonsSheet: View {
     }
 
     private func search() async {
-        let own = SeasonTitles.parse(video.name)
         do {
-            var results = try await client.list(category: nil, query: own.core, page: 1).videos
-            guard !Task.isCancelled else { return }
-            var seasons = SeasonTitles.seasons(of: video, among: results)
-            let next = (own.season ?? 1) + 1
-            if !seasons.contains(where: { $0.season == next }),
-               let query = own.season == nil ? own.core + "第二季" : SeasonTitles.renamed(video.name, season: next),
-               let more = try? await client.list(category: nil, query: query, page: 1).videos {
-                results += more
-                seasons = SeasonTitles.seasons(of: video, among: results)
-            }
-            // A source answering with only its first few seasons skips those between them and this one (#1627):
-            // each missing season is looked up by its own name, three at a time.
-            let queries = SeasonTitles.gaps(in: seasons).compactMap { SeasonTitles.renamed(video.name, season: $0) }
-            if !queries.isEmpty, !Task.isCancelled {
-                let client = client
-                results += await withTaskGroup(of: [Video].self) { group in
-                    var pending = queries.makeIterator()
-                    var found: [Video] = []
-                    for _ in 0..<3 {
-                        if let query = pending.next() { group.addTask { (try? await client.list(category: nil, query: query, page: 1).videos) ?? [] } }
-                    }
-                    while let videos = await group.next() {
-                        found += videos
-                        if let query = pending.next() { group.addTask { (try? await client.list(category: nil, query: query, page: 1).videos) ?? [] } }
-                    }
-                    return found
-                }
-                seasons = SeasonTitles.seasons(of: video, among: results)
+            let client = client
+            let seasons = try await SeasonTitles.discover(for: video) { query in
+                try await client.list(category: nil, query: query, page: 1).videos
             }
             guard !Task.isCancelled else { return }
             Diagnostics.shared.record(.info, "seasons", "source=\(client.site.key) found=\(seasons.map(\.season))")

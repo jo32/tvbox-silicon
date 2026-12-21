@@ -2,6 +2,17 @@ import Foundation
 
 /// Where the Novels section keeps its files, and the viewer's bookshelf.
 public enum NovelLibrary {
+    /// A reader can stay open while iCloud replaces its shelf entry. Only local movement should save over it.
+    public struct ReaderProgress {
+        private var displayed: (Int, Double)?
+        public init() {}
+
+        public mutating func moved(to chapter: Int, position: Double, relayout: Bool = false) -> Bool {
+            defer { displayed = (chapter, position) }
+            return !relayout && (displayed?.0 != chapter || displayed?.1 != position)
+        }
+    }
+
     public static var root: URL {
         #if os(tvOS)
         // tvOS apps have no persistent Application Support; Caches is what they keep.
@@ -113,6 +124,44 @@ public enum NovelLibrary {
             if newChapters > 0, let chapters, chapters.count == chapterCount {
                 newChapters = chapters.dropFirst(chapterIndex + 1).lazy.filter { !$0.isVolume }.prefix(newChapters).count
             }
+        }
+
+        /// Saves where reading stopped in a chapter. `updated` — when the place was reached, which orders the shelf
+        /// and sync — moves only when the place does: reopening a book, leaving the reader or the app going to the
+        /// background saves the same place again, and that must not make the book look read later (#8254).
+        /// True when the place moved.
+        @discardableResult
+        public mutating func record(_ chapter: NovelChapter, of book: NovelBook, count: Int, position: Double, seconds: Double? = nil,
+                                    chapters: [NovelChapter]? = nil, at date: Date = Date()) -> Bool {
+            let clamped = min(1, max(0, position))
+            let moved = self.book.id != book.id || chapterIndex != chapter.index || chapterTitle != chapter.title
+                || self.position != clamped || self.seconds != seconds
+            read(chapter, of: book, count: count, chapters: chapters)
+            self.position = clamped
+            self.seconds = seconds
+            if moved { updated = date }
+            return moved
+        }
+
+        /// This copy's bookmarks and chapter updates with the reading place of `recent`, the copy read more recently
+        /// (#8254). Two devices that changed the same book — one reading on, one only marking a bookmark or finding
+        /// new chapters — keep the later place and lose none of the other changes.
+        public func takingPlace(of recent: ShelfBook) -> ShelfBook {
+            guard book.id == recent.book.id else { return recent }
+            var entry = self
+            entry.book = recent.book
+            entry.added = min(added, recent.added)
+            entry.chapterIndex = recent.chapterIndex
+            entry.chapterTitle = recent.chapterTitle
+            entry.chapterCount = max(chapterCount, recent.chapterCount)
+            entry.position = recent.position
+            entry.seconds = recent.seconds
+            entry.updated = recent.updated
+            entry.chapterCountAtRead = recent.chapterCountAtRead ?? chapterCountAtRead
+            entry.newChapters = Self.unreadNew(max(newChapters, recent.newChapters), count: entry.chapterCount,
+                                               chapterIndex: entry.chapterIndex)
+            entry.newSince = entry.newChapters > 0 ? [newSince, recent.newSince].compactMap { $0 }.max() : nil
+            return entry
         }
 
         /// A fresh table of contents has `count` chapters. One that grew since the last open means new chapters, but

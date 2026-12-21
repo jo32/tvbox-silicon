@@ -589,6 +589,8 @@
 "Play %@" = "%@ 재생";
 "Cache Episodes" = "회차 캐시";
 "Select All" = "모두 선택";
+"Expand All" = "모두 펼치기";
+"Collapse All" = "모두 접기";
 "Deselect All" = "모두 선택 해제";
 "Download Chapters" = "챕터 다운로드";
 "Select Chapters to Download" = "다운로드할 챕터 선택";
@@ -1705,6 +1707,7 @@
 "The source returned no details for this comic." = "소스에서 이 만화의 상세 정보를 반환하지 않았습니다.";
 "The source sent something that is not an image." = "소스에서 이미지가 아닌 데이터를 보냈습니다.";
 "This address is not a Venera source list." = "이 주소는 Venera 소스 목록이 아닙니다.";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "이 주소는 하나의 소스가 아니라 만화 소스 목록(%lld개)입니다. ‘설치 출처’에 추가했으니 거기서 설치할 소스를 선택하세요.";
 "Not Yet Supported" = "아직 지원 안 함";
 "Chapter %@" = "%@화";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(.js), TVBox Python 스파이더(.py) 또는 Tachiyomi/Mihon 확장(.jar)입니다. 각 소스는 하나의 웹사이트를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";
@@ -4110,6 +4113,7 @@
 "This private script is damaged, or was changed after it was encrypted." = "이 비공개 스크립트가 손상되었거나 암호화된 후 변경되었습니다.";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "시청한 사람 표시";
+"Show Popular Songs and Albums" = "인기 곡과 앨범 표시";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "둘러보기의 커버에 해당 작품을 본 사람들의 프로필 사진을 표시합니다. 끄면 커버에서는 숨겨지지만 작품 페이지에서는 계속 볼 수 있습니다.";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";
@@ -4673,6 +4677,41 @@
 "Not found in music sources" = "음악 소스에서 찾지 못했습니다";
 "Play All" = "모두 재생";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "크리스마스, 새해, 춘절 같은 명절 동안 앱이 명절의 색과 장식으로 바뀌고, 명절이 끝나면 내 테마로 돌아옵니다. 아래에서 테마를 고르면 다음 명절까지 명절 테마가 꺼집니다.‘명절 페이지’에서 명절의 라이브, 영화, 음악을 ‘명절’ 탭이나 ‘지금 보기’의 한 행에 둘 수 있습니다.";
+"Check Live Sources" = "라이브 소스 검사";
+"Not checked" = "검사 안 함";
+"No answer in time" = "시간 안에 응답 없음";
+"%lld channels" = "%lld개 채널";
+"No channels were found in this playlist." = "이 재생 목록에서 채널을 찾지 못했습니다.";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "각 라이브 재생 목록에 채널을 한 번씩 요청합니다(한 번에 몇 개, 짧은 제한 시간). 자동으로 숨기지 않습니다.";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "숨긴 재생 목록은 '라이브 숨기기/표시'에 남아 있으며 거기서 다시 표시할 수 있습니다.";
+"Hide %lld Playlists?" = "재생 목록 %lld개를 숨길까요?";
+"They stay in Hide or Show Live TV, where they can be shown again." = "숨긴 항목은 '라이브 숨기기/표시'에 남아 있으며 거기서 다시 표시할 수 있습니다.";
+"%lld not checked" = "%lld개 미확인";
+"Hide from Playback History" = "재생 기록에서 숨기기";
+"Show in Playback History" = "재생 기록에 표시";
+"Sources in History" = "재생 기록의 소스";
+"Detail Description Follows the App's Language" = "상세 페이지 설명을 앱 언어에 맞추기";
+"A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "상세 페이지의 작품 설명을 앱 언어에 맞춰 간체자와 번체자 사이에서 변환합니다.";
+"Subtitle Priority" = "자막 우선순위";
+"English + Simplified Chinese" = "영어 + 간체 중국어";
+"English + Traditional Chinese" = "영어 + 번체 중국어";
+"Chinese translated from English" = "영어에서 번역한 중국어";
+"Chinese (Simplified)" = "간체 중국어";
+"Chinese (Traditional)" = "번체 중국어";
+"Other Subtitles" = "기타 자막";
+"Priority Order" = "우선순위";
+"Left Out" = "자동 선택에서 제외";
+"When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "동영상 재생을 시작했을 때 아직 그 동영상의 자막을 고르지 않았다면 이 순서에서 처음 맞는 자막 트랙이 자동으로 선택됩니다. 드래그해서 순서를 바꾸고(Apple TV에서는 길게 누르기) 체크를 풀면 제외됩니다. ‘표준으로 되돌리기’를 선택하면 자동 선택이 꺼집니다.";
+"Hide Fast Lines" = "빠른 회선 숨기기";
+"Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible." = "다른 회선이 있으면 ‘极速’ 또는 ‘流畅’ 등으로 표시된 고속 회선을 숨깁니다. 구분할 수 없는 회선은 계속 표시됩니다.";
+"Wi-Fi Audio Quality" = "Wi-Fi 재생 음질";
+"Cellular Audio Quality" = "셀룰러 재생 음질";
+"Download Audio Quality" = "다운로드 음질";
+"Follow Default" = "기본값 따르기";
+"Per Network" = "네트워크별";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "셀룰러";
+"Other Network" = "기타 네트워크";
 "Edit ext" = "ext 편집";
 "The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed." = "이 소스의 ext를 JSON으로 편집합니다. 키체인에 이 소스 전용으로 저장되며 저장하면 즉시 적용됩니다. 구독 파일은 변경하지 않습니다.";
 "Use the Subscription's Value" = "구독 원래 값 사용";

@@ -154,11 +154,12 @@ struct MobilePlayerView: View {
     /// The double tap's action here: Full Screen only where there is a page to go back to, Seek only with a timeline
     /// (not live TV); otherwise none, so a double tap never pauses unless Play/Pause is chosen (#3880).
     private var doubleTap: PictureDoubleTap {
-        doubleTapChoice.effective(canToggleFullScreen: toggleFullScreen != nil, canSeek: seekable || !showsTransport)
+        doubleTapChoice.effective(canToggleFullScreen: toggleFullScreen != nil, canSeek: seekable || !showsTransport,
+                                  playingElsewhere: playingOn != nil)
     }
     /// Two taps on a side skip right now: Seek is chosen, and the picture takes taps (not cast, not floating,
     /// and not under VoiceOver, which can't reach the tap zones).
-    private var tapsSkip: Bool { doubleTap == .seek && playingOn == nil && !pip.active && !voiceOver }
+    private var tapsSkip: Bool { doubleTap == .seek && !pip.active && !voiceOver }
     /// Which buttons the controls show (#3358), and the Save Frame button across from the lock (#2182).
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
@@ -667,7 +668,7 @@ struct MobilePlayerView: View {
             if showing { clearLabels() }
             return
         }
-        let zone = PictureTaps.zone(x: x, width: width, seekable: doubleTap == .seek && seekable && showsTransport && playingOn == nil && !pip.active)
+        let zone = PictureTaps.zone(x: x, width: width, seekable: doubleTap == .seek && seekable && showsTransport && !pip.active)
         switch taps.tap(at: ProcessInfo.processInfo.systemUptime, in: zone, step: SkipInterval.seconds(skipInterval)) {
         case .wait:
             tapTask = Task {
@@ -829,7 +830,7 @@ struct MobilePlayerView: View {
             moveStart = nil
         case .began(.seek):
             cancelPendingTap()
-            guard showsTransport, seekable, clock.duration > 0, playingOn == nil, !pip.active else { return }
+            guard showsTransport, seekable, clock.duration > 0, !pip.active else { return }
             let start = clock.currentPosition
             swipeStart = start
             swipeMoved = 0
@@ -1111,7 +1112,7 @@ struct MobilePlayerView: View {
     // MARK: Touch and hold
 
     /// Only while a video with a timeline plays here.
-    private var boosts: Bool { showsTransport && seekable && !session.paused && playingOn == nil && !pip.active }
+    private var boosts: Bool { showsTransport && seekable && !session.paused && !pip.active }
 
     private func held(_ phase: PictureGestures.Hold) {
         switch phase {
@@ -1236,7 +1237,8 @@ struct MobilePlayerView: View {
 
     /// Play, skip and the seek bar wait for the stream: while it connects or after it fails, only the top row shows —
     /// except while loading with no timeline yet, when the bottom row's step buttons (full screen included) show.
-    private var showsTransport: Bool { !session.loading && session.error == nil }
+    /// While casting, the TV's controls take the place of the paused local player's (#6139).
+    private var showsTransport: Bool { playingOn == nil && !session.loading && session.error == nil }
     /// At the top of a watch page: smaller controls, and the page has the title.
     private var inline: Bool { layout == .inline }
     private var seekable: Bool { session.hasTimeline && !session.isLive }
@@ -1257,7 +1259,7 @@ struct MobilePlayerView: View {
                 if showsTransport {
                     if !inline { infoRow.opacity(scrubbingBar ? 0 : 1).animation(.easeOut(duration: 0.15), value: scrubbingBar) }
                     bottomRow
-                } else if session.loading && !session.hasTimeline {
+                } else if playingOn == nil && session.loading && !session.hasTimeline {
                     // The seek bar has nothing to seek yet, but the step buttons already work: show the
                     // bottom row's no-timeline form so full screen is reachable while the stream connects (#2678).
                     bottomRow

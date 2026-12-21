@@ -154,6 +154,7 @@
 		26406D41484B5962094B53F8 /* MusicQADemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9599999A55C21E5AF4D27DD1 /* MusicQADemo.swift */; };
 		26420BA4E7D0CA3BF0883AA7 /* AssistantActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54E33D8D04D2A133EF74B3C4 /* AssistantActivity.swift */; };
 		26A1C218652FCEEE9FC60E0F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B442C75C212445F3786397ED /* SettingsView.swift */; };
+		26D37347AF436A60EE288525 /* SubtitlePriorityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F4B01D4EE1744707B466E3 /* SubtitlePriorityView.swift */; };
 		26E0EE22B1B47C4F48974EDC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = BF1BA0E595482E98D5915EC8 /* Localizable.strings */; };
 		2750CF15FA8542E4C8196B3B /* MusicMacPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C9A2A4F2D8A180EBDF8C8E /* MusicMacPlayer.swift */; };
 		275BDA8CFC2A2E03B4CEC397 /* MemberCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6858B2841CFD277A56DB119C /* MemberCard.swift */; };
@@ -194,6 +195,7 @@
 		2FBFF2917B5B05512E63C964 /* AppIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D3CE0B68B0F030C83B0A18 /* AppIcons.swift */; };
 		2FC4E061F678727D6DB5BE10 /* NovelReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD3EB3627A26DB28A92F4EEF /* NovelReaderView.swift */; };
 		300BD932FDBD4DD407F37374 /* LiveRoomsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 675EA4CF000337C94DF5B1D3 /* LiveRoomsView.swift */; };
+		3029B26E36326B866A5038DE /* SubtitlePriorityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F4B01D4EE1744707B466E3 /* SubtitlePriorityView.swift */; };
 		306080B4E89ADB31A3DC39D7 /* WidgetProviders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C01002953B5F8869DF7A250 /* WidgetProviders.swift */; };
 		3076BC83F0AE3EBD138D6CB4 /* WidgetMusicViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 472BF3B7C1D64F4F9C37DDE4 /* WidgetMusicViews.swift */; };
 		30780C79ABEC31CFB7FB8054 /* AetherLibzimg.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 87F7ADCC1DE490DA1435E16A /* AetherLibzimg.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -743,6 +745,7 @@
 		BE97006FA161D1B63131A4F3 /* AssistantSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C78BA758182BF07BF28B75D /* AssistantSettingsView.swift */; };
 		BEFFC109286C99EB1495F6DD /* ColorThemes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFD150AEEA34722E2F2F7E83 /* ColorThemes.swift */; };
 		BF24E0090C85FF457201F1CA /* NovelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 597A8F41A0CB8104B10C12EC /* NovelStore.swift */; };
+		BF36094A4BF34CBE71415C12 /* SubtitlePriorityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96F4B01D4EE1744707B466E3 /* SubtitlePriorityView.swift */; };
 		BF897F1F4B399DAA732ED4ED /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D1010816125FBC3792AF838 /* Store.swift */; };
 		BFCFF64AE36615F3BAE33874 /* BilibiliCastController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7B1CEF969E4F3D3301A8D61 /* BilibiliCastController.swift */; };
 		C081CE45AB5D530499F6A13D /* WidgetStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0393EFC545019767EE1DDA /* WidgetStyle.swift */; };
@@ -1288,6 +1291,7 @@
 		95BCE231D3EA9E4C6167CC1A /* SleepTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepTimer.swift; sourceTree = "<group>"; };
 		95DB1AA366B7EA9EAC5D9590 /* FollowNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowNotifications.swift; sourceTree = "<group>"; };
 		9644627CBD3EF1CE6A06E228 /* DateComparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateComparison.swift; sourceTree = "<group>"; };
+		96F4B01D4EE1744707B466E3 /* SubtitlePriorityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitlePriorityView.swift; sourceTree = "<group>"; };
 		96FABF08FF38C25E1775B286 /* MangaPageTranslation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaPageTranslation.swift; sourceTree = "<group>"; };
 		97516C250FF8950483AC0830 /* WatchAudience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchAudience.swift; sourceTree = "<group>"; };
 		97614F6DEE735F804381BB39 /* AetherEngineLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AetherEngineLoader.swift; sourceTree = "<group>"; };
@@ -1754,6 +1758,7 @@
 				61C44303B4662294C11176AB /* StyledSubtitleOverlay.swift */,
 				E61EE5F249A4FE5591639415 /* SubtitleLanguagesView.swift */,
 				FE1212366D71C455D6EAE5E4 /* SubtitleOverlay.swift */,
+				96F4B01D4EE1744707B466E3 /* SubtitlePriorityView.swift */,
 				30744245D01C4D31B1F3ABD8 /* SubtitleSourcesView.swift */,
 				D091093D028D2FD9AB72B79C /* SubtitleStyleView.swift */,
 				13947E20489465F172C8B5B7 /* SubtitleTranslator.swift */,
@@ -2818,6 +2823,7 @@
 				7A6E0DAE751BA456BBF19A40 /* SubscriptionTools.swift in Sources */,
 				18D203962D146EB0399A7A47 /* SubtitleLanguagesView.swift in Sources */,
 				982EF0148420E135FF05E244 /* SubtitleOverlay.swift in Sources */,
+				26D37347AF436A60EE288525 /* SubtitlePriorityView.swift in Sources */,
 				708C9C339893A13DE74FE7F8 /* SubtitleSourcesView.swift in Sources */,
 				6448A88D8C564A2130BC0E1C /* SubtitleStyleView.swift in Sources */,
 				E5D5A7C6283C6370DF14ECC2 /* SubtitleTranslator.swift in Sources */,
@@ -3130,6 +3136,7 @@
 				D49ADFDBA6EF68256F8B500B /* SubscriptionTools.swift in Sources */,
 				93ABC97C8970F1E0E91EA314 /* SubtitleLanguagesView.swift in Sources */,
 				68DA47E6E8C42E446AC17E45 /* SubtitleOverlay.swift in Sources */,
+				3029B26E36326B866A5038DE /* SubtitlePriorityView.swift in Sources */,
 				A1DE1070F1A8B76CC5EE65C0 /* SubtitleSourcesView.swift in Sources */,
 				9FD7B6E48A98DE1D6DDBC3E3 /* SubtitleStyleView.swift in Sources */,
 				FBD490433241B703DEC0B46B /* SubtitleTranslator.swift in Sources */,
@@ -3405,6 +3412,7 @@
 				5A35A93E4B49E93E47D2B329 /* SubscriptionTools.swift in Sources */,
 				E6D9F3145CDA6192355F556E /* SubtitleLanguagesView.swift in Sources */,
 				5CB8BD265BA21805A9BF8CD9 /* SubtitleOverlay.swift in Sources */,
+				BF36094A4BF34CBE71415C12 /* SubtitlePriorityView.swift in Sources */,
 				D7033713FFFA9C4778DDEB3D /* SubtitleSourcesView.swift in Sources */,
 				1DB2172EFCE0D3B8FE7DE93F /* SubtitleStyleView.swift in Sources */,
 				9DFF07E1B415DEBA91C79373 /* SubtitleTranslator.swift in Sources */,

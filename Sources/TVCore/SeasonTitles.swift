@@ -76,6 +76,47 @@ public enum SeasonTitles {
         return bySeason.keys.sorted().map { Found(season: $0, video: bySeason[$0]!) }
     }
 
+    /// Finds the seasons of `video` on its source (#1066, #7743): one search of the title without its season; when
+    /// that answer lacks the next season, one more search by that season's own name; and each season below the
+    /// highest found that the answers skipped, three at a time (#1627). `search` runs one source search for the text
+    /// and returns its videos, so the title page, the player's 选集 and the tests share the same discovery. The
+    /// result always includes `video` in its own season's place; throws when the first search fails or the work is
+    /// cancelled.
+    public static func discover(for video: Video,
+                                search: @escaping @Sendable (String) async throws -> [Video]) async throws -> [Found] {
+        let own = parse(video.name)
+        var results = try await search(own.core)
+        try Task.checkCancellation()
+        var seasons = SeasonTitles.seasons(of: video, among: results)
+        let next = (own.season ?? 1) + 1
+        if !seasons.contains(where: { $0.season == next }),
+           let query = own.season == nil ? own.core + "第二季" : renamed(video.name, season: next),
+           let more = try? await search(query) {
+            results += more
+            seasons = SeasonTitles.seasons(of: video, among: results)
+        }
+        // A source answering with only its first few seasons skips those between them and this one (#1627):
+        // each missing season is looked up by its own name, three at a time.
+        let queries = gaps(in: seasons).compactMap { renamed(video.name, season: $0) }
+        if !queries.isEmpty, !Task.isCancelled {
+            results += await withTaskGroup(of: [Video].self) { group in
+                var pending = queries.makeIterator()
+                var found: [Video] = []
+                for _ in 0..<3 {
+                    if let query = pending.next() { group.addTask { (try? await search(query)) ?? [] } }
+                }
+                while let videos = await group.next() {
+                    found += videos
+                    if let query = pending.next() { group.addTask { (try? await search(query)) ?? [] } }
+                }
+                return found
+            }
+            seasons = SeasonTitles.seasons(of: video, among: results)
+        }
+        try Task.checkCancellation()
+        return seasons
+    }
+
     /// The seasons below the highest one found that the answers left out (#1627): a source answering the title's
     /// search with only its first few seasons lists 1–4 and then this one and the next, skipping those between.
     /// Lowest first, at most `limit`.

@@ -12,6 +12,8 @@ import Foundation
     public let history: PlaybackHistory
     public let pinned: PinnedSources
     public let hidden: HiddenSources
+    /// Sources whose titles stay out of Playback History only (#4497).
+    public let hiddenHistory: HiddenHistorySources
     public let search: SearchSources
     public let hiddenLive: HiddenLiveSources
     public let order: SourceOrder
@@ -27,9 +29,11 @@ import Foundation
     public init(defaults: UserDefaults, favorites: Favorites, playlists: MusicPlaylists, followedShows: FollowedShows,
                 followedTitles: FollowedTitles, history: PlaybackHistory, pinned: PinnedSources, hidden: HiddenSources,
                 search: SearchSources, hiddenLive: HiddenLiveSources, order: SourceOrder, watchNow: WatchNowLayout,
-                folders: SourceFolders, aliases: SourceAliases, pinnedTabs: PinnedTabs, tabLayout: TabLayout) {
+                folders: SourceFolders, aliases: SourceAliases, pinnedTabs: PinnedTabs, tabLayout: TabLayout,
+                hiddenHistory: HiddenHistorySources? = nil) {
         self.defaults = defaults; self.favorites = favorites; self.playlists = playlists; self.followedShows = followedShows
         self.followedTitles = followedTitles; self.history = history; self.pinned = pinned; self.hidden = hidden
+        self.hiddenHistory = hiddenHistory ?? HiddenHistorySources(defaults: defaults)
         self.search = search
         self.hiddenLive = hiddenLive; self.order = order; self.watchNow = watchNow; self.folders = folders
         self.aliases = aliases
@@ -46,7 +50,8 @@ import Foundation
                   hiddenLive: HiddenLiveSources(defaults: playback), order: SourceOrder(defaults: playback),
                   watchNow: WatchNowLayout(defaults: playback, legacy: legacy),
                   folders: SourceFolders(defaults: playback), aliases: SourceAliases(defaults: playback),
-                  pinnedTabs: PinnedTabs(defaults: playback), tabLayout: TabLayout(defaults: playback))
+                  pinnedTabs: PinnedTabs(defaults: playback), tabLayout: TabLayout(defaults: playback),
+                  hiddenHistory: HiddenHistorySources(defaults: playback))
     }
 
     /// The subscription list saved in `defaults`.
@@ -75,6 +80,7 @@ import Foundation
         backup.followedTitles = followedTitles.titles
         backup.pinnedSources = pinned.savedKeys
         backup.hiddenSources = hidden.savedKeys
+        backup.hiddenHistorySources = hiddenHistory.savedKeys
         backup.searchSourcesMode = search.mode.rawValue
         backup.searchSources = search.savedKeys
         backup.hiddenLiveSources = hiddenLive.savedKeys
@@ -135,6 +141,11 @@ import Foundation
         pinned.onChange?()
         hidden.adopt(mode == .replace ? backup.hiddenSources : BackupMerge.keys(hidden.savedKeys, backup.hiddenSources))
         hidden.onChange?()
+        // A backup from before the list leaves this device's as they are, even on Replace.
+        if let kept = backup.hiddenHistorySources {
+            hiddenHistory.adopt(mode == .replace ? kept : BackupMerge.keys(hiddenHistory.savedKeys, kept))
+            hiddenHistory.onChange?()
+        }
         // A merge keeps this device's rule once it has one: two lists of different rules don't add up.
         let backupMode = SearchSources.Mode(rawValue: backup.searchSourcesMode) ?? .except
         if mode == .replace || !search.isLimited { search.adopt(mode: backupMode, keys: backup.searchSources) }
