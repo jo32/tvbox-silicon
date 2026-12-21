@@ -229,8 +229,12 @@ private actor Gauge {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let sites = (0..<4).map { Site(key: "s\($0)", name: "s\($0)", type: 1, api: "https://api.example/\($0)", raw: [:]) }
+    let origin = URL(string: "https://one.example/feed")!
+    func config(_ sites: [Site]) -> Subscription {
+        Subscription(origin: origin, importedAt: Date(), sites: sites, lives: [], raw: [:])
+    }
     let check = SourceCheck(defaults: defaults)
-    check.start(sites, width: 4, deadline: 10) { site in
+    check.start(sites, origin: origin, width: 4, deadline: 10) { site in
         switch site.key {
         case "s1": .failed("refused")
         case "s3": .timedOut
@@ -242,7 +246,7 @@ private actor Gauge {
     // s3 is gone from the subscription now; the rest come back with their answers and the deadline used.
     let restored = SourceCheck(defaults: defaults)
     #expect(restored.finishedAt == nil)
-    restored.restore(from: Array(sites.dropLast()))
+    restored.restore(from: config(Array(sites.dropLast())))
     #expect(restored.finishedAt == check.finishedAt)
     #expect(restored.deadline == 10)
     #expect(restored.sites.map(\.key) == ["s0", "s1", "s2"])
@@ -250,10 +254,46 @@ private actor Gauge {
     #expect(restored.responding.map(\.site.key) == ["s0", "s2"])
     #expect(restored.done == restored.total)
 
-    // No source in common: nothing restored, so the page starts a fresh check as before.
-    let stranger = SourceCheck(defaults: defaults)
-    stranger.restore(from: [Site(key: "x", name: "x", type: 1, api: "https://api.example/x", raw: [:])])
-    #expect(stranger.finishedAt == nil && stranger.sites.isEmpty)
+    restored.restore(from: config(sites))
+    #expect(restored.total == 4)
+    restored.restore(from: config([]))
+    #expect(restored.finishedAt == nil && restored.sites.isEmpty)
+    restored.restore(from: config(sites))
+    restored.restore(from: nil)
+    #expect(restored.finishedAt == nil && restored.outcomes.isEmpty)
+    restored.restore(from: config(sites))
+    restored.recheck(restored.failing) { _ in .working(seconds: 1) }
+    try await finish(restored)
+    let next = SourceCheck(defaults: defaults)
+    next.restore(from: config(sites))
+    #expect(next.responding.count == 4)
+}
+
+@Test @MainActor func sourceCheckKeepsProfilesAndOriginalKeysSeparate() async throws {
+    let suite = "sourceCheck.tests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    let other = try #require(UserDefaults(suiteName: suite + ".other"))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    func part(_ name: String) throws -> Subscription {
+        let json = #"{"sites":[{"key":"x","name":"\#(name)","type":1,"api":"./api"}]}"#
+        return try Subscription.parse(Data(json.utf8), origin: URL(string: "https://\(name).example/secret")!)
+    }
+    let a = try part("a"), b = try part("b")
+    let first = try #require(Subscription.merge([a, b]))
+    let check = SourceCheck(defaults: defaults)
+    check.start(first.sites, origin: first.origin) { site in
+        site.name == "a" ? .failed("token=secret") : .working(seconds: 1)
+    }
+    try await finish(check)
+    let reversed = Subscription.merge([b, a])
+    let second = SourceCheck(defaults: other)
+    second.restore(from: reversed)
+    #expect(second.sites.isEmpty)
+    let restored = SourceCheck(defaults: defaults)
+    restored.restore(from: reversed)
+    #expect(restored.failing.map(\.name) == ["a"])
+    let data = try #require(defaults.data(forKey: "sourceCheck.latest.v1"))
+    #expect(!String(decoding: data, as: UTF8.self).contains("secret"))
 }
 
 private actor AskedKeys {

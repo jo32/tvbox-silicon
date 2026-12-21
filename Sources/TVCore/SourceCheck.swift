@@ -43,6 +43,7 @@ import Observation
     /// Which check is current, so a stopped one's late answers land nowhere.
     private var generation = 0
     private let defaults: UserDefaults
+    private var origin: URL?
     /// Whether `sites`/`outcomes` came from the saved snapshot, so a fuller subscription loading later can
     /// top the restore up instead of the first partial match locking the rest out.
     private var restored = false
@@ -62,32 +63,45 @@ import Observation
         let entries: [Entry]
     }
 
+    /// Merging subscriptions can rename a key. Keep its original identity without saving the address.
+    private static func identity(_ site: Site, origin: URL) -> String {
+        PluginChecksum.sha256(Data(SourceHealth.key(site, origin: origin).utf8))
+    }
+
     /// Keeps the finished check for the next launch: a check that completes in the background and is then
     /// killed with the app otherwise loses its results, and opening the page starts over (#8332).
     private func save() {
-        guard let finishedAt else { return }
-        let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline,
-                                entries: sites.compactMap { site in outcomes[site.id].map { Snapshot.Entry(id: site.id, outcome: $0) } })
+        guard let finishedAt, let origin else { return }
+        let entries = sites.compactMap { site -> Snapshot.Entry? in
+            guard var outcome = outcomes[site.id] else { return nil }
+            if case .failed(let message) = outcome {
+                outcome = .failed(String(Diagnostics.redact(message).prefix(256)))
+            }
+            return Snapshot.Entry(id: Self.identity(site, origin: origin), outcome: outcome)
+        }
+        let snapshot = Snapshot(finishedAt: finishedAt, deadline: deadline, entries: entries)
         if let data = try? JSONEncoder().encode(snapshot) { defaults.set(data, forKey: Self.storageKey) }
     }
 
     /// Brings back the saved check against the sources there are now: sources gone since are dropped, and
     /// with none left the page starts a fresh check as before. A check run in this launch is never replaced.
-    public func restore(from current: [Site]) {
+    public func restore(from subscription: Subscription?) {
         guard !running, finishedAt == nil || restored,
               let data = defaults.data(forKey: Self.storageKey),
               let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
-        let byID = Dictionary(current.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        origin = subscription?.origin
+        let byID = subscription.map { config in
+            Dictionary(config.sites.map { (Self.identity($0, origin: config.origin), $0) }, uniquingKeysWith: { first, _ in first })
+        } ?? [:]
         let matched = snapshot.entries.compactMap { entry in byID[entry.id].map { (site: $0, outcome: entry.outcome) } }
-        guard !matched.isEmpty else { return }
         sites = matched.map(\.site)
         outcomes = Dictionary(matched.map { ($0.site.id, $0.outcome) }, uniquingKeysWith: { first, _ in first })
         round = sites
         waiting = []
         rechecking = false
         rechecked = nil
-        deadline = snapshot.deadline
-        finishedAt = snapshot.finishedAt
+        deadline = matched.isEmpty ? nil : snapshot.deadline
+        finishedAt = matched.isEmpty ? nil : snapshot.finishedAt
         restored = true
     }
 
@@ -121,8 +135,9 @@ import Observation
     public func outcome(_ site: Site) -> Outcome? { outcomes[site.id] }
 
     /// Checks `sites` with `probe`, `width` at a time; a check already running stops first.
-    public func start(_ sites: [Site], width: Int = SourceCheck.width, deadline: Int? = nil,
+    public func start(_ sites: [Site], origin: URL? = nil, width: Int = SourceCheck.width, deadline: Int? = nil,
                       probe: @escaping @Sendable (Site) async -> Outcome) {
+        self.origin = origin
         self.sites = sites
         outcomes = [:]
         self.deadline = deadline

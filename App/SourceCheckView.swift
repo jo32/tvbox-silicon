@@ -26,7 +26,7 @@ extension Store {
     func checkSources(_ only: [Site]? = nil) {
         guard let config = subscription else { return }
         let sites = (only ?? orderedSites(config)).filter { !$0.isCloudFiles }
-        sourceCheck.start(sites, deadline: SourceCheckDeadline.current, probe: Self.sourceProbe(config))
+        sourceCheck.start(sites, origin: config.origin, deadline: SourceCheckDeadline.current, probe: Self.sourceProbe(config))
     }
 
     /// Check These Again (#4418): asks only the sources the check listed as not responding, hidden ones too, since
