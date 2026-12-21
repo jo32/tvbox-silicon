@@ -4710,3 +4710,7 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "行動數據";
 "Other Network" = "其他網路";
+"This comic file is no longer on this device. Add it again from its file or address." = "這個漫畫檔案已不在此裝置上。請從檔案或地址重新加入。";
+"This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB)." = "這不是漫畫檔案（ZIP、CBZ、RAR、CBR、7z、CB7 或 EPUB）。";
+"Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)" = "來源或漫畫檔案地址（.js/.py/.jar/.zip/.cbz/.epub）";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own." = "漫畫來源是 Venera 腳本（.js）、TVBox Python 蜘蛛（.py）、Tachiyomi/Mihon 擴充（.jar），或單個漫畫檔案（.zip、.cbz、.rar、.cbr、.7z、.cb7、.epub）。腳本讀取網站；網站內容歸其所有。";
