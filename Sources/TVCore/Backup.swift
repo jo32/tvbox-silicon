@@ -173,6 +173,9 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public var followedTitles: [FollowedTitle] = []
     public var pinnedSources: [String] = []
     public var hiddenSources: [String] = []
+    /// Sources whose titles are kept out of Playback History only (`HiddenHistorySources`, #4497); nil in a backup from
+    /// before they were kept, which then leaves this device's as they are, even on Replace.
+    public var hiddenHistorySources: [String]?
     /// Global Search's own sources (`SearchSources`): the rule's raw value and its list.
     public var searchSourcesMode = SearchSources.Mode.except.rawValue
     public var searchSources: [String] = []
@@ -207,7 +210,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
-             pinnedSources, hiddenSources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
+             pinnedSources, hiddenSources, hiddenHistorySources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
              watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics
     }
 
@@ -230,6 +233,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         followedTitles = c.lossy(.followedTitles)
         pinnedSources = c.lossy(.pinnedSources)
         hiddenSources = c.lossy(.hiddenSources)
+        hiddenHistorySources = c.contains(.hiddenHistorySources) ? c.lossy(.hiddenHistorySources) : nil
         searchSourcesMode = c.value(.searchSourcesMode, SearchSources.Mode.except.rawValue)
         searchSources = c.lossy(.searchSources)
         hiddenLiveSources = c.lossy(.hiddenLiveSources)

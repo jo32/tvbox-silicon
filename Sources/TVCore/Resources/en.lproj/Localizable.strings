@@ -589,6 +589,8 @@
 "Play %@" = "Play %@";
 "Cache Episodes" = "Cache Episodes";
 "Select All" = "Select All";
+"Expand All" = "Expand All";
+"Collapse All" = "Collapse All";
 "Deselect All" = "Deselect All";
 "Download Chapters" = "Download Chapters";
 "Select Chapters to Download" = "Select Chapters to Download";
@@ -1708,6 +1710,7 @@
 "The source returned no details for this comic." = "The source returned no details for this comic.";
 "The source sent something that is not an image." = "The source sent something that is not an image.";
 "This address is not a Venera source list." = "This address is not a Venera source list.";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there.";
 "Not Yet Supported" = "Not Yet Supported";
 "Chapter %@" = "Chapter %@";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own.";
@@ -4110,6 +4113,7 @@
 "This private script is damaged, or was changed after it was encrypted." = "This private script is damaged, or was changed after it was encrypted.";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "Show Who Watched";
+"Show Popular Songs and Albums" = "Show Popular Songs and Albums";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";
@@ -4673,3 +4677,38 @@
 "Not found in music sources" = "Not found in music sources";
 "Play All" = "Play All";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now.";
+"Check Live Sources" = "Check Live Sources";
+"Not checked" = "Not checked";
+"No answer in time" = "No answer in time";
+"%lld channels" = "%lld channels";
+"No channels were found in this playlist." = "No channels were found in this playlist.";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically.";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "Hidden playlists stay in Hide or Show Live TV, where they can be shown again.";
+"Hide %lld Playlists?" = "Hide %lld Playlists?";
+"They stay in Hide or Show Live TV, where they can be shown again." = "They stay in Hide or Show Live TV, where they can be shown again.";
+"%lld not checked" = "%lld not checked";
+"Hide from Playback History" = "Hide from Playback History";
+"Show in Playback History" = "Show in Playback History";
+"Sources in History" = "Sources in History";
+"Detail Description Follows the App's Language" = "Detail Description Follows the App's Language";
+"A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language.";
+"Subtitle Priority" = "Subtitle Priority";
+"English + Simplified Chinese" = "English + Simplified Chinese";
+"English + Traditional Chinese" = "English + Traditional Chinese";
+"Chinese translated from English" = "Chinese translated from English";
+"Chinese (Simplified)" = "Chinese (Simplified)";
+"Chinese (Traditional)" = "Chinese (Traditional)";
+"Other Subtitles" = "Other Subtitles";
+"Priority Order" = "Priority Order";
+"Left Out" = "Left Out";
+"When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off.";
+"Hide Fast Lines" = "Hide Fast Lines";
+"Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible." = "Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible.";
+"Wi-Fi Audio Quality" = "Wi-Fi Audio Quality";
+"Cellular Audio Quality" = "Cellular Audio Quality";
+"Download Audio Quality" = "Download Audio Quality";
+"Follow Default" = "Follow Default";
+"Per Network" = "Per Network";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "Cellular";
+"Other Network" = "Other Network";

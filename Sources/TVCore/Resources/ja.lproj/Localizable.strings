@@ -588,6 +588,8 @@
 "Play %@" = "%@ を再生";
 "Cache Episodes" = "エピソードをキャッシュ";
 "Select All" = "すべて選択";
+"Expand All" = "すべて展開";
+"Collapse All" = "すべて折りたたむ";
 "Deselect All" = "選択をすべて解除";
 "Download Chapters" = "章をダウンロード";
 "Select Chapters to Download" = "ダウンロードする章を選択";
@@ -1705,6 +1707,7 @@
 "The source returned no details for this comic." = "ソースからこの作品の詳細が返ってきませんでした。";
 "The source sent something that is not an image." = "ソースから画像ではないデータが届きました。";
 "This address is not a Venera source list." = "このアドレスは Venera のソースリストではありません。";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "このアドレスは単一のソースではなく、コミックソースリスト（%lld 件）です。「インストール元」に追加しました。そこからインストールするソースを選んでください。";
 "Not Yet Supported" = "未対応";
 "Chapter %@" = "第%@話";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）、TVBox の Python スパイダー（.py）、または Tachiyomi/Mihon 拡張機能（.jar）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
@@ -4110,6 +4113,7 @@
 "This private script is damaged, or was changed after it was encrypted." = "この非公開スクリプトは壊れているか、暗号化された後に変更されています。";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "視聴者を表示";
+"Show Popular Songs and Albums" = "人気の曲とアルバムを表示";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "「見つける」のカバーに、その作品を観た人のアイコンを表示します。オフにするとカバーでは非表示になりますが、作品のページでは引き続き確認できます。";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "このフィードバックには次の内容も一緒に送信されます。診断ログ（開発者のみが見られます）と、「添付情報」に表示される購読リストおよび最近の再生履歴（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」と「診断ログを添付」をオフにしてください。";
@@ -4673,3 +4677,38 @@
 "Not found in music sources" = "音楽ソースに見つかりません";
 "Play All" = "すべて再生";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。「祝日のページ」で、祝日のライブ、映画、音楽を「祝日」タブか、「今すぐ観る」の列に置けます。";
+"Check Live Sources" = "ライブソースをチェック";
+"Not checked" = "未チェック";
+"No answer in time" = "時間内に応答なし";
+"%lld channels" = "%lld チャンネル";
+"No channels were found in this playlist." = "このプレイリストにはチャンネルが見つかりませんでした。";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "各ライブプレイリストにチャンネルを一度だけ問い合わせます（少数ずつ、短い期限付き）。自動で隠すことはありません。";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "隠したプレイリストは「ライブを隠す/表示」に残り、そこで再表示できます。";
+"Hide %lld Playlists?" = "%lld 個のプレイリストを隠しますか？";
+"They stay in Hide or Show Live TV, where they can be shown again." = "それらは「ライブを隠す/表示」に残り、そこで再表示できます。";
+"%lld not checked" = "%lld 件未チェック";
+"Hide from Playback History" = "再生履歴から隠す";
+"Show in Playback History" = "再生履歴に表示";
+"Sources in History" = "再生履歴のソース";
+"Detail Description Follows the App's Language" = "詳細ページのあらすじをアプリの言語に合わせる";
+"A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "詳細ページの作品紹介を、アプリの言語に合わせて簡体字と繁体字の間で変換します。";
+"Subtitle Priority" = "字幕の優先順位";
+"English + Simplified Chinese" = "英語＋簡体字中国語";
+"English + Traditional Chinese" = "英語＋繁体字中国語";
+"Chinese translated from English" = "英語から翻訳された中国語";
+"Chinese (Simplified)" = "簡体字中国語";
+"Chinese (Traditional)" = "繁体字中国語";
+"Other Subtitles" = "その他の字幕";
+"Priority Order" = "優先順位";
+"Left Out" = "自動選択の対象外";
+"When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "動画の再生開始時にその動画の字幕をまだ選んでいない場合、この順位で最初に合う字幕が自動的に選ばれます。ドラッグで並べ替え（Apple TV では長押し）、チェックを外すと対象外になります。「標準に戻す」を選ぶと自動選択はオフになります。";
+"Hide Fast Lines" = "高速回線を非表示";
+"Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible." = "ほかの回線がある場合、「极速」や「流畅」などの高速回線を非表示にします。判別できない回線は表示されます。";
+"Wi-Fi Audio Quality" = "Wi-Fi 再生時の音質";
+"Cellular Audio Quality" = "モバイルデータ再生時の音質";
+"Download Audio Quality" = "ダウンロード音質";
+"Follow Default" = "デフォルトに従う";
+"Per Network" = "ネットワーク別";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "モバイルデータ";
+"Other Network" = "その他のネットワーク";

@@ -155,6 +155,7 @@ struct NovelPageKey: Equatable {
     @ObservationIgnored var heights: [String: CGFloat] = [:]
     /// The longest displacement in the active touch. Tracking the touch must not invalidate the scroll layout.
     @ObservationIgnored var scrollTouchDistance: CGFloat = 0
+    @ObservationIgnored private var progress = NovelLibrary.ReaderProgress()
     @ObservationIgnored private var saved = Date.distantPast
 
     init(_ reading: NovelReading) {
@@ -288,7 +289,7 @@ struct NovelPageKey: Equatable {
                 let target = min(made.count - 1, max(0, Int((Double(made.count) * position).rounded(.down))))
                 scroll(to: position > 0 ? made[target].id : made.first?.id)
             }
-            save(force: true)
+            save(force: true, opening: position, relayout: exact != nil || refresh)
             fetchNeighbours(of: index)
         } catch is CancellationError {
         } catch {
@@ -377,6 +378,7 @@ struct NovelPageKey: Equatable {
         switch turn {
         case .pages:
             let chapter = scrollChapter
+            defer { save(force: true, relayout: true) }
             guard let content = contents[chapter] else {
                 // Chapter text not cached yet: fall back to opening it at the current scroll fraction.
                 var fraction = 0.0
@@ -456,21 +458,27 @@ struct NovelPageKey: Equatable {
         save()
     }
 
-    func save(force: Bool = false) {
+    func save(force: Bool = false, opening: Double? = nil, relayout: Bool = false) {
         guard force || Date().timeIntervalSince(saved) > 2 else { return }
         if pagesLayout {
             guard let place, chapters.indices.contains(place.chapter), let content = contents[place.chapter] else { return }
             saved = Date()
             let length = max(1, NovelTypeStyle.length(content))
-            NovelStore.shared.record(book, chapter: chapters[place.chapter], count: chapters.count, position: Double(place.location) / Double(length), chapters: chapters)
+            record(place.chapter, Double(place.location) / Double(length))
         } else {
             guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at) else { return }
             let line = lines[at]
             guard chapters.indices.contains(line.chapter) else { return }
             saved = Date()
             let count = max(1, counts[line.chapter] ?? 1)
-            NovelStore.shared.record(book, chapter: chapters[line.chapter], count: chapters.count,
-                                     position: Double(line.offset) / Double(count), chapters: chapters, deferDiskWrite: !force)
+            record(line.chapter, Double(line.offset) / Double(count))
+        }
+
+        func record(_ chapter: Int, _ displayed: Double) {
+            guard progress.moved(to: chapter, position: displayed, relayout: relayout) else { return }
+            // Keep the requested fraction on open. The nearest line or character can round it down.
+            NovelStore.shared.record(book, chapter: chapters[chapter], count: chapters.count, position: opening ?? displayed,
+                                     chapters: chapters, deferDiskWrite: !pagesLayout && !force)
         }
     }
 

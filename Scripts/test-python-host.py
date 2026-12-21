@@ -241,6 +241,35 @@ for name, classes in (('g', [{'type_id': '1'}]), ('h', [])):
     home = json.loads(host.handle(json.dumps(dict(session=name, script=recommends, cache=job + '/' + name, api='x', key=name, params={}))))
     if classes: assert json.loads(home['result'])['class'] == classes, home
     else: assert 'page is down' in home['error'], home
+# A comic spider whose homeContent fetched its own list and came back empty (its site could not
+# be reached, fetched with urllib and swallowed) is not asked for homeVideoContent as well, and
+# its empty answer carries the site's failure beside the categories.
+comic = job + '/comic-empty.py'
+with open(comic, 'w') as stream:
+    stream.write("""
+import urllib.request
+from base.spider import Spider
+class Spider(Spider):
+    def homeContent(self, filter):
+        try:
+            self.calls = getattr(self, 'calls', 0) + 1
+            if self.calls == 1:
+                urllib.request.urlopen('http://127.0.0.1:9/newmanga?secret=hidden', timeout=2)
+        except Exception:
+            pass
+        return {'class': [{'type_id': '1', 'type_name': 'all'}], 'list': []}
+    def homeVideoContent(self):
+        return {'list': [{'vod_id': str(self.calls)}]}
+""")
+request = dict(session='comic-empty', kind='comic', script=comic, cache=job + '/comic-empty', api='x', key='comic-empty', params={})
+def read_home(request):
+    return json.loads(json.loads(host.handle(json.dumps(request)))['result'])
+result = read_home(request)
+assert result['class'] and not result['list'] and result['msg'] == 'Network request failed: 127.0.0.1', result
+assert read_home(request)['list'] == [{'vod_id': '2'}]
+video = read_home(dict(request, kind='video', session='comic-control', cache=job + '/ordinary'))
+assert video['list'] == [{'vod_id': '1'}] and 'msg' not in video, video
+assert host.restart('comic')  # Release both fixtures before the session-limit and trim checks.
 # Some scripts declare a bare `class Spider:` without the base class; the base's defaults fill the gaps.
 plain = job + '/plain.py'
 with open(plain, 'w') as stream:

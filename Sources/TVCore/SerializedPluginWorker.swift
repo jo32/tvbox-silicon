@@ -92,6 +92,11 @@ final class SerializedPluginWorker: @unchecked Sendable {
                 let work = Work(resources: resources, json: json, search: search)
                 work.waiters[id] = continuation; work.startHandlers[id] = onStart; pending.append(work)
                 scheduleLocked()
+                if search, pending.last === work {
+                    DispatchQueue.global().asyncAfter(wallDeadline: .now() + searchLimit) { [weak self, weak work] in
+                        if let work { self?.expireQueuedSearch(work) }
+                    }
+                }
                 lock.unlock()
             }
         } onCancel: { self.cancel(id) }
@@ -119,6 +124,18 @@ final class SerializedPluginWorker: @unchecked Sendable {
             Diagnostics.shared.record(.debug, "jar.queue", "abandoned search=\(abandoned.search)")
             DispatchQueue.global(qos: .utility).async { abandon(abandoned.resources, abandoned.id) }
         }
+    }
+
+    private var searchLimit: TimeInterval { PluginPreparation.runtimeReady ? (searchTimeout ?? timeout) : timeout }
+
+    /// A timed-out plugin can still occupy its native slot. Bound the wait for a slot too (#8400),
+    /// without charging a source that never ran or interrupting one that has since started.
+    private func expireQueuedSearch(_ work: Work) {
+        lock.lock()
+        guard let index = pending.firstIndex(where: { $0 === work }) else { lock.unlock(); return }
+        pending.remove(at: index)
+        lock.unlock()
+        for waiter in work.waiters.values { waiter.resume(throwing: TVError.unsupported(PluginQueue.busyMessage)) }
     }
 
     /// A slow call (first preparation, heavy plugin crypto on the interpreter) is not a stuck
@@ -189,7 +206,7 @@ final class SerializedPluginWorker: @unchecked Sendable {
         // A search has a 60 s host deadline; once Java is warm, a plugin ignoring it must not keep its callers
         // waiting the full 900 s (#2865): they fail and the host hears `cancel` sooner. The slot itself stays
         // taken until Java returns (`expire`). Cold startup still gets the long timeout for JVM preparation.
-        let limit = work.search && PluginPreparation.runtimeReady ? (searchTimeout ?? timeout) : timeout
+        let limit = work.search ? searchLimit : timeout
         let timer = DispatchWorkItem { [self, work] in expire(work, after: limit) }
         DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: timer)
         let result = execute(work.resources, abandon == nil ? work.json : Self.tagged(work.json, id: work.id))

@@ -613,7 +613,18 @@ struct BilibiliCommentsView: View {
     #if os(macOS)
     /// The Mac: a dark sheet over a blur of the video's cover, as the video page. The count and the order stay at the
     /// top; each comment is its own block with its replies on a glass plate under it, and the list loads on as it ends.
-    private var macBody: some View {
+    @ViewBuilder private var macBody: some View {
+        let backdrop = BilibiliMacSheetBackdrop(cover: cover, headers: coverHeaders)
+        if #available(macOS 26, *) {
+            macContent.presentationBackground { backdrop }
+        } else {
+            // As in the reader's Contents sheet, keep the window at the content's ideal size and the backdrop
+            // inside it. On macOS 15 the sheet otherwise loops updating its constraints until AppKit aborts (#7039).
+            macContent.fixedSize().background { backdrop }
+        }
+    }
+
+    private var macContent: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 18) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -673,7 +684,6 @@ struct BilibiliCommentsView: View {
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .frame(minWidth: 520, idealWidth: 680, minHeight: 560, idealHeight: 760)
-        .presentationBackground { BilibiliMacSheetBackdrop(cover: cover, headers: coverHeaders) }
     }
 
     @ViewBuilder private func macThread(_ comment: BilibiliAPI.Comment) -> some View {

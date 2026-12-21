@@ -38,6 +38,7 @@ import UniformTypeIdentifiers
             guard !language.isEmpty, let named = Locale.current.localizedString(forIdentifier: language) else { return name }
             return "\(named) · \(name)"
         }
+        var priority: SubtitlePriority.Descriptor?
     }
 
     private(set) var entries: [Entry] = []
@@ -108,6 +109,7 @@ import UniformTypeIdentifiers
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var retries: [String: Task<Void, Never>] = [:]
     /// The first file that loads comes on by itself, unless the viewer chose (or the video has its own on).
+    @ObservationIgnored private var embedded: SubtitlePriority.Descriptor?
     @ObservationIgnored private var automatic = true
     @ObservationIgnored private var generation = UUID()
     /// A late download may populate the shared list, but only the latest choice may select it in a slot.
@@ -229,7 +231,7 @@ import UniformTypeIdentifiers
         generated.end()
         loading?.cancel(); loading = nil
         retries.values.forEach { $0.cancel() }; retries = [:]
-        entries = []; automatic = true; manuallyChoseFile = false; importFailure = nil
+        entries = []; embedded = nil; automatic = true; manuallyChoseFile = false; importFailure = nil
         episode = nil; source = nil; preferredLanguage = nil
         streamedSources = []; selectionRevisions = [:]
         searching?.cancel(); searching = nil
@@ -270,7 +272,7 @@ import UniformTypeIdentifiers
         return revision
     }
 
-    private func choose(_ id: String?, in slot: Slot) {
+    private func choose(_ id: String?, in slot: Slot, ranked: Bool = false) {
         let other: Slot = slot == .primary ? .secondary : .primary
         if let id, selected(in: other) == id {
             // An explicit choice moves the file, so it cannot appear twice over the picture.
@@ -279,7 +281,7 @@ import UniformTypeIdentifiers
             show(in: other)
         }
         if slot == .primary {
-            automatic = false
+            automatic = ranked
             selected = id
             if id != nil { Task { await self.nativeOff() } }
         } else {
@@ -538,14 +540,40 @@ import UniformTypeIdentifiers
             Diagnostics.shared.record(.warning, "subtitles", "external host=\(entries[index].subtitle?.url.host() ?? "-") \(error.localizedDescription)")
             entries[index].state = .failed(error.localizedDescription)
         }
+        if SubtitlePriorityList.isSaved() {
+            for i in entries.indices where !entries[i].imported && entries[i].priority == nil {
+                guard let document = entries[i].document else { continue }
+                let sample = document.cues.prefix(200).lazy.map { $0.text.prefix(400) }.joined(separator: "\n").prefix(40_000)
+                entries[i].priority = .init(language: entries[i].language, title: entries[i].name,
+                                            text: String(sample), kind: .named(entries[i].name))
+            }
+        }
         for slot in [Slot.primary, .secondary] where selected(in: slot) == id { show(in: slot) }
         chooseAutomatically()
+    }
+
+    /// An automatic native pick leaves the door open for a better file that is still loading.
+    func acceptsEmbedded(_ track: SubtitlePriority.Descriptor, list: SubtitlePriorityList) -> Bool {
+        guard !manuallyChoseFile else { return false }
+        embedded = track
+        if let selected, let file = entries.first(where: { $0.id == selected })?.priority {
+            guard automatic, !list.prefersFile(file, over: track) else { return false }
+            self.selected = nil
+            show(in: .primary)
+        }
+        return true
     }
 
     /// The best file (the first, by `SubtitleMatch`) comes on once it has loaded, unless the video shows its own
     /// subtitles or the viewer chose. One that failed gives way to the next.
     private func chooseAutomatically() {
-        guard automatic, let best = bestAutomaticEntry, best.document != nil else { return }
+        guard automatic, let best = bestAutomaticEntry, best.document != nil, selected != best.id else { return }
+        if let list = SubtitlePriorityList.automatic(), let file = best.priority {
+            if case .off? = SubtitleChoice.preference(for: scope, source: source) { return }
+            guard list.prefersFile(file, over: embedded) else { return }
+            choose(best.id, in: .primary, ranked: true)
+            return
+        }
         let active = generation
         Task {
             guard await self.nativeShowing() != true, self.generation == active, self.automatic, self.selected == nil,
@@ -554,12 +582,17 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// The first of the source's files, or the first in the language last picked here (#6818).
+    /// The first of the source's files, or the first in the language last picked here (#6818), else the one the
+    /// viewer's saved subtitle priority picks (#8289).
     private var bestAutomaticEntry: Entry? {
         let offered = entries.filter { entry in
             guard !entry.imported, !isStreamed(entry), entry.id != secondarySelected else { return false }
             if case .failed = entry.state { return false }
             return true
+        }
+        if let list = SubtitlePriorityList.automatic() {
+            let ready = offered.compactMap { entry in entry.priority.map { (entry, $0) } }
+            return list.best(ready, descriptor: { $0.1 }).map { ready[$0].0 }
         }
         if let preferredLanguage, let same = offered.first(where: { TrackLanguage.related($0.language, preferredLanguage) }) { return same }
         return offered.first
