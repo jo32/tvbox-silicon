@@ -252,17 +252,24 @@ from base.spider import Spider
 class Spider(Spider):
     def homeContent(self, filter):
         try:
-            urllib.request.urlopen('http://127.0.0.1:9/newmanga', timeout=2)
+            self.calls = getattr(self, 'calls', 0) + 1
+            if self.calls == 1:
+                urllib.request.urlopen('http://127.0.0.1:9/newmanga?secret=hidden', timeout=2)
         except Exception:
             pass
         return {'class': [{'type_id': '1', 'type_name': 'all'}], 'list': []}
     def homeVideoContent(self):
-        raise AssertionError('homeVideoContent asked after an explicit list')
+        return {'list': [{'vod_id': str(self.calls)}]}
 """)
-home = json.loads(host.handle(json.dumps(dict(session='comic-empty', kind='comic', script=comic,
-                                               cache=job + '/comic-empty', api='x', key='comic-empty', params={}))))
-result = json.loads(home['result'])
-assert result['class'] and result['list'] == [] and 'Network request failed' in result['msg'], home
+request = dict(session='comic-empty', kind='comic', script=comic, cache=job + '/comic-empty', api='x', key='comic-empty', params={})
+def read_home(request):
+    return json.loads(json.loads(host.handle(json.dumps(request)))['result'])
+result = read_home(request)
+assert result['class'] and not result['list'] and result['msg'] == 'Network request failed: 127.0.0.1', result
+assert read_home(request)['list'] == [{'vod_id': '2'}]
+video = read_home(dict(request, kind='video', session='comic-control', cache=job + '/ordinary'))
+assert video['list'] == [{'vod_id': '1'}] and 'msg' not in video, video
+assert host.restart('comic')  # Release both fixtures before the session-limit and trim checks.
 # Some scripts declare a bare `class Spider:` without the base class; the base's defaults fill the gaps.
 plain = job + '/plain.py'
 with open(plain, 'w') as stream:

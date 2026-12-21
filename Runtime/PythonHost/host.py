@@ -269,12 +269,16 @@ def with_site_cookies(prepared):
     prepared.headers['Cookie'] = '; '.join(own + [f'{name}={value}' for name, value in mine.items()])
 
 
+def comic_home():
+    return getattr(getattr(_owner, 'session', None), 'comic_home', False)
+
+
 def send(session, prepared, **options):
     """Record the last upstream failure, bound waits, use the system proxy, add the viewer's cookies, and get past
     Cloudflare's check."""
     with_site_cookies(prepared)
     parts = urlsplit(prepared.url)
-    host = parts.netloc
+    host = (parts.hostname or '') if comic_home() else parts.netloc
     if system_proxy:
         options['proxies'] = with_system_proxy(prepared.url, options.get('proxies'))
     # In an embedded request, the call also ends when the app gives up on the request (cancellation.py).
@@ -291,8 +295,9 @@ def send(session, prepared, **options):
     try:
         response = scope.run(_send, session, prepared, **options) if scope else _send(session, prepared, **options)
     except requests.RequestException as error:
-        record_failure(RemoteFailure(host, 0, f'Network request failed: {error}'))
-        log('PY_HTTP_FAILED', host, error)
+        detail = host if comic_home() else str(error)
+        record_failure(RemoteFailure(host, 0, f'Network request failed: {detail}'))
+        log('PY_HTTP_FAILED', host, type(error).__name__ if comic_home() else error)
         raise
     if clearance_relay and is_challenge(response):
         answer = relayed(session, prepared, options, scope)
@@ -317,18 +322,24 @@ _urlopen = urllib.request.urlopen
 
 
 def urlopen(url, *args, **kwargs):
-    """`urllib.request.urlopen`, recording its failures as `send` records requests': a spider that
-    fetches with urllib and swallows the error answers an empty list, and that answer should still
-    be able to say why (a comic spider's home page, say)."""
+    """Only a comic home needs to explain a swallowed urllib failure."""
+    if not comic_home():
+        return _urlopen(url, *args, **kwargs)
     address = url.full_url if isinstance(url, urllib.request.Request) else str(url)
-    host = urlsplit(address).netloc
+    host = urlsplit(address).hostname or ''
+    scope = cancellation.current()
+    if scope:
+        if len(args) >= 2:
+            args = (args[0], scope.timeout(args[1]), *args[2:])
+        else:
+            kwargs['timeout'] = scope.timeout(kwargs.get('timeout'))
     try:
-        response = _urlopen(url, *args, **kwargs)
+        response = scope.run(_urlopen, url, *args, **kwargs) if scope else _urlopen(url, *args, **kwargs)
     except urllib.error.HTTPError as error:
         record_failure(RemoteFailure(host, error.code, f'The source {host} returned HTTP {error.code}'))
         raise
-    except (urllib.error.URLError, OSError) as error:
-        record_failure(RemoteFailure(host, 0, f'Network request failed: {error}'))
+    except OSError:
+        record_failure(RemoteFailure(host, 0, f'Network request failed: {host}'))
         raise
     if (failure := recorded_failure()) and failure.host == host:
         record_failure(None)
@@ -843,12 +854,14 @@ class Session:
         # loopback proxy, which serves its cover and page images, and answers the same
         # home/category/search/detail/play params as a video spider.
         self.comic = request.get('kind') == 'comic'
-        self.answered = False  # the first answer keeps what init() met (a domain probe, say)
+        self.comic_home = self.comic and request.get('home', not request.get('params'))
+        record_failure(None)
         if not self.music:
             self.runtime.proxy_url = self.start_proxy()
         try:
             with self.owning():
                 self.spider = self.initialize()
+                self.init_failure = recorded_failure() if self.comic_home else None
         except BaseException:
             try:
                 if self.server:
@@ -866,6 +879,10 @@ class Session:
         _owner.session = self
         try:
             yield
+        except OSError:
+            if self.comic_home and recorded_failure():
+                raise recorded_failure() from None
+            raise
         finally:
             _owner.session = previous
 
@@ -1095,9 +1112,9 @@ class Session:
 
     def respond(self, params):
         spider = self.spider
-        if self.answered:
-            record_failure(None)
-        self.answered = True
+        self.comic_home = self.comic and not params
+        record_failure(self.init_failure if self.comic_home else None)
+        self.init_failure = None
         if self.music:
             from base.music_client import SearchFailure
             try:
@@ -1121,11 +1138,8 @@ class Session:
             result = spider.categoryContent(params['t'], params.get('pg') or '1', True, json.loads(params.get('filters') or '{}'))
         else:
             result = parsed(spider.homeContent(True))
-            # A comic spider that answered with a list of its own, empty included, already fetched
-            # its home page (some do the fetch inside homeContent): asking homeVideoContent too
-            # fetches the same page again, and a site that cannot be reached makes the reader
-            # wait through both timeouts before showing anything.
-            if not result.get('list') and not (self.comic and 'list' in result):
+            # Clean empty lists may have recommendations. Don't repeat a failed comic fetch.
+            if not result.get('list') and not (self.comic_home and (recorded_failure() or result.get('msg'))):
                 # Recommendations are optional: when only they fail, the home page keeps its categories.
                 try:
                     videos = parsed(spider.homeVideoContent())
@@ -1135,13 +1149,13 @@ class Session:
                     if not result.get('class'):
                         raise
                     log('PY_HOME_VIDEO_FAILED', error)
-                    if self.comic and not result.get('msg'):
-                        result['msg'] = str(recorded_failure() or error)
+                    if self.comic_home and not result.get('msg'):
+                        result['msg'] = str(recorded_failure() or type(error).__name__)
         if result is None or result == '' or result == {}:
             if recorded_failure():
                 raise recorded_failure()
             result = {}
-        elif isinstance(result, dict) and not result.get('list') and not result.get('url') \
+        elif self.comic_home and isinstance(result, dict) and not result.get('list') and not result.get('url') \
                 and not result.get('pics') and not result.get('msg') and recorded_failure():
             # An empty answer beside its categories: say why it is empty, so the reader shows
             # the site's failure instead of an unexplained empty page.
