@@ -1000,6 +1000,7 @@ private struct DiscoverSeasonPicker: View {
     let current: Int?
     let choose: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationStack {
@@ -1050,7 +1051,7 @@ private struct DiscoverSeasonPicker: View {
         .foregroundStyle(.primary)
         .tint(.accentColor)
         .presentationDetents(seasons.count > 12 ? [.large] : [.medium, .large])
-        .presentationBackground(Color(uiColor: .systemGroupedBackground))
+        .presentationBackground(Color.groupedBackground(colorScheme))
     }
 
     private static func detail(for season: TMDBMatch.SeasonSummary) -> String {
@@ -1099,7 +1100,9 @@ private struct DiscoverSeasonPicker: View {
     private(set) var keyword: String?
     /// The one source the viewer chose to ask, while it is the only one asked.
     private(set) var onlySource: Site?
-    /// The viewer chose a source that is no longer among the sources, so the search is paused.
+    /// The group the viewer chose to ask, by its name, while its sources are the only ones asked.
+    private(set) var onlyGroup: String?
+    /// The viewer chose a source that is no longer among the sources, or a group with none left, so the search is paused.
     private(set) var chosenSourceGone = false
     @ObservationIgnored private var found: [SourceTitleMatch.Candidate] = []
     /// The Watch Now row's order, by source key: the best match comes from the source highest in it.
@@ -1173,16 +1176,17 @@ private struct DiscoverSeasonPicker: View {
 
     /// The viewer set a keyword or a source for the title, or cleared them: kept in the open profile, or only while
     /// Incognito is on, and the title is searched again with them. False when the keyword is refused.
-    @discardableResult func set(keyword text: String, source: TitleSearchOverride.Source?, _ store: Store) -> Bool {
+    @discardableResult func set(keyword text: String, source: TitleSearchOverride.Source?, group: String? = nil, _ store: Store) -> Bool {
         let checked = TitleSearchOverride.keyword(text)
         guard isCurrent, checked != .invalid, source?.isValid != false else { return false }
         if Incognito.shared.remembers {
-            guard TitleSearchOverride.set(keyword: text, source: source, for: titleKey, defaults: Profiles.shared.currentDefaults) else { return false }
+            guard TitleSearchOverride.set(keyword: text, source: source, group: group, for: titleKey,
+                                          defaults: Profiles.shared.currentDefaults) else { return false }
             unsaved = nil
         } else {
             var word: String?
             if case .keyword(let value) = checked { word = value }
-            let entry = TitleSearchOverride.Choice(keyword: word, source: source)
+            let entry = TitleSearchOverride.Choice(keyword: word, source: source, group: group)
             editedPrivately = true
             unsaved = entry.isEmpty ? nil : entry
         }
@@ -1200,8 +1204,13 @@ private struct DiscoverSeasonPicker: View {
         let only = TitleSearchOverride.onlySite(current, in: sites, origin: config.origin)
         let query = TitleSearchOverride.searchKeyword(name, choice: current)
         let asks = current?.source
+        // A group of the viewer's own: its sources are the ones asked, as a single chosen source is.
+        let folders = store.sourceFolders.folders
+        let groupSites = TitleSearchOverride.groupSites(current, in: sites, folders: folders, origin: config.origin)
+        let groupKeys = groupSites.map { Set($0.map { SourceFolders.key($0, origin: config.origin) }) }
         let signature = query + "\u{1F}" + (asks.map { $0.origin + "\u{1F}" + $0.key } ?? "")
-        let unavailable = asks != nil && only == nil
+            + "\u{1F}" + (groupKeys.map { $0.sorted().joined(separator: ",") } ?? "")
+        let unavailable = asks != nil && only == nil || groupSites?.isEmpty == true
         if subscription != identity || searchedWith != signature || chosenSourceGone != unavailable {
             subscription = identity
             searchedWith = signature
@@ -1214,6 +1223,8 @@ private struct DiscoverSeasonPicker: View {
         }
         if keyword != current?.keyword { keyword = current?.keyword }
         if onlySource != only { onlySource = only }
+        let groupName = current?.group.flatMap { id in folders.first { $0.id == id }?.name }
+        if onlyGroup != groupName { onlyGroup = groupName }
         chosenSourceGone = unavailable
         guard !unavailable else { finished = true; return }
         order = Dictionary(store.recommendationSites(config).enumerated().map { ($1.key, $0) }) { first, _ in first }
@@ -1227,6 +1238,9 @@ private struct DiscoverSeasonPicker: View {
             if let asks {
                 // The one source the viewer chose for this title: asked even when Sources to Search leaves it out.
                 search.search(query, config: config) { site in !asks.matches(site, origin: config.origin) }
+            } else if let groupKeys {
+                // The sources of the group chosen for this title, the same way.
+                search.search(query, config: config) { site in !groupKeys.contains(SourceFolders.key(site, origin: config.origin)) }
             } else {
                 search.search(query, config: config) { [store] site in
                     store.leftOutOfSearch(site, origin: config.origin) || AudioSources.isCandidate(site, origin: config.origin)
@@ -1344,9 +1358,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
     @State private var changing = false
     /// The keyword and source this title is searched by (#8141).
     @State private var editingSearch = false
-    #if !os(tvOS)
     @State private var editingRange = false
-    #endif
 
     private var currentMatch: SourceTitleMatch.Candidate? {
         guard let selectedSeason else { return sources.chosen }
@@ -1391,12 +1403,14 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                                     .controlButton()
                                     #endif
                                     .accessibilityIdentifier("discover.sources.search")
-                                    #if !os(tvOS)
                                     // The sources left out of the search may be the ones that have it (owner, 12-20).
                                     Button { editingRange = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
+                                        #if os(tvOS)
+                                        .glassPill()
+                                        #else
                                         .controlButton()
+                                        #endif
                                         .accessibilityIdentifier("discover.sources.range")
-                                    #endif
                                 }
                             }
                             // A source may list the title under another name, or only one source may have it (#8141).
@@ -1423,6 +1437,7 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
         #if os(tvOS)
         .fullScreenCover(isPresented: $changing) { picker.task { sources.start(store) } }
         .fullScreenCover(isPresented: $editingSearch) { titleSearch }
+        .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         #else
         .sheet(isPresented: $editingSearch) { titleSearch.modifier(AppColorScheme(scheme: appColorScheme)) }
         .sheet(isPresented: $changing) {
@@ -1505,12 +1520,11 @@ private struct DiscoverSourcePicker: View {
     /// The name the title is searched by when no keyword is set for it (#8141).
     let searchName: String
     let choose: (SourceTitleMatch.Candidate) -> Void
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(Store.self) private var store
     @State private var editingSearch = false
-    #if !os(tvOS)
     @State private var editingRange = false
-    #endif
 
     var body: some View {
         #if os(tvOS)
@@ -1522,11 +1536,20 @@ private struct DiscoverSourcePicker: View {
                         Spacer()
                         Button(L10n.text("Done")) { dismiss() }.glassPill()
                     }
-                    Button { editingSearch = true } label: {
-                        Label(L10n.text("Search Keyword & Source…"), menuIcon: "slider.horizontal.3")
+                    HStack(spacing: 20) {
+                        Button { editingRange = true } label: {
+                            Label(L10n.text("Sources to Search") + " · " + (store.searchSources.isLimited ? L10n.text("Limited") : L10n.text("All Sources")),
+                                  menuIcon: "checklist")
+                        }
+                        .glassPill()
+                        .accessibilityIdentifier("discover.sources.range")
+                        Button { editingSearch = true } label: {
+                            Label(L10n.text("Search Keyword & Source…"), menuIcon: "slider.horizontal.3")
+                        }
+                        .glassPill()
+                        .accessibilityIdentifier("discover.sources.titleSearch")
                     }
-                    .glassPill()
-                    .accessibilityIdentifier("discover.sources.titleSearch")
+                    .focusSection()
                     DiscoverTitleSearchNote(sources: sources)
                     LazyVStack(spacing: 14) { options }
                 }
@@ -1541,6 +1564,7 @@ private struct DiscoverSourcePicker: View {
         .background { Color.black.ignoresSafeArea() }
         .preferredColorScheme(.dark)
         .fullScreenCover(isPresented: $editingSearch) { titleSearch }
+        .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         #else
         VStack(spacing: 0) {
             header
@@ -1567,7 +1591,7 @@ private struct DiscoverSourcePicker: View {
         #if os(iOS)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .presentationBackground(Color(uiColor: .systemGroupedBackground))
+        .presentationBackground(Color.groupedBackground(colorScheme))
         #else
         .frame(minWidth: 520, idealWidth: 600, minHeight: 480, idealHeight: 580)
         #endif
@@ -1761,9 +1785,8 @@ private struct DiscoverSourceRow: View {
 }
 #endif
 
-#if !os(tvOS)
 /// The Search Range editor over the title's page or its Change Source list. Closed with the range changed, the title's
-/// sources are searched again under it.
+/// sources are searched again under it. Apple TV shows it full screen, as its other pages over these.
 private struct SearchRangeSheet: ViewModifier {
     @Binding var isPresented: Bool
     let sources: DiscoverSources
@@ -1772,14 +1795,16 @@ private struct SearchRangeSheet: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: isPresented) { _, open in if open { revisionAtOpen = store.searchSources.revision } }
-            .sheet(isPresented: $isPresented, onDismiss: {
-                if store.searchSources.revision != revisionAtOpen { sources.restart(store) }
-            }) {
-                SearchSourcesEditor().environment(store)
-            }
+            #if os(tvOS)
+            .fullScreenCover(isPresented: $isPresented, onDismiss: restart) { SearchSourcesEditor().environment(store) }
+            #else
+            .sheet(isPresented: $isPresented, onDismiss: restart) { SearchSourcesEditor().environment(store) }
+            #endif
+    }
+    private func restart() {
+        if store.searchSources.revision != revisionAtOpen { sources.restart(store) }
     }
 }
-#endif
 
 private struct DiscoverDetailBackground: View {
     /// Whether the page plays its trailer by itself (#6905).
@@ -2271,6 +2296,8 @@ struct DiscoverTVActionStyle: ButtonStyle {
     let font: CGFloat
     var corner: CGFloat?
     var padding: CGFloat = 18
+    /// How much focus lifts it: a full-width field lifts less, so it stays inside its page's edges.
+    var lift: CGFloat = 1.06
     func makeBody(configuration: Configuration) -> some View { Action(configuration: configuration, style: self) }
     private struct Action: View {
         let configuration: ButtonStyleConfiguration
@@ -2283,7 +2310,7 @@ struct DiscoverTVActionStyle: ButtonStyle {
                 .foregroundStyle(focused ? Color.black : Color.white)
                 .padding(.horizontal, style.padding).frame(height: style.height)
                 .glassSurface(focused ? .regular.tint(.white.opacity(0.9)).interactive() : .regular.interactive(), in: shape)
-                .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.06 : 1)
+                .scaleEffect(configuration.isPressed ? 0.97 : focused ? style.lift : 1)
                 .shadow(color: .black.opacity(focused ? 0.35 : 0), radius: 16, y: 10)
                 .animation(.easeOut(duration: 0.18), value: focused)
         }
@@ -2306,6 +2333,8 @@ private struct DiscoverTitleSearchSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var keyword = ""
     @State private var source: TitleSearchOverride.Source?
+    /// A group of the viewer's own, picked instead of one source.
+    @State private var group: String?
     @State private var filter = ""
     @State private var loaded = false
     @State private var rejected = false
@@ -2366,11 +2395,14 @@ private struct DiscoverTitleSearchSheet: View {
                             .autocorrectionDisabled()
                             .accessibilityIdentifier("discover.titleSearch.filter")
                     }
-                    row(L10n.text("All Sources"), checked: source == nil) { source = nil }
+                    row(L10n.text("All Sources"), checked: source == nil && group == nil) { source = nil; group = nil }
+                    ForEach(groups, id: \.folder.id) { item in
+                        row(item.folder.name, icon: "folder", checked: group == item.folder.id) { group = item.folder.id; source = nil }
+                    }
                     if let origin = store.subscription?.origin {
                         ForEach(Array(listed.enumerated()), id: \.offset) { _, site in
-                            row(SourceLabel(site.name).text, checked: source?.matches(site, origin: origin) == true) {
-                                source = TitleSearchOverride.Source(site, origin: origin)
+                            row(SourceLabel(site.name).text, checked: group == nil && source?.matches(site, origin: origin) == true) {
+                                source = TitleSearchOverride.Source(site, origin: origin); group = nil
                             }
                         }
                     }
@@ -2447,12 +2479,11 @@ private struct DiscoverTitleSearchSheet: View {
                                     Image(systemName: "magnifyingglass").font(.system(size: 32, weight: .semibold))
                                     Text(keyword.isEmpty ? defaultName : keyword).font(.system(size: 34, weight: .medium)).lineLimit(1)
                                         .opacity(keyword.isEmpty ? 0.5 : 1)
-                                    Spacer(minLength: 20)
-                                    Image(systemName: "pencil").font(.system(size: 26, weight: .semibold)).opacity(0.6)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .buttonStyle(DiscoverTVActionStyle(height: 104, font: 34, padding: 40))
+                            // A slight lift: at the full width the usual one ran past the page's edges and was cut off.
+                            .buttonStyle(DiscoverTVActionStyle(height: 104, font: 34, padding: 40, lift: 1.012))
                             .focused($tvFocus, equals: .keyword)
                             .accessibilityIdentifier("discover.titleSearch.keyword")
                             Text(keywordNote).font(.system(size: 23))
@@ -2460,6 +2491,21 @@ private struct DiscoverTitleSearchSheet: View {
                                 .padding(.leading, 40)
                         }
                         .focusSection()
+                        // The viewer's own groups, as Search Range lists them on iPhone: picking one asks its sources alone
+                        // (owner, 12-22).
+                        if !groups.isEmpty {
+                            VStack(alignment: .leading, spacing: 18) {
+                                tvHeading(L10n.text("Groups"))
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 32), count: 4), spacing: 32) {
+                                    ForEach(groups, id: \.folder.id) { item in
+                                        TitleSearchSourceCard(label: nil, group: (item.folder.name, item.count),
+                                                              selected: group == item.folder.id) { group = item.folder.id; source = nil }
+                                    }
+                                }
+                                .padding(.top, 10)
+                            }
+                            .focusSection()
+                        }
                         VStack(alignment: .leading, spacing: 18) {
                             HStack(alignment: .firstTextBaseline, spacing: 24) {
                                 tvHeading(L10n.text("Sources to Ask"))
@@ -2473,15 +2519,16 @@ private struct DiscoverTitleSearchSheet: View {
                                 }
                             }
                             Text(rejected ? L10n.text("This source can’t be saved. Choose another source or reset to default.")
-                                          : L10n.text("A source chosen here is the only one asked for this title, even when Sources to Search leaves it out."))
+                                          : L10n.text("A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out."))
                                 .font(.system(size: 23))
                                 .foregroundStyle(rejected ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.white.opacity(0.5)))
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 32), count: 4), spacing: 32) {
-                                TitleSearchSourceCard(label: nil, selected: source == nil) { source = nil }
+                                TitleSearchSourceCard(label: nil, selected: source == nil && group == nil) { source = nil; group = nil }
                                 if let origin = store.subscription?.origin {
                                     ForEach(Array(listed.enumerated()), id: \.offset) { _, site in
-                                        TitleSearchSourceCard(label: SourceLabel(site.name), selected: source?.matches(site, origin: origin) == true) {
-                                            source = TitleSearchOverride.Source(site, origin: origin)
+                                        TitleSearchSourceCard(label: SourceLabel(site.name),
+                                                              selected: group == nil && source?.matches(site, origin: origin) == true) {
+                                            source = TitleSearchOverride.Source(site, origin: origin); group = nil
                                         }
                                     }
                                 }
@@ -2526,9 +2573,19 @@ private struct DiscoverTitleSearchSheet: View {
     }
     #endif
 
-    private var isDefault: Bool { checked == .cleared && source == nil }
+    private var isDefault: Bool { checked == .cleared && source == nil && group == nil }
 
-    private func reset() { keyword = ""; source = nil; rejected = false }
+    private func reset() { keyword = ""; source = nil; group = nil; rejected = false }
+
+    /// The viewer's own groups that hold a source this title could be asked on, with how many.
+    private var groups: [(folder: SourceFolder, count: Int)] {
+        guard let origin = store.subscription?.origin else { return [] }
+        let keys = Set(askable.map { SourceFolders.key($0, origin: origin) })
+        return store.sourceFolders.folders.compactMap { folder in
+            let count = folder.keys.filter(keys.contains).count
+            return count > 0 || folder.id == group ? (folder, count) : nil
+        }
+    }
 
     private func load() {
         guard !loaded else { return }
@@ -2536,12 +2593,13 @@ private struct DiscoverTitleSearchSheet: View {
         let saved = sources.choice
         keyword = saved?.keyword ?? ""
         source = saved?.source
+        group = saved?.group
     }
 
-    private func row(_ title: String, checked: Bool, choose: @escaping () -> Void) -> some View {
+    private func row(_ title: String, icon: String = "server.rack", checked: Bool, choose: @escaping () -> Void) -> some View {
         Button(action: choose) {
             HStack {
-                Label(title, menuIcon: "server.rack").foregroundStyle(.primary).lineLimit(1)
+                Label(title, menuIcon: icon).foregroundStyle(.primary).lineLimit(1)
                 Spacer(minLength: 8)
                 if checked { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
             }
@@ -2553,7 +2611,7 @@ private struct DiscoverTitleSearchSheet: View {
 
     private func save() {
         guard sources.isCurrent else { dismiss(); return }
-        guard sources.set(keyword: keyword, source: source, store) else { rejected = true; return }
+        guard sources.set(keyword: keyword, source: group == nil ? source : nil, group: group, store) else { rejected = true; return }
         dismiss()
     }
 }
@@ -2562,8 +2620,10 @@ private struct DiscoverTitleSearchSheet: View {
 /// A source on the TV's Search This Title page: its emoji, or its first letter on a colour of its own, and its name;
 /// the chosen one ringed in the accent and ticked. Focused, it lifts onto white as the page's other buttons do.
 private struct TitleSearchSourceCard: View {
-    /// Nil for All Sources.
+    /// Nil for All Sources and for a group.
     let label: SourceLabel?
+    /// One of the viewer's own groups: its name and how many of its sources can be asked.
+    var group: (name: String, count: Int)? = nil
     let selected: Bool
     let choose: () -> Void
 
@@ -2574,9 +2634,11 @@ private struct TitleSearchSourceCard: View {
             HStack(spacing: 18) {
                 glyph
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(label.map { $0.title } ?? L10n.text("All Sources")).font(.system(size: 27, weight: .semibold))
+                    Text(group?.name ?? label.map { $0.title } ?? L10n.text("All Sources")).font(.system(size: 27, weight: .semibold))
                         .lineLimit(2).minimumScaleFactor(0.8)
-                    if let tags = label?.parts, !tags.isEmpty {
+                    if let group {
+                        Text(L10n.text("%lld sources", group.count)).font(.system(size: 20)).opacity(0.55).lineLimit(1)
+                    } else if let tags = label?.parts, !tags.isEmpty {
                         Text(tags.joined(separator: " · ")).font(.system(size: 20)).opacity(0.55).lineLimit(1)
                     }
                 }
@@ -2592,7 +2654,9 @@ private struct TitleSearchSourceCard: View {
 
     @ViewBuilder private var glyph: some View {
         let size: CGFloat = 60
-        if let label {
+        if group != nil {
+            GlyphTile(symbol: "k-folder-blue", tint: .blue, size: size)
+        } else if let label {
             let tint = Self.palette[label.title.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % Self.palette.count]
             Text(label.symbol ?? String(label.title.prefix(1)).uppercased())
                 .font(.system(size: label.symbol == nil ? 28 : 30, weight: .bold)).foregroundStyle(.white)
@@ -2655,9 +2719,22 @@ private struct DiscoverTitleSearchNote: View {
         }
         if let site = sources.onlySource {
             Text(L10n.text("Asking only %@", SourceLabel(site.name).text)).font(.footnote).foregroundStyle(.secondary)
+        } else if !sources.chosenSourceGone, let group = sources.onlyGroup {
+            Text(L10n.text("Asking only the sources in %@", group)).font(.footnote).foregroundStyle(.secondary)
         } else if sources.chosenSourceGone {
             Text(L10n.text("The selected source is unavailable. Choose another source or reset to default to search again."))
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }
 }
+
+#if os(iOS)
+extension Color {
+    /// The grouped background in `scheme`, fixed. A sheet's background resolves in the presenting page's scheme, and
+    /// the detail page takes its scheme from the poster art: over light art the sheet was white while its rows, in the
+    /// app's dark scheme, stayed dark, and its title and Done were white on white (owner, 12-22).
+    static func groupedBackground(_ scheme: ColorScheme) -> Color {
+        Color(uiColor: UIColor.systemGroupedBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)))
+    }
+}
+#endif

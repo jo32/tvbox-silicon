@@ -4783,3 +4783,6 @@
 "Books" = "책";
 "Audiobooks" = "오디오북";
 "Their chapters are recordings, which play in the music player." = "챕터가 녹음이라 음악 플레이어에서 재생됩니다.";
+"Asking only the sources in %@" = "%@의 소스에만 묻는 중";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "여기서 고른 소스나 그룹만 이 작품을 검색할 때 쓰입니다. 검색할 소스에서 빠져 있어도 마찬가지입니다.";
+"Groups" = "그룹";

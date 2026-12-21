@@ -4783,3 +4783,6 @@
 "Books" = "本";
 "Audiobooks" = "オーディオブック";
 "Their chapters are recordings, which play in the music player." = "章は音声で、ミュージックプレーヤーで再生されます。";
+"Asking only the sources in %@" = "「%@」のソースだけに問い合わせ中";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "ここで選んだソースまたはグループだけがこの作品の検索に使われます。「検索するソース」から外れていても使われます。";
+"Groups" = "グループ";

@@ -4781,3 +4781,6 @@
 "Books" = "书籍";
 "Audiobooks" = "听书";
 "Their chapters are recordings, which play in the music player." = "这些书源的章节是音频，在音乐播放器里播放。";
+"Asking only the sources in %@" = "只问「%@」里的来源";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "这里选的来源或分组会是这部作品唯一搜索的对象，即使它不在「搜索范围」里。";
+"Groups" = "分组";

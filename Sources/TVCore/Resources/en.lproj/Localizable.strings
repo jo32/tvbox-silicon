@@ -4783,3 +4783,6 @@
 "Books" = "Books";
 "Audiobooks" = "Audiobooks";
 "Their chapters are recordings, which play in the music player." = "Their chapters are recordings, which play in the music player.";
+"Asking only the sources in %@" = "Asking only the sources in %@";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out.";
+"Groups" = "Groups";
