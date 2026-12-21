@@ -589,6 +589,8 @@
 "Play %@" = "Play %@";
 "Cache Episodes" = "Cache Episodes";
 "Select All" = "Select All";
+"Expand All" = "Expand All";
+"Collapse All" = "Collapse All";
 "Deselect All" = "Deselect All";
 "Download Chapters" = "Download Chapters";
 "Select Chapters to Download" = "Select Chapters to Download";
