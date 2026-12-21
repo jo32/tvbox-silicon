@@ -4650,3 +4650,13 @@
 "Licensed" = "Licensed";
 "Upcoming" = "Upcoming";
 "This source lists no categories." = "This source lists no categories.";
+
+/* Holiday themes and Watch Now's holiday row */
+"Christmas" = "Christmas";
+"New Year" = "New Year";
+"Spring Festival" = "Spring Festival";
+"Holiday Themes" = "Holiday Themes";
+"Hide Holiday Row" = "Hide Holiday Row";
+"Holiday Subscriptions" = "Holiday Subscriptions";
+"Holiday Picks" = "Holiday Picks";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one.";

@@ -4648,3 +4648,13 @@
 "Licensed" = "已獲授權";
 "Upcoming" = "即將連載";
 "This source lists no categories." = "這個來源沒有列出分類。";
+
+/* Holiday themes and Watch Now's holiday row */
+"Christmas" = "聖誕";
+"New Year" = "新年";
+"Spring Festival" = "新春";
+"Holiday Themes" = "節日主題";
+"Hide Holiday Row" = "隱藏節日列";
+"Holiday Subscriptions" = "節日訂閱";
+"Holiday Picks" = "節日片單";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "在聖誕、新年、新春等節日期間，App 會換上節日的配色和裝飾，節日過後恢復你的主題。在下方選擇一個主題，可在下個節日前關閉目前的節日主題。";

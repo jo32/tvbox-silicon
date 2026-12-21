@@ -727,8 +727,12 @@ struct Backdrop: View {
         return Color(light: light, dark: dark)
     }
     var body: some View {
-        // Flat canvas in the colour theme (Classic: navy / cool white); artwork supplies the rest of the colour.
-        ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark).ignoresSafeArea()
+        // Flat canvas in the colour theme (Classic: navy / cool white); artwork supplies the rest of the colour. A
+        // holiday theme scatters its ornaments over it.
+        let theme = ColorThemes.shared.current
+        ThemeCanvas(palette: theme.palette, dark: scheme == .dark)
+            .overlay { if let festival = theme.festival { FestivalOrnaments(style: festival, dark: scheme == .dark) } }
+            .ignoresSafeArea()
     }
 }
 

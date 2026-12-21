@@ -36,6 +36,8 @@ struct WatchNowPhonePage: View {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: heroHeight)
                         }
                         LazyVStack(alignment: .leading, spacing: 30) {
+                            // A holiday's greeting and picks lead the rows while it lasts.
+                            FestivalShelf()
                             rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
                         }
                     }
@@ -66,6 +68,7 @@ struct WatchNowPhonePage: View {
             #endif
             .task(id: entries.map(\.id)) { await hero.load(entries) }
         }
+        .festivalCelebration()
         #if os(macOS)
         // As Discover: no title, and no toolbar band without a hero either.
         .navigationTitle("")

@@ -29,6 +29,8 @@ struct WatchNowTVPage: View {
                             if !entries.isEmpty {
                                 WatchNowTVHero(entries: entries, state: hero).frame(width: proxy.size.width, height: heroHeight)
                             }
+                            // A holiday's greeting and picks lead the rows while it lasts.
+                            FestivalShelf()
                             rows
                         }
                         // Without the hero (nothing watched yet) the first row would sit under the sidebar's Watch Now
@@ -54,6 +56,7 @@ struct WatchNowTVPage: View {
             }
             .task(id: entries.map(\.id)) { await hero.load(entries) }
         }
+        .festivalCelebration()
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()

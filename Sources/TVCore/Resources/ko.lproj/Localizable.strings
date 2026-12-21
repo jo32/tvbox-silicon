@@ -4650,3 +4650,13 @@
 "Licensed" = "정식 라이선스";
 "Upcoming" = "연재 예정";
 "This source lists no categories." = "이 소스에는 카테고리가 없습니다.";
+
+/* Holiday themes and Watch Now's holiday row */
+"Christmas" = "크리스마스";
+"New Year" = "새해";
+"Spring Festival" = "춘절";
+"Holiday Themes" = "명절 테마";
+"Hide Holiday Row" = "명절 행 가리기";
+"Holiday Subscriptions" = "명절 구독";
+"Holiday Picks" = "명절 추천작";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "크리스마스, 새해, 춘절 같은 명절 동안 앱이 명절의 색과 장식으로 바뀌고, 명절이 끝나면 내 테마로 돌아옵니다. 아래에서 테마를 고르면 다음 명절까지 명절 테마가 꺼집니다.";
