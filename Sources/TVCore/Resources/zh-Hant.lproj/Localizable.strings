@@ -4753,3 +4753,16 @@
 "Unlock Line" = "解除線路鎖定";
 "Forget Remembered Line" = "清除記住的線路";
 "%@ podcasts have new episodes" = "%@ 個播客有新集";
+"Search Keyword & Source…" = "搜尋詞與片源…";
+"Searching by “%@”" = "正在按「%@」搜尋";
+"Asking only %@" = "只搜尋 %@";
+"The source chosen for this title is no longer among your sources, so every source was asked." = "為這部作品指定的片源已不在你的來源裡，已改為搜尋全部來源。";
+"Search This Title" = "搜尋這部作品";
+"Search Keyword" = "搜尋詞";
+"Up to %lld characters, on one line." = "最多 %lld 個字，且只能一行。";
+"Leave it blank to search by the title's name, %@." = "留空則按作品名「%@」搜尋。";
+"Incognito is on: this is used until the app quits and isn't saved." = "無痕模式已開啟：本次設定只用到退出 App，不會儲存。";
+"Filter Sources" = "篩選來源";
+"Sources to Ask" = "要搜尋的來源";
+"A source chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "這裡選的片源會是這部作品唯一搜尋的來源，即使它不在「搜尋範圍」裡。";
+"Reset to Default" = "恢復預設";

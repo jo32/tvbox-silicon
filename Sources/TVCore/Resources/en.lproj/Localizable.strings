@@ -4755,3 +4755,16 @@
 "Unlock Line" = "Unlock Line";
 "Forget Remembered Line" = "Forget Remembered Line";
 "%@ podcasts have new episodes" = "%@ podcasts have new episodes";
+"Search Keyword & Source…" = "Search Keyword & Source…";
+"Searching by “%@”" = "Searching by “%@”";
+"Asking only %@" = "Asking only %@";
+"The source chosen for this title is no longer among your sources, so every source was asked." = "The source chosen for this title is no longer among your sources, so every source was asked.";
+"Search This Title" = "Search This Title";
+"Search Keyword" = "Search Keyword";
+"Up to %lld characters, on one line." = "Up to %lld characters, on one line.";
+"Leave it blank to search by the title's name, %@." = "Leave it blank to search by the title's name, %@.";
+"Incognito is on: this is used until the app quits and isn't saved." = "Incognito is on: this is used until the app quits and isn't saved.";
+"Filter Sources" = "Filter Sources";
+"Sources to Ask" = "Sources to Ask";
+"A source chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "A source chosen here is the only one asked for this title, even when Sources to Search leaves it out.";
+"Reset to Default" = "Reset to Default";
