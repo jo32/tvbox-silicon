@@ -186,7 +186,18 @@ struct MangaSourceBrowse: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        // The switch and this load logged nothing, so a hang after switching sources left the
+        // diagnostic log with only the previous source's calls.
+        Diagnostics.shared.record(.info, "manga.browse", "source=\(source) info load started")
+        do {
+            info = try await MangaRuntime.shared.info(source)
+            Diagnostics.shared.record(.info, "manga.browse", "source=\(source) info load ok explore=\(info?.explore.count ?? 0)")
+        } catch is CancellationError {
+            return
+        } catch {
+            failure = error.mangaMessage
+            Diagnostics.shared.record(.error, "manga.browse", "source=\(source) info load failed: \(error.localizedDescription.prefix(300))")
+        }
         if page == 0, let info, let pin = store.pinnedTabs.firstPinned(Array(info.explore.enumerated()), scope: explorePinScope, id: { "\($0.offset)" }) {
             page = pin.offset
         }
@@ -237,7 +248,7 @@ struct MangaSourceBrowse: View {
             if let info, info.explore.count > 1 {
                 SourceStrip(items: orderedExplore(info).map { .init(id: "\($0.offset)", name: info.text($0.element.title),
                                                                    pinned: store.pinnedTabs.contains(scope: explorePinScope, id: "\($0.offset)")) },
-                            selection: "\(page)", select: { page = Int($0) ?? 0 },
+                            selection: "\(page)", select: { page = Int($0) ?? 0; Diagnostics.shared.record(.info, "manga.browse", "source=\(source) explore page=\(page) selected") },
                             actions: { id in AnyView(PinTabButton(pinned: store.pinnedTabs.contains(scope: explorePinScope, id: id)) {
                                 store.pinnedTabs.toggle(scope: explorePinScope, id: id)
                                 if store.pinnedTabs.contains(scope: explorePinScope, id: id) { page = Int(id) ?? 0 }
@@ -327,10 +338,16 @@ struct MangaSourceBrowse: View {
         do {
             let result = try await MangaRuntime.shared.explore(source, page: requested, cursor: nil)
             await MangaImages.shared.prepareCovers(source: source, urls: result.shelves.flatMap { $0.comics.map(\.cover) })
+            // A slower load for a page already left must not overwrite the page now shown (or
+            // mark it loaded with the old page's shelves, which then never refetches).
+            guard !Task.isCancelled, requested == page else { return }
             shelves = result.shelves
             shelvesLoaded = true
             loadedPage = requested
+        } catch is CancellationError {
+            return
         } catch {
+            guard requested == page else { return }
             // Not this page any more: going back to the page held before must fetch it again, not show
             // this failure as its shelves.
             shelves = []; shelfFailure = error.mangaMessage; loadedPage = nil
@@ -422,7 +439,18 @@ struct MangaCategoriesView: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        // The switch and this load logged nothing, so a hang after switching sources left the
+        // diagnostic log with only the previous source's calls.
+        Diagnostics.shared.record(.info, "manga.browse", "source=\(source) info load started")
+        do {
+            info = try await MangaRuntime.shared.info(source)
+            Diagnostics.shared.record(.info, "manga.browse", "source=\(source) info load ok explore=\(info?.explore.count ?? 0)")
+        } catch is CancellationError {
+            return
+        } catch {
+            failure = error.mangaMessage
+            Diagnostics.shared.record(.error, "manga.browse", "source=\(source) info load failed: \(error.localizedDescription.prefix(300))")
+        }
     }
 }
 
@@ -930,7 +958,20 @@ private struct MangaSourceSwitch: View {
     @State private var store = MangaStore.shared
     var body: some View {
         Menu {
-            Picker(L10n.text("Comic Sources"), selection: Binding(get: { store.currentSource?.key ?? "" }, set: { store.selectedSource = $0 })) {
+            Picker(L10n.text("Comic Sources"), selection: Binding(get: { store.currentSource?.key ?? "" }, set: { key in
+                // This menu lives inside the browse view, whose identity is the chosen source:
+                // applying the choice at once tears the menu's host down while it dismisses,
+                // which occasionally froze the app after the explore strip had been scrolled
+                //. Apply it once the menu is gone, as Discovery's source sheet does
+                // with its onDismiss.
+                guard key != store.currentSource?.key else { return }
+                Diagnostics.shared.record(.info, "manga.switch", "source switch requested to=\(key)")
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    store.selectedSource = key
+                    Diagnostics.shared.record(.info, "manga.switch", "source switch applied to=\(key)")
+                }
+            })) {
                 ForEach(store.sources) { Text(ContentText.display($0.name)).tag($0.key) }
             }
             .pickerStyle(.inline)
