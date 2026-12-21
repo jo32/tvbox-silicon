@@ -154,7 +154,7 @@ private func scratchFolder() throws -> URL {
     #expect(ImportedFiles.contains(named: added))
     #expect(new.lastPathComponent == added)
 
-    batch.restoreAll()
+    try batch.restoreAll()
     #expect(try ImportedFiles.data(at: original) == Data("original".utf8))
     #expect(!ImportedFiles.contains(named: added))
     #expect(!FileManager.default.fileExists(atPath: try #require(ImportedFiles.file(named: added)).path))
@@ -175,12 +175,12 @@ private func scratchFolder() throws -> URL {
     let batch = ImportedFiles.Batch()
     _ = try batch.add(try pickedFile(folder, "a2.js", "a2"), as: first)
     _ = try batch.add(try pickedFile(folder, "b2.js", "b2"), as: second)
-    batch.restore([b])
+    try batch.restore([b])
     #expect(try ImportedFiles.data(at: a) == Data("a2".utf8))
     #expect(try ImportedFiles.data(at: b) == Data("b1".utf8))
     batch.finish()
     // After finish nothing is put back any more.
-    batch.restoreAll()
+    try batch.restoreAll()
     #expect(try ImportedFiles.data(at: a) == Data("a2".utf8))
 }
 
@@ -195,7 +195,7 @@ private func scratchFolder() throws -> URL {
     _ = try batch.add(try pickedFile(folder, "b.json", "one"), as: name)
     // Letter case names the same file.
     _ = try batch.add(try pickedFile(folder, "c.json", "two"), as: name.uppercased())
-    batch.restoreAll()
+    try batch.restoreAll()
     batch.finish()
     #expect(try ImportedFiles.data(at: address) == Data("before".utf8))
 }
@@ -210,7 +210,26 @@ private func scratchFolder() throws -> URL {
     let batch = ImportedFiles.Batch()
     #expect(throws: (any Error).self) { try batch.add(folder.appending(path: "missing.json"), as: name) }
     #expect(try ImportedFiles.data(at: address) == Data("before".utf8))
-    batch.restoreAll()
+    try batch.restoreAll()
     batch.finish()
     #expect(try ImportedFiles.data(at: address) == Data("before".utf8))
+}
+
+@Test func failedRecoveryKeepsBothFilesAndReplaceUsesStoredAddress() throws {
+    let folder = try scratchFolder()
+    let name = "old-\(UUID()).json"
+    let original = try ImportedFiles.add(try pickedFile(folder, name, "old"))
+    let batch = ImportedFiles.Batch()
+    defer {
+        ImportedFiles.remove(original.absoluteString)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.removeItem(at: batch.backups)
+    }
+    let updated = try batch.add(try pickedFile(folder, "new", "new"), as: name.uppercased())
+    #expect(updated == original)
+    batch.restoreBackup = { _, _ in throw CocoaError(.fileWriteNoPermission) }
+    #expect(throws: CocoaError.self) { try batch.restoreAll() }
+    batch.finish()
+    #expect(try ImportedFiles.data(at: original) == Data("new".utf8))
+    #expect(try Data(contentsOf: batch.backups.appending(path: name)) == Data("old".utf8))
 }

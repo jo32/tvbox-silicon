@@ -3602,7 +3602,7 @@ struct AddSourceSheet: View {
             focused = autofocus
         }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
-            Task {
+            store.importConflicts.start(conflictPresenter) {
                 // Cancelling the picker or the question about a clashing name keeps the sheet open as it was (#1682).
                 switch await store.importSubscriptionFiles(result, group: chosenGroup, presenter: conflictPresenter) {
                 case .imported: dismiss()

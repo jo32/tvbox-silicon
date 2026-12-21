@@ -118,7 +118,11 @@ public enum ImportedFiles {
         }
 
         private var entries: [Entry] = []
-        private let backups: URL
+        let backups: URL
+        private var recoveryFailed = false
+        var restoreBackup: (URL, URL) throws -> Void = { backup, destination in
+            try Data(contentsOf: backup).write(to: destination, options: .atomic)
+        }
 
         public init() {
             backups = ImportedFiles.directory.appending(path: ".replaced-" + UUID().uuidString, directoryHint: .isDirectory)
@@ -127,7 +131,8 @@ public enum ImportedFiles {
         /// Copies `file` in under `name` (default: its own stored name), as `ImportedFiles.add` does, first setting
         /// aside a copy of that name. When reading or writing fails, nothing stored changes.
         public func add(_ file: URL, as name: String?) throws -> URL {
-            let (name, data) = try ImportedFiles.contents(of: file, as: name)
+            let (requested, data) = try ImportedFiles.contents(of: file, as: name)
+            let name = ImportedFiles.names().first { $0.lowercased() == requested.lowercased() } ?? requested
             let manager = FileManager.default
             try manager.createDirectory(at: ImportedFiles.directory, withIntermediateDirectories: true)
             var replaced: (name: String, backup: URL)?
@@ -153,24 +158,32 @@ public enum ImportedFiles {
 
         /// Puts back the files behind `addresses` as they were before this import: a replaced copy is restored, a
         /// new file is removed. Addresses this import did not write are left alone.
-        public func restore(_ addresses: [URL]) {
+        public func restore(_ addresses: [URL]) throws {
             let names = Set(addresses.map { $0.lastPathComponent.lowercased() })
-            let manager = FileManager.default
+            var failure: Error?
             for entry in entries where names.contains(entry.name.lowercased()) {
-                try? manager.removeItem(at: ImportedFiles.directory.appending(path: entry.name))
-                if let replaced = entry.replaced {
-                    try? manager.moveItem(at: replaced.backup, to: ImportedFiles.directory.appending(path: replaced.name))
-                }
+                let destination = ImportedFiles.directory.appending(path: entry.name)
+                do {
+                    if let replaced = entry.replaced {
+                        try restoreBackup(replaced.backup, destination)
+                    } else {
+                        try FileManager.default.removeItem(at: destination)
+                    }
+                } catch { failure = error }
             }
             entries.removeAll { names.contains($0.name.lowercased()) }
+            if let failure {
+                recoveryFailed = true
+                throw failure
+            }
         }
 
-        /// Puts back every file this import wrote.
-        public func restoreAll() { restore(entries.map { ImportedFiles.address($0.name) }) }
+        public func restoreAll() throws { try restore(entries.map { ImportedFiles.address($0.name) }) }
 
-        /// Keeps what this import wrote and throws the set-aside copies away.
+        /// Leave recovery copies intact if any rollback failed.
         public func finish() {
             entries.removeAll()
+            guard !recoveryFailed else { return }
             try? FileManager.default.removeItem(at: backups)
         }
     }
@@ -242,7 +255,7 @@ public enum ImportedFiles {
             let clash = taken.contains(name.lowercased())
             let kept = clash ? (availableName(for: name, taken: taken) ?? name) : name
             taken.insert(kept.lowercased())
-            items.append(Plan.Item(name: name, isConflict: clash, keptName: kept))
+            items.append(Plan.Item(name: existing.first { $0.lowercased() == name.lowercased() } ?? name, isConflict: clash, keptName: kept))
         }
         let siblings = items.indices.filter { index in
             guard let subscription, index != subscription else { return false }

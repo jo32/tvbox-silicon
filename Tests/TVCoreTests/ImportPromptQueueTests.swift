@@ -15,6 +15,7 @@ private enum Choice: Equatable, Sendable { case replace, keepBoth, cancel }
 @MainActor @Test func promptsAreShownOneAtATimeAndOnlyByThePageThatAsked() async throws {
     let queue = PromptQueue<String, Choice>(fallback: .cancel)
     let sheet = UUID(), page = UUID()
+    queue.appear(sheet); queue.appear(page)
     let first = Task { await queue.ask("first", presenter: sheet) }
     await settle(queue, count: 1)
     let second = Task { await queue.ask("second", presenter: page) }
@@ -40,6 +41,7 @@ private enum Choice: Equatable, Sendable { case replace, keepBoth, cancel }
 @MainActor @Test func aPromptIsAnsweredOnceAndLaterAnswersChangeNothing() async throws {
     let queue = PromptQueue<String, Choice>(fallback: .cancel)
     let page = UUID()
+    queue.appear(page)
     let first = Task { await queue.ask("first", presenter: page) }
     await settle(queue, count: 1)
     let second = Task { await queue.ask("second", presenter: page) }
@@ -64,6 +66,7 @@ private enum Choice: Equatable, Sendable { case replace, keepBoth, cancel }
 @MainActor @Test func aQuestionWaitingBehindAnotherIsNotShownUntilItsTurn() async throws {
     let queue = PromptQueue<String, Choice>(fallback: .cancel)
     let sheet = UUID(), page = UUID()
+    queue.appear(sheet); queue.appear(page)
     let first = Task { await queue.ask("first", presenter: sheet) }
     await settle(queue, count: 1)
     let second = Task { await queue.ask("second", presenter: page) }
@@ -81,6 +84,7 @@ private enum Choice: Equatable, Sendable { case replace, keepBoth, cancel }
 @MainActor @Test func aPageThatGoesAwayAnswersItsQuestionsWithTheFallback() async throws {
     let queue = PromptQueue<String, Choice>(fallback: .cancel)
     let sheet = UUID(), page = UUID()
+    queue.appear(sheet); queue.appear(page)
     let shown = Task { await queue.ask("shown", presenter: sheet) }
     await settle(queue, count: 1)
     let other = Task { await queue.ask("other", presenter: page) }
@@ -103,5 +107,22 @@ private enum Choice: Equatable, Sendable { case replace, keepBoth, cancel }
     #expect(await other.value == .replace)
     // Nothing left to drop.
     queue.dismiss(presenter: page)
+    #expect(queue.count == 0)
+}
+
+@MainActor @Test func cancelledMixedPickSkipsBooksAndLatePrompts() async throws {
+    let queue = PromptQueue<String, Choice>(fallback: .cancel)
+    let page = UUID()
+    queue.appear(page)
+    var books: [String] = []
+    queue.start(page) {
+        guard await queue.ask("duplicate.json", presenter: page) != .cancel else { return }
+        books.append("picked.epub")
+    }
+    await settle(queue, count: 1)
+    queue.dismissAll()
+    #expect(await queue.ask("late.json", presenter: page) == .cancel)
+    await Task.yield()
+    #expect(books.isEmpty)
     #expect(queue.count == 0)
 }

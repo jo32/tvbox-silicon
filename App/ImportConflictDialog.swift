@@ -11,23 +11,30 @@ import TVCore
 struct ImportConflictDialog: ViewModifier {
     @Environment(Store.self) private var store
     let presenter: UUID
+    @State private var choice: ImportConflictChoice = .cancel
 
     func body(content: Content) -> some View {
         let prompt = store.importConflicts.current(for: presenter)
         content.alert(prompt.map { title($0.question) } ?? "",
                       isPresented: Binding(get: { prompt != nil },
-                                           // Dismissed without a button (the alert was taken down): Cancel, for this
-                                           // question only. After a button, its answer came first and this is ignored.
-                                           set: { if !$0, let prompt { store.importConflicts.answer(prompt.id, with: .cancel) } }),
-                      presenting: prompt) { prompt in
-            Button(L10n.text("Replace")) { store.importConflicts.answer(prompt.id, with: .replace) }
-            if prompt.question.canKeepBoth {
-                Button(L10n.text("Keep Both")) { store.importConflicts.answer(prompt.id, with: .keepBoth) }
+                                           set: { shown in
+            guard !shown, let prompt else { return }
+            // Let SwiftUI dismiss the alert before advancing the queue.
+            Task { @MainActor in
+                store.importConflicts.answer(prompt.id, with: choice)
+                choice = .cancel
             }
-            Button(L10n.text("Cancel"), role: .cancel) { store.importConflicts.answer(prompt.id, with: .cancel) }
+        }),
+                      presenting: prompt) { prompt in
+            Button(L10n.text("Replace")) { choice = .replace }
+            if prompt.question.canKeepBoth {
+                Button(L10n.text("Keep Both")) { choice = .keepBoth }
+            }
+            Button(L10n.text("Cancel"), role: .cancel) { choice = .cancel }
         } message: { prompt in
             Text(message(prompt.question))
         }
+        .onAppear { store.importConflicts.appear(presenter) }
         .onDisappear { store.importConflicts.dismiss(presenter: presenter) }
     }
 

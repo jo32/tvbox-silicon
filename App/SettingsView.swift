@@ -3582,7 +3582,7 @@ struct AddSubscriptionSheet: View {
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             // A failed pick says why instead of vanishing (#3683), through the same path as the Sources page's picker, so
             // it is also in the error report; a cancelled picker is not an error.
-            Task {
+            store.importConflicts.start(conflictPresenter) {
                 // Cancelling the picker or the question about a clashing name keeps the sheet open (#1682).
                 if await store.importSubscriptionFiles(result, presenter: conflictPresenter) == .imported { dismiss() }
             }
@@ -3645,10 +3645,8 @@ extension View {
     func copyingFileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], allowsMultipleSelection: Bool = false,
                              onCompletion: @escaping (Result<[URL], Error>) -> Void) -> some View {
         #if os(iOS)
-        sheet(isPresented: isPresented) {
-            CopyingDocumentPicker(types: allowedContentTypes, multiple: allowsMultipleSelection, isPresented: isPresented, picked: onCompletion)
-                .ignoresSafeArea()
-        }
+        modifier(CopyingPickerSheet(isPresented: isPresented, types: allowedContentTypes,
+                                    multiple: allowsMultipleSelection, completion: onCompletion))
         #else
         fileImporter(isPresented: isPresented, allowedContentTypes: allowedContentTypes,
                      allowsMultipleSelection: allowsMultipleSelection, onCompletion: onCompletion)
@@ -3658,6 +3656,24 @@ extension View {
 #endif
 
 #if os(iOS)
+/// Present any follow-up question only after the picker has left the screen.
+private struct CopyingPickerSheet: ViewModifier {
+    @Binding var isPresented: Bool
+    let types: [UTType]
+    let multiple: Bool
+    let completion: (Result<[URL], Error>) -> Void
+    @State private var result: Result<[URL], Error>?
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented, onDismiss: {
+            if let result { self.result = nil; completion(result) }
+        }) {
+            CopyingDocumentPicker(types: types, multiple: multiple, isPresented: $isPresented) { result = $0 }
+                .ignoresSafeArea()
+        }
+    }
+}
+
 /// The system file picker, handing over copies (`asCopy`). A cancel reports nothing, as `fileImporter` does.
 private struct CopyingDocumentPicker: UIViewControllerRepresentable {
     let types: [UTType]

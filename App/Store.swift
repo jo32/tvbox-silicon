@@ -659,6 +659,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// profile it belongs to; RootView is rebuilt for the new profile, so no page of the last one stays on screen.
     func openProfile(_ target: Profile) {
         guard target.id != profile.id, switchesProfiles else { return }
+        importConflicts.dismissAll()
         sourceCheck.stop()
         sourceRefresh?.cancel()
         RefreshFailures.shared.reset()
@@ -1023,6 +1024,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         importing = true; importError = nil; notice = nil
         defer { importing = false }
+        importError = await importTarget(address: address, name: name, group: group)
+    }
+
+    /// The caller owns the import slot until every file has committed or rolled back.
+    private func importTarget(address: String?, name: String? = nil, group: String?) async -> String? {
         var typed = (address ?? subscriptionAddress).trimmingCharacters(in: .whitespacesAndNewlines)
         // Legado's one-tap import links (legado://import/bookSource?src=…) carry the list's address.
         if let link = URL(string: typed), let inner = NovelSources.importAddress(link) { typed = inner.absoluteString }
@@ -1032,8 +1038,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             // whose feed refuses this network still comes in, its episodes from the directory.
             if let appleID = PodcastDirectory.appleID(in: typed) {
                 guard let listed = try await PodcastDirectory.feed(appleID: appleID, http: http) else {
-                    importError = L10n.text("This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.")
-                    return
+                    return L10n.text("This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.")
                 }
                 let known = podcasts.isSubscribed(listed.feed)
                 let fetched = try await podcasts.refresh(listed.feed, appleID: appleID, http: http)
@@ -1041,10 +1046,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 notice = known ? L10n.text("You already subscribe to the podcast “%@”.", fetched.show.title)
                     : L10n.text("Subscribed to the podcast “%@”. Listen in Music › Podcasts.", fetched.show.title)
                 if address == nil { subscriptionAddress = ""; subscriptionName = "" }
-                return
+                return nil
             }
             let url = try WebAddress.resolve(typed: typed)
-            switch try await http.subscriptionImport(url, fresh: true) {
+            let document = try await http.subscriptionImport(url, fresh: true)
+            try Task.checkCancellation()
+            switch document {
             case .subscription(let value):
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
                 let entry = SubscriptionEntry(address: url.absoluteString, name: title)
@@ -1122,11 +1129,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             if address == nil { subscriptionAddress = ""; subscriptionName = "" }
             saveSubscriptionList()
             rebuildSubscription()
+            return nil
         } catch {
             // A picked file's copy: its kind, which the error alone doesn't tell.
             let file = ImportedFiles.shape(of: typed).map { " " + $0 } ?? ""
             Diagnostics.shared.failure("subscription", "import host=\((try? WebAddress.resolve(typed: typed))?.host() ?? "-")\(file)", error)
-            importError = L10n.text("Import failed: %@", error.localizedDescription)
+            return L10n.text("Import failed: %@", error.localizedDescription)
         }
     }
     /// Adds a subscription, or one spider script, from a file the viewer picked. The file is copied
@@ -1168,6 +1176,33 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         for file in files {
             if Self.isLocalBook(file) { books.append(file) } else { rest.append(file) }
         }
+        // A picked file named like one already in the app (or like another of this pick) used to replace that copy
+        // without a word (#1682). Now the viewer chooses; keeping both stores the new copy under a free name.
+        let names = rest.map(\.lastPathComponent)
+        var plan = ImportedFiles.plan(forNames: names, existing: Set(ImportedFiles.names()))
+        var choice = ImportConflictChoice.replace
+        while plan.hasConflicts {
+            choice = await askImportConflict(plan, presenter: presenter)
+            if choice == .cancel { return .cancelled }
+            // Questions come one at a time, so another import may have stored files while this one waited: when the
+            // names it showed changed, it is asked again, and the files go in as the viewer saw them.
+            let now = ImportedFiles.plan(forNames: names, existing: Set(ImportedFiles.names()))
+            if now == plan { break }
+            plan = now
+        }
+        // Keep Both would rename a file the subscription refers to by name: refused before anything is written (the
+        // question doesn't offer it then, so this only guards the answer).
+        if choice == .keepBoth, plan.hasConflicts, !plan.canKeepBoth {
+            importError = L10n.text("Import failed: %@", L10n.text("Keep Both can't rename files that a subscription picked with them uses by name: %@.", plan.siblingConflicts.joined(separator: ", ")))
+            return .failed
+        }
+        guard !Task.isCancelled else { return .cancelled }
+        guard !importing else {
+            importError = L10n.text("Another import or refresh is running. Try again when it finishes.")
+            return .failed
+        }
+        importing = true; importError = nil; notice = nil
+        defer { importing = false }
         var bookFailure: String?, bookNotice: String?
         if !books.isEmpty {
             let results = await NovelStore.shared.importLocalBooks(urls: books)
@@ -1179,27 +1214,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             }
         }
         guard !rest.isEmpty else { importError = bookFailure; return bookFailure == nil ? .imported : .failed }
-        // A picked file named like one already in the app (or like another of this pick) used to replace that copy
-        // without a word (#1682). Now the viewer chooses; keeping both stores the new copy under a free name.
-        let names = rest.map(\.lastPathComponent)
-        var plan = ImportedFiles.plan(forNames: names, existing: Set(ImportedFiles.names()))
-        var choice = ImportConflictChoice.replace
-        while plan.hasConflicts {
-            choice = await askImportConflict(plan, presenter: presenter)
-            if choice == .cancel { importError = bookFailure; return .cancelled }
-            // Questions come one at a time, so another import may have stored files while this one waited: when the
-            // names it showed changed, it is asked again, and the files go in as the viewer saw them.
-            let now = ImportedFiles.plan(forNames: names, existing: Set(ImportedFiles.names()))
-            if now == plan { break }
-            plan = now
-        }
-        // Keep Both would rename a file the subscription refers to by name: refused before anything is written (the
-        // question doesn't offer it then, so this only guards the answer).
-        if choice == .keepBoth, plan.hasConflicts, !plan.canKeepBoth {
-            importError = [bookFailure, L10n.text("Import failed: %@", L10n.text("Keep Both can't rename files that a subscription picked with them uses by name: %@.", plan.siblingConflicts.joined(separator: ", ")))]
-                .compactMap { $0 }.joined(separator: "\n")
-            return .failed
-        }
+        guard !Task.isCancelled else { return .cancelled }
         // Everything this import writes, so a failed import puts back the copies it replaced (#1682).
         let batch = ImportedFiles.Batch()
         defer { batch.finish() }
@@ -1216,32 +1231,25 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     importError = [bookFailure, L10n.text("Import failed: %@", error.localizedDescription)]
                         .compactMap { $0 }.joined(separator: "\n")
                 }
-                batch.restoreAll()
+                do { try batch.restoreAll() }
+                catch { importError = [importError, error.localizedDescription].compactMap { $0 }.joined(separator: "\n") }
                 return .failed
             }
-            copied.append(url)
+            if !copied.contains(url) { copied.append(url) }
         }
         let targets = ImportedFiles.subscriptions(among: copied)
-        var failure: String?
+        var failures = [bookFailure].compactMap { $0 }
         var added = 0
         for imported in targets {
-            let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
-            await importSubscription(address: address, group: group)
-            if let error = importError {
-                failure = targets.count > 1 ? "\(imported.lastPathComponent): \(error)" : error
-            } else {
-                added += 1
-            }
-            let inList = subscriptions.contains { $0.address == address }
-            if (!known && !inList) || (known && importError != nil) {
-                // A subscription that didn't go in takes the scripts picked with it along; a lone script only itself.
-                // Files it added go and copies it replaced come back as they were; a subscription that was already
-                // there and failed to load the replaced file gets its earlier file back too (#1682: a failed
-                // replacement used to delete the earlier copy, or leave the new file in its place).
-                batch.restore(targets.count == 1 ? copied : [imported])
-            }
+            let failure = Task.isCancelled ? CancellationError().localizedDescription
+                : await importTarget(address: imported.absoluteString, group: group)
+            if let failure {
+                failures.append(targets.count > 1 ? "\(imported.lastPathComponent): \(failure)" : failure)
+                do { try batch.restore(targets.count == 1 ? copied : [imported]) }
+                catch { failures.append(error.localizedDescription) }
+            } else { added += 1 }
         }
-        importError = [bookFailure, failure].compactMap { $0 }.joined(separator: "\n")
+        importError = failures.joined(separator: "\n")
         if importError?.isEmpty == true { importError = nil }
         // Each spider is one source; the last import's notice only counted its own.
         if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }

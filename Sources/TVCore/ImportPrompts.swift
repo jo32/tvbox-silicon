@@ -33,8 +33,28 @@ import Observation
 
     public init(fallback: Answer) { self.fallback = fallback }
 
+    @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var active: Set<UUID> = []
+
+    public func appear(_ presenter: UUID) { active.insert(presenter) }
+
+    /// A picker can finish after its sheet has gone away.
+    public func start(_ presenter: UUID, operation: @escaping @MainActor () async -> Void) {
+        guard active.contains(presenter), tasks[presenter] == nil else { return }
+        tasks[presenter] = Task {
+            guard !Task.isCancelled else { return }
+            await operation()
+            if !Task.isCancelled { tasks[presenter] = nil }
+        }
+    }
+
+    public func dismissAll() {
+        for presenter in active { dismiss(presenter: presenter) }
+    }
+
     /// Asks `question` on the page `presenter` and waits for its answer, after the questions asked before it.
     public func ask(_ question: Question, presenter: UUID) async -> Answer {
+        guard !Task.isCancelled, active.contains(presenter) else { return fallback }
         let prompt = Prompt(id: UUID(), presenter: presenter, question: question)
         return await withCheckedContinuation { continuation in
             waiting.append(Waiting(prompt: prompt, continuation: continuation))
@@ -62,6 +82,8 @@ import Observation
     /// Drops every question the page `presenter` asked, shown or waiting, each answered with `fallback` (the page went
     /// away, so nothing can answer them any more).
     public func dismiss(presenter: UUID) {
+        active.remove(presenter)
+        tasks.removeValue(forKey: presenter)?.cancel()
         let dropped = waiting.filter { $0.prompt.presenter == presenter }
         guard !dropped.isEmpty else { return }
         waiting.removeAll { $0.prompt.presenter == presenter }

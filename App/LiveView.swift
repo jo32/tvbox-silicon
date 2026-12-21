@@ -1544,7 +1544,7 @@ struct LiveSourcesEditor: View {
         }
         .confirmationDialog(removeTitle, isPresented: removingShown, titleVisibility: .visible) { removeActions } message: { removeMessage }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
-            Task { await store.importSubscriptionFiles(result, presenter: conflictPresenter) }
+            store.importConflicts.start(conflictPresenter) { await store.importSubscriptionFiles(result, presenter: conflictPresenter) }
         }
         // A picked file named like one already added asks Replace or Keep Both (#1682).
         .importConflictDialog(presenter: conflictPresenter)

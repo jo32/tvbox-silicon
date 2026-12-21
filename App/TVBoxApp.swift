@@ -507,7 +507,7 @@ struct SubscriptionImportView: View {
 
     private func add() {
         adding = true; failure = nil
-        Task {
+        store.importConflicts.start(conflictPresenter) {
             switch request {
             case .link(let link): await store.importSubscription(address: link.address.absoluteString, name: link.name)
             case .file(let file):
