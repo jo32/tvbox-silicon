@@ -11,7 +11,7 @@
 // DAILY_LIMIT_MODE: enforce | count (counted in D1 client_daily, nothing refused) | off (default).
 // DAILY_LIMIT_ALLOW: keys never limited, comma-separated ("ip:203.0.113.7,app:90966ae3c32d").
 //
-// A refused request gets 429 with `code` + `reason` (also in the X-Yingxia-Limit header) saying why it had no pass:
+// A refused request gets 429 with a numeric `code` and one message for all; nothing names the reason:
 export const LIMIT_CODES = {
   "resigned-app": 42901, // re-signed under another App ID: counted by that App ID
   "no-pass": 42902,      // no pass header: a version before the pass, a fork or another app
@@ -20,12 +20,7 @@ export const LIMIT_CODES = {
 } as const;
 export type LimitReason = keyof typeof LIMIT_CODES;
 
-const MESSAGES: Record<LimitReason, string> = {
-  "resigned-app": "This copy of Yingxia was re-signed with another Apple ID and has used up today's requests. Install the official Yingxia to keep going. 此映匣经他人 Apple ID 重签，今日请求已用完，请安装官方映匣。",
-  "no-pass": "This app isn't a current official Yingxia and has used up today's requests. Update to the latest official Yingxia to keep going. 此应用不是最新的官方映匣，今日请求已用完，请更新到最新的官方映匣。",
-  "no-attest": "Apple couldn't verify this device for Yingxia, so it shares a daily limit that is used up. Try again tomorrow. Apple 无法为映匣验证此设备，共用的今日额度已用完，请明天再试。",
-  "bad-pass": "This app's Yingxia pass isn't valid and today's requests are used up. Update to the latest official Yingxia to keep going. 此应用的映匣凭证无效，今日请求已用完，请更新到最新的官方映匣。",
-};
+const MESSAGE = "Today's limit is used up. Update to the latest official Yingxia to keep going. 今日请求已用完，请更新到最新的官方映匣。";
 
 export interface DailyLimitEnv {
   DB: D1Database;
@@ -69,13 +64,12 @@ export function limitReason(pass: string | undefined): LimitReason {
 // Keys refused today in this isolate: no D1 call for them until the day turns.
 const over = new Map<string, number>();
 
-function refuse(now: number, pass: string | undefined, limit: number): Response {
-  const reason = limitReason(pass);
-  const code = LIMIT_CODES[reason];
+function refuse(now: number, pass: string | undefined): Response {
+  const code = LIMIT_CODES[limitReason(pass)];
   const retry = (limitDay(now) + 1) * DAY - OFFSET - Math.floor(now / 1000);
   return Response.json(
-    { error: "daily-limit", code, reason, limit, retryAfter: retry, message: MESSAGES[reason] },
-    { status: 429, headers: { "cache-control": "no-store", "retry-after": String(retry), "x-yingxia-limit": `${code} ${reason}` } },
+    { error: "daily-limit", code, retryAfter: retry, message: MESSAGE },
+    { status: 429, headers: { "cache-control": "no-store", "retry-after": String(retry) } },
   );
 }
 
@@ -88,7 +82,7 @@ export async function dailyLimit(request: Request, env: DailyLimitEnv, pass: str
   if (!key || (env.DAILY_LIMIT_ALLOW ?? "").split(",").some((entry) => entry.trim() === key)) return undefined;
   const day = limitDay(now);
   const limit = Number(env.DAILY_LIMIT) || DEFAULT_LIMIT;
-  if (mode === "enforce" && over.get(key) === day) return refuse(now, pass, limit);
+  if (mode === "enforce" && over.get(key) === day) return refuse(now, pass);
   let count: number;
   try {
     const row = await env.DB.prepare("INSERT INTO client_daily (day, key, n) VALUES (?, ?, 1) ON CONFLICT (day, key) DO UPDATE SET n = n + 1 RETURNING n")
@@ -100,5 +94,5 @@ export async function dailyLimit(request: Request, env: DailyLimitEnv, pass: str
   if (mode !== "enforce" || count <= limit) return undefined;
   if (over.size > 50_000) over.clear();
   over.set(key, day);
-  return refuse(now, pass, limit);
+  return refuse(now, pass);
 }

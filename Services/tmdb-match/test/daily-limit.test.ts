@@ -45,9 +45,10 @@ test("past the limit a key is refused until the day turns in UTC+8; other keys a
   for (let i = 0; i < 3; i++) assert.equal(await dailyLimit(request("198.51.100.1"), env, "absent", now), undefined);
   const refused = await dailyLimit(request("198.51.100.1"), env, "absent", now);
   assert.equal(refused?.status, 429);
-  const body = await refused!.json() as { error: string; code: number; reason: string; limit: number; retryAfter: number };
-  assert.deepEqual([body.error, body.code, body.reason, body.limit, body.retryAfter], ["daily-limit", 42902, "no-pass", 3, 4 * 3600]);
-  assert.equal(refused!.headers.get("x-yingxia-limit"), "42902 no-pass");
+  const body = await refused!.json() as Record<string, unknown>;
+  assert.deepEqual(Object.keys(body).sort(), ["code", "error", "message", "retryAfter"]);
+  assert.deepEqual([body.error, body.code, body.retryAfter], ["daily-limit", 42902, 4 * 3600]);
+  assert.equal(refused!.headers.get("x-yingxia-limit"), null);
   // 12:00 UTC is 20:00 in UTC+8: four hours to the next day.
   assert.equal(refused!.headers.get("retry-after"), String(4 * 3600));
   assert.equal((await dailyLimit(request("198.51.100.1"), env, "absent", now))?.status, 429);
