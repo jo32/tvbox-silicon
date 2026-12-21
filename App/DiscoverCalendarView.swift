@@ -77,7 +77,7 @@ struct DiscoverCalendarView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(224), spacing: 51, alignment: .top), count: 6), spacing: 66) {
                         ForEach(day.items) { item in
                             DiscoverAiringLink(item: item) {
-                                DiscoverAiringTile(item: item, next: item.id == next, width: 224, source: week?.source)
+                                DiscoverAiringTile(item: item, next: item.id == next, width: 224, source: week?.source, onDark: true)
                             }
                                 .accessibilityIdentifier("calendar.item.\(item.id)")
                         }
@@ -146,7 +146,7 @@ struct DiscoverCalendarView: View {
                     LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                         ForEach(day.items) { item in
                             DiscoverAiringLink(item: item) {
-                                DiscoverAiringTile(item: item, next: item.id == next, source: week?.source)
+                                DiscoverAiringTile(item: item, next: item.id == next, source: week?.source, onDark: true)
                             }
                                 .accessibilityIdentifier("calendar.item.\(item.id)")
                         }
@@ -297,6 +297,11 @@ struct DiscoverAiringTile: View {
     var width: CGFloat = DiscoverLayout.posterWidth
     /// The calendar's source (`TMDBCalendar.Week.source`), which says whose score the item's own is.
     var source: String? = nil
+    /// The week grid always has a dark canvas, while the Discover shelf follows appearance.
+    var onDark = false
+    private var ink: Color { onDark ? .white : .primary }
+    private var factsColor: Color { next ? Brand.accent : ink.opacity(0.56) }
+
     var body: some View {
         #if os(tvOS)
         VStack(spacing: 5) {
@@ -308,7 +313,7 @@ struct DiscoverAiringTile: View {
             VStack(spacing: 0) {
                 Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption))
                 caption.font(.system(size: DiscoverLayout.secondary, weight: .medium))
-                    .foregroundStyle(next ? Brand.accent : .white.opacity(0.5))
+                    .foregroundStyle(factsColor)
             }.lineLimit(1).cardCaption()
         }.frame(width: width)
         #else
@@ -323,7 +328,7 @@ struct DiscoverAiringTile: View {
                 Text(ContentText.display(item.title)).font(.system(size: DiscoverLayout.caption)).lineLimit(1)
                 caption.lineLimit(1)
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(next ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.white.opacity(0.56)))
+                    .foregroundStyle(factsColor)
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
         }
         .accessibilityElement(children: .combine)
@@ -337,18 +342,14 @@ struct DiscoverAiringTile: View {
 
     @ViewBuilder private var caption: some View {
         let own = DiscoverAiring.ownScores(item, source: source)
-        // The page is always on its dark canvas with white text, but an explicit `.primary` resolves by the
-        // app's appearance and drew the facts and rating digits black on it in light mode (#8345); Discover's
-        // own cards pass the white family on dark for the same reason.
-        let color = next ? Brand.accent : .white.opacity(0.56)
-        let badgeColor = next ? Brand.accent : .white.opacity(0.8)
+        let badgeColor = next ? Brand.accent : ink.opacity(0.8)
         if let work = item.tmdb {
             // When and which episode, then the scores, on the one line Discover's cards share: the episode gives way first.
             scoresLine(CatalogRatings(item: item.catalogItem(work, rating: own.tmdb), size: DiscoverLayout.secondary, compact: true,
-                                      facts: DiscoverAiring.facts(item), factsColor: color, badgeColor: badgeColor, bangumi: own.bangumi))
+                                      facts: DiscoverAiring.facts(item), factsColor: factsColor, badgeColor: badgeColor, bangumi: own.bangumi))
         } else if let bangumi = own.bangumi.flatMap(RatingValue.bangumi) {
             scoresLine(CardFactsLine(facts: DiscoverAiring.facts(item), values: [bangumi], size: DiscoverLayout.secondary,
-                                     factsColor: color, badgeColor: badgeColor))
+                                     factsColor: factsColor, badgeColor: badgeColor))
         } else {
             Text(DiscoverAiring.caption(item))
         }
