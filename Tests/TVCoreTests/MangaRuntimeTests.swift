@@ -146,3 +146,62 @@ private enum UnscramblePage {
         return (0..<height).map { row in [pixels[row * width * 4], pixels[row * width * 4 + 1]] }
     }
 }
+
+/// A fetch still suspended when the viewer signs out (or the source is reset — both bump the
+/// kept-answer generation in `forgetKept`) must not be joined by the next caller, and its
+/// answer must not be published: it was fetched as whoever was signed in before (#8481).
+@Test func mangaFlightFromBeforeSignOutOrResetIsNotJoinedOrPublished() async {
+    var flights = MangaFlights<String>()
+    let before = MangaFlightKey(request: "src|comic", revision: "r1", generation: 0)
+    let id = UUID()
+    let task = Task { try await Task.sleep(for: .seconds(60)); return "signed-in answer" }
+    flights.register(id, task, for: before)
+    #expect(flights.task(for: before) != nil)
+    // Sign-out / reset: the generation moves while the fetch is suspended.
+    let after = MangaFlightKey(request: "src|comic", revision: "r1", generation: 1)
+    #expect(flights.task(for: after) == nil, "a caller after sign-out joined the signed-in fetch")
+    #expect(!before.matches(revision: "r1", generation: 1), "the suspended fetch may still publish")
+    #expect(after.matches(revision: "r1", generation: 1))
+    task.cancel()
+    _ = try? await task.value
+}
+
+/// The same for a revision that moves while a fetch is suspended (an update landing without
+/// a reset): the next caller asks the new script, and the old script's answer is not kept.
+@Test func mangaFlightFromBeforeRevisionChangeIsNotJoinedOrPublished() async {
+    var flights = MangaFlights<String>()
+    let before = MangaFlightKey(request: "src|explore|0", revision: "r1", generation: 0)
+    let id = UUID()
+    let task = Task { try await Task.sleep(for: .seconds(60)); return "old script answer" }
+    flights.register(id, task, for: before)
+    let after = MangaFlightKey(request: "src|explore|0", revision: "r2", generation: 0)
+    #expect(flights.task(for: after) == nil, "a caller after the update joined the old script's fetch")
+    #expect(!before.matches(revision: "r2", generation: 0), "the suspended fetch may still publish")
+    task.cancel()
+    _ = try? await task.value
+}
+
+/// A details Try Again supersedes the fetch already asking, `forgetPages` invalidates a page
+/// fetch already asking, and a superseded fetch finishing removes only itself — never the
+/// fetch that replaced it (#8481).
+@Test func mangaFreshRetrySupersedesAndForgetPagesInvalidatesFlights() async {
+    var flights = MangaFlights<String>()
+    let key = MangaFlightKey(request: "src|comic|chapter", revision: "r1", generation: 0)
+    let olderID = UUID()
+    let older = Task { try await Task.sleep(for: .seconds(60)); return "older" }
+    flights.register(olderID, older, for: key)
+    let retryID = UUID()
+    let retry = Task { try await Task.sleep(for: .seconds(60)); return "retry" }
+    flights.register(retryID, retry, for: key)
+    #expect(!flights.isCurrent(key, olderID), "the superseded fetch may still publish")
+    #expect(flights.isCurrent(key, retryID))
+    flights.remove(key, if: olderID)
+    #expect(flights.isCurrent(key, retryID), "the superseded fetch removed its replacement")
+    flights.invalidate(request: "src|comic|chapter")
+    #expect(!flights.isCurrent(key, retryID), "forgetPages left the page fetch publishable")
+    #expect(flights.task(for: key) == nil, "forgetPages left the page fetch joinable")
+    older.cancel()
+    retry.cancel()
+    _ = try? await older.value
+    _ = try? await retry.value
+}
