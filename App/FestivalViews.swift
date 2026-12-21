@@ -3,21 +3,26 @@ import TVCore
 
 // MARK: Watch Now's holiday row and page
 
-/// The holiday's card: its greeting on its own theme's canvas and ornaments, with its artwork. Shown at the top of Watch
-/// Now and on the holiday's page.
+/// The holiday's card: a little scene (FestivalAtmosphere.swift) with its artwork and the greeting in metal. Shown at the
+/// top of Watch Now as a still picture, and alive at the top of the holiday's page, which passes its `motion`.
 struct FestivalBanner: View {
     let festival: FestivalFeed.Festival
     var large = false
+    var motion: FestivalMotion?
     /// The leading artwork plays its motion once as the card appears.
     @State private var waving = false
+    /// Taps blow left and right in turn.
+    @State private var side = 1.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     #if os(tvOS)
-    private var metrics: (icon: CGFloat, small: CGFloat, title: CGFloat, subtitle: CGFloat, height: CGFloat, padding: CGFloat) {
-        large ? (110, 64, 56, 28, 240, 44) : (84, 52, 42, 24, 180, 36)
+    private var metrics: (icon: CGFloat, title: CGFloat, subtitle: CGFloat, height: CGFloat, padding: CGFloat) {
+        large ? (110, 58, 28, 260, 44) : (84, 44, 24, 190, 36)
     }
     #else
-    private var metrics: (icon: CGFloat, small: CGFloat, title: CGFloat, subtitle: CGFloat, height: CGFloat, padding: CGFloat) {
-        large ? (64, 36, 28, 15, 140, 20) : (50, 30, 22, 13, 104, 16)
+    private var metrics: (icon: CGFloat, title: CGFloat, subtitle: CGFloat, height: CGFloat, padding: CGFloat) {
+        large ? (64, 30, 15, 150, 20) : (50, 23, 13, 110, 16)
     }
     #endif
     #if os(tvOS)
@@ -27,40 +32,25 @@ struct FestivalBanner: View {
     #endif
 
     var body: some View {
-        let icons = festival.style.icons
-        let m = metrics
-        HStack(spacing: m.padding * 0.75) {
-            GlyphTile(symbol: icons[0], tint: .primary, size: m.icon, bold: true)
-                .transformEnvironment(\.iconActive) { $0 = $0 || waving }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(festival.title.text())
-                    .font(.system(size: m.title, weight: .bold, design: .rounded))
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                if let subtitle = festival.subtitle?.text(), !subtitle.isEmpty {
-                    Text(subtitle).font(.system(size: m.subtitle)).foregroundStyle(.white.opacity(0.8))
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        Group {
+            if let motion, !reduceMotion {
+                TimelineView(.animation(paused: scenePhase.hidesApp)) { timeline in
+                    let _ = motion.step(to: timeline.date)
+                    card(motion.frame)
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // The rest of the holiday's artwork, overlapping a little, as a bunch.
-            HStack(spacing: -m.small * 0.2) {
-                ForEach(icons.dropFirst(), id: \.self) { GlyphTile(symbol: $0, tint: .primary, size: m.small) }
-            }
-            #if os(iOS)
-            .layoutPriority(-1)
-            #endif
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, m.padding).padding(.vertical, m.padding * 0.75)
-        .frame(maxWidth: .infinity, minHeight: m.height, alignment: .leading)
-        .background {
-            ZStack {
-                ThemeCanvas(palette: ColorTheme(festival.style).palette, dark: true)
-                FestivalOrnaments(style: festival.style, dark: true)
+                #if !os(tvOS)
+                .contentShape(Rectangle())
+                .onTapGesture { side = -side; motion.gust(0.8 * side) }
+                .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded {
+                    motion.gust(max(-1.5, min(1.5, $0.predictedEndTranslation.width / 250)))
+                })
+                #endif
+            } else {
+                card(.still)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 0.5) }
+        .overlay { RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
         .task {
@@ -68,6 +58,31 @@ struct FestivalBanner: View {
             try? await Task.sleep(for: .milliseconds(1100))
             waving = false
         }
+    }
+
+    private func card(_ frame: FestivalFrame) -> some View {
+        let m = metrics
+        // The ornaments' side of the card.
+        let room = m.height * (large ? 0.95 : 0.8)
+        return HStack(spacing: m.padding * 0.75) {
+            GlyphTile(symbol: festival.style.icons[0], tint: .primary, size: m.icon, bold: true)
+                .transformEnvironment(\.iconActive) { $0 = $0 || waving }
+            VStack(alignment: .leading, spacing: 4) {
+                FestivalMetalText(text: festival.title.text(), size: m.title, style: festival.style, light: frame.light)
+                if let subtitle = festival.subtitle?.text(), !subtitle.isEmpty {
+                    Text(subtitle).font(.system(size: m.subtitle, weight: .medium)).foregroundStyle(.white.opacity(0.88))
+                        .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(.white)
+        .padding(.leading, m.padding).padding(.trailing, room)
+        // The top's snow or garland needs a little more room than the foot.
+        .padding(.top, m.padding).padding(.bottom, m.padding * 0.75)
+        .frame(maxWidth: .infinity, minHeight: m.height, alignment: .leading)
+        .background { FestivalScenery(style: festival.style, frame: frame, ornaments: large ? 4 : 3, room: room) }
     }
 }
 
@@ -166,12 +181,22 @@ struct FestivalPage: View {
     let festival: FestivalFeed.Festival
     @Environment(Store.self) private var store
     @State private var festivals = Festivals.shared
+    @State private var motion: FestivalMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(festival: FestivalFeed.Festival) {
+        self.festival = festival
+        _motion = State(initialValue: FestivalMotion(style: festival.style))
+    }
+
+    private var animates: Bool { !reduceMotion && !scenePhase.hidesApp }
 
     var body: some View {
         let offers = festivals.offers(festival)
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-                FestivalBanner(festival: festival, large: true)
+                FestivalBanner(festival: festival, large: true, motion: motion)
                 if festival.live?.isEmpty == false { FestivalLiveSection(festival: festival) }
                 if let picks = festival.picks, !picks.isEmpty {
                     VStack(alignment: .leading, spacing: Layout.headerSpacing) {
@@ -198,10 +223,15 @@ struct FestivalPage: View {
             .pageContainer()
         }
         .scrollIndicators(.hidden)
+        // The weather's far layers drift behind the page's cards, its near layer, sparse and out of focus, in front.
+        .background { FestivalWeather(style: festival.style, motion: motion, layers: 0...1, animates: animates) }
+        .overlay { FestivalWeather(style: festival.style, motion: motion, layers: 2...2, animates: animates) }
         .screenBackdrop()
         .screenTitle(festival.title.text())
         .musicPlayerInset()
-        .festivalCelebration()
+        .onAppear { motion.start() }
+        .onDisappear { motion.stop() }
+        .onChange(of: animates) { _, animates in animates ? motion.start() : motion.stop() }
     }
 }
 
