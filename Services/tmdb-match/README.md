@@ -243,7 +243,19 @@ are counted in D1 `client_daily` (migration `0010-client-daily.sql`) under one k
 
 The number: 12-21 an attested install made about 90 requests a day here (3.9 per install-hour over 24 h; re-signed
 App IDs: median 67, at most 361), so `DAILY_LIMIT` = 500 ≈ 5×. `DAILY_LIMIT_MODE`: enforce | count | off.
-`DAILY_LIMIT_ALLOW`: keys never limited, comma-separated. The daily cron drops rows older than a week. Who hit it:
+`DAILY_LIMIT_ALLOW`: keys never limited, comma-separated. The daily cron drops rows older than a week.
+
+A refused request: 429, `Retry-After`, header `X-Yingxia-Limit: <code> <reason>`, body
+`{"error": "daily-limit", "code", "reason", "limit", "retryAfter", "message"}` (message in English + Chinese):
+
+| code | reason | the request |
+|------|--------|-------------|
+| 42901 | `resigned-app` | re-signed under another App ID (counted by that App ID) |
+| 42902 | `no-pass` | no pass header: a version before the pass, a fork or another app |
+| 42903 | `no-attest` | the app says why it has none: device without App Attest, pass pending, attestation failed |
+| 42904 | `bad-pass` | a forged, expired or unchecked pass |
+
+Who hit it:
 
 ```sql
 SELECT key, n FROM client_daily WHERE day = (strftime('%s','now') + 28800) / 86400 ORDER BY n DESC LIMIT 30
