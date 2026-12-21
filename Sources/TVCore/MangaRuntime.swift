@@ -69,6 +69,12 @@ public actor MangaRuntime {
         exploreKept = exploreKept.filter { !$0.key.hasPrefix(key + "|") }
     }
 
+    /// A Python spider's loopback proxy address (`host.py` binds an ephemeral port per session): kept in a
+    /// 10/30-minute cache it outlives the session that served it — retired past eight sources, trimmed in the
+    /// background — and then points at a dead port with no recovery, unlike a plugin proxy's `recoverProxy`.
+    /// Results carrying one are not kept; asking again reopens the spider and hands out its current port.
+    private static func carriesPythonProxy(_ urls: [String]) -> Bool { urls.contains { $0.contains("/py-proxy") } }
+
     final class Session: @unchecked Sendable {
         let script: ScriptSession
         let host: MangaHost
@@ -393,7 +399,8 @@ extension MangaRuntime {
         let id = UUID()
         let task = Task { () throws -> (shelves: [MangaShelf], page: MangaPage) in
             let value = try await self.exploreAfresh(key, page: index, cursor: nil)
-            if self.mayPublish(key, flight), self.exploreFlights.isCurrent(flight, id) {
+            if self.mayPublish(key, flight), self.exploreFlights.isCurrent(flight, id),
+               !Self.carriesPythonProxy(value.shelves.flatMap(\.comics).map(\.cover) + value.page.comics.map(\.cover)) {
                 self.exploreKept[kept] = (Date(), flight.revision, value)
             }
             return value
@@ -406,7 +413,13 @@ extension MangaRuntime {
         if isPython(key) {
             // The home list `homeContent` answered with; it does not page.
             guard index == 0, cursor == nil else { return ([], MangaPage(comics: [], next: nil)) }
-            let home = try await pythonHome(key)
+            var home = try await pythonHome(key)
+            if Self.carriesPythonProxy(home.comics.map(\.cover)) {
+                // The kept home's covers name the port of the session that answered then, which may since have
+                // closed; ask again so they name the current session's port.
+                pythonHomes.removeValue(forKey: key)
+                home = try await pythonHome(key)
+            }
             if home.comics.isEmpty, !home.message.isEmpty {
                 // Consume info's failed home once. Retry should ask the spider again.
                 pythonHomes.removeValue(forKey: key)
@@ -581,7 +594,8 @@ extension MangaRuntime {
         } else {
             details = try MangaDetails(try await call(key, "comic.loadInfo", [id], seconds: 120), id: id, source: key)
         }
-        if mayPublish(key, flight), detailsFlights.isCurrent(flight, flightID) {
+        if mayPublish(key, flight), detailsFlights.isCurrent(flight, flightID),
+           !Self.carriesPythonProxy([details.comic.cover] + details.thumbnails + details.recommend.map(\.cover)) {
             if detailsKept.count > 60 { detailsKept = detailsKept.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
             detailsKept[kept] = (Date(), flight.revision, details)
         }
@@ -623,7 +637,7 @@ extension MangaRuntime {
             images = MangaValue.strings(value?["images"])
         }
         guard !images.isEmpty else { throw TVError.unsupported(L10n.text("This chapter has no pages.")) }
-        if mayPublish(key, flight), pagesFlights.isCurrent(flight, flightID) {
+        if mayPublish(key, flight), pagesFlights.isCurrent(flight, flightID), !Self.carriesPythonProxy(images) {
             if pageLists.count > 40 { pageLists = pageLists.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
             pageLists[id] = (Date(), flight.revision, images)
         }
