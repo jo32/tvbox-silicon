@@ -726,14 +726,17 @@ public actor NovelBooks {
     /// A chapter's text, saved once read. `chapters` is the table of contents it belongs to (for the next chapter's
     /// address, which some sources' paging needs). When the network answers nothing, a copy already saved (#1816)
     /// is read instead: a downloaded book still turns its pages offline.
+    ///
+    /// The saved copy is always the text the source gave. The source's replace rules (#3221) are applied to what is
+    /// returned, each time, and never written back: a bad rule can't cost the only offline copy of a chapter, and
+    /// turning a rule off or fixing it shows the chapter again.
     public func content(_ book: NovelBook, chapters: [NovelChapter], index: Int, refresh: Bool = false) async throws -> NovelContent {
         guard chapters.indices.contains(index) else { throw TVError.unsupported(L10n.text("This chapter is not in the table of contents.")) }
         let chapter = chapters[index]
         let file = Self.contentFile(book, chapter)
-        if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) {
+        if !refresh, let saved = Self.saved(file) {
             touch(book)
-            // A chapter saved before the source's replace rules were applied is scrubbed once here (#3221).
-            return await scrubbingOldCache(saved, book: book, file: file)
+            return await NovelReplaceRules.apply(Self.rules(book), to: saved)
         }
         if NovelLibrary.isLocal(book) {
             if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
@@ -748,14 +751,12 @@ public actor NovelBooks {
                 var content = try await NovelRuntime.shared.content(source, book: book, chapter: chapter, next: next)
                 if content.title.isEmpty { content.title = chapter.title }
                 guard !content.paragraphs.isEmpty else { throw TVError.unsupported(L10n.text("The source returned an empty chapter.")) }
-                // The runtime already applied the source's replace rules (#3221); the revision marks the copy scrubbed.
-                content.rulesRevision = source.revision
-                try? FileManager.default.createDirectory(at: Self.folder(book), withIntermediateDirectories: true)
-                if let data = try? JSONEncoder().encode(content) { try? data.write(to: file, options: .atomic) }
-                return content
+                // Saved as the source gave it; only the copy returned is cleaned (#3221).
+                Self.save(content, to: file)
+                return NovelReplaceRules.apply(source.replaceRules, to: content)
             } catch {
                 // Offline: a saved copy is better than nothing, when there is one.
-                if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
+                if let saved = Self.saved(file) { return await NovelReplaceRules.apply(Self.rules(book), to: saved) }
                 throw error
             }
         }
@@ -766,18 +767,24 @@ public actor NovelBooks {
         return content
     }
 
-    /// A chapter saved before its source's replace rules were applied (#3221): scrubs it once with the source's
-    /// rules, saves the scrubbed copy, and returns it. An imported book, a chapter already carrying a revision, or a
-    /// source with no rules is returned unchanged.
-    private func scrubbingOldCache(_ saved: NovelContent, book: NovelBook, file: URL) async -> NovelContent {
-        guard saved.rulesRevision == nil, !NovelLibrary.isLocal(book),
-              let source = try? await Self.source(book.sourceKey) else { return saved }
-        let rules = source.replaceRules
-        guard !rules.isEmpty else { return saved }
-        var cleaned = NovelReplaceRules.apply(rules, to: saved)
-        cleaned.rulesRevision = source.revision
-        if let data = try? JSONEncoder().encode(cleaned) { try? data.write(to: file, options: .atomic) }
-        return cleaned
+    /// The replace rules (#3221) a book's saved chapters are shown with: its source's, when the source is still in
+    /// the lists. An imported book has none. Showing a saved chapter never waits on the network for its source.
+    private static func rules(_ book: NovelBook) async -> [NovelReplaceRule] {
+        guard !NovelLibrary.isLocal(book) else { return [] }
+        await NovelSources.shared.loaded()
+        return NovelSources.shared.source(book.sourceKey)?.replaceRules ?? []
+    }
+
+    /// A saved chapter, exactly as it was written.
+    static func saved(_ file: URL) -> NovelContent? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(NovelContent.self, from: data)
+    }
+
+    /// Saves a chapter as the source gave it. The replace rules (#3221) are never applied to what is written here.
+    static func save(_ content: NovelContent, to file: URL) {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(content) { try? data.write(to: file, options: .atomic) }
     }
 
     /// Saves the chapters in `indexes` (skipping the already-on-disk ones) so the book reads with no network (#1816).

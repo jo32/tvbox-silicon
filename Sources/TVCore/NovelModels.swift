@@ -308,22 +308,18 @@ public struct NovelContent: Codable, Hashable, Sendable {
     /// EPUB illustrations, indexed by the marker left in `paragraphs`. Optional so chapters saved before this
     /// field existed still decode: `images` is nil and the reader sees only the text, as before.
     public var images: [NovelContentImage]?
-    /// The source revision whose replace rules were applied to this chapter (#3221). Nil for imported books and for
-    /// chapters saved before replace rules were applied, so an old saved chapter is scrubbed once when next read.
-    public var rulesRevision: String?
 
-    public init(title: String, paragraphs: [String], images: [NovelContentImage]? = nil, rulesRevision: String? = nil) {
-        self.title = title; self.paragraphs = paragraphs; self.images = images; self.rulesRevision = rulesRevision
+    public init(title: String, paragraphs: [String], images: [NovelContentImage]? = nil) {
+        self.title = title; self.paragraphs = paragraphs; self.images = images
     }
 
-    private enum CodingKeys: String, CodingKey { case title, paragraphs, images, rulesRevision }
+    private enum CodingKeys: String, CodingKey { case title, paragraphs, images }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? ""
         paragraphs = (try? c.decodeIfPresent([String].self, forKey: .paragraphs)) ?? []
         images = try? c.decodeIfPresent([NovelContentImage].self, forKey: .images)
-        rulesRevision = try? c.decodeIfPresent(String.self, forKey: .rulesRevision)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -331,7 +327,6 @@ public struct NovelContent: Codable, Hashable, Sendable {
         try c.encode(title, forKey: .title)
         try c.encode(paragraphs, forKey: .paragraphs)
         if let images { try c.encode(images, forKey: .images) }
-        if let rulesRevision { try c.encode(rulesRevision, forKey: .rulesRevision) }
     }
 }
 
