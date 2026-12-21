@@ -4799,3 +4799,5 @@
 "Recent Subscriptions" = "最近使った配信設定";
 "Too many title details were requested from your network today. They load again after %@." = "今日はこのネットワークからの作品情報の取得回数が上限に達しました。%@以降に再び読み込めます。";
 "Couldn't load this title's details." = "この作品の情報を読み込めませんでした。";
+"Fine Playback Speed…" = "細かな再生速度…";
+"Slide up to speed up, down to slow down." = "上にスライドで速く、下にスライドで遅くなります。";

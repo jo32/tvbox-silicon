@@ -280,8 +280,24 @@ struct PlayerPanel: View {
         case .episodes: form { CatalogPlaybackItems(channel: channel, session: session, list: true) { EmptyView() } }
         case .engine: form { PlayerEngineMenu(session: session, inline: true) }
         case .info: infoPage
-        case .speed: form { PlayerSpeedPicker(session: session, playingFirst: false, choose: setSpeed) }
+        case .speed: speedPage
         case .sleep: form { SleepTimerMenu(item: .episode, offersEnd: !session.isLive, inline: true) }
+        }
+    }
+
+    /// The speed page. With fine control on, the slider (#5363) sits over the usual speeds in place of twenty 0.1× rows.
+    private var speedPage: some View {
+        form {
+            if PlaybackSpeed.fineControlEnabled() {
+                Section {
+                    PlayerFineSpeedSlider(speed: session.chosenSpeed, choose: setSpeed)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                } footer: {
+                    Text(L10n.text("Slide up to speed up, down to slow down."))
+                }
+            }
+            PlayerSpeedPicker(session: session, playingFirst: false, choose: setSpeed, offersSlider: true)
         }
     }
 
@@ -584,6 +600,13 @@ struct PlayerSpeedPicker: View {
     let session: PlaybackSession
     var playingFirst = true
     let choose: (Float) -> Void
+    /// The fine speed's slider is offered (the speed page shows it, the speed button opens it): with fine control on,
+    /// the list keeps to the usual speeds and the speed playing (#5363). Off, or where there is no slider (Settings),
+    /// the list has every 0.1× step as before.
+    var offersSlider = false
+    /// Opens the slider, from the speed button's menu: a menu can't hold a slider, so it gets a row that opens the
+    /// player panel's speed page.
+    var openSlider: (() -> Void)? = nil
 
     static func label(_ speed: Float) -> String {
         Double(speed).formatted(.number.precision(.fractionLength(0...2))) + "×"
@@ -591,7 +614,8 @@ struct PlayerSpeedPicker: View {
 
     var body: some View {
         let speed = session.chosenSpeed
-        let speeds = PlaybackSpeed.menuSpeeds()
+        let slider = offersSlider && PlaybackSpeed.fineControlEnabled()
+        let speeds = slider ? FineSpeedSlider.menuSpeeds(playing: speed) : PlaybackSpeed.menuSpeeds()
         let offered = playingFirst && speeds.contains(speed) ? [speed] + speeds.filter { $0 != speed } : speeds
         // A line of its own: iOS leaves out the titles of a menu's sections.
         if let limit = session.speedLimit { Text(L10n.text("This video plays at up to %@", Self.label(limit))) }
@@ -599,6 +623,75 @@ struct PlayerSpeedPicker: View {
             ForEach(offered, id: \.self) { Text(Self.label($0)).tag($0) }
         }
         .pickerStyle(.inline)
+        if slider, let openSlider {
+            Button(action: openSlider) { Label(L10n.text("Fine Playback Speed…"), menuIcon: "slider.vertical.3") }
+                .accessibilityIdentifier("player.fineSpeed")
+        }
+    }
+}
+
+/// The fine speed as a vertical slider, as Control Center sets the volume (#5363): drag up for faster, from 0.5× to 2×
+/// in 0.1× steps (`FineSpeedSlider`). The speed shows as the finger moves and is picked when it lets go, so the player
+/// isn't retimed, nor the title's speed saved, at every step on the way. A tap without a drag changes nothing.
+/// VoiceOver swipes up and down a step at a time.
+struct PlayerFineSpeedSlider: View {
+    let speed: Float
+    let choose: (Float) -> Void
+    /// The speed the drag started from and the one it has reached, while a finger is down.
+    @State private var drag: (start: Float, reached: Float)?
+
+    private let length: CGFloat = 176
+    private let width: CGFloat = 72
+
+    var body: some View {
+        let shown = drag?.reached ?? speed
+        let track = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        VStack(spacing: 12) {
+            Text(PlayerSpeedPicker.label(shown))
+                .font(.title2.weight(.semibold)).monospacedDigit()
+                .contentTransition(.numericText())
+            track.fill(.white.opacity(0.14))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(.white).frame(height: length * CGFloat(FineSpeedSlider.fraction(for: shown)))
+                }
+                .overlay(alignment: .bottom) {
+                    Image(systemName: "speedometer")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.black.opacity(0.55))
+                        .padding(.bottom, 14)
+                }
+                .clipShape(track)
+                .frame(width: width, height: length)
+                .contentShape(track)
+                // Over the page's scrolling, so an up-and-down drag sets the speed instead of moving the list.
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { gesture in
+                            let start = drag?.start ?? speed
+                            let reached = FineSpeedSlider.speed(from: start, moved: gesture.translation.height, length: length)
+                            drag = (start, reached)
+                        }
+                        .onEnded { _ in
+                            guard let reached = drag?.reached else { return }
+                            drag = nil
+                            if reached != speed { choose(reached) }
+                        }
+                )
+        }
+        .foregroundStyle(.white)
+        .sensoryFeedback(.selection, trigger: shown)
+        .animation(.snappy(duration: 0.15), value: shown)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.text("Fine Playback Speed"))
+        .accessibilityValue(PlayerSpeedPicker.label(speed))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: if let next = FineSpeedSlider.step(from: speed, faster: true) { choose(next) }
+            case .decrement: if let next = FineSpeedSlider.step(from: speed, faster: false) { choose(next) }
+            @unknown default: break
+            }
+        }
+        .accessibilityIdentifier("player.fineSpeedSlider")
     }
 }
 

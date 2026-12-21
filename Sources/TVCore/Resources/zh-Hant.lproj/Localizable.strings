@@ -4797,3 +4797,5 @@
 "Recent Subscriptions" = "最近使用的訂閱";
 "Too many title details were requested from your network today. They load again after %@." = "你的網路今天請求影片詳情的次數太多了，%@ 之後恢復載入。";
 "Couldn't load this title's details." = "無法載入這部作品的詳情。";
+"Fine Playback Speed…" = "精細倍速…";
+"Slide up to speed up, down to slow down." = "向上滑動加快，向下滑動減慢。";
