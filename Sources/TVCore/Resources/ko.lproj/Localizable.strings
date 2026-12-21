@@ -4662,3 +4662,12 @@
 "Holiday Subscriptions" = "명절 구독";
 "Holiday Picks" = "명절 추천작";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "크리스마스, 새해, 춘절 같은 명절 동안 앱이 명절의 색과 장식으로 바뀌고, 명절이 끝나면 내 테마로 돌아옵니다. 아래에서 테마를 고르면 다음 명절까지 명절 테마가 꺼집니다.";
+"Check Live Sources" = "라이브 소스 검사";
+"Not checked" = "검사 안 함";
+"No answer in time" = "시간 안에 응답 없음";
+"%lld channels" = "%lld개 채널";
+"No channels were found in this playlist." = "이 재생 목록에서 채널을 찾지 못했습니다.";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "각 라이브 재생 목록에 채널을 한 번씩 요청합니다(한 번에 몇 개, 짧은 제한 시간). 자동으로 숨기지 않습니다.";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "숨긴 재생 목록은 '라이브 숨기기/표시'에 남아 있으며 거기서 다시 표시할 수 있습니다.";
+"Hide %lld Playlists?" = "재생 목록 %lld개를 숨길까요?";
+"They stay in Hide or Show Live TV, where they can be shown again." = "숨긴 항목은 '라이브 숨기기/표시'에 남아 있으며 거기서 다시 표시할 수 있습니다.";
