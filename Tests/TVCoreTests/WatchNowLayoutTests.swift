@@ -234,3 +234,18 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     #expect(!sent.records.keys.joined().contains("password"))
     #expect(!sent.records.keys.joined().contains("secret"))
 }
+
+@Test @MainActor func watchNowMatchesRenamedCategoriesInSavedOrder() throws {
+    let layout = WatchNowLayout(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+    let site = source("a")
+    let old = WatchNowLayout.customRow(site, origin: origin, kind: .category, value: "1", title: "Old")
+    let new = WatchNowLayout.customRow(site, origin: origin, kind: .category, value: "1", title: "New")
+    layout.adopt([old, "favorites", new])
+    #expect(layout.savedKeys == [old, "favorites"])
+    #expect(layout.containsCustom(new))
+    #expect(layout.addCustom([new], sections: []) == 0)
+    layout.refreshTitles([Category(id: "1", name: "New")], site: site, origin: origin)
+    #expect(layout.savedKeys == [new, "favorites"])
+    layout.remove(old)
+    #expect(layout.customRows.isEmpty)
+}

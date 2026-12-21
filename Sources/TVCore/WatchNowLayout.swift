@@ -122,7 +122,13 @@ public enum RowOrder {
 
     nonisolated static func normalized(_ rows: [String]) -> [String] {
         var seen = Set<String>()
-        return rows.compactMap(migratedID).filter { seen.insert($0).inserted }
+        return rows.compactMap(migratedID).filter { seen.insert(identity($0)).inserted }
+    }
+
+    /// A category's name may change without its ID changing.
+    nonisolated static func identity(_ row: String) -> String {
+        guard let custom = parseCustom(row) else { return row }
+        return customPrefix + String(decoding: try! JSONEncoder().encode([custom.origin, custom.sourceKey, custom.kind.rawValue, custom.value]), as: UTF8.self)
     }
     public static func isSource(_ row: String) -> Bool { row.hasPrefix(sourcePrefix) }
 
@@ -160,7 +166,8 @@ public enum RowOrder {
     public nonisolated static func parseCustom(_ row: String) -> CustomRow? {
         guard isCustom(row),
               let parts = try? JSONDecoder().decode([String].self, from: Data(row.dropFirst(customPrefix.count).utf8)),
-              parts.count == 5, let kind = CustomRow.Kind(rawValue: parts[2]), kind == .category, !parts[3].isEmpty else { return nil }
+              parts.count == 5, let kind = CustomRow.Kind(rawValue: parts[2]), kind == .category,
+              !parts[3].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return CustomRow(origin: parts[0], sourceKey: parts[1], kind: kind, value: parts[3], title: parts[4])
     }
 
@@ -173,13 +180,24 @@ public enum RowOrder {
     /// The custom rows added, in order.
     public var customRows: [String] { saved.filter { Self.parseCustom($0) != nil } }
     public func contains(_ site: Site, origin: URL) -> Bool { saved.contains(Self.row(site, origin: origin)) }
-    public func containsCustom(_ row: String) -> Bool { saved.contains(row) }
+    public func containsCustom(_ row: String) -> Bool {
+        let id = Self.identity(row)
+        return saved.contains { Self.identity($0) == id }
+    }
+
+    public func refreshTitles(_ categories: [Category], site: Site, origin: URL) {
+        let source = Self.row(site, origin: origin)
+        let names = Dictionary(categories.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        save(saved.map { row in
+            guard let custom = Self.parseCustom(row), custom.sourceRow == source, let name = names[custom.value] else { return row }
+            return Self.customRow(site, origin: origin, kind: .category, value: custom.value, title: name)
+        })
+    }
 
     /// Adds custom rows after the rows already there, skipping ones already shown; answers how many were added.
     @discardableResult public func addCustom(_ rows: [String], sections: [String]) -> Int {
-        let fresh = rows.filter { Self.parseCustom($0) != nil && !saved.contains($0) }
-        var seen = Set<String>()
-        let added = fresh.filter { seen.insert($0).inserted }
+        var seen = Set(saved.map(Self.identity))
+        let added = rows.filter { Self.parseCustom($0) != nil && seen.insert(Self.identity($0)).inserted }
         if !added.isEmpty { save(self.rows(sections: sections) + added) }
         return added.count
     }
@@ -189,7 +207,10 @@ public enum RowOrder {
         let row = Self.row(site, origin: origin)
         if saved.contains(row) { remove(row) } else { save(rows(sections: sections) + [row]) }
     }
-    public func remove(_ row: String) { save(saved.filter { $0 != row }) }
+    public func remove(_ row: String) {
+        let id = Self.identity(row)
+        save(saved.filter { Self.identity($0) != id })
+    }
     /// Saves `rows` as the order, as the editor shows it.
     public func reorder(_ rows: [String]) { save(rows) }
 

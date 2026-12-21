@@ -274,7 +274,15 @@ private struct WatchNowCategoryPicker: View {
     private func load() async {
         failed = false
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
-        do { categories = try await client.recommendationPage().categories }
-        catch { failed = true }
+        let layout = store.watchNowLayout
+        do {
+            var seen = Set<String>()
+            let choices = try await client.recommendationPage().categories.filter {
+                !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert($0.id).inserted
+            }
+            guard !Task.isCancelled, store.watchNowLayout === layout else { return }
+            categories = choices
+            layout.refreshTitles(choices, site: site, origin: config.origin)
+        } catch { failed = true }
     }
 }
