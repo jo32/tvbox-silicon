@@ -12,6 +12,8 @@ struct TVPlayerEpisodesPanel: View {
     @FocusState private var focus: Focus?
     /// The show's TMDB match, as the details page kept it: the episodes' stills.
     @State private var tmdb = TMDBLookup()
+    /// Settings › Playback: leave the fast lines out of the line picker (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
 
     private enum Focus: Hashable { case line(String), episode(Episode.ID) }
 
@@ -43,9 +45,11 @@ struct TVPlayerEpisodesPanel: View {
     private func cachedContent(_ allItems: [DownloadItem]) -> some View {
         let current = allItems.first { $0.id == playing.url.host() }
         var seen = Set<String>()
-        let flags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
-        let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.source.flag ?? flags.first ?? ""
+        let allFlags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
+        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
+        let target = items.first(where: { $0.id == current?.id }) ?? items.first
         let title = current?.title ?? playing.name
         return VStack(alignment: .leading, spacing: 14) {
             if flags.count > 1 {
@@ -92,9 +96,9 @@ struct TVPlayerEpisodesPanel: View {
                 }
                 .scrollClipDisabled()
                 .focusSection()
-                .onAppear { if let id = current?.id, items.contains(where: { $0.id == id }) { proxy.scrollTo(id, anchor: .center) } }
+                .onAppear { if let id = target?.id { proxy.scrollTo(id, anchor: .center) } }
                 .onChange(of: flag) { _, _ in
-                    if let first = items.first(where: { $0.id == current?.id }) ?? items.first {
+                    if let first = target {
                         proxy.scrollTo(first.id, anchor: .leading)
                     }
                 }
@@ -103,7 +107,7 @@ struct TVPlayerEpisodesPanel: View {
         .padding(.top, 16).padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
-        .defaultFocus($focus, current.map { .episode($0.id) })
+        .defaultFocus($focus, target.map { .episode($0.id) })
         .accessibilityIdentifier("player.episodes.panel")
     }
 
@@ -141,10 +145,12 @@ struct TVPlayerEpisodesPanel: View {
     private func content(_ catalog: PlaybackCatalog) -> some View {
         let episodes = catalog.video.episodes
         var seen = Set<String>()
-        let flags = episodes.map(\.flag).filter { seen.insert($0).inserted }
+        let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
+        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
         let current = playing.historyContext?.episode(in: episodes)
-        let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.flag ?? flags.first ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines) ?? ""
         let items = episodes.filter { $0.flag == flag }
+        let target = items.first(where: { $0.id == current?.id }) ?? items.first
         let marks = watchMarks(items)
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(catalog.labels[$0.id] ?? EpisodeRow.title($0.name)))
@@ -218,16 +224,16 @@ struct TVPlayerEpisodesPanel: View {
                 }
                 .scrollClipDisabled()
                 .focusSection()
-                .onAppear { if let id = current?.id, items.contains(where: { $0.id == id }) { proxy.scrollTo(id, anchor: .center) } }
+                .onAppear { if let id = target?.id { proxy.scrollTo(id, anchor: .center) } }
                 .onChange(of: flag) { _, _ in
-                    if let first = items.first(where: { $0.id == current?.id }) ?? items.first { proxy.scrollTo(first.id, anchor: .leading) }
+                    if let first = target { proxy.scrollTo(first.id, anchor: .leading) }
                 }
             }
         }
         .padding(.top, 16).padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
-        .defaultFocus($focus, current.map { .episode($0.id) })
+        .defaultFocus($focus, target.map { .episode($0.id) })
         .accessibilityIdentifier("player.episodes.panel")
     }
 }

@@ -50,7 +50,8 @@ import Foundation
                       apply: { [unowned self] in favorites = MangaLibrary.adopt($0, into: favorites) })
         sync.register("mangaHistory", modifiedAt: { $0.updated }, current: { [unowned self] in MangaLibrary.syncValues(history) },
                       apply: { [unowned self] in history = MangaLibrary.adopt($0, into: history) })
-        sync.register("novelShelf", movedAt: { $0.updated }, current: { [unowned self] in NovelLibrary.syncValues(shelf) },
+        sync.register("novelShelf", movedAt: { $0.updated }, combining: NovelLibrary.combining,
+                      current: { [unowned self] in NovelLibrary.syncValues(shelf) },
                       apply: { [unowned self] in shelf = NovelLibrary.adopt($0, into: shelf).shelf })
     }
 

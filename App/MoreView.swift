@@ -123,6 +123,7 @@ extension AppSection {
         case .files: Color(red: 0.25, green: 0.62, blue: 0.98)
         case .settings, .more: Color(white: 0.56)
         case .incognito: Color(red: 0.42, green: 0.40, blue: 0.62)
+        case .festival: Color(red: 0.90, green: 0.22, blue: 0.27)
         }
     }
 }
@@ -147,6 +148,7 @@ extension AppSection {
         case .files: "k-folder-blue"
         case .settings, .more: "k-settings-gray"
         case .incognito: "k-eye-off-violet"
+        case .festival: "k-gift-red"
         }
     }
 }
@@ -213,7 +215,7 @@ struct MoreView: View {
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
 
     var body: some View {
-        let tabs = PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections)
+        let tabs = Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections))
         ScrollView {
             VStack(spacing: 12) {
                 if layout == .list {

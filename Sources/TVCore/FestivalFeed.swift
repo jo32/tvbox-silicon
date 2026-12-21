@@ -1,8 +1,9 @@
 import Foundation
 
 /// Holidays the app dresses up for, published with the website (`website/public/festivals.json`) as messages are.
-/// While one is on, the app wears its colour theme and decorations, and Watch Now shows its picks of films and the
-/// subscriptions it offers. Nothing is added without the viewer: a subscription is only offered.
+/// While one is on, the app wears its colour theme and decorations, and its Holidays tab (or a Watch Now row) shows the
+/// live channels, films, songs and subscriptions it picks. Nothing is added without the viewer: a subscription is only
+/// offered, and channels and songs are found on the viewer's own playlists and the music catalogs the app plays from.
 public struct FestivalFeed: Codable, Sendable, Equatable {
     public static let address = URL(string: "https://yingxia.getmegaportal.com/festivals.json")!
     public var festivals: [Festival]
@@ -23,6 +24,10 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         /// Films and shows for the holiday, as TMDB titles: they open on Discover's page, which finds them on the
         /// viewer's sources.
         public var picks: [Pick]?
+        /// Live channels for the holiday, found by name in the viewer's own live playlists.
+        public var live: [LiveChannel]?
+        /// Songs for the holiday, found by name with the music catalogs the app plays from.
+        public var music: [Song]?
         /// Subscriptions offered for the holiday (video, live, music, books: whatever Add Subscription takes).
         public var subscriptions: [Offer]?
         public var platforms: [String]?
@@ -36,8 +41,9 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         public var end: String?
 
         public init(id: String, style: Style, title: LocalizedText, subtitle: LocalizedText? = nil, picks: [Pick]? = nil,
-                    subscriptions: [Offer]? = nil, platforms: [String]? = nil, channels: [String]? = nil, start: String?, end: String?) {
+                    live: [LiveChannel]? = nil, music: [Song]? = nil, subscriptions: [Offer]? = nil, platforms: [String]? = nil, channels: [String]? = nil, start: String?, end: String?) {
             self.id = id; self.style = style; self.title = title; self.subtitle = subtitle; self.picks = picks
+            self.live = live; self.music = music
             self.subscriptions = subscriptions; self.platforms = platforms; self.channels = channels
             self.start = start; self.end = end
         }
@@ -61,6 +67,54 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
             TMDBCatalog.Item(id: tmdb, mediaType: type, name: title.text(), originalName: title.text(language: "en"), year: year,
                              overview: "", poster: poster, backdrop: backdrop, rating: nil, genreIDs: [])
         }
+    }
+
+    /// A channel the holiday is on (a gala, a countdown): named as playlists name it, and played from the first of the
+    /// viewer's playlists that has it, or from `url` when the feed gives one and none has it.
+    public struct LiveChannel: Codable, Sendable, Equatable, Identifiable {
+        /// "CCTV-1", "湖南卫视".
+        public var name: String
+        /// Other names playlists give it ("CCTV1", "中央一套").
+        public var aliases: [String]?
+        public var url: URL?
+        public var logo: URL?
+        public var id: String { name }
+
+        public init(name: String, aliases: [String]? = nil, url: URL? = nil, logo: URL? = nil) {
+            self.name = name; self.aliases = aliases; self.url = url; self.logo = logo
+        }
+
+        /// Whether a playlist's channel is this one: one of its names, case, width, spaces and dashes aside, alone or
+        /// followed by anything but a digit. "CCTV-1 综合" and "cctv1 HD" are CCTV-1; "CCTV-13" isn't.
+        public func matches(_ channel: String) -> Bool {
+            let found = Self.key(channel)
+            return ([name] + (aliases ?? [])).contains { name in
+                let key = Self.key(name)
+                guard !key.isEmpty, found.hasPrefix(key) else { return false }
+                return found.dropFirst(key.count).first.map { !$0.isNumber } ?? true
+            }
+        }
+
+        static func key(_ name: String) -> String {
+            let half = name.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? name
+            return String(half.lowercased().filter { !" -_·.\u{3000}".contains($0) })
+        }
+    }
+
+    /// A song for the holiday, matched by title and artist as an imported playlist's songs are.
+    public struct Song: Codable, Sendable, Equatable, Identifiable {
+        public var title: String
+        public var artists: [String]
+        public var album: String?
+        /// Shown until the song is found; the catalog's cover after that.
+        public var cover: URL?
+        public var id: String { ([title] + artists).joined(separator: "|") }
+
+        public init(title: String, artists: [String], album: String? = nil, cover: URL? = nil) {
+            self.title = title; self.artists = artists; self.album = album; self.cover = cover
+        }
+
+        public var importSong: MusicImportSong { MusicImportSong(title: title, artists: artists, album: album) }
     }
 
     public struct Offer: Codable, Sendable, Equatable, Identifiable {

@@ -458,8 +458,16 @@ public struct MusicPreferences: Equatable, Sendable {
     public var lossyFirst: Set<MusicProviderID> = []
     /// The keys the listener entered, by channel, for the channels that need one (`CloudMusic.Channel.keyLabel`).
     public var keys: [String: String]
-    public init(quality: MusicQualityPreference = .losslessPreferred, disabled: Set<MusicProviderID> = [], keys: [String: String] = [:]) {
+    /// Per-place quality overrides (#8155): streaming on Wi‑Fi, streaming on cellular, and downloads. Nil follows
+    /// `quality`, so listeners who never set them keep the single default they had.
+    public var wifiQuality: MusicQualityPreference?
+    public var cellularQuality: MusicQualityPreference?
+    public var downloadQuality: MusicQualityPreference?
+    public init(quality: MusicQualityPreference = .losslessPreferred, disabled: Set<MusicProviderID> = [], keys: [String: String] = [:],
+                wifiQuality: MusicQualityPreference? = nil, cellularQuality: MusicQualityPreference? = nil,
+                downloadQuality: MusicQualityPreference? = nil) {
         self.quality = quality; self.disabled = disabled; self.keys = keys
+        self.wifiQuality = wifiQuality; self.cellularQuality = cellularQuality; self.downloadQuality = downloadQuality
     }
 
     public func key(_ provider: MusicProviderID) -> String { (keys[provider.rawValue] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -474,7 +482,10 @@ public struct MusicPreferences: Equatable, Sendable {
     static func load(_ defaults: UserDefaults, keys vault: SecretVault) -> MusicPreferences {
         MusicPreferences(quality: defaults.string(forKey: "musicQuality").flatMap(MusicQualityPreference.init(rawValue:)) ?? .losslessPreferred,
                          disabled: Set((defaults.stringArray(forKey: "musicDisabledProviders") ?? []).map(MusicProviderID.init(rawValue:))),
-                         keys: vault.decoded([String: String].self) ?? [:])
+                         keys: vault.decoded([String: String].self) ?? [:],
+                         wifiQuality: MusicQualityPolicy.storedQuality(defaults, key: MusicQualitySlot.wifi.key),
+                         cellularQuality: MusicQualityPolicy.storedQuality(defaults, key: MusicQualitySlot.cellular.key),
+                         downloadQuality: MusicQualityPolicy.storedQuality(defaults, key: MusicQualitySlot.download.key))
             .with { $0.lossyFirst = Set((defaults.stringArray(forKey: "musicLossyFirstProviders") ?? []).map(MusicProviderID.init(rawValue:))) }
     }
 
@@ -487,6 +498,9 @@ public struct MusicPreferences: Equatable, Sendable {
     public func save(_ defaults: UserDefaults = .standard) { save(defaults, keys: Self.keysVault) }
     func save(_ defaults: UserDefaults, keys vault: SecretVault) {
         defaults.set(quality.rawValue, forKey: "musicQuality")
+        for slot in MusicQualitySlot.allCases {
+            MusicQualityPolicy.store(self[slot], defaults: defaults, key: slot.key)
+        }
         defaults.set(disabled.map(\.rawValue).sorted(), forKey: "musicDisabledProviders")
         defaults.set(lossyFirst.map(\.rawValue).sorted(), forKey: "musicLossyFirstProviders")
         let keys = keys.filter { !$0.value.isEmpty }

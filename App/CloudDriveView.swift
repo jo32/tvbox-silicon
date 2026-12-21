@@ -455,8 +455,14 @@ extension CloudProvider {
     /// other sources and for servers (their password is kept with the server, not in Cloud Drive Accounts), and for a
     /// drive this device's Cloud Drive Accounts doesn't list (China Mobile Cloud on Apple TV).
     @MainActor static func expired(_ site: Site, _ store: Store) -> CloudProvider? {
-        guard let drive = CloudFilesSource.drive(of: site), drive.isAccount,
-              let provider = CloudProvider(rawValue: drive.key), shown(store).contains(provider) else { return nil }
+        guard let drive = CloudFilesSource.drive(of: site) else { return nil }
+        return expired(drive, store)
+    }
+
+    /// The same, for a drive opened as a folder in Cloud Files (#8208).
+    @MainActor static func expired(_ drive: CloudFilesDrive, _ store: Store) -> CloudProvider? {
+        guard drive.isAccount, let provider = CloudProvider(rawValue: drive.key),
+              shown(store).contains(provider) else { return nil }
         return provider
     }
 }

@@ -292,7 +292,13 @@ extension MangaRuntime {
         if isPython(key) {
             // The home list `homeContent` answered with; it does not page.
             guard index == 0, cursor == nil else { return ([], MangaPage(comics: [], next: nil)) }
-            return ([], MangaPage(comics: try await pythonHome(key).comics, next: nil))
+            let home = try await pythonHome(key)
+            if home.comics.isEmpty, !home.message.isEmpty {
+                // Consume info's failed home once. Retry should ask the spider again.
+                pythonHomes.removeValue(forKey: key)
+                throw TVError.unsupported(home.message)
+            }
+            return ([], MangaPage(comics: home.comics, next: nil))
         }
         if isTachiyomi(key) {
             let (info, _) = try await tachiyomiInfo(key)

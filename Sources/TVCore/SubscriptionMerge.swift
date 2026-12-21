@@ -151,6 +151,16 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
             : host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         return parts.last.map { place + " · " + $0 } ?? place
     }
+    /// A refresh can redirect the same address to a new origin (#8399). Return the origin whose saved
+    /// state should follow this copy, unless another subscription still uses it.
+    public func replaceCopy(with value: Subscription, in documents: inout [String: Subscription], previousOrigin: URL? = nil) -> URL? {
+        let old = previousOrigin ?? documents[address]?.origin
+        documents[address] = value
+        guard let old, old.absoluteString != value.origin.absoluteString,
+              !documents.values.contains(where: { $0.origin.absoluteString == old.absoluteString }) else { return nil }
+        return old
+    }
+
     /// The file name its last good copy is kept under.
     public var cacheName: String { PluginChecksum.sha256(Data(address.utf8)) + ".json" }
 }

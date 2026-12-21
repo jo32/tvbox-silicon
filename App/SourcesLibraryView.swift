@@ -1,9 +1,9 @@
 import SwiftUI
 import TVCore
 import UniformTypeIdentifiers
-#if os(iOS)
+#if canImport(UIKit)
 import UIKit
-#elseif os(macOS)
+#elseif canImport(AppKit)
 import AppKit
 #endif
 
@@ -240,7 +240,7 @@ struct SourcesLibraryView: View {
         if shows(.accounts), !platformAccounts.isEmpty { accountSection }
         if shows(.live), hasLive { liveSection }
         if shows(.music), showsMusic { musicSection }
-        if shows(.manga), !MangaStore.shared.repositories.isEmpty { mangaSection }
+        if shows(.manga), hasManga { mangaSection }
         if shows(.novels), hasNovels { novelSection }
         if shows(.rss), hasFeeds { rssSection }
         // Manage holds mixed on/off actions; it belongs to everything or Subscriptions, not the switched-off view.
@@ -516,7 +516,7 @@ struct SourcesLibraryView: View {
         if !platformAccounts.isEmpty { pages.append(.accounts) }
         if hasLive { pages.append(.live) }
         if showsMusic { pages.append(.music) }
-        if !MangaStore.shared.repositories.isEmpty { pages.append(.manga) }
+        if hasManga { pages.append(.manga) }
         if hasNovels { pages.append(.novels) }
         if hasFeeds { pages.append(.rss) }
         if store.hasRefreshableSources || store.subscription != nil { pages.append(.manage) }
@@ -672,7 +672,7 @@ struct SourcesLibraryView: View {
             let _ = store.sourceKindsRevision
             return count((CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count
                          + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count)
-        case .manga: return count(MangaStore.shared.repositories.count)
+        case .manga: return count(MangaStore.shared.repositories.isEmpty ? MangaStore.shared.sources.count : MangaStore.shared.repositories.count)
         case .novels: return count(NovelStore.shared.lists.count)
         case .rss: return count(FeedStore.shared.feeds.count)
         case .subscriptions, .off, .local, .manage: return nil
@@ -690,7 +690,7 @@ struct SourcesLibraryView: View {
         if !platformAccounts.isEmpty { kinds.append(.accounts) }
         if hasLive { kinds.append(.live) }
         if showsMusic { kinds.append(.music) }
-        if !MangaStore.shared.repositories.isEmpty { kinds.append(.manga) }
+        if hasManga { kinds.append(.manga) }
         if hasNovels { kinds.append(.novels) }
         if hasFeeds { kinds.append(.rss) }
         return kinds
@@ -698,6 +698,9 @@ struct SourcesLibraryView: View {
     /// Music's sources show while Music does, or while LX Music sources are added (they came with a subscription).
     private var showsMusic: Bool { !store.hiddenSections.contains(.music) || !store.lxSources.isEmpty }
     private var hasLive: Bool { store.extrasUnlocked || !store.livePlugins.isEmpty || !store.allLiveSources.isEmpty }
+    /// A comic source added by address or file has no source list behind it (#8342): the section, its page
+    /// and its chip keyed on lists alone, so Comic Sources vanished once one such source was installed.
+    private var hasManga: Bool { !MangaStore.shared.repositories.isEmpty || !MangaStore.shared.sources.isEmpty }
     private var hasNovels: Bool { !NovelStore.shared.lists.isEmpty || !NovelStore.shared.offers.isEmpty }
     /// RSS shows with its first feed, added with Add a Source like any other subscription (#6035).
     private var hasFeeds: Bool { !FeedStore.shared.feeds.isEmpty }
@@ -1288,8 +1291,10 @@ struct SourcesLibraryView: View {
 
     private var mangaSection: some View {
         let sources = MangaStore.shared.sources
-        return LibrarySection(id: "manga", title: L10n.text("Manga"), count: MangaStore.shared.repositories.count,
-                              footer: L10n.text("Manga shows while a Venera comic source list is among your subscriptions.")) {
+        return LibrarySection(id: "manga", title: L10n.text("Manga"),
+                              count: MangaStore.shared.repositories.isEmpty ? sources.count : MangaStore.shared.repositories.count,
+                              footer: MangaStore.shared.repositories.isEmpty ? nil
+                                  : L10n.text("Manga shows while a Venera comic source list is among your subscriptions.")) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(MangaStore.shared.repositories.map(SubscriptionExtra.manga)) { extraRow($0) }
                 RouteLink { MangaSourcesView() } label: {
@@ -3259,8 +3264,20 @@ private struct KubaiGlyph: View {
             if active { holding = true; play() }
         }
     }
+    /// Whether this artwork has a motion strip at all: most don't (49 of the catalog's stills do), and swapping
+    /// to a missing `<name>-motion` drew nothing while the row was hovered, pressed or focused (#7945). Those
+    /// icons stay on their still, as they do with Reduce Motion on.
+    private var hasMotion: Bool {
+        #if canImport(UIKit)
+        UIImage(named: name + "-motion") != nil
+        #elseif canImport(AppKit)
+        NSImage(named: name + "-motion") != nil
+        #else
+        false
+        #endif
+    }
     private func play() {
-        guard !reduceMotion, !playing else { return }
+        guard !reduceMotion, !playing, hasMotion else { return }
         playing = true
         Task { @MainActor in
             repeat {

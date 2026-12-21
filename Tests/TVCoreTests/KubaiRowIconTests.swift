@@ -235,3 +235,21 @@ private func blocks(_ opener: String, in text: String) -> [(offset: Int, body: S
         #expect(FileManager.default.fileExists(atPath: png.path), "\(artwork) is missing from the asset catalog")
     }
 }
+
+@Test func kubaiGlyphOnlyPlaysMotionThatExists() throws {
+    // Most Kubai stills have no `<name>-motion` strip (49 of 294 imagesets do): KubaiGlyph swapping to a
+    // missing strip drew nothing while its row was hovered, pressed or focused (#7945), so play() must
+    // check the asset exists first. The view can't run in a unit test, so this reads its source.
+    let text = try source("App/SourcesLibraryView.swift")
+    #expect(text.contains("guard !reduceMotion, !playing, hasMotion else { return }"),
+            "KubaiGlyph.play() must not swap to a motion strip without checking it exists")
+    #expect(text.contains("UIImage(named: name + \"-motion\") != nil"))
+    #expect(text.contains("NSImage(named: name + \"-motion\") != nil"))
+    // The report's three icons indeed have no motion strip, which is why they vanished on hover.
+    let catalog = root.appending(path: "App/Assets.xcassets/Kubai")
+    for artwork in ["k-circle-check-green", "k-key-round-orange", "k-toggle-green"] {
+        #expect(FileManager.default.fileExists(atPath: catalog.appending(path: "\(artwork).imageset").path))
+        #expect(!FileManager.default.fileExists(atPath: catalog.appending(path: "\(artwork)-motion.imageset").path),
+                "\(artwork) gained a motion strip: update this test's examples")
+    }
+}

@@ -45,8 +45,8 @@ struct SettingsGlow: View {
 
 extension SettingsStyle {
     /// A frosted surface on the Settings page, with a quiet edge on themes where the material needs definition.
-    static func glassPlate(radius: CGFloat, interactive: Bool = true) -> some View {
-        SettingsGlassPlate(radius: radius, interactive: interactive)
+    static func glassPlate(radius: CGFloat) -> some View {
+        SettingsGlassPlate(radius: radius)
     }
     /// A row of a frosted card, edge to edge: the list clips a section's rows to its rounded shape, so they read as
     /// one card while each stays a row (#4506). Material rather than glass, which would light every row's edge.
@@ -73,14 +73,15 @@ private struct SettingsGlassRow: View {
 
 private struct SettingsGlassPlate: View {
     let radius: CGFloat
-    let interactive: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.settingsCardLit) private var lit
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let style = interactive ? GlassStyle.regular.interactive() : .regular
-        shape.fill(.white.opacity(lit ? (colorScheme == .dark ? 0.1 : 0.3) : 0.035))
+        // Interactive glass can light up under a touch on the tab bar or mini player (#7854).
+        // On a button, let the button decide when its glass can respond.
+        let style = lit == false ? GlassStyle.regular : .regular.interactive()
+        shape.fill(.white.opacity(lit == true ? (colorScheme == .dark ? 0.1 : 0.3) : 0.035))
             .animation(.smooth(duration: 0.2), value: lit)
             .glassSurface(style, in: shape)
             .overlay {
@@ -93,8 +94,8 @@ private struct SettingsGlassPlate: View {
 extension EnvironmentValues {
     /// Whether the rows are over the main Settings page's glow, among glass cards.
     @Entry var settingsGlow = false
-    /// A card's button is pressed or under the pointer: the card's glass lights up.
-    @Entry var settingsCardLit = false
+    /// A card's button is pressed or under the pointer. Nil for glass outside a card button.
+    @Entry var settingsCardLit: Bool? = nil
 }
 
 /// A Settings card as a button: under the pointer or pressed its glass lights up, and a press sinks it a little.
