@@ -117,6 +117,10 @@ public actor MangaImages {
 
     private let work = MangaImageWork()
     private var thumbnailRequests: [String: (url: String, headers: [String: String])] = [:]
+    private var prepareChains: [String: (UUID, Task<Bool, Never>)] = [:]
+    /// Batches a list has promised to prepare for a source, so a visible cover can wait for its batch
+    /// instead of fetching (and caching a placeholder) before the source rewrites its address.
+    private let preparations = MangaCoverPreparations()
     private var thumbnailOrder: [String] = []
     private var thumbnailBytes = 0
     /// The reading cache: one file per image, named by its key's hash, indexed by size and last use (`MangaImageIndex`).
@@ -125,25 +129,57 @@ public actor MangaImages {
     private static func name(_ key: String) -> String { PluginChecksum.sha256(Data(key.utf8)) }
     private static func file(_ key: String) -> URL { folder.appendingPathComponent(name(key)) }
 
-    /// Covers on a list: asks the source for their request headers in one call.
-    public func prepareCovers(source: String, urls: [String]) async {
-        let missing = urls.filter { thumbnailRequests[source + "\n" + $0] == nil && !$0.isEmpty }
-        guard !missing.isEmpty else { return }
-        let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing)
-        for url in missing {
-            let key = source + "\n" + url, value = answers[url] ?? (url, [:])
-            if let previous = thumbnailRequests.removeValue(forKey: key) {
-                thumbnailBytes -= Self.thumbnailCost(key, previous)
-                thumbnailOrder.removeAll { $0 == key }
+    /// A list is about to show a source's covers and will prepare their headers as one batch: promised
+    /// synchronously, before the titles publish, so a cover that appears at once waits for that batch
+    /// (see `data`) rather than racing it. The caller finishes the promise when its batch ends, however
+    /// it ends, or the covers waiting on it would wait for good.
+    public nonisolated func expectCoverPreparation(source: String, urls: [String]) -> UUID { preparations.begin(source, urls: urls) }
+    public nonisolated func finishCoverPreparation(source: String, token: UUID) { preparations.finish(source, token) }
+
+    /// Covers on a list: asks the source for their request headers in one call. One prepare per source at a
+    /// time: a cover asking for its own URL waits for the batch already running instead of asking the
+    /// source twice at once. True when a requested cover now has headers (or another address) to load
+    /// with. Cancelling the caller cancels its place in the chain: a search replaced by another does not
+    /// leave its batches asking sources nobody is looking at any more.
+    @discardableResult
+    public func prepareCovers(source: String, urls: [String]) async -> Bool {
+        let previous = prepareChains[source]?.1
+        let token = UUID()
+        let task = Task { _ = await previous?.value; return await self.performPrepareCovers(source: source, urls: urls) }
+        prepareChains[source] = (token, task)
+        let useful = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        if prepareChains[source]?.0 == token { prepareChains[source] = nil }
+        return useful
+    }
+
+    private func performPrepareCovers(source: String, urls: [String]) async -> Bool {
+        var seen = Set<String>()
+        let missing = urls.filter { !$0.isEmpty && thumbnailRequests[source + "\n" + $0] == nil && seen.insert($0).inserted }
+        if !missing.isEmpty, !Task.isCancelled {
+            let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing)
+            // Only a cover the source answered for is remembered, an answered "no headers needed"
+            // included. One it did not answer for (the ask failed, or was cancelled) stays unknown, so
+            // the next list asks again instead of trusting an empty success for good.
+            for url in missing {
+                guard let value = answers[url] else { continue }
+                let key = source + "\n" + url
+                if let previous = thumbnailRequests.removeValue(forKey: key) {
+                    thumbnailBytes -= Self.thumbnailCost(key, previous)
+                    thumbnailOrder.removeAll { $0 == key }
+                }
+                let cost = Self.thumbnailCost(key, value)
+                guard cost <= 2 << 20 else { continue }
+                while thumbnailOrder.count >= 512 || thumbnailBytes > (2 << 20) - cost {
+                    guard !thumbnailOrder.isEmpty else { break }
+                    let oldest = thumbnailOrder.removeFirst()
+                    if let removed = thumbnailRequests.removeValue(forKey: oldest) { thumbnailBytes -= Self.thumbnailCost(oldest, removed) }
+                }
+                thumbnailRequests[key] = value; thumbnailOrder.append(key); thumbnailBytes += cost
             }
-            let cost = Self.thumbnailCost(key, value)
-            guard cost <= 2 << 20 else { continue }
-            while thumbnailOrder.count >= 512 || thumbnailBytes > (2 << 20) - cost {
-                guard !thumbnailOrder.isEmpty else { break }
-                let oldest = thumbnailOrder.removeFirst()
-                if let removed = thumbnailRequests.removeValue(forKey: oldest) { thumbnailBytes -= Self.thumbnailCost(oldest, removed) }
-            }
-            thumbnailRequests[key] = value; thumbnailOrder.append(key); thumbnailBytes += cost
+        }
+        return urls.contains { url in
+            guard let thumbnail = thumbnailRequests[source + "\n" + url] else { return false }
+            return !thumbnail.headers.isEmpty || thumbnail.url != url
         }
     }
 
@@ -176,7 +212,12 @@ public actor MangaImages {
     }
 
     /// `keeps` false: not written to the reading cache (a page fetched to be cached for offline reading is kept there).
-    public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true) async throws -> Data {
+    /// `waitsForCoverHeaders`: a visible cover's first uncached request waits for its source's header
+    /// preparation — the batch its list promised, or its own ask when no list did (favorites, history) —
+    /// so it is never fetched, and never cached as a placeholder, before the source rewrites its address.
+    /// A cover already cached, on disk or from a download, never waits.
+    public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true,
+                     waitsForCoverHeaders: Bool = false) async throws -> Data {
         try Task.checkCancellation()
         if let saved = Self.saved(source: source, url: url, kind: kind, comic: comic, chapter: chapter) { return saved }
         let request = MangaImageRequest(source: source, url: url, page: kind == .page, comic: comic, chapter: chapter)
@@ -186,6 +227,17 @@ public actor MangaImages {
             return try await work.data(key: request.key, page: request.page) { try await ComicFiles.data(url) }
         }
         if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
+        var keeps = keeps
+        if kind == .cover, waitsForCoverHeaders, !url.isEmpty, thumbnailRequests[source + "\n" + url] == nil {
+            let promised = await preparations.wait(source, url: url)
+            if !promised { await prepareCovers(source: source, urls: [url]) }
+            try Task.checkCancellation()
+            if let cached = Self.cachedData(request) { return cached }
+            // Preparation failed or was cancelled and the source never answered for this cover: load it
+            // as it came, but keep nothing, so a placeholder served without its headers is not the
+            // cover the cache serves from now on.
+            if thumbnailRequests[source + "\n" + url] == nil { keeps = false }
+        }
         let thumbnail = kind == .cover ? thumbnailRequests[source + "\n" + url] : nil
         do {
             return try await fetch(request, source: source, url: url, kind: kind, comic: comic, chapter: chapter, keeps: keeps, thumbnail: thumbnail)
@@ -290,5 +342,60 @@ public actor MangaImages {
             kCGImageSourceThumbnailMaxPixelSize: min(maximum, 16000),
             kCGImageSourceShouldCacheImmediately: true,
         ] as CFDictionary)
+    }
+}
+
+/// The cover-header batches lists have promised, by source: a visible cover waits here for its list's
+/// batch before its first uncached request. Synchronous to promise and to finish, because the promise
+/// must be in place before the titles publish and the covers appear; only the waiting is async.
+private final class MangaCoverPreparations: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: [String: [UUID: Set<String>]] = [:]
+    private var waiters: [String: [UUID: (url: String, continuation: CheckedContinuation<Bool, Never>)]] = [:]
+
+    func begin(_ source: String, urls: [String]) -> UUID {
+        let token = UUID()
+        lock.lock(); pending[source, default: [:]][token] = Set(urls); lock.unlock()
+        return token
+    }
+
+    func finish(_ source: String, _ token: UUID) {
+        lock.lock()
+        pending[source]?.removeValue(forKey: token)
+        if pending[source]?.isEmpty != false { pending[source] = nil }
+        let promised = Set((pending[source] ?? [:]).values.flatMap { $0 })
+        var resumed: [CheckedContinuation<Bool, Never>] = []
+        for (id, waiter) in waiters[source] ?? [:] where !promised.contains(waiter.url) {
+            waiters[source]?.removeValue(forKey: id)
+            resumed.append(waiter.continuation)
+        }
+        if waiters[source]?.isEmpty != false { waiters[source] = nil }
+        lock.unlock()
+        for waiter in resumed { waiter.resume(returning: true) }
+    }
+
+    /// True when a batch covering this cover was promised (and has now ended, however it ended); false
+    /// when none was, so the cover asks for its own headers instead. A cancelled waiter stops waiting:
+    /// the cover it belonged to is gone, and its caller checks cancellation next.
+    func wait(_ source: String, url: String) async -> Bool {
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                lock.lock()
+                let promised = (pending[source] ?? [:]).values.contains { $0.contains(url) }
+                if !promised {
+                    lock.unlock(); continuation.resume(returning: false)
+                } else if Task.isCancelled {
+                    lock.unlock(); continuation.resume(returning: true)
+                } else {
+                    waiters[source, default: [:]][id] = (url, continuation); lock.unlock()
+                }
+            }
+        } onCancel: {
+            lock.lock()
+            let waiter = waiters[source]?.removeValue(forKey: id)
+            lock.unlock()
+            waiter?.continuation.resume(returning: true)
+        }
     }
 }

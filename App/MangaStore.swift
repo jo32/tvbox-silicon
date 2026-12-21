@@ -492,7 +492,10 @@ struct MangaCover: View {
             image = nil; failed = false
             guard !url.isEmpty else { failed = true; return }
             do {
-                let data = try await MangaImages.shared.data(source: source, url: url, kind: .cover)
+                // Titles show before cover headers are ready, but this cover's first uncached request
+                // waits for its source's preparation, so no placeholder is fetched or cached ahead of
+                // the address the source rewrites it to.
+                let data = try await MangaImages.shared.data(source: source, url: url, kind: .cover, waitsForCoverHeaders: true)
                 let decoded = await Task.detached(priority: .userInitiated) { MangaImages.bitmap(data, width: 480) }.value
                 guard !Task.isCancelled else { return }
                 if let decoded { MangaCoverCache.shared.store(decoded, key); image = decoded } else { failed = true }
@@ -690,6 +693,9 @@ struct MangaComicGrid: View {
     /// have the new list's load refused by the `loading` guard, and the old load's cancellation then
     /// landed on the new list as a failure.
     @State private var generation = 0
+    /// The cover-header batches behind the pages shown, cancelled when the list is replaced: their
+    /// covers are gone, and asking the source for them would only queue ahead of the new list's.
+    @State private var prepareTasks: [Task<Void, Never>] = []
     @State private var loadingGeneration: Int?
     /// The list the grid holds: coming back from a comic runs the task again, and resetting then emptied the list
     /// and loaded page 1, so the page jumped back to the top (#4276).
@@ -731,6 +737,8 @@ struct MangaComicGrid: View {
 
     private func reset() async {
         generation += 1
+        for task in prepareTasks { task.cancel() }
+        prepareTasks = []
         comics = []; next = nil; finished = false; failure = nil
         await more()
     }
@@ -749,10 +757,20 @@ struct MangaComicGrid: View {
             guard gen == generation else { return }
             let known = Set(comics.map(\.identity))
             let fresh = page.comics.filter { !known.contains($0.identity) }
-            if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
-            guard gen == generation else { return }
+            // The page shows now; its cover headers are asked for behind it. The batch is promised
+            // before the titles publish, so a visible cover waits for it instead of racing it.
+            var prepare: Task<Void, Never>?
+            if let first = fresh.first {
+                let key = first.sourceKey, urls = fresh.map(\.cover)
+                let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
+                prepare = Task {
+                    await MangaImages.shared.prepareCovers(source: key, urls: urls)
+                    MangaImages.shared.finishCoverPreparation(source: key, token: token)
+                }
+            }
             comics += fresh
             next = page.next
+            if let prepare { prepareTasks.append(prepare) }
             // A page of nothing new ends paging too: some sources answer every page past the last with the same
             // comics and a cursor, and following it would load forever.
             finished = page.next == nil || fresh.isEmpty

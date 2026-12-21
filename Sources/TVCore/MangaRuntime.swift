@@ -683,21 +683,38 @@ extension MangaRuntime {
         forgetKept(key)
     }
 
-    /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad.
+    /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad. An entry
+    /// for every cover the source answered for, "no headers needed" as an empty set; a cover missing
+    /// from the answer was not answered for — the ask failed or was cancelled — and must not be
+    /// remembered as an empty success.
     public func thumbnailRequests(_ key: String, urls: [String]) async -> [String: (url: String, headers: [String: String])] {
+        var seen = Set<String>()
+        let urls = urls.filter { !$0.isEmpty && seen.insert($0).inserted }
+        guard !urls.isEmpty else { return [:] }
+        // A Python spider's covers load as they come, through its proxy when it made them so.
+        if isPython(key) {
+            var out: [String: (url: String, headers: [String: String])] = [:]
+            for url in urls { out[url] = (url, [:]) }
+            return out
+        }
         if isTachiyomi(key) {
             // One at a time: the plugin worker queues only a couple of interactive calls, and
             // a cover grid asking at once would be turned away as busy.
             var out: [String: (url: String, headers: [String: String])] = [:]
-            for url in urls where !url.isEmpty {
+            for url in urls {
+                if Task.isCancelled { break }
                 guard let value = try? await TachiyomiHost.request(key: key, params: ["op": "headers", "url": url]) else { continue }
-                let headers = TachiyomiSource.headers(value)
-                if !headers.isEmpty { out[url] = (url, headers) }
+                out[url] = (url, TachiyomiSource.headers(value))
             }
             return out
         }
-        // A Python spider's covers load as they come, through its proxy when it made them so.
-        guard !isPython(key), (try? await info(key))?.hasThumbnailConfig == true, !urls.isEmpty else { return [:] }
+        let info: MangaSourceInfo
+        do { info = try await self.info(key) } catch { return [:] }
+        guard info.hasThumbnailConfig else {
+            var out: [String: (url: String, headers: [String: String])] = [:]
+            for url in urls { out[url] = (url, [:]) }
+            return out
+        }
         guard let value = try? await raw(key, "__venera.thumbnailHeaders(\(Self.json(urls)))") as? [String: Any] else { return [:] }
         var out: [String: (url: String, headers: [String: String])] = [:]
         for (url, item) in value {
