@@ -2,6 +2,17 @@ import Foundation
 
 /// Where the Novels section keeps its files, and the viewer's bookshelf.
 public enum NovelLibrary {
+    /// A reader can stay open while iCloud replaces its shelf entry. Only local movement should save over it.
+    public struct ReaderProgress {
+        private var displayed: (Int, Double)?
+        public init() {}
+
+        public mutating func moved(to chapter: Int, position: Double, relayout: Bool = false) -> Bool {
+            defer { displayed = (chapter, position) }
+            return !relayout && (displayed?.0 != chapter || displayed?.1 != position)
+        }
+    }
+
     public static var root: URL {
         #if os(tvOS)
         // tvOS apps have no persistent Application Support; Caches is what they keep.

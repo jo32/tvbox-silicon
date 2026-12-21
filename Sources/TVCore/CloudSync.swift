@@ -229,7 +229,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         let incoming = ledger.merge(remote, movedAt: movedAt, combining: combining)
         ledger.prune(before: cutoff)
         if forgot || restamped || noted || incoming { save() }
-        if incoming { apply(ledger.live) }
+        if incoming || (combining != nil && noted && ledger.records.compactMapValues(\.value) != local) { apply(ledger.live) }
         guard ledger != remote else { return }
         push(cloud)
     }
