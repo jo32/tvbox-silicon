@@ -155,3 +155,29 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     _ = library.restore(backup, subscriptions: [], mode: .replace)
     #expect(library.watchNow.hiddenSections == ["recommendations"])
 }
+
+@Test @MainActor func watchNowLayoutKeepsCustomRowsInOrder() throws {
+    let suite = "watchnow.custom." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let layout = WatchNowLayout(defaults: defaults)
+    let a = source("a")
+    let category = WatchNowLayout.customRow(a, origin: origin, kind: .category, value: "movie", title: "Movies | 电影")
+    let search = WatchNowLayout.customRow(a, origin: origin, kind: .search, value: "Some Name", title: "Some Name")
+    #expect(WatchNowLayout.parseCustom(category)?.title == "Movies | 电影")
+    #expect(WatchNowLayout.parseCustom(search)?.kind == .search)
+    #expect(WatchNowLayout.parseCustom("custom:not json") == nil)
+    // Added after the sections, repeats skipped, and kept through a reorder and a subscription move.
+    #expect(layout.addCustom([category, search, category, "custom:bad"], sections: sections) == 2)
+    #expect(layout.rows(sections: sections) == sections + [category, search])
+    #expect(layout.addCustom([category], sections: sections) == 0)
+    layout.reorder(RowOrder.move(layout.rows(sections: sections), fromOffsets: [6], toOffset: 0))
+    #expect(layout.rows(sections: sections).first == search)
+    #expect(WatchNowLayout(defaults: defaults).customRows == [search, category])
+    layout.moveOrigin(from: origin, to: moved)
+    let movedSearch = try #require(WatchNowLayout.parseCustom(layout.customRows[0]))
+    #expect(movedSearch.origin == moved.absoluteString)
+    #expect(movedSearch.sourceRow == WatchNowLayout.row(a, origin: moved))
+    layout.remove(layout.customRows[0])
+    #expect(layout.customRows.count == 1)
+}
