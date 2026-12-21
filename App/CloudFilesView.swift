@@ -104,8 +104,10 @@ struct CloudFolderView: View {
     @State private var files: [CloudFile]?
     @State private var failure: Error?
     @State private var posters: Bool?
+    #if !os(tvOS)
     @State private var asksPassword = false
     @State private var password = ""
+    #endif
     /// The AList server being edited from the folder failure screen (#3426).
     @State private var editingServer: AListServer?
     /// A comic archive or folder of pictures being opened in the comic reader.
@@ -126,6 +128,14 @@ struct CloudFolderView: View {
         } else {
             folderPage
         }
+    }
+
+    private var asksInline: Bool {
+        #if os(tvOS)
+        (failure as? CloudFilesError) == .passwordRequired
+        #else
+        false
+        #endif
     }
 
     private var folderPage: some View {
@@ -174,7 +184,9 @@ struct CloudFolderView: View {
                     if case .signInRequired = error { return CloudProvider.expired(drive, store) }
                     return nil
                 }
-                if let expired {
+                if asksInline {
+                    CloudFolderPassword(name: name) { password in await load(password: password) }
+                } else if let expired {
                     ErrorState(
                         title: L10n.text("Sign-In Expired"),
                         message: L10n.text("%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files.", expired.name),
@@ -230,11 +242,13 @@ struct CloudFolderView: View {
         #endif
         .task { if files == nil { await load() } }
         .cloudComicReader($comicRequest)
+        #if !os(tvOS)
         .alert(L10n.text("Folder Password"), isPresented: $asksPassword) {
             SecureField(L10n.text("Password"), text: $password)
             Button(L10n.text("Cancel"), role: .cancel) {}
             Button(L10n.text("Open")) { Task { await load(password: password) } }
         } message: { Text(L10n.text("Enter the password for %@.", name)) }
+        #endif
         .filesModal(item: $editingServer) { server in
             AListServerForm(server: server, saved: {
                 // The saved server carries the password this page's copy lacks, so list
@@ -644,14 +658,41 @@ struct CloudFolderView: View {
             }
             #endif
         } catch CloudFilesError.passwordRequired {
+            #if os(tvOS)
+            files = nil
+            #else
             self.password = ""
             asksPassword = true
+            #endif
             failure = CloudFilesError.passwordRequired
         } catch {
             guard !(error is CancellationError) else { return }
             Diagnostics.shared.failure("files", "list \(drive.isAList ? "alist" : drive.key)", error)
             failure = error
         }
+    }
+}
+
+struct CloudFolderPassword: View {
+    let name: String
+    let open: (String) async -> Void
+    @State private var password = ""
+    @State private var working = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text(L10n.text("Enter the password for %@.", name))
+            SecureField(L10n.text("Password"), text: $password)
+            Button(L10n.text("Open")) {
+                working = true
+                let entered = password
+                password = ""
+                Task { await open(entered); working = false }
+            }
+            .controlButton(prominent: true)
+            .disabled(working)
+        }
+        .frame(maxWidth: 560).padding()
     }
 }
 
