@@ -83,21 +83,6 @@ public enum MangaTranslationPlan {
         return result
     }
 
-    /// A line's box turned back upright: the page picture is also read turned a quarter turn anticlockwise, so a
-    /// vertical column of Japanese or Chinese reads left to right as a line; a box found there (fractions from the
-    /// turned picture's top left) sits here on the page as shown.
-    public static func upright(_ box: CGRect) -> CGRect {
-        CGRect(x: 1 - box.maxY, y: box.minX, width: box.height, height: box.width)
-    }
-
-    /// Whether two lines are the same words found twice (the upright reading and the turned one): more than half of
-    /// the smaller box lies inside the other.
-    public static func sameLine(_ a: CGRect, _ b: CGRect) -> Bool {
-        let overlap = a.intersection(b)
-        guard !overlap.isNull, overlap.width > 0, overlap.height > 0 else { return false }
-        return overlap.width * overlap.height > min(a.width * a.height, b.width * b.height) / 2
-    }
-
     /// What the reader says while it translates: the most urgent page being worked on (counted from 1 in its chapter),
     /// how many other wanted pages aren't done yet, and how many of that page's lines are translated.
     public struct Progress: Equatable, Sendable {
