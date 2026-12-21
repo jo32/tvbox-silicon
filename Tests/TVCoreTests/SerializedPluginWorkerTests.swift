@@ -105,6 +105,22 @@ private func eventually(_ predicate: () -> Bool) async throws {
     #expect(try await worker.request(resources: "app", json: "detail") == "detail")
 }
 
+@Test func queuedSearchDoesNotWaitForeverForExpiredNativeWork() async throws {
+    let gate = NativeCallGate(); defer { gate.release() }
+    let worker = SerializedPluginWorker(timeout: 0.1, width: 1) { _, json in gate.execute(json) }
+    let slow = Task { try await worker.request(resources: "app", json: "blocked", search: true) }
+    try await eventually { gate.executed == ["blocked"] }
+    let queued = Task { try await worker.request(resources: "app", json: "queued", search: true) }
+    try await eventually { worker.scheduling.pending == 1 }
+    await #expect(throws: (any Error).self) { try await slow.value }
+    // Java still owns the slot. A queued source hasn't run, so the device is busy and its health stays intact.
+    try await eventually { worker.scheduling.pending == 0 }
+    gate.release()
+    await #expect { try await queued.value } throws: { PluginQueue.isBusy($0) }
+    #expect(gate.executed == ["blocked"])
+    #expect(try await worker.request(resources: "app", json: "next", search: true) == "next")
+}
+
 @Test func cancelledBeforeSubmissionDoesNotStartNativeWork() async throws {
     let gate = NativeCallGate(); defer { gate.release() }
     let worker = SerializedPluginWorker { _, json in gate.execute(json) }
