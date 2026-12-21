@@ -2643,8 +2643,6 @@
 "Save Frame" = "Save Frame";
 "Saved to Pictures" = "Saved to Pictures";
 "Couldn't save this frame" = "Couldn't save this frame";
-"Save Page" = "Save Page";
-"Couldn't save this page" = "Couldn't save this page";
 "Battery" = "Battery";
 "Battery, charging" = "Battery, charging";
 "Intro %@" = "Intro %@";
@@ -3699,10 +3697,6 @@
 "Turn On %lld Subscriptions" = "Turn On %lld Subscriptions";
 "Hide Signed-Out Drives" = "Hide Signed-Out Drives";
 "Keep the Source's Own Intro" = "Keep the Source's Own Intro";
-"Export" = "Export";
-"Preparing to export…" = "Preparing to export…";
-"Exporting…" = "Exporting…";
-"Choose a folder to export the cached items into." = "Choose a folder to export the cached items into.";
 "Downloading the %@ model… %@" = "Downloading the %@ model… %@";
 "Couldn't download the %@ model" = "Couldn't download the %@ model";
 "Upscaling pages with %@" = "Upscaling pages with %@";

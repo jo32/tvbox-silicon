@@ -2643,8 +2643,6 @@
 "Save Frame" = "截图";
 "Saved to Pictures" = "已存入“图片”文件夹";
 "Couldn't save this frame" = "无法保存此画面";
-"Save Page" = "保存本页";
-"Couldn't save this page" = "无法保存本页";
 "Battery" = "电池";
 "Battery, charging" = "电池，正在充电";
 "Intro %@" = "片头 %@";
@@ -3705,10 +3703,6 @@
 "Turn On %lld Subscriptions" = "开启 %lld 个订阅";
 "Hide Signed-Out Drives" = "隐藏未登录的网盘";
 "Keep the Source's Own Intro" = "保留来源自带的简介";
-"Export" = "导出";
-"Preparing to export…" = "正在准备导出…";
-"Exporting…" = "正在导出…";
-"Choose a folder to export the cached items into." = "选择用于存放导出缓存的文件夹。";
 "Downloading the %@ model… %@" = "正在下载 %@ 模型… %@";
 "Couldn't download the %@ model" = "%@ 模型下载失败";
 "Upscaling pages with %@" = "正在用 %@ 超分页面";
