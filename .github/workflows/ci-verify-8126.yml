@@ -1,0 +1,41 @@
+name: CI verify 8126 search cloudflare
+on:
+  push:
+    branches: [verify-8126-search-cloudflare]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen uv autoconf
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Generate project
+        run: |
+          mkdir -p build/ScriptHost build/PythonHost build/JavaHost
+          Scripts/build-java-host.sh
+          Scripts/build-script-host.sh
+          Scripts/build-python-host.sh
+          Scripts/package-apple-runtime.sh ios
+          Scripts/package-apple-runtime.sh tvos
+          Scripts/build-apple-ffmpeg.sh
+          Scripts/build-apple-libass.sh
+          Scripts/build-apple-mpv.sh
+          Scripts/build-apple-sherpa-onnx.sh
+          Scripts/build-apple-aether.sh
+          xcodegen generate
+      - name: List schemes
+        run: xcodebuild -list -project TVBox.xcodeproj
+      - name: Build iOS without signing
+        run: xcodebuild build -project TVBox.xcodeproj -scheme TVBox-iOS -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+      - name: Build tvOS without signing
+        run: xcodebuild build -project TVBox.xcodeproj -scheme TVBox-tvOS -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO
+      - name: Build macOS without signing
+        run: xcodebuild build -project TVBox.xcodeproj -scheme TVBox-macOS -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO
