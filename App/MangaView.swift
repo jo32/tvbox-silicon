@@ -148,6 +148,8 @@ struct MangaSourceBrowse: View {
     @State private var page = 0
     @State private var shelves: [MangaShelf] = []
     @State private var shelfRequest: UUID?
+    /// The cover-header batch behind the shelves shown, cancelled when they are replaced.
+    @State private var shelfPrepareTask: Task<Void, Never>?
     private var loadingShelves: Bool { shelfRequest != nil }
     /// The explore page the shelves hold, so coming back to this tab does not fetch them again (#4711).
     @State private var loadedPage: Int?
@@ -202,6 +204,7 @@ struct MangaSourceBrowse: View {
             }
             loadedSource = sourceID
             loadedInfo = nil; failure = nil; page = 0
+            shelfPrepareTask?.cancel(); shelfPrepareTask = nil
             shelves = []; shelfRequest = nil; loadedPage = nil; shelfFailure = nil
             await load()
         }
@@ -360,6 +363,7 @@ struct MangaSourceBrowse: View {
             shelfRequest = nil
             return
         }
+        shelfPrepareTask?.cancel(); shelfPrepareTask = nil
         shelfRequest = request
         func current() -> Bool {
             !Task.isCancelled && shelfRequest == request && loadedSource == sourceID && page == requested
@@ -368,12 +372,18 @@ struct MangaSourceBrowse: View {
         do {
             let result = try await MangaRuntime.shared.explore(source, page: requested, cursor: nil)
             guard current() else { return }
+            // The shelves show now; their cover headers (one serial call per cover on a Tachiyomi
+            // source) are asked for behind them. The batch is promised before the titles publish, so a
+            // visible cover waits for it instead of racing it.
+            let urls = result.shelves.flatMap { $0.comics.map(\.cover) }
+            let key = source
+            let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
+            shelfPrepareTask = Task {
+                await MangaImages.shared.prepareCovers(source: key, urls: urls)
+                MangaImages.shared.finishCoverPreparation(source: key, token: token)
+            }
             shelves = result.shelves
             loadedPage = requested
-            // The shelves show now; their cover headers (one serial call per cover on a Tachiyomi source)
-            // are asked for behind them, and a cover that fails without them retries once they land.
-            let urls = result.shelves.flatMap { $0.comics.map(\.cover) }
-            Task { await MangaImages.shared.prepareCovers(source: source, urls: urls) }
         } catch {
             guard current() else { return }
             // Not this page any more: going back to the page held before must fetch it again, not show
@@ -746,11 +756,22 @@ struct MangaSearchView: View {
 
     private func retry() { attempt += 1 }
 
-    /// Asks each source on its own and publishes its answer as soon as it arrives. One source's failure is kept as a
-    /// message but never stops the others; the cards carry `sourceKey`, so one combined grid still says where a hit
-    /// came from. Returning from a detail page does not search again unless the words or the retry counter changed.
-    /// Sources are asked as many at a time as Global Search's JavaScript lane allows (`SearchWidths`): each one starts
-    /// its own script runtime, and asking ~150 at once ran an iPad out of memory (#8116).
+    /// One lane's work in the combined search: asking a source, or preparing a shown source's cover
+    /// headers. Both count against the search width, so preparation never escapes the limit the
+    /// searches themselves keep to.
+    private enum SearchJob {
+        case searched(MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)
+        case prepared(String, UUID)
+    }
+
+    /// Asks each source on its own and publishes its titles as soon as they arrive. One source's failure
+    /// is kept as a message but never stops the others; the cards carry `sourceKey`, so one combined grid
+    /// still says where a hit came from. Returning from a detail page does not search again unless the
+    /// words or the retry counter changed. Sources are asked as many at a time as Global Search's
+    /// JavaScript lane allows (`SearchWidths`): each one starts its own script runtime, and asking ~150
+    /// at once ran an iPad out of memory (#8116). A shown source's cover headers are prepared behind its
+    /// titles in a lane of that same width — visible covers wait for the batch, so no placeholder is
+    /// fetched ahead of it — and a replaced search cancels its preparations with its searches.
     private func search(keyword: String) async {
         let sources = store.sources
         generation += 1
@@ -759,31 +780,61 @@ struct MangaSearchView: View {
         comics = []; failures = []; searched = 0; total = sources.count; loading = true
         loadedID = id
         defer { if generation == mine { loading = false } }
-        let width = SearchWidths.width(.javascript)
-        await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>).self) { group in
+        let width = max(1, SearchWidths.width(.javascript))
+        // Batches promised to shown covers, finished as they end. Whatever is left when this search is
+        // replaced is finished then, so no cover waits on a search that is gone.
+        var promised: [(String, UUID)] = []
+        defer { for (key, token) in promised { MangaImages.shared.finishCoverPreparation(source: key, token: token) } }
+        await withTaskGroup(of: SearchJob.self) { group in
             var next = 0
-            for source in sources.prefix(width) {
-                group.addTask { await Self.search(source, keyword: keyword) }
-                next += 1
-            }
-            for await (source, result) in group {
-                if Task.isCancelled || generation != mine { group.cancelAll(); return }
-                if next < sources.count {
-                    let source = sources[next]
-                    group.addTask { await Self.search(source, keyword: keyword) }
-                    next += 1
-                }
-                searched += 1
-                switch result {
-                case .success(let found):
-                    comics.append(contentsOf: found)
-                    // Cover headers behind the results, not in the search lane: the lane takes the next
-                    // source now, and a cover that fails without its headers retries once they land.
-                    if !found.isEmpty {
-                        let key = source.key, urls = found.map(\.cover)
-                        Task { await MangaImages.shared.prepareCovers(source: key, urls: urls) }
+            var running = 0
+            var preparing: [(key: String, urls: [String], token: UUID)] = []
+            while next < sources.count || !preparing.isEmpty || running > 0 {
+                // A shown source's covers first: its titles are already on screen waiting for them.
+                while running < width, !preparing.isEmpty || next < sources.count {
+                    running += 1
+                    if !preparing.isEmpty {
+                        let job = preparing.removeFirst()
+                        group.addTask {
+                            await MangaImages.shared.prepareCovers(source: job.key, urls: job.urls)
+                            return .prepared(job.key, job.token)
+                        }
+                    } else {
+                        let source = sources[next]
+                        next += 1
+                        group.addTask {
+                            let (source, result) = await Self.search(source, keyword: keyword)
+                            return .searched(source, result)
+                        }
                     }
-                case .failure(let failure): failures.append((source.name, failure.message))
+                }
+                guard running > 0, let job = await group.next() else { break }
+                running -= 1
+                if Task.isCancelled || generation != mine {
+                    for (key, token) in promised { MangaImages.shared.finishCoverPreparation(source: key, token: token) }
+                    promised = []
+                    group.cancelAll()
+                    return
+                }
+                switch job {
+                case .prepared(let key, let token):
+                    MangaImages.shared.finishCoverPreparation(source: key, token: token)
+                    promised.removeAll { $0.1 == token }
+                case .searched(let source, let result):
+                    searched += 1
+                    if searched >= total { loading = false }
+                    switch result {
+                    case .success(let found):
+                        // Promised before the titles publish, so a visible cover waits for the batch
+                        // instead of racing it.
+                        if !found.isEmpty {
+                            let token = MangaImages.shared.expectCoverPreparation(source: source.key, urls: found.map(\.cover))
+                            promised.append((source.key, token))
+                            preparing.append((source.key, found.map(\.cover), token))
+                        }
+                        comics.append(contentsOf: found)
+                    case .failure(let failure): failures.append((source.name, failure.message))
+                    }
                 }
             }
         }
