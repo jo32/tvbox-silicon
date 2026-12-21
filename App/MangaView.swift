@@ -674,6 +674,9 @@ struct MangaSearchView: View {
     @State private var loading = false
     @State private var loadedID: String?
     @State private var generation = 0
+    /// The search in flight, held so a new word (or clearing the field) cancels it at once instead of
+    /// whenever its next source happens to answer.
+    @State private var running: Task<Void, Never>?
 
     private var searchID: String { "\(submitted)|\(attempt)" }
     private var allFailed: Bool { total > 0 && searched >= total && comics.isEmpty && failures.count == total }
@@ -744,6 +747,11 @@ struct MangaSearchView: View {
         .background { Backdrop() }
         .catalogSearchable(text: $query, prompt: L10n.text("Comic title or author"))
         .onSearchSubmit { submit(force: true) }
+        // Clearing the field usually never submits, so watch the text itself: a trimmed-empty query
+        // cancels the search and clears the page at once, not whenever a submit happens to follow.
+        .onChange(of: query) { _, text in
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { clearSearch() }
+        }
         #if os(tvOS)
         // The tvOS keyboard has no return key that submits: search as the text settles.
         .task(id: query) {
@@ -760,7 +768,22 @@ struct MangaSearchView: View {
             }
             #endif
             guard !submitted.isEmpty, !store.sources.isEmpty, loadedID != searchID else { return }
-            await search(keyword: submitted)
+            loadedID = searchID
+            comics = []; failures = []; searched = 0; total = store.sources.count; loading = true
+            // The replaced search is cancelled now, but not drained: generations share one
+            // `SearchWidths` lane (`MangaSearchLane`), so the two groups together never hold more
+            // runtimes than the width allows (#8116), and each place an old source frees goes to the
+            // latest word at once instead of waiting for the slowest old source to answer.
+            running?.cancel()
+            let keyword = submitted
+            let mine = generation
+            let task = Task { await search(keyword: keyword, mine: mine) }
+            running = task
+            await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                task.cancel()
+            }
         }
     }
 
@@ -768,11 +791,20 @@ struct MangaSearchView: View {
     /// settle timer calls this without `force`, so typing the same word does not keep restarting the search.
     private func submit(force: Bool = false) {
         let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return }
+        if key.isEmpty {
+            clearSearch()
+            return
+        }
         if force { remember(key) }
         if key == submitted {
-            if force { attempt += 1 }
+            if force {
+                generation += 1
+                running?.cancel()
+                attempt += 1
+            }
         } else {
+            generation += 1
+            running?.cancel()
             submitted = key; attempt = 0
         }
     }
@@ -796,33 +828,48 @@ struct MangaSearchView: View {
             .padding(.horizontal, Layout.gutter)
     }
 
-    private func retry() { attempt += 1 }
+    private func retry() {
+        generation += 1
+        running?.cancel()
+        attempt += 1
+    }
+
+    /// Clearing the field clears the page, as Search This Source does: the old word's results do not
+    /// stay under an empty field, and its search stops now. Reached from the text changing (clearing
+    /// usually never submits) as well as from an empty submit.
+    private func clearSearch() {
+        guard !submitted.isEmpty else { return }
+        generation += 1
+        running?.cancel()
+        running = nil
+        submitted = ""; attempt = 0
+        comics = []; failures = []; searched = 0; total = 0; loading = false; loadedID = nil
+    }
 
     /// Asks each source on its own and publishes its answer as soon as it arrives. One source's failure is kept as a
     /// message but never stops the others; the cards carry `sourceKey`, so one combined grid still says where a hit
     /// came from. Returning from a detail page does not search again unless the words or the retry counter changed.
     /// Sources are asked as many at a time as Global Search's JavaScript lane allows (`SearchWidths`): each one starts
-    /// its own script runtime, and asking ~150 at once ran an iPad out of memory (#8116).
-    private func search(keyword: String) async {
+    /// its own script runtime, and asking ~150 at once ran an iPad out of memory (#8116). The width is shared across
+    /// generations through `MangaSearchLane`, so a replaced search still holding places never doubles it, and a place
+    /// it frees serves this word before any older one still queued.
+    private func search(keyword: String, mine: Int) async {
+        guard !Task.isCancelled, generation == mine else { return }
         let sources = store.sources
-        generation += 1
-        let mine = generation
-        let id = searchID
         comics = []; failures = []; searched = 0; total = sources.count; loading = true
-        loadedID = id
         defer { if generation == mine { loading = false } }
         let width = SearchWidths.width(.javascript)
         await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>).self) { group in
             var next = 0
             for source in sources.prefix(width) {
-                group.addTask { await Self.search(source, keyword: keyword) }
+                group.addTask { await Self.search(source, keyword: keyword, generation: mine, width: width) }
                 next += 1
             }
             for await (source, result) in group {
                 if Task.isCancelled || generation != mine { group.cancelAll(); return }
                 if next < sources.count {
                     let source = sources[next]
-                    group.addTask { await Self.search(source, keyword: keyword) }
+                    group.addTask { await Self.search(source, keyword: keyword, generation: mine, width: width) }
                     next += 1
                 }
                 searched += 1
@@ -836,22 +883,108 @@ struct MangaSearchView: View {
         }
     }
 
-    private nonisolated static func search(_ source: MangaInstalledSource, keyword: String) async -> (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>) {
-        do {
-            // One runtime start for both calls: a runtime closed in between to make room would start again.
-            let comics = try await MangaRuntime.shared.holding(source.key) { () async throws -> [MangaComic] in
-                let info = try await MangaRuntime.shared.info(source.key)
-                guard info.canSearch else { return [] }
-                let page = try await MangaRuntime.shared.search(source.key, keyword: keyword,
-                    options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
-                if !page.comics.isEmpty {
-                    await MangaImages.shared.prepareCovers(source: source.key, urls: page.comics.map(\.cover))
+    private nonisolated static func search(_ source: MangaInstalledSource, keyword: String, generation: Int,
+                                           width: Int) async -> (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>) {
+        // One place in the shared lane for the whole ask, info and covers included: that is the runtime
+        // the width bounds. A search replaced while queued never takes a place at all.
+        guard await MangaSearchLane.shared.acquire(generation: generation, width: width) else {
+            return (source, .success([]))
+        }
+        let result: Result<[MangaComic], MangaSearchFailure>
+        if Task.isCancelled {
+            result = .success([])
+        } else {
+            do {
+                // One runtime start for both calls: a runtime closed in between to make room would start again.
+                let comics = try await MangaRuntime.shared.holding(source.key) { () async throws -> [MangaComic] in
+                    let info = try await MangaRuntime.shared.info(source.key)
+                    // Replaced while the info was loading: stop before searching or preparing covers
+                    // for a word nobody is looking at any more.
+                    try Task.checkCancellation()
+                    guard info.canSearch else { return [] }
+                    let page = try await MangaRuntime.shared.search(source.key, keyword: keyword,
+                        options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
+                    if !page.comics.isEmpty {
+                        try Task.checkCancellation()
+                        await MangaImages.shared.prepareCovers(source: source.key, urls: page.comics.map(\.cover))
+                    }
+                    return page.comics
                 }
-                return page.comics
+                result = .success(comics)
+            } catch is CancellationError {
+                result = .success([])
+            } catch {
+                result = .failure(MangaSearchFailure(message: error.mangaMessage))
             }
-            return (source, .success(comics))
-        } catch {
-            return (source, .failure(MangaSearchFailure(message: error.mangaMessage)))
+        }
+        await MangaSearchLane.shared.release()
+        return (source, result)
+    }
+}
+
+/// The all-sources comic search's width, shared by every generation of it. A new word used to either run
+/// beside the old word's full lane (twice the runtimes the width exists to bound, #8116) or wait for the
+/// slowest old source to drain; instead both generations queue here for the same places, the latest
+/// generation first, so each place an old source frees serves the new word at once. Cancelling while
+/// queued removes the ask before it starts; an ask already running keeps its place until it answers or
+/// honours cancellation, which is what bounds the total.
+private actor MangaSearchLane {
+    static let shared = MangaSearchLane()
+
+    private struct Waiter {
+        let id: UUID
+        let generation: Int
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+    private var capacity = 1
+    private var highestGeneration = Int.min
+    private var running = 0
+    private var waiters: [Waiter] = []
+
+    /// Takes a place, waiting behind any newer generation already queued. False when cancelled while
+    /// waiting (or before starting), in which case no place was taken and none is owed back.
+    func acquire(generation: Int, width: Int) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        // The latest generation's width is the lane's: an older ask arriving late must not widen or
+        // narrow the lane back to the setting its own search started under. An idle lane forgets the
+        // count, so a fresh page (its generation starts over) still picks up a changed width setting.
+        if running == 0, waiters.isEmpty { highestGeneration = Int.min }
+        if generation >= highestGeneration {
+            highestGeneration = generation
+            capacity = max(1, width)
+        }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                waiters.append(Waiter(id: id, generation: generation, continuation: continuation))
+                promote()
+            }
+        } onCancel: {
+            Task { await self.cancel(id) }
+        }
+    }
+
+    func release() {
+        running -= 1
+        promote()
+    }
+
+    private func cancel(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(returning: false)
+        promote()
+    }
+
+    /// Fills every free place from the queue, latest generation first and first-come within it.
+    private func promote() {
+        while running < capacity, !waiters.isEmpty {
+            var index = 0
+            for candidate in waiters.indices where waiters[candidate].generation > waiters[index].generation {
+                index = candidate
+            }
+            let waiter = waiters.remove(at: index)
+            running += 1
+            waiter.continuation.resume(returning: true)
         }
     }
 }
@@ -909,6 +1042,11 @@ struct MangaSourceSearchView: View {
         .onSearchSubmit {
             submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
             remember(submitted)
+        }
+        // Clearing the field usually never submits: a trimmed-empty query drops the results (and with
+        // them their load) at once, instead of leaving the old word's page under an empty field.
+        .onChange(of: query) { _, text in
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { submitted = "" }
         }
         #if os(tvOS)
         // The tvOS keyboard has no return key that submits: search as the text settles.
