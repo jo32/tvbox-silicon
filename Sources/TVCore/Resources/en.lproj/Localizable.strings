@@ -4777,3 +4777,6 @@
 "Rename “%@” to “%@”?" = "Rename “%@” to “%@”?";
 "Remove %@?" = "Remove %@?";
 "Install %@?" = "Install %@?";
+"Write a Note" = "Write a Note";
+"Edit Note" = "Edit Note";
+"Search Podcasts" = "Search Podcasts";

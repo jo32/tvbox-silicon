@@ -4775,3 +4775,6 @@
 "Rename “%@” to “%@”?" = "將「%@」重新命名為「%@」？";
 "Remove %@?" = "刪除 %@？";
 "Install %@?" = "安裝 %@？";
+"Write a Note" = "寫推薦語";
+"Edit Note" = "編輯推薦語";
+"Search Podcasts" = "搜尋播客";

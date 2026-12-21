@@ -2322,6 +2322,15 @@ private struct DiscoverTitleSearchSheet: View {
     }
 
     var body: some View {
+        page
+            .onChange(of: Incognito.shared.sessionID) { _, _ in dismiss() }
+            .onAppear(perform: load)
+    }
+
+    @ViewBuilder private var page: some View {
+        #if os(tvOS)
+        tvPage
+        #else
         NavigationStack {
             Form {
                 Section {
@@ -2366,26 +2375,17 @@ private struct DiscoverTitleSearchSheet: View {
                     if rejected {
                         Text(L10n.text("This source can’t be saved. Choose another source or reset to default.")).foregroundStyle(.red)
                     }
-                    Button(role: .destructive) { keyword = ""; source = nil; rejected = false } label: {
+                    Button(role: .destructive, action: reset) {
                         Label(L10n.text("Reset to Default"), menuIcon: "arrow.counterclockwise")
                     }
-                        #if os(tvOS)
-                        .glassRow()
-                        #endif
-                        .disabled(checked == .cleared && source == nil)
+                        .disabled(isDefault)
                         .accessibilityIdentifier("discover.titleSearch.reset")
-                    #if os(tvOS)
-                    Button(action: save) { Label(L10n.text("Save"), menuIcon: "checkmark") }
-                        .glassRow().disabled(checked == .invalid)
-                    Button { dismiss() } label: { Label(L10n.text("Cancel"), menuIcon: "xmark") }.glassRow()
-                    #endif
                 }
             }
             .navigationTitle(L10n.text("Search This Title"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            #if !os(tvOS)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -2393,21 +2393,99 @@ private struct DiscoverTitleSearchSheet: View {
                         .accessibilityIdentifier("discover.titleSearch.save")
                 }
             }
-            #endif
         }
         #if os(macOS)
         // A fixed size, as Sources to Search's: with only a minimum the Mac sized the sheet to every source in the list,
         // taller than the window, so its foot was cut off and the list couldn't scroll.
         .frame(width: 520, height: 640)
         #endif
-        .onChange(of: Incognito.shared.sessionID) { _, _ in dismiss() }
-        .onAppear {
-            guard !loaded else { return }
-            loaded = true
-            let saved = sources.choice
-            keyword = saved?.keyword ?? ""
-            source = saved?.source
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Apple TV: a page of its own, drawn as Settings' pages are and opaque, so the Change Source page under it doesn't
+    /// show through (it did as a Form, owner 12-22). The title and the buttons stay on the left, in reach however many
+    /// sources the list on the right holds.
+    private var tvPage: some View {
+        TVSettingsLayout {
+            VStack(spacing: 30) {
+                TVSettingsSymbol(name: "magnifyingglass")
+                VStack(spacing: 10) {
+                    Text(L10n.text("Search This Title")).font(.system(size: 44, weight: .bold))
+                        .multilineTextAlignment(.center).lineLimit(2)
+                    Text(defaultName).font(.system(size: 24)).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).lineLimit(2)
+                }
+                .accessibilityElement(children: .combine)
+                VStack(spacing: 18) {
+                    Button(action: save) { tvButtonLabel(L10n.text("Save"), icon: "checkmark") }
+                        .glassPill().disabled(checked == .invalid)
+                        .accessibilityIdentifier("discover.titleSearch.save")
+                    Button(action: reset) { tvButtonLabel(L10n.text("Reset to Default"), icon: "arrow.counterclockwise") }
+                        .glassPill().disabled(isDefault)
+                        .accessibilityIdentifier("discover.titleSearch.reset")
+                    Button { dismiss() } label: { tvButtonLabel(L10n.text("Cancel"), icon: "xmark") }
+                        .glassPill()
+                }
+                .frame(width: 440)
+            }
+            .tvFocusSection()
+        } list: {
+            TVSettingsSection(title: L10n.text("Search Keyword"), footer: keywordNote) {
+                TVSettingsField(title: L10n.text("Search Keyword"), text: $keyword, prose: true,
+                                emptyValue: defaultName, placeholder: defaultName)
+                    .accessibilityIdentifier("discover.titleSearch.keyword")
+            }
+            TVSettingsSection(title: L10n.text("Sources to Ask"),
+                              footer: rejected ? L10n.text("This source can’t be saved. Choose another source or reset to default.")
+                                : L10n.text("A source chosen here is the only one asked for this title, even when Sources to Search leaves it out.")) {
+                if askable.count > 8 {
+                    TVSettingsField(title: L10n.text("Filter Sources"), text: $filter, prose: true, emptyValue: L10n.text("All"))
+                        .accessibilityIdentifier("discover.titleSearch.filter")
+                }
+                tvRow(L10n.text("All Sources"), checked: source == nil) { source = nil }
+                if let origin = store.subscription?.origin {
+                    ForEach(Array(listed.enumerated()), id: \.offset) { _, site in
+                        tvRow(SourceLabel(site.name).text, checked: source?.matches(site, origin: origin) == true) {
+                            source = TitleSearchOverride.Source(site, origin: origin)
+                        }
+                    }
+                }
+            }
         }
+        .background { Color.black.ignoresSafeArea() }
+        .preferredColorScheme(.dark)
+    }
+
+    private func tvButtonLabel(_ title: String, icon: String) -> some View {
+        Label(title, menuIcon: icon).frame(maxWidth: .infinity)
+    }
+
+    private func tvRow(_ title: String, checked: Bool, choose: @escaping () -> Void) -> some View {
+        TVSettingsAction(title: title, value: checked ? "✓" : nil, action: choose)
+            .accessibilityAddTraits(checked ? .isSelected : [])
+            .accessibilityIdentifier("discover.titleSearch.source")
+    }
+
+    /// What the keyword field says under it: the limit when the keyword is too long, else what a blank one searches by.
+    private var keywordNote: String {
+        var lines = [checked == .invalid ? L10n.text("Up to %lld characters, on one line.", TitleSearchOverride.maxKeywordLength)
+                                         : L10n.text("Leave it blank to search by the title's name, %@.", defaultName)]
+        if Incognito.shared.isOn { lines.append(L10n.text("This choice lasts only until you leave Incognito.")) }
+        return lines.joined(separator: "\n")
+    }
+    #endif
+
+    private var isDefault: Bool { checked == .cleared && source == nil }
+
+    private func reset() { keyword = ""; source = nil; rejected = false }
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        let saved = sources.choice
+        keyword = saved?.keyword ?? ""
+        source = saved?.source
     }
 
     private func row(_ title: String, checked: Bool, choose: @escaping () -> Void) -> some View {
@@ -2419,9 +2497,6 @@ private struct DiscoverTitleSearchSheet: View {
             }
             .contentShape(.rect)
         }
-        #if os(tvOS)
-        .glassRow()
-        #endif
         .accessibilityAddTraits(checked ? .isSelected : [])
         .accessibilityIdentifier("discover.titleSearch.source")
     }
