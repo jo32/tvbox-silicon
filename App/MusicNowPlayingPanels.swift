@@ -10,6 +10,7 @@ struct MusicNowPlayingLyrics: View {
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var fontScale: CGFloat { MusicLyricsLook.shared.scale }
+    private var blurStrength: Double { MusicLyricsLook.shared.appearance.blurStrength }
     @State private var scrolled: Int?
     /// The panel's height, for the room under the last line (below).
     @State private var panelHeight: CGFloat = 0
@@ -31,7 +32,7 @@ struct MusicNowPlayingLyrics: View {
             if #available(iOS 18, macOS 15, *), lyrics.synced, !reduceMotion, !Self.qaPlain {
                 MusicSpringLyrics(lyrics: lyrics, music: music, size: size, translationSize: translationSize,
                                   spacing: spacing * max(1, fontScale) * MusicLyricsLook.shared.lineSpacing,
-                                  showsTranslation: showsTranslation)
+                                  showsTranslation: showsTranslation, blurStrength: blurStrength)
             } else {
                 plain(lyrics, music)
             }
@@ -121,6 +122,7 @@ struct MusicSpringLyrics: View {
     let translationSize: CGFloat
     let spacing: CGFloat
     let showsTranslation: Bool
+    let blurStrength: Double
 
     @State private var position = ScrollPosition(idType: Int.self)
     @State private var panelHeight: CGFloat = 0
@@ -150,8 +152,9 @@ struct MusicSpringLyrics: View {
                     MusicSpringLyricRow(line: line, index: index, size: size, translationSize: translationSize,
                                         alignment: MusicLyricAlignment.shown(for: line, primaryAgent: primaryAgent),
                                         showsTranslation: showsTranslation, lit: lit, sung: !lit && index < (current ?? -1),
-                                        blur: browsing || lit ? 0 : CGFloat(distance + 1) * size * 0.018,
-                                        motion: wave.motion(for: index), music: music)
+                                        blur: CGFloat(MusicLyricsAppearance.springBlurRadius(strength: blurStrength, distance: distance,
+                                                                                             size: Double(size), browsing: browsing, current: lit)),
+                                        blurs: blurStrength > 0, motion: wave.motion(for: index), music: music)
                         .equatable()
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { layout.rows[index] = $0 }
                         .id(index)
@@ -268,6 +271,8 @@ private struct MusicSpringLyricRow: View, Equatable {
     let lit: Bool
     let sung: Bool
     let blur: CGFloat
+    /// Constant while lines light up and browsing changes, so those changes keep each row's view identity.
+    let blurs: Bool
     let motion: MusicLyricsWave.Motion?
     let music: MusicPlaybackSession
     /// Whether the lazy list has shown this row yet: a row laid out mid-move starts its part in it as it appears.
@@ -279,16 +284,13 @@ private struct MusicSpringLyricRow: View, Equatable {
     }
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.index == b.index && a.lit == b.lit && a.sung == b.sung && a.blur == b.blur && a.motion == b.motion && a.size == b.size
+        a.index == b.index && a.lit == b.lit && a.sung == b.sung && a.blur == b.blur && a.blurs == b.blurs && a.motion == b.motion && a.size == b.size
             && a.translationSize == b.translationSize && a.alignment == b.alignment && a.showsTranslation == b.showsTranslation
             && a.music === b.music && a.line == b.line
     }
 
     var body: some View {
-        MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: lit, synced: true,
-                      color: .white, music: music, alignment: alignment, showsTranslation: showsTranslation,
-                      translationOpacity: (1, 0.32), followsPlayer: true, floats: true, sung: sung)
-            .blur(radius: blur)
+        content
             .animation(.smooth(duration: 0.5), value: blur)
             // The line coming in swells into place with a little overshoot; the one leaving settles back.
             .scaleEffect(lit ? 1 : 0.97, anchor: alignment.anchor)
@@ -302,6 +304,18 @@ private struct MusicSpringLyricRow: View, Equatable {
             .onAppear { appeared = true }
             .contentShape(.rect)
             .onTapGesture { music.seek(toLyric: line) }
+    }
+
+    /// Off omits the blur altogether: no softening and no offscreen rendering pass.
+    @ViewBuilder private var content: some View {
+        let row = MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: lit, synced: true,
+                                color: .white, music: music, alignment: alignment, showsTranslation: showsTranslation,
+                                translationOpacity: (1, 0.32), followsPlayer: true, floats: true, sung: sung)
+        if blurs {
+            row.blur(radius: blur)
+        } else {
+            row
+        }
     }
 }
 
@@ -406,19 +420,18 @@ struct MusicLyricsWave: Equatable {
     }
 }
 
-/// The songs after this one in what is playing; tapping one plays it. A listening source's queue is a book's
-/// chapters, so its panel shows the chapters already heard too — they could only be scrolled down to, never
-/// back up to (#5448). Songs keep the "what plays next" list.
+/// The whole queue of what is playing; tapping a song plays it. A listening source's queue is a book's chapters, so its
+/// panel showed the chapters already heard first (#5448); songs now do too (#7859): the ones played stay above the one
+/// playing, dimmed, so going back to one no longer means finding it in its playlist. The count is still what is to come.
 struct MusicUpNext: View {
     @Environment(Store.self) private var store
 
     var body: some View {
         let music = store.music
         let queue = music.queue
-        let upcoming = queue.map { queue in Array(queue.tracks.enumerated()).filter { $0.offset > queue.index } } ?? []
-        let rows = music.offersSpeed ? (queue.map { Array($0.tracks.enumerated()) } ?? []) : upcoming
+        let rows = queue?.upNextRows(listsLone: music.offersSpeed) ?? []
         VStack(alignment: .leading, spacing: 0) {
-            header(music, upcoming: upcoming.count)
+            header(music, upcoming: queue?.upcomingCount ?? 0)
             if rows.isEmpty {
                 EmptyResults(symbol: "list.bullet", title: L10n.text("Nothing Up Next"),
                              message: L10n.text("Play a song from search results, an album or a playlist, and the songs after it play next."), fills: true)
@@ -458,13 +471,14 @@ private func mode(_ symbol: String, label: String, on: Bool, action: @escaping (
     .accessibilityAddTraits(on ? .isSelected : [])
 }
 
-private func list(_ rows: [(offset: Int, element: MusicTrack)], music: MusicPlaybackSession) -> some View {
+private func list(_ rows: [MusicQueueRow], music: MusicPlaybackSession) -> some View {
         ScrollViewReader { proxy in
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 2) {
-                ForEach(rows, id: \.offset) { index, track in
-                    let current = index == music.queue?.index
-                    let heard = index < (music.queue?.index ?? 0)
+                ForEach(rows) { row in
+                    let index = row.position, track = row.track
+                    let current = row.state == .current
+                    let heard = row.state == .heard
                     Button { music.jump(to: index) } label: {
                         HStack(spacing: 12) {
                             MusicArtwork(url: track.artwork, size: 44)
@@ -487,9 +501,9 @@ private func list(_ rows: [(offset: Int, element: MusicTrack)], music: MusicPlay
                     .buttonStyle(.plain)
                     .id(index)
                     // Long-press (right-click on the Mac) takes a song that plays later back out of the queue (#3329);
-                    // a chapter already heard, or playing, is not the queue's to drop.
+                    // a song or chapter already heard, or playing, is not the queue's to drop.
                     .contextMenu {
-                        if index > (music.queue?.index ?? -1) {
+                        if row.state == .upcoming {
                             Button(role: .destructive) {
                                 music.removeFromUpNext(at: index)
                             } label: {
@@ -501,18 +515,18 @@ private func list(_ rows: [(offset: Int, element: MusicTrack)], music: MusicPlay
             }
             .padding(.bottom, 12)
         }
-        // A song chosen further down drops the ones before it from the list, but the scroll stayed where it was:
-        // past the end of what was left, so the list looked empty until dragged (#7858). Back to its top.
+        // When the song changes, the one now playing goes to the top, the songs after it below, as the list read
+        // before the played ones stayed in it (#7858, #7859). A chapter's change leaves the scroll alone, as before.
         .onChange(of: music.queue?.index) { _, index in
             guard !music.offersSpeed, let index else { return }
-            proxy.scrollTo(index + 1, anchor: .top)
+            proxy.scrollTo(index, anchor: .top)
         }
-        // Open on the chapter playing, the heard ones above it: set as the panel appeared, the scroll was
+        // Open on the song or chapter playing, the played ones above it: set as the panel appeared, the scroll was
         // dropped before the rows were laid out, as with the lyrics.
         .task {
-            guard music.offersSpeed, let index = music.queue?.index, index > 0 else { return }
+            guard let index = music.queue?.index, index > 0 else { return }
             try? await Task.sleep(for: .milliseconds(60))
-            proxy.scrollTo(index, anchor: .center)
+            proxy.scrollTo(index, anchor: music.offersSpeed ? .center : .top)
         }
         }
     }

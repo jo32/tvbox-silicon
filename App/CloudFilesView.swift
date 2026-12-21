@@ -114,6 +114,9 @@ struct CloudFolderView: View {
     /// The list's search text, and the kind of file its tabs show (nil for all).
     @State private var query = ""
     @State private var kindFilter: CloudFile.Kind?
+    /// The order picked for Cloud Files (#1515), kept for the open profile: RootView is rebuilt when another opens.
+    @StoredSetting(CloudFileSort.storageKey, store: Profiles.shared.currentDefaults) private var sort = CloudFileSort.standard
+    @State private var sorting = CloudFileSorting()
     #endif
 
     var body: some View {
@@ -128,7 +131,7 @@ struct CloudFolderView: View {
     private var folderPage: some View {
         Group {
             if let files, !files.isEmpty, showsPosters, Self.hasTitles(files, drive) {
-                posterGrid(files, shown: CloudPins.shared.arrange(files, drive: drive))
+                posterGrid(files, shown: ordered(files))
             } else if let files, !files.isEmpty {
                 #if !os(tvOS)
                 browser(files)
@@ -218,6 +221,7 @@ struct CloudFolderView: View {
                     Button(L10n.text("Read as Comic"), systemImage: "book") { readFolder() }.accessibilityIdentifier("files.readComic")
                 }
             }
+            if let files, !files.isEmpty { ToolbarItem(placement: .primaryAction) { sortMenu } }
             if let files, Self.hasTitles(files, drive) { ToolbarItem(placement: .primaryAction) { layoutButton } }
             if let files, case let songs = MusicCloudFiles.tracks(files, in: drive), !songs.isEmpty {
                 ToolbarItem(placement: .primaryAction) { MusicPlaylistMenu(tracks: songs).accessibilityIdentifier("files.addSongs") }
@@ -238,6 +242,16 @@ struct CloudFolderView: View {
                 Task { await load(drive: CloudFiles.drives().first { $0.id == drive.id } ?? drive) }
             })
         }
+    }
+
+    /// The folder as shown: in the order picked (#1515), with pinned items still first. The standard order is the one
+    /// `CloudFiles.list` gives already, so that list shows untouched. Playback still steps through it (#1715).
+    private func ordered(_ files: [CloudFile]) -> [CloudFile] {
+        #if os(tvOS)
+        CloudPins.shared.arrange(files, drive: drive)
+        #else
+        CloudPins.shared.arrange(sort == .standard ? files : sorting.arranged(files, by: sort), drive: drive)
+        #endif
     }
 
     // MARK: Posters (#880, #1465)
@@ -401,7 +415,7 @@ struct CloudFolderView: View {
     /// large title with a search field and a hairline between rows; iPhone and iPad search from the system's field.
     private func browser(_ files: [CloudFile]) -> some View {
         let kinds = Self.kinds(in: files)
-        let shown = CloudPins.shared.arrange(files, drive: drive).filter { file in
+        let shown = ordered(files).filter { file in
             (kindFilter == nil || Self.group(file.kind) == kindFilter)
                 && (query.isEmpty || file.name.localizedCaseInsensitiveContains(query))
         }
@@ -483,6 +497,11 @@ struct CloudFolderView: View {
                     .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
                     .accessibilityIdentifier("files.addSongs")
             }
+            sortMenu
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .font(.system(size: 13, weight: .medium))
+                .padding(.horizontal, 14).frame(height: 34)
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
             if search {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -504,6 +523,25 @@ struct CloudFolderView: View {
             }
         }
         .padding(.horizontal, 2)
+    }
+
+    /// Name, date or size, either way, and whether folders stay on top (#1515).
+    private var sortMenu: some View {
+        Menu {
+            Picker(L10n.text("Sort By"), selection: $sort.key) {
+                ForEach(CloudFileSort.Key.allCases, id: \.self) { Label($0.title, menuIcon: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Picker(L10n.text("Order"), selection: $sort.ascending) {
+                Label(L10n.text("Ascending"), menuIcon: "arrow.up").tag(true)
+                Label(L10n.text("Descending"), menuIcon: "arrow.down").tag(false)
+            }
+            .pickerStyle(.inline)
+            Toggle(L10n.text("Folders First"), menuIcon: "folder", isOn: $sort.foldersFirst)
+        } label: {
+            Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
+        }
+        .accessibilityIdentifier("files.sort")
     }
 
     /// Posters or the list, as a pair of buttons the way Finder's toolbar has its views.

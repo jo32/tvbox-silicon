@@ -36,14 +36,15 @@ struct PlaybackWait: Equatable {
     /// Opens the Episodes or Channel List sheet, where the player offers one; nil leaves the hint as words.
     var openLines: (() -> Void)? = nil
     /// iPhone and iPad, sideways: where the player's top row ends while its controls show, from the top of the screen.
-    /// A stall's words go under it then: at the bottom they sat on the time and Speed/Episodes row (12-17).
+    /// The words go under it then, a stall's (12-17) and the first load's alike (#8439): at the bottom they sat on the
+    /// time and Speed/Episodes row and the seek bar (`PlaybackWaitPlacement`).
     var controlsTop: CGFloat? = nil
     let state: @MainActor (TimeInterval) -> PlaybackWait
     /// Fades in, but goes at once: the start's wait leaves through its dots by itself (`PlaybackWaitLayer`).
     static let transition = AnyTransition.asymmetric(insertion: .opacity, removal: .identity)
     var view: some View {
         PlaybackWaitView(artwork: artwork, starting: starting, showsWords: showsWords, appearAfter: appearAfter,
-                         since: since, openLines: openLines, controlsTop: starting ? nil : controlsTop, state: state).id(starting)
+                         since: since, openLines: openLines, controlsTop: controlsTop, state: state).id(starting)
     }
 }
 
@@ -189,7 +190,8 @@ struct PlaybackWaitView: View {
         // the subtitles' band (#6504), just above the scrubber (its top is about 62 pt up). The small print is one
         // detail line and one step at most (`WaitDetails`), lifted out of the stack with `detailsReserve`.
         // While the controls show, the time and the Speed and Episodes buttons sit there, with the title and tags over
-        // them: a stall's words hang under the top row instead, clear of the play button, and go back when they hide.
+        // them: the words hang under the top row instead, clear of the play button, and go back when they hide. The
+        // first load's too, once its stream has a timeline and the seek bar is up but no picture has come yet (#8439).
         if let controlsTop {
             return WaitLayout(card: picture, axis: axis, wordsTop: controlsTop + 12, inlineCaption: true, detailsAbove: false)
         }
