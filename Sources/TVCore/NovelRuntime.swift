@@ -71,7 +71,11 @@ public actor NovelRuntime {
     public func content(_ source: NovelSource, book: NovelBook, chapter: NovelChapter, next: NovelChapter?) async throws -> NovelContent {
         let value = try await readingCall(source, "content", [Self.object(book), Self.object(chapter), next.map(Self.object) ?? NSNull()], budget: 45) as? [String: Any]
         let content = try decode(NovelContent.self, value)
-        return NovelContent(title: content.title.isEmpty ? chapter.title : content.title, paragraphs: content.paragraphs)
+        let title = content.title.isEmpty ? chapter.title : content.title
+        // The source's own replace rules scrub ads and other junk from the title and every paragraph (#3221).
+        let rules = source.replaceRules
+        let cleaned = NovelReplaceRules.apply(rules, title: title, paragraphs: content.paragraphs)
+        return NovelContent(title: cleaned.title, paragraphs: cleaned.paragraphs, rulesRevision: source.revision)
     }
 
     /// Where an audio source's chapter plays from (#1130): the sound's address and the headers it wants.

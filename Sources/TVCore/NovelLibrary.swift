@@ -683,7 +683,8 @@ public actor NovelBooks {
         let file = Self.contentFile(book, chapter)
         if !refresh, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) {
             touch(book)
-            return saved
+            // A chapter saved before the source's replace rules were applied is scrubbed once here (#3221).
+            return await scrubbingOldCache(saved, book: book, file: file)
         }
         if NovelLibrary.isLocal(book) {
             if let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(NovelContent.self, from: data) { return saved }
@@ -698,6 +699,8 @@ public actor NovelBooks {
                 var content = try await NovelRuntime.shared.content(source, book: book, chapter: chapter, next: next)
                 if content.title.isEmpty { content.title = chapter.title }
                 guard !content.paragraphs.isEmpty else { throw TVError.unsupported(L10n.text("The source returned an empty chapter.")) }
+                // The runtime already applied the source's replace rules (#3221); the revision marks the copy scrubbed.
+                content.rulesRevision = source.revision
                 try? FileManager.default.createDirectory(at: Self.folder(book), withIntermediateDirectories: true)
                 if let data = try? JSONEncoder().encode(content) { try? data.write(to: file, options: .atomic) }
                 return content
@@ -712,6 +715,20 @@ public actor NovelBooks {
         let content = try await task.value
         trimSoon()
         return content
+    }
+
+    /// A chapter saved before its source's replace rules were applied (#3221): scrubs it once with the source's
+    /// rules, saves the scrubbed copy, and returns it. An imported book, a chapter already carrying a revision, or a
+    /// source with no rules is returned unchanged.
+    private func scrubbingOldCache(_ saved: NovelContent, book: NovelBook, file: URL) async -> NovelContent {
+        guard saved.rulesRevision == nil, !NovelLibrary.isLocal(book),
+              let source = try? await Self.source(book.sourceKey) else { return saved }
+        let rules = source.replaceRules
+        guard !rules.isEmpty else { return saved }
+        var cleaned = NovelReplaceRules.apply(rules, to: saved)
+        cleaned.rulesRevision = source.revision
+        if let data = try? JSONEncoder().encode(cleaned) { try? data.write(to: file, options: .atomic) }
+        return cleaned
     }
 
     /// Saves the chapters in `indexes` (skipping the already-on-disk ones) so the book reads with no network (#1816).
