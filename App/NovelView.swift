@@ -172,6 +172,10 @@ struct NovelExploreBrowse: View {
     @State private var query = ""
     @State private var submitted = ""
     @FocusState private var searchFocused: Bool
+    #if os(tvOS)
+    @State private var editingSearch = false
+    @State private var searchDraft = ""
+    #endif
 
     private var listPinScope: String { PinnedTabs.scope(kind: "novel", owner: source.key) }
     private var revision: Int { store.exploreRevisions[source.key, default: 0] }
@@ -236,10 +240,10 @@ struct NovelExploreBrowse: View {
         // Picking a category leaves the search and shows that list again.
         .onChange(of: selected) { _, _ in query = ""; submitted = ""; searchFocused = false }
         #if os(tvOS)
-        // The tvOS keyboard has no return key that submits: search as the text settles.
-        .task(id: query) {
-            try? await Task.sleep(for: .milliseconds(1100))
-            if !Task.isCancelled { submitSearch() }
+        .alert(L10n.text("Search This Source"), isPresented: $editingSearch) {
+            TextField(L10n.text("Search"), text: $searchDraft).autocorrectionDisabled()
+            Button(L10n.text("Search")) { query = searchDraft; submitSearch() }
+            Button(L10n.text("Cancel"), role: .cancel) {}
         }
         #endif
     }
@@ -256,6 +260,7 @@ struct NovelExploreBrowse: View {
     /// A compact field at the explore header: about two characters wide until it is focused or
     /// holds words, then it grows to type in. Submitting searches this source alone and shows
     /// the results where the explore lists were; clearing it brings the lists back.
+    #if !os(tvOS)
     @ViewBuilder private var searchField: some View {
         if source.searchable {
             HStack(spacing: 6) {
@@ -295,6 +300,7 @@ struct NovelExploreBrowse: View {
             .animation(.easeInOut(duration: 0.2), value: query.isEmpty)
         }
     }
+    #endif
 
     private func load() async {
         let requestedRevision = revision
@@ -314,12 +320,29 @@ struct NovelExploreBrowse: View {
 
     @ViewBuilder private var header: some View {
         #if os(tvOS)
+        // As on iPhone (owner, 12-22): a heading, then the source's name (it opens the list of sources to browse) and
+        // Search This Source. It replaces a small bare text field and a chip for every book source that explores, which
+        // with a list of thousands drew them all at once and made the page crawl.
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            searchField
-            ChipRow {
-                HStack(spacing: 10) {
-                    ForEach(store.explorable) { item in
-                        Chip(title: ContentText.display(item.name), selected: item.key == source.key) { store.exploreSource = item.key }
+            SectionHeader(title: L10n.text("Browse Books"))
+            HStack(spacing: 20) {
+                RouteLink { NovelExploreSourcePickerTV(current: source.key) } label: {
+                    HStack(spacing: 10) {
+                        Text(ContentText.display(source.name)).lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 22, weight: .semibold)).foregroundStyle(.secondary)
+                    }
+                }
+                .glassPill()
+                .accessibilityIdentifier("novel.explore.source")
+                if source.searchable {
+                    Button { searchDraft = submitted; editingSearch = true } label: {
+                        Label(submitted.isEmpty ? L10n.text("Search This Source") : submitted, systemImage: "magnifyingglass").lineLimit(1)
+                    }
+                    .glassPill()
+                    .accessibilityIdentifier("novel.explore.search")
+                    if !submitted.isEmpty {
+                        Button { query = ""; submitted = "" } label: { Label(L10n.text("Clear"), systemImage: "xmark") }
+                            .glassPill()
                     }
                 }
             }
@@ -403,6 +426,41 @@ struct NovelExploreBrowse: View {
         #endif
     }
 }
+
+#if os(tvOS)
+/// Apple TV's explore source chooser: a filter, then every source with explore lists as a row, drawn as it scrolls
+/// into view (a list can hold thousands); picking one goes back to the page with it.
+struct NovelExploreSourcePickerTV: View {
+    let current: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var store = NovelStore.shared
+    @State private var query = ""
+
+    private var shown: [NovelSource] {
+        store.explorable.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        TVSettingsSubpage(symbol: "text.book.closed", title: L10n.text("Book Sources"), subtitle: L10n.text("%lld sources", shown.count)) {
+            TVSettingsSection {
+                TVSettingsField(title: L10n.text("Search Sources"), text: $query, prose: true, emptyValue: L10n.text("All"))
+            }
+            TVSettingsSection {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(shown) { item in
+                        let chosen = item.key == current
+                        TVSettingsAction(title: ContentText.display(item.name), value: chosen ? "✓" : nil) {
+                            store.exploreSource = item.key
+                            dismiss()
+                        }
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
 
 /// The explore source chooser (#4020): every source with explore lists, with a field to cut the names down.
 struct NovelExploreSourcePicker: View {

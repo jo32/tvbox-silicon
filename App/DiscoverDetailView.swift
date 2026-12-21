@@ -2309,6 +2309,14 @@ private struct DiscoverTitleSearchSheet: View {
     @State private var filter = ""
     @State private var loaded = false
     @State private var rejected = false
+    #if os(tvOS)
+    private enum TVFocus: Hashable { case keyword }
+    @FocusState private var tvFocus: TVFocus?
+    @State private var editingKeyword = false
+    @State private var keywordDraft = ""
+    @State private var editingFilter = false
+    @State private var filterDraft = ""
+    #endif
 
     private var checked: TitleSearchOverride.Keyword { TitleSearchOverride.keyword(keyword) }
     private var askable: [Site] { store.subscription.map { DiscoverSources.askable(store, $0) } ?? [] }
@@ -2403,68 +2411,108 @@ private struct DiscoverTitleSearchSheet: View {
     }
 
     #if os(tvOS)
-    /// Apple TV: a page of its own, drawn as Settings' pages are and opaque, so the Change Source page under it doesn't
-    /// show through (it did as a Form, owner 12-22). The title and the buttons stay on the left, in reach however many
-    /// sources the list on the right holds.
+    /// Apple TV, designed for the couch (owner, 12-22): the page's title and its Cancel and Save across the top, always in
+    /// reach; the keyword as one wide search field; the sources as a grid of cards, the chosen one ringed and ticked, so
+    /// a long list is a few presses across and down rather than a scroll through rows. Opaque, over its own glow.
     private var tvPage: some View {
-        TVSettingsLayout {
-            VStack(spacing: 30) {
-                TVSettingsSymbol(name: "magnifyingglass")
-                VStack(spacing: 10) {
-                    Text(L10n.text("Search This Title")).font(.system(size: 44, weight: .bold))
-                        .multilineTextAlignment(.center).lineLimit(2)
-                    Text(defaultName).font(.system(size: 24)).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center).lineLimit(2)
-                }
-                .accessibilityElement(children: .combine)
-                VStack(spacing: 18) {
-                    Button(action: save) { tvButtonLabel(L10n.text("Save"), icon: "checkmark") }
-                        .glassPill().disabled(checked == .invalid)
-                        .accessibilityIdentifier("discover.titleSearch.save")
-                    Button(action: reset) { tvButtonLabel(L10n.text("Reset to Default"), icon: "arrow.counterclockwise") }
-                        .glassPill().disabled(isDefault)
-                        .accessibilityIdentifier("discover.titleSearch.reset")
-                    Button { dismiss() } label: { tvButtonLabel(L10n.text("Cancel"), icon: "xmark") }
-                        .glassPill()
-                }
-                .frame(width: 440)
-            }
-            .tvFocusSection()
-        } list: {
-            TVSettingsSection(title: L10n.text("Search Keyword"), footer: keywordNote) {
-                TVSettingsField(title: L10n.text("Search Keyword"), text: $keyword, prose: true,
-                                emptyValue: defaultName, placeholder: defaultName)
-                    .accessibilityIdentifier("discover.titleSearch.keyword")
-            }
-            TVSettingsSection(title: L10n.text("Sources to Ask"),
-                              footer: rejected ? L10n.text("This source can’t be saved. Choose another source or reset to default.")
-                                : L10n.text("A source chosen here is the only one asked for this title, even when Sources to Search leaves it out.")) {
-                if askable.count > 8 {
-                    TVSettingsField(title: L10n.text("Filter Sources"), text: $filter, prose: true, emptyValue: L10n.text("All"))
-                        .accessibilityIdentifier("discover.titleSearch.filter")
-                }
-                tvRow(L10n.text("All Sources"), checked: source == nil) { source = nil }
-                if let origin = store.subscription?.origin {
-                    ForEach(Array(listed.enumerated()), id: \.offset) { _, site in
-                        tvRow(SourceLabel(site.name).text, checked: source?.matches(site, origin: origin) == true) {
-                            source = TitleSearchOverride.Source(site, origin: origin)
-                        }
+        ZStack {
+            TitleSearchTVBackdrop()
+            VStack(alignment: .leading, spacing: 44) {
+                HStack(alignment: .center, spacing: 28) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L10n.text("Search This Title")).font(.system(size: 58, weight: .bold)).lineLimit(1)
+                        Text(defaultName).font(.system(size: 30, weight: .medium)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
                     }
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 40)
+                    if !isDefault {
+                        Button(action: reset) { Label(L10n.text("Reset to Default"), systemImage: "arrow.counterclockwise") }
+                            .buttonStyle(DiscoverTVActionStyle(height: 76, font: 26, padding: 30))
+                            .accessibilityIdentifier("discover.titleSearch.reset")
+                    }
+                    Button { dismiss() } label: { Text(L10n.text("Cancel")).frame(minWidth: 150) }
+                        .buttonStyle(DiscoverTVActionStyle(height: 76, font: 26, padding: 30))
+                    Button(action: save) { Label(L10n.text("Save"), systemImage: "checkmark").frame(minWidth: 170) }
+                        .buttonStyle(DiscoverTVActionStyle(height: 76, font: 26, padding: 30))
+                        .disabled(checked == .invalid).opacity(checked == .invalid ? 0.4 : 1)
+                        .accessibilityIdentifier("discover.titleSearch.save")
                 }
+                .focusSection()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 56) {
+                        VStack(alignment: .leading, spacing: 16) {
+                            tvHeading(L10n.text("Search Keyword"))
+                            Button { keywordDraft = keyword; editingKeyword = true } label: {
+                                HStack(spacing: 22) {
+                                    Image(systemName: "magnifyingglass").font(.system(size: 32, weight: .semibold))
+                                    Text(keyword.isEmpty ? defaultName : keyword).font(.system(size: 34, weight: .medium)).lineLimit(1)
+                                        .opacity(keyword.isEmpty ? 0.5 : 1)
+                                    Spacer(minLength: 20)
+                                    Image(systemName: "pencil").font(.system(size: 26, weight: .semibold)).opacity(0.6)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(DiscoverTVActionStyle(height: 104, font: 34, padding: 40))
+                            .focused($tvFocus, equals: .keyword)
+                            .accessibilityIdentifier("discover.titleSearch.keyword")
+                            Text(keywordNote).font(.system(size: 23))
+                                .foregroundStyle(checked == .invalid ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.white.opacity(0.5)))
+                                .padding(.leading, 40)
+                        }
+                        .focusSection()
+                        VStack(alignment: .leading, spacing: 18) {
+                            HStack(alignment: .firstTextBaseline, spacing: 24) {
+                                tvHeading(L10n.text("Sources to Ask"))
+                                Spacer(minLength: 20)
+                                if askable.count > 8 {
+                                    Button { filterDraft = filter; editingFilter = true } label: {
+                                        Label(filter.isEmpty ? L10n.text("Filter Sources") : filter, systemImage: "line.3.horizontal.decrease")
+                                    }
+                                    .buttonStyle(DiscoverTVActionStyle(height: 62, font: 24, padding: 26))
+                                    .accessibilityIdentifier("discover.titleSearch.filter")
+                                }
+                            }
+                            Text(rejected ? L10n.text("This source can’t be saved. Choose another source or reset to default.")
+                                          : L10n.text("A source chosen here is the only one asked for this title, even when Sources to Search leaves it out."))
+                                .font(.system(size: 23))
+                                .foregroundStyle(rejected ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.white.opacity(0.5)))
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 32), count: 4), spacing: 32) {
+                                TitleSearchSourceCard(label: nil, selected: source == nil) { source = nil }
+                                if let origin = store.subscription?.origin {
+                                    ForEach(Array(listed.enumerated()), id: \.offset) { _, site in
+                                        TitleSearchSourceCard(label: SourceLabel(site.name), selected: source?.matches(site, origin: origin) == true) {
+                                            source = TitleSearchOverride.Source(site, origin: origin)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.top, 10)
+                        }
+                        .focusSection()
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 24)
+                }
+                .scrollClipDisabled()
             }
+            .padding(.horizontal, 96).padding(.top, 64)
         }
-        .background { Color.black.ignoresSafeArea() }
+        .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+        .defaultFocus($tvFocus, .keyword)
+        .alert(L10n.text("Search Keyword"), isPresented: $editingKeyword) {
+            TextField(defaultName, text: $keywordDraft).autocorrectionDisabled()
+            Button(L10n.text("Done")) { keyword = keywordDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
+        .alert(L10n.text("Filter Sources"), isPresented: $editingFilter) {
+            TextField(L10n.text("Filter Sources"), text: $filterDraft).autocorrectionDisabled()
+            Button(L10n.text("Done")) { filter = filterDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
     }
 
-    private func tvButtonLabel(_ title: String, icon: String) -> some View {
-        Label(title, menuIcon: icon).frame(maxWidth: .infinity)
-    }
-
-    private func tvRow(_ title: String, checked: Bool, choose: @escaping () -> Void) -> some View {
-        TVSettingsAction(title: title, value: checked ? "✓" : nil, action: choose)
-            .accessibilityAddTraits(checked ? .isSelected : [])
-            .accessibilityIdentifier("discover.titleSearch.source")
+    private func tvHeading(_ title: String) -> some View {
+        Text(title).font(.system(size: 30, weight: .bold)).foregroundStyle(.white.opacity(0.85)).accessibilityAddTraits(.isHeader)
     }
 
     /// What the keyword field says under it: the limit when the keyword is too long, else what a blank one searches by.
@@ -2507,6 +2555,93 @@ private struct DiscoverTitleSearchSheet: View {
         dismiss()
     }
 }
+
+#if os(tvOS)
+/// A source on the TV's Search This Title page: its emoji, or its first letter on a colour of its own, and its name;
+/// the chosen one ringed in the accent and ticked. Focused, it lifts onto white as the page's other buttons do.
+private struct TitleSearchSourceCard: View {
+    /// Nil for All Sources.
+    let label: SourceLabel?
+    let selected: Bool
+    let choose: () -> Void
+
+    private static let palette: [Color] = [.blue, .purple, .pink, .orange, .teal, .green, .indigo, .red, .cyan, .mint]
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: 18) {
+                glyph
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label.map { $0.title } ?? L10n.text("All Sources")).font(.system(size: 27, weight: .semibold))
+                        .lineLimit(2).minimumScaleFactor(0.8)
+                    if let tags = label?.parts, !tags.isEmpty {
+                        Text(tags.joined(separator: " · ")).font(.system(size: 20)).opacity(0.55).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 22)
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+        }
+        .buttonStyle(Style(selected: selected))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("discover.titleSearch.source")
+    }
+
+    @ViewBuilder private var glyph: some View {
+        let size: CGFloat = 60
+        if let label {
+            let tint = Self.palette[label.title.unicodeScalars.reduce(0) { $0 &+ Int($1.value) } % Self.palette.count]
+            Text(label.symbol ?? String(label.title.prefix(1)).uppercased())
+                .font(.system(size: label.symbol == nil ? 28 : 30, weight: .bold)).foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(tint.gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        } else {
+            Image(systemName: "square.grid.2x2.fill").font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Color.gray.gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
+
+    private struct Style: ButtonStyle {
+        let selected: Bool
+        func makeBody(configuration: Configuration) -> some View { Card(configuration: configuration, selected: selected) }
+        private struct Card: View {
+            let configuration: ButtonStyleConfiguration
+            let selected: Bool
+            @Environment(\.isFocused) private var focused
+            var body: some View {
+                let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+                configuration.label
+                    .foregroundStyle(focused ? Color.black : Color.white)
+                    .glassSurface(focused ? .regular.tint(.white.opacity(0.92)).interactive() : .regular.interactive(), in: shape)
+                    .overlay { if selected { shape.strokeBorder(Brand.accent, lineWidth: 4) } }
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill").font(.system(size: 34)).symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Brand.accent).offset(x: 10, y: -10)
+                        }
+                    }
+                    .scaleEffect(configuration.isPressed ? 0.97 : focused ? 1.06 : 1)
+                    .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 22, y: 14)
+                    .animation(.easeOut(duration: 0.18), value: focused)
+            }
+        }
+    }
+}
+
+/// The TV page's ground: near-black with the accent's glow at the top and a violet one at the foot.
+private struct TitleSearchTVBackdrop: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0.02, green: 0.025, blue: 0.05)
+            RadialGradient(colors: [Brand.accent.opacity(0.32), .clear], center: .topLeading, startRadius: 0, endRadius: 1100)
+            RadialGradient(colors: [Color.purple.opacity(0.22), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 1000)
+        }
+        .ignoresSafeArea()
+    }
+}
+#endif
 
 /// What the viewer set for the title, under the page's source search: the keyword asked by, the one source asked, or that
 /// the source chosen is gone and the search paused.

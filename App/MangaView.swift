@@ -55,9 +55,6 @@ struct MangaView: View {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                         } else if !store.sources.isEmpty {
-                            #if os(tvOS)
-                            MangaSourceBar()
-                            #endif
                             if let source = store.currentSource {
                                 MangaSourceBrowse(source: source.key, revision: source.revision)
                             }
@@ -116,28 +113,32 @@ private struct MangaWelcome: View {
     }
 }
 
-/// The installed sources as chips; the chosen one fills the page under it.
-private struct MangaSourceBar: View {
+#if os(tvOS)
+/// Apple TV's Switch Source: every installed comic source as a row, the one being browsed ticked; picking one goes
+/// back to the page with it. Comic Sources, to add or manage them, is under the list.
+private struct MangaSourcePickerTV: View {
     @State private var store = MangaStore.shared
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            SectionHeader(title: L10n.text("Comic Sources")).padding(.horizontal, Layout.gutter)
-            ChipRow {
-                HStack(spacing: 10) {
-                    #if os(tvOS)
-                    // First, where it is seen: after the sources it was off the screen with several installed (#1276).
-                    RouteLink { MangaSearchView() } label: { Label(L10n.text("Search"), systemImage: "magnifyingglass") }.mangaPill()
-                    #endif
-                    ForEach(store.sources) { source in
-                        Chip(title: source.name, selected: source.key == store.currentSource?.key) { store.selectedSource = source.key }
+        TVSettingsSubpage(symbol: "books.vertical", title: L10n.text("Switch Source"),
+                          subtitle: store.currentSource.map { ContentText.display($0.name) }) {
+            TVSettingsSection(title: L10n.text("Comic Sources")) {
+                ForEach(store.sources) { source in
+                    let chosen = source.key == store.currentSource?.key
+                    TVSettingsAction(title: ContentText.display(source.name), value: chosen ? "✓" : nil) {
+                        store.selectedSource = source.key
+                        dismiss()
                     }
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, Layout.gutter)
+            TVSettingsSection {
+                TVSettingsLink(title: L10n.text("Comic Sources")) { MangaSourcesView() }
+            }
         }
-        .tvFocusSection()
     }
 }
+#endif
 
 /// One source's explore pages (shelves or a grid), with its categories and ranking a tap away.
 struct MangaSourceBrowse: View {
@@ -182,7 +183,7 @@ struct MangaSourceBrowse: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             #if os(tvOS)
-            if let info { header(info) }
+            tvHeader
             #else
             // Also while the source loads or after it failed, as Novels does: this header has the only way to another
             // source, and the failed one stays chosen, so the page offered nothing but Try Again (#7117).
@@ -304,36 +305,66 @@ struct MangaSourceBrowse: View {
         return Route { AnyView(MangaShelfPage(title: title, comics: comics)) }
     }
 
-    @ViewBuilder private func header(_ info: MangaSourceInfo) -> some View {
-        let hasCategories = !info.categoryParts.isEmpty || !info.rankingOptions.isEmpty
-        ChipRow {
-            HStack(spacing: 10) {
-                if info.explore.count > 1 {
-                    ForEach(orderedExplore(info), id: \.offset) { index, item in
-                        let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: "\(index)")
-                        Chip(title: info.text(item.title), selected: index == page, symbol: pinned ? "pin.fill" : nil) { page = index }
-                            .pinTabMenu(pinned: pinned) {
-                                store.pinnedTabs.toggle(scope: explorePinScope, id: "\(index)")
-                                if !pinned { page = index }
-                            }
+    #if os(tvOS)
+    /// As on iPhone (owner, 12-22): a heading, then one row: the source's name (it opens its categories), Switch Source,
+    /// Search This Source and Search Comics across every source. A source with several explore pages lists them under
+    /// it. Shown while the source loads or after it failed too, so another source is always one press away. It replaces
+    /// a chip per installed source over the page and a second row whose categories pill carried the source's own name.
+    private var tvHeader: some View {
+        let hasCategories = info.map { !$0.categoryParts.isEmpty || !$0.rankingOptions.isEmpty } ?? false
+        let name = ContentText.display(info?.name ?? MangaStore.shared.name(of: source))
+        return VStack(alignment: .leading, spacing: 18) {
+            SectionHeader(title: L10n.text("Browse Comics"))
+            HStack(spacing: 20) {
+                if hasCategories {
+                    RouteLink { MangaCategoriesView(source: source) } label: {
+                        HStack(spacing: 10) {
+                            Text(name).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold)).foregroundStyle(.secondary)
+                        }
                     }
+                    .mangaPill()
+                    .accessibilityHint(L10n.text("Categories"))
+                    .accessibilityIdentifier("manga.source.open")
+                } else {
+                    Text(name).font(.system(size: 29, weight: .semibold)).lineLimit(1).padding(.horizontal, 8)
                 }
+                RouteLink { MangaSourcePickerTV() } label: {
+                    Label(L10n.text("Switch Source"), systemImage: "arrow.left.arrow.right")
+                }
+                .mangaPill()
+                .accessibilityIdentifier("manga.source.switch")
                 // Search this source alone, not every installed one (#4098).
                 RouteLink { MangaSourceSearchView(source: source) } label: {
                     Label(L10n.text("Search This Source"), systemImage: "magnifyingglass")
                 }
                 .mangaPill()
-                if hasCategories {
-                    RouteLink { MangaCategoriesView(source: source) } label: {
-                        Label(info.text(info.categoryTitle ?? "").isEmpty ? L10n.text("Categories") : info.text(info.categoryTitle ?? ""), systemImage: "square.grid.2x2")
+                .disabled(info == nil)
+                .accessibilityIdentifier("manga.source.search")
+                RouteLink { MangaSearchView() } label: {
+                    Label(L10n.text("Search Comics"), systemImage: "text.magnifyingglass")
+                }
+                .mangaPill()
+            }
+            if let info, info.explore.count > 1 {
+                ChipRow {
+                    HStack(spacing: 10) {
+                        ForEach(orderedExplore(info), id: \.offset) { index, item in
+                            let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: "\(index)")
+                            Chip(title: info.text(item.title), selected: index == page, symbol: pinned ? "pin.fill" : nil) { page = index }
+                                .pinTabMenu(pinned: pinned) {
+                                    store.pinnedTabs.toggle(scope: explorePinScope, id: "\(index)")
+                                    if !pinned { page = index }
+                                }
+                        }
                     }
-                    .mangaPill()
                 }
             }
         }
         .padding(.horizontal, Layout.gutter)
         .tvFocusSection()
     }
+    #endif
 
     @ViewBuilder private func content(_ info: MangaSourceInfo) -> some View {
         if info.explore.isEmpty {

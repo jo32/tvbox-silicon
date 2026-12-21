@@ -232,16 +232,22 @@ struct NovelListView: View {
             }
             if !signing.isEmpty {
                 SettingsGroup(title: L10n.text("Sign In"), footer: L10n.text("These sources can sign in to an account on their website.")) {
-                    ForEach(signing) { source in TVSettingsLink(title: source.name) { NovelSignInView(source: source) } }
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(signing) { source in TVSettingsLink(title: source.name) { NovelSignInView(source: source) } }
+                    }
                 }
             }
             SettingsGroup {
-                ForEach(sources) { source in
-                    let on = store.enabledKeys.contains(source.key)
-                    Button { store.setEnabled(!on, [source.key]) } label: {
-                        TVSettingsRowLabel(title: source.name, detail: detail(source), value: on ? L10n.text("On") : L10n.text("Off"))
+                // Lazy: a list can hold thousands of sources (2,126 in one, owner 12-22), and drawing every row at once
+                // froze the page as it opened.
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(sources) { source in
+                        let on = store.enabledKeys.contains(source.key)
+                        Button { store.setEnabled(!on, [source.key]) } label: {
+                            TVSettingsRowLabel(title: source.name, detail: detail(source), value: on ? L10n.text("On") : L10n.text("Off"))
+                        }
+                        .glassRow()
                     }
-                    .glassRow()
                 }
             }
             SettingsGroup {
@@ -345,6 +351,11 @@ struct NovelSignInView: View {
     var body: some View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "person.crop.circle", title: source.name, subtitle: URL(string: source.key)?.host() ?? source.key) {
+            // Always one row to focus: a page of only text gave Back nothing to leave from, so it quit the app (owner, 12-22).
+            SettingsGroup {
+                TVSettingsToggle(title: L10n.text("Use This Source"), isOn: Binding(get: { store.enabledKeys.contains(source.key) },
+                                                                                    set: { store.setEnabled($0, [source.key]) }))
+            }
             if let form { tvForm(form) }
             else if let loadError { SettingsGroup(footer: loadError) { TVSettingsAction(title: L10n.text("Retry")) { Task { await load() } } } }
             else { ProgressView() }
