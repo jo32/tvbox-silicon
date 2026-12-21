@@ -884,10 +884,11 @@ struct MusicLevelGlyph: View {
         orderChanged = resolved != nil && resolved != MusicSearchOrder.providers(in: .current)
     }
 
-    /// A source the listener has: a listed channel, an LX Music source in the library, a source marked music.
+    /// A source the listener has: a listed channel, an LX Music source in the library, a source marked music, a server.
     private static func exists(_ source: MusicProviderID) -> Bool {
         if let id = source.lxSourceID { return LXSourceLibrary.shared.sources.contains { $0.id == id } }
         if let id = source.spiderID { return MusicSpiders.shared.item(id) != nil }
+        if let id = source.serverID { return MusicServerLibrary.shared.server(id) != nil }
         return CloudMusic.current?.channel(source) != nil
     }
 
@@ -902,7 +903,8 @@ struct MusicLevelGlyph: View {
             off = !preferences.enabled(source)
         }
         if off { return L10n.text("Turned off in Play Order.") }
-        let named = catalogs.filter { $0 != .spider }.map(\.name)
+        // A source marked music or a server finds the song by name: it has no catalog of its own to name.
+        let named = catalogs.filter { $0 != .spider && $0 != .server }.map(\.name)
         if named.isEmpty { return L10n.text("This source doesn't have this song.") }
         return L10n.text("No %@ version of this song was found.", named.joined(separator: " / "))
     }
@@ -927,6 +929,7 @@ struct MusicLevelGlyph: View {
     static func kind(_ provider: MusicProviderID, platform: MusicPlatform? = nil) -> String {
         if provider.isLX { return L10n.text("LX Music Source") }
         if provider.isSpider { return L10n.text("On-Demand Source") }
+        if provider.serverID != nil { return L10n.text("Music Server") }
         switch provider {
         case .extension: return L10n.text("Music Extension")
         default:
@@ -1038,6 +1041,7 @@ struct MusicSettingsView: View {
     #elseif os(iOS)
     @StoredSetting(MusicRemoteControl.lyricLineKey) private var lyricsInNowPlaying = false
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
+    @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
     #endif
 
     private static var qualityNote: String {
@@ -1169,6 +1173,13 @@ struct MusicSettingsView: View {
                     Text(L10n.text("Font, size, colors, line spacing, the next line and floating lyrics."))
                 }
                 #if os(iOS)
+                // #8165: the lyrics left alone while a song plays. Off unless switched on.
+                Section {
+                    Toggle(L10n.text("Auto-Hide Controls in Lyrics"), isOn: $lyricsAutoHide).settingsSwitch()
+                        .accessibilityIdentifier("music.lyricsAutoHide")
+                } footer: {
+                    Text(L10n.text("With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back."))
+                }
                 // #5249: the car's Now Playing screen has no lyrics of its own. Off unless switched on.
                 Section {
                     Toggle(L10n.text("Lyrics in Now Playing"), isOn: $lyricsInNowPlaying).settingsSwitch()
@@ -1447,6 +1458,23 @@ struct MusicScrubber: View {
         }, names: files.map(\.lastPathComponent))
     }
 
+    var updateCount: Int { sources.filter { $0.origin != nil }.count }
+
+    func reload() { sources = LXSourceLibrary.shared.sources }
+
+    func updateAll() {
+        guard !busy else { return }
+        busy = true; message = nil
+        Task {
+            let failures = await LXSourceLibrary.shared.refreshAll()
+            reload()
+            RefreshFailures.shared.replace([.lxSource], with: failures)
+            failed = !failures.isEmpty
+            message = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
+            busy = false
+        }
+    }
+
     func enabled(_ source: LXSource) -> Binding<Bool> {
         Binding(get: { self.sources.first { $0.id == source.id }?.enabled ?? false }, set: { on in
             LXSourceLibrary.shared.setEnabled(source.id, on)
@@ -1476,8 +1504,12 @@ struct MusicScrubber: View {
             do {
                 let result = try await LXSourceLibrary.shared.update(source.id)
                 sources = LXSourceLibrary.shared.sources
+                RefreshFailures.shared.update(.lxSource, source.id, failure: nil)
                 message = MusicLXSourcesModel.updateMessage(result)
-            } catch { report(error) }
+            } catch {
+                RefreshFailures.shared.update(.lxSource, source.id, failure: SourceRefresh.failure(.lxSource, item: source.id, name: source.info.name, error))
+                report(error)
+            }
             busy = false
         }
     }
@@ -1488,6 +1520,9 @@ struct MusicScrubber: View {
     }
 
     func isFirst(_ source: LXSource) -> Bool { sources.first?.id == source.id }
+
+    /// Why the source's last update failed, in place of its details.
+    static func failure(_ source: LXSource) -> String? { RefreshFailures.shared.failure(.lxSource, source.id)?.reason }
 
     static func detail(_ source: LXSource) -> String {
         ([source.info.version] + [source.platforms.map(\.name).joined(separator: ", ")]).filter { !$0.isEmpty }.joined(separator: " · ")
@@ -1534,8 +1569,12 @@ struct MusicLXSourcesSection: View {
     @State private var address = ""
     var body: some View {
         TVSettingsSection(footer: [model.message, MusicLXSourcesModel.note].compactMap { $0 }.joined(separator: "\n\n")) {
+            if model.updateCount > 0 {
+                TVSettingsAction(title: L10n.text("Update All (%lld)", model.updateCount), busy: model.busy) { model.updateAll() }
+                    .disabled(model.busy)
+            }
             ForEach(model.sources) { source in
-                TVSettingsToggle(title: source.info.name, detail: MusicLXSourcesModel.detail(source), isOn: model.enabled(source))
+                TVSettingsToggle(title: source.info.name, detail: MusicLXSourcesModel.failure(source) ?? MusicLXSourcesModel.detail(source), isOn: model.enabled(source))
                 if !model.isFirst(source) {
                     TVSettingsAction(title: L10n.text("Move “%@” to Top", source.info.name)) { model.moveToTop(source) }
                 }
@@ -1553,6 +1592,7 @@ struct MusicLXSourcesSection: View {
                     address = ""
                 }
         }
+        .onReceive(NotificationCenter.default.publisher(for: LXSourceLibrary.changed)) { _ in model.reload() }
     }
 }
 #else
@@ -1568,7 +1608,11 @@ struct MusicLXSourcesSection: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(source.info.name)
-                            Text(MusicLXSourcesModel.detail(source)).font(.caption).foregroundStyle(.secondary)
+                            if let failure = MusicLXSourcesModel.failure(source) {
+                                Text(failure).font(.caption).foregroundStyle(Brand.amber).lineLimit(2)
+                            } else {
+                                Text(MusicLXSourcesModel.detail(source)).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         Spacer(minLength: 8)
                         Button(role: .destructive) { model.remove(source) } label: { Image(systemName: "trash") }
@@ -1667,6 +1711,43 @@ struct MusicLXSourcesSection: View {
         }, names: files.map(\.lastPathComponent))
     }
 
+    var updateCount: Int { items.filter { $0.origin != nil }.count }
+
+    func reload() { items = MusicExtensionLibrary.shared.extensions }
+
+    func updateAll() {
+        guard !busy else { return }
+        busy = true; message = nil
+        Task {
+            let failures = await MusicExtensionLibrary.shared.refreshAll()
+            reload()
+            RefreshFailures.shared.replace([.musicExtension], with: failures)
+            failed = !failures.isEmpty
+            message = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
+            changed()
+            busy = false
+        }
+    }
+
+    func update(_ item: MusicExtension) {
+        guard item.origin != nil, !busy else { return }
+        busy = true; message = nil; failed = false
+        Task {
+            do {
+                let result = try await MusicExtensionLibrary.shared.update(item.id)
+                reload()
+                RefreshFailures.shared.update(.musicExtension, item.id, failure: nil)
+                message = result.changed ? L10n.text("Updated “%@”.", result.item.name) : L10n.text("“%@” is up to date.", item.name)
+                if result.changed { changed() }
+            } catch {
+                RefreshFailures.shared.update(.musicExtension, item.id, failure: SourceRefresh.failure(.musicExtension, item: item.id, name: item.name, error))
+                failed = true
+                message = L10n.text("%@ could not be refreshed; its last copy stays in use.", item.name)
+            }
+            busy = false
+        }
+    }
+
     func enabled(_ item: MusicExtension) -> Binding<Bool> {
         Binding(get: { self.items.first { $0.id == item.id }?.enabled ?? false }, set: { on in
             MusicExtensionLibrary.shared.setEnabled(item.id, on)
@@ -1681,6 +1762,9 @@ struct MusicLXSourcesSection: View {
         message = nil
         changed()
     }
+
+    /// Why the extension's last update failed, in place of its details.
+    static func failure(_ item: MusicExtension) -> String? { RefreshFailures.shared.failure(.musicExtension, item.id)?.reason }
 
     static func detail(_ item: MusicExtension) -> String {
         [item.version, item.summary].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -1731,8 +1815,15 @@ struct MusicExtensionsSection: View {
     @State private var address = ""
     var body: some View {
         TVSettingsSection(footer: [model.message, MusicExtensionsModel.note].compactMap { $0 }.joined(separator: "\n\n")) {
+            if model.updateCount > 0 {
+                TVSettingsAction(title: L10n.text("Update All (%lld)", model.updateCount), busy: model.busy) { model.updateAll() }
+                    .disabled(model.busy)
+            }
             ForEach(model.items) { item in
-                TVSettingsToggle(title: item.name, detail: MusicExtensionsModel.detail(item), isOn: model.enabled(item))
+                TVSettingsToggle(title: item.name, detail: MusicExtensionsModel.failure(item) ?? MusicExtensionsModel.detail(item), isOn: model.enabled(item))
+                if item.origin != nil {
+                    TVSettingsAction(title: L10n.text("Update “%@”", item.name)) { model.update(item) }.disabled(model.busy)
+                }
                 TVSettingsAction(title: L10n.text("Remove “%@”", item.name), destructive: true) { model.remove(item) }
             }
             // Apple TV has no files to pick: extensions come from an address.
@@ -1744,6 +1835,7 @@ struct MusicExtensionsSection: View {
                     address = ""
                 }
         }
+        .onReceive(NotificationCenter.default.publisher(for: MusicExtensionLibrary.changed)) { _ in model.reload() }
         .onAppear { model.changed = { [store] in Task { @MainActor in store.musicHomes.sourcesChanged(.ext) } } }
     }
 }
@@ -1761,8 +1853,11 @@ struct MusicExtensionsSection: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name)
-                            let detail = MusicExtensionsModel.detail(item)
-                            if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                            if let failure = MusicExtensionsModel.failure(item) {
+                                Text(failure).font(.caption).foregroundStyle(Brand.amber).lineLimit(2)
+                            } else if !MusicExtensionsModel.detail(item).isEmpty {
+                                Text(MusicExtensionsModel.detail(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
                         }
                         Spacer(minLength: 8)
                         Button(role: .destructive) { model.remove(item) } label: { Image(systemName: "trash") }

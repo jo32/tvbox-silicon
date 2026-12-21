@@ -1150,7 +1150,15 @@ typealias MusicTrack = TVCore.MusicTrack
         guard let current = track, current.id == selection.track.id, current.source == nil, !current.isOwn else { return }
         if selection.track.ids.count > current.ids.count { adopt(selection.track) }
         findOnMusicSources()
-        guard let bare = track, bare.artwork == nil, bare.ids[.ext] == nil, coverLookups.insert(bare.id).inserted else { return }
+        findCover()
+    }
+
+    private func findCover() {
+        guard let track, track.artwork == nil, track.ids[.ext] == nil else { return }
+        // A spider's entry has no album or length to match. Save its one lookup until the length is known (#7884).
+        let bare = track.forCatalogMatch(playbackDuration: duration)
+        guard bare.ids[.spider] == nil || bare.duration != nil || bare.album != nil,
+              coverLookups.insert(bare.id).inserted else { return }
         let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
         Task { [weak self] in
             // Into the queue even when another song plays by then: the copy queued gets the cover too.
@@ -1267,7 +1275,9 @@ typealias MusicTrack = TVCore.MusicTrack
         }
         phase = .loading
         streamSetAt = Date()
-        // Buffering, pausing and interruptions are not failures; no sound at all within the window is.
+        // Podcast redirects can outlast the song start window. Let the item report failure or a picture:
+        // handing a slow audio episode to the video player makes Back stop it (#8124).
+        guard !isPodcast else { return item }
         startWatch = Task { [weak self] in
             try? await Task.sleep(for: Self.startWindow)
             guard let self, !Task.isCancelled, self.generation == run, self.phase == .loading, self.player.rate > 0 else { return }
@@ -1447,8 +1457,10 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsLoading = true
         let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
         let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings, apiSettings: lyricsAPISettings)
-        let track = selection.track.forLyrics(playbackDuration: duration)
-        let platform = selection.candidate.platform, revision = lyricsChoiceRevision
+        let track = selection.track.forCatalogMatch(playbackDuration: duration)
+        // A catalog song a music server plays keeps the catalogs' lyrics, none of them preferred (#8264).
+        let platform: MusicPlatform? = selection.candidate.platform == .server && !selection.track.isOwn ? nil : selection.candidate.platform
+        let revision = lyricsChoiceRevision
         lyricsTask = Task {
             // Lyrics the listener picked come first, even before a saved song's own (#3995).
             if let chosen = await self.chosenLyrics(for: songID) {
@@ -1783,7 +1795,11 @@ typealias MusicTrack = TVCore.MusicTrack
     private func tick(_ time: CMTime) {
         guard time.seconds.isFinite, track != nil, seekingTo == nil else { return }
         position = time.seconds
-        if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 { duration = itemDuration }
+        if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 {
+            let learned = duration == nil
+            duration = itemDuration
+            if learned, selection != nil, track?.ids[.spider] != nil { findCover() }
+        }
         // A FLAC stream seeked without exact timing runs its clock ahead of the sound, past the song's length, and
         // never posts its end (#2346, #2605): once the clock is further past it than it can lead, the song is over.
         // With the sound placed after the seek, by where the sound is: a clock ahead of it would cut the song's last seconds.

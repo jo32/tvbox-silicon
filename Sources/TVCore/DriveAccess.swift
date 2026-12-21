@@ -263,6 +263,14 @@ public actor DriveAccess {
         store(all)
     }
 
+    /// Forgets several subscriptions' answers at once, as removing them does.
+    public func revoke(configs: Set<String>) {
+        var all = stored()
+        let before = all.count
+        for config in configs { all.removeValue(forKey: config) }
+        if all.count != before { store(all) }
+    }
+
     /// Forgets one drive's answer for a subscription.
     public func revoke(config: String, drive: DriveKind) {
         var all = stored()

@@ -206,14 +206,34 @@ struct MusicPlaylistsView: View {
                     #if os(macOS)
                     Text(Self.title).font(.largeTitle.weight(.bold))
                     #endif
-                    HStack(spacing: 12) {
-                        Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
-                            Label(L10n.text("New Playlist…"), systemImage: "plus")
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
+                                Label(L10n.text("New Playlist…"), systemImage: "plus")
+                            }
                             .controlButton()
-                        MusicImportPlaylistLink()
+                            MusicImportPlaylistLink()
+                        }
+                        .fixedSize()
+                        HStack(spacing: 12) {
+                            Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
+                                Label(L10n.text("New Playlist…"), systemImage: "plus").labelStyle(.iconOnly)
+                            }
+                            .controlButton()
+                            MusicImportPlaylistLink(titled: false)
+                        }
+                        .fixedSize()
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                Button { store.playlistPrompt = MusicPlaylistPrompt(.create([], moveFrom: nil)) } label: {
+                                    Label(L10n.text("New Playlist…"), systemImage: "plus").labelStyle(.iconOnly)
+                                }
+                                .controlButton()
+                                MusicImportPlaylistLink(titled: false)
+                            }
+                            .fixedSize()
+                        }
                     }
-                    .fixedSize()
                     .tvFocusSection()
                 }
                 .padding(.bottom, 20)

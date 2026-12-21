@@ -29,6 +29,8 @@ struct WatchNowTVPage: View {
                             if !entries.isEmpty {
                                 WatchNowTVHero(entries: entries, state: hero).frame(width: proxy.size.width, height: heroHeight)
                             }
+                            // A holiday's greeting and picks lead the rows while it lasts.
+                            FestivalShelf()
                             rows
                         }
                         // Without the hero (nothing watched yet) the first row would sit under the sidebar's Watch Now
@@ -54,6 +56,7 @@ struct WatchNowTVPage: View {
             }
             .task(id: entries.map(\.id)) { await hero.load(entries) }
         }
+        .festivalCelebration()
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
@@ -590,6 +593,10 @@ struct WatchNowTVCategoryRail: View {
 @MainActor @Observable final class WatchNowHeroState {
     var selected: String?
     var scrollY: CGFloat = 0
+    /// The phone hero's fractional page while a swipe moves it, and whether one is moving it: the backdrop mixes
+    /// the two covers by this, as Discover's does, instead of flipping with the selection (#7840).
+    var pageProgress: CGFloat = 0
+    var dragging = false
     var paints: [String: DiscoverPaint] = [:]
     var details: [String: TMDBMatch.Details] = [:]
     var paint: DiscoverPaint? { selected.flatMap { paints[$0] } }

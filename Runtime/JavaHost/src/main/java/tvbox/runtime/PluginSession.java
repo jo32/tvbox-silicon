@@ -5,7 +5,7 @@ import org.json.JSONObject;
 import java.util.List;
 
 /** Keeps one spider and its detail-dependent playback state alive across requests. */
-public final class PluginSession {
+public final class PluginSession implements HostSession {
     private final Spider spider;
     private final Throwable initializationWarning;
     private String detailID;

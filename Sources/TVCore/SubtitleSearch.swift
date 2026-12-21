@@ -345,18 +345,7 @@ public actor SubtitleSearch {
     /// `work`'s answer, or `timeout` after `seconds`, whichever is first; it returns then even when `work` doesn't
     /// notice it was cancelled. Cancelling the caller cancels `work`.
     static func race<T: Sendable>(seconds: Double, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
-        let gate = RaceGate<T>()
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                gate.begin(continuation, work: Task { do { gate.finish(.success(try await work())) } catch { gate.finish(.failure(error)) } })
-                Task {
-                    try? await Task.sleep(for: .seconds(seconds))
-                    gate.finish(.failure(SubtitleProviderError.timeout))
-                }
-            }
-        } onCancel: {
-            gate.finish(.failure(CancellationError()))
-        }
+        try await RaceGate.run(seconds: seconds, timeout: SubtitleProviderError.timeout, work)
     }
 
     static func seconds(_ duration: Duration) -> Double {
@@ -368,7 +357,25 @@ public actor SubtitleSearch {
 }
 
 /// The first answer of a race; later ones are dropped and the work cancelled.
-private final class RaceGate<T: Sendable>: @unchecked Sendable {
+final class RaceGate<T: Sendable>: @unchecked Sendable {
+    /// A task group would wait for a cancelled provider to finish, even after its deadline (#7953).
+    static func run(seconds: Double, timeout: any Error, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        let gate = RaceGate<T>()
+        let timer = Task {
+            try await Task.sleep(for: .seconds(seconds))
+            gate.finish(.failure(timeout))
+        }
+        defer { timer.cancel() }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                gate.begin(continuation, work: Task { do { gate.finish(.success(try await work())) } catch { gate.finish(.failure(error)) } })
+            }
+        } onCancel: {
+            gate.finish(.failure(CancellationError()))
+        }
+    }
+
     private let lock = NSLock()
     private var continuation: CheckedContinuation<T, Error>?
     private var work: Task<Void, Never>?

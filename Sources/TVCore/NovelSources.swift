@@ -163,8 +163,27 @@ public final class NovelSources: @unchecked Sendable {
     public func refresh(_ address: URL, name: String? = nil) async throws -> NovelSourceList {
         try add(address, data: try await Self.download(address), name: name)
     }
-    private static func download(_ address: URL) async throws -> Data {
-        try await HTTPClient().get(address, headers: ["User-Agent": HTTPClient.subscriptionUserAgent], limit: HTTPClient.subscriptionLimit).0
+    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> [SourceRefresh.Failure] {
+        var failures: [SourceRefresh.Failure] = []
+        for list in lists {
+            if Task.isCancelled { break }
+            guard SourceSync.fetchable(list.address) != nil, mode.isDue(fetched: list.updated) else { continue }
+            do {
+                let data = try await Self.download(list.address, http: http)
+                try Task.checkCancellation()
+                guard lists.contains(where: { $0.address == list.address && $0.updated == list.updated }) else { continue }
+                try add(list.address, data: data)
+            } catch {
+                if let failure = SourceRefresh.failure(.bookSourceList, item: list.address.absoluteString, name: Self.title(of: list), error) {
+                    failures.append(failure)
+                }
+            }
+        }
+        return failures
+    }
+
+    private static func download(_ address: URL, http: HTTPClient = HTTPClient()) async throws -> Data {
+        try await http.get(address, headers: ["User-Agent": HTTPClient.subscriptionUserAgent], fresh: true, limit: HTTPClient.subscriptionLimit).0
     }
 
     /// Names a list (#1099); an empty name goes back to the one its address gives. Only the list's row changes, so no

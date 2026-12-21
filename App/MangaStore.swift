@@ -87,6 +87,11 @@ import TVCore
     var prefetchAhead = min(12, max(0, UserDefaults.standard.object(forKey: "manga.prefetchAhead") as? Int ?? 0)) {
         didSet { UserDefaults.standard.set(prefetchAhead, forKey: "manga.prefetchAhead") }
     }
+    /// Whether opening a chapter also queues the next one in the chapter cache (#6366), so reading on doesn't
+    /// wait for the source. Off by default: it spends data and storage on a chapter that may not be read.
+    var precacheNextChapter = UserDefaults.standard.object(forKey: "manga.precacheNextChapter") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(precacheNextChapter, forKey: "manga.precacheNextChapter") }
+    }
     /// Comics whose reading direction differs from the default, by comic: the profile's, since it names what it reads.
     private var modes: [String: String] = UserDefaults.standard.dictionary(forKey: "manga.readerModes") as? [String: String] ?? [:]
 
@@ -398,6 +403,10 @@ import TVCore
 
     func install(_ address: URL) async throws {
         try await MangaSources.shared.install(from: address)
+        reloadSources()
+    }
+    func install(_ entry: MangaRepositoryEntry) async throws {
+        try await MangaSources.shared.install(from: entry.address, entry: entry)
         reloadSources()
     }
     func remove(_ key: String) async {

@@ -194,7 +194,7 @@ void tv_script_free(TVScript *script) {
 
 /// Runs jobs and the prelude's timers until `value` (if a promise) settles. Takes ownership of
 /// `value`; returns the settled value or JS_EXCEPTION.
-static JSValue settle(TVScript *script, JSValue value) {
+static JSValue settle(TVScript *script, JSValue value, bool *stranded) {
     JSContext *context = script->context;
     for (;;) {
         if (interrupt(script->runtime, script)) {
@@ -229,6 +229,7 @@ static JSValue settle(TVScript *script, JSValue value) {
         // A timer may settle this promise directly without queuing another job.
         if (JS_IsJobPending(script->runtime) || JS_PromiseState(context, value) != JS_PROMISE_PENDING) continue;
         if (wait < 0) {
+            if (stranded) *stranded = true;
             JS_FreeValue(context, value);
             return JS_ThrowInternalError(context, "the script is waiting for something that never happens");
         }
@@ -280,11 +281,13 @@ static bool end_call(TVScript *script) {
 
 static char *call_result(TVScript *script, const char *expression) {
     JSContext *context = script->context;
-    JSValue result = settle(script, JS_Eval(context, expression, strlen(expression), "<call>", JS_EVAL_TYPE_GLOBAL));
+    bool stranded = false;
+    JSValue result = settle(script, JS_Eval(context, expression, strlen(expression), "<call>", JS_EVAL_TYPE_GLOBAL), &stranded);
     JSValue envelope = JS_NewObjectProto(context, JS_NULL);
     if (JS_IsException(result)) {
         char *error = exception_text(script);
         JS_SetPropertyStr(context, envelope, "error", JS_NewString(context, error ? error : "exception"));
+        if (stranded) JS_SetPropertyStr(context, envelope, "errorCode", JS_NewString(context, "stranded_promise"));
         free(error);
     } else {
         JS_SetPropertyStr(context, envelope, "value", result);
@@ -315,7 +318,7 @@ char *tv_script_module_cancellable(TVScript *script, const char *name, const cha
     char *error = NULL;
     if (begin_operation(script, seconds, cancellation)) {
         JSContext *context = script->context;
-        JSValue result = settle(script, JS_Eval(context, source, strlen(source), name, JS_EVAL_TYPE_MODULE));
+        JSValue result = settle(script, JS_Eval(context, source, strlen(source), name, JS_EVAL_TYPE_MODULE), NULL);
         if (JS_IsException(result)) error = exception_text(script);
         JS_FreeValue(context, result);
     }

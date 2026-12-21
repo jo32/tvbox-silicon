@@ -243,7 +243,10 @@ final class LoadedLivePlugin: @unchecked Sendable {
     /// `Host.ws` sockets the plugin has open, by session ID. Touched on `queue`.
     private var sockets: [String: URLSessionWebSocketTask] = [:]
 
-    init(id: String, folder: URL) throws {
+    private let inspecting: Bool
+
+    init(id: String, folder: URL, inspecting: Bool = false) throws {
+        self.inspecting = inspecting
         self.id = id
         queue = DispatchQueue(label: "tvbox.liveplugin.\(id)")
         storage = LivePluginStorage(id: id)
@@ -265,8 +268,11 @@ final class LoadedLivePlugin: @unchecked Sendable {
         var failure: Error?
         queue.sync {
             context.name = "LivePlugin \(id)"
-            context.exceptionHandler = { [id] _, exception in
-                Diagnostics.shared.record(.warning, "plugins", "\(id) uncaught \(exception?.toString() ?? "-")")
+            // Inspection needs the default handler, which leaves the thrown exception on the context.
+            if !inspecting {
+                context.exceptionHandler = { [id] _, exception in
+                    Diagnostics.shared.record(.warning, "plugins", "\(id) uncaught \(exception?.toString() ?? "-")")
+                }
             }
             install()
             context.evaluateScript(Self.prelude, withSourceURL: URL(string: "yingxia://host.js"))
@@ -359,6 +365,7 @@ final class LoadedLivePlugin: @unchecked Sendable {
 
         let async: @convention(block) (String, String, Int) -> Void = { [weak self] name, json, ticket in
             guard let self else { return }
+            guard !self.inspecting else { return }
             let args = (try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)))?.array ?? []
             Task { [self] in
                 let result: (Bool, String)
@@ -397,6 +404,7 @@ final class LoadedLivePlugin: @unchecked Sendable {
         case "storageGet":
             return encode(storage.get(string(0)).map(JSONValue.string) ?? .null)
         case "storageSet":
+            guard !inspecting else { return "null" }
             if args.count > 1, case .null = args[1] { storage.set(string(0), nil) } else { storage.set(string(0), string(1)) }
             return "null"
         case "cookieHeader":
@@ -404,6 +412,7 @@ final class LoadedLivePlugin: @unchecked Sendable {
             let asked = string(0)
             return encode(.string(asked.isEmpty || asked == id ? cookie() : ""))
         case "seedCookies":
+            guard !inspecting else { return "null" }
             // [transaction, {name: value}, {domain}]
             guard args.count > 1, let values = args[1].object else { return encode(.object(["ok": .bool(false)])) }
             let domain = args.count > 2 ? args[2].object?["domain"]?.string ?? "" : ""

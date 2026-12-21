@@ -41,6 +41,36 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
         EpisodeSkipSettings.scope(origin: site.origin(or: origin), source: site.sourceKey, video: "")
     }
 
+    /// Resolve the saved keys against the same sources Add Sources can see, including the viewer's hidden
+    /// sources and saved copies of switched-off subscriptions. Leave unresolved keys alone in storage: a
+    /// subscription may still be loading, or another device may have synced its groups first.
+    public nonisolated static func memberKeys(in folders: [SourceFolder], merged: Subscription?,
+                                              entries: [SubscriptionEntry], documents: [String: Subscription]) -> [String: Set<String>] {
+        var owner: [String: String] = [:]
+        var members: [String: Set<String>] = [:]
+        for folder in folders {
+            members[folder.id] = []
+            for key in folder.keys where owner[key] == nil { owner[key] = folder.id }
+        }
+        func collect(_ document: Subscription) {
+            let spider = document.spiderURL
+            for site in document.sites where !site.hidden {
+                let key = Self.key(site, origin: document.origin)
+                guard let id = owner[key], site.canBrowse(jarURL: spider) else { continue }
+                members[id, default: []].insert(key)
+                owner[key] = nil
+                if owner.isEmpty { break }
+            }
+        }
+        guard !owner.isEmpty else { return members }
+        if let merged { collect(merged) }
+        for entry in entries where !entry.enabled {
+            if owner.isEmpty { break }
+            if let document = documents[entry.address] { collect(document) }
+        }
+        return members
+    }
+
     public func folder(id: String) -> SourceFolder? { folders.first { $0.id == id } }
 
     /// The group a source is in; the first one, should two devices have filed it in different groups.

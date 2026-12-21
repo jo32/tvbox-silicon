@@ -1,3 +1,10 @@
+#if !os(tvOS)
+import ImageIO
+import UniformTypeIdentifiers
+#endif
+#if os(iOS)
+import Photos
+#endif
 import SwiftUI
 import TVCore
 
@@ -71,6 +78,7 @@ import TVCore
         chapters = reading.chapters
         position = Position(chapter: reading.chapter, page: reading.page, part: reading.part.flatMap { MangaPiece.Part(rawValue: $0) } ?? .whole)
         mode = MangaStore.shared.mode(for: reading.comic)
+        translation.reader = self
     }
 
     var single: Bool { chapters.isEmpty }
@@ -95,6 +103,7 @@ import TVCore
             target = position
             save(force: true)
             prefetch()
+            precacheNextChapter(after: chapter)
         } catch {
             failure = error.mangaMessage
             failedOpen = (chapter, page)
@@ -123,10 +132,26 @@ import TVCore
             nextFailure = nil
             loaded.append(Chapter(index: last.index + 1, pages: pages))
             release()
+            precacheNextChapter(after: last.index + 1)
         } catch is CancellationError {
         } catch {
             nextFailure = error.mangaMessage
         }
+    }
+
+    /// With Pre-cache Next Chapter on, opening a chapter queues the next one in the chapter cache (#6366),
+    /// through the same queue as caching by hand, so its pages are already here when reading on. A next
+    /// chapter already cached, queued, paused or failed is left as it is: reading on shouldn't silently
+    /// undo a pause or retry a failure. Not in incognito, which leaves no trace of what was read, and not
+    /// on Apple TV, which has no chapter cache.
+    private func precacheNextChapter(after chapter: Int) {
+        #if !os(tvOS)
+        guard MangaStore.shared.precacheNextChapter, Incognito.remembers,
+              chapters.indices.contains(chapter + 1), ComicDownloadSupport.allows(comic) else { return }
+        let next = chapters[chapter + 1]
+        guard ComicDownloadLibrary.shared.item(comic, chapter: next.id) == nil else { return }
+        ComicDownloadLibrary.shared.download([next], of: comic, in: chapters)
+        #endif
     }
 
     /// Asks the source for a chapter's page list again, forgetting the kept one: a page whose signed
@@ -181,6 +206,7 @@ import TVCore
         if turned { release() }
         save(force: false)
         prefetch()
+        translation.readerMoved()
     }
 
     /// Downloads the pages around the viewer before they get there.
@@ -294,6 +320,29 @@ import TVCore
     /// What a page's margins are kept under (see `MangaPageRender`).
     func renderKey(_ url: String) -> String { comic.sourceKey + "\n" + url }
 
+    /// The address of the page at `spot`, while its chapter is loaded.
+    func translationURL(_ spot: MangaTranslationPlan.Spot) -> String? {
+        let pages = pages(spot.chapter)
+        return pages.indices.contains(spot.page) ? pages[spot.page] : nil
+    }
+
+    /// The page at `spot` as the reader shows it, for page translation to read ahead (`MangaPageTranslation`): each part
+    /// it shows (both halves of a spread the paged reader splits), at most 1440 pixels wide, decoded in prefetching's
+    /// place so pages on screen go first. Nil when it can't be fetched.
+    func translationPieces(_ spot: MangaTranslationPlan.Spot) async -> [(part: MangaPiece.Part, image: CGImage)]? {
+        guard let url = translationURL(spot), let data = try? await pageData(url, chapter: spot.chapter) else { return nil }
+        let trim = MangaStore.shared.trimsMargins, key = renderKey(url)
+        let split = mode.paged && pagedSplit && MangaSpreads.isSpread(aspect: MangaPageRender.aspect(data))
+        var pieces: [(part: MangaPiece.Part, image: CGImage)] = []
+        for part in split ? [MangaPiece.Part.left, .right] : [.whole] {
+            guard let page = await MangaDecodeGate.shared.decode(foreground: false, operation: {
+                MangaPageRender.page(data, width: 1440, part: part, trim: trim, key: key)
+            }) else { return nil }
+            pieces.append((part, page.image))
+        }
+        return pieces
+    }
+
     /// Notes the shapes a rendered page tells: the page's own, and as shown when it shows whole.
     func shown(_ page: MangaPageRender.Page, url: String, part: MangaPiece.Part) {
         let shape = CGFloat(page.pageAspect)
@@ -323,7 +372,7 @@ import TVCore
                 guard entry.chapter == position.chapter, fields.count == 5,
                       String(fields[0]) == "\(Int(mode.paged ? pagedWidth : 0))",
                       String(fields[2]) == "\(MangaStore.shared.trimsMargins)",
-                      String(fields[3]) == "\(MangaPageUpscaling.current.rawValue)",
+                      String(fields[3]) == MangaPageUpscaling.cacheTag,
                       !(mode.paged && pagedSplit && String(fields[1]) == MangaPiece.Part.whole.rawValue
                         && MangaSpreads.isSpread(aspect: shapes[String(fields[4])].map(Double.init)))
                 else { return .max }
@@ -340,7 +389,7 @@ import TVCore
 
     /// Pages upscaled with one choice aren't the ones another wants (Upscale Pages).
     private static func decodedKey(_ url: String, _ width: CGFloat, _ part: MangaPiece.Part, _ trim: Bool) -> String {
-        "\(Int(width))|\(part.rawValue)|\(trim)|\(MangaPageUpscaling.current.rawValue)|\(url)"
+        "\(Int(width))|\(part.rawValue)|\(trim)|\(MangaPageUpscaling.cacheTag)|\(url)"
     }
 }
 
@@ -441,6 +490,9 @@ struct MangaReaderView: View {
     @State private var model: MangaReaderModel
     @State private var chrome = true
     @State private var showsChapters = false
+    #if !os(tvOS)
+    @State private var pageSaver = MangaPageSaver()
+    #endif
     /// A chapter has been opening for over a second while another is on screen.
     @State private var slowOpen = false
     @Environment(\.dismiss) private var dismiss
@@ -500,7 +552,17 @@ struct MangaReaderView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .animation(.smooth(duration: 0.2), value: chrome)
             #endif
-            if let message = model.translation.message {
+            if let status = model.translation.status {
+                MangaTranslationStatusView(status: status, engine: model.translation.engineName)
+                    .font(.footnote.weight(.medium)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .glassSurface(MangaReaderChrome.glass, in: Capsule())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, chrome ? 76 : 28)
+                    .allowsHitTesting(false)
+            }
+            #if !os(tvOS)
+            if let message = pageSaver.message {
                 Text(message).font(.footnote.weight(.medium)).foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .glassSurface(MangaReaderChrome.glass, in: Capsule())
@@ -508,7 +570,12 @@ struct MangaReaderView: View {
                     .padding(.bottom, chrome ? 76 : 28)
                     .allowsHitTesting(false)
             }
+            #endif
+            #if os(tvOS)
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
+            #else
+            MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close, pageSaver: pageSaver)
+            #endif
         }
         .subtitleTranslation(active: model.translation.needsSession)
         .environment(\.colorScheme, .dark)
@@ -550,6 +617,9 @@ struct MangaReaderView: View {
             if !Task.isCancelled { slowOpen = model.opening }
         }
         .onDisappear { model.cancelPrefetch(); model.save(force: true) }
+        #if DEBUG
+        .task { await MangaQA.translate(model) }
+        #endif
         .environment(\.mangaToggleChrome, MangaChromeToggle { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } })
     }
 
@@ -588,6 +658,7 @@ struct MangaPageImage: View {
     @State private var image: CGImage?
     /// Upscale Pages: a change shows the page again with the new choice.
     @StoredSetting(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
+    @StoredSetting(Waifu2xDenoise.key) private var denoise = Waifu2xDenoise.low.rawValue
 
     init(model: MangaReaderModel, chapter: Int, index: Int, url: String, pixelWidth: CGFloat, part: MangaPiece.Part = .whole,
          fitsScreen: Bool = false, alignment: Alignment = .center) {
@@ -605,7 +676,7 @@ struct MangaPageImage: View {
     @State private var attempt = 0
     private var upscaleModelsReady: Bool {
         guard let upscaler = MangaPageUpscaling(rawValue: upscaling)?.upscaler else { return false }
-        return AIUpscaleModels.shared.state(of: upscaler.models(for: .pages)) == .ready
+        return AIUpscaleModels.shared.state(of: upscaler.chosenModels(for: .pages)) == .ready
     }
 
     var body: some View {
@@ -619,9 +690,10 @@ struct MangaPageImage: View {
                             blocks: model.translation.blocks(url: url, part: part, trim: trim),
                             aspect: CGFloat(image.width) / CGFloat(max(image.height, 1)), alignment: alignment)
                     }
-                    .task(id: "\(model.translation.requestedURL ?? "")#\(model.translation.showing)") {
-                        model.translation.pageShown(url: url, part: part, trim: trim, title: model.comic.title, image: image)
+                    .task(id: model.translation.showing) {
+                        model.translation.pageShown(url: url, part: part, trim: trim, chapter: chapter, page: index, image: image)
                     }
+                    .onDisappear { model.translation.pageGone(url: url, part: part, trim: trim) }
             } else {
                 Color.white.opacity(0.04)
                     .aspectRatio(placeholderAspect, contentMode: .fit)
@@ -641,7 +713,7 @@ struct MangaPageImage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: fitsScreen ? .infinity : nil, alignment: alignment)
         // Once Upscale Pages' model is here (after a Try Again, say), the page goes through it.
-        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)#\(upscaleModelsReady)") { await load() }
+        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)#\(denoise)#\(upscaleModelsReady)") { await load() }
     }
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
@@ -1428,6 +1500,7 @@ private struct MangaReaderChrome: View {
     @Binding var showsChapters: Bool
     let close: () -> Void
     #if !os(tvOS)
+    var pageSaver = MangaPageSaver()
     @State private var adjustingPage = false
     #endif
 
@@ -1487,6 +1560,10 @@ private struct MangaReaderChrome: View {
                 }
                 Section { MangaPageOptions(model: model) { adjustingPage = true } }
                 if !model.single { Section { MangaBookmarkToggle(model: model) } }
+                Section {
+                    Button(L10n.text("Save Page"), menuIcon: "square.and.arrow.down") { pageSaver.save(model) }
+                        .disabled(pageSaver.busy || !model.currentPages.indices.contains(model.position.page))
+                }
                 if MangaPageUpscaling.available {
                     Menu { MangaPageUpscalingPicker().pickerStyle(.inline) } label: {
                         Label(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles")
@@ -1721,6 +1798,7 @@ private struct MangaPageAdjustments: View {
                         LabeledContent(L10n.text("Preload Pages"),
                                        value: store.prefetchAhead == 0 ? L10n.text("Automatic") : "\(store.prefetchAhead)")
                     }
+                    Toggle(L10n.text("Pre-cache Next Chapter"), isOn: $store.precacheNextChapter)
                 }
                 Section {
                     Button(L10n.text("Reset")) { store.resetPageAdjustments() }
@@ -1864,5 +1942,125 @@ private struct ReaderWindowProbe: NSViewRepresentable {
             for kind in Self.kinds { window?.standardWindowButton(kind)?.isHidden = !shown }
         }
     }
+}
+#endif
+
+#if !os(tvOS)
+/// Save Page in the reader's menu (#7033, #7058): the page on screen, to Photos on iPhone and iPad and to the
+/// Pictures folder on the Mac, the way the player's Save Frame keeps a frame. The page's own bytes are kept
+/// as they came from the source — not the screen, so the controls, trimming, tint and translation stay out
+/// of it — except a format Photos won't take (WebP, say), which is decoded and written as JPEG instead.
+/// There is no Photos library to add to on Apple TV, and the reader's menu is already hidden there.
+@MainActor @Observable final class MangaPageSaver {
+    private(set) var busy = false
+    /// Said over the page for a moment.
+    private(set) var message: String?
+    @ObservationIgnored private var clearTask: Task<Void, Never>?
+
+    func save(_ model: MangaReaderModel) {
+        let pages = model.currentPages, page = model.position.page, chapter = model.position.chapter
+        guard !busy, pages.indices.contains(page) else { return }
+        busy = true
+        let url = pages[page]
+        let name = Self.fileName(comic: model.comic.title, chapter: model.title(chapter), page: page + 1)
+        Task {
+            var result = L10n.text("Couldn't save this page")
+            if let data = try? await model.pageData(url, chapter: chapter),
+               let kept = await Task.detached(priority: .userInitiated, operation: { Self.kept(data) }).value {
+                result = await Self.keep(kept.data, named: name + "." + kept.type)
+            }
+            busy = false
+            show(result)
+        }
+    }
+
+    private func show(_ result: String) {
+        withAnimation(.easeOut(duration: 0.2)) { message = result }
+        clearTask?.cancel()
+        clearTask = Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { message = nil }
+        }
+    }
+
+    /// The page's bytes and their file type: as they came for JPEG, PNG, GIF and HEIC, which Photos takes,
+    /// and a JPEG re-encode of the decoded page for anything else.
+    nonisolated private static func kept(_ data: Data) -> (data: Data, type: String)? {
+        if let type = sniffed(data) { return (data, type) }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? (output as Data, "jpg") : nil
+    }
+
+    nonisolated private static func sniffed(_ data: Data) -> String? {
+        let head = [UInt8](data.prefix(12))
+        func has(_ bytes: [UInt8], at offset: Int = 0) -> Bool {
+            head.count >= offset + bytes.count && Array(head[offset..<(offset + bytes.count)]) == bytes
+        }
+        if has([0xFF, 0xD8, 0xFF]) { return "jpg" }
+        if has([0x89, 0x50, 0x4E, 0x47]) { return "png" }
+        if has([0x47, 0x49, 0x46, 0x38]) { return "gif" }
+        // An ISO-BMFF box: the brand says whether it is HEIC/HEIF, which Photos takes, or AVIF, which it may not.
+        if has([0x66, 0x74, 0x79, 0x70], at: 4) {
+            let brand = String(bytes: head[8..<12], encoding: .ascii) ?? ""
+            if ["heic", "heix", "hevc", "mif1", "mif2", "msf1"].contains(brand) { return "heic" }
+        }
+        return nil
+    }
+
+    /// `Title Chapter p3`: the comic, its chapter when it has one, and the page.
+    private static func fileName(comic: String, chapter: String, page: Int) -> String {
+        let parts = [comic, chapter].map {
+            $0.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ")
+                .trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
+        return (parts.isEmpty ? "Yingxia" : parts.joined(separator: " ")) + " p\(page)"
+    }
+
+    #if os(iOS)
+    private static func keep(_ data: Data, named name: String) async -> String {
+        let access = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard access == .authorized || access == .limited else {
+            return L10n.text("Allow Yingxia to add photos in Settings, then try again.")
+        }
+        do {
+            try await addToPhotos(data, named: name)
+            return L10n.text("Saved to Photos")
+        } catch {
+            return L10n.text("Couldn't save this page")
+        }
+    }
+
+    /// Photos runs the change on its own queue: the closure must not belong to the main actor.
+    nonisolated private static func addToPhotos(_ data: Data, named name: String) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            let options = PHAssetResourceCreationOptions()
+            options.originalFilename = name
+            PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: options)
+        }
+    }
+    #else
+    private static func keep(_ data: Data, named name: String) async -> String {
+        guard let folder = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first else {
+            return L10n.text("Couldn't save this page")
+        }
+        var url = folder.appending(path: name)
+        let stem = url.deletingPathExtension().lastPathComponent, type = url.pathExtension
+        var copy = 2
+        while FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+            url = folder.appending(path: "\(stem) \(copy).\(type)"); copy += 1
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+            return L10n.text("Saved to Pictures")
+        } catch {
+            return L10n.text("Couldn't save this page")
+        }
+    }
+    #endif
 }
 #endif

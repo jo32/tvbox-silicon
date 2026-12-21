@@ -416,3 +416,39 @@ Only `id`, `title` and `body` are required. Texts are keyed `en`, `zh-Hans`, `zh
 The app asks at launch and whenever it becomes active, at most every 15 minutes. It sends back the `ETag` (and `Last-Modified`, if present) of the copy it saved, so an unchanged file costs a `304 Not Modified` without a body; the website serves the file with `cache-control: max-age=0, must-revalidate`, so a deploy reaches devices at their next check.
 
 QA (Debug builds): `-qaMessageFeed <url>` reads another feed (a `file://` path works on simulators), `-qaVersion` and `-qaBuild` pretend to be another build, and `-qaAppStore 1` acts as an App Store build. With `-qaSection`, the launch check only runs when `-qaMessageFeed` is given. Shown IDs are in the defaults key `messages.seen`.
+
+### Holidays
+
+The app dresses up for holidays listed in `website/public/festivals.json` (`App/Festivals.swift`, model `Sources/TVCore/FestivalFeed.swift`), read like the messages feed: at launch and on becoming active, at most every 15 minutes, with the ETag sent back. While a holiday lasts:
+
+- the app wears its colour theme (Christmas, New Year or Spring Festival in `App/ColorThemes.swift`) over the viewer's own, with its ornaments over page backgrounds (`App/FestivalDecor.swift`). Settings › Color Theme › Holiday Themes turns this off; picking a theme there takes the holiday's off until the next holiday. The three themes can also be picked any time.
+- snow, confetti or sparks fall over Watch Now for 8 seconds, once a launch (not with Reduce Motion).
+- a Holidays tab (`AppSection.festival`) leads the tab bar or sidebar with the holiday's page (`App/FestivalViews.swift`): its card, its live channels, its films, its songs and the subscriptions it offers. Settings › Color Theme › Holiday Page moves it to the last tab, to a row on Watch Now (card plus picks; the card opens the same page, and a long press hides the row until the next holiday), or turns it off. The tab is never in a saved tab order: `Festivals.placing` adds it to the arranged tabs (the phone's bar keeps its size, its last tab leading More), and leaving it when the holiday ends goes back to Watch Now.
+  - Live channels are found by name in the viewer's own live playlists (`LiveChannel.matches`: case, width, spaces and dashes aside, and not followed by a digit, so CCTV-1 isn't CCTV-13), in the feed's order, and switch through each other in the player. One with a `url` plays from it when no playlist has it.
+  - Songs are matched with the music catalogs as an imported playlist's are (`MusicPlaylistMatcher`), only when played: Play All, or a song and the ones after it, the first playing as soon as it's found. Hidden where Music is (App Store builds before a subscription).
+  - Films open Discover's page for the title, which finds them on the viewer's sources. Offers have Add (through Add Subscription, so any kind it takes).
+
+```json
+{
+  "festivals": [
+    {
+      "id": "2026-christmas",
+      "style": "christmas",
+      "title": { "en": "Merry Christmas", "zh-Hans": "圣诞快乐" },
+      "subtitle": { "en": "Cozy films for the holidays" },
+      "live": [{ "name": "CCTV-6", "aliases": ["CCTV6 电影"] }, { "name": "Holiday Gala", "url": "https://example.com/gala.m3u8" }],
+      "music": [{ "title": "Last Christmas", "artists": ["Wham!"], "cover": "https://is1-ssl.mzstatic.com/…/600x600bb.jpg" }],
+      "picks": [{ "tmdb": 771, "type": "movie", "title": { "en": "Home Alone", "zh-Hans": "小鬼当家" }, "year": 1990,
+                  "poster": "https://images.tmdb.org/t/p/w342/onTSipZ8R3bliBdKfPtsDuHTdlL.jpg" }],
+      "subscriptions": [{ "name": { "en": "Holiday Live TV" }, "url": "https://example.com/holiday.m3u",
+                          "note": { "en": "Christmas channels" }, "channels": ["direct"] }],
+      "start": "2026-12-20T00:00:00+08:00",
+      "end": "2026-12-27T00:00:00+08:00"
+    }
+  ]
+}
+```
+
+`style` is `christmas`, `newYear` or `springFestival`; a build skips a style it doesn't know. `start` and `end` are required, and the first holiday in the file that is on wins. `platforms`, `channels`, `minVersion`/`maxVersion` and `minBuild`/`maxBuild` aim a holiday as they aim a message; an offer's own `channels` can keep a subscription off App Store builds. Texts take `en`, `zh-Hans`, `zh-Hant`, `ja` and `ko`. `Scripts/festival-picks.py <list>` looks picks up through the TMDB Worker (names in every language, poster, backdrop); `FestivalFeedTests` checks the published file, so run `swift test --filter Festival` before deploying the website.
+
+QA (Debug builds): `-qaFestivalFeed <url>` reads another feed (a `file://` path works on simulators). `-qaSection festival` opens the Holidays tab. The switch is the defaults key `festivals.dressUp`, Holiday Page `festivals.placement` (`first`, `last`, `watchNow`, `off`), hidden rows `festivals.hiddenShelves`, and a holiday taken off by picking a theme `colorTheme.declinedFestival`.

@@ -21,18 +21,12 @@ struct WatchNowPhonePage: View {
         return Array(store.visibleHistory.filter { !$0.completed }.prefix(5))
     }
 
-    /// iOS 26's tab bar is a floating glass capsule with its own material; before that the bar fell back to the
-    /// transparent scroll-edge appearance over the page's posters (#2254).
-    private var tabBarBackground: Visibility {
-        if #available(iOS 26, *) { .automatic } else { .visible }
-    }
-
     var body: some View {
         let entries = upNext
         GeometryReader { proxy in
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
             ZStack(alignment: .top) {
-                WatchNowPhoneBackdrop(state: hero, width: proxy.size.width, height: heroHeight)
+                WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight)
                 ScrollViewReader { scroller in
                 ScrollView {
                     // As Discover: the hero stays out of the lazy stack, or its pager was built again each time it
@@ -42,6 +36,8 @@ struct WatchNowPhonePage: View {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: heroHeight)
                         }
                         LazyVStack(alignment: .leading, spacing: 30) {
+                            // A holiday's greeting and picks lead the rows while it lasts.
+                            FestivalShelf()
                             rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
                         }
                     }
@@ -72,6 +68,7 @@ struct WatchNowPhonePage: View {
             #endif
             .task(id: entries.map(\.id)) { await hero.load(entries) }
         }
+        .festivalCelebration()
         #if os(macOS)
         // As Discover: no title, and no toolbar band without a hero either.
         .navigationTitle("")
@@ -83,7 +80,7 @@ struct WatchNowPhonePage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(entries.isEmpty ? .automatic : .hidden, for: .navigationBar)
-        .toolbarBackground(tabBarBackground, for: .tabBar)
+        .opaqueTabBar()
         .toolbarColorScheme(entries.isEmpty ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
         #endif
         .toolbar {
@@ -227,6 +224,7 @@ private struct WatchNowPhoneTheme: ViewModifier {
 /// the rows under it too, changing with the title. It moves up with the page and stretches when pulled down.
 private struct WatchNowPhoneBackdrop: View {
     let state: WatchNowHeroState
+    let entries: [PlaybackHistoryEntry]
     let width: CGFloat
     let height: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -235,6 +233,23 @@ private struct WatchNowPhoneBackdrop: View {
         ZStack(alignment: .top) {
             if state.selected == nil {
                 Backdrop()
+            } else if state.dragging, entries.count > 1 {
+                // Mid-swipe the two covers mix by the finger's progress, as Discover's hero does (#6577): flipping
+                // with the selection ran a timed crossfade over the page background while the page was still
+                // half-swiped, the colour out of step with the cover and white showing through (#7840).
+                let position = min(max(state.pageProgress, 0), CGFloat(entries.count - 1))
+                let first = Int(position.rounded(.down))
+                let next = min(first + 1, entries.count - 1)
+                let mix = position - CGFloat(first)
+                ZStack(alignment: .top) {
+                    DiscoverBackdrop(paint: state.paints[entries[first].id] ?? state.paint, width: width, heroHeight: height,
+                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                    // Faded as one picture, as on Discover: layer-by-layer opacity let the next colour through
+                    // the cover's foot and the page under it, a seam while swiping.
+                    DiscoverBackdrop(paint: state.paints[entries[next].id] ?? state.paint, width: width, heroHeight: height,
+                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                        .compositingGroup().opacity(mix)
+                }
             } else {
                 // Extends under the bars itself (`discoverFullBleed`), as on Discover.
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
@@ -248,6 +263,26 @@ private struct WatchNowPhoneBackdrop: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: state.paint == nil)
         .accessibilityHidden(true)
         .allowsHitTesting(false)
+    }
+}
+
+/// Feeds the hero pager's fractional page and whether a swipe is moving it to the backdrop's blend (#7840), on
+/// systems with scroll geometry and phase. Before them the backdrop keeps its selection crossfade.
+private struct WatchNowHeroScrollFeed: ViewModifier {
+    let width: CGFloat
+    let state: WatchNowHeroState
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18, macOS 15, *) {
+            content
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    width > 0 ? (geometry.contentOffset.x + geometry.contentInsets.leading) / width : 0
+                } action: { _, value in state.pageProgress = value }
+                .onScrollPhaseChange { _, phase in
+                    state.dragging = phase == .interacting || phase == .decelerating
+                }
+        } else {
+            content
+        }
     }
 }
 
@@ -302,9 +337,13 @@ private struct WatchNowPhoneHero: View {
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: Binding(get: { selectedID }, set: { id in
                 guard let id, id != state.selected else { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = id }
+                // Mid-swipe the backdrop follows the finger (`pageProgress`), so the selection flipping needs no
+                // timed crossfade of its own (#7840).
+                if state.dragging { state.selected = id }
+                else { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = id } }
             }))
             .scrollIndicators(.hidden)
+            .modifier(WatchNowHeroScrollFeed(width: width, state: state))
             #endif
             if entries.count > 1 { dots.padding(.bottom, 8) }
         }

@@ -236,6 +236,23 @@ extension View {
 }
 #endif
 
+#if !os(tvOS)
+/// Reads the page's color scheme and hands it to the bar content explicitly (#8051).
+fileprivate struct TopBarModifier<Bar: View>: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    let hardEdge: Bool
+    let bar: Bar
+    func body(content: Content) -> some View {
+        let themedBar = bar.environment(\.colorScheme, colorScheme)
+        if #available(macOS 26, iOS 26, *) {
+            content.scrollEdgeEffectStyle(hardEdge ? .hard : .soft, for: .top).safeAreaBar(edge: .top, spacing: 0) { themedBar }
+        } else {
+            content.safeAreaInset(edge: .top, spacing: 0) { themedBar.background(.bar) }
+        }
+    }
+}
+#endif
+
 extension View {
     /// Apple TVs without Liquid Glass on tvOS 26 take the material path too: there the glass dropped its tint, so a
     /// focused chip's white plate never showed and its black label sat on a dark capsule (#214).
@@ -269,12 +286,9 @@ extension View {
     /// A bar pinned to the top that content scrolls under: a soft scroll edge on OS 26, a bar material before.
     /// `hardEdge` for a tall bar, which content must not show through.
     @ViewBuilder func topBar<Bar: View>(hardEdge: Bool = false, @ViewBuilder _ bar: () -> Bar) -> some View {
-        let bar = bar()
-        if #available(macOS 26, iOS 26, *) {
-            scrollEdgeEffectStyle(hardEdge ? .hard : .soft, for: .top).safeAreaBar(edge: .top, spacing: 0) { bar }
-        } else {
-            safeAreaInset(edge: .top, spacing: 0) { bar.background(.bar) }
-        }
+        // On OS 26 the safe-area bar can miss the page's color scheme and draw .primary text dark on a
+        // dark page (#8051), so the modifier reads the scheme at page level and re-applies it to the bar.
+        modifier(TopBarModifier(hardEdge: hardEdge, bar: bar()))
     }
     #endif
 
@@ -317,6 +331,12 @@ extension View {
     #endif
 
     #if os(iOS)
+    /// Keep the canvas from `blendingTabBar` visible at the scroll edge so posters don't show through
+    /// the tab bar (#2254, #8378). The floating bar on iOS 26 has its own material.
+    @ViewBuilder func opaqueTabBar() -> some View {
+        if #available(iOS 26, *) { self } else { toolbarBackground(.visible, for: .tabBar) }
+    }
+
     /// iOS 26: the tab bar shrinks to the current tab while scrolling down, unless switched off in Settings.
     @ViewBuilder func minimizesTabBarOnScroll(_ enabled: Bool) -> some View {
         if #available(iOS 26, *) { tabBarMinimizeBehavior(enabled ? .onScrollDown : .never) } else { self }
@@ -707,8 +727,12 @@ struct Backdrop: View {
         return Color(light: light, dark: dark)
     }
     var body: some View {
-        // Flat canvas in the colour theme (Classic: navy / cool white); artwork supplies the rest of the colour.
-        ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark).ignoresSafeArea()
+        // Flat canvas in the colour theme (Classic: navy / cool white); artwork supplies the rest of the colour. A
+        // holiday theme scatters its ornaments over it.
+        let theme = ColorThemes.shared.current
+        ThemeCanvas(palette: theme.palette, dark: scheme == .dark)
+            .overlay { if let festival = theme.festival { FestivalOrnaments(style: festival, dark: scheme == .dark) } }
+            .ignoresSafeArea()
     }
 }
 
@@ -1044,10 +1068,16 @@ struct StatusNotice: View {
     let text: String
     var symbol: String = "exclamationmark.triangle.fill"
     var tint: Color = Brand.amber
+    /// A chevron at the end, for a notice that opens the details.
+    var disclosure = false
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol).foregroundStyle(tint)
             Text(text).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+            if disclosure {
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
         }
         .font(.subheadline)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -6,6 +6,7 @@ import TVCore
 /// as Legado does, and joins the same book from several sources into one result.
 struct NovelView: View {
     @State private var store = NovelStore.shared
+    @State private var reading: NovelReading?
     @Environment(\.openRoute) private var openRoute
     #if !os(tvOS)
     @State private var importing = false
@@ -36,7 +37,7 @@ struct NovelView: View {
                             NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(NovelLibrary.shown(store.shelf).prefix(20)),
                                           route: Route { AnyView(NovelShelfView()) }) { entry in
                                 // Straight into the reader; its page and removal on a long press (right click on the Mac).
-                                NovelShelfBookLink(entry: entry)
+                                NovelShelfBookLink(entry: entry, reading: $reading)
                             }
                         }
                         if let source = store.currentExplore {
@@ -52,11 +53,15 @@ struct NovelView: View {
                     .padding(.vertical, Layout.gutter)
                     .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
                 }
+                #if !os(tvOS)
+                .scrollDismissesKeyboard(.interactively)
+                #endif
             }
         }
         .background { Backdrop() }
         .tabTitle(L10n.text("Novels"))
         .onAppear { store.checkShelf() }
+        .shelfReader($reading)
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
@@ -200,6 +205,7 @@ struct NovelExploreBrowse: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             header
+            Group {
             if !submitted.isEmpty {
                 NovelBookGrid(id: source.key + "search:" + submitted) { page in
                     try await NovelBooks.shared.search(source.key, keyword: submitted, page: page)
@@ -219,10 +225,16 @@ struct NovelExploreBrowse: View {
             } else {
                 EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"), message: L10n.text("This source has no explore lists. Search it instead."))
             }
+            }
+            #if !os(tvOS)
+            // Tapping the lists or results puts the keyboard away without eating the tap:
+            // category chips and books still receive it (simultaneous, not exclusive).
+            .simultaneousGesture(TapGesture().onEnded { if searchFocused { searchFocused = false } })
+            #endif
         }
         .task(id: revision) { if loadedRevision != revision { await load() } }
         // Picking a category leaves the search and shows that list again.
-        .onChange(of: selected) { _, _ in query = ""; submitted = "" }
+        .onChange(of: selected) { _, _ in query = ""; submitted = ""; searchFocused = false }
         #if os(tvOS)
         // The tvOS keyboard has no return key that submits: search as the text settles.
         .task(id: query) {
@@ -235,6 +247,10 @@ struct NovelExploreBrowse: View {
     private func submitSearch() {
         let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
         submitted = keyword
+        #if !os(tvOS)
+        // Results replace the lists below; the keyboard would cover them.
+        searchFocused = false
+        #endif
     }
 
     /// A compact field at the explore header: about two characters wide until it is focused or
@@ -243,7 +259,7 @@ struct NovelExploreBrowse: View {
     @ViewBuilder private var searchField: some View {
         if source.searchable {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).allowsHitTesting(false)
                 TextField(L10n.text("Search"), text: $query)
                     .textFieldStyle(.plain)
                     .autocorrectionDisabled()
@@ -269,8 +285,11 @@ struct NovelExploreBrowse: View {
             // GlassKit's glassOrFill isn't built for tvOS; the field keeps the flat fill there.
             .background(Color.primary.opacity(0.06), in: Capsule())
             #else
-            .frame(width: searchFocused || !query.isEmpty ? 240 : 76, height: SourceStrip.controlSize)
-            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+            .frame(width: searchFocused || !query.isEmpty ? 240 : 96, height: SourceStrip.controlSize)
+            .glassOrFill(.regular, Color.primary.opacity(0.06), in: Capsule())
+            // The whole capsule focuses the field. Not on Apple TV: there the field takes the remote's press itself.
+            .contentShape(Capsule())
+            .onTapGesture { searchFocused = true }
             #endif
             .animation(.easeInOut(duration: 0.2), value: searchFocused)
             .animation(.easeInOut(duration: 0.2), value: query.isEmpty)
@@ -418,6 +437,7 @@ struct NovelExploreSourcePicker: View {
                                 Spacer()
                                 if item.key == current { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
                             }
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -763,8 +783,21 @@ struct NovelSearchView: View {
 
 // MARK: - Shelf
 
+private extension View {
+    /// A chapter check can push the tapped book out of the first 20 while it loads (#8348).
+    /// Keep the cover on the page so losing the card doesn't dismiss the reader.
+    func shelfReader(_ reading: Binding<NovelReading?>) -> some View {
+        #if os(macOS)
+        self
+        #else
+        fullScreenCover(item: reading) { NovelReaderView(reading: $0) }
+        #endif
+    }
+}
+
 struct NovelShelfView: View {
     @State private var store = NovelStore.shared
+    @State private var reading: NovelReading?
     /// While on, a card ticks instead of opening, so a full shelf can be emptied at once (#1845).
     @State private var editing = false
     @State private var selected: Set<String> = []
@@ -800,7 +833,7 @@ struct NovelShelfView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("novel.shelf.select." + entry.id)
                     } else {
-                        NovelShelfBookLink(entry: entry)
+                        NovelShelfBookLink(entry: entry, reading: $reading)
                     }
                 }
             }
@@ -810,6 +843,7 @@ struct NovelShelfView: View {
         .catalogSearchable(text: $query, prompt: L10n.text("Title or author"))
         .background { Backdrop() }
         .screenTitle(L10n.text("Bookshelf"))
+        .shelfReader($reading)
         #if !os(tvOS)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

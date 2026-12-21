@@ -55,6 +55,15 @@ struct PhoneTabs: Equatable {
         return order.filter { $0 != .messages && !hidden.contains($0) }
     }
 
+    /// `order` with the sections in `shown` put in that order, in the places they had. Sections `shown` leaves out (hidden
+    /// in Settings, so not in the sidebar) keep their places; ones `order` lacks are ignored. For a drag in the iPad's
+    /// sidebar (tg 37020).
+    static func reordered(_ order: [AppSection], shown: [AppSection]) -> [AppSection] {
+        var moved = shown.filter(order.contains).makeIterator()
+        let movable = Set(shown)
+        return order.map { movable.contains($0) ? (moved.next() ?? $0) : $0 }
+    }
+
     init(stored: String) {
         let halves = stored.split(separator: "|", omittingEmptySubsequences: false).map {
             // RSS was a section of its own until it moved into Sources: an order saved then still reads, without it.
@@ -114,6 +123,7 @@ extension AppSection {
         case .files: Color(red: 0.25, green: 0.62, blue: 0.98)
         case .settings, .more: Color(white: 0.56)
         case .incognito: Color(red: 0.42, green: 0.40, blue: 0.62)
+        case .festival: Color(red: 0.90, green: 0.22, blue: 0.27)
         }
     }
 }
@@ -138,6 +148,7 @@ extension AppSection {
         case .files: "k-folder-blue"
         case .settings, .more: "k-settings-gray"
         case .incognito: "k-eye-off-violet"
+        case .festival: "k-gift-red"
         }
     }
 }
@@ -204,7 +215,7 @@ struct MoreView: View {
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
 
     var body: some View {
-        let tabs = PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections)
+        let tabs = Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections))
         ScrollView {
             VStack(spacing: 12) {
                 if layout == .list {

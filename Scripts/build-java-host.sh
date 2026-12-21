@@ -6,7 +6,7 @@ MAVEN="${MAVEN_BIN:-$PWD/build/tools/apache-maven-3.9.9/bin/mvn}"
 if [ ! -x "$MAVEN" ]; then MAVEN="$(command -v mvn)"; fi
 # copy-dependencies only adds jars; start empty so a dependency upgrade leaves no old version behind.
 rm -rf Runtime/JavaHost/target/lib
-"$MAVEN" -q -f Runtime/JavaHost/pom.xml package dependency:copy-dependencies -DoutputDirectory=target/lib
+"$MAVEN" -q -f Runtime/JavaHost/pom.xml package org.apache.maven.plugins:maven-dependency-plugin:3.7.1:copy-dependencies -DoutputDirectory=target/lib
 # sardine-android (WebDAV) is published only as an Android AAR. Its classes are plain JVM
 # bytecode, so pin the archive and add its classes.jar to the host libraries.
 SARDINE="$PWD/build/tools/sardine-android-0.9.aar"

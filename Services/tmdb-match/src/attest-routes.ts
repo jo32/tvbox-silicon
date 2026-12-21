@@ -2,8 +2,8 @@
 //   GET  /v1/attest/challenge → { challenge, attest }   attest=false: not this app's turn yet (ATTEST_PERCENT)
 //   POST /v1/attest           { keyId, attestation, challenge } → { token, expires }   first proof of a new key
 //   POST /v1/attest/assert    { keyId, assertion, challenge }   → { token, expires }   later proofs with that key
-// Soft mode: every other request is only counted (attest_stats) by the pass it carried; nothing is refused.
-import { AttestError, checkChallenge, classify, makeChallenge, makeToken, routeGroup, unbase64, verifyAssertion, verifyAttestation } from "./attest.ts";
+// Every other request's pass is read by src/index.ts and counted with the client signature (src/client-auth.ts).
+import { AttestError, checkChallenge, makeChallenge, makeToken, unbase64, verifyAssertion, verifyAttestation } from "./attest.ts";
 
 export interface AttestEnv {
   DB: D1Database;
@@ -12,8 +12,6 @@ export interface AttestEnv {
   ATTEST_SECRET?: string;
   // Percent of challenge requests told to attest now (Apple asks for a gradual start). Default 100.
   ATTEST_PERCENT?: string;
-  // Count 1 in N requests (each counted N times). Default 10.
-  ATTEST_LOG_SAMPLE?: string;
 }
 
 const day = () => new Date().toISOString().slice(0, 10);
@@ -71,16 +69,4 @@ export async function attestRoute(request: Request, env: AttestEnv, ctx: Executi
     ctx.waitUntil(event(env, kind, code));
     return json({ error: code }, 403);
   }
-}
-
-// Soft mode: count what this request carried. Sampled, after the response (waitUntil).
-export function countPass(request: Request, env: AttestEnv, ctx: ExecutionContext, pathname: string) {
-  const group = routeGroup(pathname);
-  if (!group) return;
-  const sample = Math.max(1, Math.floor(Number(env.ATTEST_LOG_SAMPLE ?? "10")) || 10);
-  if (Math.random() * sample >= 1) return;
-  ctx.waitUntil(classify(request.headers, env.ATTEST_SECRET).then((seen) =>
-    env.DB.prepare("INSERT INTO attest_stats (day, route, pass, bundle, name, ua, n) VALUES (?, ?, ?, ?, ?, ?, ?) "
-      + "ON CONFLICT (day, route, pass, bundle, name, ua) DO UPDATE SET n = n + excluded.n")
-      .bind(day(), group, seen.pass, seen.bundle, seen.name, seen.ua, sample).run()).catch(() => undefined));
 }

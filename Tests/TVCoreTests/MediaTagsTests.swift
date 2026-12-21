@@ -88,3 +88,16 @@ private func badges(_ name: String) -> [String] { MediaTags(name).badges.map(\.t
     #expect(MediaTags("Show.S01E01.2160p.120fps.mkv").frameRate == 120)
     #expect(MediaTags("某剧 50帧").frameRate == 50)
 }
+
+@Test func mediaBadgeKindsTurnOffOneByOne() {
+    let all = MediaTags("Movie.2024.2160p.WEB-DL.DV.HDR10.HEVC.TrueHD.7.1.Atmos.REMUX.mkv").badges
+    #expect(all.map(\.text) == ["4K", "Dolby Vision", "Dolby Atmos", "REMUX", "H.265"])
+    // Nothing turned off: every badge shows, as before the kinds could be chosen.
+    #expect(MediaBadgeSetting.shown(all, hidden: []) == all)
+    let hidden = MediaBadgeSetting.hidden("codec, source,unknown")
+    #expect(hidden == [.codec, .source])
+    #expect(MediaBadgeSetting.shown(all, hidden: hidden).map(\.text) == ["4K", "Dolby Vision", "Dolby Atmos"])
+    // The saved list round-trips in the badges' order, whatever order it was picked in.
+    #expect(MediaBadgeSetting.text([.codec, .resolution]) == "resolution,codec")
+    #expect(MediaBadgeSetting.hidden(MediaBadgeSetting.text(hidden)) == hidden)
+}

@@ -23,6 +23,8 @@ import TVCore
     private(set) var restored = false
     /// The featured charts answered once, with titles or not: until then the carousel doesn't fall back to trending.
     private(set) var featuredAnswered = false
+    /// A manual refresh retries missing covers even if the charts answer with the same titles.
+    private(set) var coverRefresh = 0
     /// Douban's hot lists, only fetched while their section is shown. A list that fails is just left out.
     private(set) var douban: [DoubanCatalog.Feed: [DoubanCatalog.Item]] = [:]
     private var doubanLoading = false
@@ -155,6 +157,7 @@ import TVCore
     /// Shows what is kept, then asks for each list not asked for within `freshFor` (all of them when `refresh`). A list
     /// that doesn't answer keeps its copy; only one with nothing to show counts as failed.
     func load(refresh: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor) async {
+        if refresh { coverRefresh += 1 }
         guard !loading else { return }
         if language != TMDBMatch.language {
             // The app's language changed: the lists on show are in the old one.
@@ -321,7 +324,7 @@ struct DiscoverView: View {
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
             ZStack(alignment: .top) {
                 if heroShown {
-                    DiscoverHeroBackground(state: heroState, items: hero, width: proxy.size.width, height: heroHeight,
+                    DiscoverHeroBackground(state: heroState, items: hero, refresh: model.coverRefresh, width: proxy.size.width, height: heroHeight,
                                            // The search's cover is see-through (#2610): the trailer stops under it.
                                            active: onScreen && scenePhase == .active && !searchShown)
                 } else {
@@ -514,7 +517,7 @@ struct DiscoverView: View {
         .onAppear { QAFramePacing.startIfAsked() }
         #endif
         .task { await model.load() }
-        .task(id: featured.map(\.key)) { await adopt(featured) }
+        .task(id: featured) { await adopt(featured) }
         // Back in the app after a while: lists that have aged are asked for again, in the background.
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active, onScreen else { return }
@@ -1145,10 +1148,17 @@ private struct DiscoverHeroTheme: ViewModifier {
 }
 
 private struct DiscoverHeroBackground: View {
+    /// A refreshed list can keep its first title while replacing later titles or their artwork.
+    private struct CoverRequest: Equatable {
+        let items: [TMDBCatalog.Item]
+        let refresh: Int
+    }
+
     /// Whether the hero plays its trailer by itself (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     let state: DiscoverHeroState
     let items: [TMDBCatalog.Item]
+    let refresh: Int
     let width: CGFloat
     let height: CGFloat
     let active: Bool
@@ -1183,7 +1193,7 @@ private struct DiscoverHeroBackground: View {
                 #endif
             }
         }
-            .task(id: items.first?.key) {
+            .task(id: CoverRequest(items: items, refresh: refresh)) {
                 state.firstKey = items.first?.key
                 // A small bounded warm-up runs outside the main actor. Cache logos and processed
                 // covers before a swipe so the drag itself performs no image decode or network work.

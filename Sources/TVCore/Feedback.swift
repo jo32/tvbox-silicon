@@ -206,7 +206,7 @@ public enum Feedback {
             meter.finished(attachment.size)
         }
         request.httpBody = try JSONEncoder().encode(payload(message, kind: kind, install: install, attachments: uploaded))
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request))
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300:
             guard let issue = try? JSONDecoder().decode(Issue.self, from: data) else { throw Failure.failed }
@@ -331,7 +331,7 @@ public enum Feedback {
         #endif
         let issues = numbers.prefix(checked).map(String.init).joined(separator: ",")
         let address = base.appending(path: "replies").appending(queryItems: [URLQueryItem(name: "issues", value: issues)])
-        let (data, response) = try await URLSession.shared.data(for: URLRequest(url: address, timeoutInterval: 20))
+        let (data, response) = try await URLSession.shared.data(for: ServerPass.signed(URLRequest(url: address, timeoutInterval: 20)))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.failed }
         return try statuses(data)
     }
@@ -381,7 +381,7 @@ public enum Feedback {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(detailsPayload(message, issue: sent.number, key: key, install: install, attachments: uploaded))
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: ServerPass.signed(request))
         switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200..<300: return
         case 429: throw refusal(data)

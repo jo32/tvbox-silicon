@@ -381,6 +381,7 @@ struct GlobalSearchView: View {
             .screenTitle(L10n.text("Global Search"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            .opaqueTabBar()
             // A tab's root page has no system back button, so search opened in place from another tab
             // showed no way back but the tab bar and a hidden edge swipe (#3349). The edge swipe's return
             // (#3242) already exists and is accepted — this only makes it visible, as a chevron with the
@@ -1746,6 +1747,7 @@ struct RecommendationsView: View {
                                                 if candidate.key == site.key { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
                                             }
                                             .frame(maxWidth: .infinity)
+                                            .contentShape(Rectangle())
                                         }
                                         .glassRow()
                                         .contextMenu { sourceActions(candidate) { afterPicker = $0; choosingSource = false } }

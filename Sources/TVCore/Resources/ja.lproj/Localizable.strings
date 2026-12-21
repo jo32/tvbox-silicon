@@ -579,6 +579,7 @@
 "Cache Next" = "次にキャッシュ";
 "Waiting · #%lld in queue" = "待機中 · キューの %lld 番目";
 "Waiting" = "待機中";
+"Waiting for Wi-Fi" = "Wi-Fi 接続を待機中";
 "Finishing…" = "仕上げ中…";
 "Paused" = "一時停止中";
 "Caching failed" = "キャッシュに失敗しました";
@@ -762,6 +763,9 @@
 "Not loaded yet" = "まだ読み込まれていません";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "このアドレスには %lld 件の配信設定があります。オフの状態で追加しました。使いたいものをオンにしてください。";
 "%lld subscriptions could not be refreshed; their last copies stay in use." = "%lld 件の配信設定を更新できませんでした。前回のデータを引き続き使用します。";
+"%lld sources could not be refreshed. Their last copies stay in use." = "%lld 件のソースを更新できませんでした。前回のコピーを引き続き使用します。";
+"Couldn't Update" = "更新できなかった項目";
+"They keep their last copies until an update works." = "更新に成功するまで、前回のコピーを使い続けます。";
 "%@ could not be refreshed; its last copy stays in use." = "%@ を更新できませんでした。前回のデータを引き続き使用します。";
 "Responding normally" = "正常に応答しています";
 "Slow or unreliable lately" = "最近遅いか不安定です";
@@ -1155,6 +1159,7 @@
 "Enter the password for %@." = "「%@」のパスワードを入力してください。";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "サーバのアドレスです（例：AList なら http://192.168.1.10:5244、Emby・Jellyfin なら http://192.168.1.10:8096、飛牛 fnOS なら http://192.168.1.10:5666、Plex なら http://192.168.1.10:32400、NAS なら表示される WebDAV のアドレス、SMB 共有なら smb://192.168.1.10）。AList、WebDAV、SMB のアドレスの後ろにフォルダを付けると、そこから閲覧を始めます。Emby、Jellyfin、飛牛 fnOS では常にユーザ名が必要です。Plex ではパスワードの代わりにアクセストークンが必要です。それ以外は、ゲストに閲覧を許可していないサーバの場合のみ必要です。";
 "Address" = "アドレス";
+"Path (Optional)" = "パス（任意）";
 "Name (Optional)" = "名前（省略可）";
 "User Name (Optional)" = "ユーザ名（省略可）";
 "Password (Optional)" = "パスワード（省略可）";
@@ -1629,6 +1634,7 @@
 "Comic Sources" = "コミックソース";
 "Comic source error: %@" = "コミックソースのエラー：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（venera-configs）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）または TVBox の Python スパイダー（.py）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
 "Comic title or author" = "作品名または作者";
 "Search this source by comic title or author." = "このソースを作品名または作者で検索します。";
 "Continue Reading" = "続きを読む";
@@ -1688,6 +1694,7 @@
 "This source has no login function." = "このソースには login 関数がありません。";
 "Source Lists" = "ソースリスト";
 "Source address (.js)" = "ソースのアドレス（.js）";
+"Source address (.js/.py)" = "ソースのアドレス（.js/.py）";
 "Source list address (index.json)" = "ソースリストのアドレス（index.json）";
 "The End" = "完";
 "The comic source returned nothing." = "コミックソースから何も返ってきませんでした。";
@@ -1698,8 +1705,16 @@
 "The source returned no details for this comic." = "ソースからこの作品の詳細が返ってきませんでした。";
 "The source sent something that is not an image." = "ソースから画像ではないデータが届きました。";
 "This address is not a Venera source list." = "このアドレスは Venera のソースリストではありません。";
+"Not Yet Supported" = "未対応";
+"Chapter %@" = "第%@話";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）、TVBox の Python スパイダー（.py）、または Tachiyomi/Mihon 拡張機能（.jar）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
+"Source address (.js/.py/.jar)" = "ソースのアドレス（.js/.py/.jar）";
+"Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon 拡張機能は Yingxia のプラグインランタイムで動作し、中の各ソースが個別にインストールされます。JAR ビルドのない拡張機能はインストールできません。";
+"This Tachiyomi/Mihon extension has no sources Yingxia can run." = "この Tachiyomi/Mihon 拡張機能には Yingxia で実行できるソースがありません。";
+"This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "これは Tachiyomi/Mihon 拡張機能パッケージ（APK）です。Yingxia がインストールするのは拡張機能の JAR ビルドです。リポジトリを追加してそこからインストールするか、JAR アドレスを貼り付けてください。";
 "This chapter has no pages." = "この話にはページがありません。";
 "This comic source is no longer installed." = "このコミックソースはもうインストールされていません。";
+"This comic source does not offer that." = "このコミックソースにはその機能がありません。";
 "This is not a Venera comic source." = "これは Venera のコミックソースではありません。";
 "This list has no sources." = "このリストにはソースがありません。";
 "This page could not be shown." = "このページを表示できません。";
@@ -2024,6 +2039,7 @@
 "This disc image's file system can't be read." = "このディスクイメージのファイルシステムを読み取れません。";
 "Artists" = "アーティスト";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "このソースの設定ページはこのデバイスでは開けません。「クラウドドライブのアカウント」でドライブにサインインすると、ソースはそのサインインを使います。";
+"Category" = "カテゴリ";
 "Year" = "年";
 "Genre" = "ジャンル";
 "Before 1980" = "1980年より前";
@@ -2414,6 +2430,8 @@
 "In %@ days" = "%@日後";
 "Other Seasons" = "ほかのシーズン";
 "No other seasons found on this source." = "このソースにほかのシーズンは見つかりませんでした。";
+"All Seasons' Episodes" = "全シーズンのエピソード";
+"Some seasons could not be loaded and are left out: %@." = "読み込めなかったシーズンは省かれています：%@";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "配信設定を並べ替え";
@@ -2617,6 +2635,8 @@
 "Save Frame" = "フレームを保存";
 "Saved to Pictures" = "「ピクチャ」に保存しました";
 "Couldn't save this frame" = "このフレームを保存できませんでした";
+"Save Page" = "このページを保存";
+"Couldn't save this page" = "このページを保存できませんでした";
 "Battery" = "バッテリー";
 "Battery, charging" = "バッテリー、充電中";
 "Intro %@" = "オープニング %@";
@@ -3212,6 +3232,12 @@
 "Don't Search These Sources" = "これらのソースを検索しない";
 "Limited" = "限定中";
 "Sources to Search" = "検索対象";
+"New Search Group" = "新しい検索グループ";
+"Group Name" = "グループ名";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "現在チェックしたソースがこのグループとして保存されます。後でグループをタップすると、それらだけを検索します。";
+"Save Current Ticks as a Group" = "現在のチェックをグループとして保存";
+"All but %lld sources" = "%lld 件を除くすべて";
+"Update to Current Ticks" = "現在のチェックに更新";
 "Search Every Source" = "すべてのソースを検索";
 "New sources are searched automatically." = "新しいソースは自動で検索されます。";
 "New sources wait until you tick them." = "新しいソースはチェックするまで検索しません。";
@@ -3327,6 +3353,9 @@
 "This account can't open this folder on %@." = "このアカウントでは %@ のこのフォルダを開けません。";
 "%@ has no share named %@." = "%@ に %@ という名前の共有はありません。";
 "Media Badges" = "メディアバッジ";
+"Badge Kinds" = "バッジの種類";
+"Disc and Remux" = "ディスクとRemux";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "種類をオフにすると、そのバッジはどこにも表示されなくなります。他のバッジはそのままです。";
 "Icon Style" = "アイコンのスタイル";
 "System Symbols" = "システムシンボル";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "ファイル名やソースの備考に書かれているとき、エピソード、ファイル、ビデオのページに 4K、Dolby Vision、Dolby Atmos などのバッジを表示します。";
@@ -3370,6 +3399,7 @@
 "Paste" = "ペースト";
 "Double-Tap Zoom" = "ダブルタップ拡大";
 "Preload Pages" = "先読みページ数";
+"Pre-cache Next Chapter" = "次の話を事前にキャッシュ";
 "Page Performance" = "ページ性能";
 "Warmth" = "色温度";
 "Page Adjustments" = "ページ調整";
@@ -3455,8 +3485,12 @@
 "Couldn't read this video from Photos: %@" = "写真からこのビデオを読み込めませんでした：%@";
 "Cache Chapter" = "この話をキャッシュ";
 "Select Chapters" = "話を選択";
+"Select to Here" = "ここまで選択";
 "Cache All" = "すべてキャッシュ";
 "Cache Unread" = "未読の話をキャッシュ";
+"Cache Next Unread" = "次の未読をキャッシュ";
+"1 Chapter" = "1 話";
+"%lld Chapters" = "%lld 話";
 "Cached Chapters" = "キャッシュ済みの話";
 "%lld selected" = "%lld 件を選択";
 "Cached Comics" = "キャッシュ済みマンガ";
@@ -3608,6 +3642,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML歌詞";
 "Online TTML Lyrics" = "オンラインTTML歌詞";
+"Auto-Hide Controls in Lyrics" = "歌詞表示中にコントロールを自動で隠す";
+"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "再生中に歌詞を開いていると、3 秒操作しないとタイトル、再生バー、ボタンがフェードアウトします。タップすると戻ります。";
 "Lyrics in Now Playing" = "「再生中」に歌詞を表示";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "CarPlay とロック画面で、歌っている行をタイトルとして表示し、その下に曲名とアーティストを表示します。";
 "AMLL TTML DB Address" = "AMLL TTML DBのアドレス";
@@ -4047,6 +4083,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python と JavaScript のソースは ENV でこれらを読み取ります（サイトの Cookie など）。1 つの配信設定用の値はすべて用の値より優先され、どちらも同じ名前のドライブのサインイン情報より優先されます。JAR ソースは読み取りません。";
 "No subscription has Python or JavaScript sources." = "Python または JavaScript のソースがある配信設定はありません。";
 "%lld sent to sources" = "%lld 件をソースに送信";
+"Removed subscription" = "削除された購読";
+"Delete All Values" = "すべての値を削除";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "この削除された購読の変数、Cookie、ドライブアクセスの回答を削除しますか？";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "この配信設定のソースは ENV でこれらを読み取ります。ドライブのサインイン情報は許可した場合にのみ送信され、ソースが初めて読み取るときに確認します。";
 "Drive Access" = "ドライブへのアクセス";
 "%@ sign-in" = "%@ のサインイン情報";
@@ -4127,6 +4166,8 @@
 "“%@” is already added; its articles were refreshed." = "「%@」は追加済みです。記事を更新しました。";
 "Added %lld RSS feeds from this list. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました。RSS で読めます。";
 "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "このリストから RSS フィードを %lld 件追加しました（%lld 件は追加済み）。RSS で読めます。";
+"Added %lld feeds from this list." = "このリストからフィードを %lld 件追加しました。";
+"Added %lld feeds from this list; %lld were already added." = "このリストからフィードを %lld 件追加しました（%lld 件は追加済み）。";
 "This address is now an RSS feed. Add it again to read it in RSS." = "このアドレスは RSS フィードになりました。追加し直すと RSS で読めます。";
 "This address is now a list of RSS feeds (OPML). Add it again to import them." = "このアドレスは RSS フィードのリスト（OPML）になりました。追加し直すと取り込めます。";
 /* RSS section (#6035) */
@@ -4205,6 +4246,7 @@
 "Show Who Watched on Title Pages" = "作品ページに視聴者を表示";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "「作品ページに視聴者を表示」をオフにすると、作品ページでも非表示になります。";
 "Plugin Cache" = "プラグインキャッシュ";
+"Prepared plugins & sign-ins — kept: %@" = "準備済みプラグインとサインイン（保持）: %@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "ソース用にダウンロードしたプラグインパッケージと、停止したプラグインが残したファイル。パッケージは次にソースが必要としたときに再ダウンロードされます。実行中・準備済みのプラグイン、音楽ソース、サインインは保持されます。";
 "Clear plugin cache" = "プラグインキャッシュを消去";
 "Clear the plugin cache?" = "プラグインキャッシュを消去しますか？";
@@ -4297,7 +4339,7 @@
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "このリンクで追加されるソースはすべてこのグループに入ります。グループはソースページの「新規グループ」で作れます。";
 "Play Order" = "再生順";
 "Change the Order of All Sources" = "すべての音源の順番を変更";
-"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "サーバー、ローカル音楽、拡張機能は自身の曲だけを再生するため、ここには表示されません。";
+"Local Music and extensions play only their own songs, so they aren't listed." = "ローカル音楽と拡張機能は自身の曲だけを再生するため、ここには表示されません。";
 "The order every music source is tried in for a song's audio." = "曲の音声を探すときに、すべての音源を試す順番。";
 "On-Demand Source" = "オンデマンドソース";
 "N/A" = "対象外";
@@ -4397,7 +4439,12 @@
 "Translate" = "翻訳";
 "Translate Page" = "このページを翻訳";
 "No text found on this page." = "このページに文字が見つかりませんでした。";
+"Translation timed out. Turn translation off and on to retry." = "翻訳がタイムアウトしました。翻訳をオフにしてからオンにすると再試行できます。";
 "Not enough text on this page to translate." = "このページの文字が少なすぎて翻訳できません。";
+"Translating page %d" = "%d ページを翻訳中";
+"Translating page %d · %d waiting" = "%d ページを翻訳中 · 残り %d ページ";
+"Apple Translation" = "Apple 翻訳";
+"AI" = "AI";
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";
 "What would you like to add?" = "追加したい内容を入力してください";
@@ -4566,3 +4613,63 @@
 "Turn this subscription on to see its sources." = "このサブスクリプションをオンにすると、ソースが表示されます。";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "ソースがまだ読み込まれていないか、すべてグループに入っているか非表示になっています。";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@ は保存されたサインインを受け付けなくなりました。もう一度サインインすると、引き続きファイルを閲覧できます。";
+
+"AI Voice" = "AI 音声";
+"AI Voice Settings" = "AI 音声設定";
+"Endpoint" = "エンドポイント";
+"Service" = "サービス";
+"Test Voice" = "音声をテスト";
+"Saved. Pick AI Voice to read with this service." = "保存しました。AI 音声を選ぶとこのサービスで読み上げます。";
+"AI Voice settings cleared." = "AI 音声設定を消去しました。";
+"A key is saved on this device. Leave this blank to keep it." = "この端末にキーが保存されています。空欄のままにするとそのまま使用されます。";
+"Stored in the Keychain, never shared." = "キーチェーンに保存され、共有されません。";
+"Use your own API key to read with MiMo, Doubao, OpenAI or a compatible service." = "自分の API キーで MiMo、Doubao、OpenAI または互換サービス Reads します。";
+"Read with your own API key through MiMo, Doubao, OpenAI or a compatible service." = "MiMo、Doubao、OpenAI または互換サービスで自分の API キーにより読み上げます。";
+"Add an API key in AI Voice settings." = "AI 音声設定で API キーを入力してください。";
+"Check the AI Voice endpoint. Use https, or http only for localhost." = "AI 音声のエンドポイントを確認してください。https を使用し、http はローカルホストのみです。";
+"Add a model and voice in AI Voice settings." = "AI 音声設定でモデルと音声を入力してください。";
+"The speech service was given no text." = "音声サービスにテキストが渡されませんでした。";
+"Read in a natural, steady voice." = "自然で安定した声で読んでください。";
+"The API key was refused. Check it in AI Voice settings." = "API キーが拒否されました。AI 音声設定で確認してください。";
+"The service didn't accept this request. Check the endpoint, model and voice." = "サービスがこの要求を受け付けませんでした。エンドポイント、モデル、音声を確認してください。";
+"The service is busy or out of credit. Try again later." = "サービスが混み合っているか残高がありません。しばらくしてからお試しください。";
+"The speech service failed (%lld). Try again later." = "音声サービスが失敗しました（%lld）。しばらくしてからお試しください。";
+"The speech service answered in a format this app can't read. Check the model." = "音声サービスがこのアプリで読み取れない形式で応答しました。モデルを確認してください。";
+"The speech service refused the voice. Check the model and voice." = "音声サービスがこの音声を拒否しました。モデルと音声を確認してください。";
+"The service returned no audio." = "サービスから音声が返されませんでした。";
+"The service's audio could not be played on this device." = "この端末ではサービスの音声を再生できませんでした。";
+"Cancelled" = "キャンセル";
+"Couldn't reach the speech service. Check your connection." = "音声サービスに接続できません。接続を確認してください。";
+"Test succeeded. This service is ready to read your books." = "テストに成功しました。このサービスで書籍を読み上げられます。";
+"Set up AI Voice in the voice picker first." = "先に音声リストで AI 音声を設定してください。";
+"Hello, this is a voice test." = "こんにちは、これは音声テストです。";
+"Expand Category Filters" = "カテゴリフィルターを展開";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "ソースのカテゴリページで、各フィルターグループをメニューチップ1つにまとめず、選択肢の行として表示します。";
+"Ongoing" = "連載中";
+"Completed" = "完結";
+"On Hiatus" = "休載中";
+"Discontinued" = "連載中止";
+"Licensed" = "ライセンス取得済み";
+"Upcoming" = "連載予定";
+"This source lists no categories." = "このソースにはカテゴリがありません。";
+
+/* Holiday themes and Watch Now's holiday row */
+"Christmas" = "クリスマス";
+"New Year" = "新年";
+"Spring Festival" = "春節";
+"Holiday Themes" = "祝日のテーマ";
+"Hide Holiday Row" = "祝日の列を隠す";
+"Holiday Subscriptions" = "祝日のサブスクリプション";
+"Holiday Picks" = "祝日のおすすめ";
+
+/* The Holidays tab and Holiday Page */
+"Holidays" = "祝日";
+"Holiday Live TV" = "祝日のライブ";
+"Holiday Music" = "祝日の音楽";
+"Holiday Page" = "祝日のページ";
+"First Tab" = "先頭のタブ";
+"Last Tab" = "最後のタブ";
+"On Watch Now" = "今すぐ観るに表示";
+"Not found in music sources" = "音楽ソースに見つかりません";
+"Play All" = "すべて再生";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。「祝日のページ」で、祝日のライブ、映画、音楽を「祝日」タブか、「今すぐ観る」の列に置けます。";

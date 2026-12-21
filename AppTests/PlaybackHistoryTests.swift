@@ -1,5 +1,5 @@
 import AVFoundation
-import TVCore
+@testable import TVCore
 import XCTest
 @testable import PlaybackHistoryQA
 
@@ -43,6 +43,38 @@ final class PlaybackHistoryTests: XCTestCase {
         return (session, history, file)
     }
 
+    @MainActor func testRemovingCacheUsesTheCurrentlyOpenProfilesHistory() throws {
+        let mainFile = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+        let guestFile = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+        defer {
+            try? FileManager.default.removeItem(at: mainFile)
+            try? FileManager.default.removeItem(at: guestFile)
+        }
+        let mainHistory = PlaybackHistory(file: mainFile)
+        let guestHistory = PlaybackHistory(file: guestFile)
+        let site = Site(key: "qa", name: "QA", type: 3, api: "csp_Test", raw: [:])
+        let episode = Episode(id: "17", name: "Episode 17", address: "https://example.com/17.mp4", flag: "line")
+        let item = DownloadItem(id: "cached-17", title: "Series", episode: episode.name, poster: nil, posterHeaders: [:],
+                                source: DownloadSource(site: site, videoID: "series", episode: episode), created: Date(),
+                                status: .completed, media: "media.mp4")
+        let offline = item.offlineHistoryContext
+        let online = context("17")
+        mainHistory.record(offline, position: 100, duration: 1800)
+        guestHistory.record(offline, position: 200, duration: 1800)
+        guestHistory.record(online, position: 300, duration: 1800)
+        var currentHistory: PlaybackHistory? = mainHistory
+        let removeFromCurrentProfile = Store.downloadRemovalHandler { currentHistory }
+
+        currentHistory = guestHistory
+        removeFromCurrentProfile([item])
+
+        XCTAssertEqual(mainHistory.entries.map(\.id), [offline.id])
+        XCTAssertEqual(guestHistory.entries.map(\.id), [online.id])
+        currentHistory = nil
+        removeFromCurrentProfile([item])
+        XCTAssertEqual(mainHistory.entries.map(\.id), [offline.id])
+    }
+
     /// Preserve absent defaults as well as explicit values: these tests must not opt later tests into lookups.
     @MainActor private func withOnlineSkipLookups(_ body: @MainActor () async throws -> Void) async rethrows {
         let defaults = UserDefaults.standard
@@ -69,6 +101,27 @@ final class PlaybackHistoryTests: XCTestCase {
         """# : #"{"status":"notFound","numbering":"season","unmatched":"","candidates":[]}"#
         return try JSONDecoder().decode(TMDBMatch.Answer.self, from: Data(json.utf8))
     }
+
+    #if os(iOS)
+    @MainActor func testEnginePictureAndIntroUseThePlayingFile() async throws {
+        let (session, _, file) = fixture()
+        let engine = PlayerEngine.current
+        defer { session.stop(); PlayerEngine.current = engine; try? FileManager.default.removeItem(at: file) }
+        PlayerEngine.current = .mpv
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "subtitles", withExtension: "mkv"))
+        let suite = UUID().uuidString
+        session.skipDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { session.skipDefaults.removePersistentDomain(forName: suite) }
+        session.player.isMuted = true
+        session.start(Channel(name: "Engine QA", url: clip, skipScope: "engine"))
+        try await waitUntil { session.mpv?.started == true }
+        XCTAssertNil(session.player.currentItem)
+        XCTAssertEqual(session.pictureLandscape, true)
+        session.applySkipSettings(EpisodeSkipSettings(enabled: true, introEnd: 12))
+        try await waitUntil { session.skipNotice != nil }
+        XCTAssertGreaterThanOrEqual(session.currentSeconds, 12)
+    }
+    #endif
 
     @MainActor func testPausedEpisodeCannotReplaceRemoteHistoryOnTimerOrStop() async throws {
         let (session, history, file) = fixture()

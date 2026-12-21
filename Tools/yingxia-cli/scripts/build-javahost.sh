@@ -7,7 +7,7 @@ OUT=$1; mkdir -p "$OUT/lib"; OUT=$(cd "$OUT" && pwd)
 cd "$REPO"
 rm -rf Runtime/JavaHost/target/lib
 MAVEN=${MAVEN_BIN:-$(command -v mvn || echo "$REPO/build/tools/apache-maven-3.9.9/bin/mvn")}
-"$MAVEN" -q -f Runtime/JavaHost/pom.xml package dependency:copy-dependencies -DoutputDirectory=target/lib
+"$MAVEN" -q -f Runtime/JavaHost/pom.xml package org.apache.maven.plugins:maven-dependency-plugin:3.7.1:copy-dependencies -DoutputDirectory=target/lib
 SARDINE="$OUT/sardine-android-0.9.aar"; SARDINE_SHA256=6501973e47061e5de4a24d222fb1b459dd26ad3e02631afa06ecda45b7fd2dde
 curl -fsSL -o "$SARDINE" https://jitpack.io/com/github/thegrizzlylabs/sardine-android/0.9/sardine-android-0.9.aar
 [ "$( (command -v sha256sum >/dev/null && sha256sum "$SARDINE" || shasum -a 256 "$SARDINE") | cut -d' ' -f1)" = "$SARDINE_SHA256" ] || { echo "sardine checksum mismatch" >&2; exit 1; }

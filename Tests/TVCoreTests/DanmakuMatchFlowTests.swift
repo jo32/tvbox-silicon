@@ -100,3 +100,15 @@ private actor MatchServer {
     #expect(DanmakuResolver.agrees("长安二十四计", with: "第17集"))
     #expect(DanmakuResolver.agrees("第1话", with: "正片"))
 }
+
+@Test func danmakuFileMatchesAgreeOnTheSeason() {
+    // The same work in another season is refused (#8084), however the season is written.
+    #expect(!DanmakuResolver.seasonAgrees("现在就出发 第三季", with: "现在就出发 第四季"))
+    #expect(!DanmakuResolver.seasonAgrees("现在就出发第3季", with: "现在就出发 第四季"))
+    #expect(DanmakuResolver.seasonAgrees("现在就出发 第四季", with: "现在就出发 第四季"))
+    // No explicit season on one side, or another work entirely: no contradiction to refuse on.
+    #expect(DanmakuResolver.seasonAgrees("现在就出发", with: "现在就出发 第四季"))
+    #expect(DanmakuResolver.seasonAgrees("现在就出发 第三季", with: "现在就出发"))
+    #expect(DanmakuResolver.seasonAgrees("别的节目 第三季", with: "现在就出发 第四季"))
+    #expect(DanmakuResolver.seasonAgrees("", with: "现在就出发 第四季"))
+}

@@ -185,6 +185,15 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group], documents: documents, folders: [], folderKey: folderKey).isEmpty)
     #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [hidden], documents: documents, folders: [folder], folderKey: folderKey) == address)
     #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [hidden], documents: documents, folders: [SourceFolder(name: "Mine")], folderKey: folderKey).isEmpty)
+    // Only some of its sources filed, the rest hidden: hiding the last unfiled source empties its own group, but
+    // the card stays, or the subscription could not be edited short of unhiding everything (#8104).
+    let partly = try document("https://one.example/a.json", keys: ["show", "other"])
+    var other = try #require(partly.sites.first { $0.key == "other" })
+    other.provenance = SourceProvenance(origin: partly.origin, spider: nil)
+    let partlyHidden = SourceGroup(kind: .hidden, title: "Hidden Sources", sites: [other])
+    #expect(!SubscriptionFiling.away(entry: subscription, groups: [group, partlyHidden], document: partly, folders: [folder], folderKey: folderKey))
+    #expect(SubscriptionFiling.awayAddresses(entries: [subscription], groups: [group, partlyHidden],
+                                             documents: [subscription.address: partly], folders: [folder], folderKey: folderKey).isEmpty)
     // Off, or keeping a group of its own, it stays.
     #expect(SubscriptionFiling.awayAddresses(entries: [entry(copy.origin.absoluteString, name: "One", enabled: false)], groups: [group], documents: documents, folders: [folder], folderKey: folderKey).isEmpty)
     let own = SourceGroup(kind: .subscription(subscription.address), title: "One", sites: [])

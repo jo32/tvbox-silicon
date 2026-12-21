@@ -416,7 +416,10 @@ public final class InProcessHost {
             @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
                 synchronized (getClassLoadingLock(name)) {
                     Class<?> found = findLoadedClass(name);
-                    if (found == null && (name.startsWith("tvbox.runtime.") || name.startsWith("android.") || name.startsWith("dalvik.") || name.startsWith("com.github.catvod."))) {
+                    // The Tachiyomi API surface links android.* (Context, SharedPreferences): it lives
+                    // beside the android classes it uses, or the app loader defines a second Context.
+                    if (found == null && (name.startsWith("tvbox.runtime.") || name.startsWith("android.") || name.startsWith("dalvik.") || name.startsWith("com.github.catvod.")
+                            || name.startsWith("eu.kanade.tachiyomi.") || name.startsWith("uy.kohesive.injekt.") || name.startsWith("androidx.preference."))) {
                         try { found = findClass(name); } catch (ClassNotFoundException absent) { }
                     }
                     if (found == null) found = super.loadClass(name, false);

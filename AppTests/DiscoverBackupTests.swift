@@ -78,3 +78,27 @@ import XCTest
         XCTAssertTrue(defaults.bool(forKey: "discover.doubanShown"))
     }
 }
+
+#if os(iOS)
+import SwiftUI
+
+@MainActor final class DiscoverBackdropTests: XCTestCase {
+    func testCoverCanShrinkAfterFillingTheSafeArea() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+        let paint = DiscoverPaint(image: try XCTUnwrap(image.cgImage), red: 0, green: 0, blue: 0)
+        let width = window.bounds.width / 2
+        let backdrop = DiscoverBackdrop(paint: paint, width: width, heroHeight: 200, scrollY: 0, trailer: nil, playsTrailer: false)
+        let host = UIHostingController(rootView: backdrop)
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        // Let SwiftUI deliver the initial geometry before proposing the narrower page after a turn.
+        try await Task.sleep(for: .milliseconds(100))
+        let size = host.sizeThatFits(in: CGSize(width: width, height: window.bounds.height))
+        XCTAssertEqual(size.width, width, accuracy: 1)
+    }
+}
+#endif

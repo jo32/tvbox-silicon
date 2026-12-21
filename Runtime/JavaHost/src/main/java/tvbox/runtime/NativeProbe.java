@@ -15,7 +15,7 @@ public class NativeProbe extends AbstractJni {
         boolean serving = args.length == 2 && args[0].equals("--serve");
         var input = new org.json.JSONObject(java.nio.file.Files.readString(new File(args[serving ? 1 : 0]).toPath()));
         try {
-            PluginSession session = initialize(input);
+            HostSession session = initialize(input);
             if (serving) serve(session, input);
             else { output.println(new org.json.JSONObject().put("result", session.request(input.getJSONObject("params")))); output.flush(); }
             Runtime.getRuntime().halt(0);
@@ -156,7 +156,7 @@ public class NativeProbe extends AbstractJni {
         return String.join("\n", lines.subList(0, Math.min(lines.size(), 40)));
     }
 
-    private static void serve(PluginSession session, org.json.JSONObject input) throws Exception {
+    private static void serve(HostSession session, org.json.JSONObject input) throws Exception {
         File cache = new File(input.getString("cache"));
         File responses = new File(cache, "responses"); responses.mkdirs();
         writeResponse(new File(cache, "ready.json"), new org.json.JSONObject().put("ready", true));
@@ -179,7 +179,7 @@ public class NativeProbe extends AbstractJni {
         java.nio.file.Files.move(temporary, file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     }
 
-    public static PluginSession initialize(org.json.JSONObject input) throws Exception {
+    public static HostSession initialize(org.json.JSONObject input) throws Exception {
         HttpDiagnostics.singleSourceRuntime(true);
         File cache = new File(input.getString("cache")); cache.mkdirs();
         File session = java.nio.file.Files.createTempDirectory(cache.toPath(), "session-").toFile();
@@ -251,7 +251,7 @@ public class NativeProbe extends AbstractJni {
     }
 
     /** Ordinary CatVod archives do not require the FTY-specific native loader. */
-    private static PluginSession initializeStandard(org.json.JSONObject input, File jar, File cache, CloudDriveBridge bridge, org.json.JSONObject accounts) throws Exception {
+    private static HostSession initializeStandard(org.json.JSONObject input, File jar, File cache, CloudDriveBridge bridge, org.json.JSONObject accounts) throws Exception {
         var runtime = openStandard(jar, cache, new File(input.optString("profile", new File(cache, "profile").getPath())));
         return createStandardSession(runtime, input, bridge, accounts);
     }
@@ -299,10 +299,15 @@ public class NativeProbe extends AbstractJni {
         return new StandardRuntime(loader, context, initializationWarning);
     }
 
-    public static PluginSession createStandardSession(StandardRuntime runtime, org.json.JSONObject input, CloudDriveBridge bridge, org.json.JSONObject accounts) throws Exception {
+    public static HostSession createStandardSession(StandardRuntime runtime, org.json.JSONObject input, CloudDriveBridge bridge, org.json.JSONObject accounts) throws Exception {
         var loader = runtime.loader();
         var context = runtime.context();
         String api = input.getString("api");
+        if (api.equals("tachiyomi")) {
+            // A keiyoushi extension archive: ext is "<packageName>#<sourceId>"
+            // ("" for the install probe, whose info lists every source).
+            return new TachiyomiSession(new File(HostEnvironment.plugin()), loader, context, input.optString("ext"));
+        }
         if (!api.startsWith("csp_")) throw new IllegalArgumentException("Expected a csp_ plugin class");
         CloudDriveBridge.seedDriveCookies(accounts, context.getFilesDir().toPath());
         CloudDriveBridge.seedWexCookies(accounts, context);

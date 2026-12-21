@@ -124,7 +124,15 @@ struct PodcastsView: View {
             }
         }
         #endif
+        // On iOS 26+ a second `.searchable` drawer pushed from Music's hid both pages' search capsules until the
+        // push or the pop finished, so the field popped in late each way (#8128); the pinned field Liked Songs uses
+        // for the same reason (#2443) stays put. Its return key searches at once, as the drawer's did.
+        #if os(iOS)
+        .musicLikedSearch(text: $query, prompt: L10n.text("Search podcasts, or paste a feed link"))
+        .onSubmit(of: .text) { runSearch(immediately: true) }
+        #else
         .catalogSearchable(text: $query, prompt: L10n.text("Search podcasts, or paste a feed link"))
+        #endif
         .onSearchSubmit { runSearch(immediately: true) }
         #if !os(tvOS)
         // On Apple TV the results wait for the search button: rows replaced under the keyboard take its focus.
@@ -176,8 +184,13 @@ struct PodcastsView: View {
                         PodcastShowTile(show: show, failed: library.failures[show.id] != nil && library.episodes[show.id] == nil && show.fetched == nil)
                     }
                     .buttonStyle(.plain)
+                    .opacity(show.isEnabled ? 1 : 0.45)
                     .contextMenu {
                         Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { try? await library.refresh(show.feed) } }
+                        Button(L10n.text(show.isEnabled ? "Turn Off" : "Turn On"),
+                               menuIcon: show.isEnabled ? "pause.fill" : "play.fill") {
+                            library.setEnabled(show.feed, !show.isEnabled)
+                        }
                         Divider()
                         Button(L10n.text("Unsubscribe"), menuIcon: "minus.circle", role: .destructive) { library.unsubscribe(show.feed) }
                     }
@@ -303,8 +316,13 @@ struct PodcastsView: View {
                                      failed: library.failures[show.id] != nil && library.episodes[show.id] == nil && show.fetched == nil)
                 }
                 .glassRow()
+                .opacity(show.isEnabled ? 1 : 0.45)
                 .contextMenu {
                     Button(L10n.text("Refresh"), menuIcon: "arrow.clockwise") { Task { try? await library.refresh(show.feed) } }
+                    Button(L10n.text(show.isEnabled ? "Turn Off" : "Turn On"),
+                           menuIcon: show.isEnabled ? "pause.fill" : "play.fill") {
+                        library.setEnabled(show.feed, !show.isEnabled)
+                    }
                     Divider()
                     Button(L10n.text("Unsubscribe"), menuIcon: "minus.circle", role: .destructive) { library.unsubscribe(show.feed) }
                 }

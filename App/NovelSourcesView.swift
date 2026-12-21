@@ -9,8 +9,22 @@ import WebKit
 struct NovelSourcesView: View {
     @State private var store = NovelStore.shared
     @State private var refreshing = false
+    @State private var refreshNotice: String?
     @State private var adding: Set<URL> = []
     @State private var offerErrors: [URL: String] = [:]
+    @State private var filter = ""
+    private let failures = RefreshFailures.shared
+
+    /// The source lists the filter shows (#2740), as one list's own page filters its sources.
+    private var shownLists: [NovelSourceList] {
+        guard !filter.isEmpty else { return store.lists }
+        return store.lists.filter { NovelSources.title(of: $0).localizedCaseInsensitiveContains(filter) || $0.address.absoluteString.localizedCaseInsensitiveContains(filter) }
+    }
+
+    private var shownOffers: [NovelSourceOffer] {
+        guard !filter.isEmpty else { return store.offers }
+        return store.offers.filter { $0.name.localizedCaseInsensitiveContains(filter) || $0.address.absoluteString.localizedCaseInsensitiveContains(filter) }
+    }
 
     private let about = L10n.text("Book sources are Legado (阅读) sources. Add a list as a subscription in Settings › Subscriptions. Each source reads a website; the website's content is its own.")
 
@@ -19,11 +33,14 @@ struct NovelSourcesView: View {
         SettingsPage(title: L10n.text("Book Sources"), symbol: "text.book.closed", subtitle: about) {
             SettingsGroup(title: L10n.text("Source Lists"), footer: store.lists.isEmpty ? L10n.text("No book source lists yet.") : nil) {
                 ForEach(store.lists) { list in
-                    TVSettingsLink(title: NovelSources.title(of: list), value: count(list)) { NovelListView(url: list.address) }
+                    let failure = listFailure(list)
+                    TVSettingsLink(title: NovelSources.title(of: list), value: failure?.reason ?? count(list), warning: failure != nil) {
+                        NovelListView(url: list.address)
+                    }
                 }
             }
             if !store.lists.isEmpty {
-                SettingsGroup {
+                SettingsGroup(footer: refreshNotice) {
                     TVSettingsAction(title: L10n.text("Refresh All"), busy: refreshing) { refresh() }.disabled(refreshing)
                 }
             }
@@ -48,11 +65,14 @@ struct NovelSourcesView: View {
         List {
             Section {
                 if store.lists.isEmpty { Text(L10n.text("No book source lists yet.")).foregroundStyle(.secondary) }
-                ForEach(store.lists) { list in
+                else if shownLists.isEmpty { Text(L10n.text("No results")).foregroundStyle(.secondary) }
+                ForEach(shownLists) { list in
                     RouteLink { NovelListView(url: list.address) } label: {
                         HStack {
+                            let failure = listFailure(list)
                             FormLabel(symbol: "text.book.closed.fill", tint: .green, title: NovelSources.title(of: list),
-                                      subtitle: L10n.text("Updated %@", list.updated.formatted(date: .abbreviated, time: .shortened)))
+                                      subtitle: failure?.reason ?? L10n.text("Updated %@", list.updated.formatted(date: .abbreviated, time: .shortened)),
+                                      warning: failure != nil)
                                 .lineLimit(1)
                             Spacer()
                             Text(count(list)).foregroundStyle(.secondary).monospacedDigit()
@@ -65,7 +85,7 @@ struct NovelSourcesView: View {
                     }
                 }
                 .onDelete { offsets in
-                    let urls = offsets.map { store.lists[$0].address }
+                    let urls = offsets.map { shownLists[$0].address }
                     for url in urls { store.removeList(url) }
                 }
             } header: {
@@ -78,10 +98,13 @@ struct NovelSourcesView: View {
                             .font(.footnote.weight(.semibold)).textCase(nil).tint(.secondary)
                     }
                 }
-            } footer: { Text(about) }
-            if !store.offers.isEmpty {
+            } footer: {
+                if let refreshNotice { Text(refreshNotice) }
+                Text(about)
+            }
+            if !shownOffers.isEmpty {
                 Section {
-                    ForEach(store.offers) { offer in offerRow(offer) }
+                    ForEach(shownOffers) { offer in offerRow(offer) }
                 } header: {
                     HStack {
                         Text(L10n.text("Lists You Can Add"))
@@ -92,6 +115,7 @@ struct NovelSourcesView: View {
                 } footer: { Text(offersFooter) }
             }
         }
+        .pageSearchable(text: $filter, prompt: L10n.text("Filter book sources"))
         .screenTitle(L10n.text("Book Sources"))
         .onAppear { store.reloadSources() }
         #endif
@@ -141,9 +165,16 @@ struct NovelSourcesView: View {
         return L10n.text("%lld of %lld on", sources.filter { keys.contains($0.key) }.count, sources.count)
     }
 
+    private func listFailure(_ list: NovelSourceList) -> SourceRefresh.Failure? { failures.failure(.bookSourceList, list.address.absoluteString) }
+
     private func refresh() {
         refreshing = true
-        Task { await store.refreshLists(); refreshing = false }
+        Task {
+            let failed = await store.refreshLists()
+            failures.replace([.bookSourceList], with: failed)
+            refreshNotice = SourceRefresh.notice(failed)
+            refreshing = false
+        }
     }
 }
 

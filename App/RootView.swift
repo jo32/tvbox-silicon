@@ -15,6 +15,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     /// Incognito mode (#3021): listed with the sections, as the owner asked, but a switch rather than a page. Choosing
     /// it turns `Incognito` on or off where the viewer is.
     case incognito = "Incognito"
+    /// The holiday on now (App/Festivals.swift): a tab only while one lasts, first unless Holiday Page says otherwise,
+    /// and never in a saved order.
+    case festival = "Holidays"
     var id: String { rawValue }
     /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673).
     static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads]
@@ -42,6 +45,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .more: "ellipsis"
         case .nowPlaying: "waveform"
         case .incognito: "eye.slash.fill"
+        case .festival: "gift.fill"
         }
     }
 }
@@ -114,7 +118,7 @@ struct RootView: View {
     #endif
     private var tabs: [AppSection] {
         #if os(iOS)
-        if phoneTabs { return PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections).bar + [.more] }
+        if phoneTabs { return phoneArrangement.bar + [.more] }
         #endif
         #if os(tvOS)
         if !tvMore.isEmpty { return Array(sections.prefix(Self.topBarSlots - 1)) + [.more] }
@@ -124,14 +128,14 @@ struct RootView: View {
     private var sections: [AppSection] {
         #if os(iOS)
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
-        return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
+        return Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
         #else
         #if os(tvOS)
         // In the order set in Settings › Sidebar, without the sections switched off there (#5975).
-        let sections = store.sidebarLayout.shown(hiding: store.hiddenSections)
+        let sections = Festivals.shared.placing(store.sidebarLayout.shown(hiding: store.hiddenSections))
         #else
-        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
-            .filter { !store.hiddenSections.contains($0) }
+        let sections = Festivals.shared.placing([AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+            .filter { !store.hiddenSections.contains($0) })
         #endif
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
@@ -229,6 +233,10 @@ struct RootView: View {
         .onChange(of: store.section) { _, section in
             if section != .search { store.searchModel.suspend() }
         }
+        // The holiday ended, or Holiday Page moved it out of the tabs, while its tab was open.
+        .onChange(of: Festivals.shared.tab) { _, tab in
+            if tab == nil && store.section == .festival { store.section = .home }
+        }
         // A Baidu or Aliyun line waiting for its plugin's sign-in code to be scanned.
         .sheet(item: Binding(get: { PluginSignIn.shared.prompt }, set: { if $0 == nil { PluginSignIn.shared.dismiss() } })) {
             PluginSignInView(prompt: $0)
@@ -274,7 +282,11 @@ struct RootView: View {
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
     private var phoneTabs: Bool { PhoneTabs.inUse(horizontal: tabSizes.horizontal) }
     /// Sections a phone reaches through More, as arranged in the tab bar editor.
-    private var inMore: [AppSection] { PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections).more }
+    private var inMore: [AppSection] { phoneArrangement.more }
+    /// The bar and More as arranged in the tab bar editor, with the Holidays tab in the bar while a holiday lasts.
+    private var phoneArrangement: PhoneTabs {
+        Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections))
+    }
     private var barSlots: Int { PhoneTabs.slots(horizontal: tabSizes.horizontal, vertical: tabSizes.vertical) }
     private var tabSizes: TabSizeClasses { tabSizeClasses ?? TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass) }
     struct TabSizeClasses: Equatable {
@@ -415,6 +427,33 @@ struct RootView: View {
     }
     #endif
 
+    #if os(iOS)
+    @available(iOS 18, *)
+    @TabContentBuilder<AppSection> private func sectionTabs(topBar: [AppSection]) -> some TabContent<AppSection> {
+        ForEach(tabs) { item in
+            // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
+            // tab bar editor put in another's place (Novels for Favorites) got a stack whose links pushed
+            // nothing (#1012, #1115). iOS 26 and 27 didn't.
+            Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
+                .badge(tabBadge(item))
+                // The iPad's top bar shows the first sections it has room for; the rest stay in the sidebar,
+                // which lists every section, and the viewer can drag them into the bar (#4116). The sidebar's Edit
+                // reorders them too, without hiding any (`topBarCustomization` keeps that order, tg 37020). Reorderable
+                // for the sidebar alone left the top bar empty and the handles off on iPadOS 26.
+                .customizationID(item.rawValue)
+                .defaultVisibility(topBar.contains(item) ? .automatic : .hidden, for: .tabBar)
+                .customizationBehavior(.reorderable, for: .sidebar, .tabBar)
+        }
+    }
+    #else
+    @available(tvOS 26, *)
+    @TabContentBuilder<AppSection> private func sectionTabs() -> some TabContent<AppSection> {
+        ForEach(tabs) { item in
+            Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
+        }
+    }
+    #endif
+
     /// The tab view's selection: a section kept in More selects More. Search for a video from a page in More set
     /// `store.section` to Global Search for one update before it was moved into More's stack; a selection with no tab
     /// detached the More tab's pages from the app's environment, and the next page pushed there stopped the app
@@ -431,20 +470,20 @@ struct RootView: View {
             let topBar = phoneTabs ? tabs : self.topBar
             #endif
             TabView(selection: tabSelection) {
-                ForEach(tabs) { item in
-                    // The page is the section's own: iOS 18 keeps a tab's page by its place in the bar, so a section the
-                    // tab bar editor put in another's place (Novels for Favorites) got a stack whose links pushed
-                    // nothing (#1012, #1115). iOS 26 and 27 didn't.
-                    Tab(value: item) { tabPage(item).id(item).tint(Brand.accent) } label: { tabLabel(item) }
-                        #if os(iOS)
-                        .badge(tabBadge(item))
-                        // The iPad's top bar shows the first sections it has room for; the rest stay in the sidebar,
-                        // which lists every section, and the viewer can drag them into the bar (#4116).
-                        .customizationID(item.rawValue)
-                        .defaultVisibility(topBar.contains(item) ? .automatic : .hidden, for: .tabBar)
-                        .customizationBehavior(.disabled, for: .sidebar)
-                        #endif
+                #if os(iOS)
+                if phoneTabs {
+                    sectionTabs(topBar: topBar)
+                } else {
+                    // iPadOS reorders a sidebar's tabs only inside a section: at the top level its Edit ("Drag to customize
+                    // items in the sidebar or tab bar") showed no handles and drags did nothing (tg 37020). The section is
+                    // the sidebar's alone: as a tab of its own in the top bar it would open nothing.
+                    TabSection(L10n.text("Yingxia")) { sectionTabs(topBar: topBar) }
+                        .customizationID(IPadTopBar.sectionID)
+                        .defaultVisibility(.hidden, for: .tabBar)
                 }
+                #else
+                sectionTabs()
+                #endif
             }
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
@@ -577,12 +616,25 @@ struct RootView: View {
 
     /// iPadOS's own changes to the top bar, kept across launches for the order they were made to: once Edit Tab Bar changes
     /// the order, they go and the bar starts again from its first sections. A section shown or hidden keeps them.
+    /// A drag in the sidebar's Edit becomes Edit Tab Bar's order (tg 37020), so the two never disagree; the top bar's
+    /// own changes are kept with it.
     @available(iOS 18, *)
     private var topBarCustomization: Binding<TabViewCustomization>? {
         guard !phoneTabs else { return nil }
-        let order = PhoneTabs.sidebar(stored: storedTabs).map(\.rawValue)
+        let all = PhoneTabs.sidebar(stored: storedTabs)
+        let order = all.map(\.rawValue)
         return Binding(get: { IPadTopBar.customization(storedTopBar, order: order) },
-                       set: { storedTopBar = IPadTopBar.stored($0, order: order) })
+                       set: { customization in
+                           guard let moved = IPadTopBar.sidebarOrder(customization), moved != sections else {
+                               storedTopBar = IPadTopBar.stored(customization, order: order)
+                               return
+                           }
+                           let reordered = PhoneTabs.reordered(all, shown: moved)
+                           var kept = customization
+                           IPadTopBar.resetSidebarOrder(&kept)
+                           storedTopBar = IPadTopBar.stored(kept, order: reordered.map(\.rawValue))
+                           storedTabs = PhoneTabs(order: reordered).stored
+                       })
     }
 
     /// Software Update lives in Settings, so More carries the badge only while Settings is inside it.
@@ -649,6 +701,7 @@ struct SectionPage: View {
         case .history: PlaybackHistoryView()
         case .settings: SettingsView()
         case .messages: MessagesView()
+        case .festival: FestivalSectionPage()
         // Not pages: their tabs and rows act in place (Incognito switches, Now Playing opens the player).
         case .nowPlaying, .more, .incognito: EmptyView()
         }
@@ -802,7 +855,13 @@ private struct MacSidebar: View {
         // QA: `-qaAllSections 1` lists every section the sidebar can show (Cloud Files is never listed), for screenshots.
         if UserDefaults.standard.bool(forKey: "qaAllSections") { return groups.map { (title: $0.title, items: $0.items.filter { $0 != .files }) } }
         #endif
-        return groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
+        let shown = groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
+        // The Holidays tab leads Browse, or ends Library, while a holiday lasts.
+        switch Festivals.shared.tab {
+        case .first: return [(title: shown[0].title, items: [.festival] + shown[0].items), shown[1]]
+        case .last: return [shown[0], (title: shown[1].title, items: shown[1].items + [.festival])]
+        default: return shown
+        }
     }
 
     var body: some View {
@@ -915,7 +974,7 @@ extension AppSection {
         case .history: "history"
         case .settings: "sliders"
         case .incognito: "eye-off"
-        case .messages, .more, .nowPlaying: nil
+        case .messages, .more, .nowPlaying, .festival: nil
         }
     }
 }
@@ -1415,6 +1474,27 @@ enum IPadTopBar {
             if used > room { return max(index, 1) }
         }
         return sections.count
+    }
+
+    /// The sidebar's one section (`RootView.tabView`), the only place iPadOS lets the viewer reorder tabs.
+    static let sectionID = "sections"
+
+    /// The order the viewer dragged the sidebar's sections into, or nil while they haven't. Section IDs that aren't
+    /// sections, or are repeated, are dropped.
+    @available(iOS 18, *)
+    static func sidebarOrder(_ customization: TabViewCustomization) -> [AppSection]? {
+        let ids: [String]?
+        if #available(iOS 18.4, *) { ids = customization[section: sectionID].tabOrder } else { ids = customization[sectionID: sectionID] }
+        guard let ids else { return nil }
+        var order: [AppSection] = []
+        for id in ids { if let section = AppSection(rawValue: id), !order.contains(section) { order.append(section) } }
+        return order
+    }
+
+    /// Once the order is Edit Tab Bar's, the tab view takes it from there: iPadOS's copy would only go stale.
+    @available(iOS 18, *)
+    static func resetSidebarOrder(_ customization: inout TabViewCustomization) {
+        if #available(iOS 18.4, *) { customization[section: sectionID].resetTabOrder() } else { customization.resetSectionOrder(for: sectionID) }
     }
 
     @available(iOS 18, *)

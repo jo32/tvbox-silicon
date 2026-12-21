@@ -247,10 +247,14 @@ public struct ResolvedMusicStream: Hashable, Sendable {
     public var expiresAt: Date?
     /// The service the provider says it used, when it says.
     public var upstream: String?
+    /// The length the listener's own server lists for the file (#8264), for a stream whose header doesn't say it (a
+    /// transcode the server makes as it streams). The header's own length wins when it has one.
+    public var statedDuration: Double?
     public init(url: URL, headers: [String: String] = [:], claimedQuality: String? = nil, resolvedAt: Date = Date(),
-                expiresAt: Date? = nil, upstream: String? = nil) {
+                expiresAt: Date? = nil, upstream: String? = nil, statedDuration: Double? = nil) {
         self.url = url; self.headers = headers; self.claimedQuality = claimedQuality
         self.resolvedAt = resolvedAt; self.expiresAt = expiresAt; self.upstream = upstream
+        self.statedDuration = statedDuration
     }
 }
 

@@ -888,6 +888,8 @@ struct FormLabel: View {
     var tint: Color = .gray
     let title: String
     var subtitle: String? = nil
+    /// The subtitle says what went wrong (in amber).
+    var warning = false
     /// The Pro or Core tag after the subtitle (SettingsRow.tag).
     var tag: MemberTag.Kind? = nil
     var body: some View {
@@ -896,7 +898,7 @@ struct FormLabel: View {
                 Text(title)
                 if let subtitle, !subtitle.isEmpty {
                     HStack(spacing: 6) {
-                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        Text(subtitle).font(.caption).foregroundStyle(warning ? AnyShapeStyle(Brand.amber) : AnyShapeStyle(.secondary))
                         if let tag { MemberTag(kind: tag) }
                     }
                 } else if let tag {
@@ -1341,12 +1343,10 @@ struct FormSettingsView: View {
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
                     .accessibilityIdentifier("settings.ratingSources")
                     .settingsAnchor(.ratingSources)
-                Toggle(isOn: $showsMediaBadges) {
-                    FormLabel(symbol: "4k.tv.fill", tint: .orange, title: L10n.text("Media Badges"), subtitle: MediaBadgeSetting.note)
-                }
-                .settingsSwitch()
-                .accessibilityIdentifier("settings.mediaBadges")
-                .settingsAnchor(.mediaBadges)
+                FormLink(symbol: "4k.tv.fill", tint: .orange, title: L10n.text("Media Badges"),
+                         value: L10n.text(showsMediaBadges ? "On" : "Off")) { MediaBadgesView() }
+                    .accessibilityIdentifier("settings.mediaBadges")
+                    .settingsAnchor(.mediaBadges)
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
                     ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
                 } label: {
@@ -2024,6 +2024,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case appearance
     case iconStyle
     case mediaBadges
+    /// Expand Category Filters, on the Appearance page (#2113).
+    case categoryFilterRows
     case contentScript
     /// Which sites' scores show (#5393), on the Appearance page.
     case ratingSources
@@ -2114,7 +2116,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .mediaBadges, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .mediaBadges, .categoryFilterRows, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -2140,7 +2142,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2460,6 +2462,10 @@ private extension FormSettingsView {
             keywords: ["icon", "icons", "kubai", "symbols", "sf symbols", "图标", "图标样式", "圖示", "アイコン", "아이콘"])
         add(.mediaBadges, title: L10n.text("Media Badges"), section: secGeneral,
             keywords: ["badge", "badges", "4k", "hdr", "dolby", "atmos", "徽章", "媒体徽章", "杜比", "バッジ", "배지"])
+        #if os(iOS)
+        add(.categoryFilterRows, title: L10n.text("Expand Category Filters"), section: secGeneral,
+            keywords: ["filter", "filters", "category", "expand", "rows", "筛选", "分类筛选", "多级筛选", "展开", "篩選", "フィルター", "필터"])
+        #endif
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
                        "评分", "评分来源", "豆瓣", "評分", "評価", "평점"])
@@ -3294,6 +3300,7 @@ struct AppearanceSettingsView: View {
     @AppStorage(PhoneTabs.labelsKey) private var showsTabLabels = true
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @AppStorage(CategoryFilterRows.key) private var expandsCategoryFilters = false
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
     /// The language picked here, "" for the system's (#3617).
     @State private var language = AppLanguage.launched
@@ -3347,12 +3354,20 @@ struct AppearanceSettingsView: View {
                 }
             }
             SettingsGroup(footer: MediaBadgeSetting.note) {
-                Toggle(isOn: $showsMediaBadges) {
-                    FormLabel(symbol: "4k.tv.fill", tint: .orange, title: L10n.text("Media Badges"))
+                FormLink(symbol: "4k.tv.fill", tint: .orange, title: L10n.text("Media Badges"),
+                         value: L10n.text(showsMediaBadges ? "On" : "Off")) { MediaBadgesView() }
+                    .accessibilityIdentifier("settings.mediaBadges")
+                    .settingsAnchor(.mediaBadges)
+            }
+            // A source category's filter groups as rows of choices instead of one menu chip each (#2113).
+            SettingsGroup {
+                Toggle(isOn: $expandsCategoryFilters) {
+                    FormLabel(symbol: "line.3.horizontal.decrease", tint: .teal, title: L10n.text("Expand Category Filters"),
+                              subtitle: L10n.text("Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group."))
                 }
                 .settingsSwitch()
-                .accessibilityIdentifier("settings.mediaBadges")
-                .settingsAnchor(.mediaBadges)
+                .accessibilityIdentifier("settings.categoryFilterRows")
+                .settingsAnchor(.categoryFilterRows)
             }
             SettingsGroup {
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
@@ -4439,7 +4454,8 @@ struct TVSettingsView: View {
                     .accessibilityIdentifier("settings.backTwiceToStop")
             }
             TVSettingsSection(footer: MediaBadgeSetting.note) {
-                TVSettingsToggle(title: L10n.text("Media Badges"), isOn: $showsMediaBadges)
+                TVSettingsLink(title: L10n.text("Media Badges"), value: L10n.text(showsMediaBadges ? "On" : "Off")) { MediaBadgesView() }
+                    .accessibilityIdentifier("settings.mediaBadges")
             }
             if ContentText.offered {
                 TVSettingsSection(footer: L10n.text("Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language.")) {
@@ -5714,5 +5730,83 @@ struct ICloudSyncSection: View {
             }
         }
         return lines.joined(separator: "\n\n")
+    }
+}
+
+// Outside the file's iOS and Mac sections: Apple TV's settings open it too.
+/// Settings › Appearance & Tab Bar › Media Badges: the master switch, and which kinds of badge show under it.
+/// Every kind is on until the viewer turns it off, so a kind added later arrives on, as with Rating Sources.
+struct MediaBadgesView: View {
+    @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
+
+    private func shows(_ kind: MediaBadge.Kind) -> Binding<Bool> {
+        Binding(get: { !MediaBadgeSetting.hidden(hiddenKinds).contains(kind) }, set: { on in
+            var hidden = MediaBadgeSetting.hidden(hiddenKinds)
+            if on { hidden.remove(kind) } else { hidden.insert(kind) }
+            hiddenKinds = MediaBadgeSetting.text(hidden)
+        })
+    }
+
+    private static func symbol(_ kind: MediaBadge.Kind) -> String {
+        switch kind {
+        case .resolution: "4k.tv.fill"
+        case .dynamicRange: "sun.max.fill"
+        case .audio: "speaker.wave.2.fill"
+        case .frameRate: "gauge.with.dots.needle.67percent"
+        case .source: "film.stack"
+        case .codec: "film.fill"
+        }
+    }
+
+    private static func tint(_ kind: MediaBadge.Kind) -> Color {
+        switch kind {
+        case .resolution: .orange
+        case .dynamicRange: .yellow
+        case .audio: .purple
+        case .frameRate: .teal
+        case .source: .indigo
+        case .codec: .blue
+        }
+    }
+
+    var body: some View {
+        #if os(tvOS)
+        TVSettingsSubpage(symbol: "4k.tv.fill", title: L10n.text("Media Badges")) {
+            TVSettingsSection(footer: MediaBadgeSetting.note) {
+                TVSettingsToggle(title: L10n.text("Media Badges"), isOn: $showsMediaBadges)
+                    .accessibilityIdentifier("settings.mediaBadges.master")
+            }
+            TVSettingsSection(title: L10n.text("Badge Kinds"),
+                              footer: L10n.text("Turn off a kind to hide those badges everywhere; the rest stay as they are.")) {
+                ForEach(MediaBadge.Kind.allCases) { kind in
+                    TVSettingsToggle(title: kind.title, detail: kind.sample, isOn: shows(kind))
+                        .disabled(!showsMediaBadges)
+                        .accessibilityIdentifier("settings.mediaBadges." + kind.rawValue)
+                }
+            }
+        }
+        #else
+        SettingsPage(title: L10n.text("Media Badges"), symbol: "4k.tv.fill", glassCards: true) {
+            SettingsGroup(footer: MediaBadgeSetting.note) {
+                Toggle(isOn: $showsMediaBadges) {
+                    FormLabel(symbol: "4k.tv.fill", tint: .orange, title: L10n.text("Media Badges"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.mediaBadges.master")
+            }
+            SettingsGroup(title: L10n.text("Badge Kinds"),
+                          footer: L10n.text("Turn off a kind to hide those badges everywhere; the rest stay as they are.")) {
+                ForEach(MediaBadge.Kind.allCases) { kind in
+                    Toggle(isOn: shows(kind)) {
+                        FormLabel(symbol: Self.symbol(kind), tint: Self.tint(kind), title: kind.title, subtitle: kind.sample)
+                    }
+                    .settingsSwitch()
+                    .disabled(!showsMediaBadges)
+                    .accessibilityIdentifier("settings.mediaBadges." + kind.rawValue)
+                }
+            }
+        }
+        #endif
     }
 }

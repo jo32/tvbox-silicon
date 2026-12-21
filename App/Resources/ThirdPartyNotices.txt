@@ -794,6 +794,41 @@ Simple XML 2.7.1
 https://simple.sourceforge.net
 Apache License 2.0. Runtime dependency of sardine-android.
 
+Tachiyomi / Mihon extension API (extensions-lib 1.6/1.7)
+https://github.com/tachiyomiorg/extensions-lib
+https://github.com/mihonapp/mihon
+Apache License 2.0. The Java host re-implements the eu.kanade.tachiyomi.* source API
+(and the minimal androidx.preference and Injekt surface) that Tachiyomi/Mihon extensions
+such as keiyoushi's link against. Extensions themselves are downloaded by the viewer from
+the repositories they add; none is bundled.
+
+Injekt
+https://github.com/kohesive/injekt
+MIT License. Re-implemented API surface only (uy.kohesive.injekt).
+
+AndroidX Preference
+https://developer.android.com/jetpack/androidx/releases/preference
+Apache License 2.0. Re-implemented API surface only (androidx.preference).
+
+Kotlin standard library 2.4.10, kotlinx.coroutines 1.11.0, kotlinx.serialization 1.11.0
+https://github.com/JetBrains/kotlin
+https://github.com/Kotlin/kotlinx.coroutines
+https://github.com/Kotlin/kotlinx.serialization
+Apache License 2.0. Copyright JetBrains s.r.o. and Kotlin Programming Language contributors.
+
+OkHttp 5.4.0 (with okhttp-brotli) and Okio 3.17.0
+https://github.com/square/okhttp
+https://github.com/square/okio
+Apache License 2.0. Copyright Square, Inc.
+
+Brotli decoder (org.brotli:dec) 0.1.2
+https://github.com/google/brotli
+MIT License. Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
+
+jsoup 1.22.2
+https://jsoup.org
+MIT License. Copyright (c) 2009-2026 Jonathan Hedley.
+
 Sparkle 2.10.0
 https://github.com/sparkle-project/Sparkle
 

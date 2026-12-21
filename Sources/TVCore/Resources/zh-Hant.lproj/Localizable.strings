@@ -579,6 +579,7 @@
 "Cache Next" = "優先快取";
 "Waiting · #%lld in queue" = "等待中 · 佇列第 %lld 位";
 "Waiting" = "等待中";
+"Waiting for Wi-Fi" = "等待 Wi-Fi";
 "Finishing…" = "正在完成…";
 "Paused" = "已暫停";
 "Caching failed" = "快取失敗";
@@ -762,6 +763,9 @@
 "Not loaded yet" = "尚未載入";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "此位址包含 %lld 個訂閱，已全部新增並處於關閉狀態；請開啟你想使用的訂閱。";
 "%lld subscriptions could not be refreshed; their last copies stay in use." = "%lld 個訂閱更新失敗，將繼續使用上次的副本。";
+"%lld sources could not be refreshed. Their last copies stay in use." = "%lld 個來源未能更新，繼續使用上次的副本。";
+"Couldn't Update" = "未能更新";
+"They keep their last copies until an update works." = "在更新成功之前，它們會繼續使用上次的副本。";
 "%@ could not be refreshed; its last copy stays in use." = "%@ 更新失敗，將繼續使用上次的副本。";
 "Responding normally" = "回應正常";
 "Slow or unreliable lately" = "最近較慢或不穩定";
@@ -1155,6 +1159,7 @@
 "Enter the password for %@." = "輸入「%@」的密碼。";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "伺服器的網址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飛牛 fnOS 的 http://192.168.1.10:5666、Plex 的 http://192.168.1.10:32400、NAS 顯示的 WebDAV 網址，或 SMB 共享的 smb://192.168.1.10。在 AList、WebDAV 或 SMB 網址後面加上檔案夾即可從那裡開始瀏覽。Emby、Jellyfin 和飛牛 fnOS 總是需要使用者名稱；Plex 伺服器需要用存取權杖代替密碼；其他伺服器僅在不允許訪客瀏覽時需要。";
 "Address" = "網址";
+"Path (Optional)" = "路徑（可選）";
 "Name (Optional)" = "名稱（選填）";
 "User Name (Optional)" = "使用者名稱（選填）";
 "Password (Optional)" = "密碼（選填）";
@@ -1629,6 +1634,7 @@
 "Comic Sources" = "漫畫源";
 "Comic source error: %@" = "漫畫源出錯：%@";
 "Comic sources are Venera scripts (venera-configs). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（venera-configs），每個腳本讀取一個網站，內容歸該網站所有。";
+"Comic sources are Venera scripts (.js) or TVBox Python spiders (.py). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（.js）或 TVBox Python 蜘蛛（.py），每個源讀取一個網站，內容歸該網站所有。";
 "Comic title or author" = "漫畫名或作者";
 "Search this source by comic title or author." = "在此漫畫源中按漫畫名或作者搜尋。";
 "Continue Reading" = "繼續閱讀";
@@ -1688,6 +1694,7 @@
 "This source has no login function." = "此書源沒有登入函式（login）。";
 "Source Lists" = "源列表";
 "Source address (.js)" = "漫畫源網址（.js）";
+"Source address (.js/.py)" = "漫畫源網址（.js/.py）";
 "Source list address (index.json)" = "源列表網址（index.json）";
 "The End" = "完";
 "The comic source returned nothing." = "漫畫源沒有回傳內容。";
@@ -1698,8 +1705,16 @@
 "The source returned no details for this comic." = "漫畫源沒有回傳這部漫畫的詳情。";
 "The source sent something that is not an image." = "漫畫源回傳的不是圖片。";
 "This address is not a Venera source list." = "此網址不是 Venera 源列表。";
+"Not Yet Supported" = "暫不支援";
+"Chapter %@" = "第 %@ 話";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（.js）、TVBox Python 蜘蛛（.py）或 Tachiyomi/Mihon 擴充功能（.jar），每個源讀取一個網站，內容歸該網站所有。";
+"Source address (.js/.py/.jar)" = "漫畫源網址（.js/.py/.jar）";
+"Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon 擴充功能在映匣的外掛執行環境中運行，擴充功能裡的每個源都會單獨安裝。沒有 JAR 建置的擴充功能無法安裝。";
+"This Tachiyomi/Mihon extension has no sources Yingxia can run." = "這個 Tachiyomi/Mihon 擴充功能裡沒有映匣能運行的源。";
+"This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "這是 Tachiyomi/Mihon 擴充功能包（APK）。映匣安裝的是擴充功能的 JAR 建置；請加入它的倉庫並從那裡安裝，或貼上 JAR 位址。";
 "This chapter has no pages." = "這一話沒有頁面。";
 "This comic source is no longer installed." = "此漫畫源已被移除。";
+"This comic source does not offer that." = "這個漫畫源不提供該功能。";
 "This is not a Venera comic source." = "這不是 Venera 漫畫源。";
 "This list has no sources." = "此列表中沒有漫畫源。";
 "This page could not be shown." = "無法顯示此頁。";
@@ -2024,6 +2039,7 @@
 "This disc image's file system can't be read." = "無法讀取這個光碟映像的檔案系統。";
 "Artists" = "歌手";
 "This source's settings page can't open on this device. Sign in to your drives in Cloud Drive Accounts, and the source uses those sign-ins." = "此片源的設定頁面無法在此裝置上打開。請在「網盤帳號」中登入網盤，片源會使用這些登入。";
+"Category" = "分類";
 "Year" = "年份";
 "Genre" = "曲風";
 "Before 1980" = "1980 年以前";
@@ -2414,6 +2430,8 @@
 "In %@ days" = "%@ 天後";
 "Other Seasons" = "選季";
 "No other seasons found on this source." = "這個片源沒有找到其他季。";
+"All Seasons' Episodes" = "全部季集數";
+"Some seasons could not be loaded and are left out: %@." = "有些季未能載入，已略過：%@。";
 
 /* Arrange Subscriptions (#1184) */
 "Arrange Subscriptions" = "調整訂閱順序";
@@ -2617,6 +2635,8 @@
 "Save Frame" = "截圖";
 "Saved to Pictures" = "已儲存到「圖片」檔案夾";
 "Couldn't save this frame" = "無法儲存此畫面";
+"Save Page" = "儲存本頁";
+"Couldn't save this page" = "無法儲存本頁";
 "Battery" = "電池";
 "Battery, charging" = "電池，正在充電";
 "Intro %@" = "片頭 %@";
@@ -3212,6 +3232,12 @@
 "Don't Search These Sources" = "不搜尋這些來源";
 "Limited" = "已限定";
 "Sources to Search" = "搜尋範圍";
+"New Search Group" = "新建搜尋分組";
+"Group Name" = "分組名稱";
+"The sources ticked now are kept as this group. Tap the group later to search just them again." = "目前勾選的片源會存為這個分組。之後點這個分組，就只搜這些片源。";
+"Save Current Ticks as a Group" = "把目前勾選存為分組";
+"All but %lld sources" = "除 %lld 個片源外全部";
+"Update to Current Ticks" = "更新為目前勾選";
 "Search Every Source" = "搜尋全部來源";
 "New sources are searched automatically." = "新增的來源會自動參與搜尋。";
 "New sources wait until you tick them." = "新增的來源要勾選後才搜尋。";
@@ -3327,6 +3353,9 @@
 "This account can't open this folder on %@." = "此帳號無法開啟 %@ 上的這個檔案夾。";
 "%@ has no share named %@." = "%@ 上沒有名為 %@ 的共享。";
 "Media Badges" = "媒體徽章";
+"Badge Kinds" = "徽章種類";
+"Disc and Remux" = "原盤與 Remux";
+"Turn off a kind to hide those badges everywhere; the rest stay as they are." = "關閉某一類後，這類徽章在所有位置都不再顯示；其餘徽章不受影響。";
 "Icon Style" = "圖示樣式";
 "System Symbols" = "系統圖示";
 "Shows badges such as 4K, Dolby Vision and Dolby Atmos on episodes, files and video pages when their names or the source's notes mention them." = "當檔名或片源備註中寫有相關資訊時，在劇集、檔案和影片頁上顯示 4K、杜比視界、杜比全景聲等徽章。";
@@ -3370,6 +3399,7 @@
 "Paste" = "貼上";
 "Double-Tap Zoom" = "雙擊縮放";
 "Preload Pages" = "預載入頁數";
+"Pre-cache Next Chapter" = "預先快取下一章";
 "Page Performance" = "頁面效能";
 "Warmth" = "色溫";
 "Page Adjustments" = "頁面調節";
@@ -3455,8 +3485,12 @@
 "Couldn't read this video from Photos: %@" = "無法從照片讀取這個影片：%@";
 "Cache Chapter" = "快取本章";
 "Select Chapters" = "選擇章節";
+"Select to Here" = "選到此章";
 "Cache All" = "全部快取";
 "Cache Unread" = "快取未讀章節";
+"Cache Next Unread" = "快取接下來未讀章節";
+"1 Chapter" = "1 章";
+"%lld Chapters" = "%lld 章";
 "Cached Chapters" = "已快取章節";
 "%lld selected" = "已選擇 %lld 項";
 "Cached Comics" = "已快取漫畫";
@@ -3614,6 +3648,8 @@
 // Word-timed lyrics import.
 "TTML Lyrics" = "TTML 歌詞";
 "Online TTML Lyrics" = "線上 TTML 歌詞";
+"Auto-Hide Controls in Lyrics" = "歌詞介面自動隱藏控制項";
+"With the lyrics open while a song plays, the title, progress bar and buttons fade after 3 seconds. Tap to bring them back." = "播放時打開歌詞，3 秒沒有操作後，標題、進度條和按鈕會淡出。點一下即可恢復。";
 "Lyrics in Now Playing" = "在「正在播放」中顯示歌詞";
 "Shows the line being sung as the title in CarPlay and on the Lock Screen, with the song and artist under it." = "在 CarPlay 和鎖定畫面上，以正在唱的那句歌詞作為標題，歌名和歌手顯示在它下面。";
 "AMLL TTML DB Address" = "AMLL TTML DB 位址";
@@ -4053,6 +4089,9 @@
 "Python and JavaScript sources read these with ENV, a site's cookie say. A value for one subscription replaces one for all, and either replaces a drive sign-in of the same name. JAR sources don't read them." = "Python 和 JavaScript 外掛來源透過 ENV 讀取這些值，例如網站的 Cookie。單一訂閱的值會覆蓋所有訂閱的值，兩者都會覆蓋同名的網盤登入資訊。JAR 外掛來源不會讀取。";
 "No subscription has Python or JavaScript sources." = "沒有訂閱包含 Python 或 JavaScript 外掛來源。";
 "%lld sent to sources" = "向外掛來源提供 %lld 項";
+"Removed subscription" = "已刪除的訂閱";
+"Delete All Values" = "刪除全部值";
+"Delete this removed subscription's variables, cookies and drive access answers?" = "刪除這個已刪除訂閱的變數、Cookie 和網盤授權？";
 "Sources from this subscription read these with ENV. Drive sign-ins go only where you allow them; a source asks the first time it reads one." = "此訂閱中的外掛來源透過 ENV 讀取這些值。網盤登入資訊只提供給你允許的訂閱；外掛來源首次讀取時會詢問你。";
 "Drive Access" = "網盤存取權限";
 "%@ sign-in" = "%@登入資訊";
@@ -4133,6 +4172,8 @@
 "“%@” is already added; its articles were refreshed." = "「%@」已加入，文章已重新整理。";
 "Added %lld RSS feeds from this list. Read them in RSS." = "已從該列表加入 %lld 個 RSS 訂閱。在「RSS」中閱讀。";
 "Added %lld RSS feeds from this list; %lld were already added. Read them in RSS." = "已從該列表加入 %lld 個 RSS 訂閱，另有 %lld 個先前已加入。在「RSS」中閱讀。";
+"Added %lld feeds from this list." = "已從該列表加入 %lld 個訂閱源。";
+"Added %lld feeds from this list; %lld were already added." = "已從該列表加入 %lld 個訂閱源，另有 %lld 個先前已加入。";
 "This address is now an RSS feed. Add it again to read it in RSS." = "該地址現在是 RSS 訂閱。重新加入即可在「RSS」中閱讀。";
 "This address is now a list of RSS feeds (OPML). Add it again to import them." = "該地址現在是 RSS 訂閱列表（OPML）。重新加入即可匯入。";
 /* RSS section (#6035) */
@@ -4211,6 +4252,7 @@
 "Show Who Watched on Title Pages" = "在詳情頁顯示觀看者";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "關閉「在詳情頁顯示觀看者」後，作品詳情頁也不再顯示觀看者。";
 "Plugin Cache" = "插件快取";
+"Prepared plugins & sign-ins — kept: %@" = "已準備好的外掛與登入狀態（保留）：%@";
 "Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "為來源下載的插件包，以及已停止的插件留下的檔案。插件包會在來源下次需要時重新下載。正在執行和已準備好的插件、音樂來源和登入狀態都會保留。";
 "Clear plugin cache" = "清除插件快取";
 "Clear the plugin cache?" = "清除插件快取？";
@@ -4303,7 +4345,7 @@
 "Every source the link brings goes into this group. Make groups with New Group on the Sources page." = "這個連結帶來的所有來源都會放進這個群組。可以用「來源」頁的「新增群組」來新增群組。";
 "Play Order" = "播放順序";
 "Change the Order of All Sources" = "調整所有音源的順序";
-"Servers, Local Music and extensions play only their own songs, so they aren't listed." = "音樂伺服器、本機音樂和擴充功能只播放自己的歌曲，不在此列。";
+"Local Music and extensions play only their own songs, so they aren't listed." = "本機音樂和擴充功能只播放自己的歌曲，不在此列。";
 "The order every music source is tried in for a song's audio." = "尋找歌曲音訊時，所有音源依序嘗試的順序。";
 "On-Demand Source" = "點播源";
 "N/A" = "不適用";
@@ -4403,7 +4445,12 @@
 "Translate" = "翻譯";
 "Translate Page" = "翻譯本頁";
 "No text found on this page." = "本頁沒有辨識到文字。";
+"Translation timed out. Turn translation off and on to retry." = "翻譯逾時。關閉翻譯再開啟可重試。";
 "Not enough text on this page to translate." = "本頁文字太少，無法翻譯。";
+"Translating page %d" = "正在翻譯第 %d 頁";
+"Translating page %d · %d waiting" = "正在翻譯第 %d 頁 · 還有 %d 頁";
+"Apple Translation" = "Apple 翻譯";
+"AI" = "AI";
 "Show Original" = "顯示原文";
 "Add Details" = "補充說明";
 "What would you like to add?" = "還想補充什麼？";
@@ -4564,3 +4611,63 @@
 "Turn this subscription on to see its sources." = "開啟此訂閱即可查看它的站點。";
 "Its sources haven't loaded, or they're all in your groups or hidden." = "它的站點還沒有載入，或者都已放進你的分組或被隱藏。";
 "%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files." = "%@不再接受已儲存的登入。重新登入後即可繼續瀏覽其中的檔案。";
+
+"AI Voice" = "AI 語音";
+"AI Voice Settings" = "AI 語音設定";
+"Endpoint" = "介面位址";
+"Service" = "服務商";
+"Test Voice" = "測試語音";
+"Saved. Pick AI Voice to read with this service." = "已儲存。選擇 AI 語音即可用該服務朗讀。";
+"AI Voice settings cleared." = "已清除 AI 語音設定。";
+"A key is saved on this device. Leave this blank to keep it." = "本機已儲存金鑰。留空則保持不變。";
+"Stored in the Keychain, never shared." = "儲存在鑰匙圈，不會外傳。";
+"Use your own API key to read with MiMo, Doubao, OpenAI or a compatible service." = "用你自己的 API Key 透過小米 MiMo、豆包、OpenAI 或相容服務朗讀。";
+"Read with your own API key through MiMo, Doubao, OpenAI or a compatible service." = "透過小米 MiMo、豆包、OpenAI 或相容服務，用你自己的 API Key 朗讀。";
+"Add an API key in AI Voice settings." = "請在 AI 語音設定中填寫 API Key。";
+"Check the AI Voice endpoint. Use https, or http only for localhost." = "請檢查 AI 語音介面位址。使用 https，http 僅限本機。";
+"Add a model and voice in AI Voice settings." = "請在 AI 語音設定中填寫模型和音色。";
+"The speech service was given no text." = "語音服務沒有收到文字。";
+"Read in a natural, steady voice." = "用自然平穩的語調朗讀。";
+"The API key was refused. Check it in AI Voice settings." = "API Key 被拒絕，請在 AI 語音設定中檢查。";
+"The service didn't accept this request. Check the endpoint, model and voice." = "服務拒絕了此請求，請檢查介面位址、模型和音色。";
+"The service is busy or out of credit. Try again later." = "服務繁忙或餘額不足，請稍後重試。";
+"The speech service failed (%lld). Try again later." = "語音服務失敗（%lld），請稍後重試。";
+"The speech service answered in a format this app can't read. Check the model." = "語音服務回傳了本應用程式無法讀取的格式，請檢查模型。";
+"The speech service refused the voice. Check the model and voice." = "語音服務拒絕了該音色，請檢查模型和音色。";
+"The service returned no audio." = "服務未回傳音訊。";
+"The service's audio could not be played on this device." = "此裝置無法播放服務回傳的音訊。";
+"Cancelled" = "已取消";
+"Couldn't reach the speech service. Check your connection." = "無法連線語音服務，請檢查網路。";
+"Test succeeded. This service is ready to read your books." = "測試成功。該服務已可用於朗讀。";
+"Set up AI Voice in the voice picker first." = "請先在音色清單中設定 AI 語音。";
+"Hello, this is a voice test." = "你好，這是一次語音測試。";
+"Expand Category Filters" = "展開分類篩選";
+"Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group." = "在來源的分類頁把每組篩選展開成一行選項，而不是每組收成一個下拉選單。";
+"Ongoing" = "連載中";
+"Completed" = "已完結";
+"On Hiatus" = "休刊中";
+"Discontinued" = "已停更";
+"Licensed" = "已獲授權";
+"Upcoming" = "即將連載";
+"This source lists no categories." = "這個來源沒有列出分類。";
+
+/* Holiday themes and Watch Now's holiday row */
+"Christmas" = "聖誕";
+"New Year" = "新年";
+"Spring Festival" = "新春";
+"Holiday Themes" = "節日主題";
+"Hide Holiday Row" = "隱藏節日列";
+"Holiday Subscriptions" = "節日訂閱";
+"Holiday Picks" = "節日片單";
+
+/* The Holidays tab and Holiday Page */
+"Holidays" = "節日";
+"Holiday Live TV" = "節日直播";
+"Holiday Music" = "節日音樂";
+"Holiday Page" = "節日頁面";
+"First Tab" = "第一個標籤";
+"Last Tab" = "最後一個標籤";
+"On Watch Now" = "放在立即觀看";
+"Not found in music sources" = "音樂來源裡沒有找到";
+"Play All" = "全部播放";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "在聖誕、新年、新春等節日期間，App 會換上節日的配色和裝飾，節日過後恢復你的主題。在下方選擇一個主題，可在下個節日前關閉目前的節日主題。「節日頁面」可把節日的直播、影片和音樂放在「節日」標籤頁，或放在「立即觀看」的一列裡。";

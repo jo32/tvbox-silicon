@@ -568,16 +568,39 @@ private struct SourcesProvider: MusicStreamAlternatives {
     }
     let loader = MusicLyricsLoader(sources: [Lyrics()], companions: MusicCompanionFinder(catalogs: [catalog]))
     let song = MusicTrack(platform: .spider, songID: "test", title: "两难", artists: ["加木"])
-    let timed = song.forLyrics(playbackDuration: 169)
+    let timed = song.forCatalogMatch(playbackDuration: 169)
     #expect(await loader.catalogLyrics(for: song, playing: .spider) == nil)
-    #expect(neteaseTrack("两难", ["加木"], duration: nil).forLyrics(playbackDuration: 169).duration == nil)
+    #expect(neteaseTrack("两难", ["加木"], duration: nil).forCatalogMatch(playbackDuration: 169).duration == nil)
     #expect(await loader.catalogLyrics(for: timed, playing: .spider)?.lines.first?.text == "studio")
-    #expect(await loader.catalogLyrics(for: song.forLyrics(playbackDuration: 199), playing: .spider) == nil)
+    #expect(await loader.catalogLyrics(for: song.forCatalogMatch(playbackDuration: 199), playing: .spider) == nil)
     #expect(song.duration == nil)
-    #expect(timed.forLyrics(playbackDuration: 199).duration == 169)
+    #expect(timed.forCatalogMatch(playbackDuration: 199).duration == 169)
     for invalid in [0.0, -1, .nan, .infinity] {
-        #expect(song.forLyrics(playbackDuration: invalid).duration == nil)
+        #expect(song.forCatalogMatch(playbackDuration: invalid).duration == nil)
     }
+}
+
+@Test func spiderCoverNeedsTheMatchingRecordingLength() async {
+    let art = URL(string: "https://example.org/cover.jpg")!
+    let catalog = FakeCatalog(platform: .netease) { _ in
+        [MusicTrack(platform: .netease, songID: "1", title: "Night", artists: ["A"], duration: 180, artwork: art)]
+    }
+    let finder = MusicCompanionFinder(catalogs: [catalog])
+    let song = MusicTrack(platform: .spider, songID: "2", title: "Night", artists: ["A"])
+    #expect(await finder.find(song) == nil)
+    #expect(await finder.find(song.forCatalogMatch(playbackDuration: 181))?.artwork == art)
+    #expect(await finder.find(song.forCatalogMatch(playbackDuration: 215)) == nil)
+}
+
+/// A script can still be waiting on its own callback when the resolver times it out (#7953).
+@Test func musicTimeoutDoesNotWaitForAnUncooperativeSource() async {
+    let reply = Task { try await Task.sleep(for: .seconds(4)) }
+    defer { reply.cancel() }
+    let start = ContinuousClock.now
+    await #expect(throws: MusicProviderError.timeout) {
+        try await MusicHTTP.withTimeout(0.1) { try await reply.value }
+    }
+    #expect(ContinuousClock.now - start < .seconds(3))
 }
 
 @Test func theBudgetBoundsSlowChannels() async throws {
@@ -1423,6 +1446,31 @@ private final class PlaylistOrigin: @unchecked Sendable {
 }
 
 // MARK: - Play order: top-down with a head start (owner 12-16)
+
+/// #7946: the lower source answers before the higher source has a catalog ID. Both the match
+/// and resolution must fit within the same grace period.
+@Test(arguments: [true, false])
+func customMusicOrderWaitsForThePreferredCatalogMatch(withinGrace: Bool) async throws {
+    let track = qqTrack("Song", ["Artist"], duration: 200)
+    let secondAnswered = AsyncStream<Void>.makeStream()
+    let catalog = FakeCatalog(platform: .netease) { _ in
+        var signal = secondAnswered.stream.makeAsyncIterator()
+        _ = await signal.next()
+        try await Task.sleep(for: .seconds(withinGrace ? 0.2 : MusicResolver.grace + 1.5))
+        return [neteaseTrack("Song", ["Artist"], duration: 200)]
+    }
+    let first = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in stream("/flac/16/44100/200") }
+    let second = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        secondAnswered.continuation.finish()
+        return stream("/flac/24/96000/200")
+    }
+    let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.netease, .gdstudio)], primaries: 0).arranged([.gdstudio, .vkeys])
+    let resolver = MusicResolver(routes: routes, providers: [second, first], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [catalog]))
+    let choice = try await resolver.select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.attempts.map(\.candidate.provider) == (withinGrace ? [.vkeys, .gdstudio] : [.vkeys]))
+    #expect(choice.candidate.provider == (withinGrace ? .gdstudio : .vkeys))
+}
 
 /// A source lower in the play order answering first doesn't win while a higher one, still asking, answers within the
 /// grace: the play order decides, not speed.

@@ -15,10 +15,23 @@ enum BundledScriptVault {
         guard let type = NSClassFromString("TVBoxInjectedScriptVault") as? NSObject.Type,
               let provider = type.init() as? InjectedScriptVault else { return [:] }
         var out: [String: Curve25519.KeyAgreement.PrivateKey] = [:]
-        for (id, raw) in provider.sealedScriptKeys() {
+        for (id, raw) in provider.sealedScriptKeys() where !id.hasPrefix(apiKeyPrefix) {
             if let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: raw) { out[id] = key }
         }
         return out
+    }
+
+    /// The vault also carries the build key that signs requests to our Workers (ServerPass): ids starting "api",
+    /// the newest (highest) one. Its raw 32 bytes are an Ed25519 private key.
+    static let apiKeyPrefix = "api"
+
+    static func apiSigningKey() -> (id: String, key: Curve25519.Signing.PrivateKey)? {
+        guard let type = NSClassFromString("TVBoxInjectedScriptVault") as? NSObject.Type,
+              let provider = type.init() as? InjectedScriptVault else { return nil }
+        let keys = provider.sealedScriptKeys().filter { $0.key.hasPrefix(apiKeyPrefix) }
+        guard let id = keys.keys.max(by: { $0.localizedStandardCompare($1) == .orderedAscending }), let raw = keys[id],
+              let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: raw) else { return nil }
+        return (id, key)
     }
 }
 
