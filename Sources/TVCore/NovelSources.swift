@@ -144,14 +144,22 @@ public final class NovelSources: @unchecked Sendable {
             }
             throw TVError.unsupported(L10n.text("This address is not a Legado book source list."))
         }
-        // A refresh that converts only in part must not replace the list already saved: the entries
-        // that failed this time were readable before, so keep the previous copy and say which failed.
-        // (A list with no saved copy yet — first add, or one synced from another device whose file
-        // never arrived — imports what converted and carries the failures on the list instead.)
-        let previous = lock.withLock { listed.contains { $0.address == address } }
-            && (lock.withLock { sourcesByList[address]?.isEmpty == false } || FileManager.default.fileExists(atPath: file(address).path))
-        if previous, !failures.isEmpty {
-            throw TVError.unsupported(L10n.text("The refreshed list couldn't be converted in full, so the previous list was kept: %@.", failures.joined(separator: "; ")))
+        // A replacement that converts only in part is refused before anything is written, so the
+        // previous list — its saved file, sources, count, failures and update time — is untouched:
+        // the entries that failed this time were readable before, or the saved list already says
+        // what a complete (or differently partial) copy held. The one partial file let through
+        // over a known list is the very one another device saved and synced (same failures, same
+        // count) whose file never arrived here: importing it fills the list in instead of leaving
+        // it empty, and its failures stay saved on the list. A first add imports what converted
+        // and carries the failures on the list instead.
+        if !failures.isEmpty {
+            let existing = lock.withLock { listed.first { $0.address == address } }
+            let savedCopy = lock.withLock { sourcesByList[address]?.isEmpty == false }
+                || FileManager.default.fileExists(atPath: file(address).path)
+            let syncedPartial = !savedCopy && existing?.failures == failures && existing?.count == sources.count
+            if let existing, !syncedPartial, savedCopy || existing.count > 0 || !(existing.failures ?? []).isEmpty {
+                throw TVError.unsupported(L10n.text("The refreshed list couldn't be converted in full, so the previous list was kept: %@.", failures.joined(separator: "; ")))
+            }
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file(address), options: .atomic)

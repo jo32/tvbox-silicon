@@ -249,7 +249,7 @@ import Testing
     let file = """
     {"示例站":{"sourceName":"示例站","sourceUrl":"https://books.example/","sourceType":"text",
      "searchBook":{"actionID":"searchBook","parserID":"JS","requestInfo":"%@result","list":"//ul/li"},
-     "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a"},
+     "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a","title":"//text()","url":"//@href"},
      "chapterContent":{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}}}
     """
     #expect(NovelSource.list(from: Data(file.utf8)) == nil)
@@ -264,7 +264,7 @@ import Testing
     func file(good: String) -> Data {
         Data("""
         {"\(good)":{"sourceName":"\(good)","sourceUrl":"https://\(good).example/","sourceType":"text",
-         "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a"},
+         "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a","title":"//text()","url":"//@href"},
          "chapterContent":{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}},
          "坏站":{"sourceName":"坏站","sourceUrl":"https://bad.example/","sourceType":"text",
          "searchBook":{"actionID":"searchBook","parserID":"JS","requestInfo":"%@result","list":"//ul/li"},
@@ -286,4 +286,128 @@ import Testing
     #expect(store.sources(in: address).map(\.name) == ["好站"])
     #expect(store.lists.first?.count == 1)
     #expect(try Data(contentsOf: store.file(address)) == saved)
+}
+
+/// A malformed sibling of a converting Xiangse entry is named by alias or array index, never dropped
+/// silently; a file of nothing but malformed Xiangse entries still says why, while other formats
+/// (a subscription source, a Legado source whose `ruleToc` holds a `chapterList` string) are not
+/// mistaken for Xiangse at all.
+@Test func xiangseMalformedSiblingsAreNamed() {
+    let good = """
+    {"sourceName":"好站","sourceUrl":"https://good.example/","sourceType":"text",
+     "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a","title":"//text()","url":"//@href"},
+     "chapterContent":{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}}
+    """
+    let noURL = """
+    {"sourceName":"坏站","sourceType":"text",
+     "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a","title":"//text()","url":"//@href"},
+     "chapterContent":{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}}
+    """
+    let wrapped = Data("{\"好站\":\(good),\"坏站\":\(noURL),\"杂项\":\"x\"}".utf8)
+    #expect(NovelSource.list(from: wrapped)?.map(\.name) == ["好站"])
+    let wrappedFailures = XiangseSources.failures(from: wrapped)
+    #expect(wrappedFailures.count == 2)
+    #expect(wrappedFailures.contains { $0.contains("坏站") && $0.contains("sourceUrl") })
+    #expect(wrappedFailures.contains { $0.contains("杂项") })
+
+    let array = Data("[\(good),\(noURL),\"junk\",42,{\"sourceName\":\"空站\"}]".utf8)
+    #expect(NovelSource.list(from: array)?.map(\.name) == ["好站"])
+    let arrayFailures = XiangseSources.failures(from: array)
+    #expect(arrayFailures.count == 4)
+    #expect(arrayFailures.contains { $0.contains("坏站") && $0.contains("sourceUrl") })
+    #expect(arrayFailures.contains { $0.hasPrefix("[2]:") })
+    #expect(arrayFailures.contains { $0.hasPrefix("[3]:") })
+    #expect(arrayFailures.contains { $0.contains("空站") })
+
+    let allBad = Data("{\"坏站\":\(noURL)}".utf8)
+    #expect(NovelSource.list(from: allBad) == nil)
+    #expect(XiangseSources.failures(from: allBad).first?.contains("sourceUrl") == true)
+    #expect(XiangseSources.failures(from: Data(#"[{"sourceName":"订阅","sourceUrl":"https://a","ruleArticles":"a"}]"#.utf8)).isEmpty)
+    #expect(XiangseSources.failures(from: Data(#"[{"bookSourceUrl":"https://a","bookSourceName":"A","searchUrl":"/s","ruleToc":{"chapterList":"//a","chapterName":"//text()","chapterUrl":"//@href"}}]"#.utf8)).isEmpty)
+}
+
+/// A chapter list or chapter text without usable rules is refused with the rule named, and a
+/// `lastModifyTime` that is non-finite or would overflow milliseconds is left out, not trapped on.
+@Test func xiangseRulesAndModifyTimeAreValidated() throws {
+    func file(chapterList: String, chapterContent: String, modified: String = "\"1700000000\"") -> Data {
+        Data("""
+        {"示例站":{"sourceName":"示例站","sourceUrl":"https://books.example/","sourceType":"text","lastModifyTime":\(modified),
+         "chapterList":\(chapterList),"chapterContent":\(chapterContent)}}
+        """.utf8)
+    }
+    let list = #"{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a","title":"//text()","url":"//@href"}"#
+    let content = #"{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}"#
+    #expect(XiangseSources.failures(from: file(chapterList: #"{"actionID":"chapterList","parserID":"DOM","title":"//text()","url":"//@href"}"#, chapterContent: content))
+        .first?.contains("chapterList has no list rule") == true)
+    #expect(XiangseSources.failures(from: file(chapterList: #"{"actionID":"chapterList","parserID":"DOM","list":"//a","url":"//@href"}"#, chapterContent: content))
+        .first?.contains("chapterList has no title rule") == true)
+    #expect(XiangseSources.failures(from: file(chapterList: #"{"actionID":"chapterList","parserID":"DOM","list":"//a","title":"//text()"}"#, chapterContent: content))
+        .first?.contains("chapterList has no url rule") == true)
+    #expect(XiangseSources.failures(from: file(chapterList: list, chapterContent: #"{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result"}"#))
+        .first?.contains("chapterContent has no content rule") == true)
+    #expect(XiangseSources.failures(from: file(chapterList: "\"//a\"", chapterContent: content))
+        .first?.contains("chapterList is not an action object") == true)
+
+    for modified in ["\"inf\"", "\"-inf\"", "\"nan\"", "\"1e30\"", "\"-5\"", "1e30"] {
+        let sources = try #require(NovelSource.list(from: file(chapterList: list, chapterContent: content, modified: modified)))
+        let object = try #require(JSONSerialization.jsonObject(with: Data(sources[0].json.utf8)) as? [String: Any])
+        #expect(object["lastUpdateTime"] == nil)
+    }
+    let sources = try #require(NovelSource.list(from: file(chapterList: list, chapterContent: content)))
+    let object = try #require(JSONSerialization.jsonObject(with: Data(sources[0].json.utf8)) as? [String: Any])
+    #expect((object["lastUpdateTime"] as? NSNumber)?.int64Value == 1_700_000_000_000)
+}
+
+/// A partial replacement is refused before writing: the saved file and the saved list are byte for
+/// byte what they were. A list synced from another device is the exception only for the very
+/// partial file it already describes; a synced complete list keeps its previous state too.
+@Test func xiangsePartialReplacementLeavesBytesUnchanged() throws {
+    func file(good: String) -> Data {
+        Data("""
+        {"\(good)":{"sourceName":"\(good)","sourceUrl":"https://\(good).example/","sourceType":"text",
+         "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a","title":"//text()","url":"//@href"},
+         "chapterContent":{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}},
+         "坏站":{"sourceName":"坏站","sourceType":"text",
+         "chapterList":{"actionID":"chapterList","parserID":"DOM","requestInfo":"%@result","list":"//a","title":"//text()","url":"//@href"},
+         "chapterContent":{"actionID":"chapterContent","parserID":"DOM","requestInfo":"%@result","content":"//div"}}}
+        """.utf8)
+    }
+    let address = URL(string: "https://lists.example/xiangse.json")!
+    func store(synced: NovelSourceList?) throws -> (NovelSources, URL) {
+        let root = FileManager.default.temporaryDirectory.appending(path: "novel-xiangse-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        if let synced {
+            try JSONEncoder().encode([synced]).write(to: root.appendingPathComponent("lists.json"))
+        }
+        return (NovelSources(root: root), root)
+    }
+
+    let (saved, savedRoot) = try store(synced: nil)
+    defer { try? FileManager.default.removeItem(at: savedRoot) }
+    let added = try saved.add(address, data: file(good: "好站"))
+    let savedFile = try Data(contentsOf: saved.file(address))
+    let savedLists = try Data(contentsOf: savedRoot.appendingPathComponent("lists.json"))
+    #expect(throws: (any Error).self) { try saved.add(address, data: file(good: "新站")) }
+    #expect(try Data(contentsOf: saved.file(address)) == savedFile)
+    #expect(try Data(contentsOf: savedRoot.appendingPathComponent("lists.json")) == savedLists)
+    #expect(saved.lists == [added])
+    #expect(saved.sources(in: address).map(\.name) == ["好站"])
+
+    // Synced partial list, file never arrived: the same partial file fills it in, failures kept.
+    let failures = XiangseSources.failures(from: file(good: "好站"))
+    let (syncedPartial, partialRoot) = try store(synced: NovelSourceList(address: address, count: 1, updated: Date(), failures: failures))
+    defer { try? FileManager.default.removeItem(at: partialRoot) }
+    let filled = try syncedPartial.add(address, data: file(good: "好站"))
+    #expect(filled.count == 1 && filled.failures == failures)
+    #expect(syncedPartial.sources(in: address).map(\.name) == ["好站"])
+
+    // Synced complete list, file never arrived: a partial download replaces nothing and writes nothing.
+    let complete = NovelSourceList(address: address, count: 2, updated: Date())
+    let (syncedComplete, completeRoot) = try store(synced: complete)
+    defer { try? FileManager.default.removeItem(at: completeRoot) }
+    let completeLists = try Data(contentsOf: completeRoot.appendingPathComponent("lists.json"))
+    #expect(throws: (any Error).self) { try syncedComplete.add(address, data: file(good: "好站")) }
+    #expect(!FileManager.default.fileExists(atPath: syncedComplete.file(address).path))
+    #expect(try Data(contentsOf: completeRoot.appendingPathComponent("lists.json")) == completeLists)
+    #expect(syncedComplete.lists == [complete])
 }

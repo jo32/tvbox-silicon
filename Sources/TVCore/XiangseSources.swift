@@ -23,62 +23,117 @@ enum XiangseSources {
     private struct Failure: Error { var reason: String }
 
     private static func convert(_ data: Data) -> (sources: [NovelSource], failures: [String]) {
-        guard let candidates = candidates(from: data), !candidates.isEmpty else { return ([], []) }
+        guard let entries = entries(from: data), !entries.isEmpty else { return ([], []) }
         var sources: [NovelSource] = []
         var seen = Set<String>()
         var failures: [String] = []
-        for (alias, object) in candidates {
-            do {
-                var legado = try convert(object, alias: alias)
-                // Two sources on one site keep both: the alias tells their keys (and cookie jars) apart.
-                if let key = legado["bookSourceUrl"] as? String, seen.contains(key) {
-                    legado["bookSourceUrl"] = key + "#" + alias
+        for entry in entries {
+            switch entry {
+            case .malformed(let label, let reason):
+                failures.append("\(label): \(reason)")
+            case .source(let alias, let object):
+                do {
+                    var legado = try convert(object, alias: alias)
+                    // Two sources on one site keep both: the alias tells their keys (and cookie jars) apart.
+                    if let key = legado["bookSourceUrl"] as? String, seen.contains(key) {
+                        legado["bookSourceUrl"] = key + "#" + alias
+                    }
+                    if let source = NovelSource(object: legado) {
+                        if seen.insert(source.key).inserted { sources.append(source) }
+                        else { failures.append("\(alias): it duplicates another source in the file") }
+                    } else { failures.append("\(alias): it converts to no usable source") }
+                } catch let error as Failure {
+                    failures.append("\(alias): \(error.reason)")
+                } catch {
+                    failures.append("\(alias): \(error.localizedDescription)")
                 }
-                if let source = NovelSource(object: legado), seen.insert(source.key).inserted { sources.append(source) }
-                else { failures.append("\(alias): it converts to no usable source") }
-            } catch let error as Failure {
-                failures.append("\(alias): \(error.reason)")
-            } catch {
-                failures.append("\(alias): \(error.localizedDescription)")
             }
         }
         return (sources, failures)
     }
 
-    /// The Xiangse sources in a file: an alias wrapper, one source on its own, or an array of either.
-    private static func candidates(from data: Data) -> [(String, [String: Any])]? {
+    /// One entry of a Xiangse file, named by its alias (or its array index when it has none): a source
+    /// object to convert, or a malformed entry that is named as a failure instead of dropped.
+    private enum Entry {
+        case source(String, [String: Any])
+        case malformed(String, String)
+    }
+
+    /// The entries of a Xiangse file — an alias wrapper, one source on its own, or an array of either —
+    /// or nil when the data isn't one. The format is identified first (an action object under
+    /// `searchBook`/`bookDetail`/`chapterList`/`chapterContent`/`bookWorld`, which a Legado source's
+    /// string rules and a subscription source's `ruleArticles` never are); once it is, every entry is
+    /// accounted for, so a sibling missing its `sourceUrl` is a named failure, not silently dropped.
+    private static func entries(from data: Data) -> [Entry]? {
         let json = (try? JSONSerialization.jsonObject(with: data)) ?? xbsJSON(data)
         guard let json else { return nil }
-        func source(_ value: Any?) -> [String: Any]? {
-            guard let object = value as? [String: Any],
-                  let url = text(object["sourceUrl"]), !url.isEmpty,
-                  object["searchBook"] is [String: Any] || object["chapterList"] is [String: Any] else { return nil }
-            return object
+        let actionKeys = ["searchBook", "bookDetail", "chapterList", "chapterContent", "bookWorld"]
+        func looksLikeSource(_ object: [String: Any]) -> Bool {
+            actionKeys.contains { object[$0] is [String: Any] }
+                || (text(object["sourceUrl"]) != nil && actionKeys.contains { object[$0] != nil })
         }
-        func wrapped(_ value: Any?) -> [(String, [String: Any])] {
-            if let object = source(value) { return [(text(object["sourceName"]) ?? "", object)] }
-            guard let wrapper = value as? [String: Any] else { return [] }
-            return wrapper.keys.sorted().compactMap { alias in source(wrapper[alias]).map { (alias, $0) } }
+        func label(_ object: [String: Any], _ fallback: String) -> String {
+            let name = text(object["sourceName"])?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return name.isEmpty ? fallback : name
         }
-        let found = (json as? [Any]).map { $0.flatMap(wrapped) } ?? wrapped(json)
-        return found.isEmpty ? nil : found
+        /// The entries one value holds when it is Xiangse-shaped (a source, or a wrapper of sources);
+        /// nil when it isn't, so other formats are left to their own readers.
+        func shaped(_ value: Any, fallback: String) -> [Entry]? {
+            guard let object = value as? [String: Any] else { return nil }
+            if looksLikeSource(object) { return [.source(label(object, fallback), object)] }
+            let wrapper = object.values.contains { ($0 as? [String: Any]).map(looksLikeSource) ?? false }
+            guard wrapper else { return nil }
+            return object.keys.sorted().map { alias in
+                guard let entry = object[alias] as? [String: Any] else {
+                    return .malformed(alias, "it is not a source object")
+                }
+                return .source(alias, entry)
+            }
+        }
+        if let array = json as? [Any] {
+            let found = array.enumerated().map { shaped($0.element, fallback: "[\($0.offset)]") }
+            guard found.contains(where: { $0 != nil }) else { return nil }
+            return array.enumerated().flatMap { index, element -> [Entry] in
+                if let entries = found[index] { return entries }
+                // A malformed sibling of a Xiangse entry is still an entry: name it by index (or by
+                // its own name) and let conversion say what is wrong with it.
+                if let object = element as? [String: Any] { return [.source(label(object, "[\(index)]"), object)] }
+                return [.malformed("[\(index)]", "it is not a source object")]
+            }
+        }
+        return shaped(json, fallback: "[0]")
     }
 
     // MARK: One source
 
     private static func convert(_ source: [String: Any], alias: String) throws -> [String: Any] {
+        guard let host = text(source["sourceUrl"])?.trimmingCharacters(in: .whitespacesAndNewlines), !host.isEmpty else {
+            throw Failure(reason: "it has no sourceUrl")
+        }
         let type = text(source["sourceType"]) ?? ""
         guard type.isEmpty || type == "text" else { throw Failure(reason: "sourceType \"\(type)\" is not a text source") }
         var actions: [String: [String: Any]] = [:]
         for name in ["searchBook", "bookDetail", "chapterList", "chapterContent"] {
-            if let action = source[name] as? [String: Any], !action.isEmpty { actions[name] = action }
+            guard let raw = source[name] else { continue }
+            guard let action = raw as? [String: Any] else {
+                throw Failure(reason: "\(name) is not an action object")
+            }
+            if !action.isEmpty { actions[name] = action }
         }
         var world: [(String, [String: Any])] = []
-        if let bookWorld = source["bookWorld"] as? [String: Any] {
+        if let raw = source["bookWorld"] {
+            guard let bookWorld = raw as? [String: Any] else { throw Failure(reason: "bookWorld is not an object") }
             for title in bookWorld.keys.sorted() {
-                if let action = bookWorld[title] as? [String: Any], text(action["list"]) != nil { world.append((title, action)) }
+                guard let action = bookWorld[title] as? [String: Any], rule(action["list"], "bookWorld") != nil else {
+                    throw Failure(reason: "bookWorld \"\(title)\" has no list rule")
+                }
+                world.append((title, action))
             }
-            world.sort { (text($0.1["_sIndex"]).flatMap { Double($0) } ?? 0, $0.0) < (text($1.1["_sIndex"]).flatMap { Double($0) } ?? 0, $1.0) }
+            func order(_ action: [String: Any]) -> Double {
+                let value = text(action["_sIndex"]).flatMap { Double($0) } ?? 0
+                return value.isFinite ? value : 0
+            }
+            world.sort { (order($0.1), $0.0) < (order($1.1), $1.0) }
         }
         for (name, action) in actions.map({ ($0.key, $0.value) }) + world.map({ ("bookWorld", $0.1) }) {
             let parser = text(action["parserID"]) ?? "DOM"
@@ -91,10 +146,22 @@ enum XiangseSources {
                 throw Failure(reason: "\(name) decrypts its response (\(decrypt))")
             }
         }
-        guard actions["chapterList"] != nil, actions["chapterContent"] != nil else {
-            throw Failure(reason: "it has no chapterList/chapterContent")
+        // The chapter list and the chapter text are what reading a book needs: an action that is
+        // present but carries no usable rule would import as a source that can never open a chapter.
+        guard let chapterList = actions["chapterList"] else { throw Failure(reason: "it has no chapterList") }
+        guard rule(chapterList["list"], "chapterList") != nil else {
+            throw Failure(reason: "chapterList has no list rule")
         }
-        let host = text(source["sourceUrl"]) ?? ""
+        guard rule(chapterList["title"], "chapterList") != nil else {
+            throw Failure(reason: "chapterList has no title rule")
+        }
+        guard rule(chapterList["url"] ?? chapterList["detailUrl"], "chapterList") != nil else {
+            throw Failure(reason: "chapterList has no url rule")
+        }
+        guard let chapterContent = actions["chapterContent"] else { throw Failure(reason: "it has no chapterContent") }
+        guard rule(chapterContent["content"], "chapterContent") != nil else {
+            throw Failure(reason: "chapterContent has no content rule")
+        }
         let sourceHeaders = headers(source["httpHeaders"])
 
         // Every action by the name the shim knows it: the four core ones, then each category.
@@ -138,7 +205,7 @@ enum XiangseSources {
         for action in actions.values { for (key, value) in headers(action["httpHeaders"]) { header[key] = value } }
         var legado: [String: Any] = [
             "bookSourceUrl": host,
-            "bookSourceName": text(source["sourceName"]) ?? (alias.isEmpty ? host : alias),
+            "bookSourceName": text(source["sourceName"]) ?? (alias.hasPrefix("[") ? host : alias),
             "bookSourceGroup": "香色闺阁",
             "bookSourceComment": text(source["desc"]) ?? "",
             "bookSourceType": 0,
@@ -148,7 +215,12 @@ enum XiangseSources {
             "jsLib": shim + "\n" + functions.joined(separator: "\n"),
         ]
         if let weight = text(source["weight"]).flatMap({ Int($0) }) { legado["customOrder"] = weight }
-        if let modified = text(source["lastModifyTime"]).flatMap({ Double($0) }) { legado["lastUpdateTime"] = Int64(modified * 1000) }
+        // A `lastModifyTime` that isn't a usable time (non-finite, negative, or so large that
+        // milliseconds overflow) is left out rather than trapping the conversion or the import.
+        if let modified = text(source["lastModifyTime"])?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let seconds = Double(modified), seconds.isFinite, seconds >= 0, seconds <= Double(Int64.max) / 1000 {
+            legado["lastUpdateTime"] = Int64(seconds * 1000)
+        }
 
         if let search = actions["searchBook"] {
             legado["ruleSearch"] = bookFields(search, "searchBook")

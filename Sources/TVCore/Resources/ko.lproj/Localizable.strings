@@ -1133,6 +1133,7 @@
 
 /* Cloud Files */
 "Cloud Files" = "클라우드 파일";
+"Folders First" = "폴더 먼저";
 "Cloud Drives" = "클라우드 드라이브";
 "Sign in to %@ to browse its files." = "%@에 로그인하여 파일을 탐색하세요.";
 "This folder is protected by a password." = "이 폴더는 암호로 보호되어 있습니다.";
@@ -2234,9 +2235,6 @@
 "The source returned an empty chapter." = "소스에서 빈 챕터를 반환했습니다.";
 "The source took too long to answer. Try again, or switch to another source." = "소스가 응답하는 데 너무 오래 걸렸습니다. 다시 시도하거나 다른 소스로 전환하세요.";
 "This address is not a Legado book source list." = "이 주소는 Legado 책 소스 목록이 아닙니다.";
-"This Xiangse book source can't be converted: %@." = "이 Xiangse 책 소스는 변환할 수 없습니다: %@.";
-"Some Xiangse book sources couldn't be converted: %@." = "일부 Xiangse 책 소스는 변환할 수 없었습니다: %@.";
-"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "새로 고친 목록을 완전히 변환할 수 없어 이전 목록을 유지했습니다: %@.";
 "This address is now a book source list. Add it again to use it for Novels." = "이 주소는 이제 책 소스 목록입니다. ‘소설’에서 사용하려면 다시 추가하세요.";
 "This book's source is no longer in your book source lists." = "이 책의 소스가 더 이상 책 소스 목록에 없습니다.";
 "This chapter is not in the table of contents." = "이 챕터는 목차에 없습니다.";
@@ -2278,6 +2276,7 @@
 "Theme" = "테마";
 "Font Size" = "글자 크기";
 "Line Spacing" = "줄 간격";
+"Lyrics Blur" = "가사 흐림";
 "Margins" = "여백";
 "Appearance" = "모양";
 "Light" = "라이트";
@@ -3541,6 +3540,10 @@
 "Rows" = "행";
 "A source's row shows the picks on its home page. Its name opens the source." = "소스 행에는 해당 소스 홈의 추천이 표시됩니다. 이름을 누르면 소스가 열립니다.";
 "Add a Source's Row" = "소스 행 추가";
+"Add a Category Row" = "카테고리 행 추가";
+"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "각 카테고리가 해당 이름으로 시청 페이지의 행이 됩니다. 행은 '시청 페이지 편집'에서 순서를 바꾸거나 제거할 수 있습니다.";
+"This source has no categories to add." = "이 소스에는 추가할 카테고리가 없습니다.";
+"This source's categories could not be loaded." = "이 소스의 카테고리를 불러오지 못했습니다.";
 "Picks from this source" = "이 소스의 추천";
 "Press Left or Right to adjust. Press Select to seek." = "왼쪽 또는 오른쪽 버튼으로 재생 위치를 조정하고 선택 버튼을 눌러 이동합니다.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "행을 길게 눌러 이동하거나 제거할 수 있습니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
@@ -3893,6 +3896,7 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "글꼴, 크기, 색상, 줄 간격, 다음 줄, 떠 있는 가사.";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "미리보기는 '표준' 플레이어 스타일입니다. '기본값'으로 둔 색상은 각 스타일의 고유 색상을 따릅니다.";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "단어 강조는 단어별 타이밍 가사에서 부르는 단어를 이 색으로 칠합니다. 설정하지 않으면 부르는 줄이 자체 색상으로 밝아집니다.";
+"Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp." = "부르는 줄 앞뒤의 가사를 부드럽게 흐리게 합니다. '표준' 및 '턴테이블' 스타일에 적용됩니다. 끄면 모든 줄이 선명하게 보입니다.";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "가사가 한두 줄만 표시되는 곳에서 부르는 줄 아래에 다음 줄을 표시합니다.";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "iPhone의 '스튜디오'나 iPad 페이지 아래의 플레이어처럼 가사가 한두 줄만 표시되는 곳에서 부르는 줄 아래에 다음 줄을 표시합니다.";
 "Floating Lyrics" = "떠 있는 가사";
@@ -4715,3 +4719,13 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "셀룰러";
 "Other Network" = "기타 네트워크";
+"Cloud Comic Libraries" = "클라우드 만화 라이브러리";
+"Add as Comic Library" = "만화 라이브러리로 추가";
+"Remove Comic Library" = "만화 라이브러리 제거";
+"No Comics in This Folder" = "이 폴더에 만화가 없습니다";
+"Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "만화 압축 파일이나 그림 폴더를 이 폴더에 넣으면 첫 페이지를 표지로 여기에 표시됩니다.";
+"Smooth Mosaic Blocks" = "모자이크 부드럽게";
+"What's New in Earlier Versions" = "이전 버전의 새로운 기능";
+"This Xiangse book source can't be converted: %@." = "이 Xiangse 책 소스는 변환할 수 없습니다: %@.";
+"Some Xiangse book sources couldn't be converted: %@." = "일부 Xiangse 책 소스는 변환할 수 없었습니다: %@.";
+"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "새로 고친 목록을 완전히 변환할 수 없어 이전 목록을 유지했습니다: %@.";

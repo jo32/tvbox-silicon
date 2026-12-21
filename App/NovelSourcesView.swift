@@ -209,6 +209,20 @@ struct NovelListView: View {
     /// The sources that sign in (#970), whichever are on.
     private var signing: [NovelSource] { sources.filter(\.signsIn) }
 
+    /// The entries of the saved file that couldn't be converted, as kept on the list itself: shown
+    /// whenever the page opens — including a list synced from another device — not only in the
+    /// message a refresh on this page leaves behind.
+    private var savedFailures: String? {
+        guard let failures = store.lists.first(where: { $0.address == url })?.failures, !failures.isEmpty else { return nil }
+        return L10n.text("Some Xiangse book sources couldn't be converted: %@.", failures.joined(separator: "; "))
+    }
+
+    /// The saved failures and any refresh message together, for the tvOS group's footer.
+    private var footerText: String? {
+        let parts = [savedFailures, message].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
+    }
+
     private func detail(_ source: NovelSource) -> String {
         var parts: [String] = []
         if !source.group.isEmpty { parts.append(source.group) }
@@ -226,7 +240,7 @@ struct NovelListView: View {
                 TVSettingsField(title: L10n.text("Name"), text: Binding(get: { name }, set: { name = $0; store.renameList(url, to: $0) }), prose: true,
                                 emptyValue: NovelSources.title(of: url))
             }
-            SettingsGroup(footer: message) {
+            SettingsGroup(footer: footerText) {
                 TVSettingsAction(title: L10n.text("Turn All On")) { store.setEnabled(true, sources.map(\.key)) }
                 TVSettingsAction(title: L10n.text("Turn All Off")) { store.setEnabled(false, sources.map(\.key)) }
                 // Sources that ask for an account, turned off in one step (#5733).
@@ -263,6 +277,11 @@ struct NovelListView: View {
                         .onSubmit { store.renameList(url, to: name) }
                 } label: {
                     FormLabel(symbol: "pencil", tint: .gray, title: L10n.text("Name"))
+                }
+            }
+            if let savedFailures {
+                Section {
+                    Text(savedFailures).foregroundStyle(Brand.amber)
                 }
             }
             Section {
@@ -323,9 +342,9 @@ struct NovelListView: View {
         Task {
             defer { working = false }
             do {
-                let list = try await store.refresh(url)
-                message = list.failures.flatMap { $0.isEmpty ? nil : L10n.text("Some Xiangse book sources couldn't be converted: %@.", $0.joined(separator: "; ")) }
-                    ?? L10n.text("Refreshed.")
+                // Entries that still can't convert stay named by `savedFailures` on the page itself.
+                _ = try await store.refresh(url)
+                message = L10n.text("Refreshed.")
             }
             catch { message = error.novelMessage }
         }
