@@ -320,6 +320,10 @@ struct CloudFolderView: View {
                         Button(L10n.text("Read as Comic"), menuIcon: "book") {
                             comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
                         }
+                        Button(L10n.text(CloudComicLibraries.shared.contains(drive: drive, folder: file.id)
+                                         ? "Remove Comic Library" : "Add as Comic Library"), menuIcon: "books.vertical") {
+                            CloudComicLibraries.shared.toggle(drive: drive, folder: file.id, name: file.name)
+                        }
                         // The folder's audio files, listed when a playlist is picked (#7896).
                         MusicPlaylistMenu(tracks: [], load: { [drive] in
                             (try? await MusicCloudFiles.tracks(inFolder: file.id, of: drive)) ?? []
