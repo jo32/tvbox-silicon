@@ -46,6 +46,55 @@ enum SubscriptionUse {
     }
 }
 
+/// Keep the report open while a viewer visits an individual subscription's settings to retry it.
+private struct RefreshFailuresPage: View {
+    @Environment(Store.self) private var store
+    @State var failures: [SourceRefresh.Failure]
+
+    var body: some View {
+        SettingsPage(title: L10n.text("Couldn't refresh"), symbol: "exclamationmark.triangle") {
+            SettingsGroup {
+                ForEach(failures.sorted { $0.kind < $1.kind }) { failure in
+                    if let address = failure.subscriptionAddress,
+                       let entry = store.subscriptions.first(where: { $0.address == address }) {
+                        RouteLink { SourcesLibraryView.settingsPage(entry) } label: {
+                            HStack {
+                                row(failure, reason: store.subscriptionErrors[address] ?? L10n.text("Refreshed."))
+                                #if os(tvOS)
+                                Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                                #endif
+                            }
+                        }
+                        #if os(tvOS)
+                        .glassRow()
+                        #endif
+                    } else {
+                        row(failure)
+                            #if os(tvOS)
+                            .padding(.horizontal, 28).padding(.vertical, 12)
+                            .focusable()
+                            #endif
+                    }
+                }
+            }
+        }
+        // The video notice can open before the other libraries finish. Only extend this same report.
+        .onChange(of: store.refreshFailures, initial: true) { _, latest in
+            if latest.count > failures.count, latest.first?.id == failures.first?.id { failures = latest }
+        }
+    }
+
+    private func row(_ failure: SourceRefresh.Failure, reason: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(failure.name).font(.body.weight(.medium))
+            Text(verbatim: "\(failure.kind) · \(reason ?? failure.reason)").font(.subheadline).foregroundStyle(.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: The Sources tab
 
 /// The Sources tab: everything that brings videos, live TV, music, comics and books into the app, and every account
@@ -155,6 +204,21 @@ struct SourcesLibraryView: View {
         }
     }
 
+    @ViewBuilder private var sourceNotice: some View {
+        if let message = store.importError { StatusNotice(text: message) }
+        else { refreshNotice }
+    }
+
+    @ViewBuilder private var refreshNotice: some View {
+        if let message = store.refreshNotice {
+            let failures = store.refreshFailures
+            RouteLink { RefreshFailuresPage(failures: failures) } label: {
+                StatusNotice(text: message, chevron: true)
+            }
+            .panelCardButton(cornerRadius: 14)
+        }
+    }
+
     #if os(tvOS)
     /// Apple TV's library: every section on one page, under the hero and the chips that pick them. iPhone, iPad and Mac
     /// open on `overview` instead; Apple TV keeps this page, as alerts and sheets on pushed pages hang tvOS 27 (#272).
@@ -180,7 +244,7 @@ struct SourcesLibraryView: View {
                             refresh: store.hasRefreshableSources ? { Task { await store.refreshSubscriptions() } } : nil)
                 .id("library.top")
                 // A failed add or refresh; a good one shows in the cards themselves.
-                if let message = store.importError ?? store.refreshNotice { StatusNotice(text: message) }
+                sourceNotice
                 sections(groups: groups, collections: collections, sites: sites)
             }
             .pageContainer()
@@ -401,7 +465,7 @@ struct SourcesLibraryView: View {
                                    refresh: store.hasRefreshableSources ? { Task { await store.refreshSubscriptions() } } : nil,
                                    add: openAdd)
                     // A failed add or refresh; a good one shows on the cards themselves.
-                    if let message = store.importError ?? store.refreshNotice { StatusNotice(text: message) }
+                    sourceNotice
                     overviewSubscriptions.padding(.top, OverviewMetrics.sectionGap)
                     overviewLibrary(sourceCount: sites.count).padding(.top, OverviewMetrics.sectionGap)
                 }
@@ -449,7 +513,7 @@ struct SourcesLibraryView: View {
         libraryScroll(refreshes: page == .subscriptions || page == .off) {
             switch page {
             case .subscriptions, .off:
-                if let message = store.refreshNotice { StatusNotice(text: message) }
+                refreshNotice
                 let groups = store.sourceGroups(includeHidden: false)
                 subscriptionSection(groups: groups, collections: libraryCollections(groups))
             case .drives: driveSection

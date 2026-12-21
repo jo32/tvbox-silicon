@@ -274,7 +274,7 @@ import TVCore
         reloadSources()
     }
     /// Downloads every list again; one that fails keeps its last copy.
-    func refreshLists() async -> Int {
+    func refreshLists() async -> [SourceRefresh.Failure] {
         let failures = await NovelSources.shared.refreshAll()
         reloadSources()
         return failures

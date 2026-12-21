@@ -488,6 +488,10 @@ private func songs(_ runtime: MusicExtensionRuntime, _ item: MusicExtension, _ s
     #expect(library.item(file.id)?.enabled == false && library.item(file.id)?.origin == nil)
     let broken = ScriptedTransport { _ in Data("function getConfig() {}".utf8) }
     await #expect(throws: TVError.self) { try await library.update(item.id, runtime: runtime, transport: broken) }
+    let failures = await library.refreshAll(transport: ScriptedTransport { _ in throw URLError(.timedOut) })
+    #expect(failures.map(\.name) == [update.item.name])
+    #expect(failures.first?.kind == L10n.text("Music Extension"))
+    #expect(failures.first?.reason == L10n.text("It took too long to answer."))
     #expect(library.item(item.id) == update.item)
     #expect(try await library.script(for: update.item) == newer)
 }

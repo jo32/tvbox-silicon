@@ -157,16 +157,18 @@ struct LivePluginsView: View {
         guard !updating else { return }
         updating = true
         Task {
-            var failed = 0
+            var failed: [SourceRefresh.Failure] = []
             for (id, entry) in updates {
                 guard let current = LivePlugins.shared.installed(id), let source = current.source,
                       LivePlugins.hasUpdate(entry, for: current) else { continue }
                 do {
                     try await LivePlugins.shared.install(entry, from: source)
                     updates[id] = nil
-                } catch { failed += SourceRefresh.failure("plugins", error) }
+                } catch {
+                    if let failure = SourceRefresh.failure(.livePlugin, name: current.name, error) { failed.append(failure) }
+                }
             }
-            failure = SourceRefresh.notice(failed)
+            failure = SourceRefresh.detailedNotice(failed)
             updating = false
         }
     }

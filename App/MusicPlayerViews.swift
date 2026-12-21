@@ -1468,8 +1468,8 @@ struct MusicScrubber: View {
         Task {
             let failures = await LXSourceLibrary.shared.refreshAll()
             reload()
-            failed = failures > 0
-            message = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
+            failed = !failures.isEmpty
+            message = SourceRefresh.detailedNotice(failures) ?? L10n.text("Refreshed.")
             busy = false
         }
     }
@@ -1709,8 +1709,8 @@ struct MusicLXSourcesSection: View {
         Task {
             let failures = await MusicExtensionLibrary.shared.refreshAll()
             reload()
-            failed = failures > 0
-            message = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
+            failed = !failures.isEmpty
+            message = SourceRefresh.detailedNotice(failures) ?? L10n.text("Refreshed.")
             changed()
             busy = false
         }
@@ -1726,9 +1726,10 @@ struct MusicLXSourcesSection: View {
                 message = result.changed ? L10n.text("Updated “%@”.", result.item.name) : L10n.text("“%@” is up to date.", item.name)
                 if result.changed { changed() }
             } catch {
-                SourceRefresh.failure("music extension", error)
-                failed = true
-                message = L10n.text("%@ could not be refreshed; its last copy stays in use.", item.name)
+                if let failure = SourceRefresh.failure(.musicExtension, name: item.name, error) {
+                    failed = true
+                    message = L10n.text("%@ could not be refreshed; its last copy stays in use.", item.name) + "\n" + failure.reason
+                }
             }
             busy = false
         }

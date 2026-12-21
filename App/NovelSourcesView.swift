@@ -161,7 +161,7 @@ struct NovelSourcesView: View {
 
     private func refresh() {
         refreshing = true
-        Task { refreshNotice = SourceRefresh.notice(await store.refreshLists()); refreshing = false }
+        Task { refreshNotice = SourceRefresh.detailedNotice(await store.refreshLists()); refreshing = false }
     }
 }
 

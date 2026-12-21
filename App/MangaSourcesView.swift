@@ -24,7 +24,7 @@ struct MangaSourcesView: View {
         Task {
             let failures = await MangaSources.shared.refreshAll()
             store.reloadSources()
-            updateMessage = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
+            updateMessage = SourceRefresh.detailedNotice(failures) ?? L10n.text("Refreshed.")
             working = false
         }
     }

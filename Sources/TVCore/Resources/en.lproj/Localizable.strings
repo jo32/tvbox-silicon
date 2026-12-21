@@ -764,6 +764,13 @@
 "Not loaded yet" = "Not loaded yet";
 "This address lists %lld subscriptions. They were added switched off; turn on the ones you want." = "This address lists %lld subscriptions. They were added switched off; turn on the ones you want.";
 "%lld subscriptions could not be refreshed; their last copies stay in use." = "%lld subscriptions could not be refreshed; their last copies stay in use.";
+"Video Subscription" = "Video Subscription";
+"Book Source List" = "Book Source List";
+"Comic Source" = "Comic Source";
+"Comic Source Repository" = "Comic Source Repository";
+"Live Plugin" = "Live Plugin";
+"Live Plugin Source" = "Live Plugin Source";
+"The plugin script failed to load. %@" = "The plugin script failed to load. %@";
 "%lld sources could not be refreshed. Their last copies stay in use." = "%lld sources could not be refreshed. Their last copies stay in use.";
 "%@ could not be refreshed; its last copy stays in use." = "%@ could not be refreshed; its last copy stays in use.";
 "Responding normally" = "Responding normally";

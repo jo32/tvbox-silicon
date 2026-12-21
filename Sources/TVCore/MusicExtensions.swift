@@ -350,13 +350,15 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
     private func checkKey(_ id: String) -> String { Self.defaultsKey + ".checked." + id }
 
     public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch,
-                           transport: MusicTransport = URLSessionMusicTransport()) async -> Int {
-        var failures = 0
+                           transport: MusicTransport = URLSessionMusicTransport()) async -> [SourceRefresh.Failure] {
+        var failures: [SourceRefresh.Failure] = []
         for current in extensions {
             if Task.isCancelled { break }
             guard SourceRefresh.due(mode, address: current.origin, defaults: defaults, key: checkKey(current.id), installed: current.added) else { continue }
             do { try await update(current.id, transport: transport) }
-            catch { failures += SourceRefresh.failure("MusicExtension", error) }
+            catch {
+                if let failure = SourceRefresh.failure(.musicExtension, name: current.name, error) { failures.append(failure) }
+            }
         }
         return failures
     }

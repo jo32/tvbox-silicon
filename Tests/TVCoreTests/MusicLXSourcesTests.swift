@@ -499,6 +499,10 @@ private struct ScriptTransport: MusicTransport {
     await #expect(throws: TVError.self) {
         try await library.update(first.id, runtime: runtime, transport: ScriptTransport(script: "throw Error('bad')"))
     }
+    let failures = await library.refreshAll(transport: ScriptedTransport { _ in throw URLError(.timedOut) })
+    #expect(failures.map(\.name) == [updated.source.info.name])
+    #expect(failures.first?.kind == L10n.text("LX Music Source"))
+    #expect(failures.first?.reason == L10n.text("It took too long to answer."))
     #expect(try await library.script(for: updated.source) == newer)
     #expect(library.sources.first == updated.source)
     let file = try await library.add(script: fakeSource + "\n// file\n", origin: nil, runtime: runtime)
