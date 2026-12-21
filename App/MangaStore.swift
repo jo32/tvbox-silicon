@@ -24,7 +24,7 @@ import TVCore
     private(set) var history: [MangaLibrary.Progress] = []
     /// New chapters of the favorites (#1105).
     private(set) var updates = MangaUpdates()
-    private var checkingUpdates = false
+    private(set) var checkingUpdates = false
     /// Shown on the page that started it: a message from a source (UI.showMessage).
     var notice: String?
     /// Until when a site makes requests wait (拷贝漫画's "too many requests").
@@ -366,8 +366,10 @@ import TVCore
 
     /// Asks each favorite's source for its chapters, one comic after another, at most every six hours. Started when
     /// the Manga page shows; it carries on if the viewer leaves, so a check that began isn't wasted.
-    func checkUpdates() {
-        guard !checkingUpdates, updates.due(), !favorites.isEmpty else { return }
+    /// `force`: the viewer asked (the Favorites page's refresh), so the six-hour wait doesn't apply and
+    /// every favorite is asked, not one rotating batch of forty.
+    func checkUpdates(force: Bool = false) {
+        guard !checkingUpdates, force || updates.due(), !favorites.isEmpty else { return }
         if let throttledUntil, throttledUntil > Date() { return }
         checkingUpdates = true
         let installed = Set(sources.map(\.key))
@@ -375,7 +377,7 @@ import TVCore
         // Rotate through the favorites 40 at a time: always taking the first 40 (newest first)
         // meant older favorites were never checked for new chapters at all.
         let start = all.isEmpty ? 0 : (updates.nextCheck ?? 0) % all.count
-        let comics = (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
+        let comics = force ? all : (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
         let started = generation
         Task(priority: .utility) {
             var answered = 0
@@ -503,6 +505,9 @@ struct MangaCard: View {
     let comic: MangaComic
     var caption: String? = nil
     var showsSource = false
+    /// New chapters since the viewer last looked, badged on the cover's corner: the "%d new" caption
+    /// under the title is easy to walk past on a shelf of covers.
+    var newChapters = 0
     var body: some View {
         #if os(tvOS)
         // Watch Now's and Discover's card (WatchNowTVCover): a 2:3 cover the focus lift grows, and one line of title and
@@ -511,6 +516,7 @@ struct MangaCard: View {
         VStack(spacing: 5) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
+                .overlay(alignment: .topTrailing) { newBadge }
             VStack(spacing: 0) {
                 Text(comic.title).font(.system(size: 26))
                 Text(detail.isEmpty ? " " : detail).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
@@ -523,6 +529,7 @@ struct MangaCard: View {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(alignment: .topTrailing) { newBadge }
             VStack(alignment: .leading, spacing: 2) {
                 Text(comic.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
@@ -536,13 +543,27 @@ struct MangaCard: View {
     }
 }
 
+extension MangaCard {
+    @ViewBuilder private var newBadge: some View {
+        if newChapters > 0 {
+            Text(L10n.text("%d new", newChapters))
+                .font(.caption2.weight(.bold)).foregroundStyle(.white)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(.red, in: Capsule())
+                .padding(6)
+                .accessibilityLabel(L10n.text("%d new", newChapters))
+        }
+    }
+}
+
 /// Opens a comic's page.
 struct MangaComicLink: View {
     let comic: MangaComic
     var caption: String? = nil
     var showsSource = false
+    var newChapters = 0
     var body: some View {
-        RouteLink { MangaDetailView(comic: comic) } label: { MangaCard(comic: comic, caption: caption, showsSource: showsSource) }
+        RouteLink { MangaDetailView(comic: comic) } label: { MangaCard(comic: comic, caption: caption, showsSource: showsSource, newChapters: newChapters) }
             .cardButton()
     }
 }
@@ -567,6 +588,8 @@ struct MangaShelfRow<Content: View>: View {
     let comics: [MangaComic]
     var captions: [String: String] = [:]
     var showsSource = false
+    /// New-chapter counts by comic identity, badged on the covers (the Favorites shelf).
+    var newChapters: [String: Int] = [:]
     var route: Route? = nil
     let link: (MangaComic) -> Content
     @Environment(\.openRoute) private var openRoute
@@ -581,7 +604,7 @@ struct MangaShelfRow<Content: View>: View {
         #if os(tvOS)
         // Watch Now's rail: its heading, covers that lift, and See All waiting at the start of the row.
         WatchNowTVRail(title: title, seeAll: route.map { WatchNowTVSeeAll(height: WatchNowTVCover.height, route: $0) }, gutter: gutter) {
-            ForEach(comics) { comic in
+            ForEach(comics, id: \.identity) { comic in
                 link(comic)
                     .frame(width: MangaLayout.cardWidth)
             }
@@ -597,7 +620,7 @@ struct MangaShelfRow<Content: View>: View {
     private var row: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: Layout.cardSpacing) {
-                ForEach(comics) { comic in
+                ForEach(comics, id: \.identity) { comic in
                     link(comic)
                         .frame(width: MangaLayout.cardWidth)
                 }
@@ -613,13 +636,16 @@ struct MangaShelfRow<Content: View>: View {
 
 /// Shelves that only open comics keep the default link; others can add their own content (a removal menu, say).
 extension MangaShelfRow where Content == MangaComicLink {
-    init(title: String, comics: [MangaComic], captions: [String: String] = [:], showsSource: Bool = false, route: Route? = nil) {
+    init(title: String, comics: [MangaComic], captions: [String: String] = [:], showsSource: Bool = false,
+         newChapters: [String: Int] = [:], route: Route? = nil) {
         self.title = title
         self.comics = comics
         self.captions = captions
         self.showsSource = showsSource
+        self.newChapters = newChapters
         self.route = route
-        self.link = { comic in MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource) }
+        self.link = { comic in MangaComicLink(comic: comic, caption: captions[comic.identity], showsSource: showsSource,
+                                               newChapters: newChapters[comic.identity] ?? 0) }
     }
 }
 
@@ -640,7 +666,7 @@ struct MangaShelfPage: View {
         ScrollView {
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(shown) { MangaComicLink(comic: $0) }
+                ForEach(shown, id: \.identity) { MangaComicLink(comic: $0) }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
@@ -672,9 +698,9 @@ struct MangaComicGrid: View {
     var body: some View {
         VStack(spacing: 0) {
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(comics) { comic in
+                ForEach(comics, id: \.identity) { comic in
                     MangaComicLink(comic: comic)
-                        .onAppear { if comic.id == comics.last?.id { Task { await more() } } }
+                        .onAppear { if comic.identity == comics.last?.identity { Task { await more() } } }
                 }
             }
             .padding(.horizontal, Layout.gutter)
@@ -721,8 +747,8 @@ struct MangaComicGrid: View {
         do {
             let page = try await load(comics.isEmpty ? nil : next)
             guard gen == generation else { return }
-            let known = Set(comics.map(\.id))
-            let fresh = page.comics.filter { !known.contains($0.id) }
+            let known = Set(comics.map(\.identity))
+            let fresh = page.comics.filter { !known.contains($0.identity) }
             if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
             guard gen == generation else { return }
             comics += fresh

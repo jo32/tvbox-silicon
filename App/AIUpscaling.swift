@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreImage
 import Metal
 import SwiftUI
 #if canImport(UIKit)
@@ -175,11 +176,27 @@ enum MangaPageUpscaling: String, CaseIterable, Identifiable, Sendable {
 
     /// What separates decoded pages in the reader's cache: the choice, and Waifu2x's denoise level with it.
     static var cacheTag: String {
-        current == .waifu2x ? "waifu2x-\(Waifu2xDenoise.current.rawValue)" : current.rawValue
+        let base = current == .waifu2x ? "waifu2x-\(Waifu2xDenoise.current.rawValue)" : current.rawValue
+        return MangaMosaicSmoothing.isOn ? base + "-smooth" : base
     }
 
     /// Any GPU at all: pictures don't need the video pipeline's OS 26.
     static let available: Bool = MTLCreateSystemDefaultDevice() != nil
+}
+
+/// Softens the hard square edges of mosaic censor blocks on comic pages. It only smooths: nothing under a
+/// block is recovered, and the whole page softens a little with it, so it is off unless chosen.
+enum MangaMosaicSmoothing {
+    static let key = "manga.mosaicSmooth"
+    static var isOn: Bool { UserDefaults.standard.bool(forKey: key) }
+}
+
+/// The reader menu's switch for `MangaMosaicSmoothing`, under the Upscale Pages choice.
+struct MangaMosaicSmoothingToggle: View {
+    @StoredSetting(MangaMosaicSmoothing.key) private var smooth = false
+    var body: some View {
+        Toggle(isOn: $smooth) { Label(L10n.text("Smooth Mosaic Blocks"), menuIcon: "wand.and.sparkles") }
+    }
 }
 
 /// The player's own Sharper Picture control: Off, or which upscaler (Apple, Anime4K, Waifu2x), the same two settings
@@ -252,51 +269,74 @@ struct PlayerUpscalerMenu: View {
 /// anyway). A page waits for its models to download, shown as it is meanwhile.
 actor MangaPageEnhancer {
     static let shared = MangaPageEnhancer()
+    private lazy var context = CIContext()
     private var engine: AIUpscaleEngine?
     /// Runs by picture: a page turned to while it is being upscaled ahead waits for that run rather than starting another.
     private var running: [ObjectIdentifier: Task<CGImage?, Never>] = [:]
 
     /// `image` upscaled to the `width` the reader decodes pages at (the screen and room to zoom) with the reader's choice, or nil when it needs none, isn't
     /// chosen, or can't be done (the model download failed; too big a page).
-    func enhance(_ image: CGImage, width: CGFloat) async -> CGImage? {
+    func enhance(_ image: CGImage, width: CGFloat, tag: String) async -> CGImage? {
         let id = ObjectIdentifier(image)
         if let run = running[id] { return await run.value }
-        let run = Task { await self.run(image, width: width) }
+        let run = Task { await self.run(image, width: width, tag: tag) }
         running[id] = run
         let result = await run.value
         running[id] = nil
         return result
     }
 
-    private func run(_ image: CGImage, width: CGFloat) async -> CGImage? {
-        guard let upscaler = MangaPageUpscaling.current.upscaler, width > 0,
-              CGFloat(image.width) < width * 0.85, image.width * image.height <= 3_000_000 else { return nil }
+    private func run(_ image: CGImage, width: CGFloat, tag: String) async -> CGImage? {
+        guard tag == MangaPageUpscaling.cacheTag, width > 0, image.width * image.height <= 3_000_000 else { return nil }
+        // Smoothing first, so an upscaler sharpens the softened blocks instead of their hard edges. It runs
+        // whether or not upscaling does, and on pages already screen-sized that upscaling would skip.
+        let page = MangaMosaicSmoothing.isOn ? smoothed(image) ?? image : image
+        guard let upscaler = MangaPageUpscaling.current.upscaler,
+              CGFloat(page.width) < width * 0.85 else {
+            return page === image ? nil : page
+        }
         let ids = upscaler.chosenModels(for: .pages)
         do {
             // The first page after choosing an upscaler waits for its model (shown as it is meanwhile); the pages
             // waiting with it share the one download.
             var files = ids.compactMap(AIUpscaleModels.installed)
             if files.count != ids.count { files = try await AIUpscaleModels.shared.prepare(ids) }
-            guard MangaPageUpscaling.current.upscaler == upscaler else { return nil }
+            guard tag == MangaPageUpscaling.cacheTag else { return nil }
             if engine == nil { engine = try AIUpscaleEngine() }
             guard let engine else { return nil }
             let start = ContinuousClock.now
-            var result = try engine.upscale(image, models: files)
+            var result = try engine.upscale(page, models: files)
             // A page under half the screen's width (old 600 px scans on a 1290 px phone) goes through twice.
             if CGFloat(result.width) < width * 0.75, result.width * result.height <= 6_000_000 {
                 result = try engine.upscale(result, models: files)
             }
-            guard Self.looksAlike(result, image) else {
+            guard Self.looksAlike(result, page) else {
                 Diagnostics.shared.record(.warning, "manga", "page upscaling with \(ids.joined(separator: "+")) gave a different picture, page kept as it is")
-                return nil
+                return page === image ? nil : page
             }
             let shown = Self.scaled(result, toWidth: min(width, CGFloat(result.width)))
-            Diagnostics.shared.record(.debug, "manga", "upscaled page \(image.width)x\(image.height) to \(result.width)x\(result.height) with \(ids.joined(separator: "+")) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])))")
+            Diagnostics.shared.record(.debug, "manga", "upscaled page \(page.width)x\(page.height) to \(result.width)x\(result.height) with \(ids.joined(separator: "+")) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])))")
             return shown
         } catch {
             Diagnostics.shared.record(.warning, "manga", "page upscaling failed: \(Diagnostics.describe(error))")
-            return nil
+            return page === image ? nil : page
         }
+    }
+
+    /// The page with mosaic block edges softened: edge-preserving noise reduction keeps lines and lettering,
+    /// and a little gaussian blur blended over it takes the square corners off flat blocks. One Core Image
+    /// pass at the decoded size, on the same one-at-a-time queue as upscaling, so turning pages waits no
+    /// longer than it already does for a sharper page; the result is kept in the reader's decoded cache.
+    private func smoothed(_ image: CGImage) -> CGImage? {
+        let input = CIImage(cgImage: image)
+        guard let reduced = CIFilter(name: "CINoiseReduction", parameters: [
+            kCIInputImageKey: input, "inputNoiseLevel": 0.09, "inputSharpness": 0.35])?.outputImage,
+              let blurred = CIFilter(name: "CIGaussianBlur", parameters: [
+            kCIInputImageKey: reduced, kCIInputRadiusKey: min(6, max(2, Double(image.width) / 220))])?.outputImage,
+              let blended = CIFilter(name: "CIDissolveTransition", parameters: [
+            kCIInputImageKey: reduced, kCIInputTargetImageKey: blurred, kCIInputTimeKey: 0.35])?.outputImage
+        else { return nil }
+        return context.createCGImage(blended.cropped(to: input.extent), from: input.extent)
     }
 
     /// A result whose average colour is far from the page's is a failed run (a black page from a GPU or Neural Engine
@@ -488,6 +528,7 @@ struct MangaPageUpscalingPicker: View {
             ForEach(MangaPageUpscaling.allCases) { Text($0.title).tag($0) }
         }
         if current == .waifu2x { Waifu2xDenoisePicker() }
+        MangaMosaicSmoothingToggle()
     }
 
     private func prepare(_ choice: MangaPageUpscaling) {

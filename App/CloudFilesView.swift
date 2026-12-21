@@ -291,6 +291,7 @@ struct CloudFolderView: View {
                             CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }) {
                                 CloudFolderView(drive: drive, folder: file.id, name: file.name, parentTitle: parent, inheritsPosters: true)
                             }
+                            .contextMenu { if file.isFolder { comicLibraryButton(file) } }
                         }
                     }
                 }
@@ -302,6 +303,13 @@ struct CloudFolderView: View {
         #if os(iOS)
         .refreshable { await load() }
         #endif
+    }
+
+    private func comicLibraryButton(_ file: CloudFile) -> some View {
+        Button(L10n.text(CloudComicLibraries.shared.contains(drive: drive, folder: file.id)
+                         ? "Remove Comic Library" : "Add as Comic Library"), menuIcon: "books.vertical") {
+            CloudComicLibraries.shared.toggle(drive: drive, folder: file.id, name: file.name)
+        }
     }
 
     @ViewBuilder private func row(_ file: CloudFile, in files: [CloudFile]) -> some View {
@@ -320,6 +328,7 @@ struct CloudFolderView: View {
                         Button(L10n.text("Read as Comic"), menuIcon: "book") {
                             comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
                         }
+                        comicLibraryButton(file)
                         // The folder's audio files, listed when a playlist is picked (#7896).
                         MusicPlaylistMenu(tracks: [], load: { [drive] in
                             (try? await MusicCloudFiles.tracks(inFolder: file.id, of: drive)) ?? []

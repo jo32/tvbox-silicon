@@ -47,6 +47,10 @@ final class SerializedPluginWorker: @unchecked Sendable {
     /// A search's limit once the plugin runtime is warm (#2865); nil = `timeout`. Cold startup keeps `timeout`,
     /// which also covers preparing the JVM.
     private let searchTimeout: TimeInterval?
+    /// An interactive call's limit once the plugin runtime is warm; nil = `timeout`. The host stops
+    /// a spider at its own deadline (150 s at most), so a warm caller need not wait out the cold
+    /// startup allowance when Java ignores that deadline.
+    private let interactiveTimeout: TimeInterval?
     private let maximumPending: Int
     /// Searches at once, read as each call queues or ends, so a changed setting (`SearchWidths`) applies at once.
     private let searchWidth: @Sendable () -> Int
@@ -55,11 +59,11 @@ final class SerializedPluginWorker: @unchecked Sendable {
     private var pending: [Work] = []
     private var running: [Work] = []
 
-    init(timeout: TimeInterval = 900, searchTimeout: TimeInterval? = nil, maximumPending: Int = 2, width: @autoclosure @escaping @Sendable () -> Int = 5,
+    init(timeout: TimeInterval = 900, searchTimeout: TimeInterval? = nil, interactiveTimeout: TimeInterval? = nil, maximumPending: Int = 2, width: @autoclosure @escaping @Sendable () -> Int = 5,
          interactiveWidth: Int = 2,
          abandon: (@Sendable (String, String) -> Void)? = nil,
          execute: @escaping @Sendable (String, String) -> Result<String, Error>) {
-        self.timeout = timeout; self.searchTimeout = searchTimeout; self.maximumPending = maximumPending
+        self.timeout = timeout; self.searchTimeout = searchTimeout; self.interactiveTimeout = interactiveTimeout; self.maximumPending = maximumPending
         self.searchWidth = width; self.interactiveWidth = max(1, interactiveWidth)
         self.abandon = abandon; self.execute = execute
     }
@@ -92,9 +96,10 @@ final class SerializedPluginWorker: @unchecked Sendable {
                 let work = Work(resources: resources, json: json, search: search)
                 work.waiters[id] = continuation; work.startHandlers[id] = onStart; pending.append(work)
                 scheduleLocked()
-                if search, pending.last === work {
-                    DispatchQueue.global().asyncAfter(wallDeadline: .now() + searchLimit) { [weak self, weak work] in
-                        if let work { self?.expireQueuedSearch(work) }
+                if pending.last === work {
+                    let limit = limit(search: search)
+                    DispatchQueue.global().asyncAfter(wallDeadline: .now() + limit) { [weak self, weak work] in
+                        if let work { self?.expireQueued(work) }
                     }
                 }
                 lock.unlock()
@@ -126,11 +131,14 @@ final class SerializedPluginWorker: @unchecked Sendable {
         }
     }
 
-    private var searchLimit: TimeInterval { PluginPreparation.runtimeReady ? (searchTimeout ?? timeout) : timeout }
+    private func limit(search: Bool) -> TimeInterval {
+        guard PluginPreparation.runtimeReady else { return timeout }
+        return (search ? searchTimeout : interactiveTimeout) ?? timeout
+    }
 
     /// A timed-out plugin can still occupy its native slot. Bound the wait for a slot too (#8400),
     /// without charging a source that never ran or interrupting one that has since started.
-    private func expireQueuedSearch(_ work: Work) {
+    private func expireQueued(_ work: Work) {
         lock.lock()
         guard let index = pending.firstIndex(where: { $0 === work }) else { lock.unlock(); return }
         pending.remove(at: index)
@@ -203,10 +211,11 @@ final class SerializedPluginWorker: @unchecked Sendable {
         lock.unlock()
         // Only native execution moves a caller out of the Swift queue, including joined callers.
         for handler in startHandlers { handler() }
-        // A search has a 60 s host deadline; once Java is warm, a plugin ignoring it must not keep its callers
-        // waiting the full 900 s (#2865): they fail and the host hears `cancel` sooner. The slot itself stays
-        // taken until Java returns (`expire`). Cold startup still gets the long timeout for JVM preparation.
-        let limit = work.search ? searchLimit : timeout
+        // Host deadlines run 60-150 s; once Java is warm, a plugin ignoring its deadline must not keep its
+        // callers waiting the full 900 s (#2865, searches first): they fail and the host hears `cancel` sooner.
+        // The slot itself stays taken until Java returns (`expire`). Cold startup still gets the long timeout
+        // for JVM preparation.
+        let limit = limit(search: work.search)
         let timer = DispatchWorkItem { [self, work] in expire(work, after: limit) }
         DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: timer)
         let result = execute(work.resources, abandon == nil ? work.json : Self.tagged(work.json, id: work.id))
