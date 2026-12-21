@@ -156,9 +156,7 @@ struct MangaSourceBrowse: View {
     /// The cover-header batch behind the shelves shown, cancelled when they are replaced.
     @State private var shelfPrepareTask: Task<Void, Never>?
     private var loadingShelves: Bool { shelfRequest != nil }
-    private func shelfKey(_ page: Int) -> String {
-        "\(source)|\(revision)|\(page)|\(keptGrids.generation(source))|\(keptGrids.profileGeneration)"
-    }
+    private func shelfKey(_ page: Int) -> String { "\(sourceID)|\(page)" }
     private var shelves: [MangaShelf] {
         keptGrids.state(for: shelfKey(page))?.shelves ?? (shownShelves?.key == shelfKey(page) ? shownShelves?.shelves ?? [] : [])
     }
@@ -168,7 +166,9 @@ struct MangaSourceBrowse: View {
     /// The source (and its revision) the state above belongs to. This view keeps one identity across
     /// sources — it holds the switch menu, and tearing its host down while the menu dismisses froze
     /// the page — so a new source resets the state instead of rebuilding the view.
-    private var sourceID: String { shelfKey(-1) }
+    private var sourceID: String {
+        "\(source)|\(revision)|\(keptGrids.generation(source))|\(keptGrids.profileGeneration)"
+    }
     @State private var loadedSource: String?
     private var info: MangaSourceInfo? { loadedSource == sourceID ? loadedInfo : nil }
 

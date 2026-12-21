@@ -744,7 +744,12 @@ struct MangaComicGrid: View {
             }
             await reset()
         }
-        .onDisappear { cancelPreparations() }
+        .onDisappear {
+            // A Load More task can outlive this grid and start another cover batch.
+            generation += 1
+            loading = false
+            cancelPreparations()
+        }
     }
 
     @ViewBuilder private var footer: some View {
