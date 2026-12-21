@@ -4662,3 +4662,7 @@
 "Holiday Subscriptions" = "祝日のサブスクリプション";
 "Holiday Picks" = "祝日のおすすめ";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。";
+"Edit ext" = "ext を編集";
+"The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed." = "このソースの ext を JSON で編集します。キーチェーンにこのソース専用で保存され、保存するとすぐに反映されます。購読ファイルは変更しません。";
+"Use the Subscription's Value" = "購読の元の値に戻す";
+"Enter valid JSON." = "有効な JSON を入力してください。";

@@ -4660,3 +4660,7 @@
 "Holiday Subscriptions" = "节日订阅";
 "Holiday Picks" = "节日片单";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "在圣诞、新年、春节等节日期间，App 会换上节日的配色和装饰，节日过后恢复你的主题。在下方选择一个主题，可在下个节日前关闭当前节日主题。";
+"Edit ext" = "编辑 ext";
+"The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed." = "以 JSON 编辑该源的 ext。只保存在钥匙串中并仅用于此源，保存后立即生效；不会改动订阅文件。";
+"Use the Subscription's Value" = "恢复订阅原值";
+"Enter valid JSON." = "请输入有效的 JSON。";

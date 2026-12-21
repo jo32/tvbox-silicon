@@ -289,6 +289,17 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
     public func hash(into hasher: inout Hasher) { hasher.combine(key) }
 }
 
+extension Site {
+    /// This source with its `ext` replaced (`SourceExtOverrides`, #5071); nil removes the `ext` field. Everything
+    /// else — key, name, api, raw fields — stays as it was.
+    public func replacingExtension(with ext: JSONValue?) -> Site {
+        var fields = raw
+        if let ext { fields["ext"] = ext } else { fields.removeValue(forKey: "ext") }
+        return Site(key: key, name: name, type: type, api: api, raw: fields, provenance: provenance,
+                    detectedRuntime: detectedRuntime, ownName: ownName, note: note)
+    }
+}
+
 public struct LiveSource: Identifiable, Codable, Hashable, Sendable {
     public let name: String
     public let url: URL

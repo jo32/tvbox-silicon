@@ -39,6 +39,8 @@ import TVCore
     private(set) var sourceFolders: SourceFolders
     /// The viewer's names and notes for sources (#7202), shown in the merged subscription.
     private(set) var sourceAliases: SourceAliases
+    /// The viewer's own `ext` for sources (#5071), kept in the Keychain and applied to the merged subscription.
+    private(set) var sourceExtOverrides: SourceExtOverrides
     /// Check Sources (#3626): kept here so a check goes on while its page is closed.
     let sourceCheck = SourceCheck()
     /// Keeps the viewer's library the same on their other devices; nil for tests and QA's isolated data. Only the main
@@ -490,6 +492,7 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         sourceAliases = SourceAliases(defaults: library.playback)
+        sourceExtOverrides = SourceExtOverrides()
         cloudSync = defaults === UserDefaults.standard && !Self.isolated(defaults) ? CloudSync() : nil
         podcasts = PodcastLibrary(store: defaults === UserDefaults.standard && !Self.isolated(defaults) ? Self.openPodcastStore() : nil)
         let profileFavorites = Favorites(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
@@ -554,6 +557,7 @@ import TVCore
         // A liked song keeps the cover and catalogs found for it while it played (#3865).
         music.trackWidened = { [weak self] track in self?.favorites.widen(track) }
         watchSourceAliases()
+        watchSourceExtOverrides()
         if profile.isMain { setUpCloudSync() } else { cloudSync?.isSuspended = true }
         // The launch page (#1673), now that every list that hides a section is read.
         section = openingSection
@@ -648,6 +652,7 @@ import TVCore
         sourceOrder = SourceOrder(defaults: library.playback)
         sourceFolders = SourceFolders(defaults: library.playback)
         sourceAliases = SourceAliases(defaults: library.playback)
+        sourceExtOverrides = SourceExtOverrides()
         favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
@@ -668,6 +673,7 @@ import TVCore
         launchSection = Self.savedLaunchSection(defaults.string(forKey: "launchSection"))
         section = openingSection
         watchSourceAliases()
+        watchSourceExtOverrides()
         if profile.isMain { setUpCloudSync() }
         cloudSync?.isSuspended = !profile.isMain
         Diagnostics.shared.record(.info, "profile", "opened \(profile.isMain ? "main" : "other") profile")
@@ -1336,6 +1342,7 @@ import TVCore
         sourceOrder.moveOrigin(from: old, to: new)
         sourceFolders.moveOrigin(from: old, to: new)
         sourceAliases.moveOrigin(from: old, to: new)
+        sourceExtOverrides.moveOrigin(from: old, to: new)
         SourceHealth.shared.moveOrigin(from: old, to: new)
         playbackHistory.moveOrigin(from: old, to: new)
         favorites.moveOrigin(from: old, to: new)
@@ -2029,7 +2036,7 @@ import TVCore
         // Only an explicitly enabled subscription may supply service metadata. Ignore the old automatic cache.
         CloudSources.current = enabled.first(where: CloudSources.accepts)
         // Sources under the viewer's own names (#7202), so every place that names one says it.
-        subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins().withAliases(sourceAliases)
+        subscription = Subscription.merge(enabled)?.withCloudFiles().withLivePlugins().withExtOverrides(sourceExtOverrides).withAliases(sourceAliases)
         HostRedirects.shared.update(subscription?.hostRedirects ?? [])
         EncryptedDNS.shared.update(subscription?.dohProviders ?? [])
         refreshOtherProfileExtras()
@@ -2058,6 +2065,10 @@ import TVCore
     /// A source renamed here or on another device shows under its new name at once.
     private func watchSourceAliases() {
         sourceAliases.onUpdate = { [weak self] in self?.rebuildSubscription(resetting: false) }
+    }
+    /// A source's edited ext shows at once, like a new name (#5071).
+    private func watchSourceExtOverrides() {
+        sourceExtOverrides.onUpdate = { [weak self] in self?.rebuildSubscription(resetting: false) }
     }
     private func refreshCloudFilesSources() {
         guard let subscription, subscription.sites.filter(\.isCloudFiles) != CloudFilesSource.sites() else { return }
