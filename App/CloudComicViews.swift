@@ -208,7 +208,7 @@ struct CloudComicLibrariesShelf: View {
 struct CloudComicLibraryView: View {
     let library: CloudComicLibrary
     @State private var files: [CloudFile]?
-    @State private var failure: String?
+    @State private var failure: Error?
     @State private var comicRequest: CloudComicRequest?
 
     private var drive: CloudFilesDrive? { CloudFiles.drive(key: library.drive) }
@@ -220,7 +220,15 @@ struct CloudComicLibraryView: View {
     }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            if (failure as? CloudFilesError) == .passwordRequired {
+                CloudFolderPassword(name: library.name) { password in await load(password: password) }
+            } else if let failure {
+                EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"),
+                             message: failure.localizedDescription, action: L10n.text("Retry"), fills: files == nil) {
+                    Task { await load() }
+                }
+            }
             if let drive, let files {
                 let comics = Self.comics(files)
                 if comics.isEmpty {
@@ -249,12 +257,7 @@ struct CloudComicLibraryView: View {
                     .refreshable { await load() }
                     #endif
                 }
-            } else if let failure {
-                EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"),
-                             message: failure, action: L10n.text("Retry"), fills: true) {
-                    Task { await load() }
-                }
-            } else {
+            } else if failure == nil {
                 ProgressView().appControlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -264,18 +267,20 @@ struct CloudComicLibraryView: View {
         .cloudComicReader($comicRequest)
     }
 
-    private func load() async {
+    private func load(password: String? = nil) async {
         guard let drive else {
-            failure = L10n.text("This file's drive is no longer in Cloud Files.")
+            failure = TVError.unsupported(L10n.text("This file's drive is no longer in Cloud Files."))
             return
         }
         do {
-            files = try await CloudFiles.list(drive, folder: library.folder)
+            files = try await CloudFiles.list(drive, folder: library.folder, password: password)
             failure = nil
         } catch is CancellationError {
+        } catch CloudFilesError.passwordRequired {
+            failure = CloudFilesError.passwordRequired
         } catch {
             Diagnostics.shared.failure("comics", "library", error)
-            failure = error.localizedDescription
+            failure = error
         }
     }
 }
