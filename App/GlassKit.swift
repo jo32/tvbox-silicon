@@ -731,7 +731,11 @@ struct Backdrop: View {
         // holiday theme scatters its ornaments over it.
         let theme = ColorThemes.shared.current
         ThemeCanvas(palette: theme.palette, dark: scheme == .dark)
-            .overlay { if let festival = theme.festival { FestivalOrnaments(style: festival, dark: scheme == .dark) } }
+            .overlay {
+                if let festival = theme.festival, Festivals.shared.drawsOrnaments(theme) {
+                    FestivalOrnaments(style: festival, dark: scheme == .dark)
+                }
+            }
             .ignoresSafeArea()
     }
 }

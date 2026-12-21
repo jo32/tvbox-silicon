@@ -37,6 +37,8 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         public var colors: Colors?
         /// An invitation above the holiday's picks. The app supplies the group's address.
         public var telegramInvite: TelegramInvite?
+        /// The holiday's look on the rest of the app, away from its own page. Without it the app's defaults apply.
+        public var appTheme: AppTheme?
         /// Films and shows for the holiday, as TMDB titles: they open on Discover's page, which finds them on the
         /// viewer's sources.
         public var picks: [Pick]?
@@ -63,6 +65,28 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
             self.subscriptions = subscriptions; self.platforms = platforms; self.channels = channels
             self.start = start; self.end = end
         }
+    }
+
+    /// The holiday's look on the app's other pages: its colour theme with ornaments over page backgrounds, and a snowfall
+    /// (confetti, sparks) over Watch Now once a launch. The Holidays page keeps its own look either way, and Settings ›
+    /// Color Theme › Holiday Themes still lets each viewer switch it on or off.
+    public struct AppTheme: Codable, Sendable, Equatable {
+        /// Where it is on unless the viewer changed Holiday Themes: `ios` (iPhone and iPad), `tvos`, `macos`. An empty
+        /// list means nowhere. Without it: everywhere but the Mac.
+        public var platforms: [String]?
+        /// The still flakes, sparkles or diamonds over page backgrounds (default true).
+        public var ornaments: Bool?
+        /// The fall over Watch Now once a launch (default true).
+        public var snowfall: Bool?
+
+        public init(platforms: [String]? = nil, ornaments: Bool? = nil, snowfall: Bool? = nil) {
+            self.platforms = platforms; self.ornaments = ornaments; self.snowfall = snowfall
+        }
+
+        /// Whether `platform` wears it by default, or nil when the feed leaves that to the app.
+        public func worn(on platform: String) -> Bool? { platforms.map { $0.contains(platform) } }
+
+        public static let platformNames: Set<String> = ["ios", "tvos", "macos"]
     }
 
     /// A clip at the top of the holiday's page, as Discover's hero shows a trailer: an MP4 (H.264 or HEVC) on our own
