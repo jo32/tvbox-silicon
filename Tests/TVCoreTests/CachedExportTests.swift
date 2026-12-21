@@ -55,3 +55,27 @@ import Testing
     #expect(!export.contains("DownloadItem"))
     #expect(!export.contains(": DownloadLibrary"))
 }
+
+@Test func cachedChapterPacksIntoACBZOfItsPages() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "cached-cbz-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let first = root.appending(path: "0001"), second = root.appending(path: "0002")
+    try Data([0xFF, 0xD8, 0xFF, 0x01]).write(to: first)
+    try Data("page two".utf8).write(to: second)
+    #expect(CachedExport.pageExtension(first) == "jpg")
+
+    let item = CachedExport(source: root, filename: "Comic - Chapter 1.cbz", entries: [
+        .init(source: first, name: "0001.jpg"),
+        .init(source: second, name: "0002.img"),
+    ])
+    let export = try await CachedExportWriter.prepare([item])
+    defer { export.cleanup() }
+    #expect(export.urls.map(\.lastPathComponent) == ["Comic - Chapter 1.cbz"])
+    let bytes = [UInt8](try Data(contentsOf: export.urls[0]))
+    #expect(Array(bytes[0..<4]) == [0x50, 0x4B, 0x03, 0x04])
+    let text = String(decoding: bytes, as: UTF8.self)
+    #expect(text.contains("0001.jpg") && text.contains("0002.img") && text.contains("page two"))
+    // End of central directory: two entries.
+    #expect(Array(bytes.suffix(22).prefix(4)) == [0x50, 0x4B, 0x05, 0x06])
+}

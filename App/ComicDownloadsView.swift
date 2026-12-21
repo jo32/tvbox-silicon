@@ -202,6 +202,7 @@ struct ComicDownloadsView: View {
     /// Inside the Downloads page, which has its own title.
     var embedded = false
     @State private var confirmsDeleteAll = false
+    @State private var exportRequest: CachedExportRequest?
     private var library: ComicDownloadLibrary { .shared }
 
     static var title: String { L10n.text("Cached Comics") }
@@ -215,11 +216,12 @@ struct ComicDownloadsView: View {
                                  message: L10n.text("Cache chapters from a comic's page to read them without a connection."))
                 }
                 ComicPendingSection(items: library.pending)
-                ComicCachedSection()
+                ComicCachedSection(exportRequest: $exportRequest)
             }
             .pageContainer()
         }
         .screenBackdrop()
+        .cachedExport($exportRequest)
         .task { library.forgetMissing() }
         .confirmationDialog(L10n.text("Delete all cached comics?"), isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
             Button(L10n.text("Delete Cached Items"), role: .destructive) { library.removeAll() }
@@ -356,6 +358,7 @@ private struct ComicPendingRow: View {
 
 /// The comics with cached chapters, each opening its chapters.
 private struct ComicCachedSection: View {
+    @Binding var exportRequest: CachedExportRequest?
     var body: some View {
         let library = ComicDownloadLibrary.shared
         let completed = Dictionary(grouping: library.completed, by: \.comic)
@@ -380,6 +383,10 @@ private struct ComicCachedSection: View {
                 }
                 .glassRow()
                 .contextMenu {
+                    Button(L10n.text("Export"), menuIcon: "square.and.arrow.up") {
+                        let items = CachedExport.chapters(chapters, comicTitle: entry.comic.title, in: library)
+                        if !items.isEmpty { exportRequest = CachedExportRequest(items: items) }
+                    }
                     Button(L10n.text("Delete from Cache"), menuIcon: "trash", role: .destructive) { library.remove(comic: entry.id) }
                 }
             }
@@ -405,6 +412,7 @@ struct ComicDownloadedComicView: View {
     let id: String
     @State private var reading: MangaReading?
     @State private var confirmsRemove = false
+    @State private var exportRequest: CachedExportRequest?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openRoute) private var openRoute
     private var library: ComicDownloadLibrary { .shared }
@@ -412,6 +420,7 @@ struct ComicDownloadedComicView: View {
     var body: some View {
         if let entry = library.comic(id: id) {
             content(entry)
+                .cachedExport($exportRequest)
                 .screenTitle(entry.comic.title)
                 .toolbar {
                     Button { confirmsRemove = true } label: { Image(systemName: "trash") }
@@ -440,7 +449,7 @@ struct ComicDownloadedComicView: View {
                 ComicDownloadedHeader(entry: entry, cached: cached, read: { open($0, in: entry) }).padding(.bottom, 16)
                 ComicPendingSection(items: chapters.filter(\.isPending))
                 ForEach(cached) { item in
-                    ComicCachedChapterRow(item: item, comic: entry.comic) { open(item, in: entry) }
+                    ComicCachedChapterRow(item: item, comic: entry.comic, exportRequest: $exportRequest) { open(item, in: entry) }
                 }
             }
             .pageContainer()
@@ -511,6 +520,7 @@ private struct CompactLabelStyle: LabelStyle {
 private struct ComicCachedChapterRow: View {
     let item: ComicDownload
     let comic: MangaComic
+    @Binding var exportRequest: CachedExportRequest?
     let open: () -> Void
 
     var body: some View {
@@ -532,6 +542,10 @@ private struct ComicCachedChapterRow: View {
         }
         .glassRow()
         .contextMenu {
+            Button(L10n.text("Export"), menuIcon: "square.and.arrow.up") {
+                let items = CachedExport.chapters([item], comicTitle: comic.title, in: ComicDownloadLibrary.shared)
+                if !items.isEmpty { exportRequest = CachedExportRequest(items: items) }
+            }
             Button(L10n.text("Delete from Cache"), menuIcon: "trash", role: .destructive) { ComicDownloadLibrary.shared.remove([item.id]) }
         }
     }
