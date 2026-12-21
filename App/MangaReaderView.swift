@@ -41,6 +41,11 @@ import TVCore
     /// Next Chapter seemed to do nothing while a site made requests wait, or after it refused (#1726).
     private var openings = 0
     var opening: Bool { openings > 0 }
+    /// Which `open` is current. Chapter fetches answer in whatever order the site pleases, so a slow
+    /// open (or the next chapter loading on at a chapter's end) could land after the viewer had already
+    /// jumped elsewhere and put its chapter over, or after, the one now being read. Only the latest
+    /// generation may write `loaded`/`position` or report its failure.
+    private var generation = 0
     /// The chapter and page the last failed `open` was for, which Try Again opens.
     private var failedOpen: (chapter: Int, page: Int)?
     var mode: MangaReaderMode { didSet { MangaStore.shared.setMode(mode, for: comic) } }
@@ -92,10 +97,13 @@ import TVCore
     func open(_ chapter: Int, page: Int = 0) async {
         failure = nil
         failedOpen = nil
+        generation += 1
+        let mine = generation
         openings += 1
         defer { openings -= 1 }
         do {
             let pages = try await fetch(chapter)
+            guard mine == generation else { return }
             loaded = [Chapter(index: chapter, pages: pages)]
             let start = page < 0 ? max(0, pages.count + page) : min(page, max(0, pages.count - 1))
             position = Position(chapter: chapter, page: start)
@@ -105,6 +113,7 @@ import TVCore
             prefetch()
             precacheNextChapter(after: chapter)
         } catch {
+            guard mine == generation else { return }
             failure = error.mangaMessage
             failedOpen = (chapter, page)
         }
@@ -125,16 +134,19 @@ import TVCore
     /// Appends the next chapter, for reading on without a break.
     func loadNext() async {
         guard let last = loaded.last, last.index + 1 < chapters.count, !loadingNext else { return }
+        let mine = generation
         loadingNext = true
         defer { loadingNext = false }
         do {
             let pages = try await fetch(last.index + 1)
+            guard mine == generation, loaded.last?.index == last.index else { return }
             nextFailure = nil
             loaded.append(Chapter(index: last.index + 1, pages: pages))
             release()
             precacheNextChapter(after: last.index + 1)
         } catch is CancellationError {
         } catch {
+            guard mine == generation, loaded.last?.index == last.index else { return }
             nextFailure = error.mangaMessage
         }
     }
