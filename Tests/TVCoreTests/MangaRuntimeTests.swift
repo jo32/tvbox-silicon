@@ -151,7 +151,7 @@ private enum UnscramblePage {
 /// kept-answer generation in `forgetKept`) must not be joined by the next caller, and its
 /// answer must not be published: it was fetched as whoever was signed in before (#8481).
 @Test func mangaFlightFromBeforeSignOutOrResetIsNotJoinedOrPublished() async {
-    var flights = MangaFlights<String>()
+    let flights = MangaFlights<String>()
     let before = MangaFlightKey(request: "src|comic", revision: "r1", generation: 0)
     let id = UUID()
     let task = Task { try await Task.sleep(for: .seconds(60)); return "signed-in answer" }
@@ -169,7 +169,7 @@ private enum UnscramblePage {
 /// The same for a revision that moves while a fetch is suspended (an update landing without
 /// a reset): the next caller asks the new script, and the old script's answer is not kept.
 @Test func mangaFlightFromBeforeRevisionChangeIsNotJoinedOrPublished() async {
-    var flights = MangaFlights<String>()
+    let flights = MangaFlights<String>()
     let before = MangaFlightKey(request: "src|explore|0", revision: "r1", generation: 0)
     let id = UUID()
     let task = Task { try await Task.sleep(for: .seconds(60)); return "old script answer" }
@@ -185,7 +185,7 @@ private enum UnscramblePage {
 /// fetch already asking, and a superseded fetch finishing removes only itself — never the
 /// fetch that replaced it (#8481).
 @Test func mangaFreshRetrySupersedesAndForgetPagesInvalidatesFlights() async {
-    var flights = MangaFlights<String>()
+    let flights = MangaFlights<String>()
     let key = MangaFlightKey(request: "src|comic|chapter", revision: "r1", generation: 0)
     let olderID = UUID()
     let older = Task { try await Task.sleep(for: .seconds(60)); return "older" }
@@ -204,4 +204,72 @@ private enum UnscramblePage {
     retry.cancel()
     _ = try? await older.value
     _ = try? await retry.value
+}
+
+/// Suspend a real runtime fetch at the plugin boundary. Replacement calls answer first.
+private actor MangaPluginGate {
+    private var pending: CheckedContinuation<Void, Never>?
+    private(set) var requests: [String] = []
+    let hold: Int
+    init(hold: Int) { self.hold = hold }
+
+    func request(_ params: [String: String]) async -> sending [String: Any] {
+        requests.append(params["op"] ?? "python")
+        let index = requests.count
+        if index == hold { await withCheckedContinuation { pending = $0 } }
+        let name = "answer-\(index)"
+        return ["id": "1", "packageName": "test", "name": name, "settings": [["key": "mode"]],
+                "pics": [name], "list": [["vod_id": "comic", "vod_name": name]]]
+    }
+
+    func wait() async {
+        while pending == nil { await Task.yield() }
+    }
+
+    func release() { pending?.resume(); pending = nil }
+}
+
+@Suite struct MangaRuntimeFlightTests {
+    enum Change: CaseIterable { case signOut, reset, revision, forget, retry, preferences, duringReplay }
+
+    @Test(arguments: Change.allCases)
+    func obsoleteAnswersNeverReachTheReader(_ change: Change) async throws {
+        let key = UUID().uuidString
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(key)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sources = MangaSources(root: root)
+        let data = MangaSourceData(folder: root, accounts: nil)
+        let extensionSource = change == .preferences || change == .duringReplay
+        sources.list = [MangaInstalledSource(key: key, name: key, version: "1", installed: Date(),
+                                             revision: "a", kind: extensionSource ? "tachiyomi" : "py")]
+        data.setSetting(key, "mode", "saved")
+        data.set(key, "account", "ok")
+        let gate = MangaPluginGate(hold: change == .duringReplay || change == .retry ? 2 : 1)
+        let runtime = MangaRuntime(sources: sources, sourceData: data) { await gate.request($0) }
+        @Sendable func read(fresh: Bool = false) async throws -> String? {
+            switch change {
+            case .preferences, .duringReplay: return try await runtime.info(key).name
+            case .forget: return try await runtime.pages(key, comic: "comic", chapter: nil).first
+            case .signOut, .revision: return try await runtime.explore(key, page: 0, cursor: nil).page.comics.first?.title
+            case .reset, .retry: return try await runtime.details(key, id: "comic", fresh: fresh).comic.title
+            }
+        }
+        if change == .retry { #expect(try await read() == "answer-1") }
+        let old = Task { try await read(fresh: change == .retry) }
+        await gate.wait()
+        switch change {
+        case .signOut: await runtime.signOut(key)
+        case .revision: sources.lock.withLock { sources.list[0].revision = "b" }
+        case .forget: await runtime.forgetPages(key, comic: "comic", chapter: nil)
+        case .retry: break
+        default: await runtime.reset(key)
+        }
+        let replacement = try await read(fresh: change == .retry)
+        await gate.release()
+        await #expect(throws: CancellationError.self) { try await old.value }
+        #expect(replacement == (change == .duringReplay || change == .retry ? "answer-3" : "answer-2"))
+        #expect(try await read() == replacement)
+        if change == .preferences { #expect(await gate.requests == ["info", "info", "preferences"]) }
+        if change == .duringReplay { #expect(await gate.requests == ["info", "preferences", "info", "preferences"]) }
+    }
 }

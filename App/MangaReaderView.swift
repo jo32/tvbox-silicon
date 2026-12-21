@@ -107,7 +107,8 @@ import TVCore
             save(force: true)
             prefetch()
             precacheNextChapter(after: chapter)
-        } catch {
+        } catch is CancellationError { return }
+        catch {
             guard mine == generation else { return }
             failure = error.mangaMessage
             failedOpen = (chapter, page)

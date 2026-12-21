@@ -219,7 +219,8 @@ struct MangaSourceBrowse: View {
             let loaded = try await MangaRuntime.shared.info(source)
             guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
             loadedInfo = loaded
-        } catch {
+        } catch is CancellationError { return }
+        catch {
             guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
             failure = error.mangaMessage
         }
@@ -375,7 +376,8 @@ struct MangaSourceBrowse: View {
             guard current() else { return }
             shelves = result.shelves
             loadedPage = requested
-        } catch {
+        } catch is CancellationError { return }
+        catch {
             guard current() else { return }
             // Not this page any more: going back to the page held before must fetch it again, not show
             // this failure as its shelves.
@@ -468,7 +470,9 @@ struct MangaCategoriesView: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        do { info = try await MangaRuntime.shared.info(source) }
+        catch is CancellationError { return }
+        catch { failure = error.mangaMessage }
     }
 }
 
@@ -584,7 +588,9 @@ struct MangaCategoryComicsView: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        do { info = try await MangaRuntime.shared.info(source) }
+        catch is CancellationError { return }
+        catch { failure = error.mangaMessage }
         if values.isEmpty, let info { values = MangaOptionRows.defaults(info.categoryOptions) }
     }
 }
@@ -651,7 +657,9 @@ struct MangaRankingView: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        do { info = try await MangaRuntime.shared.info(source) }
+        catch is CancellationError { return }
+        catch { failure = error.mangaMessage }
         if option == nil, let info { option = orderedOptions(info).first?.value }
     }
 }
@@ -850,7 +858,8 @@ struct MangaSearchView: View {
                 return page.comics
             }
             return (source, .success(comics))
-        } catch {
+        } catch is CancellationError { return (source, .success([])) }
+        catch {
             return (source, .failure(MangaSearchFailure(message: error.mangaMessage)))
         }
     }
@@ -951,7 +960,9 @@ struct MangaSourceResults: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        do { info = try await MangaRuntime.shared.info(source) }
+        catch is CancellationError { return }
+        catch { failure = error.mangaMessage }
         if values.isEmpty, let info { values = MangaOptionRows.defaults(info.searchOptions) }
     }
 }
