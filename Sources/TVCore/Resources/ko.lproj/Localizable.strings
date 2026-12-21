@@ -4771,3 +4771,9 @@
 "This source can’t be saved. Choose another source or reset to default." = "이 소스를 저장할 수 없습니다. 다른 소스를 선택하거나 기본값으로 재설정하세요.";
 "The plugin runtime is busy. Wait for the current source." = "플러그인 실행 환경이 사용 중입니다. 현재 소스의 처리가 끝날 때까지 기다려 주세요.";
 "The source took too long to respond." = "소스 응답 시간이 초과되었습니다.";
+"Turn on %@?" = "%@을(를) 켜겠습니까?";
+"Turn off %@?" = "%@을(를) 끄겠습니까?";
+"Move %@ to the top?" = "%@을(를) 맨 위로 옮기겠습니까?";
+"Rename “%@” to “%@”?" = "‘%@’의 이름을 ‘%@’(으)로 변경하겠습니까?";
+"Remove %@?" = "%@을(를) 삭제하겠습니까?";
+"Install %@?" = "%@을(를) 설치하겠습니까?";

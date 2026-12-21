@@ -341,7 +341,12 @@ struct MangaRepositoryView: View {
                 }
                 SettingsGroup(footer: entries.contains { ["jar", "apk"].contains($0.address.pathExtension.lowercased()) }
                     ? L10n.text("Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed.")
-                    : nil) { ForEach(shown) { tvRow($0) } }
+                    : nil) {
+                    if missing.count > 1 {
+                        TVSettingsAction(title: L10n.text("Install All (%lld)", missing.count), busy: !busy.isEmpty) { installAll() }
+                    }
+                    ForEach(shown) { tvRow($0) }
+                }
                 SettingsGroup {
                     TVSettingsAction(title: L10n.text("Remove Source List"), destructive: true) { store.removeRepository(url); dismiss() }
                 }
@@ -368,7 +373,10 @@ struct MangaRepositoryView: View {
         let symbol = !entry.installable ? "info.circle"
             : update ? "arrow.triangle.2.circlepath" : installed ? "checkmark" : "arrow.down.circle"
         let detail = error ?? [entry.version, entry.description].filter { !$0.isEmpty }.joined(separator: " · ")
-        return Button { if entry.installable, !installed || update { install(entry) } } label: {
+        return Button {
+            guard entry.installable, !working else { return }
+            if installed, !update { uninstall(entry) } else { install(entry) }
+        } label: {
             TVSettingsRowLabel(title: entry.name, detail: detail.isEmpty ? nil : detail, value: working ? nil : status,
                                warning: error != nil, busy: working) {
                 if !working {
@@ -400,6 +408,13 @@ struct MangaRepositoryView: View {
                     }
                     if shown.isEmpty {
                         Text(L10n.text("No results")).foregroundStyle(.secondary)
+                    }
+                    if missing.count > 1 {
+                        SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install All (%lld)", missing.count), busy: !busy.isEmpty) {
+                            installAll()
+                        }
+                        .disabled(!busy.isEmpty)
+                        .accessibilityIdentifier("manga.repository.installAll")
                     }
                     ForEach(shown) { entry in row(entry) }
                     if entries.contains(where: { ["jar", "apk"].contains($0.address.pathExtension.lowercased()) }) {
@@ -446,7 +461,10 @@ struct MangaRepositoryView: View {
             } else if !entry.installable {
                 Label(L10n.text("Not Yet Supported"), systemImage: "info.circle").font(.callout).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             } else if installed != nil, !update {
-                Label(L10n.text("Installed"), systemImage: "checkmark").font(.callout).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+                // Installed: one tap removes it again (owner, 12-22); Install brings it back.
+                Button(L10n.text("Remove")) { uninstall(entry) }
+                    .buttonStyle(.bordered).appControlSize(.small)
+                    .accessibilityIdentifier("manga.repository.remove")
             } else {
                 Button(update ? L10n.text("Update") : L10n.text("Install")) { install(entry) }
                     .prominentButton().appControlSize(.small)
@@ -459,13 +477,7 @@ struct MangaRepositoryView: View {
 
     /// Whether the entry is installed. A Tachiyomi entry's key is its package, so any of the
     /// extension's sources installed under it counts.
-    private func isInstalled(_ entry: MangaRepositoryEntry) -> Bool {
-        guard let key = entry.key else { return false }
-        if ["jar", "apk"].contains(entry.address.pathExtension.lowercased()) {
-            return MangaSources.shared.installedExtension(key) != nil
-        }
-        return store.sources.contains { $0.key == key }
-    }
+    private func isInstalled(_ entry: MangaRepositoryEntry) -> Bool { MangaRepositoryInstalls.isInstalled(entry, in: store) }
 
     private func install(_ entry: MangaRepositoryEntry) {
         busy.insert(entry.id); errors[entry.id] = nil
@@ -473,6 +485,30 @@ struct MangaRepositoryView: View {
             defer { busy.remove(entry.id) }
             do { try await store.install(entry) }
             catch { errors[entry.id] = error.mangaMessage }
+        }
+    }
+
+    /// The shown sources that can be installed and aren't yet.
+    private var missing: [MangaRepositoryEntry] { shown.filter { $0.installable && !isInstalled($0) } }
+
+    /// Installs `missing` one after another, so a list of dozens doesn't open dozens of downloads at once.
+    private func installAll() {
+        let pending = missing
+        busy.formUnion(pending.map(\.id))
+        Task {
+            for entry in pending {
+                errors[entry.id] = nil
+                do { try await store.install(entry) } catch { errors[entry.id] = error.mangaMessage }
+                busy.remove(entry.id)
+            }
+        }
+    }
+
+    private func uninstall(_ entry: MangaRepositoryEntry) {
+        busy.insert(entry.id); errors[entry.id] = nil
+        Task {
+            defer { busy.remove(entry.id) }
+            await MangaRepositoryInstalls.remove(entry, from: store)
         }
     }
 
@@ -797,3 +833,26 @@ private func copyToPasteboard(_ text: String) {
     #endif
 }
 #endif
+
+/// Installing and removing a source list's entries, shared by its page and the assistant.
+@MainActor enum MangaRepositoryInstalls {
+    static func isExtension(_ entry: MangaRepositoryEntry) -> Bool { ["jar", "apk"].contains(entry.address.pathExtension.lowercased()) }
+
+    /// Whether the entry is installed. A Tachiyomi entry's key is its package, so any of the extension's sources
+    /// installed under it counts.
+    static func isInstalled(_ entry: MangaRepositoryEntry, in store: MangaStore) -> Bool {
+        guard let key = entry.key else { return false }
+        if isExtension(entry) { return MangaSources.shared.installedExtension(key) != nil }
+        return store.sources.contains { $0.key == key }
+    }
+
+    /// Removes what the entry installed: its source, or every source of a Tachiyomi extension.
+    static func remove(_ entry: MangaRepositoryEntry, from store: MangaStore) async {
+        guard let key = entry.key else { return }
+        guard isExtension(entry) else { await store.remove(key); return }
+        for _ in 0..<64 {
+            guard let source = MangaSources.shared.installedExtension(key) else { break }
+            await store.remove(source.key)
+        }
+    }
+}

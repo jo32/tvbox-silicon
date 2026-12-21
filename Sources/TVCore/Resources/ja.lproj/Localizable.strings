@@ -4771,3 +4771,9 @@
 "This source can’t be saved. Choose another source or reset to default." = "このソースは保存できません。別のソースを選ぶか、初期設定に戻してください。";
 "The plugin runtime is busy. Wait for the current source." = "プラグインの実行環境が使用中です。現在のソースの処理が終わるまでお待ちください。";
 "The source took too long to respond." = "ソースの応答がタイムアウトしました。";
+"Turn on %@?" = "%@ をオンにしますか？";
+"Turn off %@?" = "%@ をオフにしますか？";
+"Move %@ to the top?" = "%@ を先頭に移動しますか？";
+"Rename “%@” to “%@”?" = "「%@」の名前を「%@」に変更しますか？";
+"Remove %@?" = "%@ を削除しますか？";
+"Install %@?" = "%@ をインストールしますか？";

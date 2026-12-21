@@ -4771,3 +4771,9 @@
 "This source can’t be saved. Choose another source or reset to default." = "This source can’t be saved. Choose another source or reset to default.";
 "The plugin runtime is busy. Wait for the current source." = "The plugin runtime is busy. Wait for the current source.";
 "The source took too long to respond." = "The source took too long to respond.";
+"Turn on %@?" = "Turn on %@?";
+"Turn off %@?" = "Turn off %@?";
+"Move %@ to the top?" = "Move %@ to the top?";
+"Rename “%@” to “%@”?" = "Rename “%@” to “%@”?";
+"Remove %@?" = "Remove %@?";
+"Install %@?" = "Install %@?";

@@ -4769,3 +4769,9 @@
 "This source can’t be saved. Choose another source or reset to default." = "無法儲存此片源。請另選片源或恢復預設值。";
 "The plugin runtime is busy. Wait for the current source." = "外掛執行環境忙碌中，請等候目前的來源完成請求。";
 "The source took too long to respond." = "這個來源回應逾時。";
+"Turn on %@?" = "開啟 %@？";
+"Turn off %@?" = "關閉 %@？";
+"Move %@ to the top?" = "將 %@ 移到最前？";
+"Rename “%@” to “%@”?" = "將「%@」重新命名為「%@」？";
+"Remove %@?" = "刪除 %@？";
+"Install %@?" = "安裝 %@？";
