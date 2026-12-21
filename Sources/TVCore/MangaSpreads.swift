@@ -26,6 +26,13 @@ public enum MangaSpreads {
     public static func fitsTwo(width: Double, height: Double) -> Bool { height > 0 && width / height >= 1.2 }
 }
 
+/// Opening a chapter takes the timer off the old pages without turning automatic reading off.
+public enum MangaAutoAdvance {
+    public static func interval(enabled: Bool, opening: Bool, pagesPerMinute: Double) -> TimeInterval? {
+        enabled && !opening && pagesPerMinute > 0 ? 60 / pagesPerMinute : nil
+    }
+}
+
 /// New chapters of the comics the viewer follows (#1105): the chapter count the source shows now, against the count the
 /// viewer last saw, on the comic's page or while reading. Both are kept by comic.
 public struct MangaUpdates: Codable, Equatable, Sendable {

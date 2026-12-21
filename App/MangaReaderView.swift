@@ -938,16 +938,16 @@ struct MangaVerticalReader: View {
                 }
                 #endif
             }
-            .task(id: "\(model.autoAdvance)-\(store.autoAdvancePagesPerMinute)") {
-                guard model.autoAdvance else { return }
-                while !Task.isCancelled, model.autoAdvance {
+            .task(id: advanceInterval) {
+                guard let duration = advanceInterval else { return }
+                while !Task.isCancelled, advanceInterval == duration {
                     var next = nextPage(after: model.position)
                     if next == nil {
                         await model.loadNext()
+                        guard !Task.isCancelled, advanceInterval == duration else { return }
                         next = nextPage(after: model.position)
                     }
                     if let next {
-                        let duration = 60 / store.autoAdvancePagesPerMinute
                         withAnimation(.linear(duration: duration)) { reader.scrollTo(next, anchor: .top) }
                         do { try await Task.sleep(for: .seconds(duration)) } catch { return }
                     } else if !model.loadingNext {
@@ -959,6 +959,10 @@ struct MangaVerticalReader: View {
                 }
             }
         }
+    }
+
+    private var advanceInterval: TimeInterval? {
+        MangaAutoAdvance.interval(enabled: model.autoAdvance, opening: model.opening, pagesPerMinute: store.autoAdvancePagesPerMinute)
     }
 
     private func nextPage(after position: MangaReaderModel.Position) -> MangaReaderModel.Position? {

@@ -177,3 +177,9 @@ struct MangaSpreadsTests {
     #expect(updates.latest[comic.identity] == 12)
     #expect(updates.due())
 }
+
+@Test func automaticReadingSuspendsUntilTheNewChapterOpens() {
+    let intervals = [false, true, false].map { MangaAutoAdvance.interval(enabled: true, opening: $0, pagesPerMinute: 4) }
+    #expect(intervals == [15, nil, 15])
+    #expect(MangaAutoAdvance.interval(enabled: false, opening: false, pagesPerMinute: 4) == nil)
+}
