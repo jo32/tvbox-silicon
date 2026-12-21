@@ -234,7 +234,7 @@ struct MobilePlayerView: View {
 
     private var presentation: PicturePresentation { PicturePresentation(fill: videoFill, aspect: pictureAspect) }
 
-    var body: some View {
+    private var playbackView: some View {
         let picture = zoom == nil ? presentation : PicturePresentation(fill: .fit, aspect: pictureAspect)
         // Boxed: unoptimized, each modifier below kept its own copy of the whole ZStack on the stack (512 KB), and with
         // the controls under it a Debug build ran past the iPhone main thread's 1 MB as playback started (12-02).
@@ -500,6 +500,10 @@ struct MobilePlayerView: View {
             guard let old else { return .impact(weight: .light) }
             return new.locked != old.locked ? .impact(weight: .medium) : new.rate != old.rate ? .selection : nil
         }
+    }
+
+    var body: some View {
+        playbackView
         #if DEBUG
         // `-qaLockedBoost <rate>`: four seconds in, plays at that speed kept, as sliding down during a hold does (#4328).
         .task {
