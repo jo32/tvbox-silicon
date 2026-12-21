@@ -2395,7 +2395,7 @@ import TVCore
     func precacheNextAhead(after channel: Channel, position: Double, duration: Double, skip: EpisodeSkipSettings, bytesPerSecond: Double? = nil) {
         guard precacheNext, playing == channel, duration > 0, position.isFinite else { return }
         let full = autoPlayNext && StreamPrecache.shouldWarmNext(position: position, duration: duration, skip: skip, progressPercent: precacheProgress)
-        let early = !full && duration <= Self.nextAheadLength && !MusicNetworkPath.shared.expensive
+        let early = !full && duration <= Self.nextAheadLength && MusicNetworkPath.shared.allowsEarlyPrecache
         guard full || early,
               let catalog = catalog(for: channel), let next = nextEpisode(after: channel) else { return }
         // Once per episode, renewed with its resolution while the episode plays on. A paused player asks nothing:
@@ -2417,7 +2417,7 @@ import TVCore
                     // Held for the queue and Next, which asked the source only near the end before.
                     if nextAhead?.episode != next { nextAhead = (next, resolved, Date()) }
                 }
-                guard precacheNext else { return }
+                guard precacheNext, !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
                 await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
                                                 megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond)
                                                                  : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond))
