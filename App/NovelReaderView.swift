@@ -1160,9 +1160,11 @@ struct NovelReaderView: View {
             case nil: withAnimation(.smooth(duration: 0.2)) { chrome = true }
             }
         } else {
-            if location.y < size.height * 0.3 { turn(forward: false) }
-            else if location.y > size.height * 0.7 { turn(forward: true) }
-            else { withAnimation(.smooth(duration: 0.2)) { chrome = true } }
+            switch NovelTapTurnHitTest.scrollDirection(location: location, size: size) {
+            case .previous: turn(forward: false)
+            case .next: turn(forward: true)
+            case nil: withAnimation(.smooth(duration: 0.2)) { chrome = true }
+            }
         }
     }
 
