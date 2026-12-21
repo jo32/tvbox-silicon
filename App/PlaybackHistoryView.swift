@@ -13,6 +13,9 @@ struct PlaybackHistoryView: View {
     @State private var deletionIDs = Set<String>()
     private var history: PlaybackHistory { store.playbackHistory }
     private var visibleEntries: [PlaybackHistoryEntry] { store.visibleHistory }
+    private var hasEligibleHistory: Bool {
+        history.entries.contains { !store.hiddenSources.contains($0.context) }
+    }
     private var entries: [PlaybackHistoryEntry] {
         visibleEntries.filter { kind.keeps($0, store: store) }
             .filter { query.isEmpty || $0.context.videoName.localizedCaseInsensitiveContains(query) || $0.context.sourceName.localizedCaseInsensitiveContains(query) }
@@ -26,7 +29,7 @@ struct PlaybackHistoryView: View {
     var body: some View {
         Group {
             // A history with titles hidden from view by source (#4497) keeps the page, so its sources can be shown again.
-            if visibleEntries.isEmpty && store.hiddenHistorySources.isEmpty {
+            if !hasEligibleHistory {
                 EmptyPage(symbol: AppSection.history.icon, title: L10n.text("No Playback History Yet"),
                           message: L10n.text("Videos you watch appear here, ready to pick up where you left off."),
                           action: L10n.text("Browse Sources"), actionSymbol: AppSection.sites.icon, perform: { store.section = .sites })
@@ -39,7 +42,7 @@ struct PlaybackHistoryView: View {
         .tabTitle(L10n.text("Playback History"))
         #if !os(tvOS)
         // The page's actions live in the bar and, while managing, on a floating bar: both are the system's Liquid Glass.
-        .toolbar { if !history.entries.isEmpty { barActions } }
+        .toolbar { if hasEligibleHistory { barActions } }
         .safeAreaInset(edge: .bottom, spacing: 0) { if managing { selectionBar.transition(.move(edge: .bottom).combined(with: .opacity)) } }
         .animation(.smooth(duration: 0.25), value: managing)
         #endif
@@ -643,7 +646,7 @@ struct HistorySourceFilterMenu: View {
     private var sources: [Source] {
         var seen = Set<String>()
         var list: [Source] = []
-        for entry in history.entries {
+        for entry in history.entries where !store.hiddenSources.contains(entry.context) {
             let context = entry.context
             let id = context.sourceKey == CloudFiles.sourceKey
                 ? context.episodeFlag : context.origin.absoluteString + "|" + context.sourceKey
@@ -659,12 +662,12 @@ struct HistorySourceFilterMenu: View {
                 ForEach(sources) { source in
                     let hidden = store.hiddenHistorySources.contains(source.context)
                     Button { store.hiddenHistorySources.toggle(source.context) } label: {
-                        Label(source.name, systemImage: hidden ? "eye.slash" : "checkmark")
+                        Label(source.name, menuIcon: hidden ? "eye.slash" : "checkmark")
                     }
                     .accessibilityIdentifier("history.source." + source.id)
                 }
             } label: {
-                Label(L10n.text("Sources in History"), systemImage: "line.3.horizontal.decrease.circle").lineLimit(1)
+                Label(L10n.text("Sources in History"), menuIcon: "line.3.horizontal.decrease").lineLimit(1)
             }
             .accessibilityIdentifier("history.sources")
         }

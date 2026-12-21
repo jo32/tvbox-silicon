@@ -1613,7 +1613,7 @@ struct HideHistorySourceButton: View {
         let hidden = store.hiddenHistorySources.contains(site, origin: origin)
         Button { store.hiddenHistorySources.toggle(site, origin: origin) } label: {
             Label(L10n.text(hidden ? "Show in Playback History" : "Hide from Playback History"),
-                  systemImage: hidden ? "clock.arrow.circlepath" : "clock.badge.xmark")
+                  menuIcon: hidden ? "clock.arrow.circlepath" : "eye.slash")
         }.accessibilityIdentifier("source.hideHistory." + site.key)
     }
 }
