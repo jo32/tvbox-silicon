@@ -203,8 +203,8 @@ import CoreAudio
     @ObservationIgnored private var serverSession = MediaServerReportSession()
 
     /// Skips the source's credits playing now: to their end, or for ending credits that run out the video, to the end.
-    func skipSourceSegment() {
-        guard let skip = skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
+    func skipSourceSegment(_ marker: PlaybackSkip? = nil) {
+        guard let skip = marker ?? skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
         skippedSource.insert(skip)
         skipOffer = nil
         let length = mpv?.duration ?? item?.duration.seconds ?? 0
@@ -263,13 +263,17 @@ import CoreAudio
         let online = remoteSkips.filter { skip in !sourceSkips.contains { $0.kind == skip.kind } }
         let markers = sourceSkips + online
         let current = PlaybackSkip.current(markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
-        // The offer is shown for a short window at the start of the stretch instead of its whole length (#8293).
+        #if os(tvOS)
+        // Only the TV button expires. Automatic skipping still uses the active marker (#8293).
         let offered = skipOfferWindow.offer(in: markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
+        #else
+        let offered = current
+        #endif
         if offered != skipOffer { skipOffer = offered }
         // Only the source's own markers skip by themselves; online ones are crowd-sourced, so they offer Skip (#2653).
         guard let current, sourceSkips.contains(current), playing, skipSettings.enabled, skipSettings.introEnd == 0,
               skipSettings.outroLength == 0 else { return }
-        skipSourceSegment()
+        skipSourceSegment(current)
     }
 
     /// Once the playing item's duration is known, ask all three marker services without delaying playback.

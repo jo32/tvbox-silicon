@@ -4269,12 +4269,14 @@ extension Store {
     session.catalogDanmaku.enabled = UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil
         || UserDefaults.standard.bool(forKey: DanmakuPreference.key)
     if !resuming { session.start(channel, livePlaylist: store.liveLineup?.position(of: channel) != nil) }
-    session.onPlaybackEnded = { [weak store] in
-        guard channel.replay == nil, let store else { return }
+    session.onPlaybackEnded = { [weak store, weak session] in
+        guard channel.replay == nil, let store, store.autoPlayNext else { return }
         let file = store.nextFile(after: channel)
         let next = store.nextEpisode(after: channel)
         #if os(tvOS)
-        let leaves = true
+        let leaves = session?.isLive == false && store.playing == channel && store.catalog(for: channel).map { catalog in
+            channel.historyContext?.episode(in: catalog.playlist.episodes) != nil
+        } == true
         #else
         let leaves = false
         #endif
