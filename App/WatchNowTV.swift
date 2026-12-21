@@ -68,6 +68,7 @@ struct WatchNowTVPage: View {
             switch row {
             case .section(let section): sectionRow(section)
             case .source(let site): WatchNowTVSourceRail(site: site, config: config)
+            case .custom(let site, let custom): WatchNowTVCustomRail(site: site, custom: custom, config: config)
             }
         }
         WatchNowEditButton().focusSection()
@@ -550,10 +551,12 @@ struct WatchNowTVCategoryRail: View {
     @Environment(Store.self) private var store
     let title: String
     let category: String
+    /// A word to search the source for instead of a category (a custom row, #4900); empty for a category row.
+    var query: String = ""
     let client: CatalogClient
     let seeAll: Route
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
-    private var key: String { WatchNowRows.key(category: category, client: client) }
+    private var key: String { WatchNowRows.key(category: category, query: query, client: client) }
 
     var body: some View {
         let row = WatchNowRows.shared.rows[key]
@@ -582,7 +585,7 @@ struct WatchNowTVCategoryRail: View {
                 }
             }
         }
-        .task(id: key) { WatchNowRows.shared.load(category: category, client: client) }
+        .task(id: key) { WatchNowRows.shared.load(category: category, query: query, client: client) }
     }
 }
 
@@ -722,10 +725,12 @@ struct WatchNowTVCategoryRail: View {
     private(set) var rows: [String: Row] = [:]
     @ObservationIgnored private var loading: Set<String> = []
 
-    static func key(category: String, client: CatalogClient) -> String { "\(client.origin)|\(client.site.key)|\(category)" }
+    static func key(category: String, query: String = "", client: CatalogClient) -> String {
+        "\(client.origin)|\(client.site.key)|\(category)|\(query)"
+    }
 
-    func load(category: String, client: CatalogClient, force: Bool = false) {
-        let key = Self.key(category: category, client: client)
+    func load(category: String, query: String = "", client: CatalogClient, force: Bool = false) {
+        let key = Self.key(category: category, query: query, client: client)
         if !force, let row = rows[key], Date().timeIntervalSince(row.date) < 600 { return }
         guard loading.insert(key).inserted else { return }
         Task {
@@ -733,7 +738,7 @@ struct WatchNowTVCategoryRail: View {
             do {
                 // Rows of one plugin source start together (Discover starts four at once), and its queue turns
                 // away calls past the few it holds: wait and ask again, or the row would be gone for ten minutes.
-                let page = try await PluginQueue.retrying { try await client.list(category: category, query: "", page: 1) }
+                let page = try await PluginQueue.retrying { try await client.list(category: query.isEmpty ? category : nil, query: query, page: 1) }
                 var seen = Set<String>()
                 let videos = page.videos.filter { seen.insert($0.id).inserted }
                 if rows[key]?.videos != videos { rows[key] = Row(videos: videos, date: Date()) } else { rows[key]?.date = Date() }

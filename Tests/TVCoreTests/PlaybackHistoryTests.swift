@@ -68,6 +68,10 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(context.missingEpisodeReason(in: [elsewhere]) == "line-other")
     #expect(context.missingEpisodeReason(in: [next]) == "name")
     #expect(context.missingEpisodeReason(in: [next, elsewhere]) == "name-other")
+    // Two other lines carrying the name stay ambiguous, and the reason still says so.
+    let elsewhereToo = Episode(id: "4", name: "Episode 1", address: "g", flag: "third")
+    #expect(context.missingEpisodeReason(in: [elsewhere, elsewhereToo]) == "line-other")
+    #expect(context.missingEpisodeReason(in: [next, elsewhere, elsewhereToo]) == "name-other")
     #expect(context.missingEpisodeReason(in: [Episode(id: "8", name: "Episode 1", address: "e", flag: "line"), Episode(id: "10", name: "Episode 1", address: "f", flag: "line")]) == "ambiguous")
 }
 
@@ -103,6 +107,28 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(PlaybackHistoryContext.lineFamily("百度原画#02") == "百度原画")
     #expect(PlaybackHistoryContext.lineFamily("线路#A") == "线路#A")
     #expect(PlaybackHistoryContext.lineFamily("#1") == "#1")
+}
+
+/// A source renames its lines outright: the saved line is gone, but the episode is still listed under the new
+/// line name. A name unique in the whole list identifies it; a name several lines share does not (#8489).
+@Test func historyFindsItsEpisodeOnARenamedLine() {
+    let context = historyContext()
+    let renamed = Episode(id: "7", name: "Episode 1", address: "renamed-line", flag: "高清线路")
+    let others = [Episode(id: "8", name: "Episode 2", address: "b", flag: "高清线路"),
+                  Episode(id: "9", name: "Episode 2", address: "c", flag: "备用线路")]
+    #expect(context.episode(in: [renamed]) == nil)
+    #expect(context.resumeEpisode(inFreshDetail: others + [renamed]) == renamed)
+    // The same name on two lines is ambiguous: never guess which one was watched.
+    let twin = Episode(id: "10", name: "Episode 1", address: "twin", flag: "备用线路")
+    #expect(context.resumeEpisode(inFreshDetail: [renamed, twin]) == nil)
+    let next = Episode(id: "12", name: "Episode 2", address: "next", flag: "line")
+    #expect(context.resumeEpisode(inFreshDetail: [renamed, next]) == nil)
+    let blank = PlaybackHistoryContext(origin: context.origin, sourceKey: "a", sourceName: "A", videoID: "1",
+                                       videoName: "Series", episodeID: "1", episodeName: "  ", episodeFlag: "line")
+    #expect(blank.resumeEpisode(inFreshDetail: [Episode(id: "1", name: "  ", address: "b", flag: "other")]) == nil)
+    // The saved line, when it is there, still wins over the renamed one.
+    let saved = Episode(id: "11", name: "Episode 1", address: "saved-line", flag: "line")
+    #expect(context.resumeEpisode(inFreshDetail: [renamed, saved]) == saved)
 }
 
 @Test func playerTitleShowsADuplicatedNameOnlyOnce() {

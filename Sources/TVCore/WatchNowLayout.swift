@@ -41,7 +41,7 @@ public enum RowOrder {
 /// Watch Now's rows in the viewer's order, the sources whose home rows it shows (#3808), and the sections switched off.
 /// Kept with the profile's playback settings, as pinned sources are; the order is synced the same way.
 @MainActor @Observable public final class WatchNowLayout {
-    public static let sourcePrefix = "source:"
+    nonisolated public static let sourcePrefix = "source:"
     static let key = "watchNowLayout.v1"
     static let hiddenKey = "watchNowLayout.hidden.v1"
     /// Each section's switch was one setting for the whole app, `homeShows.<section>`, before it was the profile's.
@@ -95,11 +95,64 @@ public enum RowOrder {
     }
     public static func isSource(_ row: String) -> Bool { row.hasPrefix(sourcePrefix) }
 
-    /// Every row in order: the sections (`sections`, in their default order) and the sources added.
-    public func rows(sections: [String]) -> [String] { RowOrder.arrange(saved, defaults: sections, keeps: Self.isSource) }
+    /// A row the viewer named: one source's category, or one source searched for a word, under a title of its own.
+    /// Many titled rows bound to one source make a home page of the viewer's own (#4900); kept in the same saved
+    /// order as the sections and source rows, so it reorders, hides and syncs with them.
+    public struct CustomRow: Equatable, Sendable {
+        public enum Kind: String, Sendable { case category, search }
+        public let origin: String
+        public let sourceKey: String
+        public let kind: Kind
+        /// The category's id, or the word searched for.
+        public let value: String
+        public let title: String
+        public init(origin: String, sourceKey: String, kind: Kind, value: String, title: String) {
+            self.origin = origin; self.sourceKey = sourceKey; self.kind = kind; self.value = value; self.title = title
+        }
+        /// The source row this row's source would have, for looking the source up among the subscription's.
+        public var sourceRow: String {
+            guard let url = URL(string: origin) else { return "" }
+            return sourcePrefix + EpisodeSkipSettings.scope(origin: url, source: sourceKey, video: "")
+        }
+    }
+    nonisolated public static let customPrefix = "custom:"
+    public static func isCustom(_ row: String) -> Bool { row.hasPrefix(customPrefix) }
+    /// A custom row as saved: JSON, as a source row's scope is, so titles and ids with delimiters cannot collide.
+    public static func customRow(_ site: Site, origin: URL, kind: CustomRow.Kind, value: String, title: String) -> String {
+        customRow(CustomRow(origin: site.origin(or: origin).absoluteString, sourceKey: site.sourceKey,
+                            kind: kind, value: value, title: title))
+    }
+    nonisolated public static func customRow(_ custom: CustomRow) -> String {
+        let parts = [custom.origin, custom.sourceKey, custom.kind.rawValue, custom.value, custom.title]
+        return customPrefix + String(data: try! JSONEncoder().encode(parts), encoding: .utf8)!
+    }
+    /// Only categories can load automatically. A synced search must never issue a query on opening Watch Now.
+    public static func parseCustom(_ row: String) -> CustomRow? {
+        guard isCustom(row),
+              let parts = try? JSONDecoder().decode([String].self, from: Data(row.dropFirst(customPrefix.count).utf8)),
+              parts.count == 5, let kind = CustomRow.Kind(rawValue: parts[2]), kind == .category, !parts[3].isEmpty else { return nil }
+        return CustomRow(origin: parts[0], sourceKey: parts[1], kind: kind, value: parts[3], title: parts[4])
+    }
+
+    /// Every row in order: the sections (`sections`, in their default order) and the rows added.
+    public func rows(sections: [String]) -> [String] {
+        RowOrder.arrange(saved, defaults: sections, keeps: { Self.isSource($0) || Self.isCustom($0) })
+    }
     /// The sources added, in order.
     public var sourceRows: [String] { saved.filter(Self.isSource) }
+    /// The custom rows added, in order.
+    public var customRows: [String] { saved.filter { Self.parseCustom($0) != nil } }
     public func contains(_ site: Site, origin: URL) -> Bool { saved.contains(Self.row(site, origin: origin)) }
+    public func containsCustom(_ row: String) -> Bool { saved.contains(row) }
+
+    /// Adds custom rows after the rows already there, skipping ones already shown; answers how many were added.
+    @discardableResult public func addCustom(_ rows: [String], sections: [String]) -> Int {
+        let fresh = rows.filter { Self.parseCustom($0) != nil && !saved.contains($0) }
+        var seen = Set<String>()
+        let added = fresh.filter { seen.insert($0).inserted }
+        if !added.isEmpty { save(self.rows(sections: sections) + added) }
+        return added.count
+    }
 
     /// Adds the source's row after the rows already there, or takes it away.
     public func toggle(_ site: Site, origin: URL, sections: [String]) {
@@ -114,9 +167,15 @@ public enum RowOrder {
     public func moveOrigin(from old: URL, to new: URL) {
         var seen = Set<String>()
         let moved = saved.map { row -> String in
-            guard Self.isSource(row) else { return row }
-            let scope = String(row.dropFirst(Self.sourcePrefix.count))
-            return EpisodeSkipSettings.rescope(scope, from: old, to: new).map { Self.sourcePrefix + $0 } ?? row
+            if Self.isSource(row) {
+                let scope = String(row.dropFirst(Self.sourcePrefix.count))
+                return EpisodeSkipSettings.rescope(scope, from: old, to: new).map { Self.sourcePrefix + $0 } ?? row
+            }
+            if let custom = Self.parseCustom(row), custom.origin == old.absoluteString {
+                return Self.customRow(CustomRow(origin: new.absoluteString, sourceKey: custom.sourceKey,
+                                                kind: custom.kind, value: custom.value, title: custom.title))
+            }
+            return row
         }.filter { seen.insert($0).inserted }
         save(moved)
     }
