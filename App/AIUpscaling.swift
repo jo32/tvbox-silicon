@@ -265,15 +265,23 @@ actor MangaPageEnhancer {
         let tag: String
     }
 
+    /// One caller waiting for a run, and whether it is the page on screen. Foreground is tracked per waiter, not
+    /// per run: a run the page on screen joined and then turned past is a prefetch again once that waiter goes,
+    /// however long the pages upscaled ahead keep waiting for it.
+    private struct Waiter {
+        let foreground: Bool
+        let continuation: CheckedContinuation<(image: CGImage, tag: String)?, Never>
+    }
+
     private final class Job {
         let image: CGImage
         let width: CGFloat
-        var foreground: Bool
-        var waiters: [UUID: CheckedContinuation<CGImage?, Never>] = [:]
-        init(image: CGImage, width: CGFloat, foreground: Bool) {
+        var waiters: [UUID: Waiter] = [:]
+        /// Whether anyone still waiting for this run is the page on screen.
+        var foreground: Bool { waiters.values.contains { $0.foreground } }
+        init(image: CGImage, width: CGFloat) {
             self.image = image
             self.width = width
-            self.foreground = foreground
         }
     }
 
@@ -286,28 +294,26 @@ actor MangaPageEnhancer {
 
     /// `image` upscaled to the `width` the reader decodes pages at (the screen and room to zoom) with the reader's choice, or nil when it needs none, isn't
     /// chosen, or can't be done (the model download failed; too big a page). `foreground` is the page on screen:
-    /// it runs before pages upscaled ahead, and joining a queued run lifts that run with it.
-    func enhance(_ image: CGImage, width: CGFloat, foreground: Bool = false) async -> CGImage? {
+    /// it runs before pages upscaled ahead, and joining a queued run lifts that run with it. The run's `cacheTag`
+    /// comes back with the picture, carried through the run and its scaling: the choice can change at any point
+    /// while it runs, so the reader compares the tag on the main actor right before caching or showing the
+    /// picture, where no change can slip between the comparison and the write.
+    func enhance(_ image: CGImage, width: CGFloat, foreground: Bool = false) async -> (image: CGImage, tag: String)? {
         guard !Task.isCancelled, width > 0, MangaPageUpscaling.current.upscaler != nil else { return nil }
         let key = Key(picture: ObjectIdentifier(image), width: Int(width.rounded()), tag: MangaPageUpscaling.cacheTag)
         let waiter = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 if let job = jobs[key] {
-                    job.waiters[waiter] = continuation
-                    if foreground, !job.foreground {
-                        job.foreground = true
-                        moveAhead(key)
-                    }
+                    let wasForeground = job.foreground
+                    job.waiters[waiter] = Waiter(foreground: foreground, continuation: continuation)
+                    if foreground, !wasForeground { place(key) }
                 } else {
-                    let job = Job(image: image, width: width, foreground: foreground)
-                    job.waiters[waiter] = continuation
+                    let job = Job(image: image, width: width)
+                    job.waiters[waiter] = Waiter(foreground: foreground, continuation: continuation)
                     jobs[key] = job
-                    if foreground, let index = queue.firstIndex(where: { jobs[$0]?.foreground == false }) {
-                        queue.insert(key, at: index)
-                    } else {
-                        queue.append(key)
-                    }
+                    queue.append(key)
+                    place(key)
                     trimQueue()
                     pump()
                 }
@@ -320,19 +326,27 @@ actor MangaPageEnhancer {
     /// A waiter gone (the page turned past, the reader closed): it stops waiting, and a queued run nobody waits
     /// for is dropped before it starts. The run on the GPU keeps its place; its result is discarded.
     private func abandon(_ key: Key, _ waiter: UUID) {
-        guard let job = jobs[key], let continuation = job.waiters.removeValue(forKey: waiter) else { return }
-        continuation.resume(returning: nil)
-        if job.waiters.isEmpty, key != active {
-            jobs[key] = nil
-            queue.removeAll { $0 == key }
+        guard let job = jobs[key], let gone = job.waiters.removeValue(forKey: waiter) else { return }
+        gone.continuation.resume(returning: nil)
+        if job.waiters.isEmpty {
+            if key != active {
+                jobs[key] = nil
+                queue.removeAll { $0 == key }
+            }
+        } else if gone.foreground, !job.foreground {
+            // The page on screen turned past it: what is left waiting is prefetching, so it goes back behind
+            // the pages on screen instead of keeping the place it was lifted to.
+            place(key)
         }
     }
 
-    /// A run the page on screen joined goes before the pages upscaled ahead of it.
-    private func moveAhead(_ key: Key) {
-        guard queue.contains(key) else { return }
+    /// A queued run's place: behind the runs the page on screen is waiting for, ahead of the pages upscaled
+    /// ahead — or, with nobody on screen waiting for it, behind those too. A run whose foreground waiter has
+    /// gone is placed again by `abandon`, so the queue always matches who is still waiting.
+    private func place(_ key: Key) {
+        guard queue.contains(key), let job = jobs[key] else { return }
         queue.removeAll { $0 == key }
-        if let index = queue.firstIndex(where: { jobs[$0]?.foreground == false }) {
+        if job.foreground, let index = queue.firstIndex(where: { jobs[$0]?.foreground == false }) {
             queue.insert(key, at: index)
         } else {
             queue.append(key)
@@ -341,10 +355,13 @@ actor MangaPageEnhancer {
 
     /// At most eight runs wait: turning pages fast asks for more pages ahead than will ever be shown, and the
     /// oldest of those is dropped (its waiters get the page as it is) instead of delaying the page on screen.
+    /// The limit holds even when every queued run is the page on screen — spreads and fast turns ask for more
+    /// of those than will ever be shown too — and then the oldest of them is the one displaced.
     private func trimQueue() {
-        while queue.count > 8, let index = queue.firstIndex(where: { jobs[$0]?.foreground == false }) {
+        while queue.count > 8 {
+            let index = queue.firstIndex(where: { jobs[$0]?.foreground == false }) ?? queue.startIndex
             let key = queue.remove(at: index)
-            jobs.removeValue(forKey: key)?.waiters.values.forEach { $0.resume(returning: nil) }
+            jobs.removeValue(forKey: key)?.waiters.values.forEach { $0.continuation.resume(returning: nil) }
         }
     }
 
@@ -366,7 +383,11 @@ actor MangaPageEnhancer {
 
     private func finish(_ key: Key, _ result: CGImage?) {
         active = nil
-        jobs.removeValue(forKey: key)?.waiters.values.forEach { $0.resume(returning: result) }
+        // The tag the run was keyed by goes back with its picture, however the choice changed while it ran and
+        // scaled: only the reader, on the main actor at the moment it caches or shows the picture, can tell
+        // whether the tag is still the current one.
+        let enhanced = result.map { (image: $0, tag: key.tag) }
+        jobs.removeValue(forKey: key)?.waiters.values.forEach { $0.continuation.resume(returning: enhanced) }
         pump()
     }
 

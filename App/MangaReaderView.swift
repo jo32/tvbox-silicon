@@ -271,9 +271,13 @@ import TVCore
                     shown(page, url: url, part: part)
                     keepDecoded(page.image, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
                     guard !Task.isCancelled else { return }
-                    // Upscaled ahead too (Upscale Pages), so a page turned to is already sharp.
-                    if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width), !Task.isCancelled {
-                        keepDecoded(better, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
+                    // Upscaled ahead too (Upscale Pages), so a page turned to is already sharp. The tag it was
+                    // made under is compared here, on the main actor and right before the cache write (which
+                    // keys the page by the current tag): the choice can have changed while it ran, and no
+                    // change can slip between this comparison and the write.
+                    if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width), !Task.isCancelled,
+                       better.tag == MangaPageUpscaling.cacheTag {
+                        keepDecoded(better.image, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
                     }
                 }
             }
@@ -718,9 +722,14 @@ struct MangaPageImage: View {
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
     private func upscale(_ shown: CGImage, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
-        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width, foreground: true), !Task.isCancelled else { return }
-        if fitsScreen { model.keepDecoded(better, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
-        image = better
+        // The tag it was made under is compared here, on the main actor and right before the cache write
+        // (which keys the page by the current tag) and the display: the choice can have changed while it ran
+        // and scaled, and no change can slip between this comparison and either of them. A page made under
+        // the old choice is dropped; the task above reruns with the new one.
+        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width, foreground: true), !Task.isCancelled,
+              better.tag == MangaPageUpscaling.cacheTag else { return }
+        if fitsScreen { model.keepDecoded(better.image, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
+        image = better.image
     }
 
     private func load() async {
