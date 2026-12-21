@@ -407,8 +407,18 @@ struct PodcastsView: View {
         }
     }
 
-    /// A feed opens as it is; an Apple Podcasts page opens the feed the directory lists for it.
+    /// A feed opens as it is; an Apple Podcasts page opens the feed the directory lists for it; a Xiaoyuzhou FM
+    /// episode page opens its show's page (#8283).
     private func open(_ link: URL) {
+        if case .episode? = Xiaoyuzhou.link(link) {
+            opening = true; searchError = nil
+            Task {
+                defer { opening = false }
+                if let page = await Xiaoyuzhou.podcastFeedURL(for: link) { opened = page }
+                else { searchError = L10n.text("This podcast's host didn't send its episode list.") }
+            }
+            return
+        }
         guard let id = PodcastDirectory.appleID(in: link.absoluteString) else { opened = link; return }
         opening = true; searchError = nil
         Task {

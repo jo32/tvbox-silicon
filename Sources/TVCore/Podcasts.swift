@@ -493,6 +493,8 @@ public final class PodcastStore: @unchecked Sendable {
     /// feed's own episode keys, so places and played marks stay when the feed works again.
     @discardableResult
     public func refresh(_ feed: URL, appleID: Int? = nil, http: HTTPClient = HTTPClient()) async throws -> (show: PodcastShow, episodes: [PodcastEpisode]) {
+        // A Xiaoyuzhou FM episode link stands for its show's page (#8283); other addresses pass through unchanged.
+        let feed = await Xiaoyuzhou.podcastFeedURL(for: feed, http: http) ?? feed
         let key = feed.absoluteString
         let appleID = appleID ?? show(feed)?.appleID
         refreshing.insert(key)
@@ -502,7 +504,11 @@ public final class PodcastStore: @unchecked Sendable {
             do {
                 let (data, finalURL) = try await http.get(feed, fresh: true, limit: PodcastFeed.fetchLimit)
                 parsed = try await Task.detached(priority: .userInitiated) {
-                    try PodcastFeed.read(data, feed: feed, baseURL: finalURL)
+                    // A Xiaoyuzhou FM show page carries the show and its latest episodes itself (#8283).
+                    if Xiaoyuzhou.link(feed) != nil {
+                        return try Xiaoyuzhou.read(data, page: finalURL, feed: feed)
+                    }
+                    return try PodcastFeed.read(data, feed: feed, baseURL: finalURL)
                 }.value
             } catch {
                 guard let appleID, !(error is CancellationError) else { throw error }
