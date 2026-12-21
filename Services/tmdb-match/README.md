@@ -255,6 +255,12 @@ A refused request: 429, `Retry-After`, header `X-Yingxia-Limit: <code> <reason>`
 | 42903 | `no-attest` | the app says why it has none: device without App Attest, pass pending, attestation failed |
 | 42904 | `bad-pass` | a forged, expired or unchecked pass |
 
+### Banned clients
+
+`BLOCKED_AGENTS` (src/block.ts): User-Agent prefixes refused outright, case-insensitive, comma-separated, before any
+other check (pictures too): 403 `{"error": "blocked", "code": 40301, "reason": "banned-client"}`. Now `CarAuto/`:
+one Tencent Cloud server (154.8.220.238) that relayed ~10k requests a day as "CarAuto/1.0 (iOS)" (12-21).
+
 Who hit it:
 
 ```sql
