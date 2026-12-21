@@ -52,3 +52,27 @@ private func rankingLine(_ name: String, _ address: String) -> Channel {
     let lines = [rankingLine("bad", bad.absoluteString), rankingLine("good", good.absoluteString)]
     #expect(LiveLineRanking.preferredIndex(lines, speed: { probe.cachedSpeed($0) }) == 1)
 }
+
+@Test func aReplayTakesNoPartInTheSpeedChoice() {
+    let lines = [rankingLine("a", "https://a.example/replay.flv"), rankingLine("b", "https://b.example/replay.m3u8"),
+                 rankingLine("c", "https://c.example/replay.m3u8")]
+    let fastLast: (URL) -> ChannelProbe.Speed? = { url in
+        switch url.host() {
+        case "c.example": return .fast
+        case "a.example": return .failed
+        default: return nil
+        }
+    }
+    // Live: the fastest measured line opens, and a fallback tries it before the others.
+    #expect(LiveLineRanking.startIndex(remembered: nil, lines: lines, replay: false, speed: fastLast) == 2)
+    #expect(LiveLineRanking.fallbackOrder([0, 1, 2], lines: lines, replay: false, speed: fastLast) == [2, 1, 0])
+    // A replay: its first line, then the playlist's order, and the speeds are never even asked.
+    var asked = 0
+    let counting: (URL) -> ChannelProbe.Speed? = { asked += 1; return fastLast($0) }
+    #expect(LiveLineRanking.startIndex(remembered: nil, lines: lines, replay: true, speed: counting) == 0)
+    #expect(LiveLineRanking.fallbackOrder([1, 2, 0], lines: lines, replay: true, speed: counting) == [1, 2, 0])
+    #expect(asked == 0)
+    // A remembered line wins either way.
+    #expect(LiveLineRanking.startIndex(remembered: 1, lines: lines, replay: false, speed: fastLast) == 1)
+    #expect(LiveLineRanking.startIndex(remembered: 1, lines: lines, replay: true, speed: counting) == 1)
+}

@@ -93,17 +93,32 @@ public enum LiveLineMemory {
         if source == .automatic, let existing, existing.source == .manual || (existing.locked ?? false) { return }
         let entry = Entry(scope: scope, url: lines[index].url.absoluteString, index: index, source: source,
                           locked: locked ?? existing?.locked ?? false)
-        var entries = load(defaults).filter { $0.scope != scope }
+        store(entry, defaults)
+    }
+
+    /// Puts `entry` first, in place of any entry for its channel, keeping the newest `limit` channels.
+    private static func store(_ entry: Entry, _ defaults: UserDefaults) {
+        var entries = load(defaults).filter { $0.scope != entry.scope }
         entries.insert(entry, at: 0)
         save(Array(entries.prefix(limit)), defaults)
     }
 
     /// Pins a line for a channel (often the one playing now), so automatic memories and fallbacks do not replace it.
     /// A channel with one line has nothing to lock; returns whether it was locked.
+    ///
+    /// Locking doesn't change who chose the line (#8326 review): when the line is the one already remembered, it keeps
+    /// that entry's `source`; otherwise it takes `source`, which the caller sets by how the line playing was reached
+    /// (`.manual` when the viewer picked it, `.automatic` when it opened by itself or a fallback moved to it). So a line
+    /// that was remembered automatically is automatic again once unlocked, and the next line that plays replaces it.
+    /// A lock is the viewer's own act, so it is kept in Incognito too, as a manual choice is.
     @discardableResult
-    public static func lock(_ index: Int, of lines: [Channel], scope: String, defaults: UserDefaults) -> Bool {
+    public static func lock(_ index: Int, of lines: [Channel], scope: String, source: Source = .manual,
+                            defaults: UserDefaults) -> Bool {
         guard lines.indices.contains(index), lines.count > 1 else { return false }
-        remember(index, of: lines, scope: scope, source: .manual, locked: true, defaults: defaults)
+        let url = lines[index].url.absoluteString
+        let existing = load(defaults).first { $0.scope == scope }
+        let owner: Source = existing.flatMap { entry -> Source? in entry.url == url ? (entry.source ?? .manual) : nil } ?? source
+        store(Entry(scope: scope, url: url, index: index, source: owner, locked: true), defaults)
         return true
     }
 
@@ -129,6 +144,49 @@ public enum LiveLineMemory {
     /// Forgets every remembered line.
     public static func clearAll(defaults: UserDefaults) {
         save([], defaults)
+    }
+
+    /// When the line that opened counts as having played, so it may be remembered automatically (#8326 review): an item
+    /// that reports ready may still never show a frame (an FLV line that buffers without a picture), so readiness alone
+    /// never counts. It counts once the player is playing with its picture shown (or a radio stream's sound revealed),
+    /// or once mpv or AetherEngine draws its first frame. Kept per play and per line, so each line that opens is
+    /// confirmed at most once, and a stall before the picture shows starts the wait for playing over.
+    public struct PlayCheck: Sendable {
+        public enum Event: Sendable, Equatable {
+            /// AVPlayer's item is ready to play: not enough by itself.
+            case itemReady
+            /// AVPlayer is playing (`timeControlStatus == .playing`).
+            case playing
+            /// AVPlayer is paused or waiting again.
+            case notPlaying
+            /// The picture was revealed (a frame is on screen, or a stream with no picture plays its sound).
+            case picture
+            /// mpv or AetherEngine drew its first frame.
+            case engineFirstFrame
+        }
+
+        private var attempt: UUID?
+        private var line: Int?
+        private var playing = false
+        private var picture = false
+        private var confirmed = false
+
+        public init() {}
+
+        /// Notes `event` for `line` of the play `attempt`; true only the first time that line's playback is confirmed.
+        public mutating func note(_ event: Event, line: Int, attempt: UUID) -> Bool {
+            if self.attempt != attempt || self.line != line { self = PlayCheck(); self.attempt = attempt; self.line = line }
+            switch event {
+            case .itemReady: break
+            case .playing: playing = true
+            case .notPlaying: playing = false
+            case .picture: picture = true
+            case .engineFirstFrame: playing = true; picture = true
+            }
+            guard playing, picture, !confirmed else { return false }
+            confirmed = true
+            return true
+        }
     }
 
     private static func load(_ defaults: UserDefaults) -> [Entry] {

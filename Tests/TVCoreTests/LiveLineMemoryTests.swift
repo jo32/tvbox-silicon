@@ -191,3 +191,84 @@ private func line(_ name: String, _ group: String, _ address: String) -> Channel
     #expect(LiveLineMemory.remembered(for: scope, defaults: profile) == nil)
     #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: other) == 0)
 }
+
+@Test func lockThenUnlockKeepsAnAutomaticLineAutomaticSoTheNextFallbackReplacesIt() throws {
+    let suite = "live.line.lock.owner." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let incognito = Incognito(defaults: defaults)
+
+    let lines = [line("News", "TV", "https://a.example/live.flv"), line("News", "TV", "https://b.example/live.m3u8"),
+                 line("News", "TV", "https://c.example/live.m3u8")]
+    let scope = LiveLineMemory.scope(sourceID: "iptv", group: "TV", name: "News")
+    // Line 1 played by itself, and the viewer locks it.
+    LiveLineMemory.remember(1, of: lines, scope: scope, source: .automatic, defaults: defaults, incognito: incognito)
+    #expect(LiveLineMemory.lock(1, of: lines, scope: scope, source: .automatic, defaults: defaults))
+    var entry = try #require(LiveLineMemory.remembered(for: scope, defaults: defaults))
+    #expect(entry.locked)
+    #expect(entry.source == .automatic)
+    // Locked, a fallback that played line 2 doesn't move it.
+    LiveLineMemory.remember(2, of: lines, scope: scope, source: .automatic, defaults: defaults, incognito: incognito)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 1)
+
+    // Unlocked: still the automatic line it was, not a manual choice.
+    #expect(LiveLineMemory.setLocked(false, for: scope, defaults: defaults))
+    entry = try #require(LiveLineMemory.remembered(for: scope, defaults: defaults))
+    #expect(!entry.locked)
+    #expect(entry.source == .automatic)
+    // So the next fallback that plays line 2 is remembered in its place.
+    LiveLineMemory.remember(2, of: lines, scope: scope, source: .automatic, defaults: defaults, incognito: incognito)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 2)
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.source == .automatic)
+}
+
+@Test func lockThenUnlockKeepsAManualChoiceAndAFallbackLeavesIt() throws {
+    let suite = "live.line.lock.manual." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let incognito = Incognito(defaults: defaults)
+
+    let lines = [line("News", "TV", "https://a.example/live.flv"), line("News", "TV", "https://b.example/live.m3u8")]
+    let scope = LiveLineMemory.scope(sourceID: "iptv", group: "TV", name: "News")
+    // Chosen by hand, then locked as if it had opened by itself: the entry for that line keeps its owner.
+    LiveLineMemory.remember(0, of: lines, scope: scope, source: .manual, defaults: defaults, incognito: incognito)
+    #expect(LiveLineMemory.lock(0, of: lines, scope: scope, source: .automatic, defaults: defaults))
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.source == .manual)
+    #expect(LiveLineMemory.setLocked(false, for: scope, defaults: defaults))
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)?.source == .manual)
+    // Unlocked, the viewer's choice still isn't replaced by a fallback.
+    LiveLineMemory.remember(1, of: lines, scope: scope, source: .automatic, defaults: defaults, incognito: incognito)
+    #expect(LiveLineMemory.startIndex(for: scope, lines: lines, defaults: defaults) == 0)
+
+    // Locking another line than the one remembered takes the owner the caller gives, here a fallback's.
+    #expect(LiveLineMemory.lock(1, of: lines, scope: scope, source: .automatic, defaults: defaults))
+    #expect(LiveLineMemory.remembered(for: scope, defaults: defaults)
+            == LiveLineMemory.Remembered(url: "https://b.example/live.m3u8", index: 1, source: .automatic, locked: true))
+}
+
+@Test func aLiveLineCountsAsPlayedOnlyOnceItReallyPlays() {
+    let open = UUID()
+    var check = LiveLineMemory.PlayCheck()
+    // Ready alone, or playing without a frame (an FLV line that buffers on a black screen), is not enough.
+    #expect(!check.note(.itemReady, line: 0, attempt: open))
+    #expect(!check.note(.playing, line: 0, attempt: open))
+    // It stalls before the frame shows: the frame alone doesn't count either.
+    #expect(!check.note(.notPlaying, line: 0, attempt: open))
+    #expect(!check.note(.picture, line: 0, attempt: open))
+    // Playing again with the frame on screen: confirmed, once.
+    #expect(check.note(.playing, line: 0, attempt: open))
+    #expect(!check.note(.playing, line: 0, attempt: open))
+    #expect(!check.note(.picture, line: 0, attempt: open))
+
+    // A fallback to line 1 in the same play waits for its own confirmation.
+    #expect(!check.note(.itemReady, line: 1, attempt: open))
+    #expect(!check.note(.picture, line: 1, attempt: open))
+    #expect(check.note(.playing, line: 1, attempt: open))
+
+    // mpv or AetherEngine: its first frame is the confirmation; a new play starts over.
+    let next = UUID()
+    #expect(check.note(.engineFirstFrame, line: 1, attempt: next))
+    #expect(!check.note(.engineFirstFrame, line: 1, attempt: next))
+    // A new play of the same line, still only ready, is not confirmed by the previous play's frame.
+    #expect(!check.note(.itemReady, line: 1, attempt: UUID()))
+}

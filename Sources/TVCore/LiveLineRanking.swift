@@ -34,6 +34,25 @@ public enum LiveLineRanking {
         }
     }
 
+    /// The line a channel opens on (#8326): the remembered one, else for a live channel the fastest line already
+    /// measured, else the first. A replay (catch-up) takes no part in the speed choice (#8326 review): the speeds were
+    /// measured on the live addresses, not on the replay's, so it opens on the remembered line or its first one, and
+    /// `speed` is not asked at all.
+    public static func startIndex(remembered: Int?, lines: [Channel], replay: Bool,
+                                  speed: (URL) -> ChannelProbe.Speed?) -> Int {
+        if let remembered { return remembered }
+        guard !replay else { return 0 }
+        return preferredIndex(lines, speed: speed) ?? 0
+    }
+
+    /// The order to fall back on `candidates` after a line failed: for a live channel the fastest measured first
+    /// (`orderedIndices`); for a replay `candidates` as they are, the playlist's order from the line that failed,
+    /// without asking `speed`.
+    public static func fallbackOrder(_ candidates: [Int], lines: [Channel], replay: Bool,
+                                     speed: (URL) -> ChannelProbe.Speed?) -> [Int] {
+        replay ? candidates : orderedIndices(candidates, lines: lines, speed: speed)
+    }
+
     /// `indices` in the order to try them, with the same ranking as `ordered` and equal ranks kept in index order.
     public static func orderedIndices(_ indices: [Int], lines: [Channel], speed: (URL) -> ChannelProbe.Speed?) -> [Int] {
         indices.sorted { lhs, rhs in
