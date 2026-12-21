@@ -197,6 +197,48 @@ extension MusicQueue {
     }
 }
 
+/// A song's place in Up Next (#7859): played before the one playing, playing, or still to come.
+public enum MusicQueueRowState: Equatable, Sendable {
+    case heard, current, upcoming
+}
+
+/// One row of Up Next: the song, its place in the queue (what `jump(to:)` takes) and how that place reads.
+public struct MusicQueueRow: Equatable, Identifiable, Sendable {
+    public let position: Int
+    public let track: MusicTrack
+    public let state: MusicQueueRowState
+    public var id: Int { position }
+}
+
+extension MusicQueue {
+    /// How the song at `position` reads in Up Next, or nil outside the queue.
+    public func state(at position: Int) -> MusicQueueRowState? {
+        guard tracks.indices.contains(position) else { return nil }
+        if position < index { return .heard }
+        return position == index ? .current : .upcoming
+    }
+
+    /// The queue in its playing order, each song with its place and state. `includingHeard` false gives only the songs
+    /// still to come, as Up Next listed songs before #7859. Reads the queue as it is: shuffle and repeat are untouched.
+    public func rows(includingHeard: Bool = true) -> [MusicQueueRow] {
+        tracks.indices.compactMap { position in
+            guard let state = state(at: position), includingHeard || state == .upcoming else { return nil }
+            return MusicQueueRow(position: position, track: tracks[position], state: state)
+        }
+    }
+
+    /// How many songs are still to come, Up Next's count.
+    public var upcomingCount: Int { tracks.isEmpty ? 0 : tracks.count - index - 1 }
+
+    /// What the Up Next panel lists (#7859): the whole queue, the songs already played above the one playing, so one
+    /// played before is a tap away instead of a trip back to its playlist. A song played on its own lists nothing, and
+    /// the panel says nothing is up next, as before; `listsLone` keeps a single item listed, as a listening source's
+    /// one chapter always was (#5448).
+    public func upNextRows(listsLone: Bool = false) -> [MusicQueueRow] {
+        tracks.count > 1 || listsLone ? rows() : []
+    }
+}
+
 /// Where listening stopped, to continue from: the queue and the second within its current song.
 /// `shuffled` records whether the queue is in shuffled order, and `unshuffled` the order to put
 /// back when shuffle is switched off. Both are absent in points saved before #1728, so they

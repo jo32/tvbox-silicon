@@ -637,7 +637,8 @@ struct MusicGlassNowPlaying<Menu: View>: View {
     private func songPane(_ music: MusicPlaybackSession, height: CGFloat) -> some View {
         let ink = look.tokens.ink
         let roomy = height > 500
-        let upcoming = MusicSkinParts.upcoming(music)
+        // The whole queue, as the standard player's Up Next (#7859).
+        let rows = music.queue?.upNextRows() ?? []
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(L10n.text("Now Playing")).textCase(.uppercase)
@@ -670,29 +671,41 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                 .glassInk(ink)
                 .padding(.top, roomy ? 28 : 20)
                 .padding(.bottom, 6)
-            if upcoming.isEmpty {
+            if rows.isEmpty {
                 Text(L10n.text("Nothing Up Next")).font(.system(size: 15)).glassInk(ink, secondary: true).padding(.top, 6)
                 Spacer(minLength: 0)
             } else {
-                // Every song still to come, scrolling in the room left, fading out at the slab's foot.
-                ScrollView(.vertical) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(upcoming, id: \.offset) { index, track in upNextRow(index, track, ink: ink, music: music) }
+                // Every song of the queue, the played ones above, scrolling in the room left, fading out at the slab's foot.
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        LazyVStack(spacing: 0) {
+                            ForEach(rows) { row in upNextRow(row, ink: ink, music: music).id(row.position) }
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 20)
                     }
-                    .padding(.horizontal, 4)
-                    .padding(.bottom, 20)
-                }
-                .scrollIndicators(.never)
-                .mask {
-                    VStack(spacing: 0) {
-                        Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28)
+                    .scrollIndicators(.never)
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.black
+                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28)
+                        }
+                    }
+                    // Wider than the column by the hover plate's overhang and a little more (the mask too), so neither the scroll
+                    // view nor the fade cuts off its rounded ends; the songs' text stays in line with the heading.
+                    .padding(.horizontal, -14)
+                    .frame(maxHeight: .infinity)
+                    // The song playing at the top, the songs after it below, as the list read before it kept the played ones:
+                    // when the song changes, and as the player opens (a moment late, once the rows are laid out).
+                    .onChange(of: music.queue?.index) { _, index in
+                        if let index { proxy.scrollTo(index, anchor: .top) }
+                    }
+                    .task {
+                        guard let index = music.queue?.index, index > 0 else { return }
+                        try? await Task.sleep(for: .milliseconds(60))
+                        proxy.scrollTo(index, anchor: .top)
                     }
                 }
-                // Wider than the column by the hover plate's overhang and a little more (the mask too), so neither the scroll
-                // view nor the fade cuts off its rounded ends; the songs' text stays in line with the heading.
-                .padding(.horizontal, -14)
-                .frame(maxHeight: .infinity)
             }
         }
         .padding(.horizontal, 36).padding(.top, 34).padding(.bottom, 24)
@@ -705,8 +718,10 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         }
     }
 
-    /// A song after this one; the pointer lights it as a lighter layer of the glass, a click plays it.
-    private func upNextRow(_ index: Int, _ track: MusicTrack, ink: LiquidGlassInk, music: MusicPlaybackSession) -> some View {
+    /// A song of the queue; the pointer lights it as a lighter layer of the glass, a click plays it. One already played
+    /// is dimmed and the one playing shows a speaker, as in the standard player's Up Next (#7859).
+    private func upNextRow(_ row: MusicQueueRow, ink: LiquidGlassInk, music: MusicPlaybackSession) -> some View {
+        let index = row.position, track = row.track
         var lit = hoveredRow == index
         #if DEBUG
         // `-qaGlassHoverRow <n>`: Up Next's nth song shows the hover plate, for screenshots.
@@ -716,13 +731,15 @@ struct MusicGlassNowPlaying<Menu: View>: View {
         #endif
         return Button { music.jump(to: index) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "music.note").font(.system(size: 13, weight: .medium)).frame(width: 18).glassInk(ink, secondary: true)
+                Image(systemName: row.state == .current ? "speaker.wave.2.fill" : "music.note")
+                    .font(.system(size: 13, weight: .medium)).frame(width: 18).glassInk(ink, secondary: true)
                 Text(track.displayTitle).font(.system(size: 15, weight: .medium)).lineLimit(1).glassInk(ink)
                 Spacer(minLength: 8)
                 if let duration = track.duration {
                     Text(MusicTime.text(duration)).font(.system(size: 14)).monospacedDigit().glassInk(ink, secondary: true)
                 }
             }
+            .opacity(row.state == .heard ? 0.55 : 1)
             .padding(.horizontal, 10)
             .frame(height: 40)
             .background {
