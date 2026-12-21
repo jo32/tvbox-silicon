@@ -54,7 +54,7 @@ struct MangaView: View {
                         if store.sources.isEmpty && CloudComicLibraries.shared.libraries.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
-                        } else {
+                        } else if !store.sources.isEmpty {
                             #if os(tvOS)
                             MangaSourceBar()
                             #endif

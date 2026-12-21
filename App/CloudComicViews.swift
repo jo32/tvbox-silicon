@@ -41,13 +41,23 @@ private struct CloudComicReader: ViewModifier {
             #else
             .fullScreenCover(item: $reading) { MangaReaderView(reading: $0) }
             #endif
+            #if os(tvOS)
+            .safeAreaInset(edge: .bottom) {
+                if let failure {
+                    Label(failure, systemImage: "exclamationmark.triangle")
+                        .font(.callout).multilineTextAlignment(.center).padding()
+                }
+            }
+            #else
             .alert(L10n.text("Unable to Open"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
                 Button(L10n.text("OK"), role: .cancel) {}
             } message: { Text(failure ?? "") }
+            #endif
     }
 
     private func open() async {
         guard let request, !opening else { return }
+        failure = nil
         opening = true
         defer { opening = false; self.request = nil }
         do {
