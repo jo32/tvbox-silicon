@@ -150,3 +150,24 @@ private func scratchDefaults(_ label: String) throws -> (UserDefaults, String) {
     #expect(hidden.isEmpty)
     #expect(hidden.revision == 2)
 }
+
+@Test @MainActor func hiddenHistorySyncCarriesBothHideAndRestore() throws {
+    let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), mac = SourceSyncDevice(cloud)
+    defer { phone.clean(); mac.clean() }
+    let first = HiddenHistorySources(defaults: try #require(UserDefaults(suiteName: phone.suite)))
+    let second = HiddenHistorySources(defaults: try #require(UserDefaults(suiteName: mac.suite)))
+    for (device, hidden) in [(phone, first), (mac, second)] {
+        device.sync.register("hiddenHistorySources", current: { Dictionary(uniqueKeysWithValues: hidden.savedKeys.map { ($0, true) }) },
+                             apply: { hidden.adopt($0.map(\.id)) })
+    }
+    let origin = URL(string: "https://one.example/a.json")!
+    let site = CloudFilesSource.site(.quark)
+    first.toggle(site, origin: origin)
+    phone.sync.flush()
+    mac.sync.flush()
+    #expect(second.contains(site, origin: origin))
+    second.toggle(site, origin: origin)
+    mac.sync.flush()
+    phone.sync.flush()
+    #expect(first.isEmpty)
+}
