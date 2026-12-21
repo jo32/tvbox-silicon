@@ -54,12 +54,15 @@ public struct MangaInstalledSource: Codable, Hashable, Sendable, Identifiable {
     public var revision: String
     /// `"py"` for a TVBox Python spider read as a comic source (`ComicPythonSource`);
     /// `"tachiyomi"` for a source inside a Tachiyomi/Mihon extension (`TachiyomiSource`), kept
-    /// as its extension's `.jar`; nil for a Venera script, as every source installed before
-    /// the other kinds were read was. A Tachiyomi source's key is `<packageName>#<sourceId>`:
-    /// one entry per source, an extension may hold several, sharing the one archive.
+    /// as its extension's `.jar`; `"komga"` for a Komga server (`KomgaSource`), whose address
+    /// is the origin and whose account is kept per profile and server; nil for a Venera
+    /// script, as every source installed before the other kinds were read was. A Tachiyomi
+    /// source's key is `<packageName>#<sourceId>`: one entry per source, an extension may
+    /// hold several, sharing the one archive.
     public var kind: String? = nil
     public var isPython: Bool { kind == "py" }
     public var isTachiyomi: Bool { kind == "tachiyomi" }
+    public var isKomga: Bool { kind == "komga" }
     public var id: String { key }
     var updateKey: String { isTachiyomi ? MangaSources.packageName(of: key) : key }
 }
@@ -148,7 +151,27 @@ public final class MangaSources: @unchecked Sendable {
             list = sources
             repositoryList = repositories
         }
+        // A Komga account is the profile's own, so what its server answered the last
+        // profile — series, details, page lists — is not kept for this one.
+        Task {
+            await MangaRuntime.shared.forgetKomga()
+            // Cover headers asked for under the last profile, answered or still
+            // pending, carry its account: none of them is this profile's to use.
+            await MangaImages.shared.forgetThumbnailRequests()
+        }
         DispatchQueue.main.async { NotificationCenter.default.post(name: Self.changed, object: nil) }
+    }
+
+    /// Which profile a comic folder belongs to: the main profile's folder is
+    /// `MangaLibrary.root`, every other profile's is `<profile id>/Manga`
+    /// (`MangaProfileStorage`), so the id is the folder above `Manga`. A folder of
+    /// neither shape (a test's own) is named by its whole path.
+    static func profileScope(root: URL) -> String {
+        let root = root.standardizedFileURL
+        if root == MangaLibrary.root.standardizedFileURL { return Profile.mainID }
+        let parts = root.pathComponents
+        if parts.last == "Manga", parts.count >= 2 { return parts[parts.count - 2] }
+        return root.path
     }
 
     /// Every profile's comic folder (`MangaProfileStorage.root`). A source's own data (its settings and sign-in,
@@ -318,7 +341,7 @@ public final class MangaSources: @unchecked Sendable {
     /// from the same host) before trusting a list to replace an installed source.
     public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> [SourceRefresh.Failure] {
         let profile = root
-        let due = installed.filter { SourceSync.fetchable($0.origin) != nil && mode.isDue(fetched: $0.checked ?? $0.installed) }
+        let due = installed.filter { !$0.isKomga && SourceSync.fetchable($0.origin) != nil && mode.isDue(fetched: $0.checked ?? $0.installed) }
         guard !due.isEmpty else { return [] }
         let keys = Set(due.map(\.updateKey))
         var listings: [String: [MangaRepositoryEntry]] = [:]
@@ -384,7 +407,8 @@ public final class MangaSources: @unchecked Sendable {
 
     /// A manual update from the installed row also counts as a check, including an unchanged script.
     public func update(_ source: MangaInstalledSource) async throws {
-        guard let origin = SourceSync.fetchable(source.origin) else { throw TVError.invalidURL }
+        // A Komga source's origin is its server, not a script to fetch again.
+        guard !source.isKomga, let origin = SourceSync.fetchable(source.origin) else { throw TVError.invalidURL }
         let profile = root
         try await install(from: origin, replacing: source, manual: true)
         recordChecks([source.updateKey], profile: profile)
@@ -527,6 +551,55 @@ public final class MangaSources: @unchecked Sendable {
         return source
     }
 
+    /// A Komga server address as typed (`KomgaSource.address`): no scheme means HTTPS.
+    public static func komgaAddress(from text: String) -> URL? { KomgaSource.address(from: text) }
+
+    /// Adds a Komga server as a comic source in the open profile, or updates that
+    /// profile's account for the one already added at that address. The server is asked
+    /// for its libraries first, so a wrong address or account adds nothing. `secret` is
+    /// the password, or an API key when `username` is empty; it is kept in the Keychain
+    /// (`KomgaAccounts`, where no script can read it) under this profile and this
+    /// server alone (`KomgaSource.credentialKey`), so
+    /// another profile adding the same server keeps its own account.
+    @discardableResult
+    public func addKomga(name: String, address: URL, username: String, secret: String) async throws -> MangaInstalledSource {
+        guard let address = KomgaSource.address(from: address.absoluteString) else { throw TVError.invalidURL }
+        let profile = root
+        let server = KomgaSource.Server(address: address, username: username, secret: secret)
+        _ = try await KomgaSource.libraries(server)
+        // The profile may have changed while the server answered; the account belongs
+        // to the profile that asked, so it is not written into another one's list.
+        guard root == profile else { throw TVError.unsupported(L10n.text("This comic source is no longer installed.")) }
+        let key = KomgaSource.key(for: address)
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let source = MangaInstalledSource(key: key,
+                                          name: cleaned.isEmpty ? (address.host() ?? "Komga") : cleaned,
+                                          version: "", origin: address, installed: Date(),
+                                          revision: PluginChecksum.sha256(Data(KomgaSource.normalized(address).utf8)),
+                                          kind: "komga")
+        lock.withLock {
+            if let index = list.firstIndex(where: { $0.key == key }) { list[index] = source } else { list.append(source) }
+            save()
+        }
+        KomgaAccounts.set(KomgaSource.credentialKey(profileRoot: profile, address: address),
+                          username: username, secret: secret)
+        // The account changed: cover headers already kept, and any still being
+        // asked for under the old one, are dropped rather than answered with it.
+        await MangaImages.shared.forgetThumbnailRequests()
+        await MangaRuntime.shared.reset(key)
+        Diagnostics.shared.record(.info, "manga.install", "komga=\(address.host() ?? "")")
+        return source
+    }
+
+    /// Whether the open profile holds an account for this source: a Komga server's is
+    /// kept per profile and server, another source's under its own key.
+    public func hasAccount(_ source: MangaInstalledSource) -> Bool {
+        if source.isKomga, let address = source.origin {
+            return KomgaAccounts.has(KomgaSource.credentialKey(profileRoot: root, address: address))
+        }
+        return MangaSourceData.shared.isSignedIn(source.key)
+    }
+
     public func remove(_ key: String) async {
         let removed = installed(key)
         var archive: URL?
@@ -542,7 +615,14 @@ public final class MangaSources: @unchecked Sendable {
         try? FileManager.default.removeItem(at: file(key, kind: nil))
         try? FileManager.default.removeItem(at: file(key, kind: "py"))
         if let archive { try? FileManager.default.removeItem(at: archive) }
-        await forgetData(key)
+        if let removed, removed.isKomga, let address = removed.origin {
+            // This profile's account for the server goes with the source, whether or
+            // not another profile has the same server: theirs is a different entry.
+            KomgaAccounts.remove(KomgaSource.credentialKey(profileRoot: root, address: address))
+            await MangaImages.shared.forgetThumbnailRequests()
+        } else {
+            await forgetData(key)
+        }
         await MangaRuntime.shared.reset(key)
     }
 
@@ -564,7 +644,7 @@ public final class MangaSources: @unchecked Sendable {
         guard let key = entry.key else { return false }
         let current = ["jar", "apk"].contains(entry.address.pathExtension.lowercased())
             ? installedExtension(key) : installed(key)
-        guard let current, SourceSync.fetchable(current.origin) != nil else { return false }
+        guard let current, !current.isKomga, SourceSync.fetchable(current.origin) != nil else { return false }
         return Self.compare(entry.version, current.version) == .orderedDescending
     }
 

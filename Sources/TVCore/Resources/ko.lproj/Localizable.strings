@@ -3540,6 +3540,10 @@
 "Rows" = "행";
 "A source's row shows the picks on its home page. Its name opens the source." = "소스 행에는 해당 소스 홈의 추천이 표시됩니다. 이름을 누르면 소스가 열립니다.";
 "Add a Source's Row" = "소스 행 추가";
+"Add a Category Row" = "카테고리 행 추가";
+"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "각 카테고리가 해당 이름으로 시청 페이지의 행이 됩니다. 행은 '시청 페이지 편집'에서 순서를 바꾸거나 제거할 수 있습니다.";
+"This source has no categories to add." = "이 소스에는 추가할 카테고리가 없습니다.";
+"This source's categories could not be loaded." = "이 소스의 카테고리를 불러오지 못했습니다.";
 "Picks from this source" = "이 소스의 추천";
 "Press Left or Right to adjust. Press Select to seek." = "왼쪽 또는 오른쪽 버튼으로 재생 위치를 조정하고 선택 버튼을 눌러 이동합니다.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "행을 길게 눌러 이동하거나 제거할 수 있습니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";
@@ -4721,3 +4725,7 @@
 "No Comics in This Folder" = "이 폴더에 만화가 없습니다";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "만화 압축 파일이나 그림 폴더를 이 폴더에 넣으면 첫 페이지를 표지로 여기에 표시됩니다.";
 "Smooth Mosaic Blocks" = "모자이크 부드럽게";
+"What's New in Earlier Versions" = "이전 버전의 새로운 기능";
+"Add Komga Server" = "Komga 서버 추가";
+"A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "Komga 서버의 라이브러리는 카테고리가 되고 시리즈는 만화가 됩니다. 스킴이 없는 주소는 HTTPS를 사용하고, http:// 주소는 계정을 암호화하지 않고 보냅니다. 계정을 비우면 API 키를 비밀번호로 사용합니다. 계정은 이 프로필과 이 서버 전용으로 키체인에 보관됩니다.";
+"The Komga server did not accept this account. Check the user name and password, or the API key." = "Komga 서버가 이 계정을 받아들이지 않았습니다. 사용자 이름과 비밀번호, 또는 API 키를 확인하세요.";

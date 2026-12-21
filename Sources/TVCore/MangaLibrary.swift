@@ -119,19 +119,53 @@ public actor MangaImages {
     private var thumbnailRequests: [String: (url: String, headers: [String: String])] = [:]
     private var thumbnailOrder: [String] = []
     private var thumbnailBytes = 0
+    /// Bumped whenever kept cover headers are dropped (another profile opens, a
+    /// Komga account changes): a `prepareCovers` still waiting for its answer then
+    /// discards it instead of keeping headers asked for under the old profile or
+    /// account.
+    private(set) var thumbnailGeneration = 0
     /// The reading cache: one file per image, named by its key's hash, indexed by size and last use (`MangaImageIndex`).
     static var folder: URL { URL.cachesDirectory.appending(path: "com.tvbox.yingxia/MangaImages", directoryHint: .isDirectory) }
 
     private static func name(_ key: String) -> String { PluginChecksum.sha256(Data(key.utf8)) }
     private static func file(_ key: String) -> URL { folder.appendingPathComponent(name(key)) }
 
+    /// A cover's kept request, named by profile as well as source and address: the
+    /// headers may carry a profile's own account (a Komga server's), and another
+    /// profile asking for the same cover must not be handed them.
+    private func thumbnailKey(source: String, url: String) -> String {
+        thumbnailKey(source: source, url: url,
+                     scope: MangaSources.profileScope(root: MangaSources.shared.root))
+    }
+
+    private func thumbnailKey(source: String, url: String, scope: String) -> String {
+        scope + "\n" + source + "\n" + url
+    }
+
+    /// Drops every kept cover request, and any still being asked for: their headers
+    /// may carry the account of the profile or sign-in that asked, which is no
+    /// longer the one reading.
+    public func forgetThumbnailRequests() {
+        thumbnailGeneration += 1
+        thumbnailRequests.removeAll()
+        thumbnailOrder.removeAll()
+        thumbnailBytes = 0
+    }
+
     /// Covers on a list: asks the source for their request headers in one call.
     public func prepareCovers(source: String, urls: [String]) async {
-        let missing = urls.filter { thumbnailRequests[source + "\n" + $0] == nil && !$0.isEmpty }
+        // The profile and generation that asked: if either changes while the source
+        // answers, the headers belong to whoever asked before and are discarded,
+        // never filed under the profile or account now open.
+        let scope = MangaSources.profileScope(root: MangaSources.shared.root)
+        let generation = thumbnailGeneration
+        let missing = urls.filter { thumbnailRequests[thumbnailKey(source: source, url: $0, scope: scope)] == nil && !$0.isEmpty }
         guard !missing.isEmpty else { return }
         let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing)
+        guard generation == thumbnailGeneration,
+              scope == MangaSources.profileScope(root: MangaSources.shared.root) else { return }
         for url in missing {
-            let key = source + "\n" + url, value = answers[url] ?? (url, [:])
+            let key = thumbnailKey(source: source, url: url, scope: scope), value = answers[url] ?? (url, [:])
             if let previous = thumbnailRequests.removeValue(forKey: key) {
                 thumbnailBytes -= Self.thumbnailCost(key, previous)
                 thumbnailOrder.removeAll { $0 == key }
@@ -186,7 +220,7 @@ public actor MangaImages {
             return try await work.data(key: request.key, page: request.page) { try await ComicFiles.data(url) }
         }
         if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
-        let thumbnail = kind == .cover ? thumbnailRequests[source + "\n" + url] : nil
+        let thumbnail = kind == .cover ? thumbnailRequests[thumbnailKey(source: source, url: url)] : nil
         do {
             return try await fetch(request, source: source, url: url, kind: kind, comic: comic, chapter: chapter, keeps: keeps, thumbnail: thumbnail)
         } catch {
@@ -230,6 +264,14 @@ public actor MangaImages {
                 throw TVError.unsupported(L10n.text("The page address is invalid."))
             }
             request = MangaHTTP.Request(url: target)
+        }
+        // A Komga cover or page loads with its server account alone: no cookies
+        // from the sources' jar are sent, and none the server sets are kept there.
+        if MangaSources.shared.installed(source)?.isKomga == true {
+            request.isolatedCookies = true
+            for key in request.headers.keys where key.lowercased() == "cookie" {
+                request.headers.removeValue(forKey: key)
+            }
         }
         defer { if let config { Task { await runtime.release(source, config: config.id) } } }
         var (data, response) = try await MangaHTTP.data(request, maximumBytes: maximumBytes)

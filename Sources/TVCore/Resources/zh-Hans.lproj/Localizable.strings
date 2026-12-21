@@ -3540,6 +3540,10 @@
 "Rows" = "栏目";
 "A source's row shows the picks on its home page. Its name opens the source." = "点播源栏目显示该源首页的推荐，点名称可打开该源。";
 "Add a Source's Row" = "添加点播源栏目";
+"Add a Category Row" = "添加分类栏目";
+"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "每个分类都会以自己的名称成为观看页的一个栏目。栏目可在「编辑观看页」中排序或移除。";
+"This source has no categories to add." = "该点播源没有可添加的分类。";
+"This source's categories could not be loaded." = "无法加载该点播源的分类。";
 "Picks from this source" = "此点播源的推荐";
 "Press Left or Right to adjust. Press Select to seek." = "按左键或右键调整进度，按选择键跳转。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "按住栏目可以移动或移除它。关闭的栏目只是不在“现在观看”中显示。";
@@ -4719,3 +4723,7 @@
 "No Comics in This Folder" = "此文件夹没有漫画";
 "Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "把漫画压缩包或图片文件夹放进此文件夹，就会显示在这里，封面取第一页。";
 "Smooth Mosaic Blocks" = "平滑马赛克块";
+"What's New in Earlier Versions" = "历史版本新功能";
+"Add Komga Server" = "添加 Komga 服务器";
+"A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "Komga 服务器的资料库成为分类，系列成为漫画。未写协议的地址使用 HTTPS；http:// 地址会以未加密方式发送账号。账号留空则用 API 密钥作密码。账号保存在钥匙串中，仅供此档案与此服务器使用。";
+"The Komga server did not accept this account. Check the user name and password, or the API key." = "Komga 服务器未接受此账号。请检查用户名和密码，或 API 密钥。";
