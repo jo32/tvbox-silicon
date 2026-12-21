@@ -3531,6 +3531,10 @@ struct AddSourceSheet: View {
     @AppStorage(SubscriptionImportCheck.key) private var checksBeforeImport = false
     /// Subscriptions held back by the check are being reviewed: the Add sheet closes once the last is decided.
     @State private var reviewPending = false
+    /// This page, for the subscriptions its check holds back (#3216): only it shows their review, and closing it drops them.
+    @State private var presenter = UUID()
+    /// The links being added; closing the page cancels it, and with it the check (#3216).
+    @State private var addRun: Task<Void, Never>?
     #if os(iOS)
     @State private var detent = PresentationDetent.medium
     #endif
@@ -3539,7 +3543,6 @@ struct AddSourceSheet: View {
     private var canAdd: Bool { !adding && !store.importing && !links.isEmpty }
 
     var body: some View {
-        @Bindable var store = store
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -3614,10 +3617,16 @@ struct AddSourceSheet: View {
         .sheet(item: $server) { AListServerForm(server: $0, saved: {}) }
         // The check the viewer asked for found failing sources or live playlists (#3216): they pick what to import, one
         // held subscription after another. Links that failed to load stay in the box; the sheet closes when none did.
-        .heldImportReview(store) {
+        .heldImportReview(store, presenter: presenter) {
             guard reviewPending else { return }
             reviewPending = false
             if failure == nil { dismiss() }
+        }
+        // Closing the page stops the links still being added and their check, and what it held is not imported
+        // (#3216). The review on top of it doesn't count: if the page goes while one shows, the review drops it.
+        .onDisappear {
+            addRun?.cancel()
+            if store.pendingImport(for: presenter) == nil { store.dropHeldImports(for: presenter) }
         }
         // A group made here is chosen at once.
         .sourceFolderNaming($namingGroup) { group = $0 }
@@ -3670,13 +3679,13 @@ struct AddSourceSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             AddSheetCard {
                 Toggle(isOn: $checksBeforeImport) {
-                    Label(L10n.text("Check Before Importing"), systemImage: "checkmark.seal").font(LibraryFont.body)
+                    Label(L10n.text("Check Before Importing"), systemImage: SubscriptionImportCheck.symbol).font(LibraryFont.body)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .disabled(adding || store.importing)
                 .accessibilityIdentifier("sources.add.check")
             }
-            Text(L10n.text("Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are."))
+            Text(L10n.text("Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are."))
                 .font(LibraryFont.footnote).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 14)
@@ -3823,17 +3832,21 @@ struct AddSourceSheet: View {
         guard canAdd else { return }
         let pending = links
         adding = true; failure = nil
-        Task {
+        let askingPage = presenter, startedIn = store.profile.id
+        addRun = Task {
             var failed: [String] = []
             var reason: String?
             let name = pending.count == 1 ? customName.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            let group = chosenGroup, check = checksBeforeImport
+            let group = chosenGroup, checkFor = checksBeforeImport ? askingPage : nil
             // Every link is tried, in order: one held for review (#3216) waits in the store's queue while the rest go on.
+            // Closing the page or opening another profile stops the batch; nothing after it is added.
             for link in pending {
-                await store.importSubscription(address: link, name: name.isEmpty ? nil : name, group: group, check: check)
+                guard !Task.isCancelled, store.profile.id == startedIn else { break }
+                await store.importSubscription(address: link, name: name.isEmpty ? nil : name, group: group, checkFor: checkFor)
                 if let error = store.importError { failed.append(link); reason = error }
             }
             adding = false
+            guard !Task.isCancelled, store.profile.id == startedIn else { return }
             store.subscriptionAddress = ""
             if failed.isEmpty {
                 store.importError = nil
@@ -3841,9 +3854,9 @@ struct AddSourceSheet: View {
                 text = failed.joined(separator: "\n")
                 failure = reason
             }
-            if !store.heldImports.isEmpty {
+            if store.holdsImports(for: askingPage) {
                 reviewPending = true
-                store.showHeldImports()
+                store.showHeldImports(for: askingPage)
             } else if failed.isEmpty {
                 dismiss()
             }
@@ -3852,36 +3865,53 @@ struct AddSourceSheet: View {
 }
 
 extension View {
-    /// The review of the subscriptions the check held back (#3216), one after another. It closes only by the viewer's
-    /// pick (Cancel included), so a held one is never lost to a swipe; `finished` runs once the last is decided.
-    func heldImportReview(_ store: Store, finished: @escaping () -> Void) -> some View {
-        sheet(item: Binding(get: { store.pendingImport }, set: { if $0 == nil { store.cancelPendingImport() } }),
-              onDismiss: { if store.pendingImport == nil { finished() } }) { pending in
+    /// The review of the subscriptions `presenter`'s check held back (#3216), one subscription at a time: deciding one
+    /// closes the review, and the next comes up only after it has closed. It closes only by the viewer's pick (Cancel
+    /// included), so a held one is never lost to a swipe; if the page under it goes while one shows, that one and the
+    /// page's others are dropped without importing anything. `finished` runs once the page's last one is decided.
+    func heldImportReview(_ store: Store, presenter: UUID, finished: @escaping () -> Void) -> some View {
+        sheet(item: Binding(get: { store.pendingImport(for: presenter) }, set: { _ in }), onDismiss: {
+            if store.pendingImport(for: presenter) != nil {
+                // Closed without a pick: the page under it went. Nothing of what it held is imported.
+                store.dropHeldImports(for: presenter)
+            } else if store.holdsImports(for: presenter) {
+                store.showHeldImports(for: presenter)
+            } else {
+                finished()
+            }
+        }) { pending in
             ImportReviewSheet(pending: pending)
                 .interactiveDismissDisabled()
         }
     }
 }
 
-/// The result of the check the viewer asked for (#3216) when something failed: they import only the items that
-/// answered, import everything, or cancel, and exactly that is imported. Import Valid Only is off when nothing
-/// answered, so it can't import everything.
+/// The result of the check the viewer asked for (#3216) when something failed or could not be checked: they import
+/// only the verified items, import everything, or cancel, and exactly that is imported. Not checked items are listed
+/// apart from the verified ones and the failed ones. Import Verified Only is off when nothing was verified, so it
+/// can't import everything.
 struct ImportReviewSheet: View {
     let pending: PendingImport
     @Environment(Store.self) private var store
 
-    private var failingSites: [SubscriptionImportCheck.SiteResult] { pending.report.sites.filter { $0.isFailure } }
+    private var failingSites: [SubscriptionImportCheck.SiteResult] { pending.report.sites.filter { $0.status == .failed } }
+    private var uncheckedNames: [String] {
+        pending.report.uncheckedSites.map(\.name) + pending.report.uncheckedLives.map(\.name)
+    }
+    private var canImportVerified: Bool { SubscriptionImportCheck.canImportVerifiedOnly(pending.report) }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Label(L10n.text("Some items didn't respond"), systemImage: "exclamationmark.triangle.fill")
+                    Label(pending.report.hasFailures ? L10n.text("Some items didn't respond") : L10n.text("Some items weren't checked"),
+                          systemImage: "exclamationmark.triangle.fill")
                         .font(.headline).foregroundStyle(Brand.amber)
                     Text(pending.title.isEmpty ? pending.address : pending.title).font(.callout.weight(.semibold)).lineLimit(2)
                     Text(pending.report.summary).font(.callout).foregroundStyle(.secondary)
-                    if store.heldImports.waiting.count > 0 {
-                        Text(L10n.text("%lld more to review after this one", store.heldImports.waiting.count))
+                    let waiting = store.heldImports.waitingCount(for: pending.presenter)
+                    if waiting > 0 {
+                        Text(L10n.text("%lld more to review after this one", waiting))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if !failingSites.isEmpty {
@@ -3908,31 +3938,44 @@ struct ImportReviewSheet: View {
                         .padding(14)
                         .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
+                    if !uncheckedNames.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(L10n.text("Not Checked")).font(.subheadline.weight(.semibold))
+                            ForEach(Array(uncheckedNames.enumerated()), id: \.offset) { item in
+                                Text(item.element).font(.callout).lineLimit(1)
+                            }
+                            Text(L10n.text("Not checked items weren't asked (the device was offline or the check stopped), so they don't count as verified. Import All brings them in; Import Verified Only leaves them out."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(14)
+                        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
                     VStack(spacing: 10) {
                         Button {
-                            store.finishPendingImport(.validOnly)
+                            store.finishPendingImport(.verifiedOnly, id: pending.id)
                         } label: {
-                            Text(L10n.text("Import Valid Only (%lld)", pending.report.keptCount))
+                            Text(L10n.text("Import Verified Only (%lld)", pending.report.verifiedCount))
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
-                        .disabled(!SubscriptionImportCheck.canImportValidOnly(pending.report))
-                        .accessibilityIdentifier("importReview.validOnly")
-                        if !SubscriptionImportCheck.canImportValidOnly(pending.report) {
-                            Text(L10n.text("Nothing responded, so Import Valid Only has nothing to import."))
+                        .disabled(!canImportVerified)
+                        .accessibilityIdentifier("importReview.verifiedOnly")
+                        if !canImportVerified {
+                            Text(L10n.text("Nothing was verified, so Import Verified Only has nothing to import."))
                                 .font(.footnote).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Button {
-                            store.finishPendingImport(.all)
+                            store.finishPendingImport(.all, id: pending.id)
                         } label: {
-                            Text(L10n.text("Import All (%lld)", pending.report.sites.count + pending.report.lives.count))
+                            Text(L10n.text("Import All (%lld)", pending.report.totalCount))
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("importReview.all")
                         Button(role: .cancel) {
-                            store.cancelPendingImport()
+                            store.finishPendingImport(.cancel, id: pending.id)
                         } label: { Text(L10n.text("Cancel")).frame(maxWidth: .infinity) }
                         .accessibilityIdentifier("importReview.cancel")
                     }

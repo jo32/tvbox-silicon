@@ -18,9 +18,19 @@ private func makeSubscription(sites: [Site], lives: [LiveSource]) -> Subscriptio
                  sites: sites, lives: lives, raw: ["name": .string("Test Subscription")])
 }
 
-@Test func subscriptionImportCheckKeepsWorkingAndSkippedItemsInOrder() async {
+/// A held subscription for the queue tests: which page asked, and in which profile.
+private struct HeldLink: SubscriptionImportCheck.Held, Equatable {
+    let id = UUID()
+    let name: String
+    let presenter: UUID
+    let profileID: String
+}
+
+private let channel = Channel(name: "CCTV1", url: URL(string: "https://live.example/1.m3u8")!)
+
+@Test func subscriptionImportCheckTellsVerifiedFailedAndUncheckedApart() async {
     let sites = ["a", "b", "c", "d", "e", "f"].map(site)
-    let subscription = makeSubscription(sites: sites, lives: [live("one"), live("two")])
+    let subscription = makeSubscription(sites: sites, lives: [live("one"), live("two"), live("off")])
     let report = await SubscriptionImportCheck.inspect(subscription, width: 3, siteProbe: { site in
         switch site.key {
         case "b": .failed("refused")
@@ -29,115 +39,126 @@ private func makeSubscription(sites: [Site], lives: [LiveSource]) -> Subscriptio
         default: .working(seconds: 0.2)
         }
     }, liveProbe: { source in
-        source.name == "one" ? [Channel(name: "CCTV1", url: URL(string: "https://live.example/1.m3u8")!)] : []
+        switch source.name {
+        case "one": return [channel]
+        case "off": throw URLError(.notConnectedToInternet)
+        default: return []
+        }
     })
 
     #expect(report.sites.map(\.site.key) == ["a", "b", "c", "d", "e", "f"])
+    #expect(report.sites.map(\.status) == [.verified, .failed, .verified, .failed, .verified, .unchecked])
+    #expect(report.verifiedSites.map(\.key) == ["a", "c", "e"])
     #expect(report.failingSites.map(\.key) == ["b", "d"])
-    #expect(report.skippedSites.map(\.key) == ["f"])
-    // Working and skipped are kept; failed and timed out are not.
-    #expect(report.keptSites.map(\.key) == ["a", "c", "e", "f"])
+    // Not checked is its own state: neither verified nor failed.
+    #expect(report.uncheckedSites.map(\.key) == ["f"])
+    #expect(report.lives.map(\.status) == [.verified, .failed, .unchecked])
+    #expect(report.verifiedLives.map(\.name) == ["one"])
     #expect(report.failingLives.map(\.name) == ["two"])
-    #expect(report.keptLives.map(\.name) == ["one"])
-    #expect(report.lives.first?.channels == 1)
-    #expect(report.lives.last?.channels == 0)
-    #expect(report.hasFailures)
-    #expect(report.keptCount == 5)
-    #expect(!report.summary.isEmpty)
+    // Being offline says nothing about the playlist.
+    #expect(report.uncheckedLives.map(\.name) == ["off"])
+    #expect(report.verifiedCount == 4 && report.failingCount == 3 && report.uncheckedCount == 2 && report.totalCount == 9)
+    #expect(report.hasFailures && report.hasUnchecked && report.needsReview)
+    #expect(report.summary.contains(L10n.text("%lld not checked", 2)))
+    #expect(report.summary.contains(L10n.text("%lld verified", 4)))
 
-    let filtered = SubscriptionImportCheck.filtered(subscription, report: report)
-    #expect(filtered.sites.map(\.key) == ["a", "c", "e", "f"])
-    #expect(filtered.lives.map(\.name) == ["one"])
+    // Import Verified Only brings only what answered: the unchecked source and playlist are left out with the failed.
+    let verified = SubscriptionImportCheck.selected(subscription, report: report, choice: .verifiedOnly)
+    #expect(verified?.sites.map(\.key) == ["a", "c", "e"])
+    #expect(verified?.lives.map(\.name) == ["one"])
     // The subscription's identity and raw document stay untouched.
-    #expect(filtered.origin == subscription.origin)
-    #expect(filtered.importedAt == subscription.importedAt)
-    #expect(filtered.raw == subscription.raw)
-    #expect(filtered.sites[0].raw == subscription.sites[0].raw)
-    // "Import All" keeps everything.
+    #expect(verified?.origin == subscription.origin)
+    #expect(verified?.importedAt == subscription.importedAt)
+    #expect(verified?.raw == subscription.raw)
+    #expect(verified?.sites[0].raw == subscription.sites[0].raw)
+    // Import All brings every item, unchecked ones included; Cancel nothing.
     #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .all)?.sites.map(\.key) == ["a", "b", "c", "d", "e", "f"])
-    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .all)?.lives.map(\.name) == ["one", "two"])
-    #expect(SubscriptionImportCheck.canImportValidOnly(report))
-    let validOnly = SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly)
-    #expect(validOnly?.sites.map(\.key) == ["a", "c", "e", "f"])
-    #expect(validOnly?.lives.map(\.name) == ["one"])
-    // Cancel imports nothing.
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .all)?.lives.map(\.name) == ["one", "two", "off"])
     #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .cancel) == nil)
 }
 
-@Test func subscriptionImportCheckValidOnlyImportsNothingWhenEverythingFails() async {
+@Test func subscriptionImportCheckVerifiedOnlyImportsNothingWhenNothingWasVerified() async {
     let subscription = makeSubscription(sites: [site("a"), site("b")], lives: [live("one")])
     let report = await SubscriptionImportCheck.inspect(subscription, width: 2, siteProbe: { _ in .failed("down") },
                                                        liveProbe: { _ in throw URLError(.cannotConnectToHost) })
     #expect(report.failingSites.map(\.key) == ["a", "b"])
     #expect(report.failingLives.map(\.name) == ["one"])
-    #expect(report.keptSites.isEmpty && report.keptLives.isEmpty)
-    #expect(report.keptCount == 0)
-    #expect(report.hasFailures)
-    // "Import Valid Only (0)" has nothing to import and never brings everything in instead.
-    #expect(!SubscriptionImportCheck.canImportValidOnly(report))
-    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly) == nil)
+    #expect(report.verifiedCount == 0)
+    // "Import Verified Only (0)" has nothing to import and never brings everything in instead.
+    #expect(!SubscriptionImportCheck.canImportVerifiedOnly(report))
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .verifiedOnly) == nil)
     let kept = SubscriptionImportCheck.filtered(subscription, report: report)
     #expect(kept.sites.isEmpty && kept.lives.isEmpty)
     #expect(kept.origin == subscription.origin)
-    // Import All still brings every item the viewer chose to keep, untouched.
     let all = SubscriptionImportCheck.selected(subscription, report: report, choice: .all)
     #expect(all?.sites.map(\.key) == ["a", "b"])
     #expect(all?.lives.map(\.name) == ["one"])
     #expect(all?.raw == subscription.raw)
-    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .cancel) == nil)
 }
 
-@Test func subscriptionImportCheckValidOnlyKeepsUncheckedSourcesWhenOnlyThoseAreLeft() async {
-    // Sources that were not asked (offline, stopped) are not failures: Import Valid Only keeps them, and only them.
+@Test func subscriptionImportCheckDoesNotCountUncheckedAsVerified() async {
+    // Offline: nothing failed, but nothing was asked either. It is not "all verified": the viewer is asked, and
+    // Import Verified Only has nothing to bring.
     let subscription = makeSubscription(sites: [site("a"), site("b")], lives: [live("one")])
-    let report = await SubscriptionImportCheck.inspect(subscription, width: 2, siteProbe: { site in
-        site.key == "a" ? .skipped : .timedOut
-    }, liveProbe: { _ in [] })
-    #expect(report.keptCount == 1)
-    #expect(SubscriptionImportCheck.canImportValidOnly(report))
-    let validOnly = SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly)
-    #expect(validOnly?.sites.map(\.key) == ["a"])
-    #expect(validOnly?.lives.isEmpty == true)
+    let report = await SubscriptionImportCheck.inspect(subscription, width: 2, siteProbe: { _ in .skipped },
+                                                       liveProbe: { _ in throw URLError(.notConnectedToInternet) })
+    #expect(!report.hasFailures)
+    #expect(report.hasUnchecked && report.needsReview)
+    #expect(report.uncheckedCount == 3 && report.verifiedCount == 0)
+    #expect(!SubscriptionImportCheck.canImportVerifiedOnly(report))
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .verifiedOnly) == nil)
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .all)?.sites.map(\.key) == ["a", "b"])
+
+    // One verified, one unchecked: Import Verified Only brings the verified one alone.
+    let mixed = await SubscriptionImportCheck.inspect(subscription, width: 2, siteProbe: { site in
+        site.key == "a" ? .working(seconds: 0.1) : .skipped
+    }, liveProbe: { _ in [channel] })
+    #expect(mixed.needsReview && !mixed.hasFailures)
+    #expect(SubscriptionImportCheck.selected(subscription, report: mixed, choice: .verifiedOnly)?.sites.map(\.key) == ["a"])
+    #expect(SubscriptionImportCheck.selected(subscription, report: mixed, choice: .verifiedOnly)?.lives.map(\.name) == ["one"])
 }
 
-@Test func subscriptionImportCheckKeepsAllWhenNothingFails() async {
+@Test func subscriptionImportCheckImportsWithoutAskingOnlyWhenEverythingIsVerified() async {
     let subscription = makeSubscription(sites: [site("a")], lives: [live("one")])
     let report = await SubscriptionImportCheck.inspect(subscription, width: 1, siteProbe: { _ in .working(seconds: 0.1) },
-                                                       liveProbe: { _ in [Channel(name: "CCTV1", url: URL(string: "https://live.example/1.m3u8")!)] })
-    #expect(!report.hasFailures)
-    #expect(report.failingSites.isEmpty && report.failingLives.isEmpty)
-    #expect(report.keptSites.map(\.key) == ["a"])
-    #expect(SubscriptionImportCheck.filtered(subscription, report: report).sites.map(\.key) == ["a"])
-    #expect(SubscriptionImportCheck.filtered(subscription, report: report).lives.map(\.name) == ["one"])
-    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly)?.sites.map(\.key) == ["a"])
-    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly)?.lives.map(\.name) == ["one"])
-}
+                                                       liveProbe: { _ in [channel] })
+    #expect(!report.needsReview)
+    #expect(report.verifiedSites.map(\.key) == ["a"] && report.verifiedLives.map(\.name) == ["one"])
+    #expect(SubscriptionImportCheck.filtered(subscription, report: report) == subscription)
 
-@Test func subscriptionImportCheckHandlesLivePlaylistsAndEmptySubscriptions() async {
-    let subscription = makeSubscription(sites: [], lives: [live("fresh"), live("broken"), live("empty")])
-    let report = await SubscriptionImportCheck.inspect(subscription, siteProbe: { _ in .working(seconds: 0.1) }, liveProbe: { source in
-        switch source.name {
-        case "fresh": return [Channel(name: "A", url: URL(string: "https://live.example/a.m3u8")!)]
-        case "empty": return []
-        default: throw URLError(.timedOut)
-        }
-    })
-    #expect(report.sites.isEmpty)
-    #expect(report.failingLives.map(\.name) == ["broken", "empty"])
-    #expect(report.keptLives.map(\.name) == ["fresh"])
-    let filtered = SubscriptionImportCheck.filtered(subscription, report: report)
-    #expect(filtered.lives.map(\.name) == ["fresh"])
-    #expect(filtered.sites.isEmpty)
-    #expect(filtered.raw == subscription.raw)
-
-    // A subscription with nothing to check comes back whole and reports no failures.
+    // A subscription with nothing to check needs no review either.
     let empty = makeSubscription(sites: [], lives: [])
     let emptyReport = await SubscriptionImportCheck.inspect(empty, siteProbe: { _ in .working(seconds: 0.1) }, liveProbe: { _ in [] })
-    #expect(emptyReport.sites.isEmpty && emptyReport.lives.isEmpty && !emptyReport.hasFailures)
-    #expect(emptyReport.summary == L10n.text("All sources responded"))
-    let keptEmpty = SubscriptionImportCheck.filtered(empty, report: emptyReport)
-    #expect(keptEmpty.sites.isEmpty && keptEmpty.lives.isEmpty)
-    #expect(keptEmpty.origin == empty.origin)
+    #expect(emptyReport.sites.isEmpty && emptyReport.lives.isEmpty && !emptyReport.needsReview)
+}
+
+@Test func subscriptionImportCheckStopsWhenCancelledAndCountsNothingItDidNotAsk() async {
+    // The page closed or the profile changed while the check ran: what it had not asked yet is not checked, never
+    // verified, and the probes after the cancel are not called.
+    let subscription = makeSubscription(sites: ["a", "b", "c", "d"].map(site), lives: [live("one"), live("two")])
+    let asked = Counter()
+    let run = Task {
+        await SubscriptionImportCheck.inspect(subscription, width: 1, siteProbe: { site in
+            await asked.add()
+            if site.key == "a" { return .working(seconds: 0.1) }
+            try? await Task.sleep(for: .seconds(30))
+            return Task.isCancelled ? .skipped : .working(seconds: 30)
+        }, liveProbe: { _ in await asked.add(); return [channel] })
+    }
+    try? await Task.sleep(for: .milliseconds(200))
+    run.cancel()
+    let report = await run.value
+    #expect(report.sites.map(\.site.key) == ["a", "b", "c", "d"])
+    #expect(report.verifiedSites.map(\.key) == ["a"])
+    #expect(report.uncheckedSites.map(\.key) == ["b", "c", "d"])
+    #expect(report.uncheckedLives.map(\.name) == ["one", "two"])
+    #expect(report.failingCount == 0)
+    // "a", then "b" (cancelled while it waited); nothing after.
+    #expect(await asked.value == 2)
+}
+
+@Test func subscriptionImportCheckSwitchesUseTheSealSymbol() {
+    #expect(SubscriptionImportCheck.symbol == "checkmark.seal.fill")
 }
 
 @Test func subscriptionImportCheckDefaultProbesExist() {
@@ -161,49 +182,107 @@ private func makeSubscription(sites: [Site], lives: [LiveSource]) -> Subscriptio
     #expect(!SubscriptionImportCheck.isOn(defaults))
 }
 
-@Test func subscriptionImportCheckReviewQueueKeepsEveryHeldLinkInOrder() {
-    var queue = SubscriptionImportCheck.ReviewQueue<String>()
-    #expect(queue.isEmpty && queue.current == nil)
+@Test func subscriptionImportCheckReviewsHeldSubscriptionsOneByOne() {
+    let page = UUID()
+    var queue = SubscriptionImportCheck.ReviewQueue<HeldLink>()
+    let one = HeldLink(name: "one", presenter: page, profileID: "main")
+    let two = HeldLink(name: "two", presenter: page, profileID: "main")
+    let three = HeldLink(name: "three", presenter: page, profileID: "main")
     // Links held while the batch is still running are not shown yet, and none replaces another.
-    queue.hold("https://one.example/tv.json")
-    queue.hold("https://two.example/tv.json")
-    queue.hold("https://three.example/tv.json")
-    #expect(queue.current == nil)
-    #expect(queue.count == 3)
-    queue.show()
-    #expect(queue.current == "https://one.example/tv.json")
-    queue.show()
-    #expect(queue.current == "https://one.example/tv.json")
-    // One held while another is on screen waits behind the rest.
-    queue.hold("https://four.example/tv.json")
-    var decided: [String] = []
-    while let item = queue.decide() { decided.append(item) }
-    #expect(decided == ["https://one.example/tv.json", "https://two.example/tv.json",
-                        "https://three.example/tv.json", "https://four.example/tv.json"])
-    #expect(queue.isEmpty && queue.count == 0)
-    #expect(queue.decide() == nil)
+    for held in [one, two, three] { queue.hold(held) }
+    #expect(queue.current == nil && queue.count == 3)
+    queue.show(for: page)
+    #expect(queue.current(for: page) == one)
+    #expect(queue.waitingCount(for: page) == 2)
+    // Showing again changes nothing while one is on screen.
+    queue.show(for: page)
+    #expect(queue.current == one)
+    // Deciding takes it off and leaves the screen empty: the next comes up only when the page asks again.
+    #expect(queue.decide(one.id) == one)
+    #expect(queue.current == nil && queue.holds(for: page))
+    // A second tap on the same one, or a tap for one that isn't on screen, decides nothing.
+    #expect(queue.decide(one.id) == nil)
+    #expect(queue.decide(three.id) == nil)
+    queue.show(for: page)
+    #expect(queue.current == two)
+    #expect(queue.decide(three.id) == nil && queue.current == two)
+    #expect(queue.decide(two.id) == two)
+    queue.show(for: page)
+    #expect(queue.decide(three.id) == three)
+    #expect(queue.isEmpty && !queue.holds(for: page))
+}
+
+@Test func subscriptionImportCheckKeepsEachPagesHeldOnesToThatPage() {
+    let first = UUID(), second = UUID()
+    var queue = SubscriptionImportCheck.ReviewQueue<HeldLink>()
+    let a = HeldLink(name: "a", presenter: first, profileID: "main")
+    let b = HeldLink(name: "b", presenter: second, profileID: "main")
+    let c = HeldLink(name: "c", presenter: first, profileID: "main")
+    for held in [a, b, c] { queue.hold(held) }
+    // The second page's review shows its own, never the first page's.
+    queue.show(for: second)
+    #expect(queue.current(for: second) == b)
+    #expect(queue.current(for: first) == nil)
+    #expect(queue.waitingCount(for: first) == 2 && queue.waitingCount(for: second) == 0)
+    // The first page closes: its held ones go, the second page's stays on screen.
+    #expect(queue.drop(presenter: first) == 2)
+    #expect(!queue.holds(for: first) && queue.current == b)
+    // The second page closes while its review shows: that one goes too.
+    #expect(queue.drop(presenter: second) == 1)
+    #expect(queue.isEmpty)
+}
+
+@Test func subscriptionImportCheckDropsHeldOnesOfAnotherProfile() {
+    let page = UUID()
+    var queue = SubscriptionImportCheck.ReviewQueue<HeldLink>()
+    let main = HeldLink(name: "main", presenter: page, profileID: "main")
+    let kids = HeldLink(name: "kids", presenter: page, profileID: "kids")
+    queue.hold(main); queue.hold(kids)
+    queue.show(for: page)
+    #expect(queue.current == main)
+    // Opening the "kids" profile drops what the main profile held, the one on screen included.
+    #expect(queue.drop(notIn: "kids") == 1)
+    #expect(queue.current == nil && queue.count == 1)
+    // Before saving, a held one is checked against the open profile: it belongs only to the one it was asked in.
+    #expect(SubscriptionImportCheck.belongs(kids, to: "kids"))
+    #expect(!SubscriptionImportCheck.belongs(main, to: "kids"))
 }
 
 @Test func subscriptionImportCheckHonorsEachPickInTheQueue() async {
     // Three checked subscriptions held in turn: each is imported exactly as the viewer picks it.
+    struct Checked: SubscriptionImportCheck.Held {
+        let id = UUID()
+        let subscription: Subscription
+        let report: SubscriptionImportCheck.Report
+        let presenter: UUID
+        let profileID = "main"
+    }
+    let page = UUID()
     let mixed = makeSubscription(sites: [site("a"), site("b")], lives: [live("one")])
     let dead = makeSubscription(sites: [site("c")], lives: [])
     let other = makeSubscription(sites: [site("d"), site("e")], lives: [])
-    func report(_ subscription: Subscription) async -> SubscriptionImportCheck.Report {
+    func check(_ subscription: Subscription) async -> SubscriptionImportCheck.Report {
         await SubscriptionImportCheck.inspect(subscription, width: 2, siteProbe: { site in
             ["a", "d"].contains(site.key) ? .working(seconds: 0.1) : .failed("down")
         }, liveProbe: { _ in [] })
     }
-    var queue = SubscriptionImportCheck.ReviewQueue<(Subscription, SubscriptionImportCheck.Report)>()
-    for subscription in [mixed, dead, other] { queue.hold((subscription, await report(subscription))) }
-    queue.show()
-    let picks: [SubscriptionImportCheck.Choice] = [.validOnly, .validOnly, .all]
+    var queue = SubscriptionImportCheck.ReviewQueue<Checked>()
+    for subscription in [mixed, dead, other] {
+        queue.hold(Checked(subscription: subscription, report: await check(subscription), presenter: page))
+    }
+    let picks: [SubscriptionImportCheck.Choice] = [.verifiedOnly, .verifiedOnly, .all]
     var imported: [[String]?] = []
     for pick in picks {
-        guard let held = queue.decide() else { break }
-        imported.append(SubscriptionImportCheck.selected(held.0, report: held.1, choice: pick).map { $0.sites.map(\.key) })
+        queue.show(for: page)
+        guard let shown = queue.current, let held = queue.decide(shown.id) else { break }
+        imported.append(SubscriptionImportCheck.selected(held.subscription, report: held.report, choice: pick).map { $0.sites.map(\.key) })
     }
     #expect(queue.isEmpty)
-    // Valid only: the one that answered. Valid only with none answering: nothing. All: every source.
+    // Verified only: the one that answered. Verified only with none answering: nothing. All: every source.
     #expect(imported == [["a"], nil, ["d", "e"]])
+}
+
+private actor Counter {
+    private(set) var value = 0
+    func add() { value += 1 }
 }

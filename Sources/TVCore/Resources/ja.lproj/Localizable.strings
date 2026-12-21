@@ -4714,7 +4714,6 @@
 "Other Network" = "その他のネットワーク";
 
 /* Checking a subscription before importing it (#3216) */
-"All sources responded" = "すべてのソースが応答しました";
 "%lld sources not responding" = "%lld 件のソースが応答しません";
 "%lld live playlists not responding" = "%lld 件のライブ プレイリストが応答しません";
 "%lld sources and %lld live playlists not responding" = "%lld 件のソースと %lld 件のライブ プレイリストが応答しません";
@@ -4722,11 +4721,15 @@
 "Some items didn't respond" = "応答しない項目があります";
 "Sources Not Responding" = "応答しないソース";
 "Live Playlists Not Responding" = "応答しないライブ プレイリスト";
-"Import Valid Only (%lld)" = "有効な項目だけインポート（%lld）";
 "Import All (%lld)" = "すべてインポート（%lld）";
 "No Answer" = "応答なし";
 "Responding" = "応答あり";
 "Check Before Importing" = "インポート前にチェック";
-"Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are." = "先に各ソースとライブプレイリストを確認し、応答しないものがあればインポートする項目を選べます。ファイルや他のデバイスからのリンクはそのままインポートします。";
 "%lld more to review after this one" = "このあと %lld 件の確認があります";
-"Nothing responded, so Import Valid Only has nothing to import." = "応答した項目がないため、「有効な項目だけインポート」でインポートするものはありません。";
+"Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are." = "先に各ソースとライブプレイリストを確認し、応答しないものや確認できなかったものがあればインポートする項目を選べます。ファイルや他のデバイスからのリンクはそのままインポートします。";
+"%lld verified" = "確認済み %lld 件";
+"Some items weren't checked" = "確認できなかった項目があります";
+"Not checked items weren't asked (the device was offline or the check stopped), so they don't count as verified. Import All brings them in; Import Verified Only leaves them out." = "未確認の項目は問い合わせていません（デバイスがオフラインか、チェックが停止しました）。確認済みには含まれません。「すべてインポート」では読み込まれ、「確認済みだけインポート」では読み込まれません。";
+"Import Verified Only (%lld)" = "確認済みだけインポート（%lld）";
+"Nothing was verified, so Import Verified Only has nothing to import." = "確認済みの項目がないため、「確認済みだけインポート」でインポートするものはありません。";
+"The profile changed before the review ended, so this subscription wasn't imported." = "確認が終わる前にプロフィールが切り替わったため、この配信設定はインポートしていません。";

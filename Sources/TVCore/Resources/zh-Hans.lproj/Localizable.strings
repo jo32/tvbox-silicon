@@ -4712,7 +4712,6 @@
 "Other Network" = "其他网络";
 
 /* Checking a subscription before importing it (#3216) */
-"All sources responded" = "所有源都有响应";
 "%lld sources not responding" = "%lld 个源无响应";
 "%lld live playlists not responding" = "%lld 条直播线路无响应";
 "%lld sources and %lld live playlists not responding" = "%lld 个源和 %lld 条直播线路无响应";
@@ -4720,11 +4719,15 @@
 "Some items didn't respond" = "有项目没有响应";
 "Sources Not Responding" = "无响应的源";
 "Live Playlists Not Responding" = "无响应的直播线路";
-"Import Valid Only (%lld)" = "只导入有效项（%lld）";
 "Import All (%lld)" = "全部导入（%lld）";
 "No Answer" = "无响应";
 "Responding" = "有响应";
 "Check Before Importing" = "导入前检测";
-"Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are." = "先逐个询问源和直播线路；有无响应的项目时，由你选择导入哪些。文件和其他设备发来的链接照常全部导入。";
 "%lld more to review after this one" = "之后还有 %lld 个待选择";
-"Nothing responded, so Import Valid Only has nothing to import." = "没有任何项目有响应，“只导入有效项”没有可导入的内容。";
+"Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are." = "先逐个询问源和直播线路；有无响应或没能检测的项目时，由你选择导入哪些。文件和其他设备发来的链接照常全部导入。";
+"%lld verified" = "%lld 项已验证";
+"Some items weren't checked" = "有项目没有检测";
+"Not checked items weren't asked (the device was offline or the check stopped), so they don't count as verified. Import All brings them in; Import Verified Only leaves them out." = "未检测的项目没有被询问（设备离线或检测已停止），不算已验证。“全部导入”会导入它们，“只导入已验证项”不导入。";
+"Import Verified Only (%lld)" = "只导入已验证项（%lld）";
+"Nothing was verified, so Import Verified Only has nothing to import." = "没有任何项目通过验证，“只导入已验证项”没有可导入的内容。";
+"The profile changed before the review ended, so this subscription wasn't imported." = "选择完成前档案已切换，这个订阅没有导入。";

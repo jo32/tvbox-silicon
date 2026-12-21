@@ -4712,7 +4712,6 @@
 "Other Network" = "其他網路";
 
 /* Checking a subscription before importing it (#3216) */
-"All sources responded" = "所有來源都有回應";
 "%lld sources not responding" = "%lld 個來源無回應";
 "%lld live playlists not responding" = "%lld 條直播線路無回應";
 "%lld sources and %lld live playlists not responding" = "%lld 個來源和 %lld 條直播線路無回應";
@@ -4720,11 +4719,15 @@
 "Some items didn't respond" = "有項目沒有回應";
 "Sources Not Responding" = "無回應的來源";
 "Live Playlists Not Responding" = "無回應的直播線路";
-"Import Valid Only (%lld)" = "只匯入有效項（%lld）";
 "Import All (%lld)" = "全部匯入（%lld）";
 "No Answer" = "無回應";
 "Responding" = "有回應";
 "Check Before Importing" = "匯入前檢測";
-"Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are." = "先逐一詢問來源和直播線路；有無回應的項目時，由你選擇匯入哪些。檔案和其他裝置傳來的連結照常全部匯入。";
 "%lld more to review after this one" = "之後還有 %lld 個待選擇";
-"Nothing responded, so Import Valid Only has nothing to import." = "沒有任何項目有回應，「只匯入有效項」沒有可匯入的內容。";
+"Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are." = "先逐一詢問來源和直播線路；有無回應或沒能檢測的項目時，由你選擇匯入哪些。檔案和其他裝置傳來的連結照常全部匯入。";
+"%lld verified" = "%lld 項已驗證";
+"Some items weren't checked" = "有項目沒有檢測";
+"Not checked items weren't asked (the device was offline or the check stopped), so they don't count as verified. Import All brings them in; Import Verified Only leaves them out." = "未檢測的項目沒有被詢問（裝置離線或檢測已停止），不算已驗證。「全部匯入」會匯入它們，「只匯入已驗證項」不匯入。";
+"Import Verified Only (%lld)" = "只匯入已驗證項（%lld）";
+"Nothing was verified, so Import Verified Only has nothing to import." = "沒有任何項目通過驗證，「只匯入已驗證項」沒有可匯入的內容。";
+"The profile changed before the review ended, so this subscription wasn't imported." = "選擇完成前設定檔已切換，這個訂閱沒有匯入。";

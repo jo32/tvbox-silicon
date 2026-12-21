@@ -1,24 +1,46 @@
 import Foundation
 
 /// Checking a subscription before importing it (#3216): asks each source for its home page and reads each live
-/// playlist once, so the viewer can import only what works — or everything. A source that answered or was only
-/// skipped (offline, stopped) is kept; a source that failed or timed out is offered to be left out. Live playlists
-/// that threw or listed no channels count as failed.
+/// playlist once, so the viewer can import only what was verified — or everything. Every item ends up in one of three
+/// states (`Status`): verified (it answered), failed (it failed or timed out, or a live playlist listed no channels),
+/// or not checked (it was never asked: offline, stopped, or the check was cancelled). Not checked is never counted as
+/// verified.
 ///
 /// The check is the viewer's to ask for (Add a Source › Check Before Importing, off by default), and nothing it
-/// finds is dropped without them: a subscription with failures waits in `ReviewQueue` until the viewer picks Import
-/// Valid Only, Import All or Cancel, and the pick is imported as it is. Imports the viewer didn't ask to check (files,
-/// another device, links opened in the app) go in whole, as they did before the check existed.
+/// finds is dropped without them: a subscription with any failed or unchecked item waits in `ReviewQueue` until the
+/// viewer picks Import Verified Only, Import All or Cancel, and the pick is imported as it is. Imports the viewer
+/// didn't ask to check (files, another device, links opened in the app) go in whole, as they did before the check.
+/// Where a subscription held by the check belongs (#3216): the page that asked for the check, and the profile it was
+/// asked in.
+public protocol HeldSubscriptionImport: Identifiable where ID == UUID {
+    /// The page that asked for the check; only that page shows the review, and closing it drops the held ones.
+    var presenter: UUID { get }
+    /// The profile open when the check was asked. It is imported only into that profile.
+    var profileID: String { get }
+}
+
 public enum SubscriptionImportCheck {
     /// Sources asked at once by default; matches Check Sources.
     public static let defaultWidth = 3
     /// Add a Source › Check Before Importing (`UserDefaults`, a Bool). Unset is off: the check only runs when the
     /// viewer turned it on.
     public static let key = "checksSubscriptionsBeforeImport"
-    /// Whether the viewer asked for the check. Off unless they turned it on.
-    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
+    /// The symbol of both Check Before Importing switches (Add a Source, Add Subscription).
+    public static let symbol = "checkmark.seal.fill"
+    /// Whether the viewer asked for the check, in the defaults given. Off unless they turned it on.
+    public static func isOn(_ defaults: UserDefaults) -> Bool { defaults.bool(forKey: key) }
     public typealias SiteProbe = @Sendable (Site) async -> SourceCheck.Outcome
     public typealias LiveProbe = @Sendable (LiveSource) async throws -> [Channel]
+
+    /// What the check knows about one item. `unchecked` is not `verified`: nothing was asked, so nothing is known.
+    public enum Status: Equatable, Sendable {
+        /// It answered: a source's home page loaded, a live playlist listed channels.
+        case verified
+        /// It was asked and failed, timed out, or (a live playlist) listed no channels.
+        case failed
+        /// It was never asked: the device was offline, the plugin runtime stayed busy, or the check was cancelled.
+        case unchecked
+    }
 
     /// One source's answer.
     public struct SiteResult: Equatable, Sendable, Identifiable {
@@ -26,20 +48,33 @@ public enum SubscriptionImportCheck {
         public let outcome: SourceCheck.Outcome
         public var id: String { site.id }
         public var isFailure: Bool { outcome.isFailure }
+        public var status: Status {
+            switch outcome {
+            case .working: .verified
+            case .failed, .timedOut: .failed
+            case .skipped: .unchecked
+            }
+        }
         public init(site: Site, outcome: SourceCheck.Outcome) {
             self.site = site; self.outcome = outcome
         }
     }
 
-    /// One live playlist's answer: how many channels it listed, or why it failed.
+    /// One live playlist's answer: how many channels it listed, why it failed, or that it was never read.
     public struct LiveResult: Equatable, Sendable, Identifiable {
         public let source: LiveSource
         public let channels: Int
         public let failure: String?
+        /// Not read: offline, or the check was cancelled first. Neither verified nor failed.
+        public let unchecked: Bool
         public var id: String { source.id }
-        public var ok: Bool { failure == nil && channels > 0 }
-        public init(source: LiveSource, channels: Int = 0, failure: String? = nil) {
-            self.source = source; self.channels = channels; self.failure = failure
+        public var ok: Bool { status == .verified }
+        public var status: Status {
+            if unchecked { return .unchecked }
+            return failure == nil && channels > 0 ? .verified : .failed
+        }
+        public init(source: LiveSource, channels: Int = 0, failure: String? = nil, unchecked: Bool = false) {
+            self.source = source; self.channels = channels; self.failure = failure; self.unchecked = unchecked
         }
     }
 
@@ -52,32 +87,48 @@ public enum SubscriptionImportCheck {
             self.sites = sites; self.lives = lives
         }
 
+        /// Sources that answered.
+        public var verifiedSites: [Site] { sites.filter { $0.status == .verified }.map(\.site) }
         /// Sources that failed or timed out.
-        public var failingSites: [Site] { sites.filter { $0.isFailure }.map(\.site) }
-        /// Sources kept: the ones that answered, and the ones not asked (`skipped`).
-        public var keptSites: [Site] { sites.filter { !$0.isFailure }.map(\.site) }
-        public var skippedSites: [Site] {
-            sites.filter { if case .skipped = $0.outcome { true } else { false } }.map(\.site)
-        }
+        public var failingSites: [Site] { sites.filter { $0.status == .failed }.map(\.site) }
+        /// Sources never asked (offline, stopped, cancelled): not verified, and not failed either.
+        public var uncheckedSites: [Site] { sites.filter { $0.status == .unchecked }.map(\.site) }
+        /// Live playlists that listed channels.
+        public var verifiedLives: [LiveSource] { lives.filter { $0.status == .verified }.map(\.source) }
         /// Live playlists that threw or listed no channels.
-        public var failingLives: [LiveSource] { lives.filter { !$0.ok }.map(\.source) }
-        public var keptLives: [LiveSource] { lives.filter { $0.ok }.map(\.source) }
+        public var failingLives: [LiveSource] { lives.filter { $0.status == .failed }.map(\.source) }
+        /// Live playlists never read.
+        public var uncheckedLives: [LiveSource] { lives.filter { $0.status == .unchecked }.map(\.source) }
         public var hasFailures: Bool { !failingSites.isEmpty || !failingLives.isEmpty }
-        /// How many items importing only the valid ones would keep.
-        public var keptCount: Int { keptSites.count + keptLives.count }
+        public var hasUnchecked: Bool { !uncheckedSites.isEmpty || !uncheckedLives.isEmpty }
+        /// Whether the viewer has to choose: something failed or was not checked. Only a subscription where every
+        /// item was verified goes in without asking.
+        public var needsReview: Bool { hasFailures || hasUnchecked }
+        /// How many items Import Verified Only would bring.
+        public var verifiedCount: Int { verifiedSites.count + verifiedLives.count }
+        public var failingCount: Int { failingSites.count + failingLives.count }
+        public var uncheckedCount: Int { uncheckedSites.count + uncheckedLives.count }
+        /// Every item, for Import All.
+        public var totalCount: Int { sites.count + lives.count }
 
-        /// One line for a review screen or notice: how many sources and live playlists did not answer.
+        /// One line for a review screen: how many sources and live playlists did not answer, and how many were not
+        /// checked. Not checked is said apart from verified, never folded into it.
         public var summary: String {
-            if failingSites.isEmpty && failingLives.isEmpty { return L10n.text("All sources responded") }
-            if failingLives.isEmpty { return L10n.text("%lld sources not responding", failingSites.count) }
-            if failingSites.isEmpty { return L10n.text("%lld live playlists not responding", failingLives.count) }
-            return L10n.text("%lld sources and %lld live playlists not responding", failingSites.count, failingLives.count)
+            var lines: [String] = []
+            if !failingSites.isEmpty || !failingLives.isEmpty {
+                if failingLives.isEmpty { lines.append(L10n.text("%lld sources not responding", failingSites.count)) }
+                else if failingSites.isEmpty { lines.append(L10n.text("%lld live playlists not responding", failingLives.count)) }
+                else { lines.append(L10n.text("%lld sources and %lld live playlists not responding", failingSites.count, failingLives.count)) }
+            }
+            if hasUnchecked { lines.append(L10n.text("%lld not checked", uncheckedCount)) }
+            lines.append(L10n.text("%lld verified", verifiedCount))
+            return lines.joined(separator: " · ")
         }
     }
 
-    /// The viewer's choice after a check that found failures: import only what answered, everything, or nothing.
+    /// The viewer's choice after a check that needs review: import only what was verified, everything, or nothing.
     public enum Choice: Sendable {
-        case validOnly
+        case verifiedOnly
         case all
         case cancel
     }
@@ -91,29 +142,43 @@ public enum SubscriptionImportCheck {
         await SourceCheck.run(subscription.sites, width: width, probe: siteProbe) { site, outcome in
             box.append(SiteResult(site: site, outcome: outcome))
         }
+        // A cancelled run stops asking: the sources it never reached are listed as not checked, never dropped.
+        let answered = Set(box.results.map(\.site.id))
+        for site in subscription.sites where !answered.contains(site.id) { box.append(SiteResult(site: site, outcome: .skipped)) }
         let order = Dictionary(subscription.sites.enumerated().map { ($0.element.id, $0.offset) },
                                uniquingKeysWith: { first, _ in first })
         let sites = box.results.sorted { (order[$0.site.id] ?? Int.max) < (order[$1.site.id] ?? Int.max) }
         var lives: [LiveResult] = []
         for source in subscription.lives {
+            guard !Task.isCancelled else {
+                lives.append(LiveResult(source: source, unchecked: true))
+                continue
+            }
             do {
                 let channels = try await liveProbe(source)
                 lives.append(LiveResult(source: source, channels: channels.count,
                                         failure: channels.isEmpty ? L10n.text("No channels found") : nil))
             } catch {
-                lives.append(LiveResult(source: source, channels: 0,
-                                        failure: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
+                // Cancelled or offline says nothing about the playlist, as for a source (`SourceCheck.outcome(for:)`).
+                let unasked: Bool = if case .skipped = SourceCheck.outcome(for: error) { true } else { false }
+                if Task.isCancelled || unasked {
+                    lives.append(LiveResult(source: source, unchecked: true))
+                } else {
+                    lives.append(LiveResult(source: source, channels: 0,
+                                            failure: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription))
+                }
             }
         }
         return Report(sites: sites, lives: lives)
     }
 
-    /// The subscription with only the items the check kept (answered or skipped sources, live playlists with
-    /// channels), in the subscription's own order. Origin, import date, raw document and every kept item are left
-    /// exactly as they were. When nothing was kept, nothing is left: it is never the whole subscription again.
+    /// The subscription with only the items the check verified (sources that answered, live playlists with
+    /// channels), in the subscription's own order. Not checked items are left out with the failed ones: they were not
+    /// verified. Origin, import date, raw document and every kept item are left exactly as they were. When nothing
+    /// was verified, nothing is left: it is never the whole subscription again.
     public static func filtered(_ subscription: Subscription, report: Report) -> Subscription {
-        let keepSites = Set(report.keptSites.map(\.id))
-        let keepLives = Set(report.keptLives.map(\.id))
+        let keepSites = Set(report.verifiedSites.map(\.id))
+        let keepLives = Set(report.verifiedLives.map(\.id))
         let sites = subscription.sites.filter { keepSites.contains($0.id) }
         let lives = subscription.lives.filter { keepLives.contains($0.id) }
         guard sites.count != subscription.sites.count || lives.count != subscription.lives.count else { return subscription }
@@ -121,22 +186,28 @@ public enum SubscriptionImportCheck {
                             sites: sites, lives: lives, raw: subscription.raw)
     }
 
-    /// Whether Import Valid Only has anything to import. When it is false the review offers Import All and Cancel only.
-    public static func canImportValidOnly(_ report: Report) -> Bool { report.keptCount > 0 }
+    /// Whether Import Verified Only has anything to import. When it is false the review offers Import All and Cancel.
+    public static func canImportVerifiedOnly(_ report: Report) -> Bool { report.verifiedCount > 0 }
 
-    /// What to import for `choice`, exactly as picked: Import All brings every item, Import Valid Only only the kept
-    /// ones, and Cancel nothing. nil means nothing is imported: Cancel, or Import Valid Only when nothing answered.
+    /// What to import for `choice`, exactly as picked: Import All brings every item, Import Verified Only only the
+    /// verified ones, and Cancel nothing. nil means nothing is imported: Cancel, or Import Verified Only when nothing
+    /// was verified.
     public static func selected(_ subscription: Subscription, report: Report, choice: Choice) -> Subscription? {
         switch choice {
         case .all: return subscription
         case .cancel: return nil
-        case .validOnly: return canImportValidOnly(report) ? filtered(subscription, report: report) : nil
+        case .verifiedOnly: return canImportVerifiedOnly(report) ? filtered(subscription, report: report) : nil
         }
     }
 
-    /// Checked subscriptions waiting for the viewer's pick, in the order their links were added. Every held item is
-    /// shown in turn: holding one never drops another, and the next comes up only when the current one is decided.
-    public struct ReviewQueue<Item> {
+    /// Where a held subscription belongs (`HeldSubscriptionImport`).
+    public typealias Held = HeldSubscriptionImport
+
+    /// Checked subscriptions waiting for the viewer's pick, in the order their links were added, each kept to the
+    /// page that asked for it. The subscriptions are reviewed one by one: one is on screen at a time, deciding it takes
+    /// it off without putting the next one up, and the next comes up only when its page asks again (`show(for:)`),
+    /// once the review of the last one has closed. Holding one never drops another.
+    public struct ReviewQueue<Item: Held> {
         /// The one on screen.
         public private(set) var current: Item?
         /// The ones after it, in order.
@@ -145,20 +216,45 @@ public enum SubscriptionImportCheck {
         public var isEmpty: Bool { current == nil && waiting.isEmpty }
         /// How many are held, the one on screen included.
         public var count: Int { (current == nil ? 0 : 1) + waiting.count }
-        /// Holds `item` behind the ones already held. It is not shown until `show()` or the one before it is decided.
-        public mutating func hold(_ item: Item) { waiting.append(item) }
-        /// Shows the first held item when none is on screen yet.
-        public mutating func show() {
-            guard current == nil, !waiting.isEmpty else { return }
-            current = waiting.removeFirst()
+        /// Whether `presenter` still has held ones, on screen or waiting.
+        public func holds(for presenter: UUID) -> Bool {
+            current?.presenter == presenter || waiting.contains { $0.presenter == presenter }
         }
-        /// The viewer decided the one on screen: returns it and shows the next one.
+        /// How many of `presenter`'s are waiting behind the one on screen.
+        public func waitingCount(for presenter: UUID) -> Int { waiting.filter { $0.presenter == presenter }.count }
+        /// The one on screen, when it is `presenter`'s.
+        public func current(for presenter: UUID) -> Item? { current?.presenter == presenter ? current : nil }
+        /// Holds `item` behind the ones already held. It is not shown until its page calls `show(for:)`.
+        public mutating func hold(_ item: Item) { waiting.append(item) }
+        /// Puts `presenter`'s first held one up, when nothing is on screen.
+        public mutating func show(for presenter: UUID) {
+            guard current == nil, let index = waiting.firstIndex(where: { $0.presenter == presenter }) else { return }
+            current = waiting.remove(at: index)
+        }
+        /// The viewer decided the one on screen: returns it, if it is the one with `id`, and leaves the screen empty.
+        /// A decision for any other one (a second tap, a stale screen) does nothing, so each is decided once.
         @discardableResult
-        public mutating func decide() -> Item? {
-            let decided = current
+        public mutating func decide(_ id: UUID) -> Item? {
+            guard let decided = current, decided.id == id else { return nil }
             current = nil
-            show()
             return decided
+        }
+        /// Drops every held one of `presenter`, on screen or waiting: its page closed, so nothing of it is imported.
+        @discardableResult
+        public mutating func drop(presenter: UUID) -> Int {
+            drop { $0.presenter == presenter }
+        }
+        /// Drops every held one that was not asked in `profileID`: the profile changed, so none of them is imported.
+        @discardableResult
+        public mutating func drop(notIn profileID: String) -> Int {
+            drop { $0.profileID != profileID }
+        }
+        private mutating func drop(where gone: (Item) -> Bool) -> Int {
+            var dropped = waiting.count
+            waiting.removeAll(where: gone)
+            dropped -= waiting.count
+            if let shown = current, gone(shown) { current = nil; dropped += 1 }
+            return dropped
         }
     }
 
@@ -188,3 +284,9 @@ public enum SubscriptionImportCheck {
 }
 
 extension SubscriptionImportCheck.ReviewQueue: Sendable where Item: Sendable {}
+
+extension SubscriptionImportCheck {
+    /// Whether a held subscription may still be imported: it was asked in the profile that is open now. A subscription
+    /// checked in one profile is never saved into another (#3216).
+    public static func belongs<Item: Held>(_ item: Item, to openProfileID: String) -> Bool { item.profileID == openProfileID }
+}
