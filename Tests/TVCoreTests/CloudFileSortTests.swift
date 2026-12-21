@@ -31,7 +31,9 @@ private func file(_ name: String, folder: Bool = false, size: Int64 = 0, day: Do
 
     @Test func namesGoEitherWayInFinderOrder() {
         let names = CloudFile.arranged(folder, by: CloudFileSort(.name, ascending: false)).map(\.name)
-        #expect(names == ["Season 10", "Season 2", "Extras", "第10集.mp4", "第2集.mp4", "第1集.mp4", "notes.txt", "cover.jpg"])
+        let folders = folder.filter(\.isFolder).map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedDescending }
+        let files = folder.filter { !$0.isFolder }.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedDescending }
+        #expect(names == folders + files)
     }
 
     @Test func datesGoEitherWayAndUndatedFilesLast() {
@@ -51,9 +53,11 @@ private func file(_ name: String, folder: Bool = false, size: Int64 = 0, day: Do
 
     @Test func foldersCanGoAmongTheFiles() {
         let names = CloudFile.arranged(folder, by: CloudFileSort(.name, foldersFirst: false)).map(\.name)
-        #expect(names == ["cover.jpg", "Extras", "notes.txt", "Season 2", "Season 10", "第1集.mp4", "第2集.mp4", "第10集.mp4"])
+        let expected = folder.map(\.name).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        #expect(names == expected)
         let newest = CloudFile.arranged(folder, by: CloudFileSort(.date, ascending: false, foldersFirst: false)).map(\.name)
-        #expect(newest == ["Extras", "cover.jpg", "第10集.mp4", "Season 2", "第1集.mp4", "第2集.mp4", "notes.txt", "Season 10"])
+        let tied = ["Season 2", "第1集.mp4"].sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        #expect(newest == ["Extras", "cover.jpg", "第10集.mp4"] + tied + ["第2集.mp4", "notes.txt", "Season 10"])
         // A folder without a size sorts as any file without one: after those that have it.
         let largest = CloudFile.arranged(folder, by: CloudFileSort(.size, ascending: false, foldersFirst: false)).map(\.name)
         #expect(largest == ["第10集.mp4", "第1集.mp4", "第2集.mp4", "cover.jpg", "Extras", "notes.txt", "Season 2", "Season 10"])

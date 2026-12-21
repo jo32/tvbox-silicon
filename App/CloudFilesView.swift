@@ -530,7 +530,7 @@ struct CloudFolderView: View {
             .pickerStyle(.inline)
             Toggle(L10n.text("Folders First"), menuIcon: "folder", isOn: $sort.foldersFirst)
         } label: {
-            Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down")
+            Label(L10n.text("Sort By"), menuIcon: "arrow.up.arrow.down")
         }
         .accessibilityIdentifier("files.sort")
     }
