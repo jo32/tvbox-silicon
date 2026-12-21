@@ -1628,8 +1628,15 @@ struct NovelReaderView: View {
             }
             if panel != nil { Divider().opacity(0.5) }
             chapterRow
+            #if os(tvOS)
+            // Apple TV: the speed only while pages turn by themselves, a row of its own; in the bar it squeezed the
+            // buttons' names out.
+            if model.autoAdvance { NovelReaderSpeedControl() }
+            #endif
             HStack(spacing: tabSpacing) {
+                #if !os(tvOS)
                 NovelReaderSpeedControl()
+                #endif
                 tab("contents", L10n.text("Contents"), "list.bullet", selected: false) { showContents = true }
                 tab("text", L10n.text("Text"), "Aa", selected: panel == .text) { toggle(.text) }
                 tab("theme", L10n.text("Theme"), "paintpalette", selected: panel == .theme) { toggle(.theme) }
@@ -1647,7 +1654,11 @@ struct NovelReaderView: View {
                 .accessibilityIdentifier("novel.reader.readAloud")
             }
         }
+        #if os(tvOS)
+        .padding(.horizontal, 28).padding(.vertical, 20)
+        #else
         .padding(.horizontal, 12).padding(.vertical, 16)
+        #endif
         .frame(maxWidth: panelWidth)
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .padding(.horizontal, 12).padding(.bottom, 6)
@@ -1655,7 +1666,7 @@ struct NovelReaderView: View {
     }
 
     #if os(tvOS)
-    private let panelWidth: CGFloat = 1100
+    private let panelWidth: CGFloat = 1500
     private let tabSpacing: CGFloat = 18
     private let themePanelMaxHeight: CGFloat = 560
     #else
@@ -1858,9 +1869,9 @@ struct NovelReaderView: View {
         // Apple TV: a glass pill with the icon before the word, as the TV app's buttons; focus is the only highlight.
         Button(action: action) {
             HStack(spacing: 12) {
-                if symbol == "Aa" { Text("Aa").font(.system(size: 28, weight: .medium, design: .serif)) }
+                if symbol == "Aa" { Text("Aa").font(.system(size: 28, weight: .medium, design: .serif)).fixedSize() }
                 else { Image(systemName: symbol) }
-                Text(title).lineLimit(1)
+                Text(title).lineLimit(1).fixedSize()
             }
             .font(.callout.weight(.medium))
             .frame(maxWidth: .infinity)
@@ -2008,6 +2019,9 @@ struct NovelReaderView: View {
                     .accessibilityAddTraits(.isHeader)
                 content()
             }
+            // One colour for every row, as Settings: the page's own text colour on some rows and the system's on the
+            // rest read as two styles.
+            .foregroundStyle(Color.primary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassRowInsets()
             .padding(.vertical, 50)
@@ -2937,19 +2951,25 @@ private struct NovelReaderSpeedControl: View {
 
     var body: some View {
         #if os(tvOS)
-        HStack(spacing: 4) {
+        HStack(spacing: 20) {
+            Image(systemName: "speedometer").font(.system(size: 28))
+            Text(L10n.text("Reading Speed")).font(.system(size: 29, weight: .medium))
+            Spacer(minLength: 24)
             Button { store.autoAdvancePagesPerMinute = max(NovelStore.autoAdvanceRange.lowerBound, store.autoAdvancePagesPerMinute - 1) } label: {
-                Image(systemName: "minus").frame(width: 40, height: 40)
+                Image(systemName: "minus")
             }
+            .buttonStyle(NovelRoundButtonStyle())
             .accessibilityLabel(L10n.text("Decrease Reading Speed"))
             Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
-                .font(.caption.monospacedDigit())
+                .font(.system(size: 29, weight: .semibold).monospacedDigit())
                 .fixedSize()
             Button { store.autoAdvancePagesPerMinute = min(NovelStore.autoAdvanceRange.upperBound, store.autoAdvancePagesPerMinute + 1) } label: {
-                Image(systemName: "plus").frame(width: 40, height: 40)
+                Image(systemName: "plus")
             }
+            .buttonStyle(NovelRoundButtonStyle())
             .accessibilityLabel(L10n.text("Increase Reading Speed"))
         }
+        .padding(.horizontal, 24)
         #else
         // An icon over its name, as the bar's other controls: alone it was the one button there with no label.
         Button { showsSpeed = true } label: {
