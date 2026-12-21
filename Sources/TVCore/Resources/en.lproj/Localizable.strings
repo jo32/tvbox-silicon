@@ -4661,4 +4661,15 @@
 "Hide Holiday Row" = "Hide Holiday Row";
 "Holiday Subscriptions" = "Holiday Subscriptions";
 "Holiday Picks" = "Holiday Picks";
-"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one.";
+
+/* The Holidays tab and Holiday Page */
+"Holidays" = "Holidays";
+"Holiday Live TV" = "Holiday Live TV";
+"Holiday Music" = "Holiday Music";
+"Holiday Page" = "Holiday Page";
+"First Tab" = "First Tab";
+"Last Tab" = "Last Tab";
+"On Watch Now" = "On Watch Now";
+"Not found in music sources" = "Not found in music sources";
+"Play All" = "Play All";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now.";
