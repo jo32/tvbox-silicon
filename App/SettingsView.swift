@@ -2392,7 +2392,7 @@ private extension FormSettingsView {
             add(.extra(.lxSource(source)), title: source.info.name, section: L10n.text("Music"),
                 keywords: ["music", "lx", "洛雪", "音乐"])
         }
-        if !MangaStore.shared.repositories.isEmpty {
+        if !MangaStore.shared.repositories.isEmpty || !MangaStore.shared.sources.isEmpty {
             for repo in MangaStore.shared.repositories {
                 add(.extra(.manga(repo)), title: MangaSources.title(of: repo), section: L10n.text("Manga"),
                     keywords: ["manga", "comic", "漫画"])

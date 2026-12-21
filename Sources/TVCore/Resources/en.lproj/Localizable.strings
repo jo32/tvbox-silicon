@@ -589,6 +589,8 @@
 "Play %@" = "Play %@";
 "Cache Episodes" = "Cache Episodes";
 "Select All" = "Select All";
+"Expand All" = "Expand All";
+"Collapse All" = "Collapse All";
 "Deselect All" = "Deselect All";
 "Download Chapters" = "Download Chapters";
 "Select Chapters to Download" = "Select Chapters to Download";
@@ -1708,6 +1710,7 @@
 "The source returned no details for this comic." = "The source returned no details for this comic.";
 "The source sent something that is not an image." = "The source sent something that is not an image.";
 "This address is not a Venera source list." = "This address is not a Venera source list.";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there.";
 "Not Yet Supported" = "Not Yet Supported";
 "Chapter %@" = "Chapter %@";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own.";
@@ -4110,6 +4113,7 @@
 "This private script is damaged, or was changed after it was encrypted." = "This private script is damaged, or was changed after it was encrypted.";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "Show Who Watched";
+"Show Popular Songs and Albums" = "Show Popular Songs and Albums";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";

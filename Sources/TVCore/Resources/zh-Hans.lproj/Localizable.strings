@@ -588,6 +588,8 @@
 "Play %@" = "播放 %@";
 "Cache Episodes" = "缓存剧集";
 "Select All" = "全选";
+"Expand All" = "全部展开";
+"Collapse All" = "全部折叠";
 "Deselect All" = "取消全选";
 "Download Chapters" = "下载章节";
 "Select Chapters to Download" = "选择要下载的章节";
@@ -1708,6 +1710,7 @@
 "The source returned no details for this comic." = "漫画源没有返回这部漫画的详情。";
 "The source sent something that is not an image." = "漫画源返回的不是图片。";
 "This address is not a Venera source list." = "此地址不是 Venera 源列表。";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "此地址是漫画源列表（%lld 个源），不是单个源。已添加到「安装来源」，请在那里选择要安装的源。";
 "Not Yet Supported" = "暂不支持";
 "Chapter %@" = "第 %@ 话";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "漫画源是 Venera 脚本（.js）、TVBox Python 蜘蛛（.py）或 Tachiyomi/Mihon 扩展（.jar），每个源读取一个网站，内容归该网站所有。";
@@ -4116,6 +4119,7 @@
 "This private script is damaged, or was changed after it was encrypted." = "这个私有脚本已损坏，或在加密后被改动过。";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "显示观看者";
+"Show Popular Songs and Albums" = "显示映匣热播单曲和专辑";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "在发现页的封面上显示看过该作品的人的头像。关闭后封面上不再显示，作品详情页仍可查看观看者。";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "这条反馈还会一并发送：诊断日志（仅开发者可见），以及“附带信息”中显示的订阅列表和最近播放记录（会出现在公开的 Issue 中）。如果不想发送，请在发送前关闭“附带信息”和“附带诊断日志”。";

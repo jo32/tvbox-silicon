@@ -40,7 +40,7 @@ import TVCore
     /// The viewer's names and notes for sources (#7202), shown in the merged subscription.
     private(set) var sourceAliases: SourceAliases
     /// Check Sources (#3626): kept here so a check goes on while its page is closed.
-    let sourceCheck = SourceCheck()
+    private(set) var sourceCheck: SourceCheck
     /// Check Live Sources (#5985): likewise kept here while its page is closed.
     let liveSourceCheck = LiveSourceCheck()
     /// Keeps the viewer's library the same on their other devices; nil for tests and QA's isolated data. Only the main
@@ -55,6 +55,8 @@ import TVCore
             subscriptionRevision &+= 1
             if oldValue?.lives != subscription?.lives { liveSourceCheck.reset() }
             refreshMusicSpiders()
+            // The latest finished source check comes back with the sources it asked (#8332).
+            sourceCheck.restore(from: subscription)
         }
     }
     /// Bumps whenever `subscription` changes, so lists worked out from its sources can be kept until then.
@@ -299,7 +301,7 @@ import TVCore
         var hidden: [AppSection] = extrasUnlocked || !lxSources.isEmpty ? [.files] : [.music, .files]
         // Novels/Manga stay findable once extras are unlocked (their welcome pages explain adding a source,
         // #6091), and while the shelf still holds books even if every list was deleted.
-        if !extrasUnlocked, MangaStore.shared.repositories.isEmpty,
+        if !extrasUnlocked, MangaStore.shared.repositories.isEmpty, MangaStore.shared.sources.isEmpty,
            MangaStore.shared.favorites.isEmpty, MangaStore.shared.history.isEmpty { hidden.append(.manga) }
         if !extrasUnlocked, NovelStore.shared.lists.isEmpty, NovelStore.shared.shelf.isEmpty { hidden.append(.novels) }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
@@ -482,6 +484,7 @@ import TVCore
         }
         // A saved launch page beats Watch Now; QA's forced section still overrides it later.
         launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
+        sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: defaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)
@@ -624,6 +627,7 @@ import TVCore
     /// profile it belongs to; RootView is rebuilt for the new profile, so no page of the last one stays on screen.
     func openProfile(_ target: Profile) {
         guard target.id != profile.id, switchesProfiles else { return }
+        sourceCheck.stop()
         sourceRefresh?.cancel()
         RefreshFailures.shared.reset()
         liveSourceCheck.reset()
@@ -645,6 +649,7 @@ import TVCore
         playbackHistory = library.history
         profileFolder = library.folder
         bindDownloadRemoval()
+        sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)

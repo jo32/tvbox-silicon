@@ -588,6 +588,8 @@
 "Play %@" = "%@ を再生";
 "Cache Episodes" = "エピソードをキャッシュ";
 "Select All" = "すべて選択";
+"Expand All" = "すべて展開";
+"Collapse All" = "すべて折りたたむ";
 "Deselect All" = "選択をすべて解除";
 "Download Chapters" = "章をダウンロード";
 "Select Chapters to Download" = "ダウンロードする章を選択";
@@ -1705,6 +1707,7 @@
 "The source returned no details for this comic." = "ソースからこの作品の詳細が返ってきませんでした。";
 "The source sent something that is not an image." = "ソースから画像ではないデータが届きました。";
 "This address is not a Venera source list." = "このアドレスは Venera のソースリストではありません。";
+"This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there." = "このアドレスは単一のソースではなく、コミックソースリスト（%lld 件）です。「インストール元」に追加しました。そこからインストールするソースを選んでください。";
 "Not Yet Supported" = "未対応";
 "Chapter %@" = "第%@話";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "コミックソースは Venera のスクリプト（.js）、TVBox の Python スパイダー（.py）、または Tachiyomi/Mihon 拡張機能（.jar）です。それぞれが 1 つのサイトを読み込み、内容はそのサイトのものです。";
@@ -4110,6 +4113,7 @@
 "This private script is damaged, or was changed after it was encrypted." = "この非公開スクリプトは壊れているか、暗号化された後に変更されています。";
 /* Show Who Watched (#5976) */
 "Show Who Watched" = "視聴者を表示";
+"Show Popular Songs and Albums" = "人気の曲とアルバムを表示";
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "「見つける」のカバーに、その作品を観た人のアイコンを表示します。オフにするとカバーでは非表示になりますが、作品のページでは引き続き確認できます。";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "このフィードバックには次の内容も一緒に送信されます。診断ログ（開発者のみが見られます）と、「添付情報」に表示される購読リストおよび最近の再生履歴（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」と「診断ログを添付」をオフにしてください。";

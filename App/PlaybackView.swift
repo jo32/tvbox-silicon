@@ -2562,6 +2562,13 @@ import CoreAudio
                     // None in the source's feed: automatic matching takes over (#7760).
                     if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
                 }
+            } else {
+                // No feed was registered for this address, yet the episode may still count as using the
+                // source's comments (the Bilibili site key alone sets that in `begin`): a play result whose
+                // `danmaku` is missing or unusable registers nothing, so automatic matching stayed
+                // suppressed with nothing to fetch and Retry did nothing (#7760). Release it; this is a
+                // no-op when the episode never used source comments.
+                self.catalogDanmaku.sourceCommentsMissing()
             }
             #if DEBUG
             if QADanmaku.rate > 0 { self.sourceDanmaku = QADanmaku.comments(rate: QADanmaku.rate) }
@@ -4677,6 +4684,9 @@ extension PlaybackSession {
                 self.sourceDanmaku = comments
                 if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
             }
+        } else {
+            // As in `open`: no registered feed must not leave automatic matching suppressed (#7760).
+            catalogDanmaku.sourceCommentsMissing()
         }
         if upcomingSkippedIntro { showIntroSkipped(from: 0) }
         upcomingSkippedIntro = false

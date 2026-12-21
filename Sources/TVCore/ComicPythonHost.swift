@@ -11,6 +11,7 @@ import os
 /// keeps the profile (what the spider cached).
 actor ComicPythonHost {
     static let shared = ComicPythonHost()
+    private static let homeTimeout: Double = 60
 
     struct Source: Sendable {
         let profile: String
@@ -32,7 +33,11 @@ actor ComicPythonHost {
              // The host reads `?extend=` off the api address when no ext is given; a comic
              // spider's ext is the address it was installed from, when it has one.
              "api": .string(origin?.absoluteString ?? ""), "key": .string(key), "ext": .string(""),
-             "params": .object(params.mapValues(JSONValue.string)), "timeoutSeconds": .number(170)]
+             "params": .object(params.mapValues(JSONValue.string)),
+             // The home call is the browse page's first load (init, homeContent and the home
+             // list in one): a site that cannot be reached should say so in about a minute,
+             // not spin through the long deadline a chapter's pages may need.
+             "timeoutSeconds": .number(params.isEmpty ? ComicPythonHost.homeTimeout : 170)]
         }
     }
 
@@ -47,6 +52,16 @@ actor ComicPythonHost {
     /// spider's result object out of it on the caller's side (a `[String: Any]` can't cross actors). The script is the
     /// installed one, read by the caller from the sources folder.
     func request(key: String, script: String, origin: URL?, params: [String: String]) async throws -> [String: JSONValue] {
+        // Bound startup and queuing too, including the Mac process whose chapter timeout is longer.
+        if params.isEmpty {
+            return try await RaceGate.run(seconds: Self.homeTimeout, timeout: URLError(.timedOut)) {
+                try await self.call(key: key, script: script, origin: origin, params: params)
+            }
+        }
+        return try await call(key: key, script: script, origin: origin, params: params)
+    }
+
+    private func call(key: String, script: String, origin: URL?, params: [String: String]) async throws -> [String: JSONValue] {
         try Task.checkCancellation()
         let source = Source(key: key, script: script)
         #if os(macOS)
@@ -99,7 +114,7 @@ actor ComicPythonHost {
         var active = 0
         var used = ContinuousClock.now
 
-        init(source: Source, key: String, origin: URL?) throws {
+        init(source: Source, key: String, origin: URL?, home: Bool) throws {
             guard LocalJarHost.pythonAvailable, let resources = Bundle.main.resourceURL else {
                 throw TVError.unsupported(L10n.text("This source requires a Python runtime, which is not available on this platform."))
             }
@@ -112,7 +127,9 @@ actor ComicPythonHost {
                 try FileManager.default.createDirectory(at: profile, withIntermediateDirectories: true)
                 let request = job.appendingPathComponent("request.json")
                 // The params travel with each call; the file names the session and its script.
-                try JSONEncoder().encode(source.input(key: key, origin: origin, root: root, job: job, params: [:])).write(to: request)
+                var input = source.input(key: key, origin: origin, root: root, job: job, params: [:])
+                input["home"] = .bool(home)
+                try JSONEncoder().encode(input).write(to: request)
                 process = try LocalJarProcess(host: resources.appendingPathComponent("PythonHost"), job: job,
                                               request: request, cacheRoot: job, profile: profile,
                                               context: "comic session=\(job.lastPathComponent)", timeout: 180,
@@ -133,7 +150,7 @@ actor ComicPythonHost {
             session = current
         } else {
             sessions.removeValue(forKey: source.profile)?.process.stop()
-            session = try Session(source: source, key: key, origin: origin)
+            session = try Session(source: source, key: key, origin: origin, home: params.isEmpty)
             sessions[source.profile] = session
         }
         session.active += 1
