@@ -93,6 +93,35 @@ private func feed(_ json: String) throws -> FestivalFeed {
     #expect(heroes[0].title?.text(language: "en") == "Merry Christmas" && heroes[1].title == nil)
 }
 
+@Test func festivalReadsItsOwnLook() throws {
+    let decoded = try feed("""
+    {"festivals": [{"id": "x", "style": "christmas", "title": {"en": "Hi"}, "end": "2030-01-01",
+      "titleImage": {"url": {"en": "https://example.com/title-en.png", "zh-Hans": "https://example.com/title-hans.png"},
+                     "width": 1200, "height": 400},
+      "colors": {"accent": "#F2C35B", "background": "#07111fcc", "title": "red"},
+      "scene": {"background": {"video": "https://example.com/bg.mp4", "webm": "https://example.com/bg.webm",
+                                "poster": "https://example.com/bg.jpg", "width": 1920, "height": 1080},
+                "overlay": {"video": "https://example.com/top.mov", "poster": "https://example.com/top.png", "width": 2560, "height": 640},
+                "overlayPortrait": {"video": "https://example.com/top-tall.mov"},
+                "weather": "sparkles"}}]}
+    """)
+    let festival = try #require(decoded.festivals.first)
+    let scene = try #require(festival.scene)
+    // Without an upright background a phone shows the wide one; the overlay has its own.
+    #expect(scene.background(upright: true)?.video?.lastPathComponent == "bg.mp4")
+    #expect(scene.overlay(upright: true)?.video?.lastPathComponent == "top-tall.mov")
+    #expect(scene.overlay(upright: false)?.aspect == 4)
+    // A weather this build doesn't know doesn't lose the holiday; the app falls back to the style's.
+    #expect(scene.weather == "sparkles")
+    #expect(festival.titleImage?.address(language: "zh-Hans")?.lastPathComponent == "title-hans.png")
+    #expect(festival.titleImage?.address(language: "ja")?.lastPathComponent == "title-en.png")
+    #expect(festival.titleImage?.aspect == 3)
+    let accent = try #require(FestivalFeed.Colors.rgba(festival.colors?.accent ?? ""))
+    #expect(abs(accent.red - 242.0 / 255) < 0.001 && accent.alpha == 1)
+    #expect(FestivalFeed.Colors.rgba("#07111fcc")?.alpha == 204.0 / 255)
+    #expect(FestivalFeed.Colors.rgba("red") == nil && FestivalFeed.Colors.rgba("#12345") == nil && FestivalFeed.Colors.rgba("#+12345") == nil)
+}
+
 /// The published file: a mistake there would take every holiday away, so check what a test can.
 @Test func websiteFestivalsAreValid() throws {
     let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../website/public/festivals.json")
@@ -123,6 +152,19 @@ private func feed(_ json: String) throws -> FestivalFeed {
                     "\(festival.id): clip \(hero.id) needs https videos")
         }
         #expect(Set((festival.heroes ?? []).map(\.id)).count == (festival.heroes ?? []).count, "\(festival.id): a clip is listed twice")
+        let media = [festival.scene?.background, festival.scene?.backgroundPortrait, festival.scene?.overlay, festival.scene?.overlayPortrait].compactMap { $0 }
+        for item in media {
+            #expect(item.video != nil || item.poster != nil, "\(festival.id): a scene clip needs a video or a poster")
+            #expect([item.video, item.webm, item.poster].allSatisfy { $0.map { $0.scheme == "https" } != false }, "\(festival.id): scene files need https")
+            #expect(item.video.map { ["mp4", "mov", "m4v"].contains($0.pathExtension.lowercased()) } != false,
+                    "\(festival.id): the app plays MP4 or MOV (HEVC with alpha for overlays), not \(item.video?.pathExtension ?? "")")
+        }
+        if let weather = festival.scene?.weather { #expect(["snow", "glitter", "embers", "none"].contains(weather), "\(festival.id): unknown weather") }
+        if let art = festival.titleImage {
+            #expect(art.url.values["en"] != nil, "\(festival.id): the title image needs an English (default) picture")
+            #expect(art.url.values.values.allSatisfy { URL(string: $0)?.scheme == "https" }, "\(festival.id): title images need https")
+        }
+        for color in festival.colors?.all ?? [] { #expect(FestivalFeed.Colors.rgba(color) != nil, "\(festival.id): \(color) is not #RRGGBB or #RRGGBBAA") }
         for song in festival.music ?? [] {
             #expect(!song.title.isEmpty && !song.artists.isEmpty, "\(festival.id): a song needs a title and an artist")
             if let cover = song.cover { #expect(cover.scheme == "https", "\(festival.id): \(song.title) needs an https cover") }
