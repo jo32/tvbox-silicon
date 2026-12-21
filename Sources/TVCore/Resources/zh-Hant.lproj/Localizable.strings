@@ -4648,3 +4648,11 @@
 "Licensed" = "已獲授權";
 "Upcoming" = "即將連載";
 "This source lists no categories." = "這個來源沒有列出分類。";
+"Wi-Fi Audio Quality" = "Wi-Fi 線上音質";
+"Cellular Audio Quality" = "行動數據線上音質";
+"Download Audio Quality" = "下載音質";
+"Follow Default" = "跟隨預設";
+"Per Network" = "依網路";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "行動數據";
+"Other Network" = "其他網路";

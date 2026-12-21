@@ -1048,6 +1048,13 @@ struct MusicSettingsView: View {
         L10n.text("Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.")
     }
 
+    /// Cycles one per-place quality through Follow Default and every choice, for Apple TV's one-press rows (#8155).
+    private static func nextSlotQuality(after current: MusicQualityPreference?) -> MusicQualityPreference? {
+        let choices: [MusicQualityPreference?] = [nil] + MusicQualityPreference.allCases.map { Optional($0) }
+        let index = choices.firstIndex(of: current) ?? 0
+        return choices[(index + 1) % choices.count]
+    }
+
     var body: some View {
         @Bindable var music = store.music
         #if os(tvOS)
@@ -1059,6 +1066,12 @@ struct MusicSettingsView: View {
                 TVSettingsAction(title: L10n.text("Audio Quality"), value: music.preferences.quality.name) {
                     let choices = MusicQualityPreference.allCases
                     music.preferences.quality = choices[((choices.firstIndex(of: music.preferences.quality) ?? 0) + 1) % choices.count]
+                }
+                // Wi‑Fi, cellular and download quality, each following the default until chosen (#8155).
+                ForEach(MusicQualitySlot.allCases) { slot in
+                    TVSettingsAction(title: slot.title, value: music.preferences[slot]?.name ?? L10n.text("Follow Default")) {
+                        music.preferences[slot] = Self.nextSlotQuality(after: music.preferences[slot])
+                    }
                 }
             }
             // Equalizer, effects, volume levelling and crossfade (#1861, #4396, #4407, #4480); all off until turned on.
@@ -1134,6 +1147,11 @@ struct MusicSettingsView: View {
                 Section {
                     Picker(L10n.text("Audio Quality"), selection: $music.preferences.quality) {
                         ForEach(MusicQualityPreference.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    // Wi‑Fi, cellular and download quality, each following the default until chosen (#8155).
+                    ForEach(MusicQualitySlot.allCases) { slot in
+                        MusicSlotQualityPicker(slot: slot, selection: Binding(get: { music.preferences[slot] },
+                                                                             set: { music.preferences[slot] = $0 }))
                     }
                 } footer: {
                     Text(Self.qualityNote)

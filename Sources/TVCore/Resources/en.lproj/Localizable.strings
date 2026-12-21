@@ -4650,3 +4650,11 @@
 "Licensed" = "Licensed";
 "Upcoming" = "Upcoming";
 "This source lists no categories." = "This source lists no categories.";
+"Wi-Fi Audio Quality" = "Wi-Fi Audio Quality";
+"Cellular Audio Quality" = "Cellular Audio Quality";
+"Download Audio Quality" = "Download Audio Quality";
+"Follow Default" = "Follow Default";
+"Per Network" = "Per Network";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "Cellular";
+"Other Network" = "Other Network";

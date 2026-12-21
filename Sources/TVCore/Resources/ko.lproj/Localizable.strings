@@ -4650,3 +4650,11 @@
 "Licensed" = "정식 라이선스";
 "Upcoming" = "연재 예정";
 "This source lists no categories." = "이 소스에는 카테고리가 없습니다.";
+"Wi-Fi Audio Quality" = "Wi-Fi 재생 음질";
+"Cellular Audio Quality" = "셀룰러 재생 음질";
+"Download Audio Quality" = "다운로드 음질";
+"Follow Default" = "기본값 따르기";
+"Per Network" = "네트워크별";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "셀룰러";
+"Other Network" = "기타 네트워크";

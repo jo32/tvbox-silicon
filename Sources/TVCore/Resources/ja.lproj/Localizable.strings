@@ -4650,3 +4650,11 @@
 "Licensed" = "ライセンス取得済み";
 "Upcoming" = "連載予定";
 "This source lists no categories." = "このソースにはカテゴリがありません。";
+"Wi-Fi Audio Quality" = "Wi-Fi 再生時の音質";
+"Cellular Audio Quality" = "モバイルデータ再生時の音質";
+"Download Audio Quality" = "ダウンロード音質";
+"Follow Default" = "デフォルトに従う";
+"Per Network" = "ネットワーク別";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "モバイルデータ";
+"Other Network" = "その他のネットワーク";
