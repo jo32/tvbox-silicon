@@ -146,7 +146,10 @@ struct NovelAISpeechSettingsView: View {
         NovelAISpeechSettings.clear()
         apiKey = ""
         message = L10n.text("AI Voice settings cleared.")
+        // Neither voice may stay the AI voice once its key is gone: the narration falls back to the system
+        // voice, and dialogue is read in the narration voice again.
         if reading.voice == .ai { reading.voice = .system }
+        if reading.dialogueVoice == .ai { reading.dialogueVoice = nil }
     }
 
     private func test() async {

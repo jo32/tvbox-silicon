@@ -29,7 +29,9 @@ struct NovelUtterance: Hashable, Sendable {
 
 enum NovelSpeechScript {
     /// The chapter's sentences in reading order: the heading, then the paragraphs', with places in the set text.
-    static func utterances(_ content: NovelContent, chapter: Int) -> [NovelUtterance] {
+    /// With `dialogue`, quoted dialogue is cut from the narration to be read in its own voice; without it the
+    /// sentences are exactly as they always were.
+    static func utterances(_ content: NovelContent, chapter: Int, dialogue: Bool) -> [NovelUtterance] {
         let body = NovelTypeStyle.paragraphs(content).joined(separator: "\n")
         let decoration = NovelTypeStyle.length(content) - (body as NSString).length
         var result: [NovelUtterance] = []
@@ -41,7 +43,7 @@ enum NovelSpeechScript {
             result.append(NovelUtterance(chapter: chapter, index: 0, range: NSRange(location: 1, length: kicker + (opening.title as NSString).length),
                                          text: spokenTitle + "。", heading: true))
         }
-        for sentence in NovelSpeechText.sentences(in: body) {
+        for sentence in NovelSpeechText.sentences(in: body, dialogue: dialogue) {
             result.append(NovelUtterance(chapter: chapter, index: result.count,
                                          range: NSRange(location: decoration + sentence.range.location, length: sentence.range.length),
                                          text: sentence.text, dialogue: sentence.dialogue))
@@ -392,7 +394,16 @@ private enum SystemSpeech {
             if let dialogueVoice { UserDefaults.standard.set(dialogueVoice.id, forKey: Self.dialogueVoiceKey) }
             else { UserDefaults.standard.removeObject(forKey: Self.dialogueVoiceKey) }
             kokoroFailed = false
-            if isActive, let current { restart(at: Cursor(chapter: current.chapter, index: current.index)) }
+            // On or off changes how chapters are cut, so the cached sentences are the other way's: they are
+            // rebuilt, and reading carries on from the place (a UTF-16 offset in the set text) it had reached,
+            // the pieces no longer lining up by number. One dialogue voice for another cuts the same way, so
+            // the sentence being read is simply read again in the new voice.
+            if (oldValue == nil) != (dialogueVoice == nil) {
+                chapters = [:]
+                if isActive, let current { restartByOffset(chapter: current.chapter, location: current.range.location) }
+            } else if isActive, let current {
+                restart(at: Cursor(chapter: current.chapter, index: current.index))
+            }
         }
     }
     /// 0.5–2.5, applied while playing (the sounds are made at normal speed, so the cache holds for every speed).
@@ -477,8 +488,11 @@ private enum SystemSpeech {
     /// Read Aloud is on for this reader's book.
     func isReading(_ model: NovelReaderModel) -> Bool { isActive && reader === model }
 
-    /// The voice needs the Kokoro model, which isn't on the device yet.
-    var needsModel: Bool { voice.isKokoro && KokoroModel.installed == nil }
+    /// Either voice is one of Kokoro's: the narration's, or the dialogue's when one is chosen.
+    var usesKokoro: Bool { voice.isKokoro || dialogueVoice?.isKokoro == true }
+
+    /// A voice needs the Kokoro model, which isn't on the device yet.
+    var needsModel: Bool { usesKokoro && KokoroModel.installed == nil }
 
     // MARK: Control
 
@@ -732,6 +746,31 @@ private enum SystemSpeech {
         producer = Task { await self.produce(from: cursor, run: run) }
     }
 
+    /// Reading again from the place it had reached, after the dialogue voice was switched on or off mid-chapter
+    /// and the chapter is cut the other way: the old queue stops at once, the chapter's sentences are rebuilt
+    /// (`chapters` was cleared by the switch), and reading resumes at the piece holding `location`, its UTF-16
+    /// offset in the set text.
+    private func restartByOffset(chapter: Int, location: Int) {
+        startGeneration += 1
+        let attempt = startGeneration
+        generation += 1
+        producer?.cancel(); producer = nil
+        wakeProducer()
+        output.stop()
+        scheduled = []
+        if phase != .paused { phase = .starting }
+        Task {
+            do {
+                let list = try await utterances(of: chapter)
+                guard attempt == startGeneration, isActive else { return }
+                restart(at: Cursor(chapter: chapter, index: NovelSpeechText.resumeIndex(in: list.map(\.range), at: location)))
+            } catch {
+                guard attempt == startGeneration, isActive else { return }
+                fail(error)
+            }
+        }
+    }
+
     /// Makes the sentences from `cursor` on and hands them to the player, keeping `ahead` seconds queued.
     private func produce(from start: Cursor, run: Int) async {
         var cursor: Cursor? = start
@@ -803,7 +842,7 @@ private enum SystemSpeech {
         if let list = chapters[chapter] { return list }
         guard let reader else { throw CancellationError() }
         let content = try await reader.load(chapter)
-        let list = NovelSpeechScript.utterances(content, chapter: chapter)
+        let list = NovelSpeechScript.utterances(content, chapter: chapter, dialogue: dialogueVoice != nil)
         chapters[chapter] = list
         // Keep a few chapters around the voice.
         if chapters.count > 4, let far = chapters.keys.max(by: { abs($0 - chapter) < abs($1 - chapter) }) { chapters[far] = nil }

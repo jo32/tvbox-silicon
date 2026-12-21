@@ -22,10 +22,15 @@ public enum NovelSpeechText {
 
     /// The sentences of `text`, each at most about `limit` characters (a longer one is cut after a comma, or else
     /// at the limit), in order. Line breaks end sentences; pieces with nothing to say (only punctuation and spaces)
-    /// are left out.
-    public static func sentences(in text: String, limit: Int = 64) -> [NovelSpokenSentence] {
+    /// are left out. With `dialogue`, quoted dialogue is cut from the narration around it so it can be read in a
+    /// voice of its own; without it the sentences are exactly as they always were.
+    public static func sentences(in text: String, limit: Int = 64, dialogue: Bool = false) -> [NovelSpokenSentence] {
         let string = text as NSString
         let length = string.length
+        // The whole text's quote ranges at once (a paragraph's, since they never cross a line break): a quote
+        // holding several sentences is still dialogue in each of them, where looking at one sentence alone would
+        // find no closing mark in the first and no opening mark in the last.
+        let quoted = dialogue ? NovelDialogueHighlight.ranges(in: string) : []
         var result: [NovelSpokenSentence] = []
         var start = 0
         var index = 0
@@ -36,7 +41,7 @@ public enum NovelSpeechText {
             while upper > lower, isSpace(string.character(at: upper - 1)) { upper -= 1 }
             start = end
             guard upper > lower else { return }
-            for part in dialogueParts(NSRange(location: lower, length: upper - lower), in: string) {
+            for part in dialogueParts(NSRange(location: lower, length: upper - lower), quoted: quoted) {
                 for piece in cut(part.range, in: string, limit: limit) {
                     let spoken = string.substring(with: piece)
                     if spoken.unicodeScalars.contains(where: { CharacterSet.alphanumerics.contains($0) }) {
@@ -71,21 +76,32 @@ public enum NovelSpeechText {
         return result
     }
 
-    /// A sentence in narration and quoted-dialogue parts (`NovelDialogueHighlight`'s pairs, the same ones the
-    /// reader colours), so each part can be read in its own voice. A sentence with no dialogue is one part.
-    private static func dialogueParts(_ range: NSRange, in string: NSString) -> [(range: NSRange, dialogue: Bool)] {
-        let quoted = NovelDialogueHighlight.ranges(in: string.substring(with: range) as NSString)
-        guard !quoted.isEmpty else { return [(range, false)] }
+    /// A sentence in narration and quoted-dialogue parts: the sentence's range met with the text's quote ranges
+    /// (`NovelDialogueHighlight`'s pairs, the same ones the reader colours), so each part can be read in its own
+    /// voice and a quote spanning sentences is dialogue in every one it touches. A sentence with no dialogue —
+    /// and every sentence when the dialogue voice is off, `quoted` being empty then — is one part, as before.
+    private static func dialogueParts(_ range: NSRange, quoted: [NSRange]) -> [(range: NSRange, dialogue: Bool)] {
         var parts: [(range: NSRange, dialogue: Bool)] = []
         var cursor = range.location
+        let end = NSMaxRange(range)
         for quote in quoted {
-            let start = range.location + quote.location
+            if quote.location >= end { break }
+            let start = max(quote.location, range.location)
+            let stop = min(NSMaxRange(quote), end)
+            guard stop > start else { continue }
             if start > cursor { parts.append((NSRange(location: cursor, length: start - cursor), false)) }
-            parts.append((NSRange(location: start, length: quote.length), true))
-            cursor = start + quote.length
+            parts.append((NSRange(location: start, length: stop - start), true))
+            cursor = stop
         }
-        if cursor < NSMaxRange(range) { parts.append((NSRange(location: cursor, length: NSMaxRange(range) - cursor), false)) }
-        return parts
+        if cursor < end { parts.append((NSRange(location: cursor, length: end - cursor), false)) }
+        return parts.isEmpty ? [(range, false)] : parts
+    }
+
+    /// Where reading resumes in a chapter cut again the other way (the dialogue voice switched on or off
+    /// mid-chapter, so the pieces no longer line up by number): the piece holding the UTF-16 offset the old cut
+    /// had reached, so switching neither repeats nor skips a sentence.
+    public static func resumeIndex(in ranges: [NSRange], at location: Int) -> Int {
+        ranges.lastIndex { $0.location <= location } ?? 0
     }
 
     /// A sentence longer than `limit` in pieces: each cut after the last comma before the limit (not too near the

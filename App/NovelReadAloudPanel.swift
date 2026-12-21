@@ -16,7 +16,7 @@ struct NovelReadAloudPanel: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            if reading.voice.isKokoro, !kokoro.isReady {
+            if reading.usesKokoro, !kokoro.isReady {
                 modelCard.transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
             }
             HStack(spacing: 10) {
@@ -194,7 +194,7 @@ struct NovelReadAloudPanel: View {
                 if NovelAISpeechSettings.stored != nil { Text(NovelVoice.ai.title).tag(Optional(NovelVoice.ai)) }
             }
         } label: {
-            Image(systemName: reading.dialogueVoice == nil ? "quote.bubble" : "quote.bubble.fill").font(.footnote)
+            MenuIcon.image("quote.bubble").font(.footnote)
         }
         .menuStyle(.button)
         #if !os(tvOS)
@@ -265,7 +265,7 @@ struct NovelReadAloudPanel: View {
                 HStack(spacing: 12) {
                     capsuleButton(L10n.text("Try Again"), systemImage: "arrow.clockwise") { kokoro.download() }
                     Spacer(minLength: 0)
-                    Button(L10n.text("Use System Voice")) { reading.voice = .system }.font(.caption).opacity(0.8)
+                    Button(L10n.text("Use System Voice")) { useSystemVoice() }.font(.caption).opacity(0.8)
                 }
             default:
                 Text(L10n.text("Kokoro reads in a natural voice, right on this device. It downloads once (%@).", modelSize))
@@ -274,7 +274,7 @@ struct NovelReadAloudPanel: View {
                     capsuleButton(L10n.text("Download Voice"), systemImage: "arrow.down.circle.fill") { kokoro.download() }
                         .accessibilityIdentifier("novel.readAloud.download")
                     Spacer(minLength: 0)
-                    Button(L10n.text("Use System Voice")) { reading.voice = .system }.font(.caption).opacity(0.8)
+                    Button(L10n.text("Use System Voice")) { useSystemVoice() }.font(.caption).opacity(0.8)
                 }
             }
         }
@@ -286,6 +286,13 @@ struct NovelReadAloudPanel: View {
         .background(text.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .animation(.smooth(duration: 0.35), value: progress)
         .animation(.smooth, value: kokoro.state)
+    }
+
+    /// The way out of the download card: neither voice is Kokoro's any more, the dialogue's included, so the
+    /// card goes and reading can start. A dialogue voice stays chosen, in the system voice.
+    private func useSystemVoice() {
+        reading.voice = .system
+        if reading.dialogueVoice?.isKokoro == true { reading.dialogueVoice = .system }
     }
 
     private var modelSize: String {

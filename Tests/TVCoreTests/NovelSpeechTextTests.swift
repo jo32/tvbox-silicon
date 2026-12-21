@@ -25,15 +25,51 @@ import Testing
 
     @Test func dialogueIsCutFromNarration() {
         let text = "他推开门。“你来了。”她没有抬头。「坐吧。」"
-        let sentences = NovelSpeechText.sentences(in: text)
+        let sentences = NovelSpeechText.sentences(in: text, dialogue: true)
         #expect(sentences.map(\.text) == ["他推开门。", "“你来了。”", "她没有抬头。", "「坐吧。」"])
         #expect(sentences.map(\.dialogue) == [false, true, false, true])
         let string = text as NSString
         for sentence in sentences { #expect(string.substring(with: sentence.range) == sentence.text) }
         // Narration before a quote in the same sentence is its own part; the full stop after the quote says nothing.
-        let mixed = NovelSpeechText.sentences(in: "他说：“走吧。”")
+        let mixed = NovelSpeechText.sentences(in: "他说：“走吧。”", dialogue: true)
         #expect(mixed.map(\.text) == ["他说：", "“走吧。”"])
         #expect(mixed.map(\.dialogue) == [false, true])
+    }
+
+    @Test func dialogueOffKeepsTheOriginalSegmentation() {
+        // Off is the default, and the cut is the one from before there was a dialogue voice: narration and
+        // dialogue in one sentence stay one sentence, and nothing is marked dialogue.
+        let text = "他推开门。他说：“你来了。坐吧。”她没有抬头。"
+        let sentences = NovelSpeechText.sentences(in: text)
+        #expect(sentences.map(\.text) == ["他推开门。", "他说：“你来了。", "坐吧。”", "她没有抬头。"])
+        #expect(sentences.allSatisfy { !$0.dialogue })
+        #expect(texts("他说：“走吧。”") == ["他说：“走吧。”"])
+    }
+
+    @Test func aQuoteHoldingSeveralSentencesIsDialogueInEach() {
+        // The quote ranges are the paragraph's, met with the sentence cuts: neither sentence alone holds both
+        // marks, and both are dialogue all the same.
+        let sentences = NovelSpeechText.sentences(in: "他说：“你来了。坐吧。”她没有抬头。", dialogue: true)
+        #expect(sentences.map(\.text) == ["他说：", "“你来了。", "坐吧。”", "她没有抬头。"])
+        #expect(sentences.map(\.dialogue) == [false, true, true, false])
+        let string = "他说：“你来了。坐吧。”她没有抬头。" as NSString
+        for sentence in sentences { #expect(string.substring(with: sentence.range) == sentence.text) }
+    }
+
+    @Test func switchingMidChapterResumesAtTheSameOffset() {
+        // Reading had reached “坐吧。” with the dialogue voice off; switching it on recuts the chapter, and the
+        // piece holding that UTF-16 offset is where reading carries on — then back off again, the same place.
+        let text = "他推开门。他说：“你来了。坐吧。”她没有抬头。「好。」"
+        let off = NovelSpeechText.sentences(in: text)
+        let reached = off.first { $0.text == "坐吧。”" }!
+        let on = NovelSpeechText.sentences(in: text, dialogue: true)
+        let resumed = on[NovelSpeechText.resumeIndex(in: on.map(\.range), at: reached.range.location)]
+        #expect(resumed.text == "坐吧。”")
+        #expect(resumed.dialogue)
+        let backOff = NovelSpeechText.sentences(in: text)
+        let again = backOff[NovelSpeechText.resumeIndex(in: backOff.map(\.range), at: resumed.range.location)]
+        #expect(again.text == "坐吧。”")
+        #expect(!again.dialogue)
     }
 
     @Test func punctuationAloneIsNotSpoken() {
