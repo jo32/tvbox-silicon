@@ -556,6 +556,7 @@ struct MangaCategoryComicsView: View {
     let param: String?
     let title: String
     @State private var info: MangaSourceInfo?
+    @State private var failure: String?
     @State private var values: [String] = []
     var body: some View {
         ScrollView {
@@ -564,18 +565,24 @@ struct MangaCategoryComicsView: View {
                     MangaOptionRows(options: info.categoryOptions, info: info, values: $values)
                     MangaComicGrid(load: { cursor in
                         try await MangaRuntime.shared.category(source, name: category, param: param, options: values, cursor: cursor)
-                    }, id: values.joined(separator: "|"))
-                }
+                    }, id: ([source, category, param.map { "1" + $0 } ?? "0"] + values).map { "\($0.count):\($0)" }.joined(separator: "|"))
+                } else if let failure {
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
+                                 action: L10n.text("Try Again")) { Task { await load() } }
+                } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
             }
             .padding(.vertical, Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
         .screenTitle(title)
-        .task {
-            if info == nil { info = try? await MangaRuntime.shared.info(source) }
-            if values.isEmpty, let info { values = MangaOptionRows.defaults(info.categoryOptions) }
-        }
+        .task { if info == nil { await load() } }
+    }
+
+    private func load() async {
+        failure = nil
+        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        if values.isEmpty, let info { values = MangaOptionRows.defaults(info.categoryOptions) }
     }
 }
 
@@ -583,7 +590,10 @@ struct MangaRankingView: View {
     let source: String
     @Environment(Store.self) private var store
     @State private var info: MangaSourceInfo?
-    @State private var option = ""
+    @State private var failure: String?
+    // Optional, not "": a ranking whose first choice's value is the empty string is a real choice,
+    // and with "" as both "not chosen yet" and that choice the grid below never appeared.
+    @State private var option: String?
 
     private var rankingPinScope: String { PinnedTabs.scope(kind: "mangaRanking", owner: source) }
     private func pinned(_ choice: (value: String, text: String)) -> Bool { store.pinnedTabs.contains(scope: rankingPinScope, id: choice.value) }
@@ -610,27 +620,36 @@ struct MangaRankingView: View {
                     .padding(.horizontal, Layout.gutter)
                     #else
                     SourceStrip(items: orderedOptions(info).map { .init(id: $0.value, name: info.text($0.text), pinned: pinned($0)) },
-                                selection: option, select: { option = $0 },
+                                selection: option ?? "", select: { option = $0 },
                                 actions: { id in AnyView(PinTabButton(pinned: store.pinnedTabs.contains(scope: rankingPinScope, id: id)) {
                                     store.pinnedTabs.toggle(scope: rankingPinScope, id: id)
                                     if store.pinnedTabs.contains(scope: rankingPinScope, id: id) { option = id }
                                 }) })
                         .padding(.horizontal, Layout.gutter)
                     #endif
-                    if !option.isEmpty {
-                        MangaComicGrid(load: { cursor in try await MangaRuntime.shared.ranking(source, option: option, cursor: cursor) }, id: option)
+                    if info.rankingOptions.isEmpty {
+                        EmptyResults(symbol: "chart.bar", title: L10n.text("No Results"))
+                    } else if let option {
+                        MangaComicGrid(load: { cursor in try await MangaRuntime.shared.ranking(source, option: option, cursor: cursor) },
+                                       id: [source, option].map { "\($0.count):\($0)" }.joined(separator: "|"))
                     }
-                }
+                } else if let failure {
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
+                                 action: L10n.text("Try Again")) { Task { await load() } }
+                } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
             }
             .padding(.vertical, Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
         .screenTitle(L10n.text("Ranking"))
-        .task {
-            if info == nil { info = try? await MangaRuntime.shared.info(source) }
-            if option.isEmpty, let info { option = orderedOptions(info).first?.value ?? "" }
-        }
+        .task { if info == nil { await load() } }
+    }
+
+    private func load() async {
+        failure = nil
+        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        if option == nil, let info { option = orderedOptions(info).first?.value }
     }
 }
 
@@ -834,6 +853,7 @@ struct MangaSourceResults: View {
     let source: String
     let keyword: String
     @State private var info: MangaSourceInfo?
+    @State private var failure: String?
     @State private var values: [String] = []
     var body: some View {
         ScrollView {
@@ -842,20 +862,24 @@ struct MangaSourceResults: View {
                     MangaOptionRows(options: info.searchOptions, info: info, values: $values)
                     MangaComicGrid(load: { cursor in
                         try await MangaRuntime.shared.search(source, keyword: keyword, options: values.map(Optional.some), cursor: cursor)
-                    }, id: keyword + values.joined(separator: "|"))
-                }
+                    }, id: ([source, keyword] + values).map { "\($0.count):\($0)" }.joined(separator: "|"))
+                } else if let failure {
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
+                                 action: L10n.text("Try Again")) { Task { await load() } }
+                } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
             }
             .padding(.vertical, Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
         }
         .background { Backdrop() }
         .screenTitle(keyword)
-        .task {
-            if info == nil { info = try? await MangaRuntime.shared.info(source) }
-            if values.isEmpty, let info {
-                values = MangaOptionRows.defaults(info.searchOptions)
-            }
-        }
+        .task { if info == nil { await load() } }
+    }
+
+    private func load() async {
+        failure = nil
+        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        if values.isEmpty, let info { values = MangaOptionRows.defaults(info.searchOptions) }
     }
 }
 
