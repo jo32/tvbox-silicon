@@ -215,7 +215,8 @@ private func settle(_ condition: () async -> Bool) async {
     let downloads = (0..<5).map { i in Task(priority: .utility) { try await work.data(key: "download\(i)", page: true) { try await probe.load("download\(i)") } } }
     await probe.until(starts: MangaImageWork.backgroundSlots)
     await settle { await work.queuedCount == 1 }
-    let queued = (0..<5).map { "download\($0)" }.first { !(await probe.starts).contains($0) }!
+    let started = await probe.starts
+    let queued = (0..<5).map { "download\($0)" }.first { !started.contains($0) }!
     // Turning to the queued page: the same flight, now asked for on screen, starts without waiting
     // for a running download to finish, and is not fetched twice.
     let shown = Task(priority: .userInitiated) { try await work.data(key: queued, page: true) { try await probe.load("again") } }
@@ -226,4 +227,27 @@ private func settle(_ condition: () async -> Bool) async {
     for task in downloads { _ = try await task.value }
     #expect(try await shown.value == Data(queued.utf8))
     #expect(await !probe.starts.contains("again"))
+}
+
+@Test func cancelledDownloadHoldsItsBackgroundSlotUntilItFinishes() async throws {
+    let work = MangaImageWork(), probe = ImageWorkProbe()
+    let slow = Task(priority: .utility) {
+        try await work.data(key: "slow", page: true) { await probe.hold("slow"); return Data() }
+    }
+    await probe.until(starts: 1)
+    let downloads = (0..<4).map { i in
+        Task(priority: .utility) { try await work.data(key: "\(i)", page: true) { try await probe.load("\(i)") } }
+    }
+    await probe.until(starts: 4)
+    await settle { await work.queuedCount == 1 }
+    slow.cancel()
+    await #expect(throws: CancellationError.self) { _ = try await slow.value }
+    let shown = Task(priority: .userInitiated) { try await work.data(key: "shown", page: true) { try await probe.load("shown") } }
+    await probe.until(starts: 5)
+    #expect(await work.queuedCount == 1)
+    #expect(await probe.starts.last == "shown")
+    await probe.release("slow")
+    await probe.release("shown")
+    for i in 0..<4 { await probe.release("\(i)") }
+    for task in downloads + [shown] { _ = try await task.value }
 }
