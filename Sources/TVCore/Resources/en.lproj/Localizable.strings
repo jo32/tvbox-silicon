@@ -4776,3 +4776,4 @@
 "Move %@ to the top?" = "Move %@ to the top?";
 "Rename “%@” to “%@”?" = "Rename “%@” to “%@”?";
 "Remove %@?" = "Remove %@?";
+"Install %@?" = "Install %@?";

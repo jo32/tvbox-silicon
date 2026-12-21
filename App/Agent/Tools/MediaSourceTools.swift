@@ -20,7 +20,8 @@ import TVCore
     /// One thing listed: a source, a source list, a music channel or one of the viewer's music servers.
     struct Item {
         enum Kind: String {
-            case comicSource = "comic_source", comicList = "comic_source_list", bookList = "book_source_list",
+            case comicSource = "comic_source", comicList = "comic_source_list", comicOffer = "comic_source_offered",
+                 bookList = "book_source_list",
                  bookSource = "book_source", lx = "lx_source", musicExtension = "music_extension",
                  channel = "music_channel", server = "music_server"
         }
@@ -54,16 +55,29 @@ import TVCore
             AppTool("media_sources", .read, """
                 The viewer's comic (manga), book (novel) and music sources, which sources_list (video only) leaves \
                 out; one section at a time. comics: installed comic sources (Venera, Python or Tachiyomi) and comic \
-                source lists. novels: book source lists with how many of their sources are on; list_id or a query \
-                also lists the book sources themselves. music: built-in music channels, LX Music sources, music \
+                source lists; list_id (a comic source list) lists every source it offers, installed or not, for \
+                media_sources_install. novels: book source lists with how many of their sources are on; list_id or \
+                a query also lists the book sources themselves. music: built-in music channels, LX Music sources, music \
                 extensions and the viewer's own music servers. The ids work in media_sources_set, \
                 media_sources_update and media_sources_remove. New ones are added with subscription_add.
                 """, Schema.object([
                     "section": Schema.string("Which sources.", enum: names),
                     "query": Schema.string("Only those whose name has this text."),
-                    "list_id": Schema.string("novels: one book source list's id, to list its book sources."),
+                    "list_id": Schema.string("One comic or book source list's id: what it offers (comics) or its book sources (novels)."),
                     "offset": Schema.integer("Skip this many (for the next page).", minimum: 0),
-                ], required: ["section"])) { args in try list(args, store, sections) },
+                ], required: ["section"])) { args in try await list(args, store, sections) },
+
+            AppTool("media_sources_install", .change, """
+                Installs comic sources a comic source list offers (the ids media_sources gives with section comics and \
+                list_id), or with list_id every offered source whose name has one of the `match` words, or `all` of \
+                them that aren't installed yet. Installing one that is installed updates it. Source lists, book \
+                source lists, LX sources and music extensions are added by address with subscription_add.
+                """, Schema.object([
+                    "ids": Schema.strings("Offered comic sources (comic_source_offered ids from media_sources)."),
+                    "list_id": Schema.string("With `match` or `all`: the comic source list."),
+                    "match": Schema.strings("Words: install the list's sources whose names have one of them."),
+                    "all": Schema.boolean("Install every source of the list that isn't installed yet."),
+                ]), summary: { args in installSummary(args) }) { args in try await install(args) },
 
             AppTool("media_sources_set", .change, """
                 Turns comic, book or music sources on or off (enabled), renames one book source list (name; empty \
@@ -149,6 +163,31 @@ import TVCore
         }
     }
 
+    /// What comic source lists offer, by offered id, as the last listing found them (each list is fetched on demand).
+    private static var offered: [String: (entry: MangaRepositoryEntry, list: URL)] = [:]
+
+    private static func offers(_ list: URL) async throws -> [Item] {
+        let entries = try await MangaSources.shared.entries(of: list)
+        return entries.map { entry in
+            let id = "co_" + digest(list.absoluteString + "\n" + entry.id)
+            offered[id] = (entry, list)
+            let installed = MangaRepositoryInstalls.isInstalled(entry, in: MangaStore.shared)
+            return Item(id: id, kind: .comicOffer, name: entry.name, key: entry.id, fields: [
+                "version": .text(entry.version), "description": .text(AgentToolKit.clip(entry.description, 80)),
+                "installed": installed ? .bool(true) : nil,
+                "update": installed && MangaSources.shared.hasUpdate(entry) ? .bool(true) : nil,
+                "installable": entry.installable ? nil : .bool(false),
+            ])
+        }
+    }
+
+    private static func comicList(_ id: String) throws -> URL {
+        guard let url = MangaStore.shared.repositories.first(where: { "cl_" + digest($0.absoluteString) == id }) else {
+            throw AgentToolError("No comic source list has the id `\(id)`. Call media_sources with section comics.")
+        }
+        return url
+    }
+
     private static func bookList(_ list: NovelSourceList) -> Item {
         let sources = NovelSources.shared.sources(in: list.address)
         return Item(id: "nl_" + digest(list.address.absoluteString), kind: .bookList, name: NovelStore.shared.title(of: list.address),
@@ -171,13 +210,15 @@ import TVCore
         try args.choice("section", sections.map(\.rawValue)).flatMap(Section.init(rawValue:))
     }
 
-    private static func list(_ args: AgentArguments, _ store: Store, _ sections: [Section]) throws -> JSONValue {
+    private static func list(_ args: AgentArguments, _ store: Store, _ sections: [Section]) async throws -> JSONValue {
         guard let section = try chosenSection(args, sections) else { throw AgentToolError("Give `section`.") }
         let query = try args.string("query")?.trimmingCharacters(in: .whitespaces)
         let offset = try args.int("offset") ?? 0
         var found: [Item]
         var note: String?
-        if section == .novels, let listID = try args.string("list_id") {
+        if section == .comics, let listID = try args.string("list_id") {
+            found = try await offers(try comicList(listID))
+        } else if section == .novels, let listID = try args.string("list_id") {
             guard let list = NovelStore.shared.lists.first(where: { "nl_" + digest($0.address.absoluteString) == listID }) else {
                 throw AgentToolError("No book source list has the id `\(listID)`. Call media_sources with section novels.")
             }
@@ -207,6 +248,11 @@ import TVCore
             let known = sections.flatMap { items($0, store, bookSources: true) }
             let index = Dictionary(known.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for id in ids {
+                if let offer = offered[id] {
+                    let item = Item(id: id, kind: .comicOffer, name: offer.entry.name, key: offer.entry.id)
+                    if seen.insert(id).inserted { picked.append(item) }
+                    continue
+                }
                 guard let item = index[id] else { throw AgentToolError("No source has the id `\(id)`. Call media_sources for the ids.") }
                 if seen.insert(item.id).inserted { picked.append(item) }
             }
@@ -267,7 +313,7 @@ import TVCore
                 case .channel:
                     let id = MusicProviderID(rawValue: item.key)
                     if enabled { store.music.preferences.disabled.remove(id) } else { store.music.preferences.disabled.insert(id) }
-                case .comicSource, .comicList, .server:
+                case .comicSource, .comicList, .server, .comicOffer:
                     skip(item, "has no on/off; remove it instead"); continue
                 }
                 changed.append(item.name)
@@ -342,6 +388,8 @@ import TVCore
                     if try await MusicExtensionLibrary.shared.update(item.key).changed { updated.append(item.name) } else { unchanged.append(item.name) }
                 case .comicList:
                     skipped.append(.obj(["name": .str(item.name), "reason": .str("a list updates with its comic sources: update them, or the whole section")]))
+                case .comicOffer:
+                    skipped.append(.obj(["name": .str(item.name), "reason": .str("install it with media_sources_install")]))
                 case .bookSource, .channel, .server:
                     skipped.append(.obj(["name": .str(item.name), "reason": .str("nothing to update")]))
                 }
@@ -352,6 +400,67 @@ import TVCore
         return .obj(["updated": updated.isEmpty ? nil : .text(LibraryTools.names(updated)), "updated_count": .num(updated.count),
                      "unchanged": unchanged.isEmpty ? nil : .num(unchanged.count),
                      "failed": failed.isEmpty ? nil : .list(failed), "skipped": skipped.isEmpty ? nil : .list(skipped)])
+    }
+
+    // MARK: Install
+
+    /// The offered sources a call names, from the last listing; with list_id, the list is fetched again.
+    private static func toInstall(_ args: AgentArguments) async throws -> [MangaRepositoryEntry] {
+        let words = (try args.strings("match") ?? []).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let all = try args.bool("all") ?? false
+        var picked: [MangaRepositoryEntry] = []
+        var seen = Set<String>()
+        for id in try args.strings("ids") ?? [] {
+            guard let offer = offered[id] else {
+                throw AgentToolError("No offered source has the id `\(id)`. Call media_sources with section comics and the list's list_id.")
+            }
+            if seen.insert(offer.entry.id).inserted { picked.append(offer.entry) }
+        }
+        if let listID = try args.string("list_id") {
+            guard !words.isEmpty || all else { throw AgentToolError("With list_id, give `match` words or `all`.") }
+            let url = try comicList(listID)
+            _ = try await offers(url)
+            let entries = offered.values.filter { $0.list == url }.map(\.entry)
+            let matched = entries.filter { entry in
+                all ? !MangaRepositoryInstalls.isInstalled(entry, in: MangaStore.shared)
+                    : words.contains { entry.name.localizedCaseInsensitiveContains($0) }
+            }
+            guard !matched.isEmpty else { throw AgentToolError(all ? "Every source of that list is installed." : "No source of that list has \(words.joined(separator: ", ")).") }
+            for entry in matched.sorted(by: { $0.name < $1.name }) where seen.insert(entry.id).inserted { picked.append(entry) }
+        }
+        guard !picked.isEmpty else { throw AgentToolError("Give `ids`, or `list_id` with `match` or `all`.") }
+        guard picked.count <= 150 else { throw AgentToolError("That is \(picked.count) sources; at most 150 at a time.") }
+        return picked
+    }
+
+    private static func installSummary(_ args: AgentArguments) -> (summary: String, detail: String?) {
+        let ids = ((try? args.strings("ids")) ?? nil) ?? []
+        let named = ids.compactMap { offered[$0]?.entry.name }
+        if !named.isEmpty { return (L10n.text("Install %@?", LibraryTools.names(named)), nil) }
+        let list = ((try? args.string("list_id")) ?? nil).flatMap { try? comicList($0) }
+        let name = list.map { MangaSources.shared.repositoryName($0) ?? MangaSources.title(of: $0) } ?? "?"
+        let words = ((try? args.strings("match")) ?? nil) ?? []
+        return (L10n.text("Install %@?", words.isEmpty ? name : LibraryTools.names(words)), words.isEmpty ? nil : name)
+    }
+
+    private static func install(_ args: AgentArguments) async throws -> JSONValue {
+        let entries = try await toInstall(args)
+        var installed: [String] = []
+        var failed: [JSONValue] = []
+        for entry in entries {
+            if Task.isCancelled { break }
+            guard entry.installable else {
+                failed.append(.obj(["name": .str(entry.name), "reason": .str("not supported yet")])); continue
+            }
+            do {
+                try await MangaStore.shared.install(entry)
+                installed.append(entry.name)
+            } catch {
+                failed.append(.obj(["name": .str(entry.name), "reason": .str(AgentToolKit.clip(error.localizedDescription, 160))]))
+            }
+        }
+        return .obj(["installed": .num(installed.count), "names": .text(LibraryTools.names(installed)),
+                     "failed": failed.isEmpty ? nil : .list(failed)])
     }
 
     // MARK: Remove
@@ -387,6 +496,9 @@ import TVCore
             case .lx: LXSourceLibrary.shared.remove(item.key)
             case .musicExtension: MusicExtensionLibrary.shared.remove(item.key)
             case .server: MusicServerLibrary.shared.remove(item.key)
+            case .comicOffer:
+                guard let offer = offered[item.id], MangaRepositoryInstalls.isInstalled(offer.entry, in: MangaStore.shared) else { continue }
+                await MangaRepositoryInstalls.remove(offer.entry, from: MangaStore.shared)
             case .channel, .bookSource: continue
             }
             removed.append(item.name)

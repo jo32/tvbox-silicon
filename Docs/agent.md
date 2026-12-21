@@ -147,8 +147,10 @@ form first. Yingxia is free and open source, and the owner turned the ChatGPT si
   sources, extensions, the viewer's music servers). `media_sources_set` (change) turns them on or off, renames a book
   source list and moves comic or LX sources to the top; `media_sources_update` updates the given ones or a whole
   section, as the pages' Update All; `media_sources_remove` (destructive) removes them, `all` taking a whole section
-  (music servers only by id). Ids are digests (`cs_`, `cl_`, `nl_`, `ns_`, `lx_`, `mx_`, `mc_`, `mv_`); `match` words
-  or `all` with a `section` select many at once.
+  (music servers only by id). `media_sources` with a comic source list's `list_id` lists what it offers (`co_` ids,
+  installed or not) and `media_sources_install` (change) installs them, or `match`/`all` of the list. Ids are digests
+  (`cs_`, `cl_`, `co_`, `nl_`, `ns_`, `lx_`, `mx_`, `mc_`, `mv_`); `match` words or `all` with a `section` select many
+  at once.
 - History and favorites, added 12-19: `history_clear` (destructive) clears the last hour, 3 hours, 12 hours or day,
   as History's Clear Recent History; `favorites_list` gives pins and folders (and lists one folder);
   `favorites_organize` (change) pins and unpins, and creates, renames, deletes and fills folders.
