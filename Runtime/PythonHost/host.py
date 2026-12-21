@@ -960,27 +960,46 @@ class Session:
 
     @contextlib.contextmanager
     def proxying(self):
-        """A request to the source's proxy under way: the source isn't idle (`trim`)."""
+        """A request to the source's proxy under way: the source isn't idle (`trim`), and `_retire` must not
+        close it mid-answer. `proxy-serving` in the cache folder says so outside this process too: on the Mac
+        each source is its own process and the app's pool reads the marker before retiring one."""
         with self.cache_lock:
             self.serving += 1
+            if self.serving == 1:
+                with contextlib.suppress(OSError), open(os.path.join(self.cache, 'proxy-serving'), 'w'):
+                    pass
         try:
             yield
         finally:
             with self.cache_lock:
                 self.serving -= 1
+                idle = not self.serving
+                if idle:
+                    with contextlib.suppress(OSError):
+                        os.remove(os.path.join(self.cache, 'proxy-serving'))
+            if idle:
+                # The cap may have been left exceeded while this proxy was serving; now that it
+                # has stopped, another source may have become retirable (`_retire`).
+                _recheck_cap(keep_session=self)
+
+    def proxy_busy(self):
+        """Whether the source's proxy is answering a request right now."""
+        with self.cache_lock:
+            return bool(self.serving)
 
     def streaming(self):
         """Whether the source's proxy answers a request now or answered one in the last five minutes, as a player
         reading a file range by range does (the JVM's rule for its plugins, SharedPluginRuntime.streaming)."""
-        with self.cache_lock:
-            if self.serving:
-                return True
+        if self.proxy_busy():
+            return True
         try:
             return time.time() - os.path.getmtime(os.path.join(self.cache, 'proxy-active')) < 300
         except OSError:
             return False
 
     def start_proxy(self):
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(self.cache, 'proxy-serving'))  # a marker a killed process left behind
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), type('SourceProxyHandler', (ProxyHandler,), {'session': self}))
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -1251,6 +1270,9 @@ def handle(text):
                 scope.drain(stopping=sys.exc_info()[0] is not None)
                 with _slots_lock:
                     slot.users -= 1
+                # A source a caller waited for wasn't retirable when the cap was last checked;
+                # this release may have made one so.
+                _recheck_cap(keep=slot)
     # SystemExit too: a spider's sys.exit() or exit() must not reach ApplePython.c, whose PyErr_Print
     # exits the whole app on it, with no crash report (issue #187).
     except (Exception, SystemExit, RequestStopped) as error:
@@ -1316,14 +1338,31 @@ def trim():
     return closed
 
 
-def _retire(keep):
-    """Closes the least recently used idle sources past MAX_SESSIONS; one a caller waits for isn't idle. Call with
-    `_slots_lock` held."""
+def _retire(keep, keep_session=None):
+    """Closes idle sources past MAX_SESSIONS. One a caller waits for isn't idle, and neither is one whose proxy
+    is answering a request right now: closing it kills the loopback port its covers and pages were handed out
+    on, so opening a ninth source broke the first one's images in bulk. Victims are the least recently used
+    quiet sources first — proxy silent for five minutes (`streaming`, as `trim` checks) — and only under
+    pressure one that served recently; exempting every recently used source would defeat the cap. When every
+    excess source is actively serving the cap stays exceeded until a release rechecks it (`_recheck_cap`).
+    Call with `_slots_lock` held."""
+    if len(_slots) <= MAX_SESSIONS:
+        return []
+
+    def rank(item):
+        slot = item[1]
+        session = slot.session
+        released = slot is keep or (keep_session is not None and session is keep_session)
+        return (released, session is not None and session.streaming(), slot.used)
+
     retired = []
-    for key, slot in sorted(_slots.items(), key=lambda item: item[1].used):
+    for key, slot in sorted(_slots.items(), key=rank):
         if len(_slots) <= MAX_SESSIONS:
             break
-        if slot is keep or slot.users or not slot.lock.acquire(blocking=False):
+        if slot.users or not slot.lock.acquire(blocking=False):
+            continue
+        if slot.session is not None and slot.session.proxy_busy():
+            slot.lock.release()
             continue
         try:
             del _slots[key]
@@ -1333,6 +1372,20 @@ def _retire(keep):
         finally:
             slot.lock.release()
     return retired
+
+
+def _recheck_cap(keep=None, keep_session=None):
+    """`_retire` again after a release — a proxy that stopped serving, a caller that stopped waiting — for a
+    cap that was left exceeded while every excess source was protected. Use the newly released slot last."""
+    with _slots_lock:
+        if len(_slots) <= MAX_SESSIONS:
+            return
+        retired = _retire(keep, keep_session)
+    for session in retired:
+        try:
+            session.close()
+        except Exception as error:
+            log('PY_RETIRE_CLOSE_FAILED', error)
 
 
 def main(arguments):
