@@ -4799,3 +4799,6 @@
 "Recent Subscriptions" = "最近使った配信設定";
 "Too many title details were requested from your network today. They load again after %@." = "今日はこのネットワークからの作品情報の取得回数が上限に達しました。%@以降に再び読み込めます。";
 "Couldn't load this title's details." = "この作品の情報を読み込めませんでした。";
+"No answer within %lld seconds." = "%lld 秒以内に応答がありませんでした。";
+"Only the first %lld of %lld sources are searched here." = "ここでは最初の %lld 件のソースだけを検索します（全 %lld 件）。";
+"Search the Other %lld Sources" = "残りの %lld 件のソースを検索";

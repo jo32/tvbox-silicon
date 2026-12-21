@@ -4797,3 +4797,6 @@
 "Recent Subscriptions" = "最近使用的訂閱";
 "Too many title details were requested from your network today. They load again after %@." = "你的網路今天請求影片詳情的次數太多了，%@ 之後恢復載入。";
 "Couldn't load this title's details." = "無法載入這部作品的詳情。";
+"No answer within %lld seconds." = "%lld 秒內沒有回應。";
+"Only the first %lld of %lld sources are searched here." = "這裡只搜尋前 %lld 個來源（共 %lld 個）。";
+"Search the Other %lld Sources" = "搜尋其餘 %lld 個來源";

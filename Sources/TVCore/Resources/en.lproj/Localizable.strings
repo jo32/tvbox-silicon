@@ -4799,3 +4799,6 @@
 "Recent Subscriptions" = "Recent Subscriptions";
 "Too many title details were requested from your network today. They load again after %@." = "Too many title details were requested from your network today. They load again after %@.";
 "Couldn't load this title's details." = "Couldn't load this title's details.";
+"No answer within %lld seconds." = "No answer within %lld seconds.";
+"Only the first %lld of %lld sources are searched here." = "Only the first %lld of %lld sources are searched here.";
+"Search the Other %lld Sources" = "Search the Other %lld Sources";
