@@ -4650,3 +4650,12 @@
 "Licensed" = "ライセンス取得済み";
 "Upcoming" = "連載予定";
 "This source lists no categories." = "このソースにはカテゴリがありません。";
+"Check Live Sources" = "ライブソースをチェック";
+"Not checked" = "未チェック";
+"No answer in time" = "時間内に応答なし";
+"%lld channels" = "%lld チャンネル";
+"No channels were found in this playlist." = "このプレイリストにはチャンネルが見つかりませんでした。";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "各ライブプレイリストにチャンネルを一度だけ問い合わせます（少数ずつ、短い期限付き）。自動で隠すことはありません。";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "隠したプレイリストは「ライブを隠す/表示」に残り、そこで再表示できます。";
+"Hide %lld Playlists?" = "%lld 個のプレイリストを隠しますか？";
+"They stay in Hide or Show Live TV, where they can be shown again." = "それらは「ライブを隠す/表示」に残り、そこで再表示できます。";

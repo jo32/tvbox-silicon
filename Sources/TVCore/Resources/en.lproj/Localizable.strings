@@ -4650,3 +4650,12 @@
 "Licensed" = "Licensed";
 "Upcoming" = "Upcoming";
 "This source lists no categories." = "This source lists no categories.";
+"Check Live Sources" = "Check Live Sources";
+"Not checked" = "Not checked";
+"No answer in time" = "No answer in time";
+"%lld channels" = "%lld channels";
+"No channels were found in this playlist." = "No channels were found in this playlist.";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically.";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "Hidden playlists stay in Hide or Show Live TV, where they can be shown again.";
+"Hide %lld Playlists?" = "Hide %lld Playlists?";
+"They stay in Hide or Show Live TV, where they can be shown again." = "They stay in Hide or Show Live TV, where they can be shown again.";

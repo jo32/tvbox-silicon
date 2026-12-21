@@ -4648,3 +4648,12 @@
 "Licensed" = "已獲授權";
 "Upcoming" = "即將連載";
 "This source lists no categories." = "這個來源沒有列出分類。";
+"Check Live Sources" = "檢測直播源";
+"Not checked" = "未檢測";
+"No answer in time" = "逾時未回應";
+"%lld channels" = "%lld 個頻道";
+"No channels were found in this playlist." = "這個播放清單裡沒有找到頻道。";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "每個直播源只請求一次頻道清單（每次幾個、限時），不會自動隱藏任何源。";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "隱藏的播放清單仍保留在「隱藏或顯示直播」中，可在那裡重新顯示。";
+"Hide %lld Playlists?" = "隱藏 %lld 個直播源？";
+"They stay in Hide or Show Live TV, where they can be shown again." = "它們會留在「隱藏或顯示直播」中，可在那裡重新顯示。";

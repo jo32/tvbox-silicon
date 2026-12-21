@@ -4648,3 +4648,12 @@
 "Licensed" = "已获授权";
 "Upcoming" = "即将连载";
 "This source lists no categories." = "这个源没有列出分类。";
+"Check Live Sources" = "检测直播源";
+"Not checked" = "未检测";
+"No answer in time" = "超时未响应";
+"%lld channels" = "%lld 个频道";
+"No channels were found in this playlist." = "这个播放列表里没有找到频道。";
+"Asks each live playlist for its channels once, a few at a time, with a short deadline. Nothing is hidden automatically." = "每个直播源只请求一次频道列表（每次几个、限时），不会自动隐藏任何源。";
+"Hidden playlists stay in Hide or Show Live TV, where they can be shown again." = "隐藏的播放列表仍保留在「隐藏或显示直播」中，可在那里重新显示。";
+"Hide %lld Playlists?" = "隐藏 %lld 个直播源？";
+"They stay in Hide or Show Live TV, where they can be shown again." = "它们会留在「隐藏或显示直播」中，可在那里重新显示。";
