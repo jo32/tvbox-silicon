@@ -4678,8 +4678,8 @@
 "Gestures, pages and text" = "제스처, 페이지 및 텍스트";
 "Back Gestures" = "뒤로 가기 제스처";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "화면 가장자리에서 드래그하세요. 본문 영역의 가로 스와이프는 페이지 넘김, 세로 드래그는 스크롤로 유지됩니다.";
-"Swipe from Left Edge to Go Back" = "왼쪽 가장자리에서 스와이프하여 뒤로";
-"Drag right from the left edge to leave the book." = "왼쪽 가장자리에서 오른쪽으로 드래그하면 책을 닫습니다.";
+"Swipe from Side Edges to Go Back" = "양쪽 가장자리에서 스와이프하여 뒤로";
+"Drag inward from either side edge to leave the book." = "왼쪽 가장자리에서 오른쪽으로, 또는 오른쪽 가장자리에서 왼쪽으로 드래그하면 책을 닫습니다.";
 "Swipe Up from Bottom Edge to Go Back" = "아래쪽 가장자리에서 위로 스와이프하여 뒤로";
 "Drag up from the bottom edge to leave the book." = "아래쪽 가장자리에서 위로 드래그하면 책을 닫습니다.";
 "Pages & Scrolling" = "페이지 및 스크롤";

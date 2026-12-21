@@ -8,6 +8,7 @@ import TVCore
 struct NovelReadingSettingsView: View {
     @State private var store = NovelStore.shared
     @State private var fonts = NovelFonts.shared
+    @State private var confirmingReset = false
 
     var body: some View {
         SettingsPage(title: L10n.text("Novel Reading"), symbol: "book.pages", subtitle: L10n.text("Gestures, pages and text")) {
@@ -26,9 +27,9 @@ struct NovelReadingSettingsView: View {
         SettingsGroup(title: L10n.text("Back Gestures"),
                       footer: L10n.text("Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls.")) {
             Toggle(isOn: $store.swipeBack) {
-                FormLabel(symbol: "arrow.right.to.line", tint: .indigo,
-                          title: L10n.text("Swipe from Left Edge to Go Back"),
-                          subtitle: L10n.text("Drag right from the left edge to leave the book."))
+                FormLabel(symbol: "arrow.left.and.right", tint: .indigo,
+                          title: L10n.text("Swipe from Side Edges to Go Back"),
+                          subtitle: L10n.text("Drag inward from either side edge to leave the book."))
             }
             .settingsSwitch()
             .accessibilityIdentifier("settings.novel.swipeBack")
@@ -147,10 +148,14 @@ struct NovelReadingSettingsView: View {
 
     private var resetSection: some View {
         SettingsGroup(footer: L10n.text("Resets only reading settings to their defaults. Books, sources and the bookshelf are left alone.")) {
-            Button { store.resetReaderSettings() } label: {
+            Button { confirmingReset = true } label: {
                 FormLabel(symbol: "arrow.counterclockwise", tint: .red, title: L10n.text("Reset Reading Settings"))
             }
             .accessibilityIdentifier("settings.novel.reset")
+        }
+        .alert(L10n.text("Reset"), isPresented: $confirmingReset) {
+            Button(L10n.text("Reset"), role: .destructive) { store.resetReaderSettings() }
+            Button(L10n.text("Cancel"), role: .cancel) { }
         }
     }
 }

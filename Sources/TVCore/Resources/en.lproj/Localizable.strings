@@ -4678,8 +4678,8 @@
 "Gestures, pages and text" = "Gestures, pages and text";
 "Back Gestures" = "Back Gestures";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls.";
-"Swipe from Left Edge to Go Back" = "Swipe from Left Edge to Go Back";
-"Drag right from the left edge to leave the book." = "Drag right from the left edge to leave the book.";
+"Swipe from Side Edges to Go Back" = "Swipe from Side Edges to Go Back";
+"Drag inward from either side edge to leave the book." = "Drag inward from either side edge to leave the book.";
 "Swipe Up from Bottom Edge to Go Back" = "Swipe Up from Bottom Edge to Go Back";
 "Drag up from the bottom edge to leave the book." = "Drag up from the bottom edge to leave the book.";
 "Pages & Scrolling" = "Pages & Scrolling";

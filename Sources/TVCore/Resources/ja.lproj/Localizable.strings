@@ -4678,8 +4678,8 @@
 "Gestures, pages and text" = "ジェスチャ、ページと文字";
 "Back Gestures" = "戻るジェスチャ";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "画面の端からドラッグしてください。本文内での横スワイプはページ送り、縦スワイプはスクロールのままです。";
-"Swipe from Left Edge to Go Back" = "左端からスワイプして戻る";
-"Drag right from the left edge to leave the book." = "左端から右へドラッグすると本を閉じます。";
+"Swipe from Side Edges to Go Back" = "左右の端からスワイプして戻る";
+"Drag inward from either side edge to leave the book." = "左端から右へ、または右端から左へドラッグすると本を閉じます。";
 "Swipe Up from Bottom Edge to Go Back" = "下端から上にスワイプして戻る";
 "Drag up from the bottom edge to leave the book." = "下端から上へドラッグすると本を閉じます。";
 "Pages & Scrolling" = "ページとスクロール";

@@ -18,6 +18,20 @@ import Testing
     #expect(!NovelBackGesture.isSwipeBack(CGSize(width: NovelBackGesture.minTravel - 1, height: 0)))
 }
 
+@Test func novelBackGestureTrailingEdgeMirrorsLeadingEdge() {
+    let size = CGSize(width: 390, height: 800)
+    let trailing = size.width - NovelBackGesture.edgeWidth
+    #expect(NovelBackGesture.inTrailingEdge(CGPoint(x: size.width, y: 400), in: size))
+    #expect(NovelBackGesture.inTrailingEdge(CGPoint(x: trailing, y: 400), in: size))
+    #expect(!NovelBackGesture.inTrailingEdge(CGPoint(x: trailing - 1, y: 400), in: size))
+    #expect(NovelBackGesture.isSwipeBackFromTrailing(CGSize(width: -120, height: 0)))
+
+    // The mirror must not claim the leading edge's gesture, a diagonal turn, or a short drag.
+    #expect(!NovelBackGesture.isSwipeBackFromTrailing(CGSize(width: 120, height: 0)))
+    #expect(!NovelBackGesture.isSwipeBackFromTrailing(CGSize(width: -(NovelBackGesture.minTravel - 1), height: 0)))
+    #expect(!NovelBackGesture.isSwipeBackFromTrailing(CGSize(width: -100, height: 100)))
+}
+
 @Test func novelBackGestureSwipeUpRequiresBottomEdgeAndUpwardTravel() {
     let size = CGSize(width: 390, height: 800)
     let bottom = size.height - NovelBackGesture.edgeWidth
@@ -44,11 +58,12 @@ import Testing
     let samples = [
         CGSize(width: 120, height: 0), CGSize(width: 0, height: -120),
         CGSize(width: 120, height: 20), CGSize(width: 20, height: -120),
-        CGSize(width: 100, height: -100), CGSize(width: -120, height: 0),
+        CGSize(width: 100, height: -100), CGSize(width: -120, height: 0), CGSize(width: -20, height: -120),
     ]
     for travel in samples {
         let swipe = NovelBackGesture.isSwipeBack(travel)
+        let trailing = NovelBackGesture.isSwipeBackFromTrailing(travel)
         let pull = NovelBackGesture.isSwipeUpBack(travel)
-        #expect(!(swipe && pull))
+        #expect(!(swipe && trailing) && !(swipe && pull) && !(trailing && pull))
     }
 }

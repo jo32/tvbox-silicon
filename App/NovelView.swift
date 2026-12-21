@@ -872,44 +872,22 @@ struct NovelShelfView: View {
 }
 
 #if !os(tvOS)
-/// The reader's settings reached from the Novels section instead of from inside a book (#7901). The panel that
-/// normally holds them lives in the reader, so a saved value that crashes books on open also takes away the
-/// only way to change it. The page turn and a reset stay within reach here while a book cannot be opened.
+/// The Novels section's toolbar gear now opens the same categorised reading settings page that lives under
+/// Settings and in the reader's panel (#8425). This sheet used to expose only the page-turn animation and a
+/// reset, so a value that crashes books on open also took away the only way to change the other settings.
+/// Both old controls are sections of that page now, so one gear reaches every reading setting even when a
+/// book cannot be opened.
 private struct NovelReaderSettingsSheet: View {
-    @State private var store = NovelStore.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var confirmingReset = false
 
     var body: some View {
         NavigationStack {
-            Form {
-                #if os(iOS)
-                // The reader curls on iPhone and iPad only, as its own picker already gates; offering Curl on the
-                // Mac was a dead control that looked broken (#8138).
-                if store.pageTurn == .pages {
-                    Section(L10n.text("Page Turn")) {
-                        Picker(L10n.text("Page Turn"), selection: $store.curl) {
-                            Text(L10n.text("Slide")).tag(false)
-                            Text(L10n.text("Curl")).tag(true)
-                        }
+            NovelReadingSettingsView()
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L10n.text("Done")) { dismiss() }
                     }
                 }
-                #endif
-                Section {
-                    Button(L10n.text("Reset"), role: .destructive) { confirmingReset = true }
-                        .accessibilityIdentifier("novel.settings.reset")
-                }
-            }
-            .navigationTitle(L10n.text("Settings"))
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.text("Done")) { dismiss() }
-                }
-            }
-            .alert(L10n.text("Reset"), isPresented: $confirmingReset) {
-                Button(L10n.text("Reset"), role: .destructive) { store.resetReaderSettings() }
-                Button(L10n.text("Cancel"), role: .cancel) { }
-            }
         }
     }
 }

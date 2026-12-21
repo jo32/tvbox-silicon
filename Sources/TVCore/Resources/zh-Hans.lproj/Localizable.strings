@@ -4676,8 +4676,8 @@
 "Gestures, pages and text" = "手势、翻页与文字";
 "Back Gestures" = "返回手势";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "从屏幕边缘内开始滑动。在正文区域滑动仍会翻页，纵向滑动仍会滚动章节。";
-"Swipe from Left Edge to Go Back" = "从左边缘滑动返回";
-"Drag right from the left edge to leave the book." = "从左边缘向右拖动即可离开本书。";
+"Swipe from Side Edges to Go Back" = "从左右边缘滑动返回";
+"Drag inward from either side edge to leave the book." = "从左边缘向右、或从右边缘向左拖动即可离开本书。";
 "Swipe Up from Bottom Edge to Go Back" = "从底部边缘上滑返回";
 "Drag up from the bottom edge to leave the book." = "从底部边缘向上拖动即可离开本书。";
 "Pages & Scrolling" = "翻页与滚动";

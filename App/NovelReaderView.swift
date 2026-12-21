@@ -1178,8 +1178,9 @@ struct NovelReaderView: View {
         DragGesture(minimumDistance: 14)
             .onChanged { value in
                 guard !turning, let place = model.place, let key = pageKey else { return }
-                // A drag that starts in the leading edge belongs to the back gesture, not the page (#8192 follow-up).
-                if store.swipeBack, NovelBackGesture.inLeadingEdge(value.startLocation) { return }
+                // A drag starting in either side edge belongs to the back gesture, not the page (#8192 follow-up).
+                if store.swipeBack, NovelBackGesture.inLeadingEdge(value.startLocation)
+                    || NovelBackGesture.inTrailingEdge(value.startLocation, in: CGSize(width: width, height: readerSize.height)) { return }
                 let dx = value.translation.width
                 // Past the book's ends, or before the next chapter arrives, the page only gives a little.
                 let open = model.step(from: place, forward: dx < 0, key: key) != nil
@@ -1187,7 +1188,8 @@ struct NovelReaderView: View {
             }
             .onEnded { value in
                 guard !turning else { return }
-                if store.swipeBack, NovelBackGesture.inLeadingEdge(value.startLocation) { return }
+                if store.swipeBack, NovelBackGesture.inLeadingEdge(value.startLocation)
+                    || NovelBackGesture.inTrailingEdge(value.startLocation, in: CGSize(width: width, height: readerSize.height)) { return }
                 let travel = value.predictedEndTranslation.width
                 if travel < -width * 0.3 { turn(forward: true) }
                 else if travel > width * 0.3 { turn(forward: false) }
@@ -1200,7 +1202,7 @@ struct NovelReaderView: View {
 
     /// Observes drags alongside the page's own gestures, so swipes still turn pages, vertical drags still scroll and
     /// top-bar buttons stay tappable. A back fires only when the drag *starts* inside an edge and travels along that
-    /// edge's axis, so the two gestures never claim the same drag. Both are off by default (#8192 follow-up).
+    /// edge's axis, so no two gestures claim the same drag. Both are off by default (#8192 follow-up).
     #if !os(tvOS)
     private func backGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: NovelBackGesture.edgeWidth)
@@ -1209,6 +1211,8 @@ struct NovelReaderView: View {
                       panel == nil, !showContents, !showsSources, !showDownload, !showsReadingSettings else { return }
                 let start = value.startLocation, travel = value.translation
                 if store.swipeBack, NovelBackGesture.inLeadingEdge(start), NovelBackGesture.isSwipeBack(travel) {
+                    back()
+                } else if store.swipeBack, NovelBackGesture.inTrailingEdge(start, in: size), NovelBackGesture.isSwipeBackFromTrailing(travel) {
                     back()
                 } else if store.swipeUpBack, NovelBackGesture.inBottomEdge(start, in: size), NovelBackGesture.isSwipeUpBack(travel) {
                     back()

@@ -11,7 +11,7 @@ import Foundation
 /// The arbitration rules for the two reading-page back gestures. Pure values so the boundary cases can be tested
 /// without a device.
 public enum NovelBackGesture {
-    /// How far in from the leading/bottom edge a drag must start to be considered a back gesture.
+    /// How far in from the side/bottom edge a drag must start to be considered a back gesture.
     public static let edgeWidth: CGFloat = 28
     /// Travel before the gesture counts as a back, not a tap or a small accidental drag.
     public static let minTravel: CGFloat = 80
@@ -23,6 +23,12 @@ public enum NovelBackGesture {
         translation.width >= minTravel && translation.width > abs(translation.height) * axisRatio
     }
 
+    /// A drag from the trailing edge moving left: the mirror of the leading-edge gesture. Keeping the direction
+    /// in the rule means a leftward swipe at the leading edge still turns the page instead of going back.
+    public static func isSwipeBackFromTrailing(_ translation: CGSize) -> Bool {
+        -translation.width >= minTravel && -translation.width > abs(translation.height) * axisRatio
+    }
+
     /// A drag from the bottom edge moving up: back. The vertical motion must dominate the horizontal one.
     public static func isSwipeUpBack(_ translation: CGSize) -> Bool {
         -translation.height >= minTravel && -translation.height > abs(translation.width) * axisRatio
@@ -31,6 +37,11 @@ public enum NovelBackGesture {
     /// Whether a point is inside the leading edge (for the swipe gesture's hit region).
     public static func inLeadingEdge(_ point: CGPoint) -> Bool {
         point.x >= 0 && point.x <= edgeWidth
+    }
+
+    /// Whether a point is inside the trailing edge, measured from the reader's size like the bottom edge.
+    public static func inTrailingEdge(_ point: CGPoint, in size: CGSize) -> Bool {
+        point.x >= size.width - edgeWidth && point.x <= size.width
     }
 
     /// Whether a point is inside the bottom edge (for the swipe-up gesture's hit region). The reader's size is
