@@ -77,3 +77,10 @@ import Testing
         #expect(MangaTranslationPlan.Progress(page: 1, waiting: 0, done: 0, total: 0).fraction == 0)
     }
 }
+
+@Test func interruptedSpreadNeedsPreparationUntilBothPartsAreRead() {
+    let parts = ["left", "right"]
+    #expect(!MangaTranslationPlan.prepared([]) { _ in true })
+    #expect(!MangaTranslationPlan.prepared(parts) { $0 == "left" })
+    #expect(MangaTranslationPlan.prepared(parts) { _ in true })
+}
