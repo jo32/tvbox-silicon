@@ -679,6 +679,13 @@ struct MangaSearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                #if os(tvOS)
+                let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !typed.isEmpty {
+                    SearchQueryButton(query: typed) { remember(typed); submit() }
+                        .padding(.horizontal, Layout.gutter)
+                }
+                #endif
                 if submitted.isEmpty {
                     recentSearches { item in
                         query = item
@@ -887,6 +894,15 @@ struct MangaSourceSearchView: View {
                 MangaSourceResults(source: source, keyword: submitted)
             }
         }
+        #if os(tvOS)
+        .safeAreaInset(edge: .top, alignment: .leading) {
+            let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typed.isEmpty {
+                SearchQueryButton(query: typed) { remember(typed); submitted = typed }
+                    .padding(.horizontal, Layout.gutter)
+            }
+        }
+        #endif
         .catalogSearchable(text: $query, prompt: L10n.text("Comic title or author"))
         .onSearchSubmit {
             submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
