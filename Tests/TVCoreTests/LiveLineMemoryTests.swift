@@ -270,5 +270,5 @@ private func line(_ name: String, _ group: String, _ address: String) -> Channel
     #expect(check.note(.engineFirstFrame, line: 1, attempt: next) == true)
     #expect(check.note(.engineFirstFrame, line: 1, attempt: next) == false)
     // A new play of the same line, still only ready, is not confirmed by the previous play's frame.
-    #expect(check.note(.itemReady, line: 1, attempt: UUID() == true) == false)
+    #expect(check.note(.itemReady, line: 1, attempt: UUID()) == false)
 }
