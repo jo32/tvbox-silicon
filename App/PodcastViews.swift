@@ -83,6 +83,10 @@ struct PodcastsView: View {
     /// directory's episodes when the feed can't be read.
     @State private var openedHint: PodcastDirectory.Result?
     @State private var opening = false
+    #if !os(tvOS)
+    /// New-episode alerts for the subscriptions (#8219): on unless the listener turns them off in this page's menu.
+    @AppStorage(PodcastNotifications.alertsEnabledKey) private var alerts = true
+    #endif
 
     static var title: String { L10n.text("Podcasts") }
     /// Up Next holds this many cards: one per show.
@@ -123,6 +127,24 @@ struct PodcastsView: View {
                     .help(L10n.text("Refresh")).disabled(!library.refreshing.isEmpty)
             }
         }
+        #endif
+        #if !os(tvOS)
+        .toolbar {
+            if !library.shows.isEmpty {
+                ToolbarItem(placement: .automatic) {
+                    Menu {
+                        Toggle(isOn: $alerts) {
+                            Label(L10n.text("New Episode Alerts"), menuIcon: "bell")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel(L10n.text("New Episode Alerts"))
+                    .accessibilityIdentifier("podcasts.alerts")
+                }
+            }
+        }
+        .onChange(of: alerts) { _, on in if on { PodcastNotifications.requestAuthorizationIfNeeded() } }
         #endif
         // On iOS 26+ a second `.searchable` drawer pushed from Music's hid both pages' search capsules until the
         // push or the pop finished, so the field popped in late each way (#8128); the pinned field Liked Songs uses
@@ -682,6 +704,7 @@ struct PodcastShowView: View {
                 Button {
                     guard let show else { return }
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) { library.subscribe(show, episodes: episodes) }
+                    PodcastNotifications.requestAuthorizationIfNeeded()
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "plus").font(.system(size: size * 0.32, weight: .bold))
