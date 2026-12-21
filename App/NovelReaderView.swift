@@ -816,7 +816,21 @@ struct NovelReaderView: View {
             } else {
                 ProgressView().appControlSize(.large)
             }
+            #if os(tvOS)
+            // Apple TV: Text's options take the right side of the screen and the bar steps away, so the page shows
+            // beside them as they change.
+            if chrome, panel == .text {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    textSidePanel
+                }
+                .transition(.move(edge: .trailing))
+            } else if chrome {
+                controls.transition(.opacity)
+            }
+            #else
             if chrome { controls.transition(.opacity) }
+            #endif
         }
         .foregroundStyle(colors.text)
         .environment(\.colorScheme, dark ? .dark : .light)
@@ -849,6 +863,11 @@ struct NovelReaderView: View {
         .onChange(of: chrome, initial: true) { _, shown in
             guard shown else { return }
             Task { try? await Task.sleep(for: .milliseconds(80)); controlFocus = "contents" }
+        }
+        // Into the side panel when it opens, and back to Text when Back closes it.
+        .onChange(of: panel) { old, new in
+            guard new == .text || old == .text else { return }
+            Task { try? await Task.sleep(for: .milliseconds(80)); controlFocus = new == .text ? "side.first" : "text" }
         }
         #endif
         .sheet(isPresented: $showContents) {
@@ -1864,6 +1883,141 @@ struct NovelReaderView: View {
         .buttonStyle(.plain)
         #endif
     }
+
+    #if os(tvOS)
+    /// Text on Apple TV: the options down the right side as Settings' rows, read from the sofa and reached with the
+    /// remote. Folded into the bar's panel as on the phone, they were more than the screen's height and shrank to a
+    /// size no one could read or move through.
+    private var textSidePanel: some View {
+        let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font
+        let offered = NovelFontChoice.allCases.filter { $0 != .custom || fonts.hasCustomFont }
+        let highlight = NovelDialogueHighlight.enabled
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 44) {
+                Text(L10n.text("Text")).font(.system(size: 44, weight: .bold)).padding(.leading, 28)
+                    .accessibilityAddTraits(.isHeader)
+                TVSettingsSection {
+                    sideStepper(L10n.text("Font Size"), value: $store.fontSize, range: NovelStore.fontRange, step: 1, first: true) { "\(Int($0))" }
+                    sideStepper(L10n.text("Line Spacing"), value: $store.lineHeight, range: NovelStore.lineHeightRange, step: 0.05) { String(format: "%.2f", $0) }
+                    sideStepper(L10n.text("Paragraph Spacing"), value: $store.paragraphSpacing, range: NovelStore.paragraphSpacingRange, step: 0.1) {
+                        String(format: "%.1f", $0)
+                    }
+                    sideStepper(L10n.text("Side Margins"), value: $store.margin, range: NovelStore.marginRange, step: marginStep) { "\(Int($0))" }
+                    sideStepper(L10n.text("Top & Bottom"), value: $store.verticalMargin, range: NovelStore.verticalMarginRange, step: marginStep) { "\(Int($0))" }
+                }
+                TVSettingsSection(title: L10n.text("Font")) {
+                    ForEach(offered) { choice in
+                        Button { store.font = choice } label: {
+                            HStack(spacing: 18) {
+                                Text(choice.title).font(choice.font(size: 29)).lineLimit(1)
+                                Spacer(minLength: 24)
+                                if fonts.downloading.contains(choice) { ProgressView() }
+                                if chosen == choice { Image(systemName: "checkmark").font(.system(size: 26, weight: .semibold)) }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        }
+                        .glassRow()
+                        .accessibilityAddTraits(chosen == choice ? .isSelected : [])
+                    }
+                }
+                TVSettingsSection(title: L10n.text("Chinese Script")) {
+                    ForEach([(NovelScript.original, "Original Text"), (.traditional, "Traditional"), (.simplified, "Simplified")], id: \.0) { script, title in
+                        TVSettingsAction(title: L10n.text(title), value: store.script == script ? "✓" : nil) {
+                            store.script = script
+                            model.reconvert()
+                        }
+                        .accessibilityAddTraits(store.script == script ? .isSelected : [])
+                    }
+                }
+                TVSettingsSection(title: L10n.text("Dialogue Highlight"),
+                                  footer: highlight ? L10n.text("Select a color to change it. Press and hold one to remove it.") : nil) {
+                    TVSettingsToggle(title: L10n.text("Dialogue Highlight"), isOn: Binding(
+                        get: { highlight }, set: { NovelDialogueHighlight.enabled = $0; model.reconvert() }))
+                    if highlight { dialogueColorRows }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassRowInsets()
+            .padding(.vertical, 50)
+        }
+        .scrollClipDisabled()
+        .frame(width: 780)
+        .frame(maxHeight: .infinity)
+        .background {
+            Rectangle().fill(colors.background.opacity(0.96))
+                .shadow(color: .black.opacity(0.35), radius: 40)
+                .ignoresSafeArea()
+        }
+        .focusSection()
+        .defaultFocus($controlFocus, "side.first")
+    }
+
+    /// Single colour or gradient, then each colour: Select steps it through the palette, press and hold removes it.
+    @ViewBuilder private var dialogueColorRows: some View {
+        let mode = NovelDialogueHighlight.mode
+        TVSettingsAction(title: L10n.text("Mode"), value: L10n.text(mode == .single ? "Single Color" : "Gradient")) {
+            NovelDialogueHighlight.mode = mode == .single ? .gradient : .single
+            model.reconvert()
+        }
+        let palette = NovelDialogueHighlight.colors
+        ForEach(Array(palette.indices), id: \.self) { index in
+            Button {
+                var colors = NovelDialogueHighlight.colors
+                let options = NovelDialogueHighlight.defaultColors
+                colors[index] = options[((options.firstIndex(of: colors[index]) ?? -1) + 1) % options.count]
+                NovelDialogueHighlight.colors = colors
+                model.reconvert()
+            } label: {
+                TVSettingsRowLabel(title: "\(L10n.text("Color")) \(index + 1)") {
+                    if let rgb = NovelDialogueHighlight.rgb(palette[index]) {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(red: Double(rgb.r), green: Double(rgb.g), blue: Double(rgb.b)))
+                            .frame(width: 96, height: 44)
+                    }
+                }
+            }
+            .glassRow()
+            .contextMenu {
+                if palette.count > 1 {
+                    Button(role: .destructive) {
+                        var colors = NovelDialogueHighlight.colors
+                        colors.remove(at: index)
+                        NovelDialogueHighlight.colors = colors
+                        model.reconvert()
+                    } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
+                }
+            }
+        }
+        if palette.count < NovelDialogueHighlight.maxColors {
+            TVSettingsAction(title: L10n.text("Add Color")) {
+                var colors = NovelDialogueHighlight.colors
+                colors.append(NovelDialogueHighlight.defaultColors[colors.count % NovelDialogueHighlight.defaultColors.count])
+                NovelDialogueHighlight.colors = colors
+                model.reconvert()
+            }
+        }
+    }
+
+    /// A number as a row: its name, then − and + either side of the value; left and right move between them.
+    private func sideStepper(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, first: Bool = false,
+                             format: @escaping (Double) -> String) -> some View {
+        func set(_ next: Double) { value.wrappedValue = min(range.upperBound, max(range.lowerBound, (next / step).rounded() * step)) }
+        return HStack(spacing: 20) {
+            Text(title).font(.system(size: 29, weight: .medium)).lineLimit(1)
+            Spacer(minLength: 24)
+            Button { set(value.wrappedValue - step) } label: { Image(systemName: "minus") }
+                .buttonStyle(NovelRoundButtonStyle())
+                .accessibilityLabel("\(title), \(L10n.text("Decrease"))")
+            Text(format(value.wrappedValue)).font(.system(size: 31, weight: .semibold).monospacedDigit())
+                .frame(minWidth: 96)
+            Button { set(value.wrappedValue + step) } label: { Image(systemName: "plus") }
+                .buttonStyle(NovelRoundButtonStyle())
+                .focused($controlFocus, equals: first ? "side.first" : nil)
+                .accessibilityLabel("\(title), \(L10n.text("Increase"))")
+        }
+        .padding(.leading, 28).padding(.trailing, 8).padding(.vertical, 6)
+    }
+    #endif
 
     private var textSettings: some View {
         VStack(spacing: 14) {

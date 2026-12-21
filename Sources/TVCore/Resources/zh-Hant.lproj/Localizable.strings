@@ -4784,3 +4784,6 @@
 "Asking only the sources in %@" = "只問「%@」裡的來源";
 "A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "這裡選的來源或分組會是這部作品唯一搜尋的對象，即使它不在「搜尋範圍」裡。";
 "Groups" = "分組";
+"Decrease" = "減小";
+"Increase" = "增大";
+"Select a color to change it. Press and hold one to remove it." = "選擇一個顏色可更換它，按住可刪除。";
