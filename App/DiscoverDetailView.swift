@@ -2396,7 +2396,9 @@ private struct DiscoverTitleSearchSheet: View {
             #endif
         }
         #if os(macOS)
-        .frame(minWidth: 460, minHeight: 480)
+        // A fixed size, as Sources to Search's: with only a minimum the Mac sized the sheet to every source in the list,
+        // taller than the window, so its foot was cut off and the list couldn't scroll.
+        .frame(width: 520, height: 640)
         #endif
         .onChange(of: Incognito.shared.sessionID) { _, _ in dismiss() }
         .onAppear {
