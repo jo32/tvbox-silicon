@@ -62,8 +62,8 @@ import Testing
     #expect(defaults.object(forKey: PlaybackLineFilter.hideFastKey) as? Bool == true)
     PlaybackLineFilter.setHideFast(false, defaults: defaults)
     #expect(!PlaybackLineFilter.isHideFast(defaults))
-    // A non-boolean stored value reads as off, never crashes.
-    defaults.set("yes", forKey: PlaybackLineFilter.hideFastKey)
+    // UserDefaults recognizes “yes” as true. An unrecognized value reads as off.
+    defaults.set("invalid", forKey: PlaybackLineFilter.hideFastKey)
     #expect(!PlaybackLineFilter.isHideFast(defaults))
     #expect(PlaybackLineFilter.hideFastKey == "player.hideFastLines")
 }
