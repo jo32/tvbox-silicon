@@ -4799,3 +4799,8 @@
 "Recent Subscriptions" = "最近使った配信設定";
 "Too many title details were requested from your network today. They load again after %@." = "今日はこのネットワークからの作品情報の取得回数が上限に達しました。%@以降に再び読み込めます。";
 "Couldn't load this title's details." = "この作品の情報を読み込めませんでした。";
+"Icons" = "アイコン";
+"Tab Icons" = "タブのアイコン";
+"Reset All Icons" = "すべてのアイコンをデフォルトに戻す";
+"Icon %@" = "アイコン %@";
+"Pick an icon for each section. The tab bar draws symbols, so a Kubai icon shows there as the symbol it stands for." = "セクションごとにアイコンを選べます。タブバーはシステムシンボルで表示されるため、Kubai アイコンを選んだセクションはタブバーでは対応するシンボルで表示されます。";

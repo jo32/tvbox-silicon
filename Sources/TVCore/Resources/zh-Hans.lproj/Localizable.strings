@@ -4797,3 +4797,8 @@
 "Recent Subscriptions" = "最近使用的订阅";
 "Too many title details were requested from your network today. They load again after %@." = "你的网络今天请求影片详情的次数太多了，%@ 之后恢复加载。";
 "Couldn't load this title's details." = "无法加载这部作品的详情。";
+"Icons" = "图标";
+"Tab Icons" = "标签图标";
+"Reset All Icons" = "全部恢复默认图标";
+"Icon %@" = "图标 %@";
+"Pick an icon for each section. The tab bar draws symbols, so a Kubai icon shows there as the symbol it stands for." = "为每个栏目选一个图标。标签栏只显示系统图标，所以选了 Kubai 图标的栏目在标签栏上显示它对应的系统图标。";

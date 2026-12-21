@@ -4799,3 +4799,8 @@
 "Recent Subscriptions" = "Recent Subscriptions";
 "Too many title details were requested from your network today. They load again after %@." = "Too many title details were requested from your network today. They load again after %@.";
 "Couldn't load this title's details." = "Couldn't load this title's details.";
+"Icons" = "Icons";
+"Tab Icons" = "Tab Icons";
+"Reset All Icons" = "Reset All Icons";
+"Icon %@" = "Icon %@";
+"Pick an icon for each section. The tab bar draws symbols, so a Kubai icon shows there as the symbol it stands for." = "Pick an icon for each section. The tab bar draws symbols, so a Kubai icon shows there as the symbol it stands for.";

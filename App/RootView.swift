@@ -116,6 +116,8 @@ struct RootView: View {
     #endif
     #if os(iOS)
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
+    /// The icon the viewer picked for each section in Edit Tab Bar › Icons (#5525); empty when none.
+    @AppStorage(TabIconChoices.key) private var storedTabIcons = ""
     /// iPad: the viewer last left the tabs as the top bar, not the sidebar, so launch that way (#4117).
     @AppStorage(PhoneTabs.ipadTopBarKey) private var startsInTopBar = false
     /// iPad: what the viewer changed in the top bar with iPadOS's own customization (`IPadTopBar`, #4116).
@@ -643,8 +645,11 @@ struct RootView: View {
         else if item == .incognito { Label(Incognito.shared.isOn ? L10n.text("Incognito: On") : L10n.text("Incognito: Off"), systemImage: item.icon) }
         else { Label(item.title, systemImage: item.icon) }
         #else
-        // Only the title changes, so the tab bar updates in place; VoiceOver still reads the name.
-        Label { Text(phoneTabs && !showsTabLabels ? "" : item.title) } icon: { Image(systemName: item.icon) }
+        // Only the title changes, so the tab bar updates in place; VoiceOver still reads the name. The icon is the one
+        // picked in Edit Tab Bar › Icons, if any (#5525): the bar draws symbols, so a Kubai pick shows its symbol here.
+        Label { Text(phoneTabs && !showsTabLabels ? "" : item.title) } icon: {
+            Image(systemName: item.symbol(in: TabIconChoices(stored: storedTabIcons)))
+        }
             .accessibilityLabel(item.title)
         #endif
     }
