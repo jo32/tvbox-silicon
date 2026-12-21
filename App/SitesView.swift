@@ -271,7 +271,7 @@ struct SitesView: View {
             } else {
                 #if !os(tvOS)
                 // Every subscription off: the one opened from its card still offers Turn On.
-                if pick == nil, let entry = onlySubscription { emptySubscription(entry, padded: true) } else {
+                if pick == nil, let entry = onlySubscription { ScrollView { emptySubscription(entry, padded: true) } } else {
                     EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Sources Yet"), message: L10n.text("Add a TVBox subscription from the + on the Sources tab."), fills: true)
                 }
                 #else
@@ -480,10 +480,11 @@ struct SitesView: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
-                ForEach(document.lives) { source in
+                ForEach(document.lives.indices, id: \.self) { index in
+                    let source = document.lives[index]
                     RouteLink { ChannelListView(source: source) } label: {
                         HStack(spacing: 14) {
-                            IconTile(symbol: "dot.radiowaves.left.and.right", tint: .red, size: 40)
+                            SettingsIcon(symbol: "dot.radiowaves.left.and.right", tint: .red, size: 40)
                             Text(source.name).font(.headline).foregroundStyle(.primary).lineLimit(1)
                             Spacer(minLength: 8)
                             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -493,7 +494,7 @@ struct SitesView: View {
                     }
                     .buttonStyle(.plain)
                     .contentPanel(cornerRadius: 22)
-                    .accessibilityIdentifier("sources.subscription.live." + source.id)
+                    .accessibilityIdentifier("sources.subscription.live.\(index)")
                 }
                 // The sources are still missing for a reason worth saying; a live-only subscription has none to miss.
                 if let error = store.subscriptionErrors[entry.address] {
