@@ -42,7 +42,10 @@ actor DiscoverPainter {
             let qaDelay = UserDefaults.standard.double(forKey: "qaHeroCoverDelay")
             if qaDelay > 0 { try? await Task.sleep(for: .seconds(qaDelay)) }
             #endif
-            return await self.render(url, headers: headers, soft: soft, shortFootWhenWide: shortFootWhenWide)
+            let paint = await self.render(url, headers: headers, soft: soft, shortFootWhenWide: shortFootWhenWide)
+            // A larger rendition can fail even when the catalog's own poster loads (#8091).
+            guard paint == nil, url != source else { return paint }
+            return await self.render(source, headers: headers, soft: soft, shortFootWhenWide: shortFootWhenWide)
         }
         pending[key] = task
         let result = await task.value
