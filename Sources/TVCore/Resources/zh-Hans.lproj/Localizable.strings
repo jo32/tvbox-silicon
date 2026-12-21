@@ -4677,3 +4677,11 @@
 "When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "开始播放且尚未为该视频选过字幕时，自动按此顺序选择第一类字幕。拖动可调整顺序（Apple TV 上长按移动），取消勾选则不参与。点「还原为标准顺序」会关闭自动按优先级选择。";
 "Hide Fast Lines" = "隐藏极速线路";
 "Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible." = "有其他线路可选时，隐藏标有「极速」「流畅」等字样的快速线路。无法识别的线路仍会显示。";
+"Wi-Fi Audio Quality" = "Wi-Fi 在线音质";
+"Cellular Audio Quality" = "蜂窝数据在线音质";
+"Download Audio Quality" = "下载音质";
+"Follow Default" = "跟随默认";
+"Per Network" = "按网络";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "蜂窝数据";
+"Other Network" = "其他网络";

@@ -4679,3 +4679,11 @@
 "When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off.";
 "Hide Fast Lines" = "Hide Fast Lines";
 "Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible." = "Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible.";
+"Wi-Fi Audio Quality" = "Wi-Fi Audio Quality";
+"Cellular Audio Quality" = "Cellular Audio Quality";
+"Download Audio Quality" = "Download Audio Quality";
+"Follow Default" = "Follow Default";
+"Per Network" = "Per Network";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "Cellular";
+"Other Network" = "Other Network";

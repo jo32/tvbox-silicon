@@ -4679,3 +4679,11 @@
 "When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "동영상 재생을 시작했을 때 아직 그 동영상의 자막을 고르지 않았다면 이 순서에서 처음 맞는 자막 트랙이 자동으로 선택됩니다. 드래그해서 순서를 바꾸고(Apple TV에서는 길게 누르기) 체크를 풀면 제외됩니다. ‘표준으로 되돌리기’를 선택하면 자동 선택이 꺼집니다.";
 "Hide Fast Lines" = "빠른 회선 숨기기";
 "Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible." = "다른 회선이 있으면 ‘极速’ 또는 ‘流畅’ 등으로 표시된 고속 회선을 숨깁니다. 구분할 수 없는 회선은 계속 표시됩니다.";
+"Wi-Fi Audio Quality" = "Wi-Fi 재생 음질";
+"Cellular Audio Quality" = "셀룰러 재생 음질";
+"Download Audio Quality" = "다운로드 음질";
+"Follow Default" = "기본값 따르기";
+"Per Network" = "네트워크별";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "셀룰러";
+"Other Network" = "기타 네트워크";

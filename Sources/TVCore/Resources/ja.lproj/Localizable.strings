@@ -4679,3 +4679,11 @@
 "When a video starts and you haven't picked a subtitle for it, the first track in this order is chosen automatically. Drag a kind to move it (press and hold on Apple TV); untick one to leave it out. Reset to Standard turns automatic picking off." = "動画の再生開始時にその動画の字幕をまだ選んでいない場合、この順位で最初に合う字幕が自動的に選ばれます。ドラッグで並べ替え（Apple TV では長押し）、チェックを外すと対象外になります。「標準に戻す」を選ぶと自動選択はオフになります。";
 "Hide Fast Lines" = "高速回線を非表示";
 "Hides lines labeled as fast, such as 极速 or 流畅, when another line remains. Unrecognized labels stay visible." = "ほかの回線がある場合、「极速」や「流畅」などの高速回線を非表示にします。判別できない回線は表示されます。";
+"Wi-Fi Audio Quality" = "Wi-Fi 再生時の音質";
+"Cellular Audio Quality" = "モバイルデータ再生時の音質";
+"Download Audio Quality" = "ダウンロード音質";
+"Follow Default" = "デフォルトに従う";
+"Per Network" = "ネットワーク別";
+"Wi-Fi" = "Wi-Fi";
+"Cellular" = "モバイルデータ";
+"Other Network" = "その他のネットワーク";
