@@ -15,6 +15,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     /// Incognito mode (#3021): listed with the sections, as the owner asked, but a switch rather than a page. Choosing
     /// it turns `Incognito` on or off where the viewer is.
     case incognito = "Incognito"
+    /// The holiday on now (App/Festivals.swift): a tab only while one lasts, first unless Holiday Page says otherwise,
+    /// and never in a saved order.
+    case festival = "Holidays"
     var id: String { rawValue }
     /// Pages the app can open on: places one browses from, not Search, Settings or a folded tab (#1673).
     static let launchChoices: [AppSection] = [.home, .discover, .live, .music, .manga, .novels, .sites, .files, .favorites, .downloads]
@@ -42,6 +45,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .more: "ellipsis"
         case .nowPlaying: "waveform"
         case .incognito: "eye.slash.fill"
+        case .festival: "gift.fill"
         }
     }
 }
@@ -114,7 +118,7 @@ struct RootView: View {
     #endif
     private var tabs: [AppSection] {
         #if os(iOS)
-        if phoneTabs { return PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections).bar + [.more] }
+        if phoneTabs { return phoneArrangement.bar + [.more] }
         #endif
         #if os(tvOS)
         if !tvMore.isEmpty { return Array(sections.prefix(Self.topBarSlots - 1)) + [.more] }
@@ -124,14 +128,14 @@ struct RootView: View {
     private var sections: [AppSection] {
         #if os(iOS)
         // The iPad's sidebar, in the order set in Settings > Edit Tab Bar (#427).
-        return PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)
+        return Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
         #else
         #if os(tvOS)
         // In the order set in Settings › Sidebar, without the sections switched off there (#5975).
-        let sections = store.sidebarLayout.shown(hiding: store.hiddenSections)
+        let sections = Festivals.shared.placing(store.sidebarLayout.shown(hiding: store.hiddenSections))
         #else
-        let sections = [AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
-            .filter { !store.hiddenSections.contains($0) }
+        let sections = Festivals.shared.placing([AppSection.home, .discover, .live, .music, .manga, .novels, .search, .sites, .files, .history, .favorites, .downloads, .incognito, .settings]
+            .filter { !store.hiddenSections.contains($0) })
         #endif
         #if os(tvOS)
         // Where the remote already goes to change section, so the song is one move away from anywhere.
@@ -229,6 +233,10 @@ struct RootView: View {
         .onChange(of: store.section) { _, section in
             if section != .search { store.searchModel.suspend() }
         }
+        // The holiday ended, or Holiday Page moved it out of the tabs, while its tab was open.
+        .onChange(of: Festivals.shared.tab) { _, tab in
+            if tab == nil && store.section == .festival { store.section = .home }
+        }
         // A Baidu or Aliyun line waiting for its plugin's sign-in code to be scanned.
         .sheet(item: Binding(get: { PluginSignIn.shared.prompt }, set: { if $0 == nil { PluginSignIn.shared.dismiss() } })) {
             PluginSignInView(prompt: $0)
@@ -274,7 +282,11 @@ struct RootView: View {
     @AppStorage(PhoneTabs.collapsesKey) private var collapsesTabBar = true
     private var phoneTabs: Bool { PhoneTabs.inUse(horizontal: tabSizes.horizontal) }
     /// Sections a phone reaches through More, as arranged in the tab bar editor.
-    private var inMore: [AppSection] { PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections).more }
+    private var inMore: [AppSection] { phoneArrangement.more }
+    /// The bar and More as arranged in the tab bar editor, with the Holidays tab in the bar while a holiday lasts.
+    private var phoneArrangement: PhoneTabs {
+        Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections))
+    }
     private var barSlots: Int { PhoneTabs.slots(horizontal: tabSizes.horizontal, vertical: tabSizes.vertical) }
     private var tabSizes: TabSizeClasses { tabSizeClasses ?? TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass) }
     struct TabSizeClasses: Equatable {
@@ -689,6 +701,7 @@ struct SectionPage: View {
         case .history: PlaybackHistoryView()
         case .settings: SettingsView()
         case .messages: MessagesView()
+        case .festival: FestivalSectionPage()
         // Not pages: their tabs and rows act in place (Incognito switches, Now Playing opens the player).
         case .nowPlaying, .more, .incognito: EmptyView()
         }
@@ -842,7 +855,13 @@ private struct MacSidebar: View {
         // QA: `-qaAllSections 1` lists every section the sidebar can show (Cloud Files is never listed), for screenshots.
         if UserDefaults.standard.bool(forKey: "qaAllSections") { return groups.map { (title: $0.title, items: $0.items.filter { $0 != .files }) } }
         #endif
-        return groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
+        let shown = groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
+        // The Holidays tab leads Browse, or ends Library, while a holiday lasts.
+        switch Festivals.shared.tab {
+        case .first: return [(title: shown[0].title, items: [.festival] + shown[0].items), shown[1]]
+        case .last: return [shown[0], (title: shown[1].title, items: shown[1].items + [.festival])]
+        default: return shown
+        }
     }
 
     var body: some View {
@@ -955,7 +974,7 @@ extension AppSection {
         case .history: "history"
         case .settings: "sliders"
         case .incognito: "eye-off"
-        case .messages, .more, .nowPlaying: nil
+        case .messages, .more, .nowPlaying, .festival: nil
         }
     }
 }
