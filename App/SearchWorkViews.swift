@@ -67,6 +67,8 @@ struct SearchWorkSourcesView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     let card: SearchCard
     let config: Subscription
+    /// Which subscription each copy's source came from, shown under the source's name when there are several (#7895).
+    var owners = SubscriptionOwners()
     /// Copies whose source the viewer hasn't hidden; hiding one from its row (#4385) takes it off this page too.
     private var visiblePosters: [SearchPoster] {
         card.posters.filter { !store.hiddenSources.contains($0.site, origin: config.origin) }
@@ -148,6 +150,10 @@ struct SearchWorkSourcesView: View {
                 HStack(spacing: 6) {
                     Text(SourceLabel(item.site.name).text).font(.headline).lineLimit(1)
                     SourceHealthDot(status: store.health(of: item.site))
+                }
+                // Whose source it is: two subscriptions often bring sources of the same name (#7895).
+                if let owner = owners.shown(for: item.site) {
+                    Text(owner).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 // The copy's own title: 【4K高码】, [国语] and the like tell copies apart.
                 Text(video.displayName).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
