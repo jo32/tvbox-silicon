@@ -4,7 +4,7 @@
      Christmas first." Keep it in step with FestivalFeed.swift and the Holidays section of DEVELOPMENT.md. -->
 
 You are making the art and config for the Holidays page of Yingxia, an Apple TV / iPhone / iPad / Mac video app.
-The repo is `tvbox-silicon` on the M5 Mac (ReadyRig). Do all work there.
+The work is in the `tvbox-silicon` repo.
 
 The app now reads a holiday's look from `website/public/festivals.json`. The schema is in
 `Sources/TVCore/FestivalFeed.swift` (`Scene`, `Media`, `TitleImage`, `Colors`). Docs are in
@@ -70,10 +70,9 @@ its transparency is lost. Always make both.
   - `accent` for buttons, `background` for the page tint and veil (dark), `text`, `secondaryText`.
   - `title` and `titleGlow` colour the text greeting for languages without a title image.
 
-If you can't generate video yourself, ask the owner for source footage, or use files they drop in
-`build/holiday/clips/`. Don't ship placeholder art.
+If you can't generate video yourself, ask the owner for source footage. Don't ship placeholder art.
 
-## Encoding (on the Mac; ffmpeg is in /opt/homebrew/bin)
+## Encoding (ffmpeg on macOS: `hevc_videotoolbox` needs a Mac)
 
 ```sh
 # background
@@ -127,8 +126,7 @@ Rules:
 
 ## Check and publish
 
-The website goes straight to `main` with no PR. The main checkout has other people's uncommitted changes, so never
-use `git add -A`. Work in a clean worktree, or stage only your own paths.
+The website goes straight to `main` with no PR. Stage only your own paths; never use `git add -A`.
 
 1. `swift test --filter Festival` must pass. `websiteFestivalsAreValid` checks https, file types, colours, weather and
    the title image.
@@ -136,6 +134,5 @@ use `git add -A`. Work in a clean worktree, or stage only your own paths.
 3. Steps:
    - `git fetch`, then fast-forward `main`.
    - `git add website/public/festival/<id> website/public/festivals.json`, then commit and push.
-   - Deploy with `npm run deploy` in `website/`. Node is at `~/.local/node/bin`. Deploy from a clean detached worktree
-     at the pushed commit, with `website/node_modules` symlinked in.
-4. Report what you made, the file sizes and the deploy version. Don't touch other sessions' worktrees under `build/`.
+   - Deploy with `npm run deploy` in `website/`, from a clean checkout of the pushed commit.
+4. Report what you made, the file sizes and the deploy version.
