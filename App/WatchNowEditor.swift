@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if !os(tvOS)
+import UniformTypeIdentifiers
+#endif
 
 /// Edit Watch Now (#3808): which rows the page shows and in what order, and sources whose home is a row of its own.
 /// Opened from the foot of Watch Now; Settings › Watch Now shows the same rows.
@@ -30,6 +33,13 @@ struct WatchNowLayoutGroups: View {
     @Environment(Store.self) private var store
     /// The source whose categories are being picked for a custom row (#4900).
     @State private var categorySite: Site?
+    #if !os(tvOS)
+    @State private var importingRex = false
+    @State private var rexMessage: String?
+    /// An import waiting on the viewer: its search rows would send card titles to a source, so the source is
+    /// confirmed (or another chosen) before anything is added.
+    @State private var pendingRex: RexImportPending?
+    #endif
 
     var body: some View {
         let layout = store.watchNowLayout
@@ -75,12 +85,105 @@ struct WatchNowLayoutGroups: View {
                               pickTitle: L10n.text("Add a Category Row"))
                 }
                 .accessibilityIdentifier("watchNow.edit.addCategory")
+                #if !os(tvOS)
+                Button { importingRex = true } label: {
+                    FormLabel(symbol: "square.and.arrow.down", tint: .purple, title: L10n.text("Import a Rex Home Package")).foregroundStyle(.primary)
+                }
+                .accessibilityIdentifier("watchNow.edit.importRex")
+                #endif
             }
             .sheet(item: $categorySite) { site in
                 WatchNowCategoryPicker(site: site, config: config)
             }
+            #if !os(tvOS)
+            .fileImporter(isPresented: $importingRex,
+                          allowedContentTypes: [UTType(filenameExtension: "rex") ?? .data, .json]) { result in
+                guard case .success(let url) = result else { return }
+                Task { await importRex(url, config: config) }
+            }
+            .alert(L10n.text("Import a Rex Home Package"),
+                   isPresented: Binding { rexMessage != nil } set: { if !$0 { rexMessage = nil } }) {
+                Button(L10n.text("OK")) { rexMessage = nil }
+            } message: { Text(rexMessage ?? "") }
+            .sheet(item: $pendingRex) { pending in
+                RexImportConfirmation(pending: pending,
+                                      onAdd: { chosen in
+                                          pendingRex = nil
+                                          Task { @MainActor in applyRex(pending, searchSource: chosen) }
+                                      },
+                                      onCancel: { pendingRex = nil })
+            }
+            #endif
         }
     }
+
+    #if !os(tvOS)
+    /// A Rex home package's cards become rows after the ones already there (#4900): a card for a source the viewer
+    /// has, titled with one of its categories, becomes that category's row; another titled card becomes the source
+    /// searched for its title. The package's script and templates are never read or run.
+    @MainActor private func importRex(_ url: URL, config: Subscription) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // The file's size is checked before it is read, and the package's expansion is capped in `RexHome.parse`.
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil
+        guard let size, size <= RexHome.fileLimit,
+              let data = try? Data(contentsOf: url), data.count <= RexHome.fileLimit,
+              let package = try? RexHome.parse(data) else {
+            rexMessage = L10n.text("That file is not a Rex home package.")
+            return
+        }
+        let sites = store.orderedSites(config)
+        // Categories only for the sources the package names, so importing asks at most a source or two.
+        let named = Set(package.cards.flatMap { [$0.widgetName.lowercased(), $0.widgetID.lowercased()] })
+        var sources: [RexHomeMapping.Source] = []
+        for site in sites {
+            var categories: [(id: String, name: String)] = []
+            if named.contains(site.name.lowercased()) || named.contains(site.key.lowercased()) {
+                let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
+                categories = (try? await client.recommendationPage().categories.map { (id: $0.id, name: $0.name) }) ?? []
+            }
+            sources.append(RexHomeMapping.Source(name: site.name, key: site.key, categories: categories))
+        }
+        let mapped = RexHomeMapping.rows(for: package, sources: sources)
+        let pending = RexImportPending(title: package.title.isEmpty ? url.lastPathComponent : package.title,
+                                       rows: mapped.rows, skipped: mapped.skipped, sites: sites, config: config)
+        // A search row sends its card's title to the matched source as a search when it loads. That source was
+        // matched by name alone, so the viewer confirms it — or picks another — before the rows are added.
+        // Category and source rows send nothing of the package's, and are added straight away.
+        if pending.searchRows.isEmpty {
+            applyRex(pending, searchSource: nil)
+        } else {
+            pendingRex = pending
+        }
+    }
+
+    /// Adds a confirmed import's rows. `searchSource`, when the viewer chose one, takes the search rows instead
+    /// of the source they were matched to; the category and source rows stay with theirs.
+    @MainActor private func applyRex(_ pending: RexImportPending, searchSource: String?) {
+        let layout = store.watchNowLayout
+        var added = 0
+        var custom: [String] = []
+        for row in pending.rows {
+            switch row {
+            case .source(let key):
+                if let site = pending.sites.first(where: { $0.key == key }),
+                   !layout.contains(site, origin: pending.config.origin) {
+                    layout.toggle(site, origin: pending.config.origin, sections: HomeSection.rowIDs)
+                    added += 1
+                }
+            case .custom(let key, let kind, let value, let title):
+                let key = kind == .search ? (searchSource ?? key) : key
+                if let site = pending.sites.first(where: { $0.key == key }) {
+                    custom.append(WatchNowLayout.customRow(site, origin: pending.config.origin,
+                                                           kind: kind, value: value, title: title))
+                }
+            }
+        }
+        added += layout.addCustom(custom, sections: HomeSection.rowIDs)
+        rexMessage = String(format: L10n.text("Added %d rows from %@. %d cards had no source or row to become."),
+                            added, pending.title, pending.skipped)
+    }
+    #endif
 
     private var footer: String {
         #if os(tvOS)
@@ -258,3 +361,81 @@ private struct WatchNowCategoryPicker: View {
         catch { failed = true }
     }
 }
+
+#if !os(tvOS)
+/// A Rex import mapped onto the viewer's sources, waiting for its search rows' source to be confirmed.
+struct RexImportPending: Identifiable {
+    let id = UUID()
+    let title: String
+    let rows: [RexHomeRow]
+    let skipped: Int
+    let sites: [Site]
+    let config: Subscription
+
+    /// The rows that would send a card's title to a source as a search: that source's key, and the title.
+    var searchRows: [(key: String, title: String)] {
+        rows.compactMap { row in
+            guard case .custom(let key, .search, _, let title) = row else { return nil }
+            return (key, title)
+        }
+    }
+    /// The sources the search rows were matched to, in the order their titles appear.
+    var searchSources: [Site] {
+        var seen = Set<String>()
+        return searchRows.compactMap { search in
+            guard seen.insert(search.key).inserted else { return nil }
+            return sites.first { $0.key == search.key }
+        }
+    }
+}
+
+/// Confirming a Rex import whose cards become searches: the titles, the source they would be sent to, and —
+/// when they were all matched to one source — the choice of another. Nothing is added until Add.
+private struct RexImportConfirmation: View {
+    let pending: RexImportPending
+    /// The source key the search rows go to; nil keeps each row's matched source.
+    let onAdd: (String?) -> Void
+    let onCancel: () -> Void
+    @State private var chosenKey: String
+
+    init(pending: RexImportPending, onAdd: @escaping (String?) -> Void, onCancel: @escaping () -> Void) {
+        self.pending = pending
+        self.onAdd = onAdd
+        self.onCancel = onCancel
+        _chosenKey = State(initialValue: pending.searchSources.count == 1 ? pending.searchSources[0].key : "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            SettingsPage(title: L10n.text("Import a Rex Home Package"), symbol: "square.and.arrow.down", glassCards: true) {
+                SettingsGroup(footer: String(format: L10n.text("%d card titles will be sent as searches to %@ when these rows load. Nothing is added until you confirm."),
+                                             pending.searchRows.count,
+                                             pending.searchSources.map(\.name).joined(separator: ", "))) {
+                    if pending.searchSources.count == 1 {
+                        Picker(L10n.text("Source"), selection: $chosenKey) {
+                            ForEach(pending.sites, id: \.key) { site in
+                                Text(site.name).tag(site.key)
+                            }
+                        }
+                        .accessibilityIdentifier("watchNow.edit.importRex.source")
+                    }
+                    ForEach(Array(pending.searchRows.enumerated()), id: \.offset) { _, search in
+                        FormLabel(symbol: "magnifyingglass", tint: .indigo, title: search.title,
+                                  subtitle: pending.searchSources.count == 1
+                                      ? nil : pending.sites.first { $0.key == search.key }?.name)
+                    }
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Cancel")) { onCancel() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Add")) { onAdd(chosenKey.isEmpty ? nil : chosenKey) }
+                        .accessibilityIdentifier("watchNow.edit.importRex.add")
+                }
+            }
+        }
+    }
+}
+#endif

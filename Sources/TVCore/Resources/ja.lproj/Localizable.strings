@@ -3539,6 +3539,10 @@
 "A source's row shows the picks on its home page. Its name opens the source." = "ソースの列には、そのソースのホームのおすすめが表示されます。名前を選ぶとソースが開きます。";
 "Add a Source's Row" = "ソースの列を追加";
 "Add a Category Row" = "カテゴリ行を追加";
+"Import a Rex Home Package" = "Rex ホームパッケージを読み込む";
+"That file is not a Rex home package." = "そのファイルは Rex ホームパッケージではありません。";
+"Added %d rows from %@. %d cards had no source or row to become." = "%d 行を追加しました（%@ から）。%d 枚のカードには対応するソースや行がありませんでした。";
+"%d card titles will be sent as searches to %@ when these rows load. Nothing is added until you confirm." = "これらの行が読み込まれると、%d 枚のカードのタイトルが検索語として %@ に送信されます。確認するまで何も追加されません。";
 "Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "各カテゴリがその名前で「今すぐ見る」の行になります。行は「今すぐ見るを編集」で並べ替えや削除ができます。";
 "This source has no categories to add." = "このソースには追加できるカテゴリがありません。";
 "This source's categories could not be loaded." = "このソースのカテゴリを読み込めませんでした。";

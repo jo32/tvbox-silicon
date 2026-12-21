@@ -128,7 +128,10 @@ public actor PluginLocator {
 
 /// Just enough ZIP reading for plugin archives, including ones disguised behind image or text bytes.
 enum ZipArchive {
-    static func entries(in archive: Data, where include: (String) -> Bool) -> [Data] {
+    /// Entries matching `include`, expanded. `entryLimit` caps one entry's expanded size and `totalLimit` the
+    /// sum of every entry returned, so an archive cannot expand past what its reader budgeted for.
+    static func entries(in archive: Data, where include: (String) -> Bool,
+                        entryLimit: Int = 64 << 20, totalLimit: Int = .max) -> [Data] {
         // Read in place: copying a whole plugin jar into an array first doubled the memory it takes, and low-memory
         // iPads were killed making that copy while a search looked through the subscription's archives.
         archive.withUnsafeBytes { raw -> [Data] in
@@ -148,6 +151,7 @@ enum ZipArchive {
             let shift = end - size - declared
             var cursor = end - size
             var found: [Data] = []
+            var expanded = 0
             for _ in 0..<u16(end + 10) {
                 guard cursor >= 0, u32(cursor) == 0x0201_4b50 else { break }
                 let method = u16(cursor + 10), compressed = u32(cursor + 20), length = u32(cursor + 24)
@@ -155,16 +159,17 @@ enum ZipArchive {
                 let local = u32(cursor + 42) + shift
                 let name = String(decoding: UnsafeBufferPointer(rebasing: bytes[min(bytes.count, cursor + 46)..<min(bytes.count, cursor + 46 + nameLength)]), as: UTF8.self)
                 cursor += 46 + nameLength + extra + comment
-                guard include(name), local >= 0, u32(local) == 0x0403_4b50, length > 0, length < 64 << 20 else { continue }
+                guard include(name), local >= 0, u32(local) == 0x0403_4b50, length > 0,
+                      length <= entryLimit, length <= totalLimit - expanded else { continue }
                 let start = local + 30 + u16(local + 26) + u16(local + 28)
                 guard start + compressed <= bytes.count else { continue }
-                if method == 0 { found.append(Data(bytes: base + start, count: compressed)); continue }
+                if method == 0 { found.append(Data(bytes: base + start, count: compressed)); expanded += length; continue }
                 guard method == 8 else { continue }
                 var output = Data(count: length)
                 let written = output.withUnsafeMutableBytes { target in
                     compression_decode_buffer(target.bindMemory(to: UInt8.self).baseAddress!, length, base + start, compressed, nil, COMPRESSION_ZLIB)
                 }
-                if written == length { found.append(output) }
+                if written == length { found.append(output); expanded += length }
             }
             return found
         }
