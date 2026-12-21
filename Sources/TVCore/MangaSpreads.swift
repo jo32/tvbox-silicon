@@ -75,7 +75,7 @@ public struct MangaUpdates: Codable, Equatable, Sendable {
             guard !Task.isCancelled, current() else { break }
             let count = try? await chapters(comic)
             guard !Task.isCancelled, current() else { break }
-            if let count {
+            if let count, count > 0 {
                 found(comic, count)
                 answered += 1
             }

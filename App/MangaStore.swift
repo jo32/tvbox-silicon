@@ -387,7 +387,7 @@ import TVCore
         let started = generation
         updateTask = Task(priority: .utility) {
             let answered = await MangaUpdates.check(comics, current: { generation == started }) { comic in
-                try await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true).chapters.count
+                try await MangaRuntime.shared.onlineDetails(comic.sourceKey, id: comic.id, fresh: true).chapters.count
             } found: { comic, count in
                 updates.found(count, for: comic.identity)
             }

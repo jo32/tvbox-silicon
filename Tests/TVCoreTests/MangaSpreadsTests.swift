@@ -165,3 +165,15 @@ struct MangaSpreadsTests {
         #expect(calls == 1)
     }
 }
+
+@MainActor @Test func offlineFavoritesKeepTheirCountsAndRemainDue() async {
+    var updates = MangaUpdates()
+    let comic = MangaComic(id: "1", sourceKey: "s", title: "One")
+    updates.found(12, for: comic.identity)
+    let answers = await MangaUpdates.check([comic], current: { true }) { _ in
+        throw URLError(.notConnectedToInternet)
+    } found: { updates.found($1, for: $0.identity) }
+    #expect(answers == 0)
+    #expect(updates.latest[comic.identity] == 12)
+    #expect(updates.due())
+}
