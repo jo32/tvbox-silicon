@@ -241,7 +241,7 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
-                .sheet(isPresented: $choosingSearched) { SearchSourcesEditor() }
+                .tvFullScreen(isPresented: $choosingSearched) { SearchSourcesEditor() }
                 #if !os(tvOS)
                 .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
                 #endif

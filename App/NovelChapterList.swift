@@ -118,7 +118,8 @@ struct NovelChapterList: View {
 
     private var count: Int { sections.reduce(0) { $0 + $1.rows.count } }
     #if os(tvOS)
-    private let digitWidth: CGFloat = 17
+    // Callout's digits are about 19 pt wide on the TV: at 17 a two-digit number broke onto two lines.
+    private let digitWidth: CGFloat = 21
     #else
     private let digitWidth: CGFloat = 8.5
     #endif
@@ -228,7 +229,7 @@ struct NovelChapterList: View {
         let isRead = current.map { row.index < $0 } ?? false
         return HStack(spacing: 0) {
             if numberWidth > 0 {
-                Text(row.number ?? "").font(.callout.monospacedDigit()).foregroundStyle(colors.text.opacity(0.4))
+                Text(row.number ?? "").font(.callout.monospacedDigit()).foregroundStyle(colors.text.opacity(0.4)).lineLimit(1)
                     .frame(width: numberWidth, alignment: .trailing).padding(.trailing, 24)
             }
             Text(ContentText.display(row.title)).font(.body.weight(isCurrent ? .bold : .regular)).lineLimit(1)
@@ -447,7 +448,7 @@ struct NovelChapterList: View {
         return HStack(spacing: 0) {
             if numberWidth > 0 {
                 Text(row.number ?? "")
-                    .font(.footnote.monospacedDigit())
+                    .font(.footnote.monospacedDigit()).lineLimit(1)
                     .foregroundStyle(colors.text.opacity(isCurrent ? 0.75 : 0.38))
                     .frame(width: numberWidth, alignment: .trailing)
                     .padding(.trailing, 14)

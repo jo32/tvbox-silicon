@@ -3178,7 +3178,11 @@ private struct NovelReaderContents: View {
         NavigationStack {
             contentsBody(horizontalPadding: 16)
                 .background(colors.background.ignoresSafeArea())
+                #if !os(tvOS)
+                // Apple TV draws a stack's title dimmed while focus is below it, grey on the page; the switch under it
+                // already names the list.
                 .navigationTitle(showsBookmarks ? L10n.text("Bookmarks") : L10n.text("Contents"))
+                #endif
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
@@ -3292,13 +3296,15 @@ extension NovelReaderContents {
     }
 }
 
-private extension View {
-    /// A sheet, or on Apple TV a full-screen cover.
-    @ViewBuilder func tvFullScreen<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
+extension View {
+    /// A sheet, or on Apple TV a full-screen cover: a tvOS sheet is a card in the middle of the screen, too small for a
+    /// list read across a room.
+    @ViewBuilder func tvFullScreen<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
+                                                  @ViewBuilder content: @escaping () -> Content) -> some View {
         #if os(tvOS)
-        fullScreenCover(isPresented: isPresented, content: content)
+        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: content)
         #else
-        sheet(isPresented: isPresented, content: content)
+        sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
         #endif
     }
 }
