@@ -163,17 +163,37 @@ struct CloudFolderView: View {
                 FilesMessage(symbol: "folder", title: L10n.text("This Folder Is Empty"))
                 #endif
             } else if let failure {
-                FilesMessage(symbol: "exclamationmark.triangle", title: L10n.text("Couldn't Open This Folder"), message: failure.localizedDescription) {
-                    Button(L10n.text("Retry")) { Task { await load() } }.controlButton(prominent: true)
-                    if case CloudFilesError.signInRequired = failure, !drive.isAList {
-                        RouteLink { CloudDriveView(expired: CloudProvider(rawValue: drive.key)) } label: { Text(L10n.text("Cloud Drive Accounts")) }.controlButton()
+                // A drive that refused its saved sign-in shows the same state here as on its source page (#8208):
+                // Sign In Again leads, and signing in again reloads the folder behind Cloud Drive Accounts.
+                // A drive this device's accounts page doesn't list (China Mobile Cloud on Apple TV) gets no
+                // sign-in row there, so it keeps the plain failure instead of a link that leads nowhere.
+                let expired = (failure as? CloudFilesError).flatMap { error -> CloudProvider? in
+                    if case .signInRequired = error { return CloudProvider.expired(drive, store) }
+                    return nil
+                }
+                if let expired {
+                    ErrorState(
+                        title: L10n.text("Sign-In Expired"),
+                        message: L10n.text("%@ no longer accepts the saved sign-in. Sign in again to keep browsing its files.", expired.name),
+                        details: failure.localizedDescription,
+                        symbol: "person.crop.circle.badge.exclamationmark.fill",
+                        retry: { Task { await load() } },
+                        signInAgain: expired
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .onReceive(NotificationCenter.default.publisher(for: CloudFiles.drivesChanged)) { _ in
+                        Task { await load() }
                     }
-                    if case .alist(let server) = drive {
-                        // A server adopted from another device arrives without its password (#2884),
-                        // and this page offered no way to add one (#3426): the only path was backing
-                        // out to edit the server. Offer it here instead, for any failure: with the user
-                        // name synced, the empty password reads as a refused sign-in, not a missing one.
-                        Button(L10n.text("Edit Server")) { editingServer = server }.controlButton()
+                } else {
+                    FilesMessage(symbol: "exclamationmark.triangle", title: L10n.text("Couldn't Open This Folder"), message: failure.localizedDescription) {
+                        Button(L10n.text("Retry")) { Task { await load() } }.controlButton(prominent: true)
+                        if case .alist(let server) = drive {
+                            // A server adopted from another device arrives without its password (#2884),
+                            // and this page offered no way to add one (#3426): the only path was backing
+                            // out to edit the server. Offer it here instead, for any failure: with the user
+                            // name synced, the empty password reads as a refused sign-in, not a missing one.
+                            Button(L10n.text("Edit Server")) { editingServer = server }.controlButton()
+                        }
                     }
                 }
             } else {
