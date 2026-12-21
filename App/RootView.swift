@@ -181,7 +181,9 @@ struct RootView: View {
                     .environment(\.openRoute, RouteOpener { detailPath.append($0) })
                     // A page the assistant opened, for the section on screen.
                     .agentPages(accepts: { $0 == store.section }) { detailPath.append($0) }
-                    .overlay { ThemedTitleBand() }
+                    .overlay {
+                        if store.section != .festival || !detailPath.isEmpty { ThemedTitleBand() }
+                    }
                     // A two-finger swipe right goes back a page, as in Safari (#1132): the stack has no
                     // such gesture of its own on the Mac. Not while a video or Now Playing is up, where
                     // a sideways swipe scrubs instead.

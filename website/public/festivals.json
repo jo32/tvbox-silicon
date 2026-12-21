@@ -12,10 +12,80 @@
       },
       "subtitle": {
         "en": "Cozy films, Christmas songs and holiday TV, picked by Yingxia",
-        "zh-Hans": "影匣为你挑选的温暖圣诞电影、圣诞歌和节日直播",
-        "zh-Hant": "影匣為你挑選的溫暖聖誕電影、聖誕歌和節日直播",
-        "ja": "影匣が選んだ、あたたかいクリスマス映画とクリスマスソング",
-        "ko": "잉샤가 고른 따뜻한 크리스마스 영화와 캐롤"
+        "zh-Hans": "映匣为你挑选的温暖圣诞电影、圣诞歌和节日直播",
+        "zh-Hant": "映匣為你挑選的溫暖聖誕電影、聖誕歌和節日直播",
+        "ja": "映匣が選んだ、あたたかいクリスマス映画とクリスマスソング",
+        "ko": "Yingxia가 고른 따뜻한 크리스마스 영화와 캐롤"
+      },
+      "telegramInvite": {
+        "title": {
+          "en": "Join Yingxia’s Telegram group",
+          "zh-Hans": "加入映匣 Telegram 群",
+          "zh-Hant": "加入映匣 Telegram 群組",
+          "ja": "映匣のTelegramグループへ",
+          "ko": "Yingxia Telegram 그룹에 초대해요"
+        },
+        "message": {
+          "en": "Enter the Christmas draw for a chance to win a gift!",
+          "zh-Hans": "参与圣诞抽奖，有机会赢取礼物！",
+          "zh-Hant": "參加聖誕抽獎，就有機會贏得禮物！",
+          "ja": "クリスマス抽選会でプレゼントが当たるチャンス！",
+          "ko": "크리스마스 추첨에 참여하면 선물을 받을 기회가 있어요!"
+        },
+        "action": {
+          "en": "Join group",
+          "zh-Hans": "进群抽奖",
+          "zh-Hant": "入群抽獎",
+          "ja": "グループに参加",
+          "ko": "그룹 참여"
+        }
+      },
+      "titleImage": {
+        "url": {
+          "en": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-en.png",
+          "zh-Hans": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-zh-hans.png",
+          "zh-Hant": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-zh-hant.png",
+          "ja": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-ja.png",
+          "ko": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-ko.png"
+        },
+        "width": 1200,
+        "height": 400
+      },
+      "colors": {
+        "accent": "#FFCD61",
+        "background": "#801423",
+        "text": "#FFF6E4",
+        "secondaryText": "#FFF1D6",
+        "title": "#FFF0CB",
+        "titleGlow": "#00000000"
+      },
+      "scene": {
+        "background": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/scarlet-wide.png",
+          "width": 2560,
+          "height": 1440
+        },
+        "backgroundPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/scarlet-tall.png",
+          "width": 1440,
+          "height": 3120
+        },
+        "overlay": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/parade-wide.png",
+          "width": 2560,
+          "height": 852
+        },
+        "overlayMac": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/parade-mac.png",
+          "width": 2560,
+          "height": 988
+        },
+        "overlayPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/parade-tall.png",
+          "width": 1440,
+          "height": 1536
+        },
+        "weather": "none"
       },
       "picks": [
         {

@@ -54,7 +54,12 @@ import TVCore
         build = .app(defaults: defaults, bundle: bundle)
         cache = FeedCache(name: "festivals", address: address, empty: FestivalFeed(festivals: []), defaults: defaults)
         feed = cache.feed
+        #if os(macOS)
+        // Keep the chosen window theme unless Holiday Themes was explicitly enabled.
+        dressesUp = defaults.bool(forKey: Keys.dressesUp)
+        #else
         dressesUp = defaults.object(forKey: Keys.dressesUp) as? Bool ?? true
+        #endif
         hiddenShelves = defaults.stringArray(forKey: Keys.hiddenShelves) ?? []
         placement = defaults.string(forKey: Keys.placement).flatMap(FestivalPlacement.init(rawValue:)) ?? .first
         refresh()

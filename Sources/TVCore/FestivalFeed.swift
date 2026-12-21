@@ -14,6 +14,12 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         case christmas, newYear, springFestival
     }
 
+    public struct TelegramInvite: Codable, Sendable, Equatable {
+        public var title: LocalizedText
+        public var message: LocalizedText
+        public var action: LocalizedText
+    }
+
     public struct Festival: Codable, Sendable, Equatable, Identifiable, FeedAudience {
         /// Never reuse one: hiding the picks and turning the holiday's theme off are remembered by it.
         public var id: String
@@ -29,6 +35,8 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         public var titleImage: TitleImage?
         /// The page's colours; each one left out keeps the app's.
         public var colors: Colors?
+        /// An invitation above the holiday's picks. The app supplies the group's address.
+        public var telegramInvite: TelegramInvite?
         /// Films and shows for the holiday, as TMDB titles: they open on Discover's page, which finds them on the
         /// viewer's sources.
         public var picks: [Pick]?
@@ -87,13 +95,15 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         /// own shape, scrolling away with the hero.
         public var overlay: Media?
         public var overlayPortrait: Media?
+        /// A landscape composition with extra headroom for the Mac's taller cover.
+        public var overlayMac: Media?
         /// What drifts over the page: `snow`, `glitter`, `embers` or `none`. Without it, the style's own.
         public var weather: String?
 
         public init(background: Media? = nil, backgroundPortrait: Media? = nil, overlay: Media? = nil, overlayPortrait: Media? = nil,
-                    weather: String? = nil) {
+                    overlayMac: Media? = nil, weather: String? = nil) {
             self.background = background; self.backgroundPortrait = backgroundPortrait
-            self.overlay = overlay; self.overlayPortrait = overlayPortrait; self.weather = weather
+            self.overlay = overlay; self.overlayPortrait = overlayPortrait; self.overlayMac = overlayMac; self.weather = weather
         }
 
         public func background(upright: Bool) -> Media? { upright ? backgroundPortrait ?? background : background }
