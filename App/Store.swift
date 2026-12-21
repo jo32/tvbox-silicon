@@ -1316,12 +1316,7 @@ import TVCore
         subscriptions[index] = moved
         documents[entry.address] = nil; subscriptionErrors[entry.address] = nil
         if persistsChanges { try? FileManager.default.removeItem(at: file(for: entry)) }
-        keep(value, for: moved)
-        // Another subscription answering from the same place keeps what was saved there.
-        if let old, old.absoluteString != value.origin.absoluteString,
-           !documents.values.contains(where: { $0.origin.absoluteString == old.absoluteString }) {
-            moveSavedState(from: old, to: value.origin)
-        }
+        keep(value, for: moved, previousOrigin: old)
         saveSubscriptionList()
         rebuildSubscription()
         return nil
@@ -1562,8 +1557,10 @@ import TVCore
         }
         return (added, shows.count)
     }
-    private func keep(_ value: Subscription, for entry: SubscriptionEntry) {
-        documents[entry.address] = value
+    private func keep(_ value: Subscription, for entry: SubscriptionEntry, previousOrigin: URL? = nil) {
+        if let old = entry.replaceCopy(with: value, in: &documents, previousOrigin: previousOrigin) {
+            moveSavedState(from: old, to: value.origin)
+        }
         subscriptionErrors[entry.address] = nil
         DeveloperServer.shared.follow(value)
         if persistsChanges, let data = try? JSONEncoder().encode(value) { try? Self.save(data, to: file(for: entry)) }
