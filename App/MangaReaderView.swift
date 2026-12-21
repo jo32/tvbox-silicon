@@ -672,6 +672,7 @@ struct MangaPageImage: View {
     /// Upscale Pages: a change shows the page again with the new choice.
     @StoredSetting(MangaPageUpscaling.key) private var upscaling = MangaPageUpscaling.off.rawValue
     @StoredSetting(Waifu2xDenoise.key) private var denoise = Waifu2xDenoise.low.rawValue
+    @StoredSetting(MangaMosaicSmoothing.key) private var smooth = false
 
     init(model: MangaReaderModel, chapter: Int, index: Int, url: String, pixelWidth: CGFloat, part: MangaPiece.Part = .whole,
          fitsScreen: Bool = false, alignment: Alignment = .center) {
@@ -726,7 +727,7 @@ struct MangaPageImage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: fitsScreen ? .infinity : nil, alignment: alignment)
         // Once Upscale Pages' model is here (after a Try Again, say), the page goes through it.
-        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)#\(denoise)#\(upscaleModelsReady)") { await load() }
+        .task(id: "\(url)#\(attempt)#\(Int(pixelWidth))#\(part.rawValue)#\(trim)#\(upscaling)#\(denoise)#\(smooth)#\(upscaleModelsReady)") { await load() }
     }
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
@@ -1580,10 +1581,11 @@ private struct MangaReaderChrome: View {
                     Button(L10n.text("Save Page"), menuIcon: "square.and.arrow.down") { pageSaver.save(model) }
                         .disabled(pageSaver.busy || !model.currentPages.indices.contains(model.position.page))
                 }
-                if MangaPageUpscaling.available {
-                    Menu { MangaPageUpscalingPicker().pickerStyle(.inline) } label: {
-                        Label(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles")
-                    }
+                Menu {
+                    if MangaPageUpscaling.available { MangaPageUpscalingPicker().pickerStyle(.inline) }
+                    else { MangaMosaicSmoothingToggle() }
+                } label: {
+                    Label(L10n.text("Upscale Pages"), menuIcon: "wand.and.sparkles")
                 }
             // A fixed glyph opens the menu, not the mode's own arrow: the compact arrows read as download or eject, so viewers
             // never found the switch (#3844). The menu holds the page layout switches too, and rectangle.split.2x1 and
