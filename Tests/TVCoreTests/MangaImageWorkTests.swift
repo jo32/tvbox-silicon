@@ -251,3 +251,63 @@ private func settle(_ condition: () async -> Bool) async {
     for i in 0..<4 { await probe.release("\(i)") }
     for task in downloads + [shown] { _ = try await task.value }
 }
+
+@Test func mangaCoverWaitsForDelayedRewrite() async throws {
+    let probe = ImageWorkProbe()
+    let images = MangaImages(lane: MangaSearchLane()) { _, urls in
+        await probe.hold("rewrite")
+        return [urls[0]: ("https://example.org/real", [:])]
+    }
+    let token = images.expectCoverPreparation(source: "s", urls: ["raw"])
+    async let cover = images.coverRequest(source: "s", url: "raw")
+    let batch = Task {
+        defer { images.finishCoverPreparation(source: "s", token: token) }
+        await images.prepareCovers(source: "s", urls: ["raw"])
+    }
+    await probe.until(starts: 1)
+    await probe.release("rewrite")
+    await batch.value
+    let answer = try await cover
+    #expect(answer.url == "https://example.org/real")
+    #expect(await probe.starts == ["rewrite"])
+}
+
+@Test func mangaCoverFailureCanRetryWithoutCachingTheRawAddress() async throws {
+    let probe = ImageWorkProbe()
+    await probe.release("ask")
+    let images = MangaImages(lane: MangaSearchLane()) { _, urls in
+        await probe.hold("ask")
+        return await probe.starts.count == 1 ? [:] : [urls[0]: ("https://example.org/retry", [:])]
+    }
+    await #expect(throws: URLError.self) { try await images.coverRequest(source: "s", url: "raw") }
+    let answer = try await images.coverRequest(source: "s", url: "raw")
+    #expect(answer.url == "https://example.org/retry")
+}
+
+@Test func mangaReplacementAndHeadersShareWidthOne() async {
+    let probe = ImageWorkProbe(), lane = MangaSearchLane()
+    let images = MangaImages(lane: lane) { key, _ in
+        await probe.hold(key)
+        return [:]
+    }
+    let old = Task { await images.prepareCovers(source: "old", urls: ["one"], generation: 1, width: 1) }
+    await probe.until(starts: 1)
+    old.cancel()
+    let new = Task {
+        guard await lane.acquire(generation: 2, width: 1) else { return }
+        await probe.hold("search")
+        await lane.release()
+    }
+    await settle { await lane.waiting == 1 }
+    let retry = Task { try? await images.coverRequest(source: "retry", url: "two") }
+    await settle { await lane.waiting == 2 }
+    await probe.release("old")
+    await probe.until(starts: 2)
+    #expect(await probe.starts == ["old", "search"])
+    await probe.release("search")
+    await probe.release("retry")
+    _ = await old.value
+    await new.value
+    _ = await retry.value
+    #expect(await probe.peak == 1)
+}

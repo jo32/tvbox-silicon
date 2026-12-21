@@ -349,6 +349,7 @@ struct MangaSourceBrowse: View {
                     }
                 }
                 .task(id: page) { await loadShelves() }
+                .onDisappear { shelfPrepareTask?.cancel() }
             case "mixed":
                 MangaMixedPage(source: source, page: page).id(sourceID).id(page)
             default:
@@ -383,8 +384,8 @@ struct MangaSourceBrowse: View {
             let key = source
             let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
             shelfPrepareTask = Task {
+                defer { MangaImages.shared.finishCoverPreparation(source: key, token: token) }
                 await MangaImages.shared.prepareCovers(source: key, urls: urls)
-                MangaImages.shared.finishCoverPreparation(source: key, token: token)
             }
             shelves = result.shelves
             loadedPage = requested
@@ -866,86 +867,46 @@ struct MangaSearchView: View {
         comics = []; failures = []; searched = 0; total = 0; loading = false; loadedID = nil
     }
 
-    /// One lane's work in the combined search: asking a source, or preparing a shown source's cover
-    /// headers. Both count against the search width, so preparation never escapes the limit the
-    /// searches themselves keep to.
-    private enum SearchJob {
-        case searched(MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)
-        case prepared(String, UUID)
-    }
-
-    /// Asks each source on its own and publishes its titles as soon as they arrive. One source's failure
-    /// is kept as a message but never stops the others; the cards carry `sourceKey`, so one combined grid
-    /// still says where a hit came from. Returning from a detail page does not search again unless the
-    /// words or the retry counter changed. Sources are asked as many at a time as Global Search's
-    /// JavaScript lane allows (`SearchWidths`): each one starts its own script runtime, and asking ~150
-    /// at once ran an iPad out of memory (#8116). A shown source's cover headers are prepared behind its
-    /// titles in a lane of that same width — visible covers wait for the batch, so no placeholder is
-    /// fetched ahead of it — and a replaced search cancels its preparations with its searches.
+    /// A source yields its titles first, then prepares covers before taking another
+    /// source. The shared lane bounds both operations across replacement searches.
     private func search(keyword: String, mine: Int) async {
         guard !Task.isCancelled, generation == mine else { return }
         let sources = store.sources
-        comics = []; failures = []; searched = 0; total = sources.count; loading = true
         defer { if generation == mine { loading = false } }
-        let width = max(1, SearchWidths.width(.javascript))
-        // Batches promised to shown covers, finished as they end. Whatever is left when this search is
-        // replaced is finished then, so no cover waits on a search that is gone.
-        var promised: [(String, UUID)] = []
-        defer { for (key, token) in promised { MangaImages.shared.finishCoverPreparation(source: key, token: token) } }
-        await withTaskGroup(of: SearchJob.self) { group in
+        let width = SearchWidths.width(.javascript)
+        await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)?.self) { group in
             var next = 0
-            var running = 0
-            var preparing: [(key: String, urls: [String], token: UUID)] = []
-            while next < sources.count || !preparing.isEmpty || running > 0 {
-                // A shown source's covers first: its titles are already on screen waiting for them.
-                while running < width, !preparing.isEmpty || next < sources.count {
-                    running += 1
-                    if !preparing.isEmpty {
-                        let job = preparing.removeFirst()
-                        group.addTask {
-                            if await MangaSearchLane.shared.acquire(generation: mine, width: width) {
-                                await MangaImages.shared.prepareCovers(source: job.key, urls: job.urls)
-                                await MangaSearchLane.shared.release()
-                            }
-                            return .prepared(job.key, job.token)
-                        }
-                    } else {
-                        let source = sources[next]
-                        next += 1
-                        group.addTask {
-                            let (source, result) = await Self.search(source, keyword: keyword, generation: mine, width: width)
-                            return .searched(source, result)
-                        }
-                    }
-                }
-                guard running > 0, let job = await group.next() else { break }
-                running -= 1
-                if Task.isCancelled || generation != mine {
-                    for (key, token) in promised { MangaImages.shared.finishCoverPreparation(source: key, token: token) }
-                    promised = []
-                    group.cancelAll()
-                    return
-                }
-                switch job {
-                case .prepared(let key, let token):
-                    MangaImages.shared.finishCoverPreparation(source: key, token: token)
-                    promised.removeAll { $0.1 == token }
-                case .searched(let source, let result):
+            var known = Set<String>()
+            for source in sources.prefix(width) {
+                group.addTask { await Self.search(source, keyword: keyword, generation: mine, width: width) }
+                next += 1
+            }
+            for await result in group {
+                guard !Task.isCancelled, generation == mine else { group.cancelAll(); return }
+                if let (source, result) = result {
                     searched += 1
                     if searched >= total { loading = false }
                     switch result {
                     case .success(let found):
-                        // Promised before the titles publish, so a visible cover waits for the batch
-                        // instead of racing it.
-                        if !found.isEmpty {
-                            let token = MangaImages.shared.expectCoverPreparation(source: source.key, urls: found.map(\.cover))
-                            promised.append((source.key, token))
-                            preparing.append((source.key, found.map(\.cover), token))
+                        let fresh = found.filter { known.insert($0.identity).inserted }
+                        if !fresh.isEmpty {
+                            let key = source.key, urls = fresh.map(\.cover)
+                            let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
+                            group.addTask {
+                                defer { MangaImages.shared.finishCoverPreparation(source: key, token: token) }
+                                await MangaImages.shared.prepareCovers(source: key, urls: urls, generation: mine, width: width)
+                                return nil
+                            }
+                            comics += fresh
+                            continue
                         }
-                        let known = Set(comics.map(\.identity))
-                        comics.append(contentsOf: found.filter { !known.contains($0.identity) })
                     case .failure(let failure): failures.append((source.name, failure.message))
                     }
+                }
+                if next < sources.count {
+                    let source = sources[next]
+                    group.addTask { await Self.search(source, keyword: keyword, generation: mine, width: width) }
+                    next += 1
                 }
             }
         }
@@ -953,7 +914,7 @@ struct MangaSearchView: View {
 
     private nonisolated static func search(_ source: MangaInstalledSource, keyword: String, generation: Int,
                                            width: Int) async -> (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>) {
-        // One place in the shared lane for the whole ask, info and covers included: that is the runtime
+        // One place in the shared lane for info and search: that is the runtime
         // the width bounds. A search replaced while queued never takes a place at all.
         guard await MangaSearchLane.shared.acquire(generation: generation, width: width) else {
             return (source, .success([]))
@@ -984,73 +945,6 @@ struct MangaSearchView: View {
         }
         await MangaSearchLane.shared.release()
         return (source, result)
-    }
-}
-
-/// The all-sources comic search's width, shared by every generation of it. A new word used to either run
-/// beside the old word's full lane (twice the runtimes the width exists to bound, #8116) or wait for the
-/// slowest old source to drain; instead both generations queue here for the same places, the latest
-/// generation first, so each place an old source frees serves the new word at once. Cancelling while
-/// queued removes the ask before it starts; an ask already running keeps its place until it answers or
-/// honours cancellation, which is what bounds the total.
-private actor MangaSearchLane {
-    static let shared = MangaSearchLane()
-
-    private struct Waiter {
-        let id: UUID
-        let generation: Int
-        let continuation: CheckedContinuation<Bool, Never>
-    }
-    private var capacity = 1
-    private var highestGeneration = Int.min
-    private var running = 0
-    private var waiters: [Waiter] = []
-
-    /// Takes a place, waiting behind any newer generation already queued. False when cancelled while
-    /// waiting (or before starting), in which case no place was taken and none is owed back.
-    func acquire(generation: Int, width: Int) async -> Bool {
-        guard !Task.isCancelled else { return false }
-        // The latest generation's width is the lane's: an older ask arriving late must not widen or
-        // narrow the lane back to the setting its own search started under. An idle lane forgets the
-        // count, so a fresh page (its generation starts over) still picks up a changed width setting.
-        if running == 0, waiters.isEmpty { highestGeneration = Int.min }
-        if generation >= highestGeneration {
-            highestGeneration = generation
-            capacity = max(1, width)
-        }
-        let id = UUID()
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                waiters.append(Waiter(id: id, generation: generation, continuation: continuation))
-                promote()
-            }
-        } onCancel: {
-            Task { await self.cancel(id) }
-        }
-    }
-
-    func release() {
-        running -= 1
-        promote()
-    }
-
-    private func cancel(_ id: UUID) {
-        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
-        waiters.remove(at: index).continuation.resume(returning: false)
-        promote()
-    }
-
-    /// Fills every free place from the queue, latest generation first and first-come within it.
-    private func promote() {
-        while running < capacity, !waiters.isEmpty {
-            var index = 0
-            for candidate in waiters.indices where waiters[candidate].generation > waiters[index].generation {
-                index = candidate
-            }
-            let waiter = waiters.remove(at: index)
-            running += 1
-            waiter.continuation.resume(returning: true)
-        }
     }
 }
 

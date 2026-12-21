@@ -115,6 +115,16 @@ public actor MangaImages {
     public static let shared = MangaImages()
     public enum Kind: Sendable { case page, cover }
 
+    typealias Thumbnail = (url: String, headers: [String: String])
+    private let headers: @Sendable (String, [String]) async -> [String: Thumbnail]
+    private let lane: MangaSearchLane
+
+    init(lane: MangaSearchLane = .shared,
+         headers: @escaping @Sendable (String, [String]) async -> [String: Thumbnail] = { await MangaRuntime.shared.thumbnailRequests($0, urls: $1) }) {
+        self.lane = lane
+        self.headers = headers
+    }
+
     private let work = MangaImageWork()
     private var thumbnailRequests: [String: (url: String, headers: [String: String])] = [:]
     private var prepareChains: [String: (UUID, Task<Bool, Never>)] = [:]
@@ -142,10 +152,17 @@ public actor MangaImages {
     /// with. Cancelling the caller cancels its place in the chain: a search replaced by another does not
     /// leave its batches asking sources nobody is looking at any more.
     @discardableResult
-    public func prepareCovers(source: String, urls: [String]) async -> Bool {
+    public func prepareCovers(source: String, urls: [String], generation: Int = 0,
+                              width: Int = SearchWidths.width(.javascript)) async -> Bool {
         let previous = prepareChains[source]?.1
         let token = UUID()
-        let task = Task { _ = await previous?.value; return await self.performPrepareCovers(source: source, urls: urls) }
+        let task = Task {
+            _ = await previous?.value
+            guard await lane.acquire(generation: generation, width: width) else { return false }
+            let prepared = await performPrepareCovers(source: source, urls: urls)
+            await lane.release()
+            return prepared
+        }
         prepareChains[source] = (token, task)
         let useful = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         if prepareChains[source]?.0 == token { prepareChains[source] = nil }
@@ -156,12 +173,13 @@ public actor MangaImages {
         var seen = Set<String>()
         let missing = urls.filter { !$0.isEmpty && thumbnailRequests[source + "\n" + $0] == nil && seen.insert($0).inserted }
         if !missing.isEmpty, !Task.isCancelled {
-            let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing)
+            let answers = await headers(source, missing)
+            guard !Task.isCancelled else { return false }
             // Only a cover the source answered for is remembered, an answered "no headers needed"
             // included. One it did not answer for (the ask failed, or was cancelled) stays unknown, so
             // the next list asks again instead of trusting an empty success for good.
             for url in missing {
-                guard let value = answers[url] else { continue }
+                guard let value = answers[url], URL(string: value.url) != nil else { continue }
                 let key = source + "\n" + url
                 if let previous = thumbnailRequests.removeValue(forKey: key) {
                     thumbnailBytes -= Self.thumbnailCost(key, previous)
@@ -212,12 +230,11 @@ public actor MangaImages {
     }
 
     /// `keeps` false: not written to the reading cache (a page fetched to be cached for offline reading is kept there).
-    /// `waitsForCoverHeaders`: a visible cover's first uncached request waits for its source's header
+    /// A visible cover's first uncached request waits for its source's header
     /// preparation — the batch its list promised, or its own ask when no list did (favorites, history) —
     /// so it is never fetched, and never cached as a placeholder, before the source rewrites its address.
     /// A cover already cached, on disk or from a download, never waits.
-    public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true,
-                     waitsForCoverHeaders: Bool = false) async throws -> Data {
+    public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true) async throws -> Data {
         try Task.checkCancellation()
         if let saved = Self.saved(source: source, url: url, kind: kind, comic: comic, chapter: chapter) { return saved }
         let request = MangaImageRequest(source: source, url: url, page: kind == .page, comic: comic, chapter: chapter)
@@ -227,18 +244,10 @@ public actor MangaImages {
             return try await work.data(key: request.key, page: request.page) { try await ComicFiles.data(url) }
         }
         if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
-        var keeps = keeps
-        if kind == .cover, waitsForCoverHeaders, !url.isEmpty, thumbnailRequests[source + "\n" + url] == nil {
-            let promised = await preparations.wait(source, url: url)
-            if !promised { await prepareCovers(source: source, urls: [url]) }
-            try Task.checkCancellation()
-            if let cached = Self.cachedData(request) { return cached }
-            // Preparation failed or was cancelled and the source never answered for this cover: load it
-            // as it came, but keep nothing, so a placeholder served without its headers is not the
-            // cover the cache serves from now on.
-            if thumbnailRequests[source + "\n" + url] == nil { keeps = false }
+        var thumbnail: Thumbnail?
+        if kind == .cover, !ComicFiles.handles(source) {
+            thumbnail = try await coverRequest(source: source, url: url)
         }
-        let thumbnail = kind == .cover ? thumbnailRequests[source + "\n" + url] : nil
         do {
             return try await fetch(request, source: source, url: url, kind: kind, comic: comic, chapter: chapter, keeps: keeps, thumbnail: thumbnail)
         } catch {
@@ -246,6 +255,18 @@ public actor MangaImages {
             if kind == .page { MangaImageFailures.shared.fetchFailed(source: source, url: url, error: error) }
             throw error
         }
+    }
+
+    /// A failed rewrite must never fetch a placeholder into either cover cache.
+    func coverRequest(source: String, url: String) async throws -> Thumbnail {
+        let key = source + "\n" + url
+        if let thumbnail = thumbnailRequests[key] { return thumbnail }
+        let promised = await preparations.wait(source, url: url)
+        try Task.checkCancellation()
+        if !promised { await prepareCovers(source: source, urls: [url]) }
+        try Task.checkCancellation()
+        guard let thumbnail = thumbnailRequests[key] else { throw URLError(.badServerResponse) }
+        return thumbnail
     }
 
     private func fetch(_ request: MangaImageRequest, source: String, url: String, kind: Kind, comic: String?, chapter: String?, keeps: Bool,
@@ -396,6 +417,74 @@ private final class MangaCoverPreparations: @unchecked Sendable {
             let waiter = waiters[source]?.removeValue(forKey: id)
             lock.unlock()
             waiter?.continuation.resume(returning: true)
+        }
+    }
+}
+
+/// The all-sources comic search's width, shared by every generation of it. A new word used to either run
+/// beside the old word's full lane (twice the runtimes the width exists to bound, #8116) or wait for the
+/// slowest old source to drain; instead both generations queue here for the same places, the latest
+/// generation first, so each place an old source frees serves the new word at once. Cancelling while
+/// queued removes the ask before it starts; an ask already running keeps its place until it answers or
+/// honours cancellation, which is what bounds the total.
+public actor MangaSearchLane {
+    public static let shared = MangaSearchLane()
+
+    private struct Waiter {
+        let id: UUID
+        let generation: Int
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+    private var capacity = 1
+    private var highestGeneration = Int.min
+    private var running = 0
+    private var waiters: [Waiter] = []
+    var waiting: Int { waiters.count }
+
+    /// Takes a place, waiting behind any newer generation already queued. False when cancelled while
+    /// waiting (or before starting), in which case no place was taken and none is owed back.
+    public func acquire(generation: Int, width: Int) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        // The latest generation's width is the lane's: an older ask arriving late must not widen or
+        // narrow the lane back to the setting its own search started under. An idle lane forgets the
+        // count, so a fresh page (its generation starts over) still picks up a changed width setting.
+        if running == 0, waiters.isEmpty { highestGeneration = Int.min }
+        if generation >= highestGeneration {
+            highestGeneration = generation
+            capacity = max(1, width)
+        }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                waiters.append(Waiter(id: id, generation: generation, continuation: continuation))
+                promote()
+            }
+        } onCancel: {
+            Task { await self.cancel(id) }
+        }
+    }
+
+    public func release() {
+        running -= 1
+        promote()
+    }
+
+    private func cancel(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(returning: false)
+        promote()
+    }
+
+    /// Fills every free place from the queue, latest generation first and first-come within it.
+    private func promote() {
+        while running < capacity, !waiters.isEmpty {
+            var index = 0
+            for candidate in waiters.indices where waiters[candidate].generation > waiters[index].generation {
+                index = candidate
+            }
+            let waiter = waiters.remove(at: index)
+            running += 1
+            waiter.continuation.resume(returning: true)
         }
     }
 }

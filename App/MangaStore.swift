@@ -495,7 +495,7 @@ struct MangaCover: View {
                 // Titles show before cover headers are ready, but this cover's first uncached request
                 // waits for its source's preparation, so no placeholder is fetched or cached ahead of
                 // the address the source rewrites it to.
-                let data = try await MangaImages.shared.data(source: source, url: url, kind: .cover, waitsForCoverHeaders: true)
+                let data = try await MangaImages.shared.data(source: source, url: url, kind: .cover)
                 let decoded = await Task.detached(priority: .userInitiated) { MangaImages.bitmap(data, width: 480) }.value
                 guard !Task.isCancelled else { return }
                 if let decoded { MangaCoverCache.shared.store(decoded, key); image = decoded } else { failed = true }
@@ -695,7 +695,7 @@ struct MangaComicGrid: View {
     @State private var generation = 0
     /// The cover-header batches behind the pages shown, cancelled when the list is replaced: their
     /// covers are gone, and asking the source for them would only queue ahead of the new list's.
-    @State private var prepareTasks: [Task<Void, Never>] = []
+    @State private var prepareTasks: [UUID: Task<Void, Never>] = [:]
     @State private var loadingGeneration: Int?
     /// The list the grid holds: coming back from a comic runs the task again, and resetting then emptied the list
     /// and loaded page 1, so the page jumped back to the top (#4276).
@@ -718,6 +718,7 @@ struct MangaComicGrid: View {
             loadedID = id
             await reset()
         }
+        .onDisappear { cancelPreparations() }
     }
 
     @ViewBuilder private var footer: some View {
@@ -735,10 +736,14 @@ struct MangaComicGrid: View {
         }
     }
 
+    private func cancelPreparations() {
+        for task in prepareTasks.values { task.cancel() }
+        prepareTasks.removeAll()
+    }
+
     private func reset() async {
         generation += 1
-        for task in prepareTasks { task.cancel() }
-        prepareTasks = []
+        cancelPreparations()
         comics = []; next = nil; finished = false; failure = nil
         await more()
     }
@@ -754,23 +759,22 @@ struct MangaComicGrid: View {
         }
         do {
             let page = try await load(comics.isEmpty ? nil : next)
-            guard gen == generation else { return }
-            let known = Set(comics.map(\.identity))
-            let fresh = page.comics.filter { !known.contains($0.identity) }
-            // The page shows now; its cover headers are asked for behind it. The batch is promised
-            // before the titles publish, so a visible cover waits for it instead of racing it.
-            var prepare: Task<Void, Never>?
-            if let first = fresh.first {
-                let key = first.sourceKey, urls = fresh.map(\.cover)
+            guard gen == generation, !Task.isCancelled else { return }
+            var known = Set(comics.map(\.identity))
+            let fresh = page.comics.filter { known.insert($0.identity).inserted }
+            for (key, items) in Dictionary(grouping: fresh, by: \.sourceKey) {
+                let urls = items.map(\.cover)
                 let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
-                prepare = Task {
+                prepareTasks[token] = Task {
+                    defer {
+                        MangaImages.shared.finishCoverPreparation(source: key, token: token)
+                        prepareTasks[token] = nil
+                    }
                     await MangaImages.shared.prepareCovers(source: key, urls: urls)
-                    MangaImages.shared.finishCoverPreparation(source: key, token: token)
                 }
             }
             comics += fresh
             next = page.next
-            if let prepare { prepareTasks.append(prepare) }
             // A page of nothing new ends paging too: some sources answer every page past the last with the same
             // comics and a cursor, and following it would load forever.
             finished = page.next == nil || fresh.isEmpty
