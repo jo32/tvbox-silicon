@@ -8,6 +8,10 @@ import UniformTypeIdentifiers
 struct MangaSourcesView: View {
     @State private var store = MangaStore.shared
     @State private var address = ""
+    @State private var komgaName = ""
+    @State private var komgaAddress = ""
+    @State private var komgaAccount = ""
+    @State private var komgaSecret = ""
     @State private var repository = ""
     @State private var working = false
     @State private var importingFile = false
@@ -17,7 +21,7 @@ struct MangaSourcesView: View {
     @State private var filter = ""
     private let failures = RefreshFailures.shared
 
-    private var canUpdate: Bool { store.sources.contains { $0.origin != nil } }
+    private var canUpdate: Bool { store.sources.contains { $0.origin != nil && !$0.isKomga } }
 
     private func updateAll() {
         guard !working else { return }
@@ -53,7 +57,7 @@ struct MangaSourcesView: View {
                     let failure = failures.failure(.comicSource, source.key)
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         TVSettingsRowLabel(title: source.name, detail: source.version.isEmpty ? nil : source.version,
-                                           value: failure?.reason ?? (MangaSourceData.shared.isSignedIn(source.key) ? L10n.text("Signed In") : nil),
+                                           value: failure?.reason ?? (MangaSources.shared.hasAccount(source) ? L10n.text("Signed In") : nil),
                                            warning: failure != nil, chevron: true)
                     }
                     .glassRow()
@@ -75,6 +79,22 @@ struct MangaSourcesView: View {
                     .padding(.horizontal, 12)
                 TVSettingsAction(title: L10n.text("Install"), busy: working, action: installAddress)
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
+            }
+            SettingsGroup(title: L10n.text("Add Komga Server"),
+                          footer: L10n.text("A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only.")) {
+                TextField(L10n.text("Name"), text: $komgaName)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                TextField(L10n.text("Address"), text: $komgaAddress)
+                    .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                TextField(L10n.text("Account"), text: $komgaAccount)
+                    .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                SecureField(L10n.text("Password"), text: $komgaSecret).textContentType(.password)
+                    .padding(.horizontal, 12)
+                TVSettingsAction(title: L10n.text("Add"), busy: working, action: addKomga)
+                    .disabled(komgaAddress.trimmingCharacters(in: .whitespaces).isEmpty || working)
             }
             // The reader on the TV has no menu of its own. Split Wide Pages isn't here: a TV is never a portrait screen.
             SettingsGroup(title: L10n.text("Comic Reader"), footer: L10n.text("Crops the blank paper around each page so the picture fills the screen.")
@@ -121,7 +141,7 @@ struct MangaSourcesView: View {
                                       subtitle: failure?.reason ?? (source.version.isEmpty ? source.key : "\(source.key) · \(source.version)"),
                                       warning: failure != nil)
                             Spacer()
-                            if MangaSourceData.shared.isSignedIn(source.key) {
+                            if MangaSources.shared.hasAccount(source) {
                                 Image(systemName: "person.crop.circle.badge.checkmark").foregroundStyle(.secondary)
                                     .accessibilityLabel(L10n.text("Signed In"))
                             }
@@ -132,7 +152,7 @@ struct MangaSourcesView: View {
                         // A source installed by address (or from a list) can be fetched again from where it
                         // came from; install replaces it in place, keeping its settings and place in the list.
                         // Pasted or imported sources have no origin, so they offer no update.
-                        if source.origin != nil {
+                        if source.origin != nil, !source.isKomga {
                             Button(L10n.text("Update")) { update(source) }
                                 .disabled(working)
                         }
@@ -196,6 +216,23 @@ struct MangaSourcesView: View {
                     .disabled(working)
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } header: { Text(L10n.text("Add by Address")) }
+
+            Section {
+                TextField(L10n.text("Name"), text: $komgaName)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField(L10n.text("Address"), text: $komgaAddress)
+                    .textContentType(.URL)
+                    #if os(iOS)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    #endif
+                TextField(L10n.text("Account"), text: $komgaAccount)
+                    .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField(L10n.text("Password"), text: $komgaSecret).textContentType(.password)
+                SettingsActionRow(symbol: "server.rack", title: L10n.text("Add"), busy: working, action: addKomga)
+                    .disabled(komgaAddress.trimmingCharacters(in: .whitespaces).isEmpty || working)
+            } header: { Text(L10n.text("Add Komga Server")) } footer: {
+                Text(L10n.text("A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only."))
+            }
         }
         .pageSearchable(text: $filter, prompt: L10n.text("Filter comic sources"))
         .screenTitle(L10n.text("Comic Sources"))
@@ -252,6 +289,27 @@ struct MangaSourcesView: View {
             }
             store.reloadSources()
             message = failure ?? (installed > 0 ? L10n.text("Installed.") : nil)
+        }
+    }
+
+    /// Adds the Komga server as a comic source; the server is asked for its libraries
+    /// first, so a wrong address or account adds nothing and says why. An address
+    /// without a scheme means HTTPS (`MangaSources.komgaAddress`).
+    private func addKomga() {
+        guard let url = MangaSources.komgaAddress(from: komgaAddress) else {
+            message = L10n.text("Enter a web address that starts with http:// or https://."); return
+        }
+        working = true; message = nil
+        Task {
+            defer { working = false }
+            do {
+                try await MangaSources.shared.addKomga(name: komgaName, address: url,
+                                                      username: komgaAccount.trimmingCharacters(in: .whitespaces),
+                                                      secret: komgaSecret)
+                store.reloadSources()
+                message = L10n.text("Installed.")
+                komgaName = ""; komgaAddress = ""; komgaAccount = ""; komgaSecret = ""
+            } catch { message = error.mangaMessage }
         }
     }
 
@@ -590,7 +648,7 @@ struct MangaSourceSettingsView: View {
     private func loadInfo() async {
         do {
             info = try await MangaRuntime.shared.info(key)
-            signedIn = MangaSourceData.shared.isSignedIn(key)
+            signedIn = MangaSources.shared.installed(key).map { MangaSources.shared.hasAccount($0) } ?? false
             if cookies.count != info?.cookieFields.count { cookies = Array(repeating: "", count: info?.cookieFields.count ?? 0) }
         } catch { failure = error.mangaMessage }
     }

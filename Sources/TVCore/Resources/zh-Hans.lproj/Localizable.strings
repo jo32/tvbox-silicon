@@ -4710,3 +4710,6 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "蜂窝数据";
 "Other Network" = "其他网络";
+"Add Komga Server" = "添加 Komga 服务器";
+"A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "Komga 服务器的资料库成为分类，系列成为漫画。未写协议的地址使用 HTTPS；http:// 地址会以未加密方式发送账号。账号留空则用 API 密钥作密码。账号保存在钥匙串中，仅供此档案与此服务器使用。";
+"The Komga server did not accept this account. Check the user name and password, or the API key." = "Komga 服务器未接受此账号。请检查用户名和密码，或 API 密钥。";

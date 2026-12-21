@@ -5,12 +5,33 @@ import Foundation
 enum MangaHTTP {
     static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
 
+    /// Whether two addresses share an origin: scheme, host and port, with the scheme's
+    /// default port filled in.
+    static func sameOrigin(_ one: URL, _ other: URL) -> Bool {
+        func origin(_ url: URL) -> String? {
+            guard let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased() else { return nil }
+            let port = url.port ?? (scheme == "https" ? 443 : scheme == "http" ? 80 : -1)
+            return "\(scheme)://\(host):\(port)"
+        }
+        guard let first = origin(one), let second = origin(other) else { return false }
+        return first == second
+    }
+
     /// Keeps cookies set by redirect responses, and sends the jar's cookies to the next address.
+    /// A redirect to another origin goes without the account headers the first address
+    /// was given — a Komga cover's or page's, say: Foundation drops `Authorization`
+    /// itself when the host changes, but not a custom header like `X-API-Key`, and not
+    /// on an HTTPS-to-HTTP step down to the same host.
     private final class Redirects: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
             if let url = response.url { MangaCookieJar.shared.store(response, for: url) }
             var next = request
+            if let original = task.originalRequest?.url, let target = request.url,
+               !MangaHTTP.sameOrigin(target, original) {
+                next.setValue(nil, forHTTPHeaderField: "Authorization")
+                next.setValue(nil, forHTTPHeaderField: "X-API-Key")
+            }
             if let url = request.url, let cookie = MangaCookieJar.shared.header(for: url, merging: nil) { next.setValue(cookie, forHTTPHeaderField: "Cookie") }
             completionHandler(next)
         }

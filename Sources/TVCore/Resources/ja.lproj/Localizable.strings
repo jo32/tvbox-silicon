@@ -4712,3 +4712,6 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "モバイルデータ";
 "Other Network" = "その他のネットワーク";
+"Add Komga Server" = "Komga サーバーを追加";
+"A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "Komga サーバーのライブラリがカテゴリに、シリーズが漫画になります。スキームのないアドレスは HTTPS を使い、http:// のアドレスではアカウントが暗号化されずに送信されます。アカウントを空にすると API キーをパスワードとして使います。アカウントはこのプロフィールとこのサーバー専用にキーチェーンへ保存されます。";
+"The Komga server did not accept this account. Check the user name and password, or the API key." = "Komga サーバーがこのアカウントを受け付けませんでした。ユーザー名とパスワード、または API キーを確認してください。";

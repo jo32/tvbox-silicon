@@ -125,13 +125,20 @@ public actor MangaImages {
     private static func name(_ key: String) -> String { PluginChecksum.sha256(Data(key.utf8)) }
     private static func file(_ key: String) -> URL { folder.appendingPathComponent(name(key)) }
 
+    /// A cover's kept request, named by profile as well as source and address: the
+    /// headers may carry a profile's own account (a Komga server's), and another
+    /// profile asking for the same cover must not be handed them.
+    private func thumbnailKey(source: String, url: String) -> String {
+        MangaSources.profileScope(root: MangaSources.shared.root) + "\n" + source + "\n" + url
+    }
+
     /// Covers on a list: asks the source for their request headers in one call.
     public func prepareCovers(source: String, urls: [String]) async {
-        let missing = urls.filter { thumbnailRequests[source + "\n" + $0] == nil && !$0.isEmpty }
+        let missing = urls.filter { thumbnailRequests[thumbnailKey(source: source, url: $0)] == nil && !$0.isEmpty }
         guard !missing.isEmpty else { return }
         let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing)
         for url in missing {
-            let key = source + "\n" + url, value = answers[url] ?? (url, [:])
+            let key = thumbnailKey(source: source, url: url), value = answers[url] ?? (url, [:])
             if let previous = thumbnailRequests.removeValue(forKey: key) {
                 thumbnailBytes -= Self.thumbnailCost(key, previous)
                 thumbnailOrder.removeAll { $0 == key }
@@ -186,7 +193,7 @@ public actor MangaImages {
             return try await work.data(key: request.key, page: request.page) { try await ComicFiles.data(url) }
         }
         if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
-        let thumbnail = kind == .cover ? thumbnailRequests[source + "\n" + url] : nil
+        let thumbnail = kind == .cover ? thumbnailRequests[thumbnailKey(source: source, url: url)] : nil
         do {
             return try await fetch(request, source: source, url: url, kind: kind, comic: comic, chapter: chapter, keeps: keeps, thumbnail: thumbnail)
         } catch {
