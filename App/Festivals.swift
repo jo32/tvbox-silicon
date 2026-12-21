@@ -10,15 +10,27 @@ import TVCore
 
     /// The holiday on now for this build.
     private(set) var current: FestivalFeed.Festival?
-    /// Settings › Color Theme › Holiday Themes: whether the app wears a holiday's look while it lasts.
+    /// Settings › Color Theme › Holiday Themes: whether the app wears a holiday's look while it lasts. The viewer's own
+    /// choice once they make one; until then the holiday's `appTheme.platforms`, or on everywhere but the Mac.
     var dressesUp: Bool {
-        didSet {
-            guard dressesUp != oldValue else { return }
-            defaults.set(dressesUp, forKey: Keys.dressesUp)
+        get { savedDressesUp ?? wornByDefault }
+        set {
+            savedDressesUp = newValue
+            defaults.set(newValue, forKey: Keys.dressesUp)
             // Switched back on, it means this holiday too, even after a theme was picked over it.
-            if dressesUp { ColorThemes.shared.allowHoliday() }
+            if newValue { ColorThemes.shared.allowHoliday() }
             apply()
         }
+    }
+    private var savedDressesUp: Bool?
+    private var wornByDefault: Bool {
+        if let worn = current?.appTheme?.worn(on: build.platform) { return worn }
+        #if os(macOS)
+        // The Mac keeps its window theme unless the feed or the viewer asks for the holiday's.
+        return false
+        #else
+        return true
+        #endif
     }
     /// Settings › Color Theme › Holiday Page: where the holiday's page goes while it lasts.
     var placement: FestivalPlacement {
@@ -54,12 +66,7 @@ import TVCore
         build = .app(defaults: defaults, bundle: bundle)
         cache = FeedCache(name: "festivals", address: address, empty: FestivalFeed(festivals: []), defaults: defaults)
         feed = cache.feed
-        #if os(macOS)
-        // Keep the chosen window theme unless Holiday Themes was explicitly enabled.
-        dressesUp = defaults.bool(forKey: Keys.dressesUp)
-        #else
-        dressesUp = defaults.object(forKey: Keys.dressesUp) as? Bool ?? true
-        #endif
+        savedDressesUp = defaults.object(forKey: Keys.dressesUp) as? Bool
         hiddenShelves = defaults.stringArray(forKey: Keys.hiddenShelves) ?? []
         placement = defaults.string(forKey: Keys.placement).flatMap(FestivalPlacement.init(rawValue:)) ?? .first
         refresh()
@@ -67,6 +74,12 @@ import TVCore
 
     /// The holiday whose look the app wears now.
     var dressedStyle: FestivalFeed.Style? { dressesUp ? current?.style : nil }
+    /// Whether `theme`'s ornaments go over page backgrounds: always for a holiday theme the viewer picked, as the feed
+    /// says while the app wears the holiday's.
+    func drawsOrnaments(_ theme: ColorTheme) -> Bool {
+        guard ColorThemes.shared.holiday == theme, let current else { return true }
+        return current.appTheme?.ornaments != false
+    }
     /// Watch Now's holiday row, when Holiday Page puts it there, until the viewer hides it.
     var shelf: FestivalFeed.Festival? {
         guard placement == .watchNow else { return nil }
@@ -174,7 +187,7 @@ import TVCore
 
     /// Whether Watch Now should celebrate the holiday now: once a launch.
     func celebrates(_ festival: FestivalFeed.Festival) -> Bool {
-        guard dressesUp, !celebrated.contains(festival.id) else { return false }
+        guard dressesUp, festival.appTheme?.snowfall != false, !celebrated.contains(festival.id) else { return false }
         celebrated.insert(festival.id)
         return true
     }

@@ -3,6 +3,7 @@
     {
       "id": "2026-christmas",
       "style": "christmas",
+      "appTheme": { "platforms": ["ios", "tvos"], "ornaments": true, "snowfall": true },
       "title": {
         "en": "Merry Christmas",
         "zh-Hans": "圣诞快乐",
@@ -398,6 +399,7 @@
     {
       "id": "2027-new-year",
       "style": "newYear",
+      "appTheme": { "platforms": ["ios", "tvos"], "ornaments": true, "snowfall": true },
       "title": {
         "en": "Happy New Year",
         "zh-Hans": "新年快乐",
@@ -654,6 +656,7 @@
     {
       "id": "2027-spring-festival",
       "style": "springFestival",
+      "appTheme": { "platforms": ["ios", "tvos"], "ornaments": true, "snowfall": true },
       "title": {
         "en": "Happy Spring Festival",
         "zh-Hans": "春节快乐",

@@ -178,6 +178,9 @@ private func feed(_ json: String) throws -> FestivalFeed {
                     "\(festival.id): the app plays MP4 or MOV (HEVC with alpha for overlays), not \(item.video?.pathExtension ?? "")")
         }
         if let weather = festival.scene?.weather { #expect(["snow", "glitter", "embers", "none"].contains(weather), "\(festival.id): unknown weather") }
+        for platform in festival.appTheme?.platforms ?? [] {
+            #expect(FestivalFeed.AppTheme.platformNames.contains(platform), "\(festival.id): appTheme platform \(platform) is not ios, tvos or macos")
+        }
         if let art = festival.titleImage {
             #expect(art.url.values["en"] != nil, "\(festival.id): the title image needs an English (default) picture")
             #expect(art.url.values.values.allSatisfy { URL(string: $0)?.scheme == "https" }, "\(festival.id): title images need https")
@@ -192,4 +195,20 @@ private func feed(_ json: String) throws -> FestivalFeed {
             #expect(URL(string: offer.url)?.scheme != nil, "\(festival.id): offer \(offer.url) is not an address")
         }
     }
+}
+
+@Test func festivalSaysWhereTheAppWearsItsLook() throws {
+    let decoded = try feed("""
+    {"festivals": [
+      {"id": "a", "style": "christmas", "title": {"en": "Hi"}, "end": "2030-01-01",
+       "appTheme": {"platforms": ["ios", "macos"], "ornaments": false, "snowfall": false}},
+      {"id": "b", "style": "newYear", "title": {"en": "Hi"}, "end": "2030-01-01", "appTheme": {"platforms": []}},
+      {"id": "c", "style": "springFestival", "title": {"en": "Hi"}, "end": "2030-01-01", "appTheme": {}}]}
+    """)
+    let looks = decoded.festivals.map(\.appTheme)
+    #expect(looks[0]?.worn(on: "macos") == true && looks[0]?.worn(on: "tvos") == false)
+    #expect(looks[0]?.ornaments == false && looks[0]?.snowfall == false)
+    // An empty list is nowhere; no list leaves it to the app (everywhere but the Mac).
+    #expect(looks[1]?.worn(on: "ios") == false)
+    #expect(looks[2]?.worn(on: "ios") == nil && looks[2]?.ornaments == nil)
 }
