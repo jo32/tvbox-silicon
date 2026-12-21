@@ -142,20 +142,26 @@ struct MangaSourceBrowse: View {
     let revision: String
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
-    @State private var info: MangaSourceInfo?
+    @State private var loadedInfo: MangaSourceInfo?
+    @State private var infoRequest = UUID()
     @State private var failure: String?
     @State private var page = 0
     @State private var shelves: [MangaShelf] = []
-    @State private var loadingShelves = false
-    /// The explore page answered, so no shelves means it had none rather than that it hasn't loaded yet.
-    @State private var shelvesLoaded = false
+    @State private var shelfRequest: UUID?
+    private var loadingShelves: Bool { shelfRequest != nil }
     /// The explore page the shelves hold, so coming back to this tab does not fetch them again (#4711).
     @State private var loadedPage: Int?
-    @State private var shelfFailure: String?
+    @State private var shelfFailure: (page: Int, message: String)?
     /// The source (and its revision) the state above belongs to. This view keeps one identity across
     /// sources — it holds the switch menu, and tearing its host down while the menu dismisses froze
     /// the page — so a new source resets the state instead of rebuilding the view.
-    @State private var loadedSource: String?
+    private struct SourceID: Hashable {
+        let key: String
+        let revision: String
+    }
+    private var sourceID: SourceID { SourceID(key: source, revision: revision) }
+    @State private var loadedSource: SourceID?
+    private var info: MangaSourceInfo? { loadedSource == sourceID ? loadedInfo : nil }
 
     private var explorePinScope: String { PinnedTabs.scope(kind: "mangaExplore", owner: source) }
     /// The explore pages as (position, page) pairs — `page` selects and loads by the source's own index, which is
@@ -175,7 +181,7 @@ struct MangaSourceBrowse: View {
             #endif
             if let info {
                 content(info)
-            } else if let failure {
+            } else if loadedSource == sourceID, let failure {
                 EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure, action: L10n.text("Try Again")) {
                     Task { await load() }
                 }
@@ -186,29 +192,32 @@ struct MangaSourceBrowse: View {
         // Once per source: `.task` runs again each time the page shows, as on switching back to the Manga
         // tab, and refetching the source's info each time is the refresh the report sees (#4711; novels,
         // #4360). A different source, or the same one updated, resets and loads afresh.
-        .task(id: source + revision) {
-            if loadedSource == source + revision {
+        .task(id: sourceID) {
+            guard !Task.isCancelled else { return }
+            if loadedSource == sourceID {
                 // Already this source: only an info load that never answered (the tab was left
                 // mid-load) is asked again; a loaded or failed one stays (#4711).
                 if info == nil, failure == nil { await load() }
                 return
             }
-            loadedSource = source + revision
-            info = nil; failure = nil; page = 0
-            shelves = []; loadingShelves = false; shelvesLoaded = false; loadedPage = nil; shelfFailure = nil
+            loadedSource = sourceID
+            loadedInfo = nil; failure = nil; page = 0
+            shelves = []; shelfRequest = nil; loadedPage = nil; shelfFailure = nil
             await load()
         }
     }
 
     private func load() async {
-        let requested = source + revision
+        guard !Task.isCancelled, loadedSource == sourceID else { return }
+        let request = UUID()
+        infoRequest = request
         failure = nil
         do {
             let loaded = try await MangaRuntime.shared.info(source)
-            guard loadedSource == requested else { return }
-            info = loaded
+            guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
+            loadedInfo = loaded
         } catch {
-            guard loadedSource == requested, !Task.isCancelled else { return }
+            guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
             failure = error.mangaMessage
         }
         if page == 0, let info, let pin = store.pinnedTabs.firstPinned(Array(info.explore.enumerated()), scope: explorePinScope, id: { "\($0.offset)" }) {
@@ -319,24 +328,24 @@ struct MangaSourceBrowse: View {
             switch item.type {
             case "multiPartPage", "singlePageWithMultiPart":
                 VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
-                    if loadingShelves && shelves.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(40) }
-                    if let shelfFailure {
-                        EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: shelfFailure, action: L10n.text("Try Again")) {
+                    if loadingShelves && loadedPage != page { ProgressView().frame(maxWidth: .infinity).padding(40) }
+                    if let shelfFailure, shelfFailure.page == page {
+                        EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: shelfFailure.message, action: L10n.text("Try Again")) {
                             Task { await loadShelves() }
                         }
-                    } else if shelvesLoaded, shelves.isEmpty, !loadingShelves {
+                    } else if loadedPage == page, shelves.isEmpty {
                         // A page that parsed to nothing (the site sent another page, say) said nothing at all (#3851).
                         EmptyResults(symbol: "books.vertical", title: L10n.text("No Comics"))
                     }
-                    ForEach(shelves) { shelf in
+                    ForEach(loadedPage == page ? shelves : []) { shelf in
                         MangaShelfRow(title: info.text(shelf.title), comics: shelf.comics, route: shelfRoute(shelf, info))
                     }
                 }
                 .task(id: page) { await loadShelves() }
             case "mixed":
-                MangaMixedPage(source: source, page: page).id(source)
+                MangaMixedPage(source: source, page: page).id(sourceID).id(page)
             default:
-                MangaComicGrid(load: { cursor in try await MangaRuntime.shared.explore(source, page: page, cursor: cursor).page }, id: "\(source)-\(page)").id(source)
+                MangaComicGrid(load: { cursor in try await MangaRuntime.shared.explore(source, page: page, cursor: cursor).page }, id: "\(source)-\(page)").id(sourceID).id(page)
             }
         }
     }
@@ -344,23 +353,30 @@ struct MangaSourceBrowse: View {
     private func loadShelves() async {
         // The task runs again on every appearance; the page already held needs no refetch (#4711).
         // A failed load records nothing, so Try Again still retries.
-        let requested = page, requestedSource = source + revision
-        guard loadedPage != requested else { return }
-        loadingShelves = true; shelfFailure = nil; shelvesLoaded = false
-        defer { loadingShelves = false }
+        guard !Task.isCancelled, loadedSource == sourceID else { return }
+        let requested = page, request = UUID()
+        shelfFailure = nil
+        if loadedPage == requested {
+            shelfRequest = nil
+            return
+        }
+        shelfRequest = request
+        func current() -> Bool {
+            !Task.isCancelled && shelfRequest == request && loadedSource == sourceID && page == requested
+        }
+        defer { if current() { shelfRequest = nil } }
         do {
             let result = try await MangaRuntime.shared.explore(source, page: requested, cursor: nil)
-            guard loadedSource == requestedSource, page == requested else { return }
+            guard current() else { return }
             await MangaImages.shared.prepareCovers(source: source, urls: result.shelves.flatMap { $0.comics.map(\.cover) })
-            guard loadedSource == requestedSource, page == requested else { return }
+            guard current() else { return }
             shelves = result.shelves
-            shelvesLoaded = true
             loadedPage = requested
         } catch {
-            guard loadedSource == requestedSource, page == requested, !Task.isCancelled else { return }
+            guard current() else { return }
             // Not this page any more: going back to the page held before must fetch it again, not show
             // this failure as its shelves.
-            shelves = []; shelfFailure = error.mangaMessage; loadedPage = nil
+            shelves = []; shelfFailure = (requested, error.mangaMessage); loadedPage = nil
         }
     }
 }
