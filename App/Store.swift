@@ -2636,6 +2636,26 @@ import TVCore
         }
     }
 
+    /// Plays an episode of another season picked from the player's 选集 › Other Seasons (#7743), as the title page
+    /// plays one from the merged seasons list: under that season's title, so history and the next episode follow the
+    /// season picked. Returns nil on success, or the reason it could not be played.
+    @discardableResult
+    func playSeasonEpisode(_ episode: Episode, of video: Video, client: CatalogClient) async -> String? {
+        let playback = subscription.map { client.applying($0) } ?? client
+        do {
+            let resolved = try await playback.playback(episode)
+            guard !Task.isCancelled else { return nil }
+            playing = catalogChannel(resolved, video: video, episode: episode, client: playback)
+            return nil
+        } catch {
+            if error is CancellationError || Task.isCancelled { return nil }
+            Diagnostics.shared.failure("catalog", "season episode \(client.reportContext) flag=\(episode.flag)", error)
+            let reason = ErrorPresentation.reason(for: error)
+            episodeError = reason
+            return reason
+        }
+    }
+
     /// The other source being switched to from the player (`SourceTitleMatch.Candidate.id`), and why the last one didn't play.
     private(set) var switchingSource: String?
     var sourceSwitchError: String?
