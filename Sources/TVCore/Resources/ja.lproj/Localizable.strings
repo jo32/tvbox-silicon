@@ -4662,3 +4662,15 @@
 "Holiday Subscriptions" = "祝日のサブスクリプション";
 "Holiday Picks" = "祝日のおすすめ";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "クリスマス、新年、春節などの祝日のあいだ、アプリはその祝日の色と飾りになり、終わるとあなたのテーマに戻ります。下でテーマを選ぶと、次の祝日まで祝日のテーマはオフになります。";
+"All sources responded" = "すべてのソースが応答しました";
+"%lld sources not responding" = "%lld 件のソースが応答しません";
+"%lld live playlists not responding" = "%lld 件のライブ プレイリストが応答しません";
+"%lld sources and %lld live playlists not responding" = "%lld 件のソースと %lld 件のライブ プレイリストが応答しません";
+"No channels found" = "チャンネルが見つかりません";
+"Some items didn't respond" = "応答しない項目があります";
+"Sources Not Responding" = "応答しないソース";
+"Live Playlists Not Responding" = "応答しないライブ プレイリスト";
+"Import Valid Only (%lld)" = "有効な項目だけインポート（%lld）";
+"Import All (%lld)" = "すべてインポート（%lld）";
+"No Answer" = "応答なし";
+"Responding" = "応答あり";

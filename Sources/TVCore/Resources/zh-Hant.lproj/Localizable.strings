@@ -4660,3 +4660,15 @@
 "Holiday Subscriptions" = "節日訂閱";
 "Holiday Picks" = "節日片單";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "在聖誕、新年、新春等節日期間，App 會換上節日的配色和裝飾，節日過後恢復你的主題。在下方選擇一個主題，可在下個節日前關閉目前的節日主題。";
+"All sources responded" = "所有來源都有回應";
+"%lld sources not responding" = "%lld 個來源無回應";
+"%lld live playlists not responding" = "%lld 條直播線路無回應";
+"%lld sources and %lld live playlists not responding" = "%lld 個來源和 %lld 條直播線路無回應";
+"No channels found" = "沒有找到頻道";
+"Some items didn't respond" = "有項目沒有回應";
+"Sources Not Responding" = "無回應的來源";
+"Live Playlists Not Responding" = "無回應的直播線路";
+"Import Valid Only (%lld)" = "只匯入有效項（%lld）";
+"Import All (%lld)" = "全部匯入（%lld）";
+"No Answer" = "無回應";
+"Responding" = "有回應";

@@ -77,6 +77,9 @@ import TVCore
     /// The movies favorited from Discover (#2782).
     private(set) var followedTitles: FollowedTitles
     var importing = false
+    /// A subscription whose pre-import check found failing sources or live playlists (#3216), waiting for the
+    /// viewer to choose what to import. Shown as a review sheet by Add a Source.
+    var pendingImport: PendingImport?
     @ObservationIgnored private var sourceRefresh: Task<Void, Never>?
     var error: String?
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
@@ -968,7 +971,7 @@ import TVCore
     /// typed name does, and stays empty for a file.
     /// `group`: a group of the viewer's own (`SourceFolders`) that every source a subscription brings goes into, as if
     /// each were moved there from its menu. Chosen in Add a Source; ignored for what is not a subscription of sources.
-    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil) async {
+    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil, review: Bool = false) async {
         guard !importing else {
             // A refresh, restore or another import is running: say so instead of dropping the import
             // silently, which read as "Confirm does nothing" while the sheet dismissed as if it had
@@ -1002,15 +1005,18 @@ import TVCore
             switch try await http.subscriptionImport(url, fresh: true) {
             case .subscription(let value):
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
-                let entry = SubscriptionEntry(address: url.absoluteString, name: title)
-                if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
-                    subscriptions[index].enabled = true
-                    if !title.isEmpty { subscriptions[index].name = title }
-                } else { subscriptions.append(entry) }
-                keep(value, for: entry)
-                if let group { sourceFolders.move(value.sites, origin: value.origin, to: group) }
-                if persistsChanges { defaults.set(url.absoluteString, forKey: "subscriptionAddress") }
-                notice = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
+                // Check the sources and live playlists before importing (#3216). With failures found and `review`
+                // on (Add a Source), the viewer chooses in a review sheet; otherwise only what answered is imported,
+                // and a subscription where everything failed stays whole rather than importing nothing.
+                let report = await SubscriptionImportCheck.inspect(
+                    value, siteProbe: SubscriptionImportCheck.siteProbe(value, timeout: .seconds(SourceCheckDeadline.current)),
+                    liveProbe: SubscriptionImportCheck.liveProbe())
+                if report.hasFailures, review {
+                    pendingImport = PendingImport(value: value, report: report, title: title, address: url.absoluteString, group: group)
+                    return
+                }
+                let chosen = report.hasFailures ? SubscriptionImportCheck.selected(value, report: report, choice: .validOnly) : value
+                keepImported(chosen, title: title, url: url, group: group)
             case .directory(let entries):
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
                 subscriptions += added
@@ -1087,6 +1093,41 @@ import TVCore
     /// Adds a subscription, or one spider script, from a file the viewer picked. The file is copied
     /// into the app (see `ImportedFiles`) and then added like an address.
     func importSubscriptionFile(_ file: URL) async { await importSubscriptionFiles([file]) }
+
+    /// Keeps an imported subscription (#3216): adds or turns on its entry, files it into `group`, remembers its address
+    /// and says how many sources and live playlists came in.
+    private func keepImported(_ value: Subscription, title: String, url: URL, group: String?) {
+        let entry = SubscriptionEntry(address: url.absoluteString, name: title)
+        if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
+            subscriptions[index].enabled = true
+            if !title.isEmpty { subscriptions[index].name = title }
+        } else { subscriptions.append(entry) }
+        keep(value, for: entry)
+        if let group { sourceFolders.move(value.sites, origin: value.origin, to: group) }
+        if persistsChanges { defaults.set(url.absoluteString, forKey: "subscriptionAddress") }
+        notice = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
+    }
+
+    /// Imports the subscription the pre-import check held back (#3216): only the items that answered (and the skipped
+    /// ones), or everything.
+    func finishPendingImport(validOnly: Bool) {
+        guard let pending = pendingImport, let url = URL(string: pending.address) else { return }
+        pendingImport = nil
+        importing = true
+        defer { importing = false }
+        importError = nil; notice = nil
+        let value = SubscriptionImportCheck.selected(pending.value, report: pending.report, choice: validOnly ? .validOnly : .all)
+        keepImported(value, title: pending.title, url: url, group: pending.group)
+        subscriptionAddress = ""; subscriptionName = ""
+        saveSubscriptionList()
+        rebuildSubscription()
+    }
+
+    /// Leaves the subscription the pre-import check held back out of the library, without importing anything.
+    func cancelPendingImport() {
+        pendingImport = nil
+        subscriptionAddress = ""; subscriptionName = ""
+    }
 
     /// The file picker's answer. When the picker could not hand the files over, it says why instead of doing nothing
     /// (#3683: the picked script was ticked, Open closed the picker, and nothing was added or shown).
@@ -3045,4 +3086,14 @@ struct PlaybackCatalog {
 struct SyncedSubscription: Codable, Equatable, Sendable {
     var entry: SubscriptionEntry
     var rank: Int
+}
+
+/// A subscription whose pre-import check found failures (#3216), held for the viewer to choose what to import.
+struct PendingImport: Identifiable {
+    let id = UUID()
+    let value: Subscription
+    let report: SubscriptionImportCheck.Report
+    let title: String
+    let address: String
+    let group: String?
 }
