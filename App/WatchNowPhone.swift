@@ -15,16 +15,10 @@ struct WatchNowPhonePage: View {
     /// The bar's Clear history asking, as on the history page itself (#3520).
     @State private var confirmsDelete = false
 
-    /// The newest titles not finished yet, for the hero.
+    /// The newest titles Continue Watching lists, for the hero (#7932).
     private var upNext: [PlaybackHistoryEntry] {
         guard sections.contains(.upNext) else { return [] }
-        return Array(store.visibleHistory.filter { !$0.completed }.prefix(5))
-    }
-
-    /// iOS 26's tab bar is a floating glass capsule with its own material; before that the bar fell back to the
-    /// transparent scroll-edge appearance over the page's posters (#2254).
-    private var tabBarBackground: Visibility {
-        if #available(iOS 26, *) { .automatic } else { .visible }
+        return WatchNowQueue.upNext(store.visibleHistory)
     }
 
     var body: some View {
@@ -42,6 +36,8 @@ struct WatchNowPhonePage: View {
                             WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: heroHeight)
                         }
                         LazyVStack(alignment: .leading, spacing: 30) {
+                            // A holiday's greeting and picks lead the rows while it lasts.
+                            FestivalShelf()
                             rows { id in withAnimation(.smooth) { scroller.scrollTo(id, anchor: .top) } }
                         }
                     }
@@ -72,6 +68,7 @@ struct WatchNowPhonePage: View {
             #endif
             .task(id: entries.map(\.id)) { await hero.load(entries) }
         }
+        .festivalCelebration()
         #if os(macOS)
         // As Discover: no title, and no toolbar band without a hero either.
         .navigationTitle("")
@@ -83,7 +80,7 @@ struct WatchNowPhonePage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(entries.isEmpty ? .automatic : .hidden, for: .navigationBar)
-        .toolbarBackground(tabBarBackground, for: .tabBar)
+        .opaqueTabBar()
         .toolbarColorScheme(entries.isEmpty ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
         #endif
         .toolbar {

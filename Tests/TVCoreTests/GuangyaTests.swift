@@ -43,6 +43,19 @@ import Testing
         #expect(link.headers["Referer"] == GuangyaFiles.referer && link.headers["User-Agent"] == GuangyaFiles.userAgent)
     }
 
+    @Test func aLinkThatIgnoresRangesStreamsFromOneResponse() async throws {
+        GuangyaStub.reset()
+        let drive = GuangyaFiles(session: GuangyaStub.session, load: { GuangyaAccount(accessToken: "new", refreshToken: "r") })
+        let url = try await drive.stream("whole", name: "movie.mkv")
+        defer { CloudStreams.stop(url) }
+        let reader = try #require(await CloudStreams.remuxSource(for: url))
+        let end = Int64(GuangyaStub.video.count)
+        #expect(reader.length == end)
+        #expect(try await reader.read(at: end - 8, count: 8) == GuangyaStub.video.suffix(8))
+        #expect(try await reader.read(at: 0, count: 8) == GuangyaStub.video.prefix(8))
+        #expect(GuangyaStub.calls == ["whole"])
+    }
+
     @Test func aSignInThatCantBeRefreshedAsksForANewOne() async throws {
         GuangyaStub.reset()
         let gone = GuangyaSaved(GuangyaAccount(accessToken: "old", refreshToken: "revoked"))
@@ -84,6 +97,7 @@ final class GuangyaStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var log: [String] = []
     static var calls: [String] { lock.withLock { log } }
     static func reset() { lock.withLock { log = [] } }
+    static let video = Data([0x1A, 0x45, 0xDF, 0xA3]) + Data(repeating: 1, count: CloudByteStream.chunkSize + 8)
     static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [GuangyaStub.self]
@@ -114,12 +128,20 @@ final class GuangyaStub: URLProtocol, @unchecked Sendable {
                 ]]]
             } else { status = 401; answer = ["code": 117, "msg": "无效token"] }
         case "/nd.bizuserres.s/v1/get_res_download_url":
-            answer = bearer == "Bearer new" ? ["code": 0, "msg": "success", "data": ["signedURL": "https://cdn.guangya.test/v1?sign=1"]] : ["code": 117]
+            let path = body["fileId"] as? String == "whole" ? "whole" : "v1"
+            answer = bearer == "Bearer new" ? ["code": 0, "msg": "success", "data": ["signedURL": "https://cdn.guangya.test/\(path)?sign=1"]] : ["code": 117]
         case "/v1/auth/token":
             Self.lock.withLock { Self.log.append("token \(body["grant_type"] ?? "") \(body["refresh_token"] ?? "")") }
             if body["refresh_token"] as? String == "r1", body["client_id"] as? String == GuangyaFiles.clientID {
                 answer = ["access_token": "new", "refresh_token": "r2", "token_type": "Bearer", "expires_in": 7200]
             } else { status = 400; answer = ["error": "invalid_grant", "error_description": "Refresh token is invalid"] }
+        case "/whole":
+            Self.lock.withLock { Self.log.append("whole") }
+            headers = ["Content-Length": String(Self.video.count), "Content-Type": "video/x-matroska"]
+            client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!, cacheStoragePolicy: .notAllowed)
+            client.urlProtocol(self, didLoad: Self.video)
+            client.urlProtocolDidFinishLoading(self)
+            return
         default:
             guard request.value(forHTTPHeaderField: "Referer") == GuangyaFiles.referer else { headers = ["Content-Type": "text/plain"]; break }
             status = request.value(forHTTPHeaderField: "Range") == "bytes=0-0" ? 206 : 200

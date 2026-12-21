@@ -1,0 +1,834 @@
+{
+  "festivals": [
+    {
+      "id": "2026-christmas",
+      "style": "christmas",
+      "title": {
+        "en": "Merry Christmas",
+        "zh-Hans": "圣诞快乐",
+        "zh-Hant": "聖誕快樂",
+        "ja": "メリークリスマス",
+        "ko": "메리 크리스마스"
+      },
+      "subtitle": {
+        "en": "Cozy films, Christmas songs and holiday TV, picked by Yingxia",
+        "zh-Hans": "影匣为你挑选的温暖圣诞电影、圣诞歌和节日直播",
+        "zh-Hant": "影匣為你挑選的溫暖聖誕電影、聖誕歌和節日直播",
+        "ja": "影匣が選んだ、あたたかいクリスマス映画とクリスマスソング",
+        "ko": "잉샤가 고른 따뜻한 크리스마스 영화와 캐롤"
+      },
+      "picks": [
+        {
+          "tmdb": 771,
+          "type": "movie",
+          "title": {
+            "en": "Home Alone",
+            "zh-Hans": "小鬼当家",
+            "zh-Hant": "小鬼當家",
+            "ja": "ホーム・アローン"
+          },
+          "year": 1990,
+          "poster": "https://images.tmdb.org/t/p/w342/onTSipZ8R3bliBdKfPtsDuHTdlL.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/ih2xVgeMS8R5WUetYE8Mr9hVTlB.jpg"
+        },
+        {
+          "tmdb": 508,
+          "type": "movie",
+          "title": {
+            "en": "Love Actually",
+            "zh-Hans": "真爱至上",
+            "zh-Hant": "愛是您・愛是我",
+            "ja": "ラブ・アクチュアリー"
+          },
+          "year": 2003,
+          "poster": "https://images.tmdb.org/t/p/w342/7QPeVsr9rcFU9Gl90yg0gTOTpVv.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/xUWf5xX0AnZgAnYXAMk03zTbsef.jpg"
+        },
+        {
+          "tmdb": 10719,
+          "type": "movie",
+          "title": {
+            "en": "Elf",
+            "zh-Hans": "圣诞精灵",
+            "zh-Hant": "精靈總動員",
+            "ja": "エルフ 〜サンタの国からやってきた〜"
+          },
+          "year": 2003,
+          "poster": "https://images.tmdb.org/t/p/w342/oOleziEempUPu96jkGs0Pj6tKxj.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/5nhp41gx49vXjwXuDXJwQrRFsng.jpg"
+        },
+        {
+          "tmdb": 5255,
+          "type": "movie",
+          "title": {
+            "en": "The Polar Express",
+            "zh-Hans": "极地特快",
+            "zh-Hant": "北極特快車",
+            "ja": "ポーラー・エクスプレス"
+          },
+          "year": 2004,
+          "poster": "https://images.tmdb.org/t/p/w342/eOoCzH0MqeGr2taUZO4SwG416PF.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/jtOvTVlkF8TlaOq94oNXRc9u2yp.jpg"
+        },
+        {
+          "tmdb": 508965,
+          "type": "movie",
+          "title": {
+            "en": "Klaus",
+            "zh-Hans": "克劳斯：圣诞节的秘密",
+            "zh-Hant": "克勞斯：聖誕節的秘密",
+            "ja": "クロース"
+          },
+          "year": 2019,
+          "poster": "https://images.tmdb.org/t/p/w342/q125RHUDgR4gjwh1QkfYuJLYkL.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/cYQvXNPZLow73lhspVQ7CYlT3Mi.jpg"
+        },
+        {
+          "tmdb": 8871,
+          "type": "movie",
+          "title": {
+            "en": "How the Grinch Stole Christmas",
+            "zh-Hans": "圣诞怪杰",
+            "zh-Hant": "鬼靈精",
+            "ja": "グリンチ"
+          },
+          "year": 2000,
+          "poster": "https://images.tmdb.org/t/p/w342/1WZbbPApEivA421gCOluuzMMKCk.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/sy0vo1cmpKqwPRiMUiJ45jyLsX7.jpg"
+        },
+        {
+          "tmdb": 1581,
+          "type": "movie",
+          "title": {
+            "en": "The Holiday",
+            "zh-Hans": "恋爱假期",
+            "zh-Hant": "戀愛沒有假期",
+            "ja": "ホリデイ"
+          },
+          "year": 2006,
+          "poster": "https://images.tmdb.org/t/p/w342/h1ITOpvJN3Tw4Sy60w2QTfYMvdd.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/9Ebn8atCcGk5OZrx4xmoTobAxoh.jpg"
+        },
+        {
+          "tmdb": 1585,
+          "type": "movie",
+          "title": {
+            "en": "It's a Wonderful Life",
+            "zh-Hans": "生活多美好",
+            "zh-Hant": "風雲人物",
+            "ja": "素晴らしき哉、人生！"
+          },
+          "year": 1946,
+          "poster": "https://images.tmdb.org/t/p/w342/bSqt9rhDZx1Q7UZ86dBPKdNomp2.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/ch3lDc4xQ9MpsNEpnRhvR8PIxxK.jpg"
+        },
+        {
+          "tmdb": 51052,
+          "type": "movie",
+          "title": {
+            "en": "Arthur Christmas",
+            "zh-Hans": "亚瑟·圣诞",
+            "zh-Hant": "聖誕快遞",
+            "ja": "アーサー・クリスマスの大冒険"
+          },
+          "year": 2011,
+          "poster": "https://images.tmdb.org/t/p/w342/brELZkSbkLrcCXJ0xt5hQUMXhut.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/hwtYE4Gs0IsBnrJ0nTZItOXlz19.jpg"
+        },
+        {
+          "tmdb": 9479,
+          "type": "movie",
+          "title": {
+            "en": "The Nightmare Before Christmas",
+            "zh-Hans": "圣诞夜惊魂",
+            "zh-Hant": "聖誕夜驚魂",
+            "ja": "ナイトメアー・ビフォア・クリスマス"
+          },
+          "year": 1993,
+          "poster": "https://images.tmdb.org/t/p/w342/oQffRNjK8e19rF7xVYEN8ew0j7b.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/dSfrsjhqC6lYe7LYDYnzWeXZmEl.jpg"
+        },
+        {
+          "tmdb": 772,
+          "type": "movie",
+          "title": {
+            "en": "Home Alone 2: Lost in New York",
+            "zh-Hans": "小鬼当家2",
+            "zh-Hant": "小鬼當家2：紐約迷途記",
+            "ja": "ホーム・アローン2"
+          },
+          "year": 1992,
+          "poster": "https://images.tmdb.org/t/p/w342/uuitWHpJwxD1wruFl2nZHIb4UGN.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/8fnYJPoXxwAN4valDLgz2whMGTH.jpg"
+        },
+        {
+          "tmdb": 11948,
+          "type": "movie",
+          "title": {
+            "en": "Merry Christmas, Mr. Lawrence",
+            "zh-Hans": "战场上的快乐圣诞",
+            "zh-Hant": "俘虜",
+            "ja": "戦場のメリークリスマス"
+          },
+          "year": 1983,
+          "poster": "https://images.tmdb.org/t/p/w342/sKeZzN7sXPLRe5rRlOuoXsh1qPA.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/6NaWU3u3OwHMcEyNOLrXhFYr7Th.jpg"
+        },
+        {
+          "tmdb": 549053,
+          "type": "movie",
+          "title": {
+            "en": "Last Christmas",
+            "zh-Hans": "去年圣诞",
+            "zh-Hant": "去年聖誕節",
+            "ja": "ラスト・クリスマス"
+          },
+          "year": 2019,
+          "poster": "https://images.tmdb.org/t/p/w342/kDEjffiKgjuGo2DRzsqfjvW0CQh.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/qIjyBgsMDbpeEO3CJx7vxVn4KO8.jpg"
+        },
+        {
+          "tmdb": 527435,
+          "type": "movie",
+          "title": {
+            "en": "The Christmas Chronicles",
+            "zh-Hans": "拯救圣诞记",
+            "zh-Hant": "聖誕急救隊",
+            "ja": "クリスマス・クロニクル"
+          },
+          "year": 2018,
+          "poster": "https://images.tmdb.org/t/p/w342/5Il2EMSF2KecrUKZPuen6BZmaCP.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/zQVsXIPXU040BnFtBmzoOfYGcDu.jpg"
+        },
+        {
+          "tmdb": 562,
+          "type": "movie",
+          "title": {
+            "en": "Die Hard",
+            "zh-Hans": "虎胆龙威",
+            "zh-Hant": "終極警探",
+            "ja": "ダイ・ハード"
+          },
+          "year": 1988,
+          "poster": "https://images.tmdb.org/t/p/w342/7Bjd8kfmDSOzpmhySpEhkUyK2oH.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/bvk2AAH64lP2YZs02Q3jskfHT8j.jpg"
+        }
+      ],
+      "live": [
+        {
+          "name": "CCTV-6"
+        },
+        {
+          "name": "CCTV-15"
+        }
+      ],
+      "music": [
+        {
+          "title": "All I Want for Christmas Is You",
+          "artists": [
+            "Mariah Carey"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/c6/b7/27/c6b727f7-3a32-6b43-cee2-05bb71daf1cf/dj.itfmdeif.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Last Christmas",
+          "artists": [
+            "Wham!"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/47/55/0c/47550cd6-7ef5-bf86-c194-c7695d63c759/dj.xuditatj.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Jingle Bell Rock",
+          "artists": [
+            "Bobby Helms"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ef/1a/c2/ef1ac2d5-7f9e-fa8b-3f9c-5cac6a56a1ca/24UMGIM45455.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Santa Tell Me",
+          "artists": [
+            "Ariana Grande"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/f7/3f/e6/f73fe688-8f4a-3d7b-1394-9e1997f27b99/15UMGIM78630.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "It's Beginning to Look a Lot Like Christmas",
+          "artists": [
+            "Michael Bublé"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/37/2d/6e/372d6e16-7a32-91f0-1a03-0f2d9dbe389e/093624942788.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Rockin' Around the Christmas Tree",
+          "artists": [
+            "Brenda Lee"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/d4/ea/6b/d4ea6b89-f9ac-f476-270d-66931315bc4c/06UMGIM02727.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Feliz Navidad",
+          "artists": [
+            "José Feliciano"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/cf/a7/f8/cfa7f807-e9a6-758d-97e0-f1cd843b5a20/mzi.vcbwvmqu.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Let It Snow! Let It Snow! Let It Snow!",
+          "artists": [
+            "Dean Martin"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6d/32/de/6d32de28-bb37-dc40-7df4-8b103a00b41a/196874716779.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Mistletoe",
+          "artists": [
+            "Justin Bieber"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/71/b9/49/71b9493c-57d3-c2dc-0ef0-d38417d7e937/11UMGIM34123.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Underneath the Tree",
+          "artists": [
+            "Kelly Clarkson"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/ee/40/2d/ee402d50-4a55-bcbe-b71c-6690784d4d37/886444201209.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "圣诞结",
+          "artists": [
+            "陈奕迅"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/56/e6/66/56e6661d-e570-782f-fbc8-e7b12e38f1a7/EEG3035V1-_-.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "クリスマス・イブ",
+          "artists": [
+            "山下達郎"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/47/73/9c/47739cae-c18c-4ab6-1a47-1c46c8ba3153/4547366593389.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Merry Christmas Mr. Lawrence",
+          "artists": [
+            "坂本龍一"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/7b/a2/ce/7ba2ce4d-a220-9715-7704-b11efff6a1be/881036000000_cover.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "White Christmas",
+          "artists": [
+            "Bing Crosby"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/22/42/2c224295-e7da-4b7b-82e2-841f659ba4a0/17UM1IM15005.rgb.jpg/600x600bb.jpg"
+        }
+      ],
+      "start": "2026-12-20T00:00:00+08:00",
+      "end": "2026-12-27T00:00:00+08:00"
+    },
+    {
+      "id": "2027-new-year",
+      "style": "newYear",
+      "title": {
+        "en": "Happy New Year",
+        "zh-Hans": "新年快乐",
+        "zh-Hant": "新年快樂",
+        "ja": "あけましておめでとう",
+        "ko": "새해 복 많이 받으세요"
+      },
+      "subtitle": {
+        "en": "Ring in 2027 with New Year's Eve classics and Chinese New Year comedies",
+        "zh-Hans": "跨年夜经典与贺岁喜剧，陪你迎接 2027",
+        "zh-Hant": "跨年夜經典與賀歲喜劇，陪你迎接 2027",
+        "ja": "大晦日の名作と賀歳コメディで 2027 年を迎えよう",
+        "ko": "송년 명작과 중국 신년 코미디로 2027년을 맞이하세요"
+      },
+      "picks": [
+        {
+          "tmdb": 639,
+          "type": "movie",
+          "title": {
+            "en": "When Harry Met Sally...",
+            "zh-Hans": "当哈利遇到莎莉",
+            "zh-Hant": "當哈利碰上莎莉",
+            "ja": "恋人たちの予感"
+          },
+          "year": 1989,
+          "poster": "https://images.tmdb.org/t/p/w342/rFOiFUhTMtDetqCGClC9PIgnC1P.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/dbdegCWeD4iK5LXxSBjGdIRsVXS.jpg"
+        },
+        {
+          "tmdb": 122906,
+          "type": "movie",
+          "title": {
+            "en": "About Time",
+            "zh-Hans": "时空恋旅人",
+            "zh-Hant": "真愛每一天",
+            "ja": "アバウト・タイム ～愛おしい時間について～"
+          },
+          "year": 2013,
+          "poster": "https://images.tmdb.org/t/p/w342/ls6zswrOZVhCXQBh96DlbnLBajM.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/fUmbOLgASynNe4nSoLCciMyC17t.jpg"
+        },
+        {
+          "tmdb": 284,
+          "type": "movie",
+          "title": {
+            "en": "The Apartment",
+            "zh-Hans": "桃色公寓",
+            "zh-Hant": "公寓春光",
+            "ja": "アパートの鍵貸します"
+          },
+          "year": 1960,
+          "poster": "https://images.tmdb.org/t/p/w342/hhSRt1KKfRT0yEhEtRW3qp31JFU.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/vRTKNKNWLZ22fAgPa5kY8wT2b1F.jpg"
+        },
+        {
+          "tmdb": 634,
+          "type": "movie",
+          "title": {
+            "en": "Bridget Jones's Diary",
+            "zh-Hans": "BJ单身日记",
+            "zh-Hant": "BJ單身日記",
+            "ja": "ブリジット・ジョーンズの日記"
+          },
+          "year": 2001,
+          "poster": "https://images.tmdb.org/t/p/w342/olMTi7uCaec9Yr3Ar07D2SIja1G.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/9rSpxsMhG1FnFtUDdvSAXdtLtb3.jpg"
+        },
+        {
+          "tmdb": 62838,
+          "type": "movie",
+          "title": {
+            "en": "New Year's Eve",
+            "zh-Hans": "新年前夜",
+            "zh-Hant": "101次新年快樂",
+            "ja": "ニューイヤーズ・イブ"
+          },
+          "year": 2011,
+          "poster": "https://images.tmdb.org/t/p/w342/TroWD1BdcLEL7Ycqv4kkCRw7KJ.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/ryci9wQygdRfeElrSEbYxkHHget.jpg"
+        },
+        {
+          "tmdb": 79279,
+          "type": "movie",
+          "title": {
+            "en": "The Dream Factory",
+            "zh-Hans": "甲方乙方",
+            "zh-Hant": "甲方乙方",
+            "ja": "甲方乙方"
+          },
+          "year": 1997,
+          "poster": "https://images.tmdb.org/t/p/w342/yym0N7KLhHwVvaZuXhP16Ruy9dJ.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/hjxfWQq4cdR28kQ7jTcEgEHeuHr.jpg"
+        },
+        {
+          "tmdb": 126545,
+          "type": "movie",
+          "title": {
+            "en": "Be There or Be Square",
+            "zh-Hans": "不见不散",
+            "zh-Hant": "不見不散",
+            "ja": "不见不散"
+          },
+          "year": 1998,
+          "poster": "https://images.tmdb.org/t/p/w342/wb0l1Zfz7fb7csInp53JmZnKBE6.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/5LXSry3VSeqJcKVCIGaTwtLAmu5.jpg"
+        },
+        {
+          "tmdb": 18232,
+          "type": "movie",
+          "title": {
+            "en": "If You Are the One",
+            "zh-Hans": "非诚勿扰",
+            "zh-Hant": "非誠勿擾",
+            "ja": "狙った恋の落とし方。"
+          },
+          "year": 2008,
+          "poster": "https://images.tmdb.org/t/p/w342/6Q3l0P80QimQpzYVydNeIeEmLUL.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/sKGUTAtvGYT5e5fjIAI0egrjOZs.jpg"
+        },
+        {
+          "tmdb": 60145,
+          "type": "movie",
+          "title": {
+            "en": "All's Well, Ends Well",
+            "zh-Hans": "家有喜事",
+            "zh-Hant": "家有囍事",
+            "ja": "家有囍事"
+          },
+          "year": 1992,
+          "poster": "https://images.tmdb.org/t/p/w342/7vqawj5XGNoS8keApfJkxh1PzdW.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/f15Xz57oZ40Omjjs2fVFzoQasyG.jpg"
+        },
+        {
+          "tmdb": 51533,
+          "type": "movie",
+          "title": {
+            "en": "Let the Bullets Fly",
+            "zh-Hans": "让子弹飞",
+            "zh-Hant": "讓子彈飛",
+            "ja": "さらば復讐の狼たちよ"
+          },
+          "year": 2010,
+          "poster": "https://images.tmdb.org/t/p/w342/pkwBO3XkQLhgb31vl5ZwmGC5meT.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/wQEVpkMlMTTOQLLxf5bwKsyEwKD.jpg"
+        },
+        {
+          "tmdb": 9470,
+          "type": "movie",
+          "title": {
+            "en": "Kung Fu Hustle",
+            "zh-Hans": "功夫",
+            "zh-Hant": "功夫",
+            "ja": "カンフーハッスル"
+          },
+          "year": 2004,
+          "poster": "https://images.tmdb.org/t/p/w342/exbyTbrvRUDKN2mcNEuVor4VFQW.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/qKNFMQ1BKFkwbnxqavPRMwonaHq.jpg"
+        },
+        {
+          "tmdb": 508442,
+          "type": "movie",
+          "title": {
+            "en": "Soul",
+            "zh-Hans": "心灵奇旅",
+            "zh-Hant": "靈魂急轉彎",
+            "ja": "ソウルフル・ワールド"
+          },
+          "year": 2020,
+          "poster": "https://images.tmdb.org/t/p/w342/hm58Jw4Lw8OIeECIq5qyPYhAeRJ.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/rQaHA74pevnGsxcKGaoZVGWe9TC.jpg"
+        }
+      ],
+      "live": [
+        {
+          "name": "湖南卫视"
+        },
+        {
+          "name": "浙江卫视"
+        },
+        {
+          "name": "东方卫视"
+        },
+        {
+          "name": "江苏卫视"
+        },
+        {
+          "name": "北京卫视"
+        },
+        {
+          "name": "东南卫视"
+        }
+      ],
+      "music": [
+        {
+          "title": "Happy New Year",
+          "artists": [
+            "ABBA"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/03/bb/30/03bb30c3-e87f-d935-3906-2c44d6cc440e/14UMGIM07613.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "New Year's Day",
+          "artists": [
+            "Taylor Swift"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/eb/e6/06/ebe606da-e00f-82d3-47f3-b79904eed541/17UM1IM24651.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "What Are You Doing New Year's Eve?",
+          "artists": [
+            "Ella Fitzgerald"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/b6/0b/c0/b60bc03c-e899-8bf7-0632-8067aa00795b/06UMGIM12344.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Auld Lang Syne (The New Year's Anthem)",
+          "artists": [
+            "Mariah Carey"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/06/65/46/06654617-67c9-cb45-824f-af8d9f201e1c/00602527605128.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "Celebration",
+          "artists": [
+            "Kool & The Gang"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/ad/28/93/ad2893b3-364e-70d4-96df-e991092fc562/06UMGIM01158.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "New Year's Day",
+          "artists": [
+            "U2"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/6b/0a/0d/6b0a0d5b-2831-06e9-3471-3befad197c1d/17UMGIM87714.rgb.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "明年今日",
+          "artists": [
+            "陈奕迅"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music4/v4/1b/fd/52/1bfd52f1-8fe8-9407-d459-0ec38092dca8/eason_cover.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "倒数",
+          "artists": [
+            "邓紫棋"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/55/0a/ed/550aedc0-c4dd-710d-f500-7fb682646ea0/192562834923.jpg/600x600bb.jpg"
+        }
+      ],
+      "start": "2026-12-30T00:00:00+08:00",
+      "end": "2027-01-04T00:00:00+08:00"
+    },
+    {
+      "id": "2027-spring-festival",
+      "style": "springFestival",
+      "title": {
+        "en": "Happy Spring Festival",
+        "zh-Hans": "春节快乐",
+        "zh-Hant": "新春快樂",
+        "ja": "春節おめでとう",
+        "ko": "행복한 춘절 보내세요"
+      },
+      "subtitle": {
+        "en": "Lunar New Year blockbusters for the whole family",
+        "zh-Hans": "阔家欢的春节档大片",
+        "zh-Hant": "闔家歡的春節檔大片",
+        "ja": "家族で楽しむ春節の大作",
+        "ko": "온 가족이 함께 보는 춘절 블록버스터"
+      },
+      "picks": [
+        {
+          "tmdb": 758891,
+          "type": "movie",
+          "title": {
+            "en": "Hi, Mom",
+            "zh-Hans": "你好，李焕英",
+            "zh-Hant": "你好，李煥英",
+            "ja": "こんにちは、私のお母さん"
+          },
+          "year": 2021,
+          "poster": "https://images.tmdb.org/t/p/w342/uklXx8E5k2IafJVCCuB5DoMMjhX.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/3UIAPRd4uu1IuYy8I3VfE55mdTd.jpg"
+        },
+        {
+          "tmdb": 535167,
+          "type": "movie",
+          "title": {
+            "en": "The Wandering Earth",
+            "zh-Hans": "流浪地球",
+            "zh-Hant": "流浪地球",
+            "ja": "流転の地球"
+          },
+          "year": 2019,
+          "poster": "https://images.tmdb.org/t/p/w342/z3MXFdFjrYmoxOEFgE1wuphwo2a.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/wIrqeoJHYtZmneqIufPtcOHMjOg.jpg"
+        },
+        {
+          "tmdb": 980477,
+          "type": "movie",
+          "title": {
+            "en": "Ne Zha 2",
+            "zh-Hans": "哪吒之魔童闹海",
+            "zh-Hant": "哪吒之魔童鬧海",
+            "ja": "ナタ 魔童の大暴れ"
+          },
+          "year": 2025,
+          "poster": "https://images.tmdb.org/t/p/w342/fcs5AdCKliQaQgXsPS9kDejamIJ.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/gd9kxeEEONj5SECs4GA8Ddn3czI.jpg"
+        },
+        {
+          "tmdb": 1066298,
+          "type": "movie",
+          "title": {
+            "en": "Full River Red",
+            "zh-Hans": "满江红",
+            "zh-Hant": "滿江紅",
+            "ja": "満江紅／マンジャンホン"
+          },
+          "year": 2023,
+          "poster": "https://images.tmdb.org/t/p/w342/kOoxkXTYTi4OipM5G97gK9jnYIk.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/lY6RkqchljFAS7MrylH4l1nGXIU.jpg"
+        },
+        {
+          "tmdb": 575219,
+          "type": "movie",
+          "title": {
+            "en": "Pegasus",
+            "zh-Hans": "飞驰人生",
+            "zh-Hant": "飛馳人生",
+            "ja": "Pegasus"
+          },
+          "year": 2019,
+          "poster": "https://images.tmdb.org/t/p/w342/kBKD2ZbtwNkNGWJiUj9ojKNytm7.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/smCOdLvDR54fDRStUXnxZrP9I7B.jpg"
+        },
+        {
+          "tmdb": 1229349,
+          "type": "movie",
+          "title": {
+            "en": "YOLO",
+            "zh-Hans": "热辣滚烫",
+            "zh-Hant": "熱辣滾燙",
+            "ja": "YOLO 百元の恋"
+          },
+          "year": 2024,
+          "poster": "https://images.tmdb.org/t/p/w342/eD1mfjEeDUOAAsptZjQA6skrdJy.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/iBlOUre9b1H4qbfOOClmuYEVnl4.jpg"
+        },
+        {
+          "tmdb": 505513,
+          "type": "movie",
+          "title": {
+            "en": "Detective Chinatown 2",
+            "zh-Hans": "唐人街探案2",
+            "zh-Hant": "唐人街探案2",
+            "ja": "唐人街探偵 NEW YORK MISSION"
+          },
+          "year": 2018,
+          "poster": "https://images.tmdb.org/t/p/w342/p88dG7zfvne14Fn2UHFa2lqijyE.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/2PtF8iqJyac3waFfwNPaCnLrOUn.jpg"
+        },
+        {
+          "tmdb": 574037,
+          "type": "movie",
+          "title": {
+            "en": "Crazy Alien",
+            "zh-Hans": "疯狂的外星人",
+            "zh-Hant": "瘋狂的外星人",
+            "ja": "疯狂的外星人"
+          },
+          "year": 2019,
+          "poster": "https://images.tmdb.org/t/p/w342/iprWK6Re8AwX0gayJh7nMZQ2VkT.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/t15RIL1LY62XsJN8Qnc8NHGro7H.jpg"
+        },
+        {
+          "tmdb": 60145,
+          "type": "movie",
+          "title": {
+            "en": "All's Well, Ends Well",
+            "zh-Hans": "家有喜事",
+            "zh-Hant": "家有囍事",
+            "ja": "家有囍事"
+          },
+          "year": 1992,
+          "poster": "https://images.tmdb.org/t/p/w342/7vqawj5XGNoS8keApfJkxh1PzdW.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/f15Xz57oZ40Omjjs2fVFzoQasyG.jpg"
+        },
+        {
+          "tmdb": 53168,
+          "type": "movie",
+          "title": {
+            "en": "King of Comedy",
+            "zh-Hans": "喜剧之王",
+            "zh-Hant": "喜劇之王",
+            "ja": "喜劇王"
+          },
+          "year": 1999,
+          "poster": "https://images.tmdb.org/t/p/w342/dmJWvKNgeCrIwJH6AapdSMiZHop.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/n0bleUycxAsw4tg5fBTijnFrRN2.jpg"
+        },
+        {
+          "tmdb": 615453,
+          "type": "movie",
+          "title": {
+            "en": "Ne Zha",
+            "zh-Hans": "哪吒之魔童降世",
+            "zh-Hant": "哪吒之魔童降世",
+            "ja": "ナタ～魔童降臨～"
+          },
+          "year": 2019,
+          "poster": "https://images.tmdb.org/t/p/w342/phM9bb6s9c60LA8qwsdk7U1N2cS.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/k1pJslKr4aDayw9kWwWnlC3MIP3.jpg"
+        },
+        {
+          "tmdb": 842675,
+          "type": "movie",
+          "title": {
+            "en": "The Wandering Earth II",
+            "zh-Hans": "流浪地球2",
+            "zh-Hant": "流浪地球2",
+            "ja": "流転の地球 -太陽系脱出計画-"
+          },
+          "year": 2023,
+          "poster": "https://images.tmdb.org/t/p/w342/jAZzFYS36UFT0SKhKVmEY7qShal.jpg",
+          "backdrop": "https://images.tmdb.org/t/p/w780/94cS0mzODEoNIXFT7nhPcI8V4IJ.jpg"
+        }
+      ],
+      "live": [
+        {
+          "name": "CCTV-1"
+        },
+        {
+          "name": "CCTV-3"
+        },
+        {
+          "name": "CCTV-4"
+        },
+        {
+          "name": "北京卫视"
+        },
+        {
+          "name": "东方卫视"
+        },
+        {
+          "name": "湖南卫视"
+        }
+      ],
+      "music": [
+        {
+          "title": "恭喜发财",
+          "artists": [
+            "刘德华"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music118/v4/d2/72/c0/d272c037-15fc-e5f1-8a6c-5b5e2fa0f723/646492897355.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "好运来",
+          "artists": [
+            "祖海"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/f9/28/7a/f9287a05-ec24-2a5d-189d-1357024080bf/4711099657377.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "好日子",
+          "artists": [
+            "宋祖英"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ab/2a/55/ab2a5544-2c79-dfa4-8898-ac603b69518a/4896010480828.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "难忘今宵",
+          "artists": [
+            "李谷一"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/77/e4/8e/77e48eb9-0929-3e56-9492-43b1e3312749/cover.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "常回家看看",
+          "artists": [
+            "陈红"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/ad/73/ec/ad73ec5e-3d0f-6204-2539-011f6b776df7/4711099674473.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "恭喜恭喜",
+          "artists": [
+            "姚莉"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/4f/87/45/4f874535-cfd2-297e-6bb5-c2e9887397ce/cover.jpg/600x600bb.jpg"
+        },
+        {
+          "title": "喜刷刷",
+          "artists": [
+            "噢买尬"
+          ],
+          "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/89/63/5a/89635ad6-57d9-c98b-0080-7ec77a33151c/4894965113839.jpg/600x600bb.jpg"
+        }
+      ],
+      "start": "2027-02-03T00:00:00+08:00",
+      "end": "2027-02-21T00:00:00+08:00"
+    }
+  ]
+}

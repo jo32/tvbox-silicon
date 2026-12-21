@@ -11,10 +11,10 @@ struct WatchNowTVPage: View {
     let sections: Set<HomeSection>
     @State private var hero = WatchNowHeroState()
 
-    /// The newest titles not finished yet, for the hero.
+    /// The newest titles Continue Watching lists, for the hero (#7932).
     private var upNext: [PlaybackHistoryEntry] {
         guard sections.contains(.upNext) else { return [] }
-        return Array(store.visibleHistory.filter { !$0.completed }.prefix(5))
+        return WatchNowQueue.upNext(store.visibleHistory)
     }
 
     var body: some View {
@@ -29,6 +29,8 @@ struct WatchNowTVPage: View {
                             if !entries.isEmpty {
                                 WatchNowTVHero(entries: entries, state: hero).frame(width: proxy.size.width, height: heroHeight)
                             }
+                            // A holiday's greeting and picks lead the rows while it lasts.
+                            FestivalShelf()
                             rows
                         }
                         // Without the hero (nothing watched yet) the first row would sit under the sidebar's Watch Now
@@ -54,6 +56,7 @@ struct WatchNowTVPage: View {
             }
             .task(id: entries.map(\.id)) { await hero.load(entries) }
         }
+        .festivalCelebration()
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()

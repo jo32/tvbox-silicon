@@ -7,7 +7,7 @@ public struct MessageFeed: Codable, Sendable, Equatable {
     public var messages: [Message]
     public init(messages: [Message]) { self.messages = messages }
 
-    public struct Message: Codable, Sendable, Equatable, Identifiable {
+    public struct Message: Codable, Sendable, Equatable, Identifiable, FeedAudience {
         /// Never reuse one: a device remembers the IDs it has shown.
         public var id: String
         public var title: LocalizedText
@@ -38,20 +38,7 @@ public struct MessageFeed: Codable, Sendable, Equatable {
             self.minBuild = minBuild; self.maxBuild = maxBuild; self.start = start; self.end = end
         }
 
-        /// Whether this build should show the message at `now`. A time that doesn't parse hides it.
-        public func applies(to build: Build, at now: Date = Date()) -> Bool {
-            if let platforms, !platforms.contains(build.platform) { return false }
-            if let channels, !channels.contains(build.appStore ? "appstore" : "direct") { return false }
-            let version = AppVersion(build.version)
-            if let minVersion, version < AppVersion(minVersion) { return false }
-            if let maxVersion, version > AppVersion(maxVersion) { return false }
-            if let minBuild, build.number < minBuild { return false }
-            if let maxBuild, build.number > maxBuild { return false }
-            if let start { guard let date = Self.date(start), now >= date else { return false } }
-            if let end { guard let date = Self.date(end), now < date else { return false } }
-            return true
-        }
-
+        /// When a `start` or `end` is: an ISO 8601 time, or a date (UTC).
         public static func date(_ text: String) -> Date? {
             let formatter = ISO8601DateFormatter()
             if let date = formatter.date(from: text) { return date }
@@ -84,22 +71,10 @@ public struct MessageFeed: Codable, Sendable, Equatable {
         public init(etag: String? = nil, lastModified: String? = nil) { self.etag = etag; self.lastModified = lastModified }
     }
 
-    public enum Fetched: Sendable, Equatable {
-        /// The copy behind the validator that was sent is still current.
-        case unchanged
-        case changed(MessageFeed, Validator)
-    }
+    public typealias Fetched = FeedFile<MessageFeed>.Fetched
 
     /// Reads the feed, or only learns that the copy `known` names is still current.
     public static func fetch(_ url: URL = address, ifChangedFrom known: Validator? = nil, session: URLSession = .shared) async throws -> Fetched {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        if let etag = known?.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
-        if let lastModified = known?.lastModified { request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since") }
-        let (data, response) = try await session.data(for: request)
-        let http = response as? HTTPURLResponse
-        if http?.statusCode == 304 { return .unchanged }
-        if let http, !(200..<300).contains(http.statusCode) { throw TVError.http(http.statusCode) }
-        let feed = try JSONDecoder().decode(MessageFeed.self, from: data)
-        return .changed(feed, Validator(etag: http?.value(forHTTPHeaderField: "ETag"), lastModified: http?.value(forHTTPHeaderField: "Last-Modified")))
+        try await FeedFile<MessageFeed>.fetch(url, ifChangedFrom: known, session: session)
     }
 }

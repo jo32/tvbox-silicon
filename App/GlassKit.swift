@@ -331,6 +331,12 @@ extension View {
     #endif
 
     #if os(iOS)
+    /// Keep the canvas from `blendingTabBar` visible at the scroll edge so posters don't show through
+    /// the tab bar (#2254, #8378). The floating bar on iOS 26 has its own material.
+    @ViewBuilder func opaqueTabBar() -> some View {
+        if #available(iOS 26, *) { self } else { toolbarBackground(.visible, for: .tabBar) }
+    }
+
     /// iOS 26: the tab bar shrinks to the current tab while scrolling down, unless switched off in Settings.
     @ViewBuilder func minimizesTabBarOnScroll(_ enabled: Bool) -> some View {
         if #available(iOS 26, *) { tabBarMinimizeBehavior(enabled ? .onScrollDown : .never) } else { self }
@@ -721,8 +727,12 @@ struct Backdrop: View {
         return Color(light: light, dark: dark)
     }
     var body: some View {
-        // Flat canvas in the colour theme (Classic: navy / cool white); artwork supplies the rest of the colour.
-        ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark).ignoresSafeArea()
+        // Flat canvas in the colour theme (Classic: navy / cool white); artwork supplies the rest of the colour. A
+        // holiday theme scatters its ornaments over it.
+        let theme = ColorThemes.shared.current
+        ThemeCanvas(palette: theme.palette, dark: scheme == .dark)
+            .overlay { if let festival = theme.festival { FestivalOrnaments(style: festival, dark: scheme == .dark) } }
+            .ignoresSafeArea()
     }
 }
 
@@ -1058,10 +1068,16 @@ struct StatusNotice: View {
     let text: String
     var symbol: String = "exclamationmark.triangle.fill"
     var tint: Color = Brand.amber
+    /// A chevron at the end, for a notice that opens the details.
+    var disclosure = false
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol).foregroundStyle(tint)
             Text(text).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+            if disclosure {
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
         }
         .font(.subheadline)
         .frame(maxWidth: .infinity, alignment: .leading)

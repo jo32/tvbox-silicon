@@ -11,6 +11,19 @@ import MediaPlayer
 #endif
 import TVCore
 
+extension Store {
+    /// A video parked in Picture in Picture still needs its source and Now Playing after its screen closes (#8375).
+    var videoFloats: Bool {
+        #if os(iOS)
+        FloatingPlayback.shared.parked != nil
+        #elseif os(tvOS)
+        TVFloatingPlayback.shared.parked != nil
+        #else
+        false
+        #endif
+    }
+}
+
 struct PicturePresentation: Equatable {
     var fill = VideoFill.fit
     var aspect = PictureAspect.original
@@ -2497,6 +2510,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             target.collectionBehavior = [.fullScreenPrimary]
             target.backgroundColor = .black
             target.titlebarAppearsTransparent = true
+            // No separator line under the title bar: in full screen it read as a black strip across the top (#8309).
+            target.titlebarSeparatorStyle = .none
             target.titleVisibility = .hidden
             target.isMovableByWindowBackground = true
             target.center()
@@ -2574,6 +2589,16 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     }
 
     func windowWillStartLiveResize(_ notification: Notification) { window?.startsDrag() }
+
+    /// Full screen is the picture alone: the menu bar and the title bar slide away until the pointer
+    /// reaches the top, instead of leaving a black strip across it (#8309).
+    func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions {
+        var options = proposedOptions
+        options.remove(.hideMenuBar)
+        if options.contains(.hideDock) { options.remove(.autoHideDock) }
+        else { options.insert(.autoHideDock) }
+        return options.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
+    }
 
     func windowDidExitFullScreen(_ notification: Notification) {
         if pipWindow.didExitFullScreen() == .hideWindow { window?.orderOut(nil) }
@@ -4256,10 +4281,25 @@ extension Store {
     session.catalogDanmaku.enabled = UserDefaults.standard.object(forKey: DanmakuPreference.key) == nil
         || UserDefaults.standard.bool(forKey: DanmakuPreference.key)
     if !resuming { session.start(channel, livePlaylist: store.liveLineup?.position(of: channel) != nil) }
-    session.onPlaybackEnded = { [weak store] in
+    session.onPlaybackEnded = { [weak store, weak session] in
         guard channel.replay == nil, let store, store.autoPlayNext else { return }
-        if let file = store.nextFile(after: channel) { store.playing = file }
-        else if let next = store.nextEpisode(after: channel) { store.selectEpisode(next, from: channel) }
+        let file = store.nextFile(after: channel)
+        let next = store.nextEpisode(after: channel)
+        #if os(tvOS)
+        let leaves = session?.isLive == false && store.playing == channel && store.catalog(for: channel).map { catalog in
+            channel.historyContext?.episode(in: catalog.playlist.episodes) != nil
+        } == true
+        #else
+        let leaves = false
+        #endif
+        switch PlaybackEnd.decision(hasNextFile: file != nil, hasNextEpisode: next != nil,
+                                    autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves) {
+        case .nextFile: if let file { store.playing = file }
+        case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
+        // Apple TV: the last episode ended, so return to the page the player opened from (the detail page, #8293).
+        case .exit: store.playing = nil
+        case .stay: break
+        }
     }
     // Near the end the next episode is resolved and queued, so it plays on without stopping to load.
     session.playsOn = { [weak store] in channel.replay == nil && store?.autoPlayNext == true }

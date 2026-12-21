@@ -102,22 +102,12 @@ extension Store {
     private var state: State {
         let music = store.music
         return State(track: music.track?.id, phase: music.phase, duration: music.duration, index: music.queue?.index,
-                     count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil || videoFloats,
+                     count: music.queue?.tracks.count ?? 0, seekingTo: music.seekingTo, video: store.playing != nil || store.videoFloats,
                      repeatMode: music.activeRepeat, shuffled: music.shuffled,
                      liked: music.track.map { store.favorites.contains(.music($0)) } ?? false, advances: music.canAdvance,
                      rate: music.playbackRate, lyrics: music.lyrics?.plainText, showsLine: showsLine, line: showsLine ? line(music) : nil,
                      lyricMode: UserDefaults.standard.string(forKey: Self.lyricModeKey), isCar: isCar,
                      readAloud: NovelReadAloud.shared.isActive)
-    }
-
-    /// A video plays on in Picture in Picture after its screen closed (`FloatingPlayback`): it keeps Now Playing and
-    /// the remote commands, as an open player does. Taking them back meant Play/Pause drove both at once.
-    private var videoFloats: Bool {
-        #if os(iOS)
-        FloatingPlayback.shared.parked != nil
-        #else
-        false
-        #endif
     }
 
     private var showsLine: Bool {
@@ -174,7 +164,7 @@ extension Store {
 
     private func update() {
         let music = store.music, center = MPNowPlayingInfoCenter.default()
-        guard let track = music.track, store.playing == nil, !videoFloats, !NovelReadAloud.shared.isActive else {
+        guard let track = music.track, store.playing == nil, !store.videoFloats, !NovelReadAloud.shared.isActive else {
             if active {
                 active = false
                 for (command, target) in targets { command.removeTarget(target) }
@@ -185,7 +175,7 @@ extension Store {
                 let videoHolds = store.playing != nil
                 #else
                 // A video floating in Picture in Picture keeps its own (`VideoNowPlaying`).
-                let videoHolds = videoFloats
+                let videoHolds = store.videoFloats
                 #endif
                 if !videoHolds {
                     center.nowPlayingInfo = nil

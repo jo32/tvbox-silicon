@@ -241,6 +241,20 @@ extension PlaybackHistoryEntry {
     public func favoriteItem() -> FavoriteItem { context.favoriteItem() }
 }
 
+/// Watch Now's Up Next hero and Continue Watching shelf (#7932), worked out together so they always list the same
+/// titles: every visible record not marked watched as a whole, newest first. An episode played to its end is
+/// finished (`completed`) but stays in Continue Watching until the whole title is marked watched (`isWatched`), so
+/// Up Next keeps it instead of dropping it and showing an earlier, unfinished episode in its place.
+public enum WatchNowQueue {
+    public static func continueWatching(_ entries: [PlaybackHistoryEntry]) -> [PlaybackHistoryEntry] {
+        entries.filter { !$0.isWatched }
+    }
+
+    public static func upNext(_ entries: [PlaybackHistoryEntry], limit: Int = 5) -> [PlaybackHistoryEntry] {
+        Array(continueWatching(entries).prefix(limit))
+    }
+}
+
 /// Shared by the library and player, bounded and atomically persisted outside
 /// UserDefaults so a growing history does not hit its size limit: one row per title in the profile's `UserDatabase`,
 /// or, without one, a JSON file.
@@ -391,10 +405,15 @@ extension PlaybackHistoryEntry {
     }
     public func clear() { refreshPendingEntries(); for entry in entries { clean(entry) }; entries.removeAll(); persist(); onChange?() }
 
-    /// Watched titles whose source is not hidden, one line per title (#2064). When a title sits under two subscription
-    /// addresses, the newest line shows, unless only an older one `opens` (its source is on this device): then that one.
-    public func visibleEntries(hiding hidden: HiddenSources, opens: ((PlaybackHistoryContext) -> Bool)? = nil) -> [PlaybackHistoryEntry] {
-        Self.oneLinePerTitle(hidden.isEmpty ? entries : entries.filter { !hidden.contains($0.context) }, opens: opens)
+    /// Watched titles whose source is not hidden, and whose source the viewer did not hide from the history only
+    /// (`HiddenHistorySources`, #4497), one line per title (#2064). When a title sits under two subscription addresses,
+    /// the newest line shows, unless only an older one `opens` (its source is on this device): then that one.
+    public func visibleEntries(hiding hidden: HiddenSources, excludingHistory historyHidden: HiddenHistorySources? = nil,
+                               opens: ((PlaybackHistoryContext) -> Bool)? = nil) -> [PlaybackHistoryEntry] {
+        var visible = entries
+        if let historyHidden, !historyHidden.isEmpty { visible = visible.filter { !historyHidden.contains($0.context) } }
+        if !hidden.isEmpty { visible = visible.filter { !hidden.contains($0.context) } }
+        return Self.oneLinePerTitle(visible, opens: opens)
     }
 
     /// Where an episode stopped on another source's copy of this title (#5388): a page reached after switching sources

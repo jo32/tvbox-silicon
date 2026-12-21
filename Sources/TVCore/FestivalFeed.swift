@@ -1,0 +1,213 @@
+import Foundation
+
+/// Holidays the app dresses up for, published with the website (`website/public/festivals.json`) as messages are.
+/// While one is on, the app wears its colour theme and decorations, and its Holidays tab (or a Watch Now row) shows the
+/// live channels, films, songs and subscriptions it picks. Nothing is added without the viewer: a subscription is only
+/// offered, and channels and songs are found on the viewer's own playlists and the music catalogs the app plays from.
+public struct FestivalFeed: Codable, Sendable, Equatable {
+    public static let address = URL(string: "https://yingxia.getmegaportal.com/festivals.json")!
+    public var festivals: [Festival]
+    public init(festivals: [Festival]) { self.festivals = festivals }
+
+    /// A holiday this build knows how to draw. A style added later is skipped by older builds, not a broken feed.
+    public enum Style: String, Codable, Sendable, CaseIterable {
+        case christmas, newYear, springFestival
+    }
+
+    public struct Festival: Codable, Sendable, Equatable, Identifiable, FeedAudience {
+        /// Never reuse one: hiding the picks and turning the holiday's theme off are remembered by it.
+        public var id: String
+        public var style: Style
+        /// The greeting ("Merry Christmas") and a line under it.
+        public var title: LocalizedText
+        public var subtitle: LocalizedText?
+        /// Films and shows for the holiday, as TMDB titles: they open on Discover's page, which finds them on the
+        /// viewer's sources.
+        public var picks: [Pick]?
+        /// Live channels for the holiday, found by name in the viewer's own live playlists.
+        public var live: [LiveChannel]?
+        /// Songs for the holiday, found by name with the music catalogs the app plays from.
+        public var music: [Song]?
+        /// Subscriptions offered for the holiday (video, live, music, books: whatever Add Subscription takes).
+        public var subscriptions: [Offer]?
+        public var platforms: [String]?
+        public var channels: [String]?
+        public var minVersion: String?
+        public var maxVersion: String?
+        public var minBuild: Int?
+        public var maxBuild: Int?
+        /// Required: a holiday always ends. ISO 8601 times or dates, as messages take.
+        public var start: String?
+        public var end: String?
+
+        public init(id: String, style: Style, title: LocalizedText, subtitle: LocalizedText? = nil, picks: [Pick]? = nil,
+                    live: [LiveChannel]? = nil, music: [Song]? = nil, subscriptions: [Offer]? = nil, platforms: [String]? = nil, channels: [String]? = nil, start: String?, end: String?) {
+            self.id = id; self.style = style; self.title = title; self.subtitle = subtitle; self.picks = picks
+            self.live = live; self.music = music
+            self.subscriptions = subscriptions; self.platforms = platforms; self.channels = channels
+            self.start = start; self.end = end
+        }
+    }
+
+    public struct Pick: Codable, Sendable, Equatable, Identifiable {
+        public var tmdb: Int
+        public var type: TMDBMatch.MediaType
+        public var title: LocalizedText
+        public var year: Int?
+        public var poster: URL?
+        public var backdrop: URL?
+        public var id: String { "\(type.rawValue):\(tmdb)" }
+
+        public init(tmdb: Int, type: TMDBMatch.MediaType, title: LocalizedText, year: Int? = nil, poster: URL? = nil, backdrop: URL? = nil) {
+            self.tmdb = tmdb; self.type = type; self.title = title; self.year = year; self.poster = poster; self.backdrop = backdrop
+        }
+
+        /// What Discover's page opens with; it loads the rest (overview, cast, seasons) itself.
+        public var catalogItem: TMDBCatalog.Item {
+            TMDBCatalog.Item(id: tmdb, mediaType: type, name: title.text(), originalName: title.text(language: "en"), year: year,
+                             overview: "", poster: poster, backdrop: backdrop, rating: nil, genreIDs: [])
+        }
+    }
+
+    /// A channel the holiday is on (a gala, a countdown): named as playlists name it, and played from the first of the
+    /// viewer's playlists that has it, or from `url` when the feed gives one and none has it.
+    public struct LiveChannel: Codable, Sendable, Equatable, Identifiable {
+        /// "CCTV-1", "湖南卫视".
+        public var name: String
+        /// Other names playlists give it ("CCTV1", "中央一套").
+        public var aliases: [String]?
+        public var url: URL?
+        public var logo: URL?
+        public var id: String { name }
+
+        public init(name: String, aliases: [String]? = nil, url: URL? = nil, logo: URL? = nil) {
+            self.name = name; self.aliases = aliases; self.url = url; self.logo = logo
+        }
+
+        /// Whether a playlist's channel is this one: one of its names, case, width, spaces and dashes aside, alone or
+        /// followed by anything but a digit. "CCTV-1 综合" and "cctv1 HD" are CCTV-1; "CCTV-13" isn't.
+        public func matches(_ channel: String) -> Bool {
+            let found = Self.key(channel)
+            return ([name] + (aliases ?? [])).contains { name in
+                let key = Self.key(name)
+                guard !key.isEmpty, found.hasPrefix(key) else { return false }
+                return found.dropFirst(key.count).first.map { !$0.isNumber } ?? true
+            }
+        }
+
+        static func key(_ name: String) -> String {
+            let half = name.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? name
+            return String(half.lowercased().filter { !" -_·.\u{3000}".contains($0) })
+        }
+    }
+
+    /// A song for the holiday, matched by title and artist as an imported playlist's songs are.
+    public struct Song: Codable, Sendable, Equatable, Identifiable {
+        public var title: String
+        public var artists: [String]
+        public var album: String?
+        /// Shown until the song is found; the catalog's cover after that.
+        public var cover: URL?
+        public var id: String { ([title] + artists).joined(separator: "|") }
+
+        public init(title: String, artists: [String], album: String? = nil, cover: URL? = nil) {
+            self.title = title; self.artists = artists; self.album = album; self.cover = cover
+        }
+
+        public var importSong: MusicImportSong { MusicImportSong(title: title, artists: artists, album: album) }
+    }
+
+    public struct Offer: Codable, Sendable, Equatable, Identifiable {
+        public var name: LocalizedText
+        /// The subscription's address, as typed into Add Subscription.
+        public var url: String
+        public var note: LocalizedText?
+        /// `direct` or `appstore`, as messages take; nil means both.
+        public var channels: [String]?
+        public var id: String { url }
+
+        public init(name: LocalizedText, url: String, note: LocalizedText? = nil, channels: [String]? = nil) {
+            self.name = name; self.url = url; self.note = note; self.channels = channels
+        }
+
+        public func offered(to build: MessageFeed.Build) -> Bool {
+            channels.map { $0.contains(build.appStore ? "appstore" : "direct") } ?? true
+        }
+    }
+
+    /// The holiday on now for `build`: the first in the feed's order. One without an end never shows.
+    public func current(for build: MessageFeed.Build, at now: Date = Date()) -> Festival? {
+        festivals.first { $0.end != nil && $0.applies(to: build, at: now) }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        festivals = try values.decode([Lenient<Festival>].self, forKey: .festivals).compactMap(\.value)
+    }
+
+    private struct Lenient<Value: Decodable>: Decodable {
+        let value: Value?
+        init(from decoder: Decoder) throws { value = try? Value(from: decoder) }
+    }
+
+    /// Reads the feed, or only learns that the copy `known` names is still current (304, no body).
+    public static func fetch(_ url: URL = address, ifChangedFrom known: MessageFeed.Validator? = nil,
+                             session: URLSession = .shared) async throws -> FeedFile<FestivalFeed>.Fetched {
+        try await FeedFile<FestivalFeed>.fetch(url, ifChangedFrom: known, session: session)
+    }
+}
+
+/// Who a feed entry is for and when: messages and holidays aim the same way.
+public protocol FeedAudience {
+    /// Values of `ReleaseFeed.platform`; nil means every platform.
+    var platforms: [String]? { get }
+    /// `direct` (downloads and sideloading) or `appstore` (App Store and TestFlight); nil means both.
+    var channels: [String]? { get }
+    /// Inclusive version bounds, e.g. "1.7.9".
+    var minVersion: String? { get }
+    var maxVersion: String? { get }
+    /// Inclusive build number bounds. TestFlight builds all carry version 1.7.7, so builds tell them apart.
+    var minBuild: Int? { get }
+    var maxBuild: Int? { get }
+    /// Shown from `start` until `end`: ISO 8601 times ("2026-10-24T09:00:00+08:00") or dates ("2026-10-24", UTC).
+    var start: String? { get }
+    var end: String? { get }
+}
+
+extension FeedAudience {
+    /// Whether this build should show the entry at `now`. A time that doesn't parse hides it.
+    public func applies(to build: MessageFeed.Build, at now: Date = Date()) -> Bool {
+        if let platforms, !platforms.contains(build.platform) { return false }
+        if let channels, !channels.contains(build.appStore ? "appstore" : "direct") { return false }
+        let version = AppVersion(build.version)
+        if let minVersion, version < AppVersion(minVersion) { return false }
+        if let maxVersion, version > AppVersion(maxVersion) { return false }
+        if let minBuild, build.number < minBuild { return false }
+        if let maxBuild, build.number > maxBuild { return false }
+        if let start { guard let date = MessageFeed.Message.date(start), now >= date else { return false } }
+        if let end { guard let date = MessageFeed.Message.date(end), now < date else { return false } }
+        return true
+    }
+}
+
+/// A JSON file on the website read with its validator: unchanged, it costs a 304 without a body.
+public enum FeedFile<Feed: Decodable & Sendable & Equatable> {
+    public enum Fetched: Sendable, Equatable {
+        /// The copy behind the validator that was sent is still current.
+        case unchanged
+        case changed(Feed, MessageFeed.Validator)
+    }
+
+    public static func fetch(_ url: URL, ifChangedFrom known: MessageFeed.Validator?, session: URLSession) async throws -> Fetched {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        if let etag = known?.etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        if let lastModified = known?.lastModified { request.setValue(lastModified, forHTTPHeaderField: "If-Modified-Since") }
+        let (data, response) = try await session.data(for: request)
+        let http = response as? HTTPURLResponse
+        if http?.statusCode == 304 { return .unchanged }
+        if let http, !(200..<300).contains(http.statusCode) { throw TVError.http(http.statusCode) }
+        let feed = try JSONDecoder().decode(Feed.self, from: data)
+        return .changed(feed, MessageFeed.Validator(etag: http?.value(forHTTPHeaderField: "ETag"),
+                                                    lastModified: http?.value(forHTTPHeaderField: "Last-Modified")))
+    }
+}

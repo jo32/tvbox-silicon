@@ -221,6 +221,12 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
     private var shownOrbit = SIMD2<Float>(0, 0)
     /// The raised lid's box in the deck's space, for the framing, and the angle it was measured at.
     private var lidBox: (low: SIMD3<Float>, high: SIMD3<Float>, angle: Float)?
+    /// The camera eases towards the same fit while the platter spins. Only the viewport, panels and lid change it.
+    private struct Framing: Equatable {
+        let aspect, top, bottom, lid: Float
+        let beside: Bool
+    }
+    private var fitted: (framing: Framing, eye: SIMD3<Float>)?
     private var sleeves: [Int: SCNNode] = [:]
     private var sleeveIDs: [Int: String] = [:]
     /// Each sleeve's place in the column as last posed (its distance from the front, its lean, the caption's room).
@@ -516,7 +522,7 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
 
         let deckMoves = stepDeck(dt, wanted: wanted, inputs: inputs)
         let armMoves = stepArm(dt, inputs: inputs, wanted: wanted)
-        let index = inputs.records.firstIndex { $0.id == seatedID }
+        let index = seatedID == wanted ? inputs.current : inputs.records.firstIndex { $0.id == seatedID }
         let viewMoves = layoutCamera(dt, inputs: inputs, orbit: SIMD2(state.orbitYaw, state.orbitPitch))
         let newCovers = appliedCovers != state.coversVersion
         layoutShelf(dt, scroll: Float(state.scroll), inputs: inputs, covers: state.covers, coversVersion: state.coversVersion)
@@ -775,9 +781,9 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
                 node = spare.popLast() ?? makeSleeve()
                 if node.parent == nil { shelf.addChildNode(node) }
                 sleeves[index] = node
+                node.name = "sleeve#\(index)"
+                node.isHidden = false
             }
-            node.name = "sleeve#\(index)"
-            node.isHidden = false
             if sleeveIDs[index] != record.id || appliedCovers != coversVersion {
                 if sleeveIDs[index] != record.id || coverMissing(node) {
                     dress(node, record: record, cover: covers[record.id])
@@ -1135,9 +1141,17 @@ final class TurntableStage: NSObject, SCNSceneRendererDelegate, @unchecked Senda
         // The part of the view the deck fills, from -1 to 1 across and up: right of the shelf (or the lyrics), on a tall view
         // as on a wide one, so the shelf and the deck are always side by side.
         let low = -1 + 2 * bottom + 0.06, high = 1 - 2 * top - 0.04
-        let across: (Float, Float) = browsing || inputs.aside ? (portrait ? (-0.12, 0.97) : (-0.12, 0.94)) : (-0.9, 0.9)
+        let beside = browsing || inputs.aside
+        let across: (Float, Float) = beside ? (portrait ? (-0.12, 0.97) : (-0.12, 0.94)) : (-0.9, 0.9)
         let up: (Float, Float) = (low, high)
-        let position = fit(look: look, across: across, up: up, tanH: tanH, tanV: tanV)
+        let position: SIMD3<Float>
+        let framing = Framing(aspect: aspect, top: top, bottom: bottom, lid: lidAngle, beside: beside)
+        if let fitted, fitted.framing == framing {
+            position = fitted.eye
+        } else {
+            position = fit(look: look, across: across, up: up, tanH: tanH, tanV: tanV)
+            fitted = (framing, position)
+        }
         let distance = simd_length(position - deck.simdWorldPosition)
         // A new shape of view (a resize, a turn of the phone) frames at once instead of gliding.
         if abs(aspect - lastAspect) > lastAspect * 0.01 { reshaping = 0.7 } else { reshaping = max(0, reshaping - dt) }

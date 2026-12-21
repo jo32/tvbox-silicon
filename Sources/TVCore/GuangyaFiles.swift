@@ -68,12 +68,17 @@ actor GuangyaFiles {
 
     func stream(_ id: String, name: String) async throws -> URL {
         guard CloudFile.playsOriginal(name) else { throw CloudFilesError.unsupportedFormat((name as NSString).pathExtension) }
-        let source = try await link(id, name: name)
+        let (source, spool) = try await open(id, name: name, streaming: true)
+        if let spool { return CloudStreams.register(source, spool: spool) }
         return CloudStreams.register(source) { [self] in try? await link(id, name: name) }
     }
 
     /// The file's signed download link.
     func link(_ id: String, name: String) async throws -> CloudStreams.Source {
+        try await open(id, name: name, streaming: false).source
+    }
+
+    private func open(_ id: String, name: String, streaming: Bool) async throws -> (source: CloudStreams.Source, spool: RelaySpool?) {
         let answer = try await call("/nd.bizuserres.s/v1/get_res_download_url", ["fileId": id])
         let data = answer["data"] as? [String: Any]
         guard let address = [data?["signedURL"], data?["downloadUrl"]].compactMap({ $0 as? String }).first(where: { !$0.isEmpty }),
@@ -81,22 +86,23 @@ actor GuangyaFiles {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
         let headers = ["User-Agent": Self.userAgent, "Referer": Self.referer]
-        return CloudStreams.Source(url: url, headers: headers, length: try await length(url, headers: headers), name: name)
-    }
-
-    /// The file's length, from the link's answer to its first byte: the listing that had it isn't at hand here.
-    private func length(_ url: URL, headers: [String: String]) async throws -> Int {
+        // Ask for one byte to learn the length. Some links send the whole file instead (#8398).
+        // Keep that response for playback so the probe never loads a whole video into memory.
         var request = URLRequest(url: url, timeoutInterval: 20)
         headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        let (_, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
-        }
-        if let total = Self.total(http.value(forHTTPHeaderField: "Content-Range")) { return total }
-        // A link that ignores the range sends the whole file; its length is the file's.
-        guard http.statusCode == 200, http.expectedContentLength > 0 else { throw TVError.http(http.statusCode) }
-        return Int(http.expectedContentLength)
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let upstream = try await RelayUpstream.open(request, configuration: session.configuration, trusts: { _ in false })
+        var spool: RelaySpool?
+        defer { if spool == nil { upstream.close() } }
+        let length: Int
+        if upstream.status == 206, let total = Self.total(upstream.header("Content-Range")) {
+            length = total
+        } else if upstream.status == 200, upstream.length > 0 {
+            length = Int(upstream.length)
+            if streaming { spool = try RelaySpool(upstream) }
+        } else { throw TVError.http(upstream.status) }
+        return (CloudStreams.Source(url: url, headers: headers, length: length, name: name), spool)
     }
 
     /// The total in `Content-Range: bytes 0-0/12345`.

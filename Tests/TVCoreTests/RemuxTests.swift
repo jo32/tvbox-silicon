@@ -302,6 +302,21 @@ import VideoToolbox
         return result
     }
 
+    /// Automatic can still play the source directly if AVPlayer rejects the master playlist (#8023).
+    @Test func refusedMasterLeavesTheOriginalFileReadableForMPV() async throws {
+        let file = try fixture("remux-copy.mkv")
+        let url = try await Remux.open(try Remux.fileSource(file))
+        defer { Remux.stop(url) }
+        _ = try await fetch(url)
+        let source = try #require(Remux.handOff(url))
+        #expect(!Remux.isRemuxed(url))
+        #expect(Remux.handOff(url) == nil)
+        let head = try await source.read(at: 0, count: 256)
+        await source.close()
+        let original = try Data(contentsOf: file)
+        #expect(head == original.prefix(256))
+    }
+
     @Test func matroskaPlaysCopiedThroughHLS() async throws {
         let url = try await Remux.open(try Remux.fileSource(fixture("remux-copy.mkv")))
         defer { Remux.stop(url) }

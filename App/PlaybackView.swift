@@ -116,6 +116,8 @@ import CoreAudio
     private(set) var sourceSkips: [PlaybackSkip] = []
     private(set) var skipOffer: PlaybackSkip?
     private var skippedSource = Set<PlaybackSkip>()
+    /// Offers a source's Skip Intro / Outro button for a short window instead of the whole credits stretch (#8293).
+    private var skipOfferWindow = PlaybackSkipOfferWindow()
     @ObservationIgnored var skipMatchKey: ((Channel) -> String?)?
     @ObservationIgnored private var skipLookup: Task<Void, Never>?
     @ObservationIgnored private var skipLookupRevision = UUID()
@@ -201,14 +203,14 @@ import CoreAudio
     @ObservationIgnored private var serverSession = MediaServerReportSession()
 
     /// Skips the source's credits playing now: to their end, or for ending credits that run out the video, to the end.
-    func skipSourceSegment() {
-        guard let skip = skipOffer, let item, item.status == .readyToPlay else { return }
+    func skipSourceSegment(_ marker: PlaybackSkip? = nil) {
+        guard let skip = marker ?? skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
         skippedSource.insert(skip)
         skipOffer = nil
-        let length = item.duration.seconds
-        let target = length.isFinite && skip.end >= length - 1 ? max(0, length - 0.05) : skip.end
+        let length = mpv?.duration ?? item?.duration.seconds ?? 0
+        let target = length.isFinite && length > 0 && skip.end >= length - 1 ? max(0, length - 0.05) : skip.end
         Diagnostics.shared.record(.info, "player", "skip source \(skip.kind.rawValue) to=\(Int(target))")
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        jump(to: target)
     }
 
     /// Plays the intro after all, from where it was skipped.
@@ -256,15 +258,22 @@ import CoreAudio
 
     /// The source's credits: skipped by themselves when the viewer has intros and outros skipped and set no times of
     /// their own for this video; otherwise offered while they play.
-    private func updateSourceSkip(time: Double) {
+    private func updateSourceSkip(time: Double, playing: Bool) {
         // A source's own markers take priority for each kind. Online markers only fill what it did not supply.
         let online = remoteSkips.filter { skip in !sourceSkips.contains { $0.kind == skip.kind } }
-        let current = PlaybackSkip.current(sourceSkips + online, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
-        if current != skipOffer { skipOffer = current }
+        let markers = sourceSkips + online
+        let current = PlaybackSkip.current(markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
+        #if os(tvOS)
+        // Only the TV button expires. Automatic skipping still uses the active marker (#8293).
+        let offered = skipOfferWindow.offer(in: markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
+        #else
+        let offered = current
+        #endif
+        if offered != skipOffer { skipOffer = offered }
         // Only the source's own markers skip by themselves; online ones are crowd-sourced, so they offer Skip (#2653).
-        guard let current, sourceSkips.contains(current), player.rate > 0, skipSettings.enabled, skipSettings.introEnd == 0,
+        guard let current, sourceSkips.contains(current), playing, skipSettings.enabled, skipSettings.introEnd == 0,
               skipSettings.outroLength == 0 else { return }
-        skipSourceSegment()
+        skipSourceSegment(current)
     }
 
     /// Once the playing item's duration is known, ask all three marker services without delaying playback.
@@ -355,13 +364,15 @@ import CoreAudio
     func beginEditingSkip() {
         cancelSleepFade()
         editingSkip = true
-        resumeAfterEditing = player.rate > 0
-        player.pause()
+        resumeAfterEditing = mpv?.isPlaying ?? (player.rate > 0)
+        pausePlayback()
     }
 
     func endEditingSkip() {
         editingSkip = false
-        if resumeAfterEditing { player.play() }
+        if resumeAfterEditing {
+            if let mpv { mpv.play() } else { player.play() }
+        }
         resumeAfterEditing = false
     }
 
@@ -380,34 +391,31 @@ import CoreAudio
     /// The intro ends, or the outro starts, where the picture is now (#808): Apple TV has no keyboard for a time.
     /// A place the rules refuse (an intro past five minutes, say) changes nothing.
     func markSkip(intro: Bool) {
-        guard let item = player.currentItem,
-              let settings = skipSettings.marking(intro: intro, at: player.currentTime().seconds, duration: item.duration.seconds) else { return }
+        guard let settings = skipSettings.marking(intro: intro, at: currentSeconds, duration: duration) else { return }
         applySkipSettings(settings)
     }
 
-    private func updateSkipping(_ item: AVPlayerItem) {
-        let time = player.currentTime().seconds
-        position = time.isFinite ? max(0, time) : 0
-        let length = item.duration.seconds
-        duration = length.isFinite ? max(0, length) : 0
-        guard skipScope != nil, !editingSkip, !seekingSegment, pendingResume == nil, !restoringPosition,
-              item.status == .readyToPlay else { return }
+    /// Both samplers drive the same pass. AetherEngine and mpv have their own clock and seek directly (#8275).
+    private func updateSkipping(time: Double, duration length: Double, playing: Bool) {
+        guard skipScope != nil, !editingSkip, !seekingSegment, pendingResume == nil, !restoringPosition else { return }
         loadRemoteSkipsIfNeeded(duration: length)
-        updateSourceSkip(time: time)
+        updateSourceSkip(time: time, playing: playing)
         updateSkipNotice(time: time, duration: length)
         var pass = skipPass
-        guard let target = pass.target(time: time, duration: length, playing: player.rate > 0, settings: skipSettings) else {
+        guard let target = pass.target(time: time, duration: length, playing: playing, settings: skipSettings) else {
             skipPass = pass
             return
         }
-        guard item.seekableTimeRanges.contains(where: { CMTimeRangeContainsTime($0.timeRangeValue, time: CMTime(seconds: target, preferredTimescale: 600)) }) else { return }
+        let destination = CMTime(seconds: target, preferredTimescale: 600)
+        if mpv == nil, item?.seekableTimeRanges.contains(where: { CMTimeRangeContainsTime($0.timeRangeValue, time: destination) }) != true { return }
         skipPass = pass
         // The intro skipped says so, with Undo, rather than jump without a word; the outro had its countdown.
         if time < skipSettings.introEnd, target == skipSettings.introEnd { showIntroSkipped(from: time) } else { skipNotice = nil }
+        Diagnostics.shared.record(.info, "player", "skip segment from=\(Int(time)) to=\(Int(target))")
+        if let mpv { return mpv.seek(to: target) }
         seekingSegment = true
         let activeGeneration = generation
-        Diagnostics.shared.record(.info, "player", "skip segment from=\(Int(time)) to=\(Int(target))")
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        player.seek(to: destination, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.generation == activeGeneration else { return }
                 self.seekingSegment = false
@@ -1112,6 +1120,11 @@ import CoreAudio
         if renewRefusedLink(after: failure, refused: refused, channel: channel, generation: generation, otherwise: { [weak self] in
             self?.giveUp(failure, item: item, channel: channel, url: url, refused: refused, network: network, proxyReason: proxyReason)
         }) { return }
+        // AVPlayer can reject even the repackaged file before reading a segment (#8023). Automatic
+        // can still give the original bytes to mpv, without declaring HDR unusable for every file.
+        if !showsPicture, !isLive, channel.replay == nil, PlayerEngine.effective == .automatic,
+           ContainerRescue.refusedContainer(failure), Remux.isRemuxed(url), !Remux.isSegmented(url),
+           startMPVIfConverting(channel, url: url, generation: generation, refusedFile: true) { return }
         rung = nil
         let detail = failure.map(Self.describe) ?? "-"
         // The proxy's own last failure when the once-a-second sample missed it (a lookup that failed at once).
@@ -1172,7 +1185,7 @@ import CoreAudio
             }
             if position > 0 { pendingResume = position }
             // A renewed source can add or replace native markers for this same episode.
-            sourceSkips = reopened.skips; skipOffer = nil
+            sourceSkips = reopened.skips; skipOffer = nil; skipOfferWindow.reset()
             adoptHLSAdapter(prepared, channel: reopened, generation: active)
             playing = reopened; automatic = prepared.url
             configure(reopened, url: prepared.url, generation: active)
@@ -2273,9 +2286,12 @@ import CoreAudio
         SubtitleChoice.remember(description, for: subtitleScope, source: trackSource)
     }
 
-    /// A missing track may fall back for this episode. Only the viewer can change the remembered choice.
+    /// A missing track may fall back for this episode, and a video with no remembered pick takes the viewer's
+    /// subtitle priority when one is saved (#8289). Only the viewer can change the remembered choice.
     private func restoreSubtitleChoice(_ item: AVPlayerItem, tracks: MediaTracks.Group?, scope: String?, source: String?) -> Bool {
-        guard let preference = SubtitleChoice.preference(for: scope, source: source) else { return false }
+        guard let preference = SubtitleChoice.preference(for: scope, source: source) else {
+            return applySubtitlePriority(item, tracks: tracks)
+        }
         let option: AVMediaSelectionOption?
         switch preference {
         case .off:
@@ -2283,13 +2299,34 @@ import CoreAudio
             guard tracks.group.allowsEmptySelection else { return false }
             option = nil
         case .track(let choice):
-            guard let tracks, let index = choice.match(tracks.descriptions, in: scope) else { return false }
+            guard let tracks, let index = choice.match(tracks.descriptions, in: scope) else {
+                return applySubtitlePriority(item, tracks: tracks)
+            }
             option = tracks.options[index]
         }
         if let group = tracks?.group, item.currentMediaSelection.selectedMediaOption(in: group) != option {
             item.select(option, in: group)
         }
         return true
+    }
+
+    /// With an order saved in Settings › Subtitle Priority (#8289), the embedded track of the first kind in that
+    /// order is selected when the viewer has no pick of their own for this title. Never writes a pick.
+    private func applySubtitlePriority(_ item: AVPlayerItem, tracks: MediaTracks.Group?) -> Bool {
+        guard let tracks, !tracks.options.isEmpty, let list = SubtitlePriorityList.automatic(),
+              let index = list.best(Array(tracks.options.indices), descriptor: { SubtitlePriority.Descriptor(tracks.descriptions[$0]) })
+        else { return false }
+        if item === self.item, !externalSubtitles.acceptsEmbedded(.init(tracks.descriptions[index]), list: list) {
+            if tracks.group.allowsEmptySelection { item.select(nil, in: tracks.group) }
+            return false
+        }
+        let option = tracks.options[index]
+        if item.currentMediaSelection.selectedMediaOption(in: tracks.group) != option {
+            item.select(option, in: tracks.group)
+        }
+        let kind = SubtitlePriority.classify(SubtitlePriority.Descriptor(tracks.descriptions[index]))
+        Diagnostics.shared.record(.info, "subtitles", "priority pick kind=\(kind.rawValue) index=\(index)")
+        return false // Only remembered picks suppress automatic files.
     }
 
     /// A missing track may fall back for this episode. Only the viewer can change the remembered choice.
@@ -2558,6 +2595,13 @@ import CoreAudio
                     // None in the source's feed: automatic matching takes over (#7760).
                     if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
                 }
+            } else {
+                // No feed was registered for this address, yet the episode may still count as using the
+                // source's comments (the Bilibili site key alone sets that in `begin`): a play result whose
+                // `danmaku` is missing or unusable registers nothing, so automatic matching stayed
+                // suppressed with nothing to fetch and Retry did nothing (#7760). Release it; this is a
+                // no-op when the episode never used source comments.
+                self.catalogDanmaku.sourceCommentsMissing()
             }
             #if DEBUG
             if QADanmaku.rate > 0 { self.sourceDanmaku = QADanmaku.comments(rate: QADanmaku.rate) }
@@ -2851,6 +2895,12 @@ import CoreAudio
     /// #3806): the playing file's track, known as soon as the item is ready (before the first frame, when Start in
     /// Full Screen may already ask), else the player's own size. Nil while neither is.
     var pictureLandscape: Bool? {
+        // The session's AVPlayer is empty while another engine plays. Aether's native HLS layer knows
+        // the displayed size even when its stream has no track dimensions (#8360).
+        if let mpv {
+            let native = (mpv.pictureInPictureLayer as? AVPlayerLayer)?.player?.currentItem?.presentationSize
+            return native.flatMap(PictureShape.landscape) ?? PictureShape.landscape(CGSize(width: mpv.media.width, height: mpv.media.height))
+        }
         let item = player.currentItem
         let track = trackPicture.flatMap { item.map(ObjectIdentifier.init) == $0.item ? $0.size : nil }
         return PictureShape.landscape(track: track, presented: item?.presentationSize ?? .zero)
@@ -3641,7 +3691,11 @@ import CoreAudio
         guard let item, player.currentItem === item else { return true }
         restorePositionIfNeeded(item)
         if pendingResume == nil, !restoringPosition { markClock() }
-        updateSkipping(item)
+        let time = player.currentTime().seconds
+        position = time.isFinite ? max(0, time) : 0
+        let length = item.duration.seconds
+        duration = length.isFinite ? max(0, length) : 0
+        if item.status == .readyToPlay { updateSkipping(time: time, duration: length, playing: player.rate > 0) }
         throttleBoost(item)
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "qaRateLog") { logRate(item) }
@@ -3820,7 +3874,7 @@ import CoreAudio
         position = 0; duration = 0; editingSkip = false; resumeAfterEditing = false; seekingSegment = false
         skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
         skipLookupStarted = false; skipChannel = nil; remoteSkips = []; skipLookupNotBefore = .distantPast; onlineSkipStatus = .off
-        sourceSkips = []; skipOffer = nil; skippedSource = []; chapters = []; bilibiliPart = nil
+        sourceSkips = []; skipOffer = nil; skipOfferWindow.reset(); skippedSource = []; chapters = []; bilibiliPart = nil
         onPlaybackEnded = nil; onUnplayableFile = nil; onFallbackLine = nil
         if player.currentItem != nil {
             let seconds = player.currentTime().seconds
@@ -3996,7 +4050,7 @@ import CoreAudio
         skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
         skipLookupStarted = false; skipChannel = live ? nil : channel; remoteSkips = []; skipLookupNotBefore = .distantPast
         onlineSkipStatus = looksUpSkipsOnline && !live ? .waiting : .off
-        sourceSkips = channel.skips; skipOffer = nil; skippedSource = []; chapters = []
+        sourceSkips = channel.skips; skipOffer = nil; skipOfferWindow.reset(); skippedSource = []; chapters = []
         bilibiliPart = channel.bilibiliPart
         traktSession = TraktScrobbleSession()
         traktPlayback = live || !scrobblesToTrakt || !Trakt.isAvailable ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
@@ -4663,6 +4717,9 @@ extension PlaybackSession {
                 self.sourceDanmaku = comments
                 if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
             }
+        } else {
+            // As in `open`: no registered feed must not leave automatic matching suppressed (#7760).
+            catalogDanmaku.sourceCommentsMissing()
         }
         if upcomingSkippedIntro { showIntroSkipped(from: 0) }
         upcomingSkippedIntro = false
@@ -5260,22 +5317,43 @@ extension PlaybackSession {
             restored.append("audio=\(audio[index].id)")
         }
         let subtitles = mpv.subtitleTracks
-        if externalSubtitles.selected != nil {
+        if externalSubtitles.selected != nil && (externalSubtitles.manuallyChoseFile || !SubtitlePriorityList.isSaved()) {
             mpv.selectSubtitle(nil)
             restored.append("subtitle=file")
-        } else if let preference = SubtitleChoice.preference(for: scope, source: trackSource) {
-            switch preference {
-            case .off:
+        } else {
+            switch SubtitleChoice.preference(for: scope, source: trackSource) {
+            case .some(.off):
+                if SubtitlePriorityList.isSaved() { externalSubtitles.nativeChosen() }
                 mpv.selectSubtitle(nil)
                 restored.append("subtitle=off")
-            case .track(let choice):
+            case .some(.track(let choice)):
                 if let index = choice.match(subtitles.map(\.label), in: scope) {
+                    if SubtitlePriorityList.isSaved() { externalSubtitles.nativeChosen() }
                     mpv.selectSubtitle(subtitles[index].id)
                     restored.append("subtitle=\(subtitles[index].id)")
+                } else if let picked = prioritySubtitle(in: subtitles) {
+                    mpv.selectSubtitle(subtitles[picked].id)
+                    restored.append("subtitle=priority:\(subtitles[picked].id)")
+                }
+            case .none:
+                if let picked = prioritySubtitle(in: subtitles) {
+                    mpv.selectSubtitle(subtitles[picked].id)
+                    restored.append("subtitle=priority:\(subtitles[picked].id)")
                 }
             }
         }
         if !restored.isEmpty { Diagnostics.shared.record(.info, "mpv", "tracks restored \(restored.joined(separator: " "))") }
+    }
+
+    /// The mpv track the viewer's saved subtitle priority picks (#8289); nil with no saved order or nothing fitting.
+    private func prioritySubtitle(in tracks: [MPVTrack]) -> Int? {
+        guard let list = SubtitlePriorityList.automatic() else { return nil }
+        guard let index = list.best(tracks, descriptor: { SubtitlePriority.Descriptor($0) }),
+              externalSubtitles.acceptsEmbedded(.init(tracks[index]), list: list) else {
+            if externalSubtitles.selected != nil { mpv?.selectSubtitle(nil) }
+            return nil
+        }
+        return index
     }
 
     /// mpv or AetherEngine picked, and not failed on this episode yet: it plays the MP4s and HLS streams AVPlayer would
@@ -5294,7 +5372,7 @@ extension PlaybackSession {
             || channel.url.scheme == DownloadLibrary.scheme && HLSProxy.isLoopbackPlaylist(url)
     }
 
-    fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID) -> Bool {
+    fileprivate func startMPVIfConverting(_ channel: Channel, url: URL, generation active: UUID, refusedFile: Bool = false) -> Bool {
         let file = Remux.isRemuxed(url) && !Remux.isSegmented(url)
         // An AV1 picture AVPlayer can't show here: AetherEngine plays it, also with AVPlayer picked (#8060).
         let av1 = file && AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: PlayerEngine.effective,
@@ -5310,7 +5388,11 @@ extension PlaybackSession {
                                                aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
             guard let chosen = fel || av1 ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
             converts = Remux.convertsHDRPicture(url)
-            guard MPVPlayback.forced || converts || fel || av1, let source = Remux.handOff(url) else { return false }
+            guard MPVPlayback.forced || converts || fel || av1 || refusedFile, let source = Remux.handOff(url) else { return false }
+            if refusedFile {
+                retrying(via: "container-mpv")
+                detachItem(); observation = nil
+            }
             engine = chosen; input = .file(source, name: channel.url.lastPathComponent)
         } else {
             // An HLS stream AVPlayer would read itself, with mpv or AetherEngine picked (#7119): the engine reads it.
@@ -5318,7 +5400,7 @@ extension PlaybackSession {
                   let chosen = PlayerEngine.effective.engine(after: failedEngines) else { return false }
             engine = chosen; input = .stream(url)
         }
-        mpvByChoice = !converts && !fel && !av1
+        mpvByChoice = !converts && !fel && !av1 && !refusedFile
         aetherForFEL = fel
         aetherForAV1 = av1
         stopMPV()
@@ -5328,7 +5410,7 @@ extension PlaybackSession {
         let start = pendingResume ?? requestedResumePosition
         pendingResume = nil; restoringPosition = false; exactResume = false
         player.replaceCurrentItem(with: nil); item = nil
-        let reason = fel ? "dv7-fel" : av1 ? "av1" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
+        let reason = refusedFile ? "refused-file" : fel ? "dv7-fel" : av1 ? "av1" : converts ? "hdr-to-sdr" : input.isStream ? "chosen-stream" : "chosen"
         Diagnostics.shared.record(.info, "player", "engine=\(playback.engine.rawValue) \(reason) resume=\(Int(start ?? 0))s")
         do {
             try playback.start(input, start: start, speed: chosenSpeed, volume: player.volume, muted: player.isMuted)
@@ -5437,6 +5519,10 @@ extension PlaybackSession {
                 if tick % 4 == 0 {
                     self.sampleEngineTransfer(mpv, history: &history)
                     self.position = mpv.position; self.duration = mpv.duration
+                    // The engine reports zero until its first clock sample, even when resuming mid-episode.
+                    if mpv.started, !mpv.buffering, mpv.position > 0 {
+                        self.updateSkipping(time: mpv.position, duration: mpv.duration, playing: mpv.isPlaying)
+                    }
                     // A file: the seek bar shows once its length is known.
                     if mpv.duration > 0, !self.hasTimeline { self.hasTimeline = true }
                     self.paused = mpv.paused
@@ -5596,7 +5682,7 @@ extension PlaybackSession {
             switch engine {
             // AV1 that AVPlayer can't show stays in AetherEngine with either (`AV1Playback`).
             case .avPlayer: return !aetherForAV1
-            // Automatic plays in mpv only a file it would convert (`mpvByChoice` false).
+            // Automatic keeps mpv for a converted or refused file (`mpvByChoice` false).
             case .automatic: return aetherForFEL || aetherForAV1 ? false : mpvByChoice || mpv.engine != .mpv
             case .mpv, .aether: return mpv.engine != engine
             }

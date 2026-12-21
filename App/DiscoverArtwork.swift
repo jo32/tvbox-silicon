@@ -42,7 +42,10 @@ actor DiscoverPainter {
             let qaDelay = UserDefaults.standard.double(forKey: "qaHeroCoverDelay")
             if qaDelay > 0 { try? await Task.sleep(for: .seconds(qaDelay)) }
             #endif
-            return await self.render(url, headers: headers, soft: soft, shortFootWhenWide: shortFootWhenWide)
+            let paint = await self.render(url, headers: headers, soft: soft, shortFootWhenWide: shortFootWhenWide)
+            // A larger rendition can fail even when the catalog's own poster loads (#8091).
+            guard paint == nil, url != source else { return paint }
+            return await self.render(source, headers: headers, soft: soft, shortFootWhenWide: shortFootWhenWide)
         }
         pending[key] = task
         let result = await task.value
@@ -248,12 +251,6 @@ struct DiscoverBackdrop: View {
     /// rather than filling the box zoomed in by a fifth, which cut off the top of the picture and its sides.
     var fitsWidth = false
     @State private var videoReady = false
-    /// Mac: the floating sidebar's width, which the split view reports as a leading inset.
-    @State private var leadingInset: CGFloat = 0
-    /// The width the backdrop spans once it runs under the safe areas. `width` is the page's, inside them: where the
-    /// screen has side insets (the iPhone Duo's side bars and cameras, a phone held sideways), art only `width` wide
-    /// stood in the middle with bare strips of its colour on both sides (#3026).
-    @State private var bleedWidth: CGFloat = 0
     var body: some View {
         #if os(tvOS)
         ZStack(alignment: .top) {
@@ -275,7 +272,21 @@ struct DiscoverBackdrop: View {
             .opacity(max(0, 1 - max(0, scrollY) / heroHeight))
         }.ignoresSafeArea().accessibilityHidden(true).allowsHitTesting(false)
         #else
-        let artWidth = max(width, bleedWidth)
+        // Measure the space offered under the bars. Measuring the stack instead fed the wider art back into
+        // its own width, adding a side inset on every layout pass after rotation or beside an iPad sidebar.
+        GeometryReader { proxy in
+            backdrop(artWidth: max(width, proxy.size.width), leadingInset: proxy.safeAreaInsets.leading)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+        }
+        .discoverFullBleed()
+        .accessibilityHidden(true)
+        .onChange(of: trailer?.key) { _, _ in videoReady = false }
+        .onChange(of: playsTrailer) { _, plays in if !plays { videoReady = false } }
+        #endif
+    }
+
+    #if !os(tvOS)
+    private func backdrop(artWidth: CGFloat, leadingInset: CGFloat) -> some View {
         ZStack(alignment: .top) {
             Group {
                 if let color = paint?.color { color }
@@ -359,15 +370,6 @@ struct DiscoverBackdrop: View {
                     .allowsHitTesting(false)
             }
         }
-        #if os(macOS)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading } action: { leadingInset = $0 }
-        #endif
-        // Measured inside the full bleed below: the whole span the colour fills.
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bleedWidth = $0 }
-        .discoverFullBleed()
-        .accessibilityHidden(true)
-        .onChange(of: trailer?.key) { _, _ in videoReady = false }
-        .onChange(of: playsTrailer) { _, plays in if !plays { videoReady = false } }
-        #endif
     }
+    #endif
 }

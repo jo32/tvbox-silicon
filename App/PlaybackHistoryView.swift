@@ -13,6 +13,9 @@ struct PlaybackHistoryView: View {
     @State private var deletionIDs = Set<String>()
     private var history: PlaybackHistory { store.playbackHistory }
     private var visibleEntries: [PlaybackHistoryEntry] { store.visibleHistory }
+    private var hasEligibleHistory: Bool {
+        history.entries.contains { !store.hiddenSources.contains($0.context) }
+    }
     private var entries: [PlaybackHistoryEntry] {
         visibleEntries.filter { kind.keeps($0, store: store) }
             .filter { query.isEmpty || $0.context.videoName.localizedCaseInsensitiveContains(query) || $0.context.sourceName.localizedCaseInsensitiveContains(query) }
@@ -25,7 +28,8 @@ struct PlaybackHistoryView: View {
 
     var body: some View {
         Group {
-            if visibleEntries.isEmpty {
+            // A history with titles hidden from view by source (#4497) keeps the page, so its sources can be shown again.
+            if !hasEligibleHistory {
                 EmptyPage(symbol: AppSection.history.icon, title: L10n.text("No Playback History Yet"),
                           message: L10n.text("Videos you watch appear here, ready to pick up where you left off."),
                           action: L10n.text("Browse Sources"), actionSymbol: AppSection.sites.icon, perform: { store.section = .sites })
@@ -38,7 +42,7 @@ struct PlaybackHistoryView: View {
         .tabTitle(L10n.text("Playback History"))
         #if !os(tvOS)
         // The page's actions live in the bar and, while managing, on a floating bar: both are the system's Liquid Glass.
-        .toolbar { if !visibleEntries.isEmpty { barActions } }
+        .toolbar { if hasEligibleHistory { barActions } }
         .safeAreaInset(edge: .bottom, spacing: 0) { if managing { selectionBar.transition(.move(edge: .bottom).combined(with: .opacity)) } }
         .animation(.smooth(duration: 0.25), value: managing)
         #endif
@@ -128,6 +132,7 @@ struct PlaybackHistoryView: View {
                 Button(L10n.text("Done")) { managing = false; selected.removeAll() }.accessibilityIdentifier("history.manage")
             }
         } else {
+            ToolbarItem(placement: .primaryAction) { HistorySourceFilterMenu() }
             ToolbarItem(placement: .primaryAction) {
                 Button(L10n.text("Manage history"), systemImage: "checklist") { managing = true }.accessibilityIdentifier("history.manage")
             }
@@ -177,6 +182,7 @@ struct PlaybackHistoryView: View {
                 Button(L10n.text("Done")) { managing = false; selected.removeAll() }
                     .controlButton(prominent: true).accessibilityIdentifier("history.manage")
             } else {
+                HistorySourceFilterMenu().controlButton()
                 Button { managing = true } label: {
                     Label(L10n.text("Manage history"), systemImage: "checklist").lineLimit(1).fixedSize()
                 }
@@ -622,6 +628,51 @@ struct HistoryProgressBadge: View {
     }
 }
 #endif
+
+/// The sources the history holds, each ticked while its titles show and dimmed when the viewer hid only its history
+/// (#4497, #8288). The titles stay saved either way; showing the source brings them back. Sources the viewer hid
+/// altogether (`HiddenSources`) are not listed here: they are shown again on the Sources page.
+struct HistorySourceFilterMenu: View {
+    @Environment(Store.self) private var store
+    private var history: PlaybackHistory { store.playbackHistory }
+
+    private struct Source: Identifiable {
+        let id: String
+        let name: String
+        let context: PlaybackHistoryContext
+    }
+
+    /// One row per source the history holds, in the order their newest title was watched.
+    private var sources: [Source] {
+        var seen = Set<String>()
+        var list: [Source] = []
+        for entry in history.entries where !store.hiddenSources.contains(entry.context) {
+            let context = entry.context
+            let id = context.sourceKey == CloudFiles.sourceKey
+                ? context.episodeFlag : context.origin.absoluteString + "|" + context.sourceKey
+            guard seen.insert(id).inserted else { continue }
+            list.append(Source(id: id, name: context.sourceName.isEmpty ? context.sourceKey : context.sourceName, context: context))
+        }
+        return list
+    }
+
+    var body: some View {
+        if !sources.isEmpty {
+            Menu {
+                ForEach(sources) { source in
+                    let hidden = store.hiddenHistorySources.contains(source.context)
+                    Button { store.hiddenHistorySources.toggle(source.context) } label: {
+                        Label(source.name, menuIcon: hidden ? "eye.slash" : "checkmark")
+                    }
+                    .accessibilityIdentifier("history.source." + source.id)
+                }
+            } label: {
+                Label(L10n.text("Sources in History"), menuIcon: "line.3.horizontal.decrease").lineLimit(1)
+            }
+            .accessibilityIdentifier("history.sources")
+        }
+    }
+}
 
 /// Which playback history entries the page shows: all, videos, or music (#6933).
 private enum HistoryKind: String, CaseIterable, Identifiable {

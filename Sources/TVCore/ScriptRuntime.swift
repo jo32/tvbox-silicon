@@ -75,6 +75,11 @@ public actor ScriptRuntime {
         let envelope = try await session.call(params, drives: DriveAccess.call?.payload ?? .object([:]))
         DriveAccess.call?.absorb(envelope)
         if let message = PluginFailure.message(envelope) {
+            // The spider can keep a promise whose last callback was cancelled. Once QuickJS finds no way
+            // to settle it, retire this session after its callers finish. Never replay a source action (#8022).
+            if envelope["errorCode"]?.string == "stranded_promise", sessions[key] === session {
+                retired.insert(key)
+            }
             Diagnostics.shared.record(.error, "script.request", PluginFailure.diagnostic(source: site.key, envelope))
             throw TVError.unsupported(message)
         }
@@ -142,6 +147,7 @@ public actor ScriptRuntime {
         let left = busy[key, default: 1] - 1
         busy[key] = left > 0 ? left : nil
         if left <= 0, retired.remove(key) != nil {
+            recent.removeAll { $0 == key }
             sessions.removeValue(forKey: key)?.close()
             scripts[key] = nil
         }
@@ -379,7 +385,8 @@ final class ScriptSession: @unchecked Sendable {
         if let value = envelope["value"]?.object { return value }
         let error = envelope["error"]?.string ?? "The script failed"
         // A call that ran out of its time is a slow source, said as such (PluginFailure), not a script error.
-        return ["error": .string(error), "errorCode": .string(error.contains("did not finish in time") ? "source_timeout" : "script_error")]
+        let code = envelope["errorCode"]?.string ?? (error.contains("did not finish in time") ? "source_timeout" : "script_error")
+        return ["error": .string(error), "errorCode": .string(code)]
     }
 
     private func evaluate(_ expression: String, seconds: Double, token: ScriptCancellation) -> [String: JSONValue]? {

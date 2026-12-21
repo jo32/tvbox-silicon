@@ -163,8 +163,8 @@ public final class NovelSources: @unchecked Sendable {
     public func refresh(_ address: URL, name: String? = nil) async throws -> NovelSourceList {
         try add(address, data: try await Self.download(address), name: name)
     }
-    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> Int {
-        var failures = 0
+    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> [SourceRefresh.Failure] {
+        var failures: [SourceRefresh.Failure] = []
         for list in lists {
             if Task.isCancelled { break }
             guard SourceSync.fetchable(list.address) != nil, mode.isDue(fetched: list.updated) else { continue }
@@ -173,7 +173,11 @@ public final class NovelSources: @unchecked Sendable {
                 try Task.checkCancellation()
                 guard lists.contains(where: { $0.address == list.address && $0.updated == list.updated }) else { continue }
                 try add(list.address, data: data)
-            } catch { failures += SourceRefresh.failure("novel", error) }
+            } catch {
+                if let failure = SourceRefresh.failure(.bookSourceList, item: list.address.absoluteString, name: Self.title(of: list), error) {
+                    failures.append(failure)
+                }
+            }
         }
         return failures
     }

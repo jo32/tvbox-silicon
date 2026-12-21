@@ -282,28 +282,37 @@ public final class MangaSources: @unchecked Sendable {
         }
     }
 
+    /// A source list's name in Settings: the one the viewer gave it (#3501), else Venera's by name,
+    /// any other by its host.
+    public static func title(of url: URL) -> String {
+        shared.repositoryName(url)
+            ?? (url == veneraRepository ? L10n.text("Venera Source List") : (url.host() ?? url.absoluteString))
+    }
+
     /// A repository is fetched once, and a multi-language JAR is checked and installed once.
     /// Older installations recorded only the download URL. Match that URL (or a versioned JAR
     /// from the same host) before trusting a list to replace an installed source.
-    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> Int {
+    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> [SourceRefresh.Failure] {
         let profile = root
         let due = installed.filter { SourceSync.fetchable($0.origin) != nil && mode.isDue(fetched: $0.checked ?? $0.installed) }
-        guard !due.isEmpty else { return 0 }
+        guard !due.isEmpty else { return [] }
         let keys = Set(due.map(\.updateKey))
         var listings: [String: [MangaRepositoryEntry]] = [:]
         var unavailable = Set<URL>()
+        var failures: [SourceRefresh.Failure] = []
         for url in repositories where SourceSync.fetchable(url) != nil && due.contains(where: { $0.repository == nil || $0.repository == url }) {
-            guard !Task.isCancelled, root == profile else { return 0 }
+            guard !Task.isCancelled, root == profile else { return [] }
             do {
                 for entry in try await entries(of: url, http: http) where entry.installable {
                     if let key = entry.key, keys.contains(key) { listings[key, default: []].append(entry) }
                 }
             } catch {
                 unavailable.insert(url)
-                SourceRefresh.failure("manga.index", error)
+                if let failure = SourceRefresh.failure(.comicSourceList, item: url.absoluteString, name: repositoryName(url) ?? Self.title(of: url), error) {
+                    failures.append(failure)
+                }
             }
         }
-        var failures = 0
         var checked = Set<String>(), attempted = Set<String>()
         for source in due {
             guard !Task.isCancelled, root == profile else { break }
@@ -321,7 +330,7 @@ public final class MangaSources: @unchecked Sendable {
                         try await install(from: entry.address, entry: entry, replacing: source, http: http)
                     }
                 } else if source.repository.map(unavailable.contains) ?? !unavailable.isEmpty {
-                    failures += 1
+                    // Its list is reported above, once for all the sources it serves.
                     continue
                 } else if source.repository.map(repositories.contains) != true {
                     // A standalone Venera script carries its own version. Python spiders have only their text.
@@ -330,7 +339,9 @@ public final class MangaSources: @unchecked Sendable {
                     try await install(from: origin, replacing: source, http: http)
                 }
                 checked.insert(key)
-            } catch { failures += SourceRefresh.failure("manga", error) }
+            } catch {
+                if let failure = SourceRefresh.failure(.comicSource, item: source.key, name: source.name, error) { failures.append(failure) }
+            }
         }
         recordChecks(checked, profile: profile)
         return failures
@@ -378,6 +389,13 @@ public final class MangaSources: @unchecked Sendable {
         // updates to the cached copy for days, so an updated source never arrives.
         let (data, _) = try await http.get(address, fresh: true)
         try Task.checkCancellation()
+        // A source list's address pasted here (a Tachiyomi repository's `index.pb`/`index.json`,
+        // a Venera `index.json`) is not one source: add it as a list, where its sources are
+        // chosen, instead of failing to read the index as a script.
+        if entry == nil, current == nil, let count = Self.listedCount(data) {
+            addRepository(address)
+            throw TVError.unsupported(L10n.text("This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there.", count))
+        }
         if let current, entry == nil, PluginChecksum.sha256(data) == current.revision { return current }
         if address.pathExtension.lowercased() == "jar" {
             return try await install(data: data, entry: entry, origin: address, replacing: current)

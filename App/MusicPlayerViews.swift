@@ -1048,6 +1048,13 @@ struct MusicSettingsView: View {
         L10n.text("Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.")
     }
 
+    /// Cycles one per-place quality through Follow Default and every choice, for Apple TV's one-press rows (#8155).
+    private static func nextSlotQuality(after current: MusicQualityPreference?) -> MusicQualityPreference? {
+        let choices: [MusicQualityPreference?] = [nil] + MusicQualityPreference.allCases.map { Optional($0) }
+        let index = choices.firstIndex(of: current) ?? 0
+        return choices[(index + 1) % choices.count]
+    }
+
     var body: some View {
         @Bindable var music = store.music
         #if os(tvOS)
@@ -1059,6 +1066,12 @@ struct MusicSettingsView: View {
                 TVSettingsAction(title: L10n.text("Audio Quality"), value: music.preferences.quality.name) {
                     let choices = MusicQualityPreference.allCases
                     music.preferences.quality = choices[((choices.firstIndex(of: music.preferences.quality) ?? 0) + 1) % choices.count]
+                }
+                // Wi‑Fi, cellular and download quality, each following the default until chosen (#8155).
+                ForEach(MusicQualitySlot.allCases) { slot in
+                    TVSettingsAction(title: slot.title, value: music.preferences[slot]?.name ?? L10n.text("Follow Default")) {
+                        music.preferences[slot] = Self.nextSlotQuality(after: music.preferences[slot])
+                    }
                 }
             }
             // Equalizer, effects, volume levelling and crossfade (#1861, #4396, #4407, #4480); all off until turned on.
@@ -1134,6 +1147,11 @@ struct MusicSettingsView: View {
                 Section {
                     Picker(L10n.text("Audio Quality"), selection: $music.preferences.quality) {
                         ForEach(MusicQualityPreference.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    // Wi‑Fi, cellular and download quality, each following the default until chosen (#8155).
+                    ForEach(MusicQualitySlot.allCases) { slot in
+                        MusicSlotQualityPicker(slot: slot, selection: Binding(get: { music.preferences[slot] },
+                                                                             set: { music.preferences[slot] = $0 }))
                     }
                 } footer: {
                     Text(Self.qualityNote)
@@ -1468,7 +1486,8 @@ struct MusicScrubber: View {
         Task {
             let failures = await LXSourceLibrary.shared.refreshAll()
             reload()
-            failed = failures > 0
+            RefreshFailures.shared.replace([.lxSource], with: failures)
+            failed = !failures.isEmpty
             message = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
             busy = false
         }
@@ -1503,8 +1522,12 @@ struct MusicScrubber: View {
             do {
                 let result = try await LXSourceLibrary.shared.update(source.id)
                 sources = LXSourceLibrary.shared.sources
+                RefreshFailures.shared.update(.lxSource, source.id, failure: nil)
                 message = MusicLXSourcesModel.updateMessage(result)
-            } catch { report(error) }
+            } catch {
+                RefreshFailures.shared.update(.lxSource, source.id, failure: SourceRefresh.failure(.lxSource, item: source.id, name: source.info.name, error))
+                report(error)
+            }
             busy = false
         }
     }
@@ -1515,6 +1538,9 @@ struct MusicScrubber: View {
     }
 
     func isFirst(_ source: LXSource) -> Bool { sources.first?.id == source.id }
+
+    /// Why the source's last update failed, in place of its details.
+    static func failure(_ source: LXSource) -> String? { RefreshFailures.shared.failure(.lxSource, source.id)?.reason }
 
     static func detail(_ source: LXSource) -> String {
         ([source.info.version] + [source.platforms.map(\.name).joined(separator: ", ")]).filter { !$0.isEmpty }.joined(separator: " · ")
@@ -1566,7 +1592,7 @@ struct MusicLXSourcesSection: View {
                     .disabled(model.busy)
             }
             ForEach(model.sources) { source in
-                TVSettingsToggle(title: source.info.name, detail: MusicLXSourcesModel.detail(source), isOn: model.enabled(source))
+                TVSettingsToggle(title: source.info.name, detail: MusicLXSourcesModel.failure(source) ?? MusicLXSourcesModel.detail(source), isOn: model.enabled(source))
                 if !model.isFirst(source) {
                     TVSettingsAction(title: L10n.text("Move “%@” to Top", source.info.name)) { model.moveToTop(source) }
                 }
@@ -1600,7 +1626,11 @@ struct MusicLXSourcesSection: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(source.info.name)
-                            Text(MusicLXSourcesModel.detail(source)).font(.caption).foregroundStyle(.secondary)
+                            if let failure = MusicLXSourcesModel.failure(source) {
+                                Text(failure).font(.caption).foregroundStyle(Brand.amber).lineLimit(2)
+                            } else {
+                                Text(MusicLXSourcesModel.detail(source)).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                         Spacer(minLength: 8)
                         Button(role: .destructive) { model.remove(source) } label: { Image(systemName: "trash") }
@@ -1709,7 +1739,8 @@ struct MusicLXSourcesSection: View {
         Task {
             let failures = await MusicExtensionLibrary.shared.refreshAll()
             reload()
-            failed = failures > 0
+            RefreshFailures.shared.replace([.musicExtension], with: failures)
+            failed = !failures.isEmpty
             message = SourceRefresh.notice(failures) ?? L10n.text("Refreshed.")
             changed()
             busy = false
@@ -1723,10 +1754,11 @@ struct MusicLXSourcesSection: View {
             do {
                 let result = try await MusicExtensionLibrary.shared.update(item.id)
                 reload()
+                RefreshFailures.shared.update(.musicExtension, item.id, failure: nil)
                 message = result.changed ? L10n.text("Updated “%@”.", result.item.name) : L10n.text("“%@” is up to date.", item.name)
                 if result.changed { changed() }
             } catch {
-                SourceRefresh.failure("music extension", error)
+                RefreshFailures.shared.update(.musicExtension, item.id, failure: SourceRefresh.failure(.musicExtension, item: item.id, name: item.name, error))
                 failed = true
                 message = L10n.text("%@ could not be refreshed; its last copy stays in use.", item.name)
             }
@@ -1748,6 +1780,9 @@ struct MusicLXSourcesSection: View {
         message = nil
         changed()
     }
+
+    /// Why the extension's last update failed, in place of its details.
+    static func failure(_ item: MusicExtension) -> String? { RefreshFailures.shared.failure(.musicExtension, item.id)?.reason }
 
     static func detail(_ item: MusicExtension) -> String {
         [item.version, item.summary].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -1803,7 +1838,7 @@ struct MusicExtensionsSection: View {
                     .disabled(model.busy)
             }
             ForEach(model.items) { item in
-                TVSettingsToggle(title: item.name, detail: MusicExtensionsModel.detail(item), isOn: model.enabled(item))
+                TVSettingsToggle(title: item.name, detail: MusicExtensionsModel.failure(item) ?? MusicExtensionsModel.detail(item), isOn: model.enabled(item))
                 if item.origin != nil {
                     TVSettingsAction(title: L10n.text("Update “%@”", item.name)) { model.update(item) }.disabled(model.busy)
                 }
@@ -1836,8 +1871,11 @@ struct MusicExtensionsSection: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name)
-                            let detail = MusicExtensionsModel.detail(item)
-                            if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                            if let failure = MusicExtensionsModel.failure(item) {
+                                Text(failure).font(.caption).foregroundStyle(Brand.amber).lineLimit(2)
+                            } else if !MusicExtensionsModel.detail(item).isEmpty {
+                                Text(MusicExtensionsModel.detail(item)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
                         }
                         Spacer(minLength: 8)
                         Button(role: .destructive) { model.remove(item) } label: { Image(systemName: "trash") }

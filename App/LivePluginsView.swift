@@ -17,6 +17,7 @@ struct LivePluginsView: View {
     @State private var offered: Offer?
     @State private var updates: [String: LivePlugins.Entry] = [:]
     @State private var updating = false
+    private let failures = RefreshFailures.shared
 
     struct Offer: Equatable { var address: URL; var name: String; var entries: [LivePlugins.Entry] }
 
@@ -48,14 +49,19 @@ struct LivePluginsView: View {
                         TVSettingsAction(title: L10n.text("Update All (%lld)", updates.count), busy: updating) { updateAll() }
                     }
                     ForEach(installed) { plugin in
-                        TVSettingsLink(title: plugin.name, value: version(plugin), warning: updates[plugin.pluginId] != nil) { LivePluginPage(plugin: plugin) }
+                        let failure = failures.failure(.livePlugin, plugin.id)
+                        TVSettingsLink(title: plugin.name, value: failure?.reason ?? version(plugin),
+                                       warning: failure != nil || updates[plugin.pluginId] != nil) { LivePluginPage(plugin: plugin) }
                     }
                 }
             }
             if !sources.isEmpty {
                 TVSettingsSection(title: L10n.text("Sources")) {
                     ForEach(sources) { source in
-                        TVSettingsLink(title: source.name, value: source.url.host()) { LivePluginSourcePage(source: source) }
+                        let failure = failures.failure(.livePluginSource, source.url.absoluteString)
+                        TVSettingsLink(title: source.name, value: failure?.reason ?? source.url.host(), warning: failure != nil) {
+                            LivePluginSourcePage(source: source)
+                        }
                     }
                 }
             }
@@ -77,9 +83,10 @@ struct LivePluginsView: View {
                         .disabled(updating)
                     }
                     ForEach(installed) { plugin in
+                        let failure = failures.failure(.livePlugin, plugin.id)
                         RouteLink { LivePluginPage(plugin: plugin) } label: { LivePluginRow(name: plugin.name, icon: LivePlugins.shared.iconFile(plugin),
-                                                                                            detail: version(plugin), needsSignIn: plugin.requiresLogin,
-                                                                                            highlighted: updates[plugin.pluginId] != nil) }
+                                                                                            detail: failure?.reason ?? version(plugin), needsSignIn: plugin.requiresLogin,
+                                                                                            highlighted: failure != nil || updates[plugin.pluginId] != nil) }
                     }
                 } header: {
                     Text(L10n.text("Installed"))
@@ -94,7 +101,8 @@ struct LivePluginsView: View {
                             LabeledContent {
                                 Text(source.url.host() ?? "").foregroundStyle(.secondary)
                             } label: {
-                                FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: source.name)
+                                let failure = failures.failure(.livePluginSource, source.url.absoluteString)
+                                FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: source.name, subtitle: failure?.reason, warning: true)
                             }
                         }
                     }
@@ -157,14 +165,19 @@ struct LivePluginsView: View {
         guard !updating else { return }
         updating = true
         Task {
-            var failed = 0
+            var failed: [SourceRefresh.Failure] = []
             for (id, entry) in updates {
                 guard let current = LivePlugins.shared.installed(id), let source = current.source,
                       LivePlugins.hasUpdate(entry, for: current) else { continue }
                 do {
                     try await LivePlugins.shared.install(entry, from: source)
                     updates[id] = nil
-                } catch { failed += SourceRefresh.failure("plugins", error) }
+                    failures.update(.livePlugin, current.id, failure: nil)
+                } catch {
+                    let failure = SourceRefresh.failure(.livePlugin, item: current.id, name: current.name, error)
+                    failures.update(.livePlugin, current.id, failure: failure)
+                    if let failure { failed.append(failure) }
+                }
             }
             failure = SourceRefresh.notice(failed)
             updating = false

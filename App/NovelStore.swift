@@ -274,7 +274,7 @@ import TVCore
         reloadSources()
     }
     /// Downloads every list again; one that fails keeps its last copy.
-    func refreshLists() async -> Int {
+    func refreshLists() async -> [SourceRefresh.Failure] {
         let failures = await NovelSources.shared.refreshAll()
         reloadSources()
         return failures
@@ -365,8 +365,8 @@ import TVCore
         // The entry's identity can change with its source's author spelling: drop it under the old one, and under
         // the new one, so a book read from two sources never sits on the shelf twice.
         let oldID = entry.id
-        entry.read(chapter, of: book, count: count, chapters: chapters)
-        entry.position = min(1, max(0, position)); entry.seconds = seconds; entry.updated = Date()
+        // Saving the same place again (opening, leaving or backgrounding the reader) keeps `updated` (#8254).
+        entry.record(chapter, of: book, count: count, position: position, seconds: seconds, chapters: chapters)
         shelf.removeAll { $0.id == oldID || $0.id == entry.id }
         shelf.insert(entry, at: 0)
         saveShelf(deferDiskWrite: deferDiskWrite)
@@ -737,9 +737,9 @@ struct NovelBookLink: View {
 /// which says why and offers other sources.
 struct NovelShelfBookLink: View {
     let entry: NovelLibrary.ShelfBook
+    @Binding var reading: NovelReading?
     @State private var store = NovelStore.shared
     @State private var opening = false
-    @State private var reading: NovelReading?
     @Environment(\.openRoute) private var openRoute
     @Environment(Store.self) private var appStore
 
@@ -768,9 +768,6 @@ struct NovelShelfBookLink: View {
             await open()
         }
         #endif
-        #if !os(macOS)
-        .fullScreenCover(item: $reading) { NovelReaderView(reading: $0) }
-        #endif
     }
 
     #if DEBUG
@@ -785,7 +782,7 @@ struct NovelShelfBookLink: View {
         defer { opening = false }
         let book = entry.book
         let chapters = await store.chaptersForReading(entry)
-        guard let current = store.shelfBook(book), current.book.id == book.id else { return }
+        guard reading == nil, let current = store.shelfBook(book), current.book.id == book.id else { return }
         guard !chapters.isEmpty else { showDetails(); return }
         let start = current.readingStart(in: chapters, fromShelf: true)
         // An audiobook's chapters play in the music player (#1130), from the second it stopped.

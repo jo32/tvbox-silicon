@@ -6,6 +6,7 @@ import TVCore
 /// as Legado does, and joins the same book from several sources into one result.
 struct NovelView: View {
     @State private var store = NovelStore.shared
+    @State private var reading: NovelReading?
     @Environment(\.openRoute) private var openRoute
     #if !os(tvOS)
     @State private var importing = false
@@ -36,7 +37,7 @@ struct NovelView: View {
                             NovelShelfRow(title: L10n.text("Bookshelf"), items: Array(NovelLibrary.shown(store.shelf).prefix(20)),
                                           route: Route { AnyView(NovelShelfView()) }) { entry in
                                 // Straight into the reader; its page and removal on a long press (right click on the Mac).
-                                NovelShelfBookLink(entry: entry)
+                                NovelShelfBookLink(entry: entry, reading: $reading)
                             }
                         }
                         if let source = store.currentExplore {
@@ -60,6 +61,7 @@ struct NovelView: View {
         .background { Backdrop() }
         .tabTitle(L10n.text("Novels"))
         .onAppear { store.checkShelf() }
+        .shelfReader($reading)
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
@@ -781,8 +783,21 @@ struct NovelSearchView: View {
 
 // MARK: - Shelf
 
+private extension View {
+    /// A chapter check can push the tapped book out of the first 20 while it loads (#8348).
+    /// Keep the cover on the page so losing the card doesn't dismiss the reader.
+    func shelfReader(_ reading: Binding<NovelReading?>) -> some View {
+        #if os(macOS)
+        self
+        #else
+        fullScreenCover(item: reading) { NovelReaderView(reading: $0) }
+        #endif
+    }
+}
+
 struct NovelShelfView: View {
     @State private var store = NovelStore.shared
+    @State private var reading: NovelReading?
     /// While on, a card ticks instead of opening, so a full shelf can be emptied at once (#1845).
     @State private var editing = false
     @State private var selected: Set<String> = []
@@ -818,7 +833,7 @@ struct NovelShelfView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("novel.shelf.select." + entry.id)
                     } else {
-                        NovelShelfBookLink(entry: entry)
+                        NovelShelfBookLink(entry: entry, reading: $reading)
                     }
                 }
             }
@@ -828,6 +843,7 @@ struct NovelShelfView: View {
         .catalogSearchable(text: $query, prompt: L10n.text("Title or author"))
         .background { Backdrop() }
         .screenTitle(L10n.text("Bookshelf"))
+        .shelfReader($reading)
         #if !os(tvOS)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

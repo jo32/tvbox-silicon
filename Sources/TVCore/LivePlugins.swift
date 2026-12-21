@@ -198,14 +198,14 @@ public final class LivePlugins: @unchecked Sendable {
         await check(.onLaunch, http: http, installing: false).found
     }
 
-    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> Int {
+    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> [SourceRefresh.Failure] {
         await check(mode, http: http, installing: true).failures
     }
 
     private func check(_ mode: SubscriptionAutoUpdate, http: HTTPClient, installing: Bool) async
-        -> (found: [(Installed, Entry)], failures: Int) {
+        -> (found: [(Installed, Entry)], failures: [SourceRefresh.Failure]) {
         var found: [(Installed, Entry)] = []
-        var failures = 0
+        var failures: [SourceRefresh.Failure] = []
         let due = installed.filter {
             SourceRefresh.due(mode, address: $0.source, defaults: defaults, key: checkKey($0.id), installed: $0.installedAt)
         }
@@ -223,12 +223,17 @@ public final class LivePlugins: @unchecked Sendable {
                     }
                     if installing {
                         do { try await install(entry, from: address, http: http) }
-                        catch { failures += SourceRefresh.failure("plugins", error) }
+                        catch {
+                            if let failure = SourceRefresh.failure(.livePlugin, item: current.id, name: current.name, error) { failures.append(failure) }
+                        }
                     } else {
                         found.append((current, entry))
                     }
                 }
-            } catch { failures += SourceRefresh.failure("plugins", error, count: plugins.count) }
+            } catch {
+                let name = sources.first { $0.url == address }?.name ?? address.host() ?? address.absoluteString
+                if let failure = SourceRefresh.failure(.livePluginSource, item: address.absoluteString, name: name, error) { failures.append(failure) }
+            }
         }
         return (found, failures)
     }

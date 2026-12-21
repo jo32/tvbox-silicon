@@ -177,6 +177,16 @@ typealias MusicTrack = TVCore.MusicTrack
     var preferences = MusicPreferences.load() {
         didSet { if preferences != oldValue { preferences.save(); dropPrepared(); dropIncoming() } }
     }
+    /// The quality for a song started now (#8155): the Wi‑Fi or cellular override for the network the app is on, else
+    /// the default. A song already playing keeps its quality until the listener changes it or starts another song.
+    private var onlinePreference: MusicQualityPreference { preferences.quality(for: MusicNetworkPath.shared.kind ?? .other) }
+    @ObservationIgnored private var networkObserver: NSObjectProtocol?
+
+    /// A path change can invalidate both a lookup in flight and the next player already buffering.
+    private func discardStaleQuality() {
+        if let quality = nextPreparation.quality, quality != onlinePreference { dropPrepared() }
+        if let quality = incoming?.quality, quality != onlinePreference { dropIncoming() }
+    }
     let library: MusicLibrary
 
     /// Made again when the system's media services restart (`replacePlayer`).
@@ -301,6 +311,9 @@ typealias MusicTrack = TVCore.MusicTrack
 
     init(library: MusicLibrary = .shared) {
         self.library = library
+        networkObserver = NotificationCenter.default.addObserver(forName: MusicNetworkPath.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.discardStaleQuality() }
+        }
         configurePlayer()
         #if DEBUG
         SleepTimer.shared.qaStart()
@@ -853,7 +866,7 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         }
         #endif
-        let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
+        let resolver = MusicResolver(preferences: preferences), preference = onlinePreference, cache = cache
         task = Task {
             do {
                 var chosen = try await resolver.refresh(candidate, track: track, preference: preference, cache: cache)
@@ -947,7 +960,10 @@ typealias MusicTrack = TVCore.MusicTrack
         guard phase == .playing, selection != nil, activeRepeat != .one, !SleepTimer.shared.endsWithItem,
               MusicPreparedSelection.isDue(position: position, duration: duration), let next = upcoming,
               next.source == nil, MusicDownloadLibrary.shared.localSelection(for: next) == nil,
-              !MusicSongCache.shared.has(next, preference: preferences.quality) else { return }
+              !MusicSongCache.shared.has(next, preference: onlinePreference) else { return }
+        guard next.isOwn || !needsInitialPath else { return }
+        discardStaleQuality()
+        let quality = onlinePreference
         if nextPreparation.contains(next.id), prepared.map({ $0.usable(for: next.id) }) != false { return }
         let preferences = preferences
         #if DEBUG
@@ -955,7 +971,7 @@ typealias MusicTrack = TVCore.MusicTrack
         #else
         let demo: MusicPlaybackSelection? = nil
         #endif
-        nextPreparation.prepare(for: next.id) {
+        nextPreparation.prepare(for: next.id, quality: next.isOwn ? nil : quality) {
             let started = Date()
             let cache = MusicStreamCache()
             var selection = demo
@@ -963,7 +979,7 @@ typealias MusicTrack = TVCore.MusicTrack
                 if next.isOwn {
                     selection = try await MusicOwnPlayback.selection(for: next)
                     guard selection != nil else { throw MusicProviderError.noResource }
-                } else { selection = try await MusicResolver(preferences: preferences).select(next, preference: preferences.quality, cache: cache) }
+                } else { selection = try await MusicResolver(preferences: preferences).select(next, preference: quality, cache: cache) }
             }
             guard let selection else { throw MusicProviderError.noResource }
             Diagnostics.shared.record(.info, "music", String(format: "next song ready after %.1fs", Date().timeIntervalSince(started)))
@@ -1016,6 +1032,7 @@ typealias MusicTrack = TVCore.MusicTrack
         task?.cancel(); startWatch?.cancel(); lyricsTask?.cancel(); lyricsScriptTask?.cancel()
         qualityTask?.cancel(); changingQuality = false
         // Only Next promotes the previous song's speculation. A fresh Play/retry uses its own request and preferences.
+        discardStaleQuality()
         let takingPrepared = consumingPreparation && resumeAt == nil && nextPreparation.contains(track.id)
         if !takingPrepared { dropPrepared() }
         // The song already set on its own player for a crossfade takes over; the one playing fades out under it.
@@ -1042,7 +1059,26 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         }
         if let source = track.source { dropPrepared(); loadSource(source, track: track, at: resumeAt, run: run); return }
-        let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
+        if !track.isOwn, needsInitialPath, MusicDownloadLibrary.shared.localSelection(for: track) == nil {
+            task = Task {
+                // NWPathMonitor delivers the first path asynchronously. Fall back to the default after half a second.
+                for _ in 0..<20 where needsInitialPath && !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(25))
+                }
+                guard self.generation == run, !Task.isCancelled else { return }
+                loadSong(track, at: resumeAt, takingPrepared: false, run: run)
+            }
+        } else {
+            loadSong(track, at: resumeAt, takingPrepared: takingPrepared, run: run)
+        }
+    }
+
+    private var needsInitialPath: Bool {
+        (preferences.wifiQuality != nil || preferences.cellularQuality != nil) && MusicNetworkPath.shared.kind == nil
+    }
+
+    private func loadSong(_ track: MusicTrack, at resumeAt: Double?, takingPrepared: Bool, run: UUID) {
+        let resolver = MusicResolver(preferences: preferences), preference = onlinePreference, cache = cache
         // A song played lately plays from the copy kept on this device, at once and offline (#7151).
         if let kept = MusicSongCache.shared.selection(for: track, preference: preference) {
             dropPrepared()
@@ -1089,16 +1125,19 @@ typealias MusicTrack = TVCore.MusicTrack
             do {
                 if takingPrepared, let ready = await self.nextPreparation.take(for: track.id) {
                     guard self.generation == run, !Task.isCancelled else { return }
-                    self.cache = ready.cache
-                    self.attempts = ready.selection.attempts
                     let local = ready.selection.precacheExtension == nil ? nil : await self.precache.served(ready.selection.stream.url)
                     guard self.generation == run, !Task.isCancelled else { return }
+                    guard preference == self.onlinePreference else {
+                        return self.loadSong(track, at: resumeAt, takingPrepared: false, run: run)
+                    }
+                    self.cache = ready.cache
+                    self.attempts = ready.selection.attempts
                     Diagnostics.shared.record(.info, "music", "play prepared \(ready.selection.candidate.provider.rawValue) cached=\(local != nil)")
                     self.start(ready.selection, at: nil, run: run, from: local)
                     return
                 }
                 guard self.generation == run, !Task.isCancelled else { return }
-                let selection = try await resolver.select(track, preference: preference, cache: cache,
+                let selection = try await resolver.select(track, preference: self.onlinePreference, cache: cache,
                                                           hedgeSlowLX: true,
                                                           onAttempts: { failedAttempts.value = $0 })
                 guard self.generation == run else { return }
@@ -1150,7 +1189,15 @@ typealias MusicTrack = TVCore.MusicTrack
         guard let current = track, current.id == selection.track.id, current.source == nil, !current.isOwn else { return }
         if selection.track.ids.count > current.ids.count { adopt(selection.track) }
         findOnMusicSources()
-        guard let bare = track, bare.artwork == nil, bare.ids[.ext] == nil, coverLookups.insert(bare.id).inserted else { return }
+        findCover()
+    }
+
+    private func findCover() {
+        guard let track, track.artwork == nil, track.ids[.ext] == nil else { return }
+        // A spider's entry has no album or length to match. Save its one lookup until the length is known (#7884).
+        let bare = track.forCatalogMatch(playbackDuration: duration)
+        guard bare.ids[.spider] == nil || bare.duration != nil || bare.album != nil,
+              coverLookups.insert(bare.id).inserted else { return }
         let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
         Task { [weak self] in
             // Into the queue even when another song plays by then: the copy queued gets the cover too.
@@ -1267,7 +1314,9 @@ typealias MusicTrack = TVCore.MusicTrack
         }
         phase = .loading
         streamSetAt = Date()
-        // Buffering, pausing and interruptions are not failures; no sound at all within the window is.
+        // Podcast redirects can outlast the song start window. Let the item report failure or a picture:
+        // handing a slow audio episode to the video player makes Back stop it (#8124).
+        guard !isPodcast else { return item }
         startWatch = Task { [weak self] in
             try? await Task.sleep(for: Self.startWindow)
             guard let self, !Task.isCancelled, self.generation == run, self.phase == .loading, self.player.rate > 0 else { return }
@@ -1447,7 +1496,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricsLoading = true
         let saved = MusicDownloadLibrary.shared.lyrics(for: selection.track)
         let loader = MusicLyricsLoader(onlineSettings: onlineLyricsSettings, apiSettings: lyricsAPISettings)
-        let track = selection.track.forLyrics(playbackDuration: duration)
+        let track = selection.track.forCatalogMatch(playbackDuration: duration)
         // A catalog song a music server plays keeps the catalogs' lyrics, none of them preferred (#8264).
         let platform: MusicPlatform? = selection.candidate.platform == .server && !selection.track.isOwn ? nil : selection.candidate.platform
         let revision = lyricsChoiceRevision
@@ -1724,7 +1773,7 @@ typealias MusicTrack = TVCore.MusicTrack
         let at = currentSeconds, previous = selection.probe
         startWatch?.cancel()
         let step = recovery.next(failed: selection.candidate, untried: alternatives)
-        let resolver = MusicResolver(preferences: preferences), preference = preferences.quality, cache = cache
+        let resolver = MusicResolver(preferences: preferences), preference = onlinePreference, cache = cache
         switch step {
         case .giveUp:
             failureDetail = reason
@@ -1785,7 +1834,11 @@ typealias MusicTrack = TVCore.MusicTrack
     private func tick(_ time: CMTime) {
         guard time.seconds.isFinite, track != nil, seekingTo == nil else { return }
         position = time.seconds
-        if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 { duration = itemDuration }
+        if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 {
+            let learned = duration == nil
+            duration = itemDuration
+            if learned, selection != nil, track?.ids[.spider] != nil { findCover() }
+        }
         // A FLAC stream seeked without exact timing runs its clock ahead of the sound, past the song's length, and
         // never posts its end (#2346, #2605): once the clock is further past it than it can lead, the song is over.
         // With the sound placed after the seek, by where the sound is: a clock ahead of it would cut the song's last seconds.
@@ -2007,6 +2060,7 @@ typealias MusicTrack = TVCore.MusicTrack
         // Made once an early start could come: silence counts from `quietWindow` before the planned fade.
         let makeFrom = duration - seconds - MusicCrossfade.quietWindow - MusicCrossfade.preroll
         if position < makeFrom - 10 { dropIncoming(); return }
+        discardStaleQuality()
         if incoming?.trackID != next.id, position >= makeFrom { makeIncoming(next, seconds: seconds) }
         // The time the tap has processed to runs ahead of what is heard: the fade starts there, never on sound
         // already gone out at full level.
@@ -2028,8 +2082,9 @@ typealias MusicTrack = TVCore.MusicTrack
     private func makeIncoming(_ next: MusicTrack, seconds: Double) {
         dropIncoming()
         let selection: MusicPlaybackSelection, cache: MusicStreamCache
-        if let saved = MusicDownloadLibrary.shared.localSelection(for: next)
-            ?? MusicSongCache.shared.selection(for: next, preference: preferences.quality) {
+        let downloaded = MusicDownloadLibrary.shared.localSelection(for: next)
+        let quality = onlinePreference
+        if let saved = downloaded ?? MusicSongCache.shared.selection(for: next, preference: quality) {
             selection = saved; cache = MusicStreamCache()
         } else if let prepared, prepared.usable(for: next.id) {
             selection = prepared.selection; cache = prepared.cache
@@ -2047,6 +2102,7 @@ typealias MusicTrack = TVCore.MusicTrack
         #endif
         let handoff = MusicCrossfadeHandoff(trackID: next.id, selection: selection, cache: cache, player: player, item: made.item,
                                             tap: tap, mayPassEnd: made.mayPassEnd)
+        handoff.quality = next.isOwn || downloaded != nil ? nil : quality
         incoming = handoff
         // Set on its player it loads and buffers while paused; the tap goes on before it plays.
         player.replaceCurrentItem(with: made.item)
@@ -2255,6 +2311,7 @@ enum MusicNowPlayingPanel: Hashable { case lyrics, queue }
     let item: AVPlayerItem
     let tap: MusicAudioTap
     let mayPassEnd: Bool
+    var quality: MusicQualityPreference?
     /// The tap is on, so the song can fade in.
     var ready = false
     var task: Task<Void, Never>?
