@@ -22,7 +22,7 @@ struct HomeView: View {
                 .historyDetailsDestination()
                 // The tab sidebar already names this page; a second heading just repeats it.
                 .toolbar(.hidden, for: .navigationBar)
-                .overlay { if shownSections.isEmpty && store.watchNowLayout.sourceRows.isEmpty { allHidden } }
+                .overlay { if shownSections.isEmpty && store.watchNowLayout.sourceRows.isEmpty && store.watchNowLayout.customRows.isEmpty { allHidden } }
         } else {
             classic
         }
@@ -137,6 +137,7 @@ struct HomeView: View {
                     switch row {
                     case .section(let section): classicSection(section, config)
                     case .source(let site): WatchNowClassicSourceRow(site: site, config: config)
+                    case .custom(let site, let custom): WatchNowClassicCustomRow(site: site, custom: custom, config: config)
                     }
                 }
                 if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV),

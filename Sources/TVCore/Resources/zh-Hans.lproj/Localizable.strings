@@ -3538,6 +3538,13 @@
 "Rows" = "栏目";
 "A source's row shows the picks on its home page. Its name opens the source." = "点播源栏目显示该源首页的推荐，点名称可打开该源。";
 "Add a Source's Row" = "添加点播源栏目";
+"Add a Category Row" = "添加分类栏目";
+"Import a Rex Home Package" = "导入 Rex 首页包";
+"That file is not a Rex home package." = "该文件不是 Rex 首页包。";
+"Added %d rows from %@. %d cards had no source or row to become." = "已添加 %d 个栏目（来自 %@）。%d 张卡片没有对应的点播源或栏目。";
+"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "每个分类都会以自己的名称成为观看页的一个栏目。栏目可在「编辑观看页」中排序或移除。";
+"This source has no categories to add." = "该点播源没有可添加的分类。";
+"This source's categories could not be loaded." = "无法加载该点播源的分类。";
 "Picks from this source" = "此点播源的推荐";
 "Press Left or Right to adjust. Press Select to seek." = "按左键或右键调整进度，按选择键跳转。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "按住栏目可以移动或移除它。关闭的栏目只是不在“现在观看”中显示。";

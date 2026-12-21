@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if !os(tvOS)
+import UniformTypeIdentifiers
+#endif
 
 /// Edit Watch Now (#3808): which rows the page shows and in what order, and sources whose home is a row of its own.
 /// Opened from the foot of Watch Now; Settings › Watch Now shows the same rows.
@@ -28,6 +31,12 @@ extension View {
 /// and hold on Apple TV).
 struct WatchNowLayoutGroups: View {
     @Environment(Store.self) private var store
+    /// The source whose categories are being picked for a custom row (#4900).
+    @State private var categorySite: Site?
+    #if !os(tvOS)
+    @State private var importingRex = false
+    @State private var rexMessage: String?
+    #endif
 
     var body: some View {
         let layout = store.watchNowLayout
@@ -35,15 +44,18 @@ struct WatchNowLayoutGroups: View {
         let sites = config.map { store.watchNowSites($0) } ?? [:]
         // Rows whose source isn't in the subscription now are kept, unseen, after the rest.
         let all = layout.rows(sections: HomeSection.rowIDs)
-        let rows = all.filter { HomeSection(rawValue: $0) != nil || sites[$0] != nil }
-        let unseen = all.filter { HomeSection(rawValue: $0) == nil && sites[$0] == nil }
+        let site: (String) -> Site? = { id in
+            sites[id] ?? WatchNowLayout.parseCustom(id).flatMap { sites[$0.sourceRow] }
+        }
+        let rows = all.filter { HomeSection(rawValue: $0) != nil || site($0) != nil }
+        let unseen = all.filter { HomeSection(rawValue: $0) == nil && site($0) == nil }
         let save: ([String]) -> Void = { layout.reorder($0 + unseen) }
         SettingsGroup(footer: L10n.text("Up Next fills the top of Watch Now with what you were watching last.")) {
             HomeSectionToggle(section: .upNext)
         }
         SettingsGroup(title: L10n.text("Rows"), footer: footer) {
             ForEach(rows, id: \.self) { id in
-                WatchNowLayoutRow(id: id, site: sites[id], rows: rows, save: save)
+                WatchNowLayoutRow(id: id, site: site(id), rows: rows, save: save)
                     #if os(iOS)
                     .deleteDisabled(HomeSection(rawValue: id) != nil)
                     #endif
@@ -64,9 +76,82 @@ struct WatchNowLayoutGroups: View {
                        pickTitle: L10n.text("Add a Source's Row"))
                 }
                 .accessibilityIdentifier("watchNow.edit.addSource")
+                SettingsLinkRow(symbol: "rectangle.stack.badge.plus", tint: .indigo, title: L10n.text("Add a Category Row")) {
+                    SitesView(pick: { categorySite = $0 },
+                              pickable: store.recommendationSites(config),
+                              pickTitle: L10n.text("Add a Category Row"))
+                }
+                .accessibilityIdentifier("watchNow.edit.addCategory")
+                #if !os(tvOS)
+                Button { importingRex = true } label: {
+                    FormLabel(symbol: "square.and.arrow.down", tint: .purple, title: L10n.text("Import a Rex Home Package")).foregroundStyle(.primary)
+                }
+                .accessibilityIdentifier("watchNow.edit.importRex")
+                #endif
             }
+            .sheet(item: $categorySite) { site in
+                WatchNowCategoryPicker(site: site, config: config)
+            }
+            #if !os(tvOS)
+            .fileImporter(isPresented: $importingRex,
+                          allowedContentTypes: [UTType(filenameExtension: "rex") ?? .data, .json]) { result in
+                guard case .success(let url) = result else { return }
+                Task { await importRex(url, config: config) }
+            }
+            .alert(L10n.text("Import a Rex Home Package"),
+                   isPresented: Binding { rexMessage != nil } set: { if !$0 { rexMessage = nil } }) {
+                Button(L10n.text("OK")) { rexMessage = nil }
+            } message: { Text(rexMessage ?? "") }
+            #endif
         }
     }
+
+    #if !os(tvOS)
+    /// A Rex home package's cards become rows after the ones already there (#4900): a card for a source the viewer
+    /// has, titled with one of its categories, becomes that category's row; another titled card becomes the source
+    /// searched for its title. The package's script and templates are never read or run.
+    @MainActor private func importRex(_ url: URL, config: Subscription) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url), data.count < 64 << 20,
+              let package = try? RexHome.parse(data) else {
+            rexMessage = L10n.text("That file is not a Rex home package.")
+            return
+        }
+        let layout = store.watchNowLayout
+        let sites = store.orderedSites(config)
+        // Categories only for the sources the package names, so importing asks at most a source or two.
+        let named = Set(package.cards.flatMap { [$0.widgetName.lowercased(), $0.widgetID.lowercased()] })
+        var sources: [RexHomeMapping.Source] = []
+        for site in sites {
+            var categories: [(id: String, name: String)] = []
+            if named.contains(site.name.lowercased()) || named.contains(site.key.lowercased()) {
+                let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
+                categories = (try? await client.recommendationPage().categories.map { (id: $0.id, name: $0.name) }) ?? []
+            }
+            sources.append(RexHomeMapping.Source(name: site.name, key: site.key, categories: categories))
+        }
+        let mapped = RexHomeMapping.rows(for: package, sources: sources)
+        var added = 0
+        var custom: [String] = []
+        for row in mapped.rows {
+            switch row {
+            case .source(let key):
+                if let site = sites.first(where: { $0.key == key }), !layout.contains(site, origin: config.origin) {
+                    layout.toggle(site, origin: config.origin, sections: HomeSection.rowIDs)
+                    added += 1
+                }
+            case .custom(let key, let kind, let value, let title):
+                if let site = sites.first(where: { $0.key == key }) {
+                    custom.append(WatchNowLayout.customRow(site, origin: config.origin, kind: kind, value: value, title: title))
+                }
+            }
+        }
+        added += layout.addCustom(custom, sections: HomeSection.rowIDs)
+        rexMessage = String(format: L10n.text("Added %d rows from %@. %d cards had no source or row to become."),
+                            added, package.title.isEmpty ? url.lastPathComponent : package.title, mapped.skipped)
+    }
+    #endif
 
     private var footer: String {
         #if os(tvOS)
@@ -102,6 +187,8 @@ private struct WatchNowLayoutRow: View {
                 #else
                 HomeSectionToggle(section: section)
                 #endif
+            } else if let custom = WatchNowLayout.parseCustom(id), let site {
+                customRow(custom, site)
             } else if let site {
                 source(site)
             }
@@ -132,13 +219,37 @@ private struct WatchNowLayoutRow: View {
         #endif
     }
 
+    @ViewBuilder private func customRow(_ custom: WatchNowLayout.CustomRow, _ site: Site) -> some View {
+        #if os(tvOS)
+        TVSettingsAction(title: custom.title, value: site.name) {}
+            .accessibilityIdentifier("watchNow.edit.custom." + site.key)
+        #else
+        HStack(spacing: 10) {
+            FormLabel(symbol: custom.kind == .search ? "magnifyingglass" : "rectangle.stack.fill", tint: .indigo,
+                      title: custom.title, subtitle: site.name)
+            Spacer(minLength: 8)
+            #if os(macOS)
+            arrows
+            #endif
+            if !editing {
+                Button { save(rows.filter { $0 != id }) } label: {
+                    Image(systemName: "minus.circle.fill").font(.title3).foregroundStyle(.red)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(L10n.text("Remove from Watch Now"))
+            }
+        }
+        .accessibilityIdentifier("watchNow.edit.custom." + site.key)
+        #endif
+    }
+
     @ViewBuilder private var menu: some View {
         let index = rows.firstIndex(of: id) ?? 0
         Button { save(RowOrder.step(rows, id, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
             .disabled(index == 0)
         Button { save(RowOrder.step(rows, id, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
             .disabled(index == rows.count - 1)
-        if site != nil {
+        if site != nil || WatchNowLayout.isCustom(id) {
             Button(role: .destructive) { save(rows.filter { $0 != id }) } label: {
                 Label(L10n.text("Remove from Watch Now"), menuIcon: "rectangle.stack.badge.minus")
             }
@@ -157,4 +268,64 @@ private struct WatchNowLayoutRow: View {
         .buttonStyle(.borderless)
     }
     #endif
+}
+
+/// Picking a source's categories as Watch Now rows (#4900): each tap adds that category under its own name, in the
+/// order tapped, and the check shows the ones already there. The sheet stays open for the next one.
+private struct WatchNowCategoryPicker: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let site: Site
+    let config: Subscription
+    @State private var categories: [TVCore.Category]?
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            SettingsPage(title: site.name, symbol: "rectangle.stack.fill", glassCards: true) {
+                SettingsGroup(footer: L10n.text("Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now.")) {
+                    if let categories {
+                        if categories.isEmpty {
+                            Text(L10n.text("This source has no categories to add.")).foregroundStyle(.secondary)
+                        }
+                        ForEach(categories) { category in
+                            let row = WatchNowLayout.customRow(site, origin: config.origin, kind: .category,
+                                                               value: category.id, title: category.name)
+                            let added = store.watchNowLayout.containsCustom(row)
+                            Button {
+                                if added { store.watchNowLayout.remove(row) }
+                                else { store.watchNowLayout.addCustom([row], sections: HomeSection.rowIDs) }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: category.name)
+                                        .foregroundStyle(.primary)
+                                    Spacer(minLength: 8)
+                                    if added { Image(systemName: "checkmark").foregroundStyle(.green) }
+                                }
+                            }
+                            .accessibilityIdentifier("watchNow.edit.category." + category.id)
+                        }
+                    } else if failed {
+                        Text(L10n.text("This source's categories could not be loaded.")).foregroundStyle(.secondary)
+                        Button(L10n.text("Retry")) { Task { await load() } }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
+                    }
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        failed = false
+        let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
+        do { categories = try await client.recommendationPage().categories }
+        catch { failed = true }
+    }
 }

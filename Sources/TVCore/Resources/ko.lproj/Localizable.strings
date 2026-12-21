@@ -3538,6 +3538,13 @@
 "Rows" = "행";
 "A source's row shows the picks on its home page. Its name opens the source." = "소스 행에는 해당 소스 홈의 추천이 표시됩니다. 이름을 누르면 소스가 열립니다.";
 "Add a Source's Row" = "소스 행 추가";
+"Add a Category Row" = "카테고리 행 추가";
+"Import a Rex Home Package" = "Rex 홈 패키지 가져오기";
+"That file is not a Rex home package." = "해당 파일은 Rex 홈 패키지가 아닙니다.";
+"Added %d rows from %@. %d cards had no source or row to become." = "%d개 행을 추가했습니다(%@에서). %d개 카드는 대응하는 소스나 행이 없었습니다.";
+"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "각 카테고리가 해당 이름으로 시청 페이지의 행이 됩니다. 행은 '시청 페이지 편집'에서 순서를 바꾸거나 제거할 수 있습니다.";
+"This source has no categories to add." = "이 소스에는 추가할 카테고리가 없습니다.";
+"This source's categories could not be loaded." = "이 소스의 카테고리를 불러오지 못했습니다.";
 "Picks from this source" = "이 소스의 추천";
 "Press Left or Right to adjust. Press Select to seek." = "왼쪽 또는 오른쪽 버튼으로 재생 위치를 조정하고 선택 버튼을 눌러 이동합니다.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "행을 길게 눌러 이동하거나 제거할 수 있습니다. 끈 섹션은 ‘지금 보기’에서만 사라집니다.";

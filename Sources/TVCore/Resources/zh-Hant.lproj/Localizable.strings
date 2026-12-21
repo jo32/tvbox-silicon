@@ -3538,6 +3538,13 @@
 "Rows" = "欄目";
 "A source's row shows the picks on its home page. Its name opens the source." = "點播來源欄目顯示該來源首頁的推薦，點名稱可打開該來源。";
 "Add a Source's Row" = "加入點播來源欄目";
+"Add a Category Row" = "新增分類欄目";
+"Import a Rex Home Package" = "匯入 Rex 首頁包";
+"That file is not a Rex home package." = "該檔案不是 Rex 首頁包。";
+"Added %d rows from %@. %d cards had no source or row to become." = "已新增 %d 個欄目（來自 %@）。%d 張卡片沒有對應的點播源或欄目。";
+"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "每個分類都會以自己的名稱成為觀看頁的一個欄目。欄目可在「編輯觀看頁」中排序或移除。";
+"This source has no categories to add." = "該點播源沒有可新增的分類。";
+"This source's categories could not be loaded." = "無法載入該點播源的分類。";
 "Picks from this source" = "此點播來源的推薦";
 "Press Left or Right to adjust. Press Select to seek." = "按左鍵或右鍵調整進度，按選取鍵跳轉。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "按住欄目可以移動或移除它。關閉的欄目只是不在「立即觀看」中顯示。";
