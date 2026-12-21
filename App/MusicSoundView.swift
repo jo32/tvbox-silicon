@@ -466,6 +466,30 @@ enum MusicQualityChoice: CaseIterable, Identifiable {
 }
 
 #if !os(tvOS)
+/// One of the per-place audio quality pickers (#8155): Wi‑Fi streaming, cellular streaming or downloads. Follow
+/// Default leaves it to the single Audio Quality choice.
+struct MusicSlotQualityPicker: View {
+    let slot: MusicQualitySlot
+    @Binding var selection: MusicQualityPreference?
+    var inMenu = false
+
+    var body: some View {
+        Picker(selection: $selection) {
+            Text(L10n.text("Follow Default")).tag(MusicQualityPreference?.none)
+            ForEach(MusicQualityPreference.allCases, id: \.self) { choice in
+                Text(choice.name).tag(Optional(choice))
+            }
+        } label: {
+            if inMenu {
+                Label(slot.title, menuIcon: slot == .wifi ? "globe" : slot.symbol)
+            } else {
+                Label { Text(slot.title) } icon: { SettingsIcon(symbol: slot.symbol, tint: .blue) }
+            }
+        }
+        .accessibilityIdentifier("music.quality." + slot.rawValue)
+    }
+}
+
 struct MusicQualityMenu: View {
     @Environment(Store.self) private var store
 
@@ -488,6 +512,14 @@ struct MusicQualityMenu: View {
                 Text(L10n.text("Default Audio Quality"))
             }
             .pickerStyle(.menu)
+            // Wi‑Fi, cellular and download quality, each following the default until chosen (#8155).
+            Section(L10n.text("Per Network")) {
+                ForEach(MusicQualitySlot.allCases) { slot in
+                    MusicSlotQualityPicker(slot: slot, selection: Binding(get: { music.preferences[slot] },
+                                                                         set: { music.preferences[slot] = $0 }), inMenu: true)
+                        .pickerStyle(.menu)
+                }
+            }
         } label: {
             // A label and a second line, as Skip intro / outro: a menu shows the line under the title.
             Label(L10n.text("Audio Quality"), systemImage: music.changingQuality ? "hourglass" : "waveform")

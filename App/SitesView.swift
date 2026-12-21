@@ -632,6 +632,7 @@ struct SitesView: View {
                     if group.kind == .pinned { MovePinnedSourceButton(site: site, origin: config.origin) }
                     WatchNowRowButton(site: site, origin: config.origin)
                     HideSourceButton(site: site, origin: config.origin)
+                    HideHistorySourceButton(site: site, origin: config.origin)
                     #if !os(tvOS)
                     SourceAliasButton(site: site) { naming = $0 }
                     #endif
@@ -1112,6 +1113,7 @@ struct SourceSearchMatches: View {
             MovePinnedSourceButton(site: site, origin: config.origin)
             WatchNowRowButton(site: site, origin: config.origin)
             HideSourceButton(site: site, origin: config.origin)
+            HideHistorySourceButton(site: site, origin: config.origin)
             SourceAliasButton(site: site) { naming = $0 }
             SourceMediaKindMenu(site: site, origin: config.origin)
         }
@@ -1641,6 +1643,21 @@ struct HideSourceButton: View {
         Button { store.hiddenSources.toggle(site, origin: origin) } label: {
             Label(L10n.text(hidden ? "Unhide Source" : "Hide Source"), systemImage: hidden ? "eye" : "eye.slash")
         }.accessibilityIdentifier("source.hide." + site.key)
+    }
+}
+
+/// Keeps a source's titles out of Playback History and Continue Watching while the source stays in Watch Now, search
+/// and the Sources page (#4497, with #4915, #2538 and #8288).
+struct HideHistorySourceButton: View {
+    @Environment(Store.self) private var store
+    let site: Site
+    let origin: URL
+    var body: some View {
+        let hidden = store.hiddenHistorySources.contains(site, origin: origin)
+        Button { store.hiddenHistorySources.toggle(site, origin: origin) } label: {
+            Label(L10n.text(hidden ? "Show in Playback History" : "Hide from Playback History"),
+                  menuIcon: hidden ? "clock.arrow.circlepath" : "eye.slash")
+        }.accessibilityIdentifier("source.hideHistory." + site.key)
     }
 }
 
@@ -3646,6 +3663,8 @@ struct VideoDetailView: View {
     /// What each line's names say (4K, Dolby Vision), summed up under the title (#2542).
     @State private var lineTags: [String: MediaTags] = [:]
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    /// Settings › Playback: leave the fast lines (极速/流畅…) out of the line picker (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     @State private var error: String?
     @State private var busy = false
     @State private var pendingPlan: PlaybackPlan?
@@ -3701,11 +3720,14 @@ struct VideoDetailView: View {
     @State private var tmdb = TMDBLookup()
     @State private var sourceDouban: DoubanRating.Match?
     @State private var editingDouban = false
-    private var flags: [String] {
+    /// Every line the source lists, in order.
+    private var allFlags: [String] {
         var seen = Set<String>()
         return (detail?.episodes ?? []).map(\.flag).filter { seen.insert($0).inserted }
     }
-    private var activeFlag: String { flags.contains(selectedFlag ?? "\u{0}") ? selectedFlag! : (flags.first ?? "") }
+    /// The lines the picker offers: all of them, or only the original-quality ones with Hide Fast Lines on (#4447).
+    private var flags: [String] { PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines) }
+    private var activeFlag: String { PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag, hideFast: hideFastLines) ?? "" }
     /// The active line's episodes. `activeFlag` goes through every episode, so it is read once, not once per episode:
     /// in the filter it made each page update quadratic (4 lines of 1,000 episodes took seconds, and iOS killed the app).
     private var activeEpisodes: [Episode] {
@@ -4278,14 +4300,12 @@ struct VideoDetailView: View {
     private func translatableTexts(_ detail: Video) -> [String] { [currentVideo().name, originalSynopsis(detail)] }
     /// TMDB's story when it has one, else the source's synopsis.
     private func originalSynopsis(_ detail: Video) -> String {
-        // Shown in the app's script (`ContentText`): TMDB's story when it has one (its zh-TW may be
-        // missing and fall back), else the source's own synopsis, which sources write in Simplified.
-        if let story = tmdb.details?.story, !story.isEmpty { return ContentText.display(story) }
+        if let story = tmdb.details?.story, !story.isEmpty { return DetailScript.display(story) }
         // The Bilibili source adds a video's hot comments to its synopsis; the page lists its comments itself.
         if client.site.isBilibili, BilibiliAPI.isVideo(detail.id), let range = detail.synopsis.range(of: "—— 热门评论 ——") {
-            return ContentText.display(String(detail.synopsis[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines))
+            return DetailScript.display(String(detail.synopsis[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        return detail.displaySynopsis
+        return DetailScript.display(detail.synopsis)
     }
     /// The Bilibili source's UP主: the director it links to their space (`up_<mid>`).
     private var bilibiliCreator: (mid: Int, name: String)? {

@@ -110,7 +110,7 @@ func syncBook(_ index: Int, chapter: Int = 10, updated: Date = Date(timeInterval
     #expect(String(data: cloud.values["sync.novelShelf"].flatMap { try? (($0 as NSData).decompressed(using: .lzfse) as Data) } ?? Data(), encoding: .utf8)?
         .contains("s3cr3t") == false)
     pad.shelf[0].chapterIndex = 20
-    pad.shelf[0].updated = Date().addingTimeInterval(5)
+    pad.shelf[0].updated.addTimeInterval(5)
     pad.sync.flush()
     phone.sync.flush()
     #expect(phone.shelf.first?.chapterIndex == 20)

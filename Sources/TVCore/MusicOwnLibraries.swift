@@ -160,13 +160,22 @@ public final class MusicNetworkPath: @unchecked Sendable {
     public static let shared = MusicNetworkPath()
     private let monitor = NWPathMonitor()
     private let lock = NSLock()
-    private var expensiveNow = false
+    public static let changed = Notification.Name("MusicNetworkPathChanged")
+    private var current: NWPath?
+    public var kind: MusicNetworkKind? {
+        guard let path = lock.withLock({ current }) else { return nil }
+        return MusicQualityPolicy.networkKind(usesWifi: path.usesInterfaceType(.wifi),
+                                              usesCellular: path.usesInterfaceType(.cellular), isExpensive: path.isExpensive)
+    }
     private init() {
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
-            self.lock.withLock { self.expensiveNow = path.isExpensive || path.usesInterfaceType(.cellular) }
+            self.lock.withLock { self.current = path }
+            NotificationCenter.default.post(name: Self.changed, object: nil)
         }
         monitor.start(queue: DispatchQueue(label: "MusicNetworkPath", qos: .utility))
     }
-    public var expensive: Bool { lock.withLock { expensiveNow } }
+    public var expensive: Bool {
+        lock.withLock { current.map { $0.isExpensive || $0.usesInterfaceType(.cellular) } ?? false }
+    }
 }

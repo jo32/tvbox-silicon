@@ -116,6 +116,8 @@ import CoreAudio
     private(set) var sourceSkips: [PlaybackSkip] = []
     private(set) var skipOffer: PlaybackSkip?
     private var skippedSource = Set<PlaybackSkip>()
+    /// Offers a source's Skip Intro / Outro button for a short window instead of the whole credits stretch (#8293).
+    private var skipOfferWindow = PlaybackSkipOfferWindow()
     @ObservationIgnored var skipMatchKey: ((Channel) -> String?)?
     @ObservationIgnored private var skipLookup: Task<Void, Never>?
     @ObservationIgnored private var skipLookupRevision = UUID()
@@ -201,8 +203,8 @@ import CoreAudio
     @ObservationIgnored private var serverSession = MediaServerReportSession()
 
     /// Skips the source's credits playing now: to their end, or for ending credits that run out the video, to the end.
-    func skipSourceSegment() {
-        guard let skip = skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
+    func skipSourceSegment(_ marker: PlaybackSkip? = nil) {
+        guard let skip = marker ?? skipOffer, mpv?.started == true || item?.status == .readyToPlay else { return }
         skippedSource.insert(skip)
         skipOffer = nil
         let length = mpv?.duration ?? item?.duration.seconds ?? 0
@@ -259,12 +261,19 @@ import CoreAudio
     private func updateSourceSkip(time: Double, playing: Bool) {
         // A source's own markers take priority for each kind. Online markers only fill what it did not supply.
         let online = remoteSkips.filter { skip in !sourceSkips.contains { $0.kind == skip.kind } }
-        let current = PlaybackSkip.current(sourceSkips + online, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
-        if current != skipOffer { skipOffer = current }
+        let markers = sourceSkips + online
+        let current = PlaybackSkip.current(markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
+        #if os(tvOS)
+        // Only the TV button expires. Automatic skipping still uses the active marker (#8293).
+        let offered = skipOfferWindow.offer(in: markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
+        #else
+        let offered = current
+        #endif
+        if offered != skipOffer { skipOffer = offered }
         // Only the source's own markers skip by themselves; online ones are crowd-sourced, so they offer Skip (#2653).
         guard let current, sourceSkips.contains(current), playing, skipSettings.enabled, skipSettings.introEnd == 0,
               skipSettings.outroLength == 0 else { return }
-        skipSourceSegment()
+        skipSourceSegment(current)
     }
 
     /// Once the playing item's duration is known, ask all three marker services without delaying playback.
@@ -1176,7 +1185,7 @@ import CoreAudio
             }
             if position > 0 { pendingResume = position }
             // A renewed source can add or replace native markers for this same episode.
-            sourceSkips = reopened.skips; skipOffer = nil
+            sourceSkips = reopened.skips; skipOffer = nil; skipOfferWindow.reset()
             adoptHLSAdapter(prepared, channel: reopened, generation: active)
             playing = reopened; automatic = prepared.url
             configure(reopened, url: prepared.url, generation: active)
@@ -2277,9 +2286,12 @@ import CoreAudio
         SubtitleChoice.remember(description, for: subtitleScope, source: trackSource)
     }
 
-    /// A missing track may fall back for this episode. Only the viewer can change the remembered choice.
+    /// A missing track may fall back for this episode, and a video with no remembered pick takes the viewer's
+    /// subtitle priority when one is saved (#8289). Only the viewer can change the remembered choice.
     private func restoreSubtitleChoice(_ item: AVPlayerItem, tracks: MediaTracks.Group?, scope: String?, source: String?) -> Bool {
-        guard let preference = SubtitleChoice.preference(for: scope, source: source) else { return false }
+        guard let preference = SubtitleChoice.preference(for: scope, source: source) else {
+            return applySubtitlePriority(item, tracks: tracks)
+        }
         let option: AVMediaSelectionOption?
         switch preference {
         case .off:
@@ -2287,13 +2299,34 @@ import CoreAudio
             guard tracks.group.allowsEmptySelection else { return false }
             option = nil
         case .track(let choice):
-            guard let tracks, let index = choice.match(tracks.descriptions, in: scope) else { return false }
+            guard let tracks, let index = choice.match(tracks.descriptions, in: scope) else {
+                return applySubtitlePriority(item, tracks: tracks)
+            }
             option = tracks.options[index]
         }
         if let group = tracks?.group, item.currentMediaSelection.selectedMediaOption(in: group) != option {
             item.select(option, in: group)
         }
         return true
+    }
+
+    /// With an order saved in Settings › Subtitle Priority (#8289), the embedded track of the first kind in that
+    /// order is selected when the viewer has no pick of their own for this title. Never writes a pick.
+    private func applySubtitlePriority(_ item: AVPlayerItem, tracks: MediaTracks.Group?) -> Bool {
+        guard let tracks, !tracks.options.isEmpty, let list = SubtitlePriorityList.automatic(),
+              let index = list.best(Array(tracks.options.indices), descriptor: { SubtitlePriority.Descriptor(tracks.descriptions[$0]) })
+        else { return false }
+        if item === self.item, !externalSubtitles.acceptsEmbedded(.init(tracks.descriptions[index]), list: list) {
+            if tracks.group.allowsEmptySelection { item.select(nil, in: tracks.group) }
+            return false
+        }
+        let option = tracks.options[index]
+        if item.currentMediaSelection.selectedMediaOption(in: tracks.group) != option {
+            item.select(option, in: tracks.group)
+        }
+        let kind = SubtitlePriority.classify(SubtitlePriority.Descriptor(tracks.descriptions[index]))
+        Diagnostics.shared.record(.info, "subtitles", "priority pick kind=\(kind.rawValue) index=\(index)")
+        return false // Only remembered picks suppress automatic files.
     }
 
     /// A missing track may fall back for this episode. Only the viewer can change the remembered choice.
@@ -3841,7 +3874,7 @@ import CoreAudio
         position = 0; duration = 0; editingSkip = false; resumeAfterEditing = false; seekingSegment = false
         skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
         skipLookupStarted = false; skipChannel = nil; remoteSkips = []; skipLookupNotBefore = .distantPast; onlineSkipStatus = .off
-        sourceSkips = []; skipOffer = nil; skippedSource = []; chapters = []; bilibiliPart = nil
+        sourceSkips = []; skipOffer = nil; skipOfferWindow.reset(); skippedSource = []; chapters = []; bilibiliPart = nil
         onPlaybackEnded = nil; onUnplayableFile = nil; onFallbackLine = nil
         if player.currentItem != nil {
             let seconds = player.currentTime().seconds
@@ -4017,7 +4050,7 @@ import CoreAudio
         skipLookup?.cancel(); skipLookup = nil; skipLookupRevision = UUID()
         skipLookupStarted = false; skipChannel = live ? nil : channel; remoteSkips = []; skipLookupNotBefore = .distantPast
         onlineSkipStatus = looksUpSkipsOnline && !live ? .waiting : .off
-        sourceSkips = channel.skips; skipOffer = nil; skippedSource = []; chapters = []
+        sourceSkips = channel.skips; skipOffer = nil; skipOfferWindow.reset(); skippedSource = []; chapters = []
         bilibiliPart = channel.bilibiliPart
         traktSession = TraktScrobbleSession()
         traktPlayback = live || !scrobblesToTrakt || !Trakt.isAvailable ? nil : Self.traktPlayback(channel, key: skipMatchKey?(channel))
@@ -5284,22 +5317,43 @@ extension PlaybackSession {
             restored.append("audio=\(audio[index].id)")
         }
         let subtitles = mpv.subtitleTracks
-        if externalSubtitles.selected != nil {
+        if externalSubtitles.selected != nil && (externalSubtitles.manuallyChoseFile || !SubtitlePriorityList.isSaved()) {
             mpv.selectSubtitle(nil)
             restored.append("subtitle=file")
-        } else if let preference = SubtitleChoice.preference(for: scope, source: trackSource) {
-            switch preference {
-            case .off:
+        } else {
+            switch SubtitleChoice.preference(for: scope, source: trackSource) {
+            case .some(.off):
+                if SubtitlePriorityList.isSaved() { externalSubtitles.nativeChosen() }
                 mpv.selectSubtitle(nil)
                 restored.append("subtitle=off")
-            case .track(let choice):
+            case .some(.track(let choice)):
                 if let index = choice.match(subtitles.map(\.label), in: scope) {
+                    if SubtitlePriorityList.isSaved() { externalSubtitles.nativeChosen() }
                     mpv.selectSubtitle(subtitles[index].id)
                     restored.append("subtitle=\(subtitles[index].id)")
+                } else if let picked = prioritySubtitle(in: subtitles) {
+                    mpv.selectSubtitle(subtitles[picked].id)
+                    restored.append("subtitle=priority:\(subtitles[picked].id)")
+                }
+            case .none:
+                if let picked = prioritySubtitle(in: subtitles) {
+                    mpv.selectSubtitle(subtitles[picked].id)
+                    restored.append("subtitle=priority:\(subtitles[picked].id)")
                 }
             }
         }
         if !restored.isEmpty { Diagnostics.shared.record(.info, "mpv", "tracks restored \(restored.joined(separator: " "))") }
+    }
+
+    /// The mpv track the viewer's saved subtitle priority picks (#8289); nil with no saved order or nothing fitting.
+    private func prioritySubtitle(in tracks: [MPVTrack]) -> Int? {
+        guard let list = SubtitlePriorityList.automatic() else { return nil }
+        guard let index = list.best(tracks, descriptor: { SubtitlePriority.Descriptor($0) }),
+              externalSubtitles.acceptsEmbedded(.init(tracks[index]), list: list) else {
+            if externalSubtitles.selected != nil { mpv?.selectSubtitle(nil) }
+            return nil
+        }
+        return index
     }
 
     /// mpv or AetherEngine picked, and not failed on this episode yet: it plays the MP4s and HLS streams AVPlayer would

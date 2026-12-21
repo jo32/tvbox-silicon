@@ -67,6 +67,8 @@ struct PlayerEpisodesSheet: View {
     @State private var page: Int?
     /// The same 倒序 as the video's page.
     @AppStorage("episodesReversed") private var reversesEpisodes = false
+    /// Settings › Playback: leave the fast lines out of the line picker (#4447).
+    @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     /// The viewer chose an episode here: the sheet closes once it plays.
     @State private var picked = false
     /// The Other Seasons sheet (#7743): the player's 选集 can switch to another season of the same series.
@@ -160,8 +162,9 @@ struct PlayerEpisodesSheet: View {
     private func cachedContent(_ allItems: [DownloadItem]) -> some View {
         let current = allItems.first { $0.id == playing.url.host() }
         var seen = Set<String>()
-        let flags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
-        let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.source.flag ?? flags.first ?? ""
+        let allFlags = allItems.map(\.source.flag).filter { seen.insert($0).inserted }
+        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.source.flag, hideFast: hideFastLines) ?? ""
         let items = allItems.filter { $0.source.flag == flag }
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
@@ -309,9 +312,10 @@ struct PlayerEpisodesSheet: View {
     private func content(_ catalog: PlaybackCatalog) -> some View {
         let episodes = catalog.video.episodes
         var seen = Set<String>()
-        let flags = episodes.map(\.flag).filter { seen.insert($0).inserted }
+        let allFlags = episodes.map(\.flag).filter { seen.insert($0).inserted }
+        let flags = PlaybackLineFilter.visible(allFlags, hideFast: hideFastLines)
         let current = playing.historyContext?.episode(in: episodes)
-        let flag = selectedFlag.flatMap { flags.contains($0) ? $0 : nil } ?? current?.flag ?? flags.first ?? ""
+        let flag = PlaybackLineFilter.preferredFlag(allFlags, current: selectedFlag ?? current?.flag, hideFast: hideFastLines) ?? ""
         let items = episodes.filter { $0.flag == flag }
         let marks = watchMarks(items)
         // A long series in pages of 50 or 100, opening at the one with the episode playing (#1464).
