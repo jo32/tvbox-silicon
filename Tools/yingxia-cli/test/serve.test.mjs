@@ -62,3 +62,15 @@ test('serve says that a JAR needs its class name', async t => {
     const { until } = await serve(t, { 'spider.jar': 'PK' }, 'spider.jar');
     await until(/warning: .*name the class with --api/);
 });
+
+test('serve log lines that parse but are not objects do not drop the rest of the batch (#8493)', async t => {
+    const { address, until } = await serve(t, { 'tvbox.json': two }, 'tvbox.json');
+    await until(/2 sources in tvbox\.json/);
+    const { yingxiaDev } = await (await fetch(address + 'tvbox.json')).json();
+    const body = ['null', '"junk"', '123', JSON.stringify({ kind: 'log', device: 'phone', text: 'after the junk' })].join('\n');
+    const response = await fetch(address + '__yingxia/log', {
+        method: 'POST', headers: { 'x-yingxia-token': yingxiaDev.token }, body,
+    });
+    assert.equal(response.status, 204);
+    await until(/after the junk/);
+});

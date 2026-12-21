@@ -20,7 +20,11 @@ export async function loadSubscription(input) {
         // local spider file is wrapped, instead of failing with a JSON parse error.
         const file = origin.pathname.toLowerCase();
         if (!/\.(m?js|py)$/.test(file)) throw error;
-        const base = decodeURIComponent(origin.pathname.split('/').pop());
+        // A malformed escape in the file name (`a%ZZ.js`) is kept verbatim, as in fetch.mjs:
+        // decodeURIComponent would otherwise abort with a bare "URI malformed" (#8496).
+        const rawBase = origin.pathname.split('/').pop();
+        let base;
+        try { base = decodeURIComponent(rawBase); } catch { base = rawBase; }
         const id = base.replace(/\.[^.]+$/, '');
         return { origin, config: { sites: [{ key: id, name: id, type: 3, api: origin.href, searchable: 1, quickSearch: 1, filterable: 1 }] }, raw: data };
     }

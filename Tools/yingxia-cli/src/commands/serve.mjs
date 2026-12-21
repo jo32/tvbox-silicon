@@ -117,6 +117,9 @@ const time = () => new Date().toTimeString().slice(0, 8);
 function printDeviceLine(line) {
     let entry;
     try { entry = JSON.parse(line); } catch { out(dim(line)); return; }
+    // A line that parses but is not an object (`null`, a string, a number) is shown as-is:
+    // reading fields off it would throw and drop the rest of the batch (#8493).
+    if (!entry || typeof entry !== 'object') { out(dim(line)); return; }
     const where = dim(`${time()} ${entry.device ?? 'device'}`);
     const source = entry.source ? cyan(entry.source) + ' ' : '';
     if (entry.kind === 'call') {

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createServer } from 'node:http';
 import { runtimeOf, kindOf, extString, scriptURL, pluginURL, stableJSON, sniffRuntime, loadSubscription, selectSites, findSite } from '../src/subscription.mjs';
 
 const origin = new URL('https://example.com/sub/tvbox.json');
@@ -85,4 +86,13 @@ test('a single spider at its own address wraps as a one-site subscription', asyn
     fs.writeFileSync(doc, JSON.stringify({ sites: [{ key: 'a', type: 1, api: 'https://x/api' }] }));
     const asSub = await loadSubscription(pathToFileURL(doc).href);
     assert.deepEqual(asSub.config.sites.map(site => site.key), ['a']);
+});
+
+test('a single spider whose address has a malformed percent escape still wraps (#8496)', async t => {
+    const server = createServer((request, response) => response.end('class ComicBox extends ComicSource {}'));
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    const loaded = await loadSubscription(`http://127.0.0.1:${server.address().port}/a%ZZ.js`);
+    assert.equal(loaded.config.sites.length, 1);
+    assert.equal(loaded.config.sites[0].key, 'a%ZZ');
 });
