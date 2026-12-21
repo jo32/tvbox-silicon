@@ -86,7 +86,9 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
         return BackupLibrary(defaults: defaults, playback: defaults, history: history)
     }
     var backup = ProfileBackup(id: Profile.mainID, name: "")
-    backup.watchNowRows = ["source:a", "favorites", "liveTV"]
+    let a = WatchNowLayout.row(source("a"), origin: origin)
+    let b = WatchNowLayout.row(source("b"), origin: origin)
+    backup.watchNowRows = [a, "favorites", "liveTV"]
     let decoded = try JSONDecoder().decode(ProfileBackup.self, from: JSONEncoder().encode(backup))
     #expect(decoded.watchNowRows == backup.watchNowRows)
     // Older backups have none.
@@ -97,9 +99,9 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     #expect(fresh.watchNow.savedKeys == backup.watchNowRows)
     // A merge keeps an arrangement this device already has; Replace takes the backup's.
     let used = library()
-    used.watchNow.adopt(["liveTV", "source:b"])
+    used.watchNow.adopt(["liveTV", b])
     _ = used.restore(decoded, subscriptions: [], mode: .merge)
-    #expect(used.watchNow.savedKeys == ["liveTV", "source:b"])
+    #expect(used.watchNow.savedKeys == ["liveTV", b])
     _ = used.restore(decoded, subscriptions: [], mode: .replace)
     #expect(used.watchNow.savedKeys == backup.watchNowRows)
     #expect(fresh.snapshot(Profile(id: Profile.mainID, name: ""), subscriptions: []).watchNowRows == backup.watchNowRows)
@@ -177,7 +179,7 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     #expect(WatchNowLayout(defaults: defaults).customRows == [series, category])
     layout.moveOrigin(from: origin, to: moved)
     let movedSeries = try #require(WatchNowLayout.parseCustom(layout.customRows[0]))
-    #expect(movedSeries.origin == moved.absoluteString)
+    #expect(!movedSeries.origin.contains(moved.absoluteString))
     #expect(movedSeries.sourceRow == WatchNowLayout.row(a, origin: moved))
     layout.remove(layout.customRows[0])
     #expect(layout.customRows.count == 1)
@@ -199,4 +201,36 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     while second.categoryRows.rows.isEmpty, ContinuousClock.now < end { await Task.yield() }
     #expect(first.categoryRows.rows.isEmpty)
     #expect(second.categoryRows.rows["same"]?.videos.first?.id == "new")
+}
+
+@Test @MainActor func watchNowMigratesSignedAddressesInBackupsAndSync() throws {
+    let url = URL(string: "https://user:password@example.org/list?token=secret")!
+    let legacy = "custom:" + String(decoding: try JSONEncoder().encode([url.absoluteString, "s", "category", "1", "Movies"]), as: UTF8.self)
+    let oldSource = "source:" + EpisodeSkipSettings.scope(origin: url, source: "s", video: "")
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    defaults.set([legacy, oldSource], forKey: WatchNowLayout.key)
+    let layout = WatchNowLayout(defaults: defaults)
+    let site = source("s")
+    #expect(layout.contains(site, origin: url))
+    #expect(layout.customRows == [WatchNowLayout.customRow(site, origin: url, kind: .category, value: "1", title: "Movies")])
+    #expect(!layout.savedKeys.joined().contains("secret"))
+    var backup = ProfileBackup(id: "main", name: "")
+    backup.watchNowRows = [legacy, oldSource]
+    let restored = try JSONDecoder().decode(ProfileBackup.self, from: JSONEncoder().encode(backup))
+    #expect(restored.watchNowRows == layout.savedKeys)
+    let exported = String(decoding: try JSONEncoder().encode(restored.only([.sourceSettings])), as: UTF8.self)
+    #expect(!exported.contains("password") && !exported.contains("secret"))
+    let cloud = SourceSyncCloud(), device = SourceSyncDevice(cloud)
+    defer { device.clean() }
+    var ledger = CloudSyncLedger<Int>()
+    ledger.records[legacy] = .init(value: 0, stamp: Date())
+    ledger.records[oldSource] = .init(value: nil, stamp: Date())
+    cloud.values["sync.watchNowLayout"] = CloudSync.encode(ledger)
+    device.sync.register("watchNowLayout", migrateID: WatchNowLayout.migratedID, current: { CloudSync.ranks(layout.savedKeys) },
+                         apply: { layout.adopt(CloudSync.ordered($0)) })
+    device.sync.flush()
+    let data = try #require(cloud.values["sync.watchNowLayout"])
+    let sent = try #require(CloudSync.decode(CloudSyncLedger<Int>.self, from: data))
+    #expect(!sent.records.keys.joined().contains("password"))
+    #expect(!sent.records.keys.joined().contains("secret"))
 }

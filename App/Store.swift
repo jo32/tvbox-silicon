@@ -1631,7 +1631,7 @@ import TVCore
                           Task { await self?.restoreSubscriptionWhenIdle() }
                       })
         sync.register("pinnedSources", current: { CloudSync.ranks(pinned.savedKeys) }, apply: { pinned.adopt(CloudSync.ordered($0)) })
-        sync.register("watchNowLayout", current: { CloudSync.ranks(watchNow.savedKeys) }, apply: { watchNow.adopt(CloudSync.ordered($0)) })
+        sync.register("watchNowLayout", migrateID: WatchNowLayout.migratedID, current: { CloudSync.ranks(watchNow.savedKeys) }, apply: { watchNow.adopt(CloudSync.ordered($0)) })
         sync.register("pinnedTabs", current: { CloudSync.ranks(tabs.savedKeys) }, apply: { tabs.adopt(CloudSync.ordered($0)) })
         sync.register("tabOrder", current: { CloudSync.ranks(layout.savedOrderKeys) }, apply: { layout.adoptOrder(CloudSync.ordered($0)) })
         sync.register("hiddenTabs", current: { Dictionary(layout.savedHiddenKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },

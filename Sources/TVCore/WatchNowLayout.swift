@@ -59,8 +59,10 @@ public enum RowOrder {
     /// `legacy` holds the app-wide switches of older builds (`defaults` itself when nil).
     public init(defaults: UserDefaults = .standard, legacy: UserDefaults? = nil) {
         self.defaults = defaults
-        saved = defaults.stringArray(forKey: Self.key) ?? []
+        let original = defaults.stringArray(forKey: Self.key) ?? []
+        saved = Self.normalized(original)
         hidden = Self.hiddenSections(defaults, legacy: legacy ?? defaults)
+        if saved != original { defaults.set(saved, forKey: Self.key) }
     }
 
     /// The profile's switched-off sections. The first read in a profile copies the app-wide switches it had before,
@@ -92,7 +94,35 @@ public enum RowOrder {
 
     /// A source's row, as saved: subscription-qualified like a pin, so it survives imports.
     public static func row(_ site: Site, origin: URL) -> String {
-        sourcePrefix + EpisodeSkipSettings.scope(origin: site.origin(or: origin), source: site.sourceKey, video: "")
+        sourceRow(origin: site.origin(or: origin).absoluteString, key: site.sourceKey)
+    }
+
+    private nonisolated static func subscriptionID(_ address: String) -> String {
+        if address.count == 64 && address.allSatisfy(\.isHexDigit) { return address }
+        return PluginChecksum.sha256(Data(address.utf8))
+    }
+
+    private nonisolated static func sourceRow(origin: String, key: String) -> String {
+        sourcePrefix + String(decoding: try! JSONEncoder().encode([subscriptionID(origin), key, ""]), as: UTF8.self)
+    }
+
+    /// Migrate both kinds of saved rows, including removed rows still in the sync ledger.
+    public nonisolated static func migratedID(_ row: String) -> String? {
+        if row.hasPrefix(customPrefix) { return parseCustom(row).map(customRow) }
+        guard row.hasPrefix(sourcePrefix) else { return row }
+        guard let parts = sourceParts(row) else { return nil }
+        return sourceRow(origin: parts[0], key: parts[1])
+    }
+
+    private nonisolated static func sourceParts(_ row: String) -> [String]? {
+        guard let parts = try? JSONDecoder().decode([String].self, from: Data(row.dropFirst(sourcePrefix.count).utf8)),
+              parts.count == 3 else { return nil }
+        return parts
+    }
+
+    nonisolated static func normalized(_ rows: [String]) -> [String] {
+        var seen = Set<String>()
+        return rows.compactMap(migratedID).filter { seen.insert($0).inserted }
     }
     public static func isSource(_ row: String) -> Bool { row.hasPrefix(sourcePrefix) }
 
@@ -108,16 +138,15 @@ public enum RowOrder {
         public let value: String
         public let title: String
         public init(origin: String, sourceKey: String, kind: Kind, value: String, title: String) {
-            self.origin = origin; self.sourceKey = sourceKey; self.kind = kind; self.value = value; self.title = title
+            self.origin = WatchNowLayout.subscriptionID(origin); self.sourceKey = sourceKey; self.kind = kind; self.value = value; self.title = title
         }
         /// The source row this row's source would have, for looking the source up among the subscription's.
         public var sourceRow: String {
-            guard let url = URL(string: origin) else { return "" }
-            return sourcePrefix + EpisodeSkipSettings.scope(origin: url, source: sourceKey, video: "")
+            WatchNowLayout.sourceRow(origin: origin, key: sourceKey)
         }
     }
     nonisolated public static let customPrefix = "custom:"
-    public static func isCustom(_ row: String) -> Bool { row.hasPrefix(customPrefix) }
+    public nonisolated static func isCustom(_ row: String) -> Bool { row.hasPrefix(customPrefix) }
     /// A custom row as saved: JSON, as a source row's scope is, so titles and ids with delimiters cannot collide.
     public static func customRow(_ site: Site, origin: URL, kind: CustomRow.Kind, value: String, title: String) -> String {
         customRow(CustomRow(origin: site.origin(or: origin).absoluteString, sourceKey: site.sourceKey,
@@ -128,7 +157,7 @@ public enum RowOrder {
         return customPrefix + String(data: try! JSONEncoder().encode(parts), encoding: .utf8)!
     }
     /// Only categories can load automatically. A synced search must never issue a query on opening Watch Now.
-    public static func parseCustom(_ row: String) -> CustomRow? {
+    public nonisolated static func parseCustom(_ row: String) -> CustomRow? {
         guard isCustom(row),
               let parts = try? JSONDecoder().decode([String].self, from: Data(row.dropFirst(customPrefix.count).utf8)),
               parts.count == 5, let kind = CustomRow.Kind(rawValue: parts[2]), kind == .category, !parts[3].isEmpty else { return nil }
@@ -169,10 +198,10 @@ public enum RowOrder {
         var seen = Set<String>()
         let moved = saved.map { row -> String in
             if Self.isSource(row) {
-                let scope = String(row.dropFirst(Self.sourcePrefix.count))
-                return EpisodeSkipSettings.rescope(scope, from: old, to: new).map { Self.sourcePrefix + $0 } ?? row
+                guard let parts = Self.sourceParts(row), parts[0] == Self.subscriptionID(old.absoluteString) else { return row }
+                return Self.sourceRow(origin: new.absoluteString, key: parts[1])
             }
-            if let custom = Self.parseCustom(row), custom.origin == old.absoluteString {
+            if let custom = Self.parseCustom(row), custom.origin == Self.subscriptionID(old.absoluteString) {
                 return Self.customRow(CustomRow(origin: new.absoluteString, sourceKey: custom.sourceKey,
                                                 kind: custom.kind, value: custom.value, title: custom.title))
             }
@@ -185,6 +214,7 @@ public enum RowOrder {
     public var savedKeys: [String] { saved }
     /// The order merged with other devices'.
     public func adopt(_ keys: [String]) {
+        let keys = Self.normalized(keys)
         guard keys != saved else { return }
         saved = keys
         defaults.set(keys, forKey: Self.key)
@@ -192,6 +222,7 @@ public enum RowOrder {
     }
 
     private func save(_ rows: [String]) {
+        let rows = Self.normalized(rows)
         guard rows != saved else { return }
         saved = rows
         defaults.set(rows, forKey: Self.key)
