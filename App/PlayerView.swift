@@ -2497,6 +2497,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             target.collectionBehavior = [.fullScreenPrimary]
             target.backgroundColor = .black
             target.titlebarAppearsTransparent = true
+            // No separator line under the title bar: in full screen it read as a black strip across the top (#8309).
+            target.titlebarSeparatorStyle = .none
             target.titleVisibility = .hidden
             target.isMovableByWindowBackground = true
             target.center()
@@ -2574,6 +2576,12 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     }
 
     func windowWillStartLiveResize(_ notification: Notification) { window?.startsDrag() }
+
+    /// Full screen is the picture alone: the menu bar and the title bar slide away until the pointer
+    /// reaches the top, instead of leaving a black strip across it (#8309).
+    func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions {
+        [.fullScreen, .autoHideMenuBar, .autoHideToolbar]
+    }
 
     func windowDidExitFullScreen(_ notification: Notification) {
         if pipWindow.didExitFullScreen() == .hideWindow { window?.orderOut(nil) }
