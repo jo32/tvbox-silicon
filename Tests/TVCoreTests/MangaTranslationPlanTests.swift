@@ -75,4 +75,16 @@ import Testing
         #expect(MangaTranslationPlan.progress(wanted: wanted, working: [spot(0, 1)], settled: []) { _ in (0, 0) } == nil)
         #expect(MangaTranslationPlan.Progress(page: 1, waiting: 0, done: 0, total: 0).fraction == 0)
     }
+
+    @Test func aVerticalColumnTurnedToReadMapsBackToItsPlaceOnThePage() {
+        // A column at the page's right, a quarter down: turned anticlockwise it is a line a quarter across,
+        // near the turned picture's foot.
+        let column = CGRect(x: 0.8, y: 0.25, width: 0.05, height: 0.3)
+        let turned = CGRect(x: 0.25, y: 0.15, width: 0.3, height: 0.05)
+        #expect(MangaTranslationPlan.upright(turned) == column)
+        // The same words found both ways are one line; a neighbouring column is another.
+        #expect(MangaTranslationPlan.sameLine(column, column.insetBy(dx: 0.005, dy: 0.01)))
+        #expect(!MangaTranslationPlan.sameLine(column, column.offsetBy(dx: -0.08, dy: 0)))
+        #expect(!MangaTranslationPlan.sameLine(column, CGRect(x: 0.1, y: 0.8, width: 0.6, height: 0.04)))
+    }
 }

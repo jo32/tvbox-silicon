@@ -454,7 +454,7 @@ import Vision
                 guard let tile = gray.cropping(to: CGRect(x: 0, y: top, width: width, height: bottom - top)) else { break }
                 // Each square keeps the lines centred in its own part; the overlap belongs half to each neighbour.
                 let own = (top == 0 ? 0 : top + overlap / 2)..<(bottom == height ? height : bottom - overlap / 2)
-                for line in recognize(tile) {
+                for line in lines(in: tile) {
                     let box = CGRect(x: line.box.minX, y: (CGFloat(top) + line.box.minY * CGFloat(bottom - top)) / CGFloat(height),
                                      width: line.box.width, height: line.box.height * CGFloat(bottom - top) / CGFloat(height))
                     guard own.contains(Int(box.midY * CGFloat(height))) else { continue }
@@ -472,10 +472,43 @@ import Vision
     }
 
     #if canImport(Vision) && !os(tvOS)
+    /// The lines in a tile: read as shown, then turned a quarter turn anticlockwise, so a vertical column reads
+    /// left to right. Vision often walks past vertical bubbles in a page read upright (the owner's page: every
+    /// vertical Japanese bubble missed, only the horizontal chat at the foot read), so the turned reading adds the
+    /// tall, narrow lines the upright one didn't already find.
+    private nonisolated static func lines(in tile: CGImage) -> [(box: CGRect, text: String)] {
+        var lines = recognize(tile)
+        guard let turned = turned(tile) else { return lines }
+        for line in recognize(turned) {
+            let box = MangaTranslationPlan.upright(line.box)
+            // A vertical column, in the tile's own pixels; anything wider is a horizontal line read sideways.
+            guard box.height * CGFloat(tile.height) > box.width * CGFloat(tile.width) * 3 / 2,
+                  !lines.contains(where: { MangaTranslationPlan.sameLine($0.box, box) }) else { continue }
+            lines.append((box, line.text))
+        }
+        return lines
+    }
+
+    /// The tile turned a quarter turn anticlockwise, at the same size: its top edge becomes the left one.
+    private nonisolated static func turned(_ image: CGImage) -> CGImage? {
+        guard let context = CGContext(data: nil, width: image.height, height: image.width, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        context.interpolationQuality = .none
+        context.translateBy(x: CGFloat(image.height), y: 0)
+        context.rotate(by: .pi / 2)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()
+    }
+
     /// The lines Vision finds in a picture, boxes from its top left.
     private nonisolated static func recognize(_ image: CGImage) -> [(box: CGRect, text: String)] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
+        // Vision's floor is 1/32 of the picture's height, and a bubble's glyphs in a square tile (or a whole page)
+        // sit under it: small text is dropped without a word. A hundredth keeps them and still skips the artwork's
+        // specks.
+        request.minimumTextHeight = 0.01
         request.usesLanguageCorrection = false
         request.automaticallyDetectsLanguage = false
         let wanted = ["ja-JP", "ko-KR", "zh-Hans", "zh-Hant", "en-US"]
