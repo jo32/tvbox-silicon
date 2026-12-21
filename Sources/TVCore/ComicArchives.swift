@@ -138,7 +138,8 @@ actor ComicUnpacking {
     private let folder: URL
     private let wanted: Set<Int>
     private let idle: TimeInterval
-    private var waiters: [Int: [CheckedContinuation<URL, Error>]] = [:]
+    private var waiters: [Int: [UUID: CheckedContinuation<URL, Error>]] = [:]
+    var waitingCount: Int { waiting.withLock { $0 } }
     private var running = false
     private let asked = OSAllocatedUnfairLock(initialState: Date())
     /// Pages being waited for, read by the unpacking between entries: a waiter is a reader still there, however long
@@ -150,15 +151,26 @@ actor ComicUnpacking {
     }
 
     func file(_ ordinal: Int) async throws -> URL {
+        try Task.checkCancellation()
         asked.withLock { $0 = Date() }
         let file = folder.appending(component: "\(ordinal)")
         if FileManager.default.fileExists(atPath: file.path) { return file }
         guard wanted.contains(ordinal) else { throw ComicArchiveError.damaged }
-        return try await withCheckedThrowingContinuation { continuation in
-            waiting.withLock { $0 += 1 }
-            waiters[ordinal, default: []].append(continuation)
-            start()
-        }
+        let id = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                waiting.withLock { $0 += 1 }
+                waiters[ordinal, default: [:]][id] = continuation
+                start()
+            }
+        } onCancel: { Task { await self.cancel(ordinal, id: id) } }
+    }
+
+    private func cancel(_ ordinal: Int, id: UUID) {
+        guard let waiter = waiters[ordinal]?.removeValue(forKey: id) else { return }
+        if waiters[ordinal]?.isEmpty == true { waiters[ordinal] = nil }
+        waiting.withLock { $0 -= 1 }
+        waiter.resume(throwing: CancellationError())
     }
 
     private func start() {
@@ -180,8 +192,8 @@ actor ComicUnpacking {
 
     private func finished(_ ordinal: Int) {
         let file = folder.appending(component: "\(ordinal)")
-        let resumed = waiters.removeValue(forKey: ordinal) ?? []
-        if !resumed.isEmpty { waiting.withLock { $0 -= resumed.count } }
+        guard let resumed = waiters.removeValue(forKey: ordinal)?.values else { return }
+        waiting.withLock { $0 -= resumed.count }
         for waiter in resumed { waiter.resume(returning: file) }
     }
 
@@ -193,7 +205,7 @@ actor ComicUnpacking {
         guard !waiters.isEmpty else { return }
         if let failure {
             Diagnostics.shared.record(.warning, "comics", "unpacking stopped: \(failure.localizedDescription)")
-            let resumed = Array(waiters.values.joined())
+            let resumed = waiters.values.flatMap(\.values)
             waiting.withLock { $0 -= resumed.count }
             for waiter in resumed { waiter.resume(throwing: failure) }
             waiters = [:]

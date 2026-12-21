@@ -112,7 +112,7 @@ private func eventually(_ predicate: () -> Bool) async throws {
     try await eventually { gate.executed == ["blocked"] }
     let queued = Task { try await worker.request(resources: "app", json: "queued", search: true) }
     try await eventually { worker.scheduling.pending == 1 }
-    await #expect(throws: (any Error).self) { try await slow.value }
+    await #expect(throws: PluginQueue.Failure.timeout) { try await slow.value }
     // Java still owns the slot. A queued source hasn't run, so the device is busy and its health stays intact.
     try await eventually { worker.scheduling.pending == 0 }
     gate.release()
@@ -128,7 +128,7 @@ private func eventually(_ predicate: () -> Bool) async throws {
     try await eventually { gate.executed == ["blocked"] }
     let queued = Task { try await worker.request(resources: "app", json: "queued") }
     try await eventually { worker.scheduling.pending == 1 }
-    await #expect(throws: (any Error).self) { try await slow.value }
+    await #expect(throws: PluginQueue.Failure.timeout) { try await slow.value }
     // Java still owns the slot. A queued detail hasn't run, so the device is busy, as for a search.
     try await eventually { worker.scheduling.pending == 0 }
     gate.release()
@@ -270,7 +270,8 @@ private func eventually(_ predicate: () -> Bool) async throws {
         let lock = NSLock(); var count = 0
         func next() -> Int { lock.withLock { count += 1; return count } }
     }
-    let busy = TVError.unsupported(PluginQueue.busyMessage)
+    let busy = PluginQueue.Failure.busy
+    #expect(!PluginQueue.isBusy(TVError.unsupported(busy.localizedDescription)))
     let calls = Calls()
     let value = try await PluginQueue.retrying(delays: [0, 0, 0]) { () async throws -> String in
         if calls.next() < 3 { throw busy }

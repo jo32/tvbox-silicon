@@ -5,6 +5,11 @@ import Foundation
 /// past drop out instead of keeping the page on screen waiting behind them: on the owner's phone (12-20) every page that
 /// went by was translated in turn, about 12 s each, while the page being read waited at the back.
 public enum MangaTranslationPlan {
+    /// Only a page with every part read can skip preparation after an interrupted read.
+    public static func prepared(_ parts: [String], read: (String) -> Bool) -> Bool {
+        !parts.isEmpty && parts.allSatisfy(read)
+    }
+
     /// A page of the reader: its chapter and its index in that chapter.
     public struct Spot: Hashable, Comparable, Sendable, CustomStringConvertible {
         public let chapter: Int

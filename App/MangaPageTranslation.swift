@@ -120,7 +120,9 @@ import Vision
             return
         }
         failures = [:]
-        prepared = prepared.filter { !$0.value.isEmpty }
+        prepared = prepared.filter { entry in
+            MangaTranslationPlan.prepared(entry.value) { pages[$0] != nil }
+        }
         showing = true
         // The pages on screen report themselves as the button redraws them: the first one read is then the one being
         // read, not the one the reader last scrolled to.

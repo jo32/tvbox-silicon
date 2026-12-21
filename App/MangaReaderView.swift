@@ -56,7 +56,7 @@ import TVCore
     @ObservationIgnored var targetFromEnd = false
     /// Pages decoded for the paged reader, the latest last: a page turned to shows at once rather than its placeholder
     /// for a moment, which flashed on every turn (#1280). A few pages, and at most `decodedBytes`.
-    typealias DecodedPage = (key: String, chapter: Int, page: Int, image: CGImage, enhanced: Bool)
+    typealias DecodedPage = (key: String, chapter: Int, page: Int, image: CGImage, stage: MangaEnhancementQueue.Stage)
     @ObservationIgnored private var decoded: [DecodedPage] = []
     private static let decodedBytes = 160 << 20, decodedCount = 10
     /// Prefetch tasks by the page and decode they are for: turning keeps the ones still around and cancels
@@ -283,7 +283,7 @@ import TVCore
                     // Upscaled ahead too (Upscale Pages), so a page turned to is already sharp.
                     if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width, tag: tag),
                        !Task.isCancelled, tag == MangaPageUpscaling.cacheTag {
-                        keepDecoded(better, enhanced: true, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
+                        keepDecoded(better.image, stage: better.stage, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
                     }
                 }
             }
@@ -367,10 +367,10 @@ import TVCore
         return decoded.last { $0.key == key }
     }
 
-    func keepDecoded(_ image: CGImage, enhanced: Bool = false, url: String, chapter: Int, page: Int, width: CGFloat, part: MangaPiece.Part, trim: Bool) {
+    func keepDecoded(_ image: CGImage, stage: MangaEnhancementQueue.Stage = .original, url: String, chapter: Int, page: Int, width: CGFloat, part: MangaPiece.Part, trim: Bool) {
         let key = Self.decodedKey(url, width, part, trim)
         decoded.removeAll { $0.key == key }
-        decoded.append((key, chapter, page, image, enhanced))
+        decoded.append((key, chapter, page, image, stage))
         var bytes = decoded.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
         while decoded.count > 1, decoded.count > Self.decodedCount || bytes > Self.decodedBytes {
             // Farthest from the page on screen goes first, the oldest of those: prefetching both ways,
@@ -711,11 +711,11 @@ struct MangaPageImage: View {
     }
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
-    private func upscale(_ shown: CGImage, tag: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
-        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width, tag: tag, foreground: true),
+    private func upscale(_ shown: CGImage, stage: MangaEnhancementQueue.Stage = .original, tag: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
+        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width, tag: tag, stage: stage, foreground: true),
               !Task.isCancelled, tag == MangaPageUpscaling.cacheTag else { return }
-        if fitsScreen { model.keepDecoded(better, enhanced: true, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
-        image = better
+        if fitsScreen { model.keepDecoded(better.image, stage: better.stage, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
+        image = better.image
     }
 
     private func load() async {
@@ -724,9 +724,8 @@ struct MangaPageImage: View {
         let width = pixelWidth, part = part, trim = trim, key = model.renderKey(url)
         if fitsScreen, let decoded = model.decodedPage(url, width: width, part: part, trim: trim) {
             image = decoded.image
-            guard !decoded.enhanced else { return }
             // Turned to while it was still being upscaled ahead: it waits for that run (`enhance` shares it).
-            await upscale(decoded.image, tag: tag, width: width, part: part, trim: trim)
+            await upscale(decoded.image, stage: decoded.stage, tag: tag, width: width, part: part, trim: trim)
             return
         }
         do {
@@ -939,16 +938,16 @@ struct MangaVerticalReader: View {
                 }
                 #endif
             }
-            .task(id: "\(model.autoAdvance)-\(store.autoAdvancePagesPerMinute)") {
-                guard model.autoAdvance else { return }
-                while !Task.isCancelled, model.autoAdvance {
+            .task(id: advanceInterval) {
+                guard let duration = advanceInterval else { return }
+                while !Task.isCancelled, advanceInterval == duration {
                     var next = nextPage(after: model.position)
                     if next == nil {
                         await model.loadNext()
+                        guard !Task.isCancelled, advanceInterval == duration else { return }
                         next = nextPage(after: model.position)
                     }
                     if let next {
-                        let duration = 60 / store.autoAdvancePagesPerMinute
                         withAnimation(.linear(duration: duration)) { reader.scrollTo(next, anchor: .top) }
                         do { try await Task.sleep(for: .seconds(duration)) } catch { return }
                     } else if !model.loadingNext {
@@ -960,6 +959,10 @@ struct MangaVerticalReader: View {
                 }
             }
         }
+    }
+
+    private var advanceInterval: TimeInterval? {
+        MangaAutoAdvance.interval(enabled: model.autoAdvance, opening: model.opening, pagesPerMinute: store.autoAdvancePagesPerMinute)
     }
 
     private func nextPage(after position: MangaReaderModel.Position) -> MangaReaderModel.Position? {

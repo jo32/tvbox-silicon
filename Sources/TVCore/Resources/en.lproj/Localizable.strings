@@ -4769,3 +4769,5 @@
 "A source chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "A source chosen here is the only one asked for this title, even when Sources to Search leaves it out.";
 "Reset to Default" = "Reset to Default";
 "This source can’t be saved. Choose another source or reset to default." = "This source can’t be saved. Choose another source or reset to default.";
+"The plugin runtime is busy. Wait for the current source." = "The plugin runtime is busy. Wait for the current source.";
+"The source took too long to respond." = "The source took too long to respond.";

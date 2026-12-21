@@ -38,7 +38,7 @@ private struct Failure: Error {}
     let health = SourceHealth(file: nil), site = source("a", "A")
     for _ in 0..<3 {
         health.record(site, origin: origin, seconds: 1, error: CancellationError())
-        health.record(site, origin: origin, seconds: 1, error: TVError.unsupported("The plugin runtime is busy. Wait for the current source."))
+        health.record(site, origin: origin, seconds: 1, error: PluginQueue.Failure.busy)
     }
     #expect(health.status(site, origin: origin) == .unknown)
 }

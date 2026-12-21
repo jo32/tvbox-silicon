@@ -576,7 +576,7 @@ extension MangaRuntime {
         }
     }
 
-    private func onlineDetails(_ key: String, id: String, fresh: Bool) async throws -> MangaDetails {
+    public func onlineDetails(_ key: String, id: String, fresh: Bool) async throws -> MangaDetails {
         // A comic read from Cloud Files: its volumes are its chapters.
         if ComicFiles.handles(key) { return try await ComicFiles.details(id) }
         let kept = "\(key)|\(id)"

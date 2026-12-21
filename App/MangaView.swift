@@ -8,7 +8,7 @@ struct MangaView: View {
 
     var body: some View {
         Group {
-            if store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty && CloudComicLibraries.shared.libraries.isEmpty {
+            if store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty && store.cloudLibraries.libraries.isEmpty {
                 MangaWelcome()
             } else {
                 ScrollView {
@@ -50,8 +50,8 @@ struct MangaView: View {
                         MangaCachedShelf()
                         #endif
                         // Folders of Cloud Files kept as comic libraries.
-                        CloudComicLibrariesShelf()
-                        if store.sources.isEmpty && CloudComicLibraries.shared.libraries.isEmpty {
+                        CloudComicLibrariesShelf(libraries: store.cloudLibraries)
+                        if store.sources.isEmpty && store.cloudLibraries.libraries.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                         } else if !store.sources.isEmpty {
@@ -775,7 +775,7 @@ struct MangaSearchView: View {
                         }
                     } else {
                         LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                            ForEach(comics, id: \.identity) { comic in
+                            ForEach(comics, id: \.listID) { comic in
                                 MangaComicLink(comic: comic, showsSource: true)
                             }
                         }
@@ -901,7 +901,7 @@ struct MangaSearchView: View {
         let width = SearchWidths.width(.javascript)
         await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)?.self) { group in
             var next = 0
-            var known = Set<String>()
+            var known = Set<MangaComic.ListID>()
             for source in sources.prefix(width) {
                 group.addTask { await Self.search(source, keyword: keyword, generation: mine, width: width) }
                 next += 1
@@ -913,7 +913,7 @@ struct MangaSearchView: View {
                     if searched >= total { loading = false }
                     switch result {
                     case .success(let found):
-                        let fresh = found.filter { known.insert($0.identity).inserted }
+                        let fresh = found.filter { known.insert($0.listID).inserted }
                         if !fresh.isEmpty {
                             let key = source.key, urls = fresh.map(\.cover)
                             let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)

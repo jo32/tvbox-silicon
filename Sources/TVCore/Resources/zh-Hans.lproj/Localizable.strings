@@ -4767,3 +4767,5 @@
 "A source chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "这里选的片源会是这部作品唯一搜索的来源，即使它不在「搜索范围」里。";
 "Reset to Default" = "恢复默认";
 "This source can’t be saved. Choose another source or reset to default." = "无法保存此片源。请另选片源或恢复默认设置。";
+"The plugin runtime is busy. Wait for the current source." = "插件运行环境正忙，请等待当前源完成请求。";
+"The source took too long to respond." = "这个源响应超时。";

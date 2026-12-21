@@ -342,7 +342,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // #6091), and while the shelf still holds books even if every list was deleted.
         if !extrasUnlocked, MangaStore.shared.repositories.isEmpty, MangaStore.shared.sources.isEmpty,
            MangaStore.shared.favorites.isEmpty, MangaStore.shared.history.isEmpty,
-           CloudComicLibraries.shared.libraries.isEmpty { hidden.append(.manga) }
+           MangaStore.shared.cloudLibraries.libraries.isEmpty { hidden.append(.manga) }
         if !extrasUnlocked, NovelStore.shared.lists.isEmpty, NovelStore.shared.shelf.isEmpty { hidden.append(.novels) }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
         hidden.append(.rss)

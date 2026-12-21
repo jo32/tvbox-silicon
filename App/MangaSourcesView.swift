@@ -260,11 +260,13 @@ struct MangaSourcesView: View {
             message = L10n.text("Enter a web address that starts with http:// or https://."); return
         }
         working = true; message = nil
+        let profile = MangaSources.shared.root
         Task {
             defer { working = false }
             do {
-                try await store.install(url)
+                try await store.install(url, profile: profile)
                 message = L10n.text("Installed."); address = ""
+            } catch is CancellationError {
             } catch { message = error.mangaMessage }
         }
     }

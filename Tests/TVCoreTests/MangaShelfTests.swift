@@ -353,3 +353,10 @@ func comicShelfSaveCost() throws {
     cache.invalidate()
     #expect(!cache.current(id, request: latest))
 }
+
+@Test func mangaListIDsKeepBothSidesOfTheSeparator() {
+    let a = MangaComic(id: "c", sourceKey: "a@b", title: "One")
+    let b = MangaComic(id: "b@c", sourceKey: "a", title: "Two")
+    #expect(a.identity == b.identity)
+    #expect(Set([a, b, a].map(\.listID)).count == 2)
+}

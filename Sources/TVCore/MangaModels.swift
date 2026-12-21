@@ -10,6 +10,12 @@ public struct MangaComic: Codable, Hashable, Sendable, Identifiable {
     public var tags: [String]
     public var description: String
     public var stars: Double?
+    /// List identity keeps the two values separate even when either contains the shelf key's separator.
+    public struct ListID: Hashable, Sendable {
+        let source: String
+        let id: String
+    }
+    public var listID: ListID { ListID(source: sourceKey, id: id) }
     public var identity: String { sourceKey + "@" + id }
     /// A spider may put its session port in the comic ID as well as the cover.
     public var carriesPythonProxy: Bool { id.contains("/py-proxy") || cover.contains("/py-proxy") }

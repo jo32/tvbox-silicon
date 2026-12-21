@@ -10,6 +10,7 @@ import TVCore
     static let shared = MangaStore()
 
     private(set) var sources: [MangaInstalledSource] = MangaSources.shared.installed
+    private(set) var cloudLibraries = CloudComicLibraries()
     private(set) var repositories: [URL] = MangaSources.shared.repositories
     /// Where the open profile keeps its comics; the main profile's until the store opens another (`open`).
     @ObservationIgnored private(set) var storage = MangaProfileStorage.main
@@ -20,6 +21,7 @@ import TVCore
     @ObservationIgnored private var shelfStore = MangaShelfStore(database: MangaProfileStorage.main.database, legacyRoot: MangaProfileStorage.main.root)
     /// Bumps when another profile opens, so a check for new chapters begun in the last one doesn't save into this one.
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var updateTask: Task<Void, Never>?
     private(set) var favorites: [MangaLibrary.Favorite] = []
     private(set) var history: [MangaLibrary.Progress] = []
     /// New chapters of the favorites (#1105).
@@ -141,6 +143,9 @@ import TVCore
         guard next != storage else { return }
         storage = next
         profileDefaults = defaults
+        cloudLibraries = CloudComicLibraries(defaults: defaults)
+        updateTask?.cancel()
+        updateTask = nil
         generation += 1
         MangaGridKept.shared.invalidate()
         checkingUpdates = false
@@ -380,16 +385,13 @@ import TVCore
         let start = all.isEmpty ? 0 : (updates.nextCheck ?? 0) % all.count
         let comics = force ? all : (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
         let started = generation
-        Task(priority: .utility) {
-            var answered = 0
-            for comic in comics {
-                guard let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true) else { continue }
-                // Another profile opened meanwhile: what was found is the last one's, which its next check finds again.
-                guard generation == started else { return }
-                answered += 1
-                updates.found(details.chapters.count, for: comic.identity)
+        updateTask = Task(priority: .utility) {
+            let answered = await MangaUpdates.check(comics, current: { generation == started }) { comic in
+                try await MangaRuntime.shared.onlineDetails(comic.sourceKey, id: comic.id, fresh: true).chapters.count
+            } found: { comic, count in
+                updates.found(count, for: comic.identity)
             }
-            guard generation == started else { return }
+            guard !Task.isCancelled, generation == started else { return }
             // A round where nothing answered (offline, sources down) is not a check: recording it
             // suppressed the retry for six hours.
             if answered > 0 {
@@ -404,8 +406,8 @@ import TVCore
 
     // MARK: Sources
 
-    func install(_ address: URL) async throws {
-        try await MangaSources.shared.install(from: address)
+    func install(_ address: URL, profile: URL? = nil) async throws {
+        try await MangaSources.shared.install(from: address, profile: profile)
         reloadSources()
     }
     func install(_ entry: MangaRepositoryEntry) async throws {
@@ -608,7 +610,7 @@ struct MangaShelfRow<Content: View>: View {
         #if os(tvOS)
         // Watch Now's rail: its heading, covers that lift, and See All waiting at the start of the row.
         WatchNowTVRail(title: title, seeAll: route.map { WatchNowTVSeeAll(height: WatchNowTVCover.height, route: $0) }, gutter: gutter) {
-            ForEach(comics, id: \.identity) { comic in
+            ForEach(comics, id: \.listID) { comic in
                 link(comic)
                     .frame(width: MangaLayout.cardWidth)
             }
@@ -624,7 +626,7 @@ struct MangaShelfRow<Content: View>: View {
     private var row: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: Layout.cardSpacing) {
-                ForEach(comics, id: \.identity) { comic in
+                ForEach(comics, id: \.listID) { comic in
                     link(comic)
                         .frame(width: MangaLayout.cardWidth)
                 }
@@ -670,7 +672,7 @@ struct MangaShelfPage: View {
         ScrollView {
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(shown, id: \.identity) { MangaComicLink(comic: $0) }
+                ForEach(shown, id: \.listID) { MangaComicLink(comic: $0) }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
@@ -723,9 +725,9 @@ struct MangaComicGrid: View {
     var body: some View {
         VStack(spacing: 0) {
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(comics, id: \.identity) { comic in
+                ForEach(comics, id: \.listID) { comic in
                     MangaComicLink(comic: comic)
-                        .onAppear { if comic.identity == comics.last?.identity { Task { await more() } } }
+                        .onAppear { if comic.listID == comics.last?.listID { Task { await more() } } }
                 }
             }
             .padding(.horizontal, Layout.gutter)
@@ -798,8 +800,8 @@ struct MangaComicGrid: View {
             let first = comics.isEmpty
             let (shelves, page) = try await load(first ? nil : next)
             guard current() else { return }
-            var known = Set(comics.map(\.identity))
-            let fresh = page.comics.filter { known.insert($0.identity).inserted }
+            var known = Set(comics.map(\.listID))
+            let fresh = page.comics.filter { known.insert($0.listID).inserted }
             for (key, items) in Dictionary(grouping: fresh + (first ? shelves.flatMap(\.comics) : []), by: \.sourceKey) {
                 let urls = items.map(\.cover)
                 let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
