@@ -151,51 +151,69 @@ enum FollowNotifications {
 ///
 /// It runs at the follow check's moments and no others: when the app comes to the front, and on iOS inside the follow
 /// check's background refresh, one after the other, so there is no second background task or schedule. The feeds are
-/// fetched through `PodcastLibrary.refreshAll`, which skips any fetched in the last quarter hour, and only while alerts
-/// are on and allowed, so a listener who doesn't want them costs nothing. Podcasts are the app's, not a profile's
-/// (`Store.podcasts`), and so are their alerts.
-enum PodcastNotifications {
-    /// Whether the listener wants the alerts; the switch is in the Podcasts page's menu. Delivery also needs the
-    /// system's permission, asked for when a show is subscribed or the switch is turned on.
+/// fetched four at a time, only when the listener has opted in.
+@MainActor enum PodcastNotifications {
     static let alertsEnabledKey = "podcastUpdateAlertsEnabled"
-    static var alertsEnabled: Bool { UserDefaults.standard.object(forKey: alertsEnabledKey) as? Bool ?? true }
+    static var alertsEnabled: Bool { UserDefaults.standard.bool(forKey: alertsEnabledKey) }
 
     private static let lastCheckKey = "podcastUpdateLastCheck"
     /// Checks are at most this frequent, as the follow check's are.
     private static let checkInterval: TimeInterval = 6 * 3600
 
-    // MARK: Checking
+    private static var work: Task<Void, Never>?
+    private static var active: Bool { alertsEnabled && Incognito.remembers && !Task.isCancelled }
 
-    /// The one entry point, for the foreground and the background alike.
-    @MainActor static func checkNow(store: Store) async {
+    static func setEnabled(_ enabled: Bool, store: Store) {
+        work?.cancel()
+        work = nil
+        clear()
+        guard enabled else { return }
+        Task { await checkNow(store: store, requestPermission: true) }
+    }
+
+    private static func clear() {
+        PodcastUpdates.saveBaseline([:], to: .standard)
+        UserDefaults.standard.removeObject(forKey: lastCheckKey)
+    }
+
+    static func checkNow(store: Store, requestPermission: Bool = false) async {
         #if os(iOS) || os(macOS)
-        let library = store.podcasts
-        // QA's isolated data keeps podcasts in memory only; its checks keep nothing either.
-        guard library.isSaved else { return }
-        // Incognito: nothing is fetched, read or written for alerts while it is on.
-        guard Incognito.remembers else { return }
-        let defaults = UserDefaults.standard
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
-        guard alertsEnabled, allowed, !library.shows.isEmpty else {
-            // Nothing is fetched for alerts nobody gets, and the baseline goes, so turning them on starts quiet.
-            PodcastUpdates.check(shows: library.shows, episodes: library.episodes, defaults: defaults, now: Date(),
-                                 alerting: false, incognito: .shared)
-            return
-        }
-        if let last = defaults.object(forKey: lastCheckKey) as? Date, Date().timeIntervalSince(last) < checkInterval { return }
-        defaults.set(Date(), forKey: lastCheckKey)
-        await library.refreshAll()
-        guard !Task.isCancelled else { return }
-        let updates = PodcastUpdates.check(shows: library.shows, episodes: library.episodes, defaults: defaults, now: Date(),
-                                           alerting: true, incognito: .shared)
-        guard !updates.isEmpty else { return }
-        await deliver(updates)
+        guard active, work == nil, store.podcasts.isSaved else { return }
+        let task = Task { await run(store.podcasts, requestPermission: requestPermission) }
+        work = task
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        if work == task { work = nil }
         #endif
     }
 
     #if os(iOS) || os(macOS)
+    private static func authorized() async -> Bool {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return active && (settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional)
+    }
+
+    private static func run(_ library: PodcastLibrary, requestPermission: Bool) async {
+        guard active else { return }
+        if requestPermission {
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        }
+        guard active else { return }
+        guard await authorized(), !library.shows.isEmpty else {
+            if active { clear() }
+            return
+        }
+        let defaults = UserDefaults.standard
+        if let last = defaults.object(forKey: lastCheckKey) as? Date, Date().timeIntervalSince(last) < checkInterval { return }
+        guard let updates = await PodcastUpdates.scan(shows: library.shows, defaults: defaults, now: Date(),
+                                                      allowed: { active }, read: { await library.alertEpisodes($0) }),
+              active else { return }
+        guard await authorized() else { if active { clear() }; return }
+        defaults.set(Date(), forKey: lastCheckKey)
+        await deliver(updates.filter { library.show($0.feed)?.isEnabled == true })
+    }
+
     private static func deliver(_ updates: [PodcastUpdate]) async {
+        guard active else { return }
         let center = UNUserNotificationCenter.current()
         // A handful of shows get a word each; more become one summary instead of a stack of banners.
         if updates.count > 5 {
@@ -209,6 +227,7 @@ enum PodcastNotifications {
             return
         }
         for update in updates {
+            guard await authorized() else { return }
             guard let first = update.episodes.first else { continue }
             let content = UNMutableNotificationContent()
             // The show's and the episode's names only: never the feed's address.
@@ -218,18 +237,9 @@ enum PodcastNotifications {
                 : L10n.text("%@ and %@ more", first.title, String(update.episodes.count - 1))
             content.sound = .default
             // One request per show and newest episode: a later check that finds the same episode replaces, not repeats.
-            try? await center.add(UNNotificationRequest(identifier: "podcast-\(update.id)\n\(first.guid)",
+            try? await center.add(UNNotificationRequest(identifier: "podcast-\(PodcastUpdates.key(update.id))-\(PodcastUpdates.key(first.guid))",
                                                          content: content, trigger: nil))
         }
     }
     #endif
-
-    // MARK: Permission
-
-    /// Asks for permission to notify, once, while the listener's intent is plainest: just after they subscribe, with
-    /// the alerts on. The follow check asks the same way, and a refusal is final for both.
-    static func requestAuthorizationIfNeeded() {
-        guard alertsEnabled else { return }
-        FollowNotifications.requestAuthorizationIfNeeded()
-    }
 }

@@ -32,7 +32,7 @@ private func defaults(_ name: String) -> UserDefaults {
     let result = PodcastUpdates.evaluate(shows: [show()], episodes: [feed.absoluteString: first], baseline: [:], now: now)
     // A new subscription, or the first check after an update, announces nothing already out.
     #expect(result.updates.isEmpty)
-    #expect(Set(result.baseline[feed.absoluteString].map { Array($0.episodes.keys) } ?? []) == ["1", "2", "3"])
+    #expect(Set(result.baseline[PodcastUpdates.key(feed.absoluteString)].map { Array($0.episodes.keys) } ?? []) == Set(["1", "2", "3"].map(PodcastUpdates.key)))
 }
 
 @Test func podcastUpdatesReportsNewEpisodesOnce() {
@@ -58,8 +58,8 @@ private func defaults(_ name: String) -> UserDefaults {
     let result = PodcastUpdates.evaluate(shows: shows, episodes: [feed.absoluteString: later], baseline: before, now: now)
     // Forty days old is past `maxAge`; an episode without a date is neither news nor written down.
     #expect(result.updates.isEmpty)
-    #expect(result.baseline[feed.absoluteString]?.episodes["5"] != nil)
-    #expect(result.baseline[feed.absoluteString]?.episodes["undated"] == nil)
+    #expect(result.baseline[PodcastUpdates.key(feed.absoluteString)]?.episodes[PodcastUpdates.key("5")] != nil)
+    #expect(result.baseline[PodcastUpdates.key(feed.absoluteString)]?.episodes[PodcastUpdates.key("undated")] == nil)
 }
 
 @Test func podcastUpdatesIgnoreTheBackCatalogueArrivingLate() {
@@ -76,20 +76,20 @@ private func defaults(_ name: String) -> UserDefaults {
     let shows = [show()]
     let many = episodes((0..<120).map { "e\(120 - $0)" }, newest: now)
     let result = PodcastUpdates.evaluate(shows: shows, episodes: [feed.absoluteString: many], baseline: [:], now: now)
-    let kept = result.baseline[feed.absoluteString]?.episodes ?? [:]
+    let kept = result.baseline[PodcastUpdates.key(feed.absoluteString)]?.episodes ?? [:]
     #expect(kept.count == PodcastUpdates.rememberedPerShow)
-    #expect(kept["e120"] != nil && kept["e1"] == nil)
-    // A key longer than `keyLimit` is kept cut, and the cut key still recognises the episode.
+    #expect(kept[PodcastUpdates.key("e120")] != nil && kept[PodcastUpdates.key("e1")] == nil)
+    // Even a long GUID uses the entire value.
     let long = String(repeating: "x", count: 5_000)
     let longEpisode = episodes([long], newest: now + day)
     let next = PodcastUpdates.evaluate(shows: shows, episodes: [feed.absoluteString: longEpisode + many],
                                        baseline: result.baseline, now: now + day)
     #expect(next.updates.first?.episodes.map(\.guid) == [long])
-    #expect(next.baseline[feed.absoluteString]?.episodes.keys.allSatisfy { $0.count <= PodcastUpdates.keyLimit } == true)
+    #expect(next.baseline[PodcastUpdates.key(feed.absoluteString)]?.episodes.keys.allSatisfy { $0.count == 64 } == true)
     let again = PodcastUpdates.evaluate(shows: shows, episodes: [feed.absoluteString: longEpisode + many],
                                         baseline: next.baseline, now: now + day)
     #expect(again.updates.isEmpty)
-    #expect(again.baseline[feed.absoluteString]?.episodes.count == PodcastUpdates.rememberedPerShow)
+    #expect(again.baseline[PodcastUpdates.key(feed.absoluteString)]?.episodes.count == PodcastUpdates.rememberedPerShow)
 }
 
 @Test func podcastUpdatesDropShowsUnsubscribedOrTurnedOff() {
@@ -129,7 +129,7 @@ private func defaults(_ name: String) -> UserDefaults {
     let shows = [show()]
     #expect(PodcastUpdates.check(shows: shows, episodes: [feed.absoluteString: episodes(["1"], newest: now - day)], defaults: store,
                                  now: now - day, alerting: true, incognito: incognito).isEmpty)
-    #expect(PodcastUpdates.loadBaseline(from: store)[feed.absoluteString] != nil)
+    #expect(PodcastUpdates.loadBaseline(from: store)[PodcastUpdates.key(feed.absoluteString)] != nil)
     let later = [feed.absoluteString: episodes(["2", "1"], newest: now)]
     // Alerts off: nothing returned and the baseline goes, so turning them on later announces nothing that came out meanwhile.
     #expect(PodcastUpdates.check(shows: shows, episodes: later, defaults: store, now: now, alerting: false, incognito: incognito).isEmpty)
@@ -165,4 +165,24 @@ private func defaults(_ name: String) -> UserDefaults {
     #expect(PodcastUpdates.loadBaseline(from: defaults("other")).isEmpty)
     store.set(Data("not json".utf8), forKey: PodcastUpdates.storageKey)
     #expect(PodcastUpdates.loadBaseline(from: store).isEmpty)
+}
+
+@MainActor @Test func podcastUpdatesOptOutDuringFetchDiscardsResultsAndReseedsQuietly() async {
+    let store = defaults("optOut")
+    let consent = Incognito(defaults: defaults("pause"))
+    let prefix = String(repeating: "secret", count: 100)
+    let items = episodes([prefix + "A", prefix + "B"])
+    let result = await PodcastUpdates.scan(shows: [show()], defaults: store, now: now, allowed: { consent.remembers }) { _ in
+        consent.isOn = true
+        PodcastUpdates.saveBaseline([:], to: store)
+        return items
+    }
+    #expect(result == nil)
+    #expect(PodcastUpdates.loadBaseline(from: store).isEmpty)
+    consent.isOn = false
+    let first = await PodcastUpdates.scan(shows: [show()], defaults: store, now: now, allowed: { consent.remembers }) { _ in items }
+    #expect(first == [])
+    #expect(PodcastUpdates.loadBaseline(from: store).values.first?.episodes.count == 2)
+    let saved = String(decoding: store.data(forKey: PodcastUpdates.storageKey) ?? Data(), as: UTF8.self)
+    #expect(!saved.contains(prefix) && !saved.contains(feed.absoluteString))
 }

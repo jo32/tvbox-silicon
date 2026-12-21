@@ -4,7 +4,7 @@ import Foundation
 /// Kept apart from the subscriptions, so their sync and backup shapes never change, and never synced: each device
 /// keeps its own.
 public struct PodcastSeen: Codable, Hashable, Sendable {
-    /// Episode key (`PodcastEpisode.guid`, cut to `PodcastUpdates.keyLimit`) to its publication date.
+    /// Digest of the complete episode GUID to its publication date.
     public var episodes: [String: Date]
 
     public init(episodes: [String: Date] = [:]) { self.episodes = episodes }
@@ -40,14 +40,12 @@ public struct PodcastUpdate: Hashable, Sendable, Identifiable {
 ///
 /// The baseline only moves with a check. A show seen for the first time is written down silently, so a new
 /// subscription (or the first check after an update) never announces the episodes already out. It is bounded: each
-/// show keeps its newest `rememberedPerShow` episodes, each key cut to `keyLimit` characters, and shows no longer
+/// show keeps its newest `rememberedPerShow` episodes, with fixed-size keys, and shows no longer
 /// subscribed or turned off are dropped.
 public enum PodcastUpdates {
     static let storageKey = "podcastUpdateBaseline"
     /// How many of a show's newest episodes the baseline keeps.
     public static let rememberedPerShow = 30
-    /// The longest episode key kept: feeds use addresses as keys, and a few are very long.
-    public static let keyLimit = 200
     /// An episode published longer ago than this is never news, whatever the baseline says: a feed that changed its
     /// keys, or a show turned back on, would otherwise announce its back catalogue.
     public static let maxAge: TimeInterval = 30 * 24 * 3600
@@ -66,7 +64,39 @@ public enum PodcastUpdates {
         }
     }
 
-    static func key(_ guid: String) -> String { String(guid.prefix(keyLimit)) }
+    public static func key(_ value: String) -> String { PluginChecksum.sha256(Data(value.utf8)) }
+
+    /// Keep only one batch of histories in memory. An interrupted run never advances the baseline.
+    @MainActor public static func scan(shows: [PodcastShow], defaults: UserDefaults, now: Date,
+                                       allowed: @MainActor @Sendable @escaping () -> Bool,
+                                       read: @MainActor @Sendable @escaping (URL) async -> [PodcastEpisode]) async -> [PodcastUpdate]? {
+        guard allowed(), !Task.isCancelled else { return nil }
+        let previous = loadBaseline(from: defaults)
+        var next: [String: PodcastSeen] = [:]
+        var updates: [PodcastUpdate] = []
+        var remaining = shows.filter(\.isEnabled)[...]
+        while !remaining.isEmpty {
+            let batch = Array(remaining.prefix(4))
+            remaining = remaining.dropFirst(batch.count)
+            let histories = await withTaskGroup(of: (String, [PodcastEpisode]).self) { group in
+                for show in batch {
+                    group.addTask {
+                        guard await allowed(), !Task.isCancelled else { return (show.id, []) }
+                        return (show.id, await read(show.feed))
+                    }
+                }
+                var result: [String: [PodcastEpisode]] = [:]
+                for await (id, episodes) in group { result[id] = episodes }
+                return result
+            }
+            guard allowed(), !Task.isCancelled else { return nil }
+            let result = evaluate(shows: batch, episodes: histories, baseline: previous, now: now)
+            next.merge(result.baseline) { _, new in new }
+            updates += result.updates
+        }
+        saveBaseline(next, to: defaults)
+        return updates
+    }
 
     /// Compares the shows' episodes with the baseline. Returns the shows with new episodes, in the order of `shows`,
     /// and the baseline as this check leaves it: every enabled show with episodes written down as it stands now,
@@ -83,13 +113,13 @@ public enum PodcastUpdates {
                 episode.published.map { (episode, $0) }
             }
             guard !dated.isEmpty else {
-                if let kept = baseline[show.id] { next[show.id] = kept }
+                if let kept = baseline[key(show.id)] { next[key(show.id)] = kept }
                 continue
             }
-            var merged = baseline[show.id]?.episodes ?? [:]
+            var merged = baseline[key(show.id)]?.episodes ?? [:]
             for (episode, published) in dated { merged[key(episode.guid)] = published }
-            next[show.id] = PodcastSeen(episodes: newest(merged))
-            guard let old = baseline[show.id] else { continue }
+            next[key(show.id)] = PodcastSeen(episodes: newest(merged))
+            guard let old = baseline[key(show.id)] else { continue }
             let cutoff = old.oldest
             var announced = Set<String>()
             let fresh = dated.filter { pair in
