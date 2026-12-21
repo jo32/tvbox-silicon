@@ -273,3 +273,20 @@ private actor MangaPluginGate {
         if change == .duringReplay { #expect(await gate.requests == ["info", "preferences", "info", "preferences"]) }
     }
 }
+
+@Test func mangaPythonBrowseHandsOffFreshProxyPageButOnlyKeepsMetadata() async throws {
+    let key = UUID().uuidString
+    let sources = MangaSources(root: FileManager.default.temporaryDirectory.appendingPathComponent(key))
+    sources.list = [MangaInstalledSource(key: key, name: key, version: "1", installed: Date(), revision: "a", kind: "py")]
+    let gate = MangaPluginGate(hold: 0)
+    let runtime = MangaRuntime(sources: sources) { params in
+        _ = await gate.request(params)
+        return ["list": [["vod_id": "http://127.0.0.1:42/py-proxy", "vod_name": "First"]]]
+    }
+    let browse = try await runtime.browseInfo(key)
+    #expect(browse.firstPage?.comics.first?.title == "First")
+    _ = try await runtime.info(key)
+    #expect(await gate.requests.count == 1)
+    _ = try await runtime.explore(key, page: 0, cursor: nil)
+    #expect(await gate.requests.count == 2)
+}

@@ -194,6 +194,15 @@ public actor MangaRuntime {
         return try await session(key).info
     }
 
+    /// Browse asks for info immediately before showing the first grid. Hand a fresh
+    /// proxy page directly to that grid so it needn't ask twice or cache a session port.
+    public func browseInfo(_ key: String) async throws -> (info: MangaSourceInfo, firstPage: MangaPage?) {
+        guard isPython(key) else { return (try await info(key), nil) }
+        let home = try await pythonHome(key)
+        let first = home.comics.contains(where: \.carriesPythonProxy) ? MangaPage(comics: home.comics, next: nil) : nil
+        return (home.info, first)
+    }
+
     /// A Python spider's mapped `homeContent`, kept ten minutes per script revision, as an
     /// explore page is: it names the categories and filters every other call needs, and asking
     /// again would make the spider fetch its home page for every screen — but kept for the

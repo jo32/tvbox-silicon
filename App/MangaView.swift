@@ -146,6 +146,7 @@ struct MangaSourceBrowse: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @State private var loadedInfo: MangaSourceInfo?
+    @State private var firstPage: MangaPage?
     @State private var infoRequest = UUID()
     @State private var failure: String?
     @State private var page = 0
@@ -213,7 +214,7 @@ struct MangaSourceBrowse: View {
                 return
             }
             loadedSource = sourceID
-            loadedInfo = nil; failure = nil; page = 0
+            loadedInfo = nil; firstPage = nil; failure = nil; page = 0
             shelfPrepareTask?.cancel(); shelfPrepareTask = nil
             shownShelves = nil; shelfRequest = nil; shelfFailure = nil
             await load()
@@ -226,9 +227,10 @@ struct MangaSourceBrowse: View {
         infoRequest = request
         failure = nil
         do {
-            let loaded = try await MangaRuntime.shared.info(source)
+            let loaded = try await MangaRuntime.shared.browseInfo(source)
             guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
-            loadedInfo = loaded
+            firstPage = loaded.firstPage
+            loadedInfo = loaded.info
         } catch is CancellationError { return }
         catch {
             guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
@@ -360,10 +362,18 @@ struct MangaSourceBrowse: View {
             case "mixed":
                 MangaMixedPage(source: source, page: page, keptID: shelfKey(page)).id(shelfKey(page))
             default:
-                MangaComicGrid(load: { cursor in try await MangaRuntime.shared.explore(source, page: page, cursor: cursor).page },
-                               id: shelfKey(page), kept: keptGrids).id(shelfKey(page))
+                MangaComicGrid(load: loadGrid, id: shelfKey(page), kept: keptGrids).id(shelfKey(page))
             }
         }
+    }
+
+    private func loadGrid(_ cursor: MangaCursor?) async throws -> MangaPage {
+        guard loadedSource == sourceID, !Task.isCancelled else { throw CancellationError() }
+        if cursor == nil, let firstPage {
+            self.firstPage = nil
+            return firstPage
+        }
+        return try await MangaRuntime.shared.explore(source, page: page, cursor: cursor).page
     }
 
     private func loadShelves() async {
