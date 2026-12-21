@@ -4648,3 +4648,15 @@
 "Licensed" = "已获授权";
 "Upcoming" = "即将连载";
 "This source lists no categories." = "这个源没有列出分类。";
+"All sources responded" = "所有源都有响应";
+"%lld sources not responding" = "%lld 个源无响应";
+"%lld live playlists not responding" = "%lld 条直播线路无响应";
+"%lld sources and %lld live playlists not responding" = "%lld 个源和 %lld 条直播线路无响应";
+"No channels found" = "没有找到频道";
+"Some items didn't respond" = "有项目没有响应";
+"Sources Not Responding" = "无响应的源";
+"Live Playlists Not Responding" = "无响应的直播线路";
+"Import Valid Only (%lld)" = "只导入有效项（%lld）";
+"Import All (%lld)" = "全部导入（%lld）";
+"No Answer" = "无响应";
+"Responding" = "有响应";

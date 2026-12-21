@@ -4650,3 +4650,15 @@
 "Licensed" = "Licensed";
 "Upcoming" = "Upcoming";
 "This source lists no categories." = "This source lists no categories.";
+"All sources responded" = "All sources responded";
+"%lld sources not responding" = "%lld sources not responding";
+"%lld live playlists not responding" = "%lld live playlists not responding";
+"%lld sources and %lld live playlists not responding" = "%lld sources and %lld live playlists not responding";
+"No channels found" = "No channels found";
+"Some items didn't respond" = "Some items didn't respond";
+"Sources Not Responding" = "Sources Not Responding";
+"Live Playlists Not Responding" = "Live Playlists Not Responding";
+"Import Valid Only (%lld)" = "Import Valid Only (%lld)";
+"Import All (%lld)" = "Import All (%lld)";
+"No Answer" = "No Answer";
+"Responding" = "Responding";

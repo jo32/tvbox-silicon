@@ -4650,3 +4650,15 @@
 "Licensed" = "정식 라이선스";
 "Upcoming" = "연재 예정";
 "This source lists no categories." = "이 소스에는 카테고리가 없습니다.";
+"All sources responded" = "모든 소스가 응답했습니다";
+"%lld sources not responding" = "%lld개 소스 응답 없음";
+"%lld live playlists not responding" = "%lld개 라이브 재생목록 응답 없음";
+"%lld sources and %lld live playlists not responding" = "%lld개 소스와 %lld개 라이브 재생목록 응답 없음";
+"No channels found" = "채널을 찾을 수 없습니다";
+"Some items didn't respond" = "응답하지 않은 항목이 있습니다";
+"Sources Not Responding" = "응답 없는 소스";
+"Live Playlists Not Responding" = "응답 없는 라이브 재생목록";
+"Import Valid Only (%lld)" = "유효한 항목만 가져오기(%lld)";
+"Import All (%lld)" = "모두 가져오기(%lld)";
+"No Answer" = "응답 없음";
+"Responding" = "응답함";

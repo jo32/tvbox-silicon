@@ -3497,6 +3497,10 @@ struct AddSubscriptionSheet: View {
         // jumped. Autofocus stays: it is what makes the paste-address flow work.
         .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
+        // The pre-import check found failing sources or live playlists (#3216): the viewer picks what to import.
+        .sheet(item: $store.pendingImport, onDismiss: { dismiss() }) { pending in
+            ImportReviewSheet(pending: pending)
+        }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             // A failed pick says why instead of vanishing (#3683), through the same path as the Sources page's picker, so
             // it is also in the error report; a cancelled picker is not an error.
@@ -3510,8 +3514,8 @@ struct AddSubscriptionSheet: View {
     private func add() {
         guard canAdd else { return }
         adding = Task {
-            await store.importSubscription()
-            if !Task.isCancelled, store.importError == nil { dismiss() }
+            await store.importSubscription(review: true)
+            if !Task.isCancelled, store.importError == nil, store.pendingImport == nil { dismiss() }
         }
     }
 }

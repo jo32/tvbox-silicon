@@ -3510,6 +3510,8 @@ struct AddSourceSheet: View {
     /// subscription's own group.
     @State private var group: String?
     @State private var namingGroup: SourceFolderNaming?
+    /// A subscription held back by the pre-import check (#3216): its review sheet closes the Add sheet once done.
+    @State private var reviewPending = false
     #if os(iOS)
     @State private var detent = PresentationDetent.medium
     #endif
@@ -3518,6 +3520,7 @@ struct AddSourceSheet: View {
     private var canAdd: Bool { !adding && !store.importing && !links.isEmpty }
 
     var body: some View {
+        @Bindable var store = store
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -3589,6 +3592,10 @@ struct AddSourceSheet: View {
             }
         }
         .sheet(item: $server) { AListServerForm(server: $0, saved: {}) }
+        // The pre-import check found failing sources or live playlists (#3216): the viewer picks what to import.
+        .sheet(item: $store.pendingImport, onDismiss: { if reviewPending { reviewPending = false; dismiss() } }) { pending in
+            ImportReviewSheet(pending: pending)
+        }
         // A group made here is chosen at once.
         .sourceFolderNaming($namingGroup) { group = $0 }
     }
@@ -3781,10 +3788,16 @@ struct AddSourceSheet: View {
             let name = pending.count == 1 ? customName.trimmingCharacters(in: .whitespacesAndNewlines) : ""
             let group = chosenGroup
             for link in pending {
-                await store.importSubscription(address: link, name: name.isEmpty ? nil : name, group: group)
+                await store.importSubscription(address: link, name: name.isEmpty ? nil : name, group: group, review: true)
                 if let error = store.importError { failed.append(link); reason = error }
+                // A subscription waiting for the review sheet is handled there; other links wait for their turn.
+                if store.pendingImport != nil { break }
             }
             adding = false
+            if store.pendingImport != nil {
+                reviewPending = true
+                return
+            }
             store.subscriptionAddress = ""
             if failed.isEmpty {
                 store.importError = nil
@@ -3793,6 +3806,94 @@ struct AddSourceSheet: View {
                 text = failed.joined(separator: "\n")
                 failure = reason
             }
+        }
+    }
+}
+
+/// The result of the pre-import check (#3216) when something failed: the viewer imports only the items that
+/// answered, imports everything, or cancels.
+struct ImportReviewSheet: View {
+    let pending: PendingImport
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    private var failingSites: [SubscriptionImportCheck.SiteResult] { pending.report.sites.filter { $0.isFailure } }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Label(L10n.text("Some items didn't respond"), systemImage: "exclamationmark.triangle.fill")
+                        .font(.headline).foregroundStyle(Brand.amber)
+                    Text(pending.report.summary).font(.callout).foregroundStyle(.secondary)
+                    if !failingSites.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(L10n.text("Sources Not Responding")).font(.subheadline.weight(.semibold))
+                            ForEach(failingSites) { result in
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(result.site.name).font(.callout).lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    Text(reason(result.outcome)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                        }
+                        .padding(14)
+                        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    if !pending.report.failingLives.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(L10n.text("Live Playlists Not Responding")).font(.subheadline.weight(.semibold))
+                            ForEach(pending.report.failingLives) { source in
+                                Text(source.name).font(.callout).lineLimit(1)
+                            }
+                        }
+                        .padding(14)
+                        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    VStack(spacing: 10) {
+                        Button {
+                            store.finishPendingImport(validOnly: true)
+                            dismiss()
+                        } label: {
+                            Text(L10n.text("Import Valid Only (%lld)", pending.report.keptCount))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("importReview.validOnly")
+                        Button {
+                            store.finishPendingImport(validOnly: false)
+                            dismiss()
+                        } label: {
+                            Text(L10n.text("Import All (%lld)", pending.report.sites.count + pending.report.lives.count))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("importReview.all")
+                        Button(role: .cancel) {
+                            store.cancelPendingImport()
+                            dismiss()
+                        } label: { Text(L10n.text("Cancel")).frame(maxWidth: .infinity) }
+                        .accessibilityIdentifier("importReview.cancel")
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+            }
+            .background { Backdrop() }
+            .navigationTitle(L10n.text("Import Subscription"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+        }
+    }
+
+    private func reason(_ outcome: SourceCheck.Outcome) -> String {
+        switch outcome {
+        case .failed(let message): message
+        case .timedOut: L10n.text("No Answer")
+        case .skipped: L10n.text("Not Checked")
+        case .working: L10n.text("Responding")
         }
     }
 }
