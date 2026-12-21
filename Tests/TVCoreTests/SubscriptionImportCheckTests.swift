@@ -2,7 +2,8 @@ import Foundation
 import Testing
 @testable import TVCore
 
-// #3216: check a subscription's sources and live playlists before importing, and keep only what works.
+// #3216: check a subscription's sources and live playlists before importing, when the viewer asks, and import
+// exactly what they pick.
 
 private func site(_ key: String) -> Site {
     Site(key: key, name: key, type: 1, api: "https://api.example/\(key)", raw: ["key": .string(key), "name": .string(key)])
@@ -53,14 +54,17 @@ private func makeSubscription(sites: [Site], lives: [LiveSource]) -> Subscriptio
     #expect(filtered.raw == subscription.raw)
     #expect(filtered.sites[0].raw == subscription.sites[0].raw)
     // "Import All" keeps everything.
-    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .all).sites.map(\.key) == ["a", "b", "c", "d", "e", "f"])
-    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .all).lives.map(\.name) == ["one", "two"])
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .all)?.sites.map(\.key) == ["a", "b", "c", "d", "e", "f"])
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .all)?.lives.map(\.name) == ["one", "two"])
+    #expect(SubscriptionImportCheck.canImportValidOnly(report))
     let validOnly = SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly)
-    #expect(validOnly.sites.map(\.key) == ["a", "c", "e", "f"])
-    #expect(validOnly.lives.map(\.name) == ["one"])
+    #expect(validOnly?.sites.map(\.key) == ["a", "c", "e", "f"])
+    #expect(validOnly?.lives.map(\.name) == ["one"])
+    // Cancel imports nothing.
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .cancel) == nil)
 }
 
-@Test func subscriptionImportCheckFallsBackToTheWholeSubscriptionWhenEverythingFails() async {
+@Test func subscriptionImportCheckValidOnlyImportsNothingWhenEverythingFails() async {
     let subscription = makeSubscription(sites: [site("a"), site("b")], lives: [live("one")])
     let report = await SubscriptionImportCheck.inspect(subscription, width: 2, siteProbe: { _ in .failed("down") },
                                                        liveProbe: { _ in throw URLError(.cannotConnectToHost) })
@@ -69,11 +73,31 @@ private func makeSubscription(sites: [Site], lives: [LiveSource]) -> Subscriptio
     #expect(report.keptSites.isEmpty && report.keptLives.isEmpty)
     #expect(report.keptCount == 0)
     #expect(report.hasFailures)
-    // Never an empty subscription: the original comes back as it was.
+    // "Import Valid Only (0)" has nothing to import and never brings everything in instead.
+    #expect(!SubscriptionImportCheck.canImportValidOnly(report))
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly) == nil)
     let kept = SubscriptionImportCheck.filtered(subscription, report: report)
-    #expect(kept.sites.map(\.key) == ["a", "b"])
-    #expect(kept.lives.map(\.name) == ["one"])
-    #expect(kept.raw == subscription.raw)
+    #expect(kept.sites.isEmpty && kept.lives.isEmpty)
+    #expect(kept.origin == subscription.origin)
+    // Import All still brings every item the viewer chose to keep, untouched.
+    let all = SubscriptionImportCheck.selected(subscription, report: report, choice: .all)
+    #expect(all?.sites.map(\.key) == ["a", "b"])
+    #expect(all?.lives.map(\.name) == ["one"])
+    #expect(all?.raw == subscription.raw)
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .cancel) == nil)
+}
+
+@Test func subscriptionImportCheckValidOnlyKeepsUncheckedSourcesWhenOnlyThoseAreLeft() async {
+    // Sources that were not asked (offline, stopped) are not failures: Import Valid Only keeps them, and only them.
+    let subscription = makeSubscription(sites: [site("a"), site("b")], lives: [live("one")])
+    let report = await SubscriptionImportCheck.inspect(subscription, width: 2, siteProbe: { site in
+        site.key == "a" ? .skipped : .timedOut
+    }, liveProbe: { _ in [] })
+    #expect(report.keptCount == 1)
+    #expect(SubscriptionImportCheck.canImportValidOnly(report))
+    let validOnly = SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly)
+    #expect(validOnly?.sites.map(\.key) == ["a"])
+    #expect(validOnly?.lives.isEmpty == true)
 }
 
 @Test func subscriptionImportCheckKeepsAllWhenNothingFails() async {
@@ -85,8 +109,8 @@ private func makeSubscription(sites: [Site], lives: [LiveSource]) -> Subscriptio
     #expect(report.keptSites.map(\.key) == ["a"])
     #expect(SubscriptionImportCheck.filtered(subscription, report: report).sites.map(\.key) == ["a"])
     #expect(SubscriptionImportCheck.filtered(subscription, report: report).lives.map(\.name) == ["one"])
-    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly).sites.map(\.key) == ["a"])
-    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly).lives.map(\.name) == ["one"])
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly)?.sites.map(\.key) == ["a"])
+    #expect(SubscriptionImportCheck.selected(subscription, report: report, choice: .validOnly)?.lives.map(\.name) == ["one"])
 }
 
 @Test func subscriptionImportCheckHandlesLivePlaylistsAndEmptySubscriptions() async {
@@ -124,4 +148,62 @@ private func makeSubscription(sites: [Site], lives: [LiveSource]) -> Subscriptio
     _ = siteProbe
     _ = liveProbe
     #expect(L10n.text("No channels found").isEmpty == false)
+}
+
+@Test func subscriptionImportCheckIsOffUntilTheViewerTurnsItOn() throws {
+    let suite = "SubscriptionImportCheckTests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    #expect(!SubscriptionImportCheck.isOn(defaults))
+    defaults.set(true, forKey: SubscriptionImportCheck.key)
+    #expect(SubscriptionImportCheck.isOn(defaults))
+    defaults.set(false, forKey: SubscriptionImportCheck.key)
+    #expect(!SubscriptionImportCheck.isOn(defaults))
+}
+
+@Test func subscriptionImportCheckReviewQueueKeepsEveryHeldLinkInOrder() {
+    var queue = SubscriptionImportCheck.ReviewQueue<String>()
+    #expect(queue.isEmpty && queue.current == nil)
+    // Links held while the batch is still running are not shown yet, and none replaces another.
+    queue.hold("https://one.example/tv.json")
+    queue.hold("https://two.example/tv.json")
+    queue.hold("https://three.example/tv.json")
+    #expect(queue.current == nil)
+    #expect(queue.count == 3)
+    queue.show()
+    #expect(queue.current == "https://one.example/tv.json")
+    queue.show()
+    #expect(queue.current == "https://one.example/tv.json")
+    // One held while another is on screen waits behind the rest.
+    queue.hold("https://four.example/tv.json")
+    var decided: [String] = []
+    while let item = queue.decide() { decided.append(item) }
+    #expect(decided == ["https://one.example/tv.json", "https://two.example/tv.json",
+                        "https://three.example/tv.json", "https://four.example/tv.json"])
+    #expect(queue.isEmpty && queue.count == 0)
+    #expect(queue.decide() == nil)
+}
+
+@Test func subscriptionImportCheckHonorsEachPickInTheQueue() async {
+    // Three checked subscriptions held in turn: each is imported exactly as the viewer picks it.
+    let mixed = makeSubscription(sites: [site("a"), site("b")], lives: [live("one")])
+    let dead = makeSubscription(sites: [site("c")], lives: [])
+    let other = makeSubscription(sites: [site("d"), site("e")], lives: [])
+    func report(_ subscription: Subscription) async -> SubscriptionImportCheck.Report {
+        await SubscriptionImportCheck.inspect(subscription, width: 2, siteProbe: { site in
+            ["a", "d"].contains(site.key) ? .working(seconds: 0.1) : .failed("down")
+        }, liveProbe: { _ in [] })
+    }
+    var queue = SubscriptionImportCheck.ReviewQueue<(Subscription, SubscriptionImportCheck.Report)>()
+    for subscription in [mixed, dead, other] { queue.hold((subscription, await report(subscription))) }
+    queue.show()
+    let picks: [SubscriptionImportCheck.Choice] = [.validOnly, .validOnly, .all]
+    var imported: [[String]?] = []
+    for pick in picks {
+        guard let held = queue.decide() else { break }
+        imported.append(SubscriptionImportCheck.selected(held.0, report: held.1, choice: pick).map { $0.sites.map(\.key) })
+    }
+    #expect(queue.isEmpty)
+    // Valid only: the one that answered. Valid only with none answering: nothing. All: every source.
+    #expect(imported == [["a"], nil, ["d", "e"]])
 }

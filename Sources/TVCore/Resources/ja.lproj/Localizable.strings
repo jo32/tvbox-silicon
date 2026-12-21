@@ -4687,3 +4687,7 @@
 "Import All (%lld)" = "すべてインポート（%lld）";
 "No Answer" = "応答なし";
 "Responding" = "応答あり";
+"Check Before Importing" = "インポート前にチェック";
+"Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are." = "先に各ソースとライブプレイリストを確認し、応答しないものがあればインポートする項目を選べます。ファイルや他のデバイスからのリンクはそのままインポートします。";
+"%lld more to review after this one" = "このあと %lld 件の確認があります";
+"Nothing responded, so Import Valid Only has nothing to import." = "応答した項目がないため、「有効な項目だけインポート」でインポートするものはありません。";

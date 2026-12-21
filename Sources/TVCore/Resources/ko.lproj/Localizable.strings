@@ -4687,3 +4687,7 @@
 "Import All (%lld)" = "모두 가져오기(%lld)";
 "No Answer" = "응답 없음";
 "Responding" = "응답함";
+"Check Before Importing" = "가져오기 전에 검사";
+"Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are." = "먼저 각 소스와 라이브 재생 목록을 확인하고, 응답하지 않는 항목이 있으면 가져올 항목을 직접 고릅니다. 파일과 다른 기기에서 보낸 링크는 그대로 가져옵니다.";
+"%lld more to review after this one" = "이후 %lld개를 더 확인해야 합니다";
+"Nothing responded, so Import Valid Only has nothing to import." = "응답한 항목이 없어 '유효한 항목만 가져오기'로 가져올 항목이 없습니다.";

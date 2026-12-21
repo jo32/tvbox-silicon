@@ -3,11 +3,20 @@ import Foundation
 /// Checking a subscription before importing it (#3216): asks each source for its home page and reads each live
 /// playlist once, so the viewer can import only what works — or everything. A source that answered or was only
 /// skipped (offline, stopped) is kept; a source that failed or timed out is offered to be left out. Live playlists
-/// that threw or listed no channels count as failed. When everything failed, `filtered` keeps the subscription as it
-/// was, so an import never turns into an empty subscription.
+/// that threw or listed no channels count as failed.
+///
+/// The check is the viewer's to ask for (Add a Source › Check Before Importing, off by default), and nothing it
+/// finds is dropped without them: a subscription with failures waits in `ReviewQueue` until the viewer picks Import
+/// Valid Only, Import All or Cancel, and the pick is imported as it is. Imports the viewer didn't ask to check (files,
+/// another device, links opened in the app) go in whole, as they did before the check existed.
 public enum SubscriptionImportCheck {
     /// Sources asked at once by default; matches Check Sources.
     public static let defaultWidth = 3
+    /// Add a Source › Check Before Importing (`UserDefaults`, a Bool). Unset is off: the check only runs when the
+    /// viewer turned it on.
+    public static let key = "checksSubscriptionsBeforeImport"
+    /// Whether the viewer asked for the check. Off unless they turned it on.
+    public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: key) }
     public typealias SiteProbe = @Sendable (Site) async -> SourceCheck.Outcome
     public typealias LiveProbe = @Sendable (LiveSource) async throws -> [Channel]
 
@@ -66,10 +75,11 @@ public enum SubscriptionImportCheck {
         }
     }
 
-    /// The viewer's choice after a check that found failures: import only what answered, or everything.
+    /// The viewer's choice after a check that found failures: import only what answered, everything, or nothing.
     public enum Choice: Sendable {
         case validOnly
         case all
+        case cancel
     }
 
     /// Checks every source and every live playlist of `subscription`. Site probes run `width` at a time through the
@@ -100,23 +110,55 @@ public enum SubscriptionImportCheck {
 
     /// The subscription with only the items the check kept (answered or skipped sources, live playlists with
     /// channels), in the subscription's own order. Origin, import date, raw document and every kept item are left
-    /// exactly as they were. If nothing would be left, the original subscription comes back unchanged.
+    /// exactly as they were. When nothing was kept, nothing is left: it is never the whole subscription again.
     public static func filtered(_ subscription: Subscription, report: Report) -> Subscription {
         let keepSites = Set(report.keptSites.map(\.id))
         let keepLives = Set(report.keptLives.map(\.id))
         let sites = subscription.sites.filter { keepSites.contains($0.id) }
         let lives = subscription.lives.filter { keepLives.contains($0.id) }
-        guard !sites.isEmpty || !lives.isEmpty else { return subscription }
         guard sites.count != subscription.sites.count || lives.count != subscription.lives.count else { return subscription }
         return Subscription(origin: subscription.origin, importedAt: subscription.importedAt,
                             sites: sites, lives: lives, raw: subscription.raw)
     }
 
-    /// The subscription to import for `choice`.
-    public static func selected(_ subscription: Subscription, report: Report, choice: Choice) -> Subscription {
+    /// Whether Import Valid Only has anything to import. When it is false the review offers Import All and Cancel only.
+    public static func canImportValidOnly(_ report: Report) -> Bool { report.keptCount > 0 }
+
+    /// What to import for `choice`, exactly as picked: Import All brings every item, Import Valid Only only the kept
+    /// ones, and Cancel nothing. nil means nothing is imported: Cancel, or Import Valid Only when nothing answered.
+    public static func selected(_ subscription: Subscription, report: Report, choice: Choice) -> Subscription? {
         switch choice {
-        case .validOnly: return filtered(subscription, report: report)
         case .all: return subscription
+        case .cancel: return nil
+        case .validOnly: return canImportValidOnly(report) ? filtered(subscription, report: report) : nil
+        }
+    }
+
+    /// Checked subscriptions waiting for the viewer's pick, in the order their links were added. Every held item is
+    /// shown in turn: holding one never drops another, and the next comes up only when the current one is decided.
+    public struct ReviewQueue<Item> {
+        /// The one on screen.
+        public private(set) var current: Item?
+        /// The ones after it, in order.
+        public private(set) var waiting: [Item] = []
+        public init() {}
+        public var isEmpty: Bool { current == nil && waiting.isEmpty }
+        /// How many are held, the one on screen included.
+        public var count: Int { (current == nil ? 0 : 1) + waiting.count }
+        /// Holds `item` behind the ones already held. It is not shown until `show()` or the one before it is decided.
+        public mutating func hold(_ item: Item) { waiting.append(item) }
+        /// Shows the first held item when none is on screen yet.
+        public mutating func show() {
+            guard current == nil, !waiting.isEmpty else { return }
+            current = waiting.removeFirst()
+        }
+        /// The viewer decided the one on screen: returns it and shows the next one.
+        @discardableResult
+        public mutating func decide() -> Item? {
+            let decided = current
+            current = nil
+            show()
+            return decided
         }
     }
 
@@ -144,3 +186,5 @@ public enum SubscriptionImportCheck {
         var results: [SiteResult] { lock.withLock { storage } }
     }
 }
+
+extension SubscriptionImportCheck.ReviewQueue: Sendable where Item: Sendable {}

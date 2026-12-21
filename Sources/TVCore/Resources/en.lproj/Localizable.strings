@@ -4687,3 +4687,7 @@
 "Import All (%lld)" = "Import All (%lld)";
 "No Answer" = "No Answer";
 "Responding" = "Responding";
+"Check Before Importing" = "Check Before Importing";
+"Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are." = "Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are.";
+"%lld more to review after this one" = "%lld more to review after this one";
+"Nothing responded, so Import Valid Only has nothing to import." = "Nothing responded, so Import Valid Only has nothing to import.";

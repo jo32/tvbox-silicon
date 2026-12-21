@@ -77,9 +77,11 @@ import TVCore
     /// The movies favorited from Discover (#2782).
     private(set) var followedTitles: FollowedTitles
     var importing = false
-    /// A subscription whose pre-import check found failing sources or live playlists (#3216), waiting for the
-    /// viewer to choose what to import. Shown as a review sheet by Add a Source.
-    var pendingImport: PendingImport?
+    /// Subscriptions the viewer asked to check whose check found failing sources or live playlists (#3216), each
+    /// waiting for the viewer to choose what to import, in the order their links were added. None is dropped.
+    private(set) var heldImports = SubscriptionImportCheck.ReviewQueue<PendingImport>()
+    /// The held subscription the review sheet shows now (`showHeldImports()` puts the first one up).
+    var pendingImport: PendingImport? { heldImports.current }
     @ObservationIgnored private var sourceRefresh: Task<Void, Never>?
     var error: String?
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
@@ -971,7 +973,10 @@ import TVCore
     /// typed name does, and stays empty for a file.
     /// `group`: a group of the viewer's own (`SourceFolders`) that every source a subscription brings goes into, as if
     /// each were moved there from its menu. Chosen in Add a Source; ignored for what is not a subscription of sources.
-    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil, review: Bool = false) async {
+    /// `check`: the viewer asked to check the sources and live playlists first (Add a Source › Check Before Importing,
+    /// #3216). A subscription where something failed is held for their pick (`heldImports`) and nothing of it is
+    /// imported yet; without `check`, or with nothing failing, the subscription goes in whole.
+    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil, check: Bool = false) async {
         guard !importing else {
             // A refresh, restore or another import is running: say so instead of dropping the import
             // silently, which read as "Confirm does nothing" while the sheet dismissed as if it had
@@ -1005,18 +1010,18 @@ import TVCore
             switch try await http.subscriptionImport(url, fresh: true) {
             case .subscription(let value):
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
-                // Check the sources and live playlists before importing (#3216). With failures found and `review`
-                // on (Add a Source), the viewer chooses in a review sheet; otherwise only what answered is imported,
-                // and a subscription where everything failed stays whole rather than importing nothing.
-                let report = await SubscriptionImportCheck.inspect(
-                    value, siteProbe: SubscriptionImportCheck.siteProbe(value, timeout: .seconds(SourceCheckDeadline.current)),
-                    liveProbe: SubscriptionImportCheck.liveProbe())
-                if report.hasFailures, review {
-                    pendingImport = PendingImport(value: value, report: report, title: title, address: url.absoluteString, group: group)
-                    return
+                // Only when the viewer asked for it, check the sources and live playlists first (#3216). With failures
+                // found, the subscription waits for their pick in the review sheet; nothing is left out on their behalf.
+                if check {
+                    let report = await SubscriptionImportCheck.inspect(
+                        value, siteProbe: SubscriptionImportCheck.siteProbe(value, timeout: .seconds(SourceCheckDeadline.current)),
+                        liveProbe: SubscriptionImportCheck.liveProbe())
+                    if report.hasFailures {
+                        heldImports.hold(PendingImport(value: value, report: report, title: title, address: url.absoluteString, group: group))
+                        return
+                    }
                 }
-                let chosen = report.hasFailures ? SubscriptionImportCheck.selected(value, report: report, choice: .validOnly) : value
-                keepImported(chosen, title: title, url: url, group: group)
+                keepImported(value, title: title, url: url, group: group)
             case .directory(let entries):
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
                 subscriptions += added
@@ -1108,26 +1113,25 @@ import TVCore
         notice = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
     }
 
-    /// Imports the subscription the pre-import check held back (#3216): only the items that answered (and the skipped
-    /// ones), or everything.
-    func finishPendingImport(validOnly: Bool) {
-        guard let pending = pendingImport, let url = URL(string: pending.address) else { return }
-        pendingImport = nil
-        importing = true
-        defer { importing = false }
+    /// Puts the first held subscription up for review, once the links being added have all been tried (#3216).
+    func showHeldImports() { heldImports.show() }
+
+    /// Imports the held subscription on screen exactly as the viewer picked (#3216): Import Valid Only brings the items
+    /// that answered (and the ones not checked), Import All every item, Cancel nothing, and Import Valid Only with
+    /// nothing that answered imports nothing rather than everything. Then the next held one comes up.
+    func finishPendingImport(_ choice: SubscriptionImportCheck.Choice) {
+        guard let pending = heldImports.decide() else { return }
+        if heldImports.isEmpty { subscriptionAddress = ""; subscriptionName = "" }
+        guard let url = URL(string: pending.address),
+              let value = SubscriptionImportCheck.selected(pending.value, report: pending.report, choice: choice) else { return }
         importError = nil; notice = nil
-        let value = SubscriptionImportCheck.selected(pending.value, report: pending.report, choice: validOnly ? .validOnly : .all)
         keepImported(value, title: pending.title, url: url, group: pending.group)
-        subscriptionAddress = ""; subscriptionName = ""
         saveSubscriptionList()
         rebuildSubscription()
     }
 
-    /// Leaves the subscription the pre-import check held back out of the library, without importing anything.
-    func cancelPendingImport() {
-        pendingImport = nil
-        subscriptionAddress = ""; subscriptionName = ""
-    }
+    /// Leaves the held subscription on screen out of the library, without importing anything, and shows the next one.
+    func cancelPendingImport() { finishPendingImport(.cancel) }
 
     /// The file picker's answer. When the picker could not hand the files over, it says why instead of doing nothing
     /// (#3683: the picked script was ticked, Open closed the picker, and nothing was added or shown).
@@ -3089,7 +3093,7 @@ struct SyncedSubscription: Codable, Equatable, Sendable {
 }
 
 /// A subscription whose pre-import check found failures (#3216), held for the viewer to choose what to import.
-struct PendingImport: Identifiable {
+struct PendingImport: Identifiable, Sendable {
     let id = UUID()
     let value: Subscription
     let report: SubscriptionImportCheck.Report

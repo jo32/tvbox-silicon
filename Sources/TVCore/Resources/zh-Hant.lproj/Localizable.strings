@@ -4685,3 +4685,7 @@
 "Import All (%lld)" = "全部匯入（%lld）";
 "No Answer" = "無回應";
 "Responding" = "有回應";
+"Check Before Importing" = "匯入前檢測";
+"Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are." = "先逐一詢問來源和直播線路；有無回應的項目時，由你選擇匯入哪些。檔案和其他裝置傳來的連結照常全部匯入。";
+"%lld more to review after this one" = "之後還有 %lld 個待選擇";
+"Nothing responded, so Import Valid Only has nothing to import." = "沒有任何項目有回應，「只匯入有效項」沒有可匯入的內容。";

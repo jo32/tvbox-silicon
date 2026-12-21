@@ -4685,3 +4685,7 @@
 "Import All (%lld)" = "全部导入（%lld）";
 "No Answer" = "无响应";
 "Responding" = "有响应";
+"Check Before Importing" = "导入前检测";
+"Asks each source and live playlist first; when some don't respond, you choose what to import. Files and links from other devices import as they are." = "先逐个询问源和直播线路；有无响应的项目时，由你选择导入哪些。文件和其他设备发来的链接照常全部导入。";
+"%lld more to review after this one" = "之后还有 %lld 个待选择";
+"Nothing responded, so Import Valid Only has nothing to import." = "没有任何项目有响应，“只导入有效项”没有可导入的内容。";
