@@ -11,5 +11,8 @@
   // Per IP address, in memory only, for questions not already answered at the edge. A song change asks once.
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "4301", "simple": { "limit": 60, "period": 60 } }],
   // Secrets: MUSICKIT_KEY (the AuthKey_XXXX.p8 text), MUSICKIT_KEY_ID, APPLE_TEAM_ID (wrangler secret put).
+  // src/client-auth.ts: count | enforce | off, and the app signing key's public half.
+  "vars": { "CLIENT_AUTH": "count", "CLIENT_KEYS": "api1:Oi4Y6jOiIwb8cfGJ/JN6mwAWcAbGIRWX+K001XEryM4=" },
+  "analytics_engine_datasets": [{ "binding": "CLIENT_STATS", "dataset": "yingxia_client_auth" }],
   "observability": { "enabled": false }
 }

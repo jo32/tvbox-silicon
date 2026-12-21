@@ -53,7 +53,7 @@ public enum LiveRepair {
     /// One playlist across its spellings: the server's address and the loader address `address`
     /// made from it name the same playlist, so both map to the server's scheme, host, port, path
     /// and query. The query is part of the identity — signed playlist addresses differ only there.
-    private static func identity(_ url: URL) -> String {
+    static func identity(_ url: URL) -> String {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
         if loads(url) { components.scheme = url.scheme?.hasSuffix(plainSuffix) == true ? "http" : "https" }
         else { components.scheme = url.scheme?.lowercased() }
@@ -66,7 +66,8 @@ public enum LiveRepair {
     public static func upstream(_ url: URL) -> URL? {
         guard loads(url), var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         components.scheme = url.scheme?.hasSuffix(plainSuffix) == true ? "http" : "https"
-        return components.url
+        // A master trimmed to one variant (`LiveVariantSound`) is the server's whole master there.
+        return components.url.map(LiveVariantSound.unmarked)
     }
 
     /// An asset for an address from `address`, or nil for any other address. The segments and keys its playlists
@@ -190,6 +191,12 @@ private final class RepairedPlaylistLoader: NSObject, AVAssetResourceLoaderDeleg
 
     func resourceLoader(_ loader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
         guard let url = request.request.url, let upstream = LiveRepair.upstream(url) else { return false }
+        // A master trimmed to one variant, made in memory (`LiveVariantSound`).
+        if let made = LiveVariantSound.text(for: url) {
+            request.dataRequest?.respond(with: Data(made.utf8))
+            request.finishLoading()
+            return true
+        }
         let id = ObjectIdentifier(request)
         let task = Task { [weak self] in
             let result: Result<Data, Error>

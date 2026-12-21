@@ -16,8 +16,10 @@ public actor NovelRuntime {
     public static let shared = NovelRuntime()
     /// What the engine's requests say they are (engine.js `UA`): a phone's browser.
     public static let userAgent = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-    /// Shared runtimes for searching: as many as searches run at once (NovelBooks fans out 16 at a time).
-    static let poolSize = 16
+    /// Shared runtimes for searching: as many as the JavaScript search lane allows (the width set for Global
+    /// Search, default 20 and up to 30). Runtimes are booted lazily, so a narrow search still opens only the
+    /// lanes it needs. A source spends its search waiting on its site, so the extra lanes overlap network time.
+    static let poolSize = SearchWidths.maximum
     /// Runtimes kept for reading, one per source.
     static let keptSessions = 6
     /// How long one source may take to search; many sources in public lists are dead.
@@ -34,7 +36,7 @@ public actor NovelRuntime {
     private var readingBusy: [String: Task<Session, Error>] = [:]
     private var idle: [Session] = []
     private var pooled = 0
-    private var waiting: [CheckedContinuation<Session?, Never>] = []
+    private var waiting: [(id: UUID, continuation: CheckedContinuation<Session?, Error>)] = []
     private var trimming: Task<Void, Never>?
 
     // MARK: The API
@@ -59,8 +61,8 @@ public actor NovelRuntime {
     }
 
     /// The table of contents (reads the book's page first when its `tocURL` isn't known yet).
-    public func chapters(_ source: NovelSource, book: NovelBook) async throws -> [NovelChapter] {
-        let value = try await readingCall(source, "toc", [Self.object(book)], budget: 90) as? [String: Any]
+    public func chapters(_ source: NovelSource, book: NovelBook, fresh: Bool = false) async throws -> [NovelChapter] {
+        let value = try await readingCall(source, "toc", [Self.object(book), fresh], budget: 90) as? [String: Any]
         return try decode([NovelChapter].self, value?["chapters"])
     }
 
@@ -122,19 +124,35 @@ public actor NovelRuntime {
             pooled += 1
             do { return try await Self.boot(label: "novel pool") } catch { pooled -= 1; throw error }
         }
-        if let session = await withCheckedContinuation({ waiting.append($0) }) { return session }
+        // Queue for a runtime, but leave the queue when cancelled: a cancelled search used to keep
+        // its place and run in full when its turn came, blocking the search that replaced it.
+        let ticket = UUID()
+        let handed = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Session?, Error>) in
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
+                else { waiting.append((ticket, continuation)) }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiting(ticket) }
+        }
+        if let session = handed { return session }
         // A runtime was closed: its place is this caller's (`pooled` already counts it).
         do { return try await Self.boot(label: "novel pool") } catch { pooled -= 1; throw error }
+    }
+
+    private func cancelWaiting(_ ticket: UUID) {
+        guard let at = waiting.firstIndex(where: { $0.id == ticket }) else { return }
+        waiting.remove(at: at).continuation.resume(throwing: CancellationError())
     }
 
     private func giveBack(_ session: Session, broken: Bool) {
         session.used = Date()
         if broken {
             session.script.close()
-            if waiting.isEmpty { pooled -= 1 } else { waiting.removeFirst().resume(returning: nil) }
+            if waiting.isEmpty { pooled -= 1 } else { waiting.removeFirst().continuation.resume(returning: nil) }
             return
         }
-        if !waiting.isEmpty { waiting.removeFirst().resume(returning: session); return }
+        if !waiting.isEmpty { waiting.removeFirst().continuation.resume(returning: session); return }
         idle.append(session)
         scheduleTrim()
     }
@@ -162,6 +180,7 @@ public actor NovelRuntime {
         var broken = false
         defer { giveBack(session, broken: broken) }
         do {
+            try Task.checkCancellation()
             try await Self.load(source, into: session)
             return try await Self.call(session, source: source, function, encoded, budget: budget)
         } catch {
@@ -226,6 +245,9 @@ public actor NovelRuntime {
             let value = try await evaluate(session.script, "__legado.\(function)(\(list))", seconds: budget + 10)
             Diagnostics.shared.record(.info, "novel.call", "source=\(source.name) \(function) ok \(started.duration(to: .now))")
             return value
+        } catch is CancellationError {
+            // A search the viewer replaced or left: not the source's failure.
+            throw CancellationError()
         } catch {
             Diagnostics.shared.record(.error, "novel.call", "source=\(source.name) \(function) failed: \(error.localizedDescription.prefix(300))")
             throw error
@@ -240,6 +262,8 @@ public actor NovelRuntime {
     /// Evaluates a `__legado` call and unwraps its {value} or {error}.
     static func evaluate(_ script: ScriptSession, _ expression: String, seconds: Double) async throws -> Any? {
         let envelope = await script.evaluate("Promise.resolve(\(expression)).then(value => JSON.stringify(value))", within: seconds)
+        // A cancelled call answers "The script operation stopped", which is no failure of the source's.
+        try Task.checkCancellation()
         if let error = envelope["error"]?.string { throw TVError.unsupported(readable(error)) }
         guard let text = envelope["value"]?.string,
               let answer = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed]) as? [String: Any] else {

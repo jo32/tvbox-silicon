@@ -65,7 +65,7 @@ extension TMDBCatalog {
                       "feed": feed.rawValue, "language": language]) { _, new in new }
         if let personID { params["id"] = String(personID) }
         parts.queryItems = params.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
-        let (data, response) = try await session.data(for: URLRequest(url: parts.url!, timeoutInterval: 30))
+        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!, timeoutInterval: 30)))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
             throw TMDBMatch.Failure(code: "http", message: "HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
         }
@@ -95,7 +95,7 @@ extension TMDBCatalog {
     public static func person(_ id: Int, language: String = TMDBMatch.language, session: URLSession = .shared) async throws -> PersonProfile {
         var parts = URLComponents(url: TMDBMatch.base.appending(path: "catalog/search"), resolvingAgainstBaseURL: false)!
         parts.queryItems = [URLQueryItem(name: "mode", value: "profile"), URLQueryItem(name: "id", value: String(id)), URLQueryItem(name: "language", value: language)]
-        let (data, response) = try await session.data(for: URLRequest(url: parts.url!, timeoutInterval: 30))
+        let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: parts.url!, timeoutInterval: 30)))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(PersonProfile.self, from: data)
     }

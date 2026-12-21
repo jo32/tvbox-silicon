@@ -50,14 +50,20 @@ private struct IncognitoIndicator: ViewModifier {
 }
 
 #if !os(tvOS)
-/// The reminder's button: says what incognito means, and turns it off.
-private struct IncognitoMenu: View {
+/// The reminder's button: says what incognito means, and turns it off. Also shown inside the novel
+/// and manga readers, where progress silently not saving otherwise looks like a bug (#7645).
+struct IncognitoMenu: View {
+    var iconOnly = false
     var body: some View {
         Menu {
             Text(Incognito.summary)
             Button(L10n.text("Turn Off Incognito"), menuIcon: "eye") { withAnimation(.smooth) { Incognito.shared.isOn = false } }
         } label: {
-            Label(L10n.text("Incognito Is On"), systemImage: "eye.slash")
+            if iconOnly {
+                MenuIcon.image("eye.slash")
+            } else {
+                Label(L10n.text("Incognito Is On"), systemImage: "eye.slash")
+            }
         }
         .accessibilityIdentifier("incognito.indicator")
         #if os(macOS)

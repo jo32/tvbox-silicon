@@ -36,7 +36,7 @@ public enum PlaybackFileSize {
         for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
         // Only the response's head: a server that ignores the range starts sending the whole file, which is cancelled.
-        let answer = try? await session.bytes(for: request)
+        let answer = try? await session.httpBytes(for: request)
         answer?.0.task.cancel()
         let size = (answer?.1 as? HTTPURLResponse).flatMap(Self.size(of:))
         answers.withLock { answers in

@@ -32,8 +32,11 @@ struct MediaBadgeRow: View {
     let size: CGFloat
     var onPicture = false
     var limit = Int.max
+    /// Read as the row is drawn, as `EpisodeFileDetail` reads the master switch: badges worked out before a kind
+    /// was turned off in Settings give it up at once, not at the next launch.
+    @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
     var body: some View {
-        let shown = Array(badges.prefix(limit))
+        let shown = Array(MediaBadgeSetting.shown(badges, hidden: MediaBadgeSetting.hidden(hiddenKinds)).prefix(limit))
         if !shown.isEmpty {
             ViewThatFits(in: .horizontal) {
                 ForEach(Self.variants(shown), id: \.self) { words in
@@ -67,13 +70,15 @@ struct EpisodeFileDetail: View {
     /// Read as the line is drawn, not when the episode list was worked out: a list made before the setting was
     /// turned off kept its badges on the player's episodes until the app was started again (#6043).
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
+    @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
     #if os(iOS)
     @ScaledMetric(relativeTo: .caption2) private var badgeSize: CGFloat = 9
     #else
     private let badgeSize = MediaBadgeMetrics.episode
     #endif
     var body: some View {
-        if !showsMediaBadges || detail.badges.isEmpty {
+        let visible = MediaBadgeSetting.shown(detail.badges, hidden: MediaBadgeSetting.hidden(hiddenKinds))
+        if !showsMediaBadges || visible.isEmpty {
             // A name that was only media words ("2160p") has no text line of its own: with the badges off it says
             // nothing, rather than leaving a gap the height of a caption.
             if let text = detail.text {
@@ -81,13 +86,13 @@ struct EpisodeFileDetail: View {
             }
         } else {
             HStack(spacing: badgeSize * 0.45) {
-                MediaBadgeRow(badges: detail.badges, size: badgeSize, limit: MediaBadgeMetrics.episodeLimit).opacity(0.8)
+                MediaBadgeRow(badges: visible, size: badgeSize, limit: MediaBadgeMetrics.episodeLimit).opacity(0.8)
                 if let size = detail.size {
                     Text(size).font(.caption2).monospacedDigit().lineLimit(1).fixedSize().opacity(0.6)
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(detail.plain)
+            .accessibilityLabel((visible.map(\.text) + [detail.size].compactMap { $0 }).joined(separator: " · "))
         }
     }
 }

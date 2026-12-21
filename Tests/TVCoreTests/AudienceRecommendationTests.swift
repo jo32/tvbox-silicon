@@ -75,3 +75,20 @@ private let profileJSON = #"""
     // A work this app doesn't know has no title, so the shelf leaves it out.
     #expect(list.works[1].title == nil)
 }
+
+// A title's page: the notes people wrote on it (yingxia-accounts GET /v1/works/<work>/notes).
+@Test func titleNotesDecodeAPageWithItsNext() throws {
+    let page = try JSONDecoder().decode(Audience.Notes.self, from: Data(#"""
+    {"work":"movie:603","count":31,"notes":[
+     {"id":"UoeWA8G3jc","note":"Still the best.","created":1796999389,"updated":1797000000,
+      "person":{"id":"f0077cf2a1ef34b2ecff1f14","name":"Kusu","avatar":"https://example.com/a.jpg?v=1","tier":"core"}},
+     {"id":"F2SB28iFzx","note":"还不错","created":1796951574,"person":{"id":null,"name":"","avatar":null,"tier":"member"}}],
+    "next":30}
+    """#.utf8))
+    #expect(page.work == "movie:603" && page.count == 31 && page.next == 30 && page.notes.count == 2)
+    #expect(page.notes[0].person.isCore && page.notes[0].updated == 1_797_000_000 && page.notes[0].person.id == "f0077cf2a1ef34b2ecff1f14")
+    // No profile to open, no updated time, no name: still a note, under the stand-in name.
+    #expect(page.notes[1].person.id == nil && page.notes[1].updated == nil && page.notes[1].person.shownName == L10n.text("Yingxia Viewer"))
+    let last = try JSONDecoder().decode(Audience.Notes.self, from: Data(#"{"work":"tv:1399","count":0,"notes":[],"next":null}"#.utf8))
+    #expect(last.next == nil && last.notes.isEmpty)
+}

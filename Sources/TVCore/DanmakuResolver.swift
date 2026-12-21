@@ -8,17 +8,17 @@ public struct DanmakuResolver: Sendable {
     /// Asked for an official page's comments when dmku fails or has none. It takes `type=json&id=<page>`.
     public let backupServer: URL?
     public let officialLookup: Bool
-    public let preferredSource: DanmakuProvider
+    public let preferredSource: DanmakuProvider; public let titleMatchingMode: DanmakuTitleMatchingMode
     private let dandanCredentials: DandanplayCredentials?
     public var isCustomServer: Bool { DanmakuService.isCustomServer(dandanServer) }
     public static let defaultBackupServer = URL(string: "https://danmu.zxz.ee/")!
     public init(cache: MediaCache = .shared, http: DanmakuHTTP = .init(),
                 dandanServer: String = CatalogDanmakuClient.defaultServer, dmkuServer: URL = URL(string: "https://dmku.hls.one/")!,
                 backupServer: URL? = Self.defaultBackupServer, officialLookup: Bool = true,
-                preferredSource: DanmakuProvider = .automatic, dandanCredentials: DandanplayCredentials? = .bundled) {
+                preferredSource: DanmakuProvider = .automatic, titleMatchingMode: DanmakuTitleMatchingMode = DanmakuService.titleMatchingMode(), dandanCredentials: DandanplayCredentials? = .bundled) {
         self.cache = cache; self.http = http; self.dandanServer = (try? CatalogDanmakuClient(address: dandanServer).server.absoluteString) ?? dandanServer
         self.dmkuServer = dmkuServer; self.backupServer = backupServer; self.officialLookup = officialLookup
-        self.preferredSource = preferredSource; self.dandanCredentials = dandanCredentials
+        self.preferredSource = preferredSource; self.titleMatchingMode = titleMatchingMode; self.dandanCredentials = dandanCredentials
     }
     /// Legacy unscoped episode identity. Use the instance method for reading, storing or removing comments.
     public static func episodeKey(_ context: PlaybackHistoryContext) -> String {
@@ -30,7 +30,7 @@ public struct DanmakuResolver: Sendable {
     }
     /// MediaCache key for this server/platform and episode; pair it with `kind: .danmaku, scope: context.id`.
     public func cacheKey(_ context: PlaybackHistoryContext) -> String {
-        String(decoding: try! JSONEncoder().encode(["danmaku-v2", DanmakuService.cacheIdentity(server: dandanServer, preferredSource: preferredSource),
+        String(decoding: try! JSONEncoder().encode(["danmaku-v3", titleMatchingMode.rawValue, DanmakuService.cacheIdentity(server: dandanServer, preferredSource: preferredSource),
             CatalogDanmakuMatcher.normalized(context.videoName), context.year ?? "", Self.episodeKey(context)]), as: UTF8.self)
     }
     public func forget(_ context: PlaybackHistoryContext) { cache.remove(cacheKey(context), kind: .danmaku, scope: context.id) }
@@ -76,7 +76,7 @@ public struct DanmakuResolver: Sendable {
         }
     }
     private func lookupKey(_ context: PlaybackHistoryContext) -> String {
-        String(decoding: try! JSONEncoder().encode(["danmaku-mapping-v2", CatalogDanmakuMatcher.normalized(context.videoName), context.year ?? "",
+        String(decoding: try! JSONEncoder().encode(["danmaku-mapping-v3", titleMatchingMode.rawValue, CatalogDanmakuMatcher.normalized(context.videoName), context.year ?? "",
             DanmakuService.cacheIdentity(server: dandanServer, preferredSource: preferredSource), dmkuServer.absoluteString]), as: UTF8.self)
     }
     private struct Outcome: Sendable {
@@ -169,7 +169,7 @@ public struct DanmakuResolver: Sendable {
         let allowsDandan = preferredSource == .automatic || preferredSource == .dandan
         // Mappings are kept per platform preference, so a Dandanplay one saved under another preference was picked by
         // hand there; it is used like a platform's hand pick on a custom server, not ignored.
-        let dandanFirst = dandanSaved?.track(for: context) != nil
+        let dandanFirst = dandanSaved?.track(for: context, matchingMode: titleMatchingMode) != nil
         var responded = preferredSource != .automatic, unreachable = false
         if dandanFirst, let outcome = await askDandanplay(context, cached: dandanSaved, lookupKey: lookupKey, wait: 5, ticket: ticket, lookup: lookup) {
             try Task.checkCancellation()
@@ -229,7 +229,7 @@ public struct DanmakuResolver: Sendable {
         var mappings = cache.data(for: key, kind: .lookup).flatMap { try? JSONDecoder().decode([DanmakuMapping].self, from: $0) } ?? []
         // Mappings are kept per platform preference (`lookupKey`), so any saved one was found for this preference or
         // picked by hand under it, possibly from another platform; a hand pick is kept rather than searched again.
-        let saved = hasPick(for: context) ? mappings.first : mappings.first { $0.track(for: context) != nil }
+        let saved = hasPick(for: context) ? mappings.first : mappings.first { $0.track(for: context, matchingMode: titleMatchingMode) != nil }
         var mapping = saved
         do {
             let client = try CatalogDanmakuClient(address: dandanServer, transport: http, credentials: dandanCredentials)
@@ -272,23 +272,23 @@ public struct DanmakuResolver: Sendable {
             }
             // A show picked by hand may have episodes newer than its saved list: read that show's list again (its
             // own catalog entry, no title search) before calling the episode unmatched.
-            if let selected = mapping, selected.track(for: context) == nil, selected.animeID != nil, hasPick(for: context) {
+            if let selected = mapping, selected.track(for: context, matchingMode: titleMatchingMode) == nil, selected.animeID != nil, hasPick(for: context) {
                 mapping = try await refreshedCustomMapping(context, saved: selected, client: client) ?? selected
             }
-            if let selected = mapping, let track = selected.track(for: context), let id = track.id {
+            if let selected = mapping, let track = selected.track(for: context, matchingMode: titleMatchingMode), let id = track.id {
                 let comments: [CatalogDanmakuComment]
                 do {
                     comments = try await client.comments(CatalogDanmakuEpisode(id: id, title: track.title))
                 } catch TVError.http(404) where saved != nil {
                     // Only a saved ID is stale. Refresh once, preserving the selected catalog/platform.
                     mapping = try await refreshedCustomMapping(context, saved: selected, client: client)
-                    guard let refreshed = mapping, let fresh = refreshed.track(for: context), let freshID = fresh.id else {
+                    guard let refreshed = mapping, let fresh = refreshed.track(for: context, matchingMode: titleMatchingMode), let freshID = fresh.id else {
                         return customNegative(context, state: "unmatched", ticket: ticket)
                     }
                     comments = try await client.comments(CatalogDanmakuEpisode(id: freshID, title: fresh.title))
                 }
                 try Task.checkCancellation()
-                if let mapping, let selectedTrack = mapping.track(for: context) {
+                if let mapping, let selectedTrack = mapping.track(for: context, matchingMode: titleMatchingMode) {
                     keep(mapping, in: &mappings, key: key, ticket: ticket)
                     let platform = DanmakuProvider(source: selectedTrack.source ?? mapping.source ?? mapping.provider)
                     let source = platform == .automatic ? mapping.source ?? mapping.provider : platform.title
@@ -321,7 +321,8 @@ public struct DanmakuResolver: Sendable {
             if Self.serverFailed(error) { throw error }
             return nil
         }
-        guard let matched, Self.agrees(matched.episode.title, with: context.episodeName) else { return nil }
+        guard let matched, Self.agrees(matched.episode.title, with: context.episodeName),
+              Self.seasonAgrees(matched.animeTitle, with: context.videoName) else { return nil }
         let comments = try await client.comments(matched.episode)
         try Task.checkCancellation()
         Diagnostics.shared.record(.debug, "danmaku", "file match comments=\(comments.count)")
@@ -335,6 +336,18 @@ public struct DanmakuResolver: Sendable {
         guard let asked = CatalogDanmakuMatcher.explicitEpisodeNumber(episodeName),
               let found = CatalogDanmakuMatcher.explicitEpisodeNumber(matched) else { return true }
         return asked == found
+    }
+
+    /// A file match naming the same work in a different season is another season's comments, however sure the
+    /// server is of the file (#8084): title search compares work and season, and the filename fallback must not
+    /// bypass that. Only an explicit season on both sides can contradict — a catalog alias or a title that omits
+    /// its season still passes, as does a different work altogether (a drive folder's name is not the title).
+    static func seasonAgrees(_ matchedTitle: String, with videoName: String) -> Bool {
+        let matched = CatalogDanmakuMatcher.workKey(matchedTitle)
+        let asked = CatalogDanmakuMatcher.workKey(videoName)
+        guard !matched.base.isEmpty, matched.base == asked.base,
+              let matchedSeason = matched.season, let askedSeason = asked.season else { return true }
+        return matchedSeason == askedSeason
     }
 
     /// The episode's official page from the source, when it is one of the platforms the viewer prefers.
@@ -402,7 +415,7 @@ public struct DanmakuResolver: Sendable {
                                          accept: (DanmakuMapping, DanmakuTrack, String) async throws -> Value?) async throws -> (DanmakuMapping, Value)? {
         let results = try await client.search(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName), source: preference)
         try Task.checkCancellation()
-        let candidates = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: preference, in: results)
+        let candidates = CatalogDanmakuMatcher.animeCandidates(title: context.videoName, year: context.year, source: preference, matchingMode: titleMatchingMode, in: results)
         let groups = Dictionary(grouping: candidates) {
             $0.provider == .automatic ? CatalogDanmakuMatcher.normalized($0.source) : $0.provider.rawValue
         }
@@ -442,7 +455,7 @@ public struct DanmakuResolver: Sendable {
                 case .success(let episodes):
                     for mapping in customMappings(context, anime: anime, episodes: episodes, preference: preference, pinnedSource: pinnedSource) {
                         try Task.checkCancellation()
-                        guard let track = mapping.track(for: context), let id = track.id, tried.insert(id).inserted else { continue }
+                        guard let track = mapping.track(for: context, matchingMode: titleMatchingMode), let id = track.id, tried.insert(id).inserted else { continue }
                         do {
                             if let value = try await accept(mapping, track, id) {
                                 try Task.checkCancellation()
@@ -507,7 +520,7 @@ public struct DanmakuResolver: Sendable {
         let unlisted = cache.data(for: unlistedKey, kind: .lookup) != nil
         let searches = lookup.searchesTitle && !unlisted
         guard !DandanplayPause.isPaused(dandanServer),
-              cached?.track(for: context) != nil || searches || lookup.fileName != nil else { return nil }
+              cached?.track(for: context, matchingMode: titleMatchingMode) != nil || searches || lookup.fileName != nil else { return nil }
         let outcome = await withTaskGroup(of: Outcome.self) { group in
             group.addTask { await self.dandan(context, cached: cached, searches: searches, fileName: lookup.fileName) }
             group.addTask {
@@ -526,11 +539,11 @@ public struct DanmakuResolver: Sendable {
         var stage = "lookup"
         var mapping = cached
         do {
-            if mapping?.track(for: context) == nil {
-                let catalog = OfficialDanmakuCatalog(http: http)
+            if mapping?.track(for: context, matchingMode: titleMatchingMode) == nil {
+                let catalog = OfficialDanmakuCatalog(http: http, titleMatchingMode: titleMatchingMode)
                 mapping = try await provider == "iqiyi" ? catalog.iqiyi(context) : catalog.tencent(context)
             }
-            guard let mapping, let track = mapping.track(for: context), let page = track.page,
+            guard let mapping, let track = mapping.track(for: context, matchingMode: titleMatchingMode), let page = track.page,
                   let safe = OfficialVideoPage.validated(page.absoluteString) else { return Outcome(mapping: mapping, responded: true) }
             stage = "comments"
             let (comments, source) = try await pageComments(safe, provider: provider, ticket: ticket)
@@ -583,14 +596,14 @@ public struct DanmakuResolver: Sendable {
         do {
             let client = try CatalogDanmakuClient(address: dandanServer, transport: http, credentials: dandanCredentials)
             var mapping = cached, unlisted = false
-            if mapping?.track(for: context) == nil, searches {
-                if let anime = CatalogDanmakuMatcher.anime(title: context.videoName, in: try await client.search(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName))) {
+            if mapping?.track(for: context , matchingMode: titleMatchingMode) == nil, searches {
+                if let anime = CatalogDanmakuMatcher.anime(title: context.videoName, matchingMode: titleMatchingMode, in: try await client.search(CatalogDanmakuMatcher.withoutReleaseNotes(context.videoName))) {
                     let episodes = try await client.episodes(anime)
                     mapping = DanmakuMapping(provider: "dandan", title: anime.title, year: nil,
                         tracks: episodes.map { DanmakuTrack(number: CatalogDanmakuMatcher.episodeNumber($0.title), title: $0.title, id: $0.id) })
                 } else { unlisted = true }
             }
-            guard let mapping, let track = mapping.track(for: context), let id = track.id else {
+        guard let mapping, let track = mapping.track(for: context, matchingMode: titleMatchingMode), let id = track.id else {
                 // The title found nothing: a file is matched by its own name, one request (#7420).
                 if let fileName, let result = try await fileMatch(fileName, context: context, client: client, source: "Dandanplay") {
                     return Outcome(result: result, mapping: mapping, responded: true, unlisted: unlisted)

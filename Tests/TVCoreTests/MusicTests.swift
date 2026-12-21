@@ -1424,6 +1424,31 @@ private final class PlaylistOrigin: @unchecked Sendable {
 
 // MARK: - Play order: top-down with a head start (owner 12-16)
 
+/// #7946: the lower source answers before the higher source has a catalog ID. Both the match
+/// and resolution must fit within the same grace period.
+@Test(arguments: [true, false])
+func customMusicOrderWaitsForThePreferredCatalogMatch(withinGrace: Bool) async throws {
+    let track = qqTrack("Song", ["Artist"], duration: 200)
+    let secondAnswered = AsyncStream<Void>.makeStream()
+    let catalog = FakeCatalog(platform: .netease) { _ in
+        var signal = secondAnswered.stream.makeAsyncIterator()
+        _ = await signal.next()
+        try await Task.sleep(for: .seconds(withinGrace ? 0.2 : MusicResolver.grace + 1.5))
+        return [neteaseTrack("Song", ["Artist"], duration: 200)]
+    }
+    let first = FakeProvider(id: .gdstudio, platforms: [.netease]) { _ in stream("/flac/16/44100/200") }
+    let second = FakeProvider(id: .vkeys, platforms: [.qq]) { _ in
+        secondAnswered.continuation.finish()
+        return stream("/flac/24/96000/200")
+    }
+    let routes = MusicRoutes(order: [.init(.qq, .vkeys), .init(.netease, .gdstudio)], primaries: 0).arranged([.gdstudio, .vkeys])
+    let resolver = MusicResolver(routes: routes, providers: [second, first], prober: MusicProber(transport: audioTransport(), inspector: nil),
+                                 health: MusicHealth(file: nil), companions: MusicCompanionFinder(catalogs: [catalog]))
+    let choice = try await resolver.select(track, preference: .losslessPreferred, hedgeSlowLX: true)
+    #expect(choice.attempts.map(\.candidate.provider) == (withinGrace ? [.vkeys, .gdstudio] : [.vkeys]))
+    #expect(choice.candidate.provider == (withinGrace ? .gdstudio : .vkeys))
+}
+
 /// A source lower in the play order answering first doesn't win while a higher one, still asking, answers within the
 /// grace: the play order decides, not speed.
 @Test func aHigherRankedLosslessAnswerBeatsAFasterLowerRankedOne() async throws {

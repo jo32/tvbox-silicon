@@ -1,6 +1,8 @@
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 
 /// Menu pictures in the Kubai line style (owner, 12-14): the app's ⋯, context and pull-down menus use Kubai line
@@ -15,11 +17,13 @@ import UIKit
 enum MenuIcon {
     static let kubai: [String: String] = [
         "airplay.video": "airplay",
+        "film.stack": "film",
         "antenna.radiowaves.left.and.right": "radio-tower",
         "arrow.clockwise": "rotate-cw",
         "arrow.counterclockwise": "rotate-ccw",
         "arrow.down": "arrow-down",
         "arrow.down.circle": "circle-arrow-down",
+        "arrow.down.circle.fill": "circle-arrow-down",
         "arrow.down.circle.dotted": "download",
         "arrow.down.to.line": "arrow-down-to-line",
         "arrow.down.to.line.compact": "arrow-down-to-line",
@@ -40,6 +44,7 @@ enum MenuIcon {
         "battery.75percent": "battery-medium",
         "bell": "bell",
         "book": "book",
+        "book.closed": "book",
         "book.pages": "book-open-text",
         "bookmark": "bookmark",
         "bookmark.slash": "bookmark-off",
@@ -63,6 +68,7 @@ enum MenuIcon {
         "doc.on.doc": "copy",
         "doc.text": "file-text",
         "doc.text.fill": "file-text",
+        "dot.radiowaves.left.and.right": "radio",
         "equal.circle": "equal",
         "eye": "eye",
         "eye.slash": "eye-off",
@@ -84,6 +90,7 @@ enum MenuIcon {
         "list.number": "list-ordered",
         "lock.fill": "lock",
         "magnifyingglass": "search",
+        "mic.slash": "mic-off",
         "minus.circle": "circle-minus",
         "moon.zzz": "moon-star",
         "moon.zzz.fill": "moon-star",
@@ -104,6 +111,8 @@ enum MenuIcon {
         "plus": "plus",
         "point.3.connected.trianglepath.dotted": "waypoints",
         "quote.bubble": "message-square-quote",
+        "repeat": "repeat",
+        "repeat.1": "repeat-1",
         "rectangle.center.inset.filled": "scaling",
         "rectangle.fill": "rectangle-horizontal",
         "rectangle.portrait": "rectangle-vertical",
@@ -112,12 +121,14 @@ enum MenuIcon {
         "rectangle.stack.badge.minus": "layers-minus",
         "rectangle.tophalf.inset.filled": "layout-panel-top",
         "server.rack": "server",
+        "shuffle": "shuffle",
         "slider.horizontal.3": "sliders",
         "slider.vertical.3": "sliders-vertical",
         "sparkles": "sparkles",
         "speaker.wave.2": "volume-2",
         "speaker.wave.2.fill": "volume-2",
         "speedometer": "gauge",
+        "square.and.arrow.down": "arrow-down-to-line",
         "square.and.arrow.up": "share",
         "square.and.pencil": "square-pen",
         "square.grid.2x2": "layout-grid",
@@ -143,6 +154,20 @@ enum MenuIcon {
         "xmark": "x",
     ]
 
+    /// Edit Watch Now's toolbar button (#8204).
+    static var editWatchNow: Image { toolbarImage("slider.horizontal.3") }
+
+    /// A toolbar button's picture. On the Mac, SwiftUI draws a custom symbol named by `Image(_:)` as nothing in the
+    /// window's toolbar, only the button's empty glass circle (#8138, #8204; macOS 27), while the same symbol handed
+    /// over as an NSImage draws as the SF Symbols beside it do. Toolbars only: as an NSImage the symbol keeps its own
+    /// size instead of following `.font`, which pictures in a page rely on.
+    static func toolbarImage(_ symbol: String) -> Image {
+        #if os(macOS)
+        if let name = kubai[symbol], let image = NSImage(named: "m-" + name) { return Image(nsImage: image) }
+        #endif
+        return image(symbol)
+    }
+
     /// The Kubai symbol for an SF Symbol name, or the SF Symbol itself when Kubai has no fitting icon.
     static func image(_ symbol: String) -> Image {
         guard let name = kubai[symbol] else { return Image(systemName: symbol) }
@@ -153,6 +178,12 @@ enum MenuIcon {
         if let image = UIImage(named: "m-" + name) { return Image(uiImage: image.withRenderingMode(.alwaysTemplate)) }
         #endif
         return Image("m-" + name)
+    }
+
+    /// The Kubai symbol for a button on a page, sized by the button's `.font` as the SF Symbols beside it are. `image(_:)`
+    /// goes through a UIImage, which keeps the symbol's own size: on Apple TV it drew at half the size of the words.
+    static func pageImage(_ symbol: String) -> Image {
+        kubai[symbol].map { Image("m-" + $0) } ?? Image(systemName: symbol)
     }
 
     #if canImport(UIKit)

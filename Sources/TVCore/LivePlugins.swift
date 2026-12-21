@@ -142,7 +142,7 @@ public final class LivePlugins: @unchecked Sendable {
 
     /// Reads a source's index: its name and plugins.
     public func index(_ address: URL, http: HTTPClient = HTTPClient()) async throws -> (name: String, plugins: [Entry]) {
-        let data = try await http.get(address).0
+        let data = try await http.get(address, fresh: true).0
         guard let json = try? JSONDecoder().decode(JSONValue.self, from: data).object, let list = json["plugins"]?.array else { throw Failure.notASource }
         let plugins = list.compactMap(\.object).compactMap { Entry(json: $0, base: address) }
         guard !plugins.isEmpty else { throw Failure.notASource }
@@ -167,8 +167,9 @@ public final class LivePlugins: @unchecked Sendable {
 
     /// Downloads, checks and unpacks a plugin, replacing the version installed.
     public func install(_ entry: Entry, from source: URL?, http: HTTPClient = HTTPClient()) async throws {
+        let previous = installed(entry.pluginId)
         let data = try await download(entry.zipURLs, sha256: entry.sha256, name: entry.name, http: http)
-        let manifest = try unpack(data, pluginId: entry.pluginId, name: entry.name)
+        let manifest = try unpack(data, pluginId: entry.pluginId, name: entry.name, replacing: previous)
         let icon = entry.icon ?? (manifest["icon"]?.string)
         let record = Installed(pluginId: entry.pluginId, version: manifest["version"]?.string ?? entry.version, name: entry.name, summary: entry.summary,
                                sha256: entry.sha256, zipURLs: entry.zipURLs, source: source, icon: icon,
@@ -178,29 +179,63 @@ public final class LivePlugins: @unchecked Sendable {
             if let index = saved.installed.firstIndex(where: { $0.pluginId == entry.pluginId }) { saved.installed[index] = record }
             else { saved.installed.append(record) }
         }
+        defaults.set(Date(), forKey: checkKey(entry.pluginId))
         await LivePluginRuntime.shared.unload(entry.pluginId)
         Diagnostics.shared.record(.info, "plugins", "installed \(entry.pluginId) \(record.version)")
     }
 
     public func uninstall(_ id: String) {
+        defaults.removeObject(forKey: checkKey(id))
         update { $0.installed.removeAll { $0.pluginId == id } }
         try? FileManager.default.removeItem(at: directory(id))
         Task { await LivePluginRuntime.shared.unload(id) }
     }
 
-    /// Plugins whose sources list a newer version than the one installed, with that entry.
+    private func checkKey(_ id: String) -> String { Self.key + ".checked." + id }
+
+    /// Opening the page only offers updates. Automatic and explicit refreshes also install them.
     public func updates(http: HTTPClient = HTTPClient()) async -> [(installed: Installed, entry: Entry)] {
+        await check(.onLaunch, http: http, installing: false).found
+    }
+
+    public func refreshAll(_ mode: SubscriptionAutoUpdate = .onLaunch, http: HTTPClient = HTTPClient()) async -> Int {
+        await check(mode, http: http, installing: true).failures
+    }
+
+    private func check(_ mode: SubscriptionAutoUpdate, http: HTTPClient, installing: Bool) async
+        -> (found: [(Installed, Entry)], failures: Int) {
         var found: [(Installed, Entry)] = []
-        for source in sources {
-            guard let (_, entries) = try? await index(source.url, http: http) else { continue }
-            for entry in entries {
-                guard let current = installed(entry.pluginId), current.source == source.url || current.source == nil else { continue }
-                if Self.newer(entry.version, than: current.version) || (entry.version == current.version && !entry.sha256.isEmpty && entry.sha256 != current.sha256) {
-                    found.append((current, entry))
-                }
-            }
+        var failures = 0
+        let due = installed.filter {
+            SourceRefresh.due(mode, address: $0.source, defaults: defaults, key: checkKey($0.id), installed: $0.installedAt)
         }
-        return found
+        for (address, plugins) in Dictionary(grouping: due, by: \.source) {
+            guard let address, !Task.isCancelled else { break }
+            do {
+                let entries = try await index(address, http: http).plugins
+                for current in plugins {
+                    if Task.isCancelled { break }
+                    guard installed(current.id) == current else { continue }
+                    guard let entry = entries.first(where: { $0.pluginId == current.id }),
+                          Self.hasUpdate(entry, for: current) else {
+                        defaults.set(Date(), forKey: checkKey(current.id))
+                        continue
+                    }
+                    if installing {
+                        do { try await install(entry, from: address, http: http) }
+                        catch { failures += SourceRefresh.failure("plugins", error) }
+                    } else {
+                        found.append((current, entry))
+                    }
+                }
+            } catch { failures += SourceRefresh.failure("plugins", error, count: plugins.count) }
+        }
+        return (found, failures)
+    }
+
+    public static func hasUpdate(_ entry: Entry, for current: Installed) -> Bool {
+        newer(entry.version, than: current.version)
+            || (entry.version == current.version && !entry.sha256.isEmpty && entry.sha256 != current.sha256)
     }
 
     /// Whether dotted version `a` is above `b` ("2.0.14" > "2.0.9").
@@ -232,7 +267,8 @@ public final class LivePlugins: @unchecked Sendable {
         var failure: Error = Failure.download(name)
         for url in urls {
             do {
-                let data = try await http.get(url).0
+                try Task.checkCancellation()
+                let data = try await http.get(url, fresh: true).0
                 guard data.count <= Self.largestZip else { throw SubtitleArchive.Failure.tooLarge }
                 if !sha256.isEmpty {
                     let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -249,7 +285,7 @@ public final class LivePlugins: @unchecked Sendable {
     }
 
     /// Unpacks the ZIP into the plugin's folder (replacing it whole) and returns its manifest.
-    private func unpack(_ data: Data, pluginId: String, name: String) throws -> [String: JSONValue] {
+    private func unpack(_ data: Data, pluginId: String, name: String, replacing previous: Installed? = nil) throws -> [String: JSONValue] {
         var limits = SubtitleArchive.Limits()
         limits.archive = Self.largestZip; limits.entry = 16 << 20; limits.total = 48 << 20; limits.entries = 400; limits.anyFile = true
         let entries = try SubtitleArchive.entries(data, limits: limits)
@@ -272,8 +308,17 @@ public final class LivePlugins: @unchecked Sendable {
                 try SubtitleArchive.extract(entry, from: data, limits: limits).write(to: target)
             }
             let final = directory(pluginId)
-            if manager.fileExists(atPath: final.path) { try manager.removeItem(at: final) }
-            try manager.moveItem(at: staging, to: final)
+            if let previous {
+                // Load the staged scripts before touching the working directory or the plugin's storage.
+                try LoadedLivePlugin(id: pluginId, folder: staging, inspecting: true).close()
+                guard installed(pluginId) == previous else { throw CancellationError() }
+            }
+            try Task.checkCancellation()
+            if manager.fileExists(atPath: final.path) {
+                _ = try manager.replaceItemAt(final, withItemAt: staging)
+            } else {
+                try manager.moveItem(at: staging, to: final)
+            }
         } catch {
             try? manager.removeItem(at: staging)
             throw error

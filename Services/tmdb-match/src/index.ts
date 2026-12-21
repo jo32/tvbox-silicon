@@ -6,6 +6,8 @@
 // /v1/search lists the source videos viewers found it on (/v1/sources).
 import { identify, ModelError, prefix, type Source, type Verdict } from "./agent.ts";
 import { skipReason } from "./skip.ts";
+import { variantFor } from "./prefetch.ts";
+import { SKIP_REASON, sourceSkip, sourceSkipMode, type SourceStats } from "./source-skip.ts";
 import { cacheKey, readSource, readSourceVideo, type SourceVideo, text } from "./source.ts";
 import { brief, details } from "./details.ts";
 import { type Fetcher, image, type MediaType, TMDB, UpstreamError } from "./tmdb.ts";
@@ -20,9 +22,12 @@ import type { DoubanTitle } from "./douban.ts";
 import { forward, relayTarget } from "./proxy.ts";
 import { doubanTMDB, readItems } from "./douban-tmdb.ts";
 import { answer } from "./answers.ts";
+import { attestRoute, type AttestEnv } from "./attest-routes.ts";
+import { classify, routeGroup } from "./attest.ts";
+import { clientAuth, type ClientAuthEnv } from "./client-auth.ts";
 import { buildCalendar, type Calendar, calendarFor, type CalendarKind, type CalendarStore, coverSource, isRegion, servingCovers } from "./calendar.ts";
 
-interface Env {
+interface Env extends AttestEnv, ClientAuthEnv {
   DB: D1Database;
   GEMINI_RELAY: DurableObjectNamespace<GeminiRelay>;
   MATCH_LIMITER: RateLimit;
@@ -39,6 +44,10 @@ interface Env {
   TRAKT_CLIENT_ID?: string;
   // Agent runs a day, all viewers together: a cap on what a flood of new titles (or abuse) can cost.
   DAILY_RUNS: string;
+  // Percent of titles whose first searches the Worker runs before the model's first turn (src/prefetch.ts); 0 = none.
+  PREFETCH_PERCENT?: string;
+  // The per-source rule (src/source-skip.ts): on | shadow | off.
+  SOURCE_SKIP?: string;
 }
 
 const MAX_BODY = 64 * 1024;
@@ -273,6 +282,7 @@ async function match(request: Request, env: Env, ctx: ExecutionContext): Promise
       // kept or counted, since this costs nothing to work out again.
       const skipped = skipReason(source);
       if (skipped) {
+        ctx.waitUntil(count(env, { skipped: 1 }));
         const verdict: Verdict = { status: "notFound", mediaType: null, id: null, season: null, numbering: "season", offset: 0, confidence: 1, unmatched: "", reason: skipped, candidates: [] };
         await send(await result(tmdb, verdict, [], language, true));
         return;
@@ -289,6 +299,16 @@ async function match(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (run) {
         await send({ type: "progress", step: "waiting" });
       } else {
+        // A source whose titles TMDB never has (src/source-skip.ts).
+        const mode = sourceSkipMode(env.SOURCE_SKIP);
+        const bySource = video && mode !== "off" ? sourceSkip(await sourceStats(env, video.source), mode) : null;
+        if (bySource === "skip") {
+          ctx.waitUntil(count(env, { skipped_source: 1 }));
+          const verdict: Verdict = { status: "notFound", mediaType: null, id: null, season: null, numbering: "season", offset: 0, confidence: 1, unmatched: "", reason: SKIP_REASON, candidates: [] };
+          await send(await result(tmdb, verdict, [], language, true));
+          return;
+        }
+        if (bySource === "sample") ctx.waitUntil(count(env, { source_sampled: 1 }));
         if (!(await env.MATCH_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) {
           await send({ type: "error", code: "busy", message: "Too many lookups. Try again in a minute." });
           return;
@@ -303,7 +323,7 @@ async function match(request: Request, env: Env, ctx: ExecutionContext): Promise
           await send({ type: "error", code: "busy", message: "The lookup service is at its daily limit. Try again tomorrow." });
           return;
         }
-        run = agent(source, key, tmdb, env, (event) => void send({ type: "progress", ...event }));
+        run = agent(source, key, tmdb, env, ctx, video, bySource, (event) => void send({ type: "progress", ...event }));
         running.set(key, run);
         run.finally(() => running.delete(key)).catch(() => undefined);
       }
@@ -326,7 +346,61 @@ async function match(request: Request, env: Env, ctx: ExecutionContext): Promise
   });
 }
 
-async function agent(source: Source, key: string, tmdb: TMDB, env: Env, progress: (event: Record<string, unknown>) => void) {
+// Adds to today's counters in `usage` (column names are this file's own, never a request's).
+function count(env: Env, counters: Record<string, number>) {
+  const columns = Object.keys(counters);
+  return env.DB.prepare(
+    `INSERT INTO usage (day, runs, ${columns.join(", ")}) VALUES (?, 0, ${columns.map(() => "?").join(", ")})
+     ON CONFLICT (day) DO UPDATE SET ${columns.map((column) => `${column} = ${column} + excluded.${column}`).join(", ")}`,
+  )
+    .bind(new Date().toISOString().slice(0, 10), ...Object.values(counters))
+    .run()
+    .catch((error) => console.error("usage", (error as Error).message));
+}
+
+// source_stats rows, kept a few minutes per isolate: the rule needs 50 runs, so a few minutes' lag changes nothing.
+const sourceCache = new Map<string, { stats: SourceStats | null; expires: number }>();
+async function sourceStats(env: Env, source: string): Promise<SourceStats | null> {
+  const kept = sourceCache.get(source);
+  if (kept && kept.expires > Date.now()) return kept.stats;
+  let stats: SourceStats | null;
+  try {
+    stats = await env.DB.prepare("SELECT runs, matched, ambiguous FROM source_stats WHERE source = ?").bind(source).first<SourceStats>();
+  } catch (error) {
+    console.error("source_stats", (error as Error).message);
+    return null;
+  }
+  if (sourceCache.size > 2000) sourceCache.clear();
+  sourceCache.set(source, { stats, expires: Date.now() + 5 * 60_000 });
+  return stats;
+}
+
+// One model run for a source video, counted for the per-source rule.
+function recordSource(env: Env, video: SourceVideo, status: Verdict["status"], tokens: number, now: number) {
+  sourceCache.delete(video.source);
+  return env.DB.prepare(
+    `INSERT INTO source_stats (source, source_name, runs, matched, not_found, ambiguous, tokens, last) VALUES (?, ?, 1, ?, ?, ?, ?, ?)
+     ON CONFLICT (source) DO UPDATE SET source_name = excluded.source_name, runs = runs + 1, matched = matched + excluded.matched,
+       not_found = not_found + excluded.not_found, ambiguous = ambiguous + excluded.ambiguous, tokens = tokens + excluded.tokens, last = excluded.last`,
+  )
+    .bind(video.source, video.sourceName, Number(status === "matched"), Number(status === "notFound"), Number(status === "ambiguous"), tokens, now)
+    .run()
+    .catch((error) => console.error("source_stats", (error as Error).message));
+}
+
+const WOULD_SKIP = { matched: "would_skip_matched", ambiguous: "would_skip_ambiguous", notFound: "would_skip_not_found" } as const;
+
+// `bySource`: what the per-source rule said (src/source-skip.ts). A sampled run is kept out of the prefetch canary.
+async function agent(
+  source: Source,
+  key: string,
+  tmdb: TMDB,
+  env: Env,
+  ctx: ExecutionContext,
+  video: SourceVideo | null,
+  bySource: ReturnType<typeof sourceSkip>,
+  progress: (event: Record<string, unknown>) => void,
+) {
   const started = Date.now();
   const model = modelConfig(env);
   model.fetcher = relay(env);
@@ -334,15 +408,16 @@ async function agent(source: Source, key: string, tmdb: TMDB, env: Env, progress
     const cache = await cachedPrefix(env);
     Object.assign(model, { cache, cacheLost: () => void forgetPrefix(env, cache!).catch(() => {}) });
   }
-  const outcome = await identify(source, tmdb, model, progress);
+  const variant = bySource === "sample" ? "source-sample" : variantFor(key, Number(env.PREFETCH_PERCENT || 0));
+  const outcome = await identify(source, tmdb, model, progress, undefined, undefined, variant === "prefetch");
   const { verdict, seen } = outcome;
   // The candidates as cards (name, year, poster), so a cached answer needs no search to show them.
   const candidates = verdict.candidates.map((item) => seen.get(`${item.mediaType}:${item.id}`)).filter(Boolean);
   const now = Math.floor(Date.now() / 1000);
   await env.DB.prepare(
     `INSERT OR REPLACE INTO matches (key, title, year, type, status, media_type, tmdb_id, season, numbering, episode_offset, confidence, unmatched,
-       reason, candidates, model, turns, requests, tokens, cached_tokens, millis, created, expires, hits)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+       reason, candidates, model, turns, requests, tokens, cached_tokens, millis, created, expires, hits, variant, category, source, output_tokens)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
   )
     .bind(
       key,
@@ -367,8 +442,14 @@ async function agent(source: Source, key: string, tmdb: TMDB, env: Env, progress
       Date.now() - started,
       now,
       now + keep(verdict),
+      variant,
+      source.category ?? "",
+      video?.source ?? "",
+      outcome.outputTokens,
     )
     .run();
+  if (video) ctx.waitUntil(recordSource(env, video, verdict.status, outcome.tokens, now));
+  if (bySource === "shadow") ctx.waitUntil(count(env, { would_skip: 1, [WOULD_SKIP[verdict.status]]: 1, would_skip_tokens: outcome.tokens }));
   return { verdict, candidates };
 }
 
@@ -481,6 +562,16 @@ async function lookup(request: Request, env: Env, ctx: ExecutionContext): Promis
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
+    // Server pass endpoints (src/attest-routes.ts), then the client check (src/client-auth.ts): the app's signature
+    // or its App Attest pass. Pictures (cover/proxy) are neither counted nor checked.
+    const attest = await attestRoute(request, env, ctx, pathname);
+    if (attest) return attest;
+    const group = routeGroup(pathname);
+    if (group) {
+      const { pass } = await classify(request.headers, env.ATTEST_SECRET);
+      const refused = await clientAuth(request, env, { worker: "tmdb", route: group, appOnly: true, pass });
+      if (refused) return refused;
+    }
     if (pathname === "/v1/match" && request.method === "POST") return match(request, env, ctx);
     if (pathname === "/v1/details" && request.method === "GET") return lookup(request, env, ctx);
     if (pathname === "/v1/catalog/search" && request.method === "GET") return searchCatalog(request, env, ctx);
@@ -508,6 +599,8 @@ export default {
     // On its own: before migrations/0006 runs the table isn't there.
     await env.DB.prepare("DELETE FROM trakt_ratings WHERE expires < ?").bind(now).run().catch(() => undefined);
     await env.DB.prepare("DELETE FROM douban_tmdb WHERE checked < ?").bind(now - 60 * DAY).run().catch(() => undefined);
+    const before = new Date((now - 60 * DAY) * 1000).toISOString().slice(0, 10);
+    await env.DB.prepare("DELETE FROM attest_events WHERE day < ?").bind(before).run().catch(() => undefined);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -588,11 +681,14 @@ async function browseFeatured(env: Env, ctx: ExecutionContext, language: string)
 }
 
 async function browseCollections(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const language = new URL(request.url).searchParams.get("language") ?? "zh-CN";
+  const url = new URL(request.url);
+  const language = url.searchParams.get("language") ?? "zh-CN";
+  // `brands=2`: an app that skips brands it doesn't know, so it can be sent the ones added later (catalog.ts).
+  const later = url.searchParams.get("brands") === "2";
   if (!LANGUAGES.has(language)) return new Response(null, { status: 400 });
   if (!(await env.DETAILS_LIMITER.limit({ key: request.headers.get("cf-connecting-ip") ?? "" })).success) return new Response(null, { status: 429 });
   try {
-    return await answer(`collections/${language}`, () => catalogCollections(new TMDB(env.TMDB_TOKEN), language), { wait: (job) => ctx.waitUntil(job) });
+    return await answer(`collections/${language}${later ? "/2" : ""}`, () => catalogCollections(new TMDB(env.TMDB_TOKEN), language, later), { wait: (job) => ctx.waitUntil(job) });
   } catch (error) {
     return Response.json({ error: (error as Error).message.slice(0, 200) }, { status: 502 });
   }

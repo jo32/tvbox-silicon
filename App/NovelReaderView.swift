@@ -30,6 +30,9 @@ struct NovelChapterImage: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity)
+            } else if let size = NovelIllustrations.size(book, file: image.file) {
+                // Being decoded again: its room is kept, so the lines below don't jump.
+                Color.clear.aspectRatio(size, contentMode: .fit).frame(maxWidth: .infinity)
             } else if !image.alt.isEmpty {
                 Text(image.alt).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
             }
@@ -131,6 +134,8 @@ struct NovelPageKey: Equatable {
     private(set) var place: NovelPlace?
     @ObservationIgnored private var paged: [Int: NovelPages] = [:]
     @ObservationIgnored private var pagedKey: NovelPageKey?
+    /// Goes up when pages set without some of their pictures are set again with them.
+    private var pictureRound = 0
 
     // Scroll layout: the chapters shown one after another; reading on appends the next one.
     private(set) var lines: [NovelLine] = []
@@ -303,15 +308,34 @@ struct NovelPageKey: Equatable {
 
     /// A chapter laid out for `key`, set on first use and kept while the key holds.
     func pages(_ chapter: Int, _ key: NovelPageKey) -> NovelPages? {
+        _ = pictureRound
         if key != pagedKey { paged = [:]; pagedKey = key }
         if let pages = paged[chapter] { return pages }
         guard let content = contents[chapter] else { return nil }
         // Pictures were decoded as the chapter arrived; each is fitted inside one page (#6931).
-        let text = key.style.text(content, decoded: { [book] file in NovelIllustrations.cached(book, file: file) },
-                                  fit: CGSize(width: key.width, height: key.height))
-        let pages = NovelPages(chapter: chapter, text: text, column: CGSize(width: key.width, height: key.height), columns: key.columns)
+        var pictures: [String: CGImage] = [:], gone: [String] = []
+        for image in content.images ?? [] {
+            if let picture = NovelIllustrations.cached(book, file: image.file) { pictures[image.file] = picture }
+            else if NovelIllustrations.size(book, file: image.file) != nil { gone.append(image.file) }
+        }
+        let pages = set(content, chapter: chapter, pictures: pictures, key)
         paged[chapter] = pages
+        if !gone.isEmpty {
+            // Some were let go since, e.g. in the background: their room is kept, and they are decoded again (#7439).
+            Task { [pictures] in
+                let back = await NovelIllustrations.pictures(book, files: gone)
+                guard paged[chapter] === pages else { return }
+                paged[chapter] = set(content, chapter: chapter, pictures: pictures.merging(back) { $1 }, key)
+                pictureRound += 1
+            }
+        }
         return pages
+    }
+
+    private func set(_ content: NovelContent, chapter: Int, pictures: [String: CGImage], _ key: NovelPageKey) -> NovelPages {
+        let column = CGSize(width: key.width, height: key.height)
+        let text = key.style.text(content, decoded: { pictures[$0] }, size: { [book] in NovelIllustrations.size(book, file: $0) }, fit: column)
+        return NovelPages(chapter: chapter, text: text, column: column, columns: key.columns)
     }
 
     /// The place one screen on or back; nil at the book's ends, or while the neighbouring chapter isn't fetched.
@@ -438,7 +462,7 @@ struct NovelPageKey: Equatable {
             guard let place, chapters.indices.contains(place.chapter), let content = contents[place.chapter] else { return }
             saved = Date()
             let length = max(1, NovelTypeStyle.length(content))
-            NovelStore.shared.record(book, chapter: chapters[place.chapter], count: chapters.count, position: Double(place.location) / Double(length))
+            NovelStore.shared.record(book, chapter: chapters[place.chapter], count: chapters.count, position: Double(place.location) / Double(length), chapters: chapters)
         } else {
             guard let anchor, let at = lineIndex[anchor], lines.indices.contains(at) else { return }
             let line = lines[at]
@@ -446,7 +470,7 @@ struct NovelPageKey: Equatable {
             saved = Date()
             let count = max(1, counts[line.chapter] ?? 1)
             NovelStore.shared.record(book, chapter: chapters[line.chapter], count: chapters.count,
-                                     position: Double(line.offset) / Double(count), deferDiskWrite: !force)
+                                     position: Double(line.offset) / Double(count), chapters: chapters, deferDiskWrite: !force)
         }
     }
 
@@ -742,6 +766,19 @@ struct NovelReaderView: View {
         // The theme's pair, with either half set apart from it (#3204, #3231); in Automatic the dark half may
         // follow a second theme (#3230).
         let theme = activeTheme.colors(dark: dark)
+        // A single colour set apart from the theme is chosen against one appearance: black text picked
+        // in the light, say. In Automatic the theme's other half flips with the system, so keeping the
+        // lone override then pairs it with a background it was never chosen for (dark page, black text).
+        // A lone override that belongs to the other appearance stands down until the system flips back;
+        // a pair set together is kept in both.
+        if store.appearance == .automatic {
+            let darkText = [.black, .sepia, .blue].contains(store.textColor)
+            let lightPage = [.white, .gray, .sepia, .green].contains(store.pageColor)
+            if dark, store.pageColor == .theme, darkText { return (theme.background, theme.text) }
+            if dark, store.textColor == .theme, lightPage { return (theme.background, theme.text) }
+            if !dark, store.pageColor == .theme, store.textColor == .white { return (theme.background, theme.text) }
+            if !dark, store.textColor == .theme, store.pageColor == .black { return (theme.background, theme.text) }
+        }
         return (store.pageColor.color ?? theme.background, store.textColor.color ?? theme.text)
     }
     private var style: NovelTypeStyle {
@@ -818,11 +855,13 @@ struct NovelReaderView: View {
             }
             #if os(macOS)
             .frame(minWidth: 460, minHeight: 520)
+            #elseif !os(tvOS)
+            .presentationBackground(colors.background)
             #endif
         }
         .sheet(isPresented: $showDownload) {
             NovelDownloadSheet(model: model,
-                               colors: NovelListColors(background: colors.background, text: colors.text, accent: colors.text),
+                               colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent),
                                close: { showDownload = false })
             #if os(macOS)
             .frame(width: 500, height: 620)
@@ -1005,7 +1044,7 @@ struct NovelReaderView: View {
     private func curlPager(_ place: NovelPlace, frame: NovelPageFrame, key: NovelPageKey) -> some View {
         // Hosted pages don't inherit the reader's environment: they get its text colour and appearance here.
         let colors = colors, dark = dark
-        return NovelCurlPager(place: place, key: key, request: curlRequest,
+        return NovelCurlPager(place: place, key: key, request: curlRequest, paper: colors.background,
                               step: { model.step(from: $0, forward: $1, key: key) },
                               page: { AnyView(page($0, frame: frame, key: key).foregroundStyle(colors.text).environment(\.colorScheme, dark ? .dark : .light)) },
                               moved: { model.move(to: $0) },
@@ -1247,6 +1286,9 @@ struct NovelReaderView: View {
                 await next.open(target, position: position)
                 if let failure = next.failure { throw TVError.unsupported(failure) }
                 store.switchSource(of: old, to: filled, chapters: list)
+                // Read Aloud is bound to the old model: left running it would keep reading the old
+                // source's text over the new page, with the reader showing no way to stop it.
+                if readAloud.isReading(model) { readAloud.stop() }
                 model = next
                 next.save(force: true)
             } catch is CancellationError {
@@ -1456,6 +1498,12 @@ struct NovelReaderView: View {
                     .buttonStyle(NovelRoundButtonStyle(size: 40))
                     .accessibilityLabel(L10n.text("Close"))
                     .accessibilityIdentifier("novel.reader.close")
+                #if !os(tvOS)
+                if Incognito.shared.isOn {
+                    IncognitoMenu(iconOnly: true)
+                        .frame(width: 40, height: 40)
+                }
+                #endif
                 VStack(spacing: 2) {
                     Text(ContentText.display(model.book.name)).font(.footnote.weight(.semibold))
                     Text(model.currentTitle).font(.caption2).opacity(0.6)
@@ -1534,6 +1582,10 @@ struct NovelReaderView: View {
                 // as options changed (#4493, #4759). Cap it near the text panel's height and scroll the rest,
                 // so both panels open the same way and the page stays put.
                 ScrollView { themeSettings }
+                    #if os(iOS)
+                    // The indicator otherwise runs over the switch and the photo picker while scrolling.
+                    .scrollIndicators(.hidden)
+                    #endif
                     .frame(maxHeight: themePanelMaxHeight)
             case .listen: NovelReadAloudPanel(model: model, text: colors.text, start: startReading)
             case nil: EmptyView()
@@ -2208,9 +2260,13 @@ struct NovelReaderView: View {
             #if os(iOS)
             // Off by default: the status bar shows with the controls only, as before.
             HStack(spacing: 12) {
-                Text(L10n.text("Always Show Status Bar")).font(.caption).opacity(0.75).lineLimit(1)
-                Spacer(minLength: 0)
-                Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar).labelsHidden()
+                Text(L10n.text("Always Show Status Bar")).font(.caption).opacity(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Toggle(L10n.text("Always Show Status Bar"), isOn: $store.alwaysShowStatusBar)
+                    .labelsHidden()
+                    .fixedSize()
+                    .padding(.trailing, 8)
             }
             #endif
             #if !os(tvOS)
@@ -2472,7 +2528,21 @@ private struct NovelNativeColumn: UIViewRepresentable {
             cell.textTop = padding.top
             cell.textBottom = padding.bottom
             cell.setNeedsLayout()
+            restorePicture(of: line, at: indexPath, in: tableView)
             return cell
+        }
+
+        /// A picture let go since its chapter arrived, e.g. in the background, is decoded again and drawn in the room
+        /// its row kept (#7439).
+        private func restorePicture(of line: NovelLine, at path: IndexPath, in table: UITableView) {
+            let book = column.model.book
+            guard let file = line.image?.file, NovelIllustrations.cached(book, file: file) == nil,
+                  NovelIllustrations.size(book, file: file) != nil else { return }
+            Task { [weak self, weak table] in
+                guard let picture = await NovelIllustrations.pictures(book, files: [file])[file], let self, let table,
+                      rows.indices.contains(path.row), rows[path.row] == line else { return }
+                (table.cellForRow(at: path) as? Cell)?.paragraph.attributedText = text(for: line, picture: picture)
+            }
         }
 
         private func padding(for line: NovelLine) -> (top: CGFloat, bottom: CGFloat) {
@@ -2488,17 +2558,14 @@ private struct NovelNativeColumn: UIViewRepresentable {
                                   : size * (column.style.paragraphSpacing + 0.15), 0)
         }
 
-        private func text(for line: NovelLine) -> NSAttributedString {
+        private func text(for line: NovelLine, picture: CGImage? = nil) -> NSAttributedString {
             if let image = line.image {
                 let result = NSMutableAttributedString()
                 // Decoded off the main thread as the chapter arrived (`NovelIllustrations.prepare`).
-                if let cg = NovelIllustrations.cached(column.model.book, file: image.file) {
-                    let ui = UIImage(cgImage: cg)
-                    let attachment = NSTextAttachment()
-                    attachment.image = ui
-                    let room = max(1, column.width - 8)
-                    let scale = min(1, room / max(1, ui.size.width))
-                    attachment.bounds = CGRect(x: 0, y: 0, width: ui.size.width * scale, height: ui.size.height * scale)
+                let book = column.model.book
+                if let attachment = NovelTypeStyle.imageAttachment(picture ?? NovelIllustrations.cached(book, file: image.file),
+                                                                  size: NovelIllustrations.size(book, file: image.file),
+                                                                  fit: CGSize(width: max(1, column.width - 8), height: .greatestFiniteMagnitude)) {
                     result.append(NSAttributedString(attachment: attachment))
                 } else if !image.alt.isEmpty {
                     result.append(NSAttributedString(string: image.alt, attributes: [.font: bodyFont]))
@@ -2508,6 +2575,12 @@ private struct NovelNativeColumn: UIViewRepresentable {
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineSpacing = line.heading ? column.style.fontSize * 0.3
                 : max(0, column.style.fontSize * (column.style.lineHeight - 1.3))
+            // Justified like the paged layout (`NovelTypeStyle.text`): left-aligned, the right edge
+            // was ragged, so the right margin looked wider than the left (#8161, #8163).
+            if !line.heading {
+                paragraph.alignment = .justified
+                paragraph.hyphenationFactor = 0.8
+            }
             let indent = line.heading || line.continued ? 0 : 2
             let result = NSMutableAttributedString(
                 string: (indent > 0 ? "\u{3000}\u{3000}" : "") + line.text,
@@ -2797,7 +2870,7 @@ private struct NovelReaderContents: View {
             } else {
                 let book = model.book, displayChapters = model.displayChapters
                 NovelChapterList(book: book, chapters: displayChapters, current: model.currentChapter,
-                                 colors: NovelListColors(background: colors.background, text: colors.text, accent: colors.text)) { open($0, 0) }
+                                 colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent)) { open($0, 0) }
                     download: { indexes in
                         _ = await NovelBooks.shared.downloadChapters(book, chapters: displayChapters, indexes)
                     }

@@ -60,7 +60,8 @@ enum ComicDownloadSupport {
     }
 }
 
-/// The chapter list's cache button: Select Chapters, Cache All and Cache Unread; Done while choosing chapters.
+/// The chapter list's cache button: Select Chapters, Cache All, Cache Unread and Cache Next Unread; Done while
+/// choosing chapters.
 struct MangaChapterCacheButton: View {
     let comic: MangaComic
     let chapters: [MangaChapter]
@@ -104,6 +105,18 @@ struct MangaChapterCacheButton: View {
             let unread = chapters.filter { !store.isChapterRead($0, of: comic) }
             Button(L10n.text("Cache Unread"), menuIcon: "arrow.down.circle.dotted") { library.download(unread, of: comic, in: chapters) }
                 .disabled(unread.isEmpty)
+            // The next few unread chapters only, for reading on without caching the whole run: chapters already
+            // cached don't count toward the number, so 5 queues five new chapters (fewer at the run's end). The
+            // chapter being read is unread until finished, so it is the first of them.
+            let next = unread.filter { library.item(comic, chapter: $0.id)?.status != .completed }
+            Menu(L10n.text("Cache Next Unread"), menuIcon: "arrow.down.circle.dotted") {
+                ForEach([1, 5, 10], id: \.self) { count in
+                    Button(count == 1 ? L10n.text("1 Chapter") : L10n.text("%lld Chapters", count)) {
+                        library.download(Array(next.prefix(count)), of: comic, in: chapters)
+                    }
+                }
+            }
+            .disabled(next.isEmpty)
         }
         if library.comic(id: comic.identity) != nil {
             Divider()
@@ -125,30 +138,35 @@ struct MangaChapterSelectionBar: View {
 
     var body: some View {
         let chosen = selection ?? []
-        let all = !shown.isEmpty && shown.allSatisfy { chosen.contains($0.id) }
+        // Chapters already cached are not new work: counting them said "750 selected" when 50 would
+        // actually be fetched, so Select All and the count leave them out (as the novel side does).
+        let uncached = shown.filter { ComicDownloadLibrary.shared.item(comic, chapter: $0.id)?.status != .completed }
+        let fresh = chosen.intersection(Set(uncached.map(\.id)))
+        let all = !uncached.isEmpty && uncached.allSatisfy { chosen.contains($0.id) }
         HStack(spacing: 12) {
             Button(L10n.text(all ? "Deselect All" : "Select All")) {
                 withAnimation(.smooth) {
-                    if all { selection = chosen.subtracting(shown.map(\.id)) } else { selection = chosen.union(shown.map(\.id)) }
+                    if all { selection = chosen.subtracting(uncached.map(\.id)) } else { selection = chosen.union(uncached.map(\.id)) }
                 }
             }
             .buttonStyle(.bordered).buttonBorderShape(.capsule)
             .accessibilityIdentifier("manga.chapters.selectAll")
             Spacer(minLength: 8)
-            Text(L10n.text("%lld selected", chosen.count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            Text(L10n.text("%lld selected", fresh.count)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
             Button {
-                ComicDownloadLibrary.shared.download(chapters.filter { chosen.contains($0.id) }, of: comic, in: chapters)
+                ComicDownloadLibrary.shared.download(chapters.filter { fresh.contains($0.id) }, of: comic, in: chapters)
                 withAnimation(.smooth) { selection = nil }
             } label: {
                 // The comic page's Read button: black on white, on the page's dark ground.
                 Label(L10n.text("Cache"), systemImage: "arrow.down.circle").font(.subheadline.weight(.semibold))
+                    .lineLimit(1).fixedSize()
                     .foregroundStyle(.black)
                     .padding(.horizontal, 16).frame(height: 38)
                     .background(Capsule().fill(.white))
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(chosen.isEmpty).opacity(chosen.isEmpty ? 0.5 : 1)
+            .disabled(fresh.isEmpty).opacity(fresh.isEmpty ? 0.5 : 1)
             .accessibilityIdentifier("manga.chapters.cacheSelected")
         }
         .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 8)
@@ -326,7 +344,7 @@ private struct ComicPendingRow: View {
 
     private var status: String {
         switch item.status {
-        case .queued: L10n.text("Waiting")
+        case .queued: ComicDownloadLibrary.shared.waitingForWifi ? L10n.text("Waiting for Wi-Fi") : L10n.text("Waiting")
         case .paused: L10n.text("Paused")
         case .downloading: item.pages.isEmpty ? L10n.text("Getting the page list…") : L10n.text("%lld of %lld pages", item.saved, item.pages.count)
         case .finishing: L10n.text("Finishing…")
@@ -434,7 +452,8 @@ struct ComicDownloadedComicView: View {
         let index = entry.chapters.firstIndex { $0.id == item.chapter } ?? item.index
         let progress = MangaStore.shared.progress(entry.comic)
         let page = progress?.chapterID == item.chapterID ? progress?.page ?? 0 : 0
-        reading = MangaReading(comic: entry.comic, chapters: entry.chapters, chapter: entry.chapters.isEmpty ? 0 : index, page: page)
+        let part = progress?.chapterID == item.chapterID ? progress?.part : nil
+        reading = MangaReading(comic: entry.comic, chapters: entry.chapters, chapter: entry.chapters.isEmpty ? 0 : index, page: page, part: part)
     }
 }
 

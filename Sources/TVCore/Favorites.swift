@@ -166,7 +166,9 @@ extension FavoriteItem {
 }
 
 @MainActor @Observable public final class Favorites {
-    public private(set) var items: [FavoriteItem] = []
+    public private(set) var items: [FavoriteItem] = [] { didSet { revision &+= 1 } }
+    /// Bumps whenever `items` changes, so a list worked out from them can be kept until then (`Store.visibleFavorites`).
+    public private(set) var revision = 0
     public private(set) var persistenceError: String?
     private let defaults: UserDefaults
     private static let storageKey = "favorites"

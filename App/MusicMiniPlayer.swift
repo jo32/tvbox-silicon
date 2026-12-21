@@ -110,8 +110,20 @@ struct MusicMiniPlayer: View {
                 }
                 withAnimation(.spring(duration: 0.3)) { swipe = 0 }
             })
+        // A preview of its own: lifted for the menu, the strip left its glass behind (the system draws that around the
+        // tab bar's accessory), and its cover and title floated over the list, apart from an empty capsule (#7514).
         .contextMenu {
             Button(role: .destructive) { music.stop() } label: { Label(L10n.text("Stop"), menuIcon: "xmark") }
+        } preview: {
+            HStack(spacing: 12) {
+                MusicArtwork(url: music.track?.artwork, size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(music.track?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(music.track?.artistLine ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .frame(width: 220, alignment: .leading)
+            }
+            .padding(12)
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: L10n.text("Now Playing")) { music.presentsPlayer = true }

@@ -58,6 +58,8 @@ struct RemuxPlan: Sendable, Equatable {
         /// The size converted video is made at; 0 keeps the stream's.
         var width = 0, height = 0
         var kind: Stream.Kind { stream.kind }
+        /// An AV1 picture the device doesn't decode in hardware as it is, which `videoTrack` converts.
+        var convertsAV1: Bool { stream.kind == .video && stream.codec == "av1" && mode != .copy }
     }
     /// What the device decodes and encodes in hardware.
     struct Device: Sendable {

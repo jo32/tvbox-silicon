@@ -68,4 +68,12 @@ private final class SimplifiedQueryProtocol: URLProtocol, @unchecked Sendable {
         // as Chinese characters, the same transform `TitleMatch` already applies to a result's title.
         #expect(simplified("鬼滅の刃") == "鬼灭の刃")
     }
+
+    /// #7383: a keyword copied with underscores finds nothing at the sources, so they are asked for the words.
+    @Test func sourceKeywordTurnsUnderscoresIntoSpaces() {
+        #expect(SearchModel.sourceKeyword("nana_") == "nana")
+        #expect(SearchModel.sourceKeyword("attack_on_titan") == "attack on titan")
+        #expect(SearchModel.sourceKeyword("  鬼滅_之刃 ") == "鬼灭 之刃")
+        #expect(SearchModel.sourceKeyword("鬼滅之刃") == "鬼灭之刃")
+    }
 }

@@ -5,21 +5,61 @@ public struct MusicVideo: Hashable, Sendable {
     public let url: URL
     /// "720p", for the player's title line; nil when the catalog didn't say.
     public let quality: String?
-    public init(url: URL, quality: String? = nil) { self.url = url; self.quality = quality }
+    /// Headers the address needs, when a music source gave them with it.
+    public let headers: [String: String]
+    public init(url: URL, quality: String? = nil, headers: [String: String] = [:]) {
+        self.url = url; self.quality = quality; self.headers = headers
+    }
 }
 
-/// Finds a song's music video in the catalogs that list one. QQ Music names an MV for many songs and hands out its
-/// MP4 addresses without signing in, up to 720p: the song's own QQ entry when it has one, else the same recording
-/// found by a search. Answers are kept for an hour (the addresses last a day), "none" too, so Now Playing can ask for
-/// every song it plays.
+/// One music video as a music source lists it on a shelf, before its playable address is asked for.
+/// `id` is the source's own reference for it, handed back to the source when the video is chosen.
+public struct MusicVideoListing: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let title: String
+    public let artist: String
+    public let artwork: URL?
+    public init(id: String, title: String, artist: String, artwork: URL? = nil) {
+        self.id = id; self.title = title; self.artist = artist; self.artwork = artwork
+    }
+}
+
+/// Finds a song's music video. A music source the listener imported may provide one itself
+/// (`MusicExtensionCatalog.video(for:)`, the `getMusicVideo` contract in MusicExtensions.swift): it is asked
+/// first, so a source that knows its own catalog returns that catalog's copy and the app needs no site's
+/// endpoints of its own for it. QQ Music is the fallback, as before: it names an MV for many songs and hands
+/// out its MP4 addresses without signing in, up to 720p, from the song's own QQ entry when it has one, else
+/// the same recording found by a search. Answers are kept for an hour (the addresses last a day), "none" too,
+/// so Now Playing can ask for every song it plays.
 public actor MusicVideoFinder {
     public static let shared = MusicVideoFinder()
     private let transport: MusicTransport
+    /// A music source's own MV for the song, asked before the built-in lookup; nil when no source provides one.
+    private let fromSource: @Sendable (MusicTrack) async -> MusicVideo?
+    /// The newest MVs the listener's music sources list, for the Music page's shelf.
+    private let latestFromSources: @Sendable () async -> [MusicVideoListing]
+    /// A listed MV's playable address, from the source that listed it.
+    private let videoForListing: @Sendable (MusicVideoListing) async -> MusicVideo?
     private var answers: [String: (video: MusicVideo?, date: Date)] = [:]
     static let timeout: TimeInterval = 6
     static let endpoint = URL(string: "https://u.y.qq.com/cgi-bin/musicu.fcg")!
 
-    public init(transport: MusicTransport = URLSessionMusicTransport()) { self.transport = transport }
+    public init(transport: MusicTransport = URLSessionMusicTransport(),
+                fromSource: @escaping @Sendable (MusicTrack) async -> MusicVideo? = { await MusicExtensionCatalog().video(for: $0) },
+                latestFromSources: @escaping @Sendable () async -> [MusicVideoListing] = { await MusicExtensionCatalog().latestVideos() },
+                videoForListing: @escaping @Sendable (MusicVideoListing) async -> MusicVideo? = { await MusicExtensionCatalog().video(for: $0) }) {
+        self.transport = transport
+        self.fromSource = fromSource
+        self.latestFromSources = latestFromSources
+        self.videoForListing = videoForListing
+    }
+
+    /// The newest music videos the listener's music sources list. Empty when none lists any: a shelf that
+    /// can't load leaves no hole in the Music page.
+    public func latest() async -> [MusicVideoListing] { await latestFromSources() }
+
+    /// The playable address of a listed music video, from its source, or nil when it won't hand one out.
+    public func video(for listing: MusicVideoListing) async -> MusicVideo? { await videoForListing(listing) }
 
     /// The song's music video, or nil when no catalog lists one (or none answered). Never for a source's episode.
     public func video(for track: MusicTrack) async -> MusicVideo? {
@@ -39,6 +79,7 @@ public actor MusicVideoFinder {
     }
 
     private func find(_ track: MusicTrack) async -> MusicVideo? {
+        if let video = await fromSource(track) { return video }
         do {
             var vid: String?
             if let mid = track.ids[.qq] {

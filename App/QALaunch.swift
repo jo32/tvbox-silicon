@@ -1017,7 +1017,7 @@ enum QASweep {
         var request = URLRequest(url: channel.url, timeoutInterval: 20)
         for (field, value) in channel.headers { request.setValue(value, forHTTPHeaderField: field) }
         request.setValue("bytes=0-4095", forHTTPHeaderField: "Range")
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        let (bytes, response) = try await URLSession.shared.httpBytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         var head: [UInt8] = []
         for try await byte in bytes { head.append(byte); if head.count >= 512 { break } }

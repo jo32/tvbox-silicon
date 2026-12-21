@@ -12,6 +12,10 @@ struct SearchSourcesEditor: View {
     /// A lone group starts open, as there is nothing below it to reach.
     @State private var expanded = Set<String>()
     @State private var query = ""
+    /// Naming a new saved group, or renaming one (#3404, #6983).
+    @State private var namingGroup = false
+    @State private var groupName = ""
+    @State private var renamingGroup: SearchSources.SavedGroup?
     #if os(tvOS)
     /// A Simultaneous Searches page shown in the sources' place, or nil for the sources.
     @State private var widthPage: SearchWidthTVPage?
@@ -27,19 +31,27 @@ struct SearchSourcesEditor: View {
     private var scope: SearchSources { store.searchSources }
     private var origin: URL? { store.subscription?.origin }
 
-    /// The sources a search can ask: shown (a hidden source is never searched) and searchable, once each.
+    /// The sources a search can ask, by group: shown (a hidden source is never searched) and searchable. Each group lists
+    /// all of its own: a source in one of the viewer's groups is in its subscription's too, and both can be ticked from
+    /// (owner, 12-20: taking it only once left subscriptions short or missing). `unique` counts each source once.
     private var groups: [SourceGroup] {
-        var seen = Set<Site.ID>()
-        return store.sourceGroups(includeHidden: false).compactMap { group in
+        store.sourceGroups(includeHidden: false).compactMap { group in
             // Pinned sources live only in the pinned group: `SourceGroups.make` keeps them out of their
             // subscription's group, so skipping it here hid them from this editor — and a switch of the
             // rule rebuilt the list from these groups alone, silently dropping them from search (#4594).
             // Hidden sources are never searched, so their group stays out.
             guard group.kind != .hidden else { return nil }
             var group = group
+            var seen = Set<Site.ID>()
             group.sites = group.sites.filter { $0.searchable && seen.insert($0.id).inserted }
             return group.sites.isEmpty ? nil : group
         }
+    }
+
+    /// Every source of `groups` once, for the totals, Select All and the rule.
+    private func unique(_ groups: [SourceGroup]) -> [Site] {
+        var seen = Set<Site.ID>()
+        return groups.flatMap(\.sites).filter { seen.insert($0.id).inserted }
     }
 
     private func included(_ site: Site) -> Bool { origin.map { scope.includes(site, origin: $0) } ?? true }
@@ -49,7 +61,7 @@ struct SearchSourcesEditor: View {
     }
     private func setMode(_ mode: SearchSources.Mode, _ groups: [SourceGroup]) {
         guard let origin else { return }
-        scope.setMode(mode, sites: groups.flatMap(\.sites), origin: origin)
+        scope.setMode(mode, sites: unique(groups), origin: origin)
     }
 
     private func title(_ mode: SearchSources.Mode) -> String {
@@ -104,7 +116,7 @@ struct SearchSourcesEditor: View {
 
     private var tvSources: some View {
         let groups = groups
-        let all = groups.flatMap(\.sites)
+        let all = unique(groups)
         return SearchTVColumns {
             tvSummary(on: all.count(where: included), total: all.count)
         } rows: {
@@ -187,7 +199,7 @@ struct SearchSourcesEditor: View {
     #else
     private var pageBody: some View {
         let groups = groups
-        let all = groups.flatMap(\.sites)
+        let all = unique(groups)
         let onCount = all.count(where: included)
         let needle = query.trimmingCharacters(in: .whitespaces)
         // By name, pinyin or initials, as on the Sources page (#4801).
@@ -196,6 +208,8 @@ struct SearchSourcesEditor: View {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    savedGroupsCard
+                        .padding(.bottom, 22)
                     modeCard(groups)
                         .padding(.bottom, 22)
                     summaryRow(all: all, on: onCount)
@@ -219,6 +233,24 @@ struct SearchSourcesEditor: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .onAppear { if groups.count == 1 { expanded = Set(groups.map(\.id)) } }
+        .alert(L10n.text("New Search Group"), isPresented: $namingGroup) {
+            TextField(L10n.text("Group Name"), text: $groupName)
+            Button(L10n.text("Cancel"), role: .cancel) {}
+            Button(L10n.text("Save")) { scope.saveGroup(named: groupName) }
+        } message: {
+            Text(L10n.text("The sources ticked now are kept as this group. Tap the group later to search just them again."))
+        }
+        .alert(L10n.text("Rename"), isPresented: Binding(
+            get: { renamingGroup != nil },
+            set: { if !$0 { renamingGroup = nil } }
+        )) {
+            TextField(L10n.text("Group Name"), text: $groupName)
+            Button(L10n.text("Cancel"), role: .cancel) { renamingGroup = nil }
+            Button(L10n.text("Save")) {
+                if let group = renamingGroup { scope.renameGroup(group.id, to: groupName) }
+                renamingGroup = nil
+            }
+        }
         #if os(iOS)
         .background { Backdrop().ignoresSafeArea() }
         .presentationDragIndicator(.visible)
@@ -248,6 +280,94 @@ struct SearchSourcesEditor: View {
         .padding(.horizontal, 20)
         .padding(.top, 22)
         .padding(.bottom, 18)
+    }
+
+    /// Saved groups (#3404, #6983): a named set of ticks kept for one-tap switching — a 4K group, a
+    /// cloud-drive group — instead of re-ticking sources for each kind of search. Tapping one applies it;
+    /// the ticks below then show (and can still change) what it searches.
+    private var savedGroupsCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return VStack(spacing: 0) {
+            ForEach(Array(scope.groups.enumerated()), id: \.element.id) { index, group in
+                if index > 0 { Divider().padding(.leading, 46) }
+                savedGroupRow(group)
+            }
+            if !scope.groups.isEmpty { Divider().padding(.leading, 46) }
+            Button {
+                groupName = ""
+                namingGroup = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "plus.circle")
+                        .font(.title3)
+                        .foregroundStyle(Brand.accent)
+                        .frame(width: 24)
+                    Text(L10n.text("Save Current Ticks as a Group"))
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("search.sources.groups.new")
+        }
+        .background(shape.fill(Color.primary.opacity(0.05)))
+        .overlay(shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
+        .clipShape(shape)
+    }
+
+    private func savedGroupRow(_ group: SearchSources.SavedGroup) -> some View {
+        let current = scope.isCurrent(group)
+        return HStack(spacing: 10) {
+            Button { scope.apply(group) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: current ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.tertiary))
+                        .contentTransition(.symbolEffect(.replace))
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                        Text(group.mode == .only
+                             ? L10n.text("%lld sources", group.keys.count)
+                             : L10n.text("All but %lld sources", group.keys.count))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(current ? [.isSelected, .isButton] : .isButton)
+            .accessibilityIdentifier("search.sources.groups." + group.id)
+            Menu {
+                Button { scope.updateGroup(group.id) } label: {
+                    Label(L10n.text("Update to Current Ticks"), menuIcon: "arrow.clockwise")
+                }
+                Button {
+                    groupName = group.name
+                    renamingGroup = group
+                } label: {
+                    Label(L10n.text("Rename"), menuIcon: "pencil")
+                }
+                Button(role: .destructive) { scope.deleteGroup(group.id) } label: {
+                    Label(L10n.text("Delete"), menuIcon: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(.rect)
+            }
+            .menuStyle(.button).menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Edit") + " " + group.name)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 
     /// The rule, as two rows of one card shaped like the subscription cards below: a round tick, its name, and what

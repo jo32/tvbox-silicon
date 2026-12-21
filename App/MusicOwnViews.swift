@@ -113,6 +113,15 @@ import TVCore
             default: return L10n.text("%@ couldn't play this song.", name)
             }
         }
+        // A song of Cloud Files (#7896): its drive by name.
+        if track.ids[.cloud] != nil, let name = MusicCloudFiles.driveName(of: track) {
+            switch error {
+            case .authRequired: return L10n.text("Sign in to %@ to browse its files.", name)
+            case .noResource: return L10n.text("This file is no longer in its folder.")
+            case .network, .timeout: return L10n.text("Can't reach %@.", name)
+            default: return L10n.text("%@ couldn't play this song.", name)
+            }
+        }
         if error == .noResource { return L10n.text("This file is no longer in its folder.") }
         return L10n.text("This file can't be played.")
     }
@@ -236,6 +245,9 @@ struct MusicHeaderButtonRow<Content: View>: View {
             content(true, true).fixedSize()
             content(true, false).fixedSize()
             content(false, false).fixedSize()
+            ScrollView(.horizontal, showsIndicators: false) {
+                content(false, false).fixedSize()
+            }
         }
     }
 }
@@ -258,7 +270,6 @@ struct MusicOwnPlayButtons: View {
             }
             .disabled(tracks.isEmpty)
         }
-        .fixedSize()
     }
 
     /// At most `MusicCollections.trackLimit` songs, from a little before `start`, so a queue of a large library stays

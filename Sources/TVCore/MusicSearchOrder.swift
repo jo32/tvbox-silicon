@@ -2,10 +2,10 @@ import Foundation
 
 /// The order music sources are asked in, as the listener arranged it (owner 12-16: Sources › Music › Play Order, the
 /// Audio Source sheet's Edit, Music Settings › Search Order). Kept per source, not per catalog, and every source on its
-/// own: each subscription channel, each LX Music source (`lx:<id>`), each source marked music (`spider:<id>`), in any
-/// order among the others. This is the one order: the LX Music library follows it (`LXSourceLibrary.arrange`), and its
-/// own Move to Top writes into it (`followLX`). Nothing saved means the recommended order: the channels, the LX Music
-/// sources, then the sources marked music.
+/// own: each music server (`server:<id>`, #8264), each subscription channel, each LX Music source (`lx:<id>`), each source
+/// marked music (`spider:<id>`), in any order among the others. This is the one order: the LX Music library follows it (`LXSourceLibrary.arrange`), and its
+/// own Move to Top writes into it (`followLX`). Nothing saved means the recommended order: the music servers, the
+/// channels, the LX Music sources, then the sources marked music.
 public enum MusicSearchOrder {
     /// No dot in the key: dotted keys don't redraw on iOS 17 (`StoredSetting`).
     static let key = "musicSearchOrder"

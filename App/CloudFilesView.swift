@@ -55,16 +55,6 @@ struct CloudFilesView: View {
         .tabTitle(L10n.text("Cloud Files"))
         .onAppear(perform: reload)
         .filesModal(item: $editing) { AListServerForm(server: $0, saved: reload) }
-        .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", removing?.name ?? ""),
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
-            Button(L10n.text("Remove Server"), role: .destructive) {
-                if let removing {
-                    do { try AListServers.remove(removing.id) } catch { self.error = error.localizedDescription }
-                }
-                removing = nil
-                reload()
-            }
-        }
     }
 
     private func reload() { drives = CloudFiles.drives() }
@@ -84,6 +74,16 @@ struct CloudFilesView: View {
             Button(L10n.text("Edit Server"), systemImage: "pencil") { editing = server }
         }
         #endif
+        // On the row, not the page, so the iPad's popover points at the server being removed (#7236).
+        .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", server.name),
+                            isPresented: Binding(get: { removing == server }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible) {
+            Button(L10n.text("Remove Server"), role: .destructive) {
+                do { try AListServers.remove(server.id) } catch { self.error = error.localizedDescription }
+                removing = nil
+                reload()
+            }
+        }
     }
 }
 
@@ -166,7 +166,7 @@ struct CloudFolderView: View {
                 FilesMessage(symbol: "exclamationmark.triangle", title: L10n.text("Couldn't Open This Folder"), message: failure.localizedDescription) {
                     Button(L10n.text("Retry")) { Task { await load() } }.controlButton(prominent: true)
                     if case CloudFilesError.signInRequired = failure, !drive.isAList {
-                        RouteLink { CloudDriveView() } label: { Text(L10n.text("Cloud Drive Accounts")) }.controlButton()
+                        RouteLink { CloudDriveView(expired: CloudProvider(rawValue: drive.key)) } label: { Text(L10n.text("Cloud Drive Accounts")) }.controlButton()
                     }
                     if case .alist(let server) = drive {
                         // A server adopted from another device arrives without its password (#2884),
@@ -199,6 +199,9 @@ struct CloudFolderView: View {
                 }
             }
             if let files, Self.hasTitles(files, drive) { ToolbarItem(placement: .primaryAction) { layoutButton } }
+            if let files, case let songs = MusicCloudFiles.tracks(files, in: drive), !songs.isEmpty {
+                ToolbarItem(placement: .primaryAction) { MusicPlaylistMenu(tracks: songs).accessibilityIdentifier("files.addSongs") }
+            }
         }
         #endif
         .task { if files == nil { await load() } }
@@ -222,9 +225,9 @@ struct CloudFolderView: View {
     private var showsPosters: Bool { posters ?? CloudFilesLayout.posters(drive, folder: folder) ?? inheritsPosters }
     private var posterParent: String { MediaName(name, isFile: false).isSeasonOnly ? (parentTitle ?? name) : name }
 
-    /// Whether the folder holds anything a poster suits: a folder, or a video that plays here.
+    /// Whether the folder holds anything a poster suits: a folder, a video that plays here, or a comic archive.
     static func hasTitles(_ files: [CloudFile], _ drive: CloudFilesDrive) -> Bool {
-        files.contains { $0.isFolder || ($0.kind == .video && drive.plays($0)) }
+        files.contains { $0.isFolder || $0.isComicArchive || ($0.kind == .video && drive.plays($0)) }
     }
 
     private var layoutButton: some View {
@@ -243,9 +246,9 @@ struct CloudFolderView: View {
         .accessibilityIdentifier("files.layout")
     }
 
-    /// The folder's folders and videos as posters; its other files stay in the list.
+    /// The folder's folders, videos and comic archives as posters; its other files stay in the list.
     private func posterGrid(_ files: [CloudFile], shown arranged: [CloudFile]) -> some View {
-        let shown = arranged.filter { $0.isFolder || ($0.kind == .video && drive.plays($0)) }
+        let shown = arranged.filter { $0.isFolder || $0.isComicArchive || ($0.kind == .video && drive.plays($0)) }
         let client = CloudFilesSource.client(drive, origin: store.subscription?.origin ?? URL(string: "\(CloudFiles.scheme)://\(drive.key)")!)
         let parent = posterParent
         return ScrollView {
@@ -257,8 +260,17 @@ struct CloudFolderView: View {
                 #endif
                 LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
                     ForEach(shown) { file in
-                        CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }) {
-                            CloudFolderView(drive: drive, folder: file.id, name: file.name, parentTitle: parent, inheritsPosters: true)
+                        if file.isComicArchive {
+                            // A comic archive's poster is its first page; tapping reads it, as its row does.
+                            Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(archive: file, in: drive, folder: folder)) } label: {
+                                CloudComicPoster(file: file, drive: drive, folder: folder)
+                            }
+                            .cardButton()
+                            .accessibilityIdentifier("files.poster." + file.name)
+                        } else {
+                            CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }) {
+                                CloudFolderView(drive: drive, folder: file.id, name: file.name, parentTitle: parent, inheritsPosters: true)
+                            }
                         }
                     }
                 }
@@ -283,22 +295,28 @@ struct CloudFolderView: View {
                 HStack(spacing: 8) { label; if file.watched == true { WatchedMark() } }
             }
                 .contextMenu {
-                    pinButton(file)
-                    Button(L10n.text("Read as Comic"), menuIcon: "book") {
-                        comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
+                    fileMenu(file) {
+                        pinButton(file)
+                        Button(L10n.text("Read as Comic"), menuIcon: "book") {
+                            comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
+                        }
+                        // The folder's audio files, listed when a playlist is picked (#7896).
+                        MusicPlaylistMenu(tracks: [], load: { [drive] in
+                            (try? await MusicCloudFiles.tracks(inFolder: file.id, of: drive)) ?? []
+                        })
                     }
                 }
         } else if file.isComicArchive {
             // A comic archive reads in the comic reader, straight from the drive.
             Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(archive: file, in: drive, folder: folder)) } label: { label }
                 .fileRow()
-                .contextMenu { pinButton(file) }
+                .contextMenu { fileMenu(file) { pinButton(file) } }
                 .accessibilityIdentifier("files.read." + file.name)
         } else if file.kind == .image, !drive.plays(file) {
             // A picture opens its folder as a comic, at that picture.
             Button { comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: folder, name: name, in: drive, parent: folder), picture: file) } label: { label }
                 .fileRow()
-                .contextMenu { pinButton(file) }
+                .contextMenu { fileMenu(file) { pinButton(file) } }
         } else if drive.plays(file) {
             let item = FavoriteItem.cloud(FavoriteCloudFile(driveKey: drive.key, folderID: folder, folderName: name, fileID: file.id, fileName: file.name, size: file.size))
             Button { play(file, in: files) } label: {
@@ -311,18 +329,30 @@ struct CloudFolderView: View {
                 }
             }
             .fileRow()
-            .contextMenu { pinButton(file); FavoriteMenuButton(item: item, name: file.name) }
+            .contextMenu {
+                fileMenu(file) {
+                    pinButton(file); FavoriteMenuButton(item: item, name: file.name)
+                    // A song goes into the listener's playlists and plays from the drive from there (#7896).
+                    if MusicCloudFiles.isSong(file, in: drive) { MusicPlaylistMenu(tracks: [MusicCloudFiles.track(file, in: drive)]) }
+                }
+            }
             .accessibilityIdentifier("files.play." + file.name)
         } else {
             // Focusable on Apple TV all the same, or the remote couldn't scroll past these rows.
             #if os(tvOS)
             Button {} label: { label.opacity(0.55) }.glassRow()
-                .contextMenu { pinButton(file) }
+                .contextMenu { fileMenu(file) { pinButton(file) } }
             #else
             label.opacity(0.55)
-                .contextMenu { pinButton(file) }
+                .contextMenu { fileMenu(file) { pinButton(file) } }
             #endif
         }
+    }
+
+    /// A long press names the file in full above its menu (#7037): a row cuts a long release name in the middle, and the
+    /// middle (resolution, codec, release group) is what tells one version of a film from another.
+    private func fileMenu<Items: View>(_ file: CloudFile, @ViewBuilder items: () -> Items) -> some View {
+        Section(file.name) { items() }
     }
 
     /// Keeps a folder or file at the top of the list, or takes the pin off (#1715).
@@ -414,6 +444,15 @@ struct CloudFolderView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("files.readComic")
+            }
+            // This folder's songs, all of them, to a playlist (#7896).
+            if let files, case let songs = MusicCloudFiles.tracks(files, in: drive), !songs.isEmpty {
+                MusicPlaylistMenu(tracks: songs)
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 14).frame(height: 34)
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12)))
+                    .accessibilityIdentifier("files.addSongs")
             }
             if search {
                 HStack(spacing: 7) {
@@ -550,12 +589,34 @@ struct CloudFolderView: View {
     }
 }
 
+/// A comic archive as a poster: its first page as the cover, asked for only while the card is on screen.
+private struct CloudComicPoster: View {
+    let file: CloudFile
+    let drive: CloudFilesDrive
+    let folder: String
+    @State private var comic: MangaComic?
+
+    var body: some View {
+        MangaCard(comic: comic ?? ComicFiles.comic(archive: file, in: drive, folder: folder),
+                  caption: file.size > 0 ? ByteCountFormatter.string(fromByteCount: file.size, countStyle: .file) : "")
+            .task(id: file.id) {
+                let bare = ComicFiles.comic(archive: file, in: drive, folder: folder)
+                if let details = try? await MangaRuntime.shared.details(bare.sourceKey, id: bare.id), !Task.isCancelled {
+                    comic = details.comic
+                }
+            }
+    }
+}
+
 /// Adding or editing an AList server, a WebDAV or SMB share or an Emby or Jellyfin server: its address, and
 /// an account for servers that keep guests out. The server is checked before it is saved.
 struct AListServerForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var server: AListServer
     @State private var address: String
+    /// The folder browsing starts in, typed on its own so a NAS comic folder is one field away
+    /// instead of a path appended to the address by hand.
+    @State private var path: String
     @State private var checking = false
     @State private var error: String?
     @State private var showsPassword = false
@@ -567,7 +628,8 @@ struct AListServerForm: View {
 
     init(server: AListServer, saved: @escaping () -> Void, linking: Bool = false) {
         _server = State(initialValue: server)
-        _address = State(initialValue: server.address.isEmpty ? "" : server.address + (server.root == "/" ? "" : server.root))
+        _address = State(initialValue: server.address)
+        _path = State(initialValue: server.root == "/" ? "" : server.root)
         _linking = State(initialValue: linking)
         isNew = server.address.isEmpty
         self.saved = saved
@@ -690,6 +752,12 @@ struct AListServerForm: View {
             }
             #endif
         }
+        TextField(L10n.text("Path (Optional)"), text: $path, prompt: Text(verbatim: "/comics"))
+            .autocorrectionDisabled()
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .accessibilityIdentifier("alist.path")
         TextField(L10n.text("Name (Optional)"), text: $server.name)
         if server.isPlex {
             // A Plex server is added with its access token, not an account: the server itself has no
@@ -764,12 +832,19 @@ struct AListServerForm: View {
             defer { checking = false }
             do {
                 let username = server.username.trimmingCharacters(in: .whitespaces)
+                // The path field joins the address as its folder, unless the address already ends in it:
+                // probing then saves it as the root browsing starts in, Chinese names included.
+                var typed = address.trimmingCharacters(in: .whitespaces)
+                let folder = path.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                if !folder.isEmpty, !typed.hasSuffix("/" + folder) {
+                    typed = typed.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/" + folder
+                }
                 var probed: AListServer?
-                if let smb = SMB.address(address) {
+                if let smb = SMB.address(typed) {
                     // An SMB share, typed as smb://host/share or \\host\share.
                     probed = try await SMB.shared.probe(smb, username: username, password: server.password)
                 } else {
-                    let url = try WebAddress.server(typed: address)
+                    let url = try WebAddress.server(typed: typed)
                     // An AList server, else an Emby or Jellyfin server, else a 飞牛 fnOS NAS, else a Plex
                     // server, else a WebDAV share such as a NAS's.
                     probed = await AList.probe(url)
@@ -964,6 +1039,7 @@ private struct FileBrowserRow: View {
             icon
             VStack(alignment: .leading, spacing: 3) {
                 Text(file.name).font(.system(size: nameSize)).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                    .help(file.name)
                 let badges = showsMediaBadges ? MediaTags(file.name).badges : []
                 if !badges.isEmpty {
                     // The date and size keep their room; the badges give way from the end.

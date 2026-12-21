@@ -172,6 +172,17 @@ static void watchMemoryPressure(const char *resourcePath) {
     dispatch_resume(source);
 }
 
+// The app has left the screen: idle plugin runtimes and sources are closed and the freed heap returned, as on a
+// memory warning. A suspended app gets no warnings, and iOS ends the largest suspended apps first when it needs
+// memory: an app left with a few hundred MB of idle plugin heap was reclaimed in the background (d86271715134).
+// A runtime that never started stays unstarted.
+void TVAppleRuntimeTrimIfStarted(const char *resourcePath) {
+    pthread_mutex_lock(&startLock);
+    BOOL running = runtimeVM != NULL && requestMethod != NULL && !failed;
+    pthread_mutex_unlock(&startLock);
+    if (running) free(TVAppleRuntimeRequest(resourcePath, "{\"command\":\"trim\"}"));
+}
+
 char *TVAppleRuntimeRequest(const char *resourcePath, const char *requestJSON) {
     @autoreleasepool {
         if (failed) return failure("The plugin runtime failed. Restart the app to retry.");
@@ -220,8 +231,11 @@ char *TVAppleRuntimeRequest(const char *resourcePath, const char *requestJSON) {
             // Class metadata gets 128 MB of address space instead of the default 1 GB: a 3 GB device may not have
             // 1 GB free in one piece, and then the JVM can't start ("Could not allocate compressed class space")
             // and ends the app. 30 sources of one FTY jar use about 10 MB.
+            // The heap shrinks to that ratio at once: by default a full collection gives back 0%, then 10%, then 40% of
+            // what is free, so a trim on a memory warning or on leaving the screen that freed 247 MB of the heap
+            // returned 27 MB of it to iOS.
             NSArray<NSString *> *arguments = @[heap, @"-Xms32m",
-                [@"-XX:ErrorFile=" stringByAppendingString:errorFile], @"-XX:+DisplayVMOutputToStderr", @"-XX:-CreateCoredumpOnCrash", @"-Xss2m", @"-XX:CompressedClassSpaceSize=128m", metaspace, @"-XX:+UseSerialGC", @"-XX:MinHeapFreeRatio=10", @"-XX:MaxHeapFreeRatio=30", @"-XX:+DisableAttachMechanism", @"-Xrs",
+                [@"-XX:ErrorFile=" stringByAppendingString:errorFile], @"-XX:+DisplayVMOutputToStderr", @"-XX:-CreateCoredumpOnCrash", @"-Xss2m", @"-XX:CompressedClassSpaceSize=128m", metaspace, @"-XX:+UseSerialGC", @"-XX:MinHeapFreeRatio=10", @"-XX:MaxHeapFreeRatio=30", @"-XX:-ShrinkHeapInSteps", @"-XX:+DisableAttachMechanism", @"-Xrs",
                 @"--add-opens=java.base/java.lang=ALL-UNNAMED", @"--add-opens=java.base/sun.net.www.protocol.jar=ALL-UNNAMED",
                 @"--enable-native-access=ALL-UNNAMED",
                 @"-Dorg.slf4j.simpleLogger.defaultLogLevel=error",

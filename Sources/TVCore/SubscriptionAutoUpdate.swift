@@ -60,3 +60,42 @@ public enum SubscriptionAutoUpdate: Int, CaseIterable, Identifiable, Sendable {
         return all[((all.firstIndex(of: self) ?? 0) + 1) % all.count]
     }
 }
+
+/// Background checks and the individual source pages use the same failure count and diagnostics.
+public enum SourceRefresh {
+    /// Each library walks its own list serially. At most three libraries download at a time.
+    public static func run(_ mode: SubscriptionAutoUpdate) async -> Int {
+        let jobs: [@Sendable () async -> Int] = [
+            { await NovelSources.shared.refreshAll(mode) },
+            { await LXSourceLibrary.shared.refreshAll(mode) },
+            { await MusicExtensionLibrary.shared.refreshAll(mode) },
+            { await MangaSources.shared.refreshAll(mode) },
+            { await LivePlugins.shared.refreshAll(mode) }
+        ]
+        return await withTaskGroup(of: Int.self) { group in
+            var failures = 0
+            for (index, job) in jobs.enumerated() {
+                if index >= 3 { failures += await group.next() ?? 0 }
+                if !group.addTaskUnlessCancelled(operation: job) { break }
+            }
+            for await count in group { failures += count }
+            return failures
+        }
+    }
+
+    public static func notice(_ failures: Int) -> String? {
+        failures == 0 ? nil : L10n.text("%lld sources could not be refreshed. Their last copies stay in use.", failures)
+    }
+
+    @discardableResult
+    public static func failure(_ kind: String, _ error: Error, count: Int = 1) -> Int {
+        guard !Task.isCancelled, !(error is CancellationError) else { return 0 }
+        Diagnostics.shared.failure("sources.refresh", kind, error)
+        return count
+    }
+
+    /// Check dates are local to this device. An unchanged script must not rewrite its library or trigger cloud sync.
+    static func due(_ mode: SubscriptionAutoUpdate, address: URL?, defaults: UserDefaults, key: String, installed: Date) -> Bool {
+        SourceSync.fetchable(address) != nil && mode.isDue(fetched: defaults.object(forKey: key) as? Date ?? installed)
+    }
+}

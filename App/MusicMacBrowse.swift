@@ -84,6 +84,9 @@ struct MusicSectionLink<Destination: View>: View {
         RouteLink(destination: destination) {
             HStack(spacing: 5) {
                 Text(title).font(.title3.weight(.bold)).foregroundStyle(.primary)
+                // The chevron sits at the trailing edge, as on Watch Now (#7911): easier for the
+                // right thumb, and the whole row stays tappable.
+                Spacer(minLength: 8)
                 Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
             }
             .contentShape(.rect)
@@ -281,6 +284,7 @@ private struct MusicSongCell: View {
             MusicArtistMenu(track: track)
             MusicAlbumMenu(track: track)
             MusicVideoMenuItem(track: track)
+            MusicSongFindMenuItems(track: track)
             Divider()
             MusicDownloadMenuItems(tracks: [track])
         }
@@ -347,6 +351,7 @@ struct MusicTrackMenu: View {
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
                 MusicVideoMenuItem(track: track)
+                MusicSongFindMenuItems(track: track)
             }
             Divider()
             MusicDownloadMenuItems(tracks: tracks)
@@ -440,8 +445,14 @@ private struct MusicSongTableRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !numbered {
-                Text(track.displayArtistLine).lineLimit(1).foregroundStyle(.secondary).frame(width: artist, alignment: .leading)
-                Text(track.displayAlbum ?? "").lineLimit(1).foregroundStyle(.secondary).frame(width: album, alignment: .leading)
+                // The artist and the album open their pages, as in Music's own tables; a click beside them plays.
+                Group {
+                    MusicTrackLink(.artist, track: picking ? nil : track, inList: true) { Text(track.displayArtistLine).lineLimit(1) }
+                        .frame(width: artist, alignment: .leading)
+                    MusicTrackLink(.album, track: picking ? nil : track, inList: true) { Text(track.displayAlbum ?? "").lineLimit(1) }
+                        .frame(width: album, alignment: .leading)
+                }
+                .foregroundStyle(.secondary)
             }
             // Liked songs keep a rose heart; the others show one on hover (#3182).
             MusicRowHeart(track: track, revealed: hovering && !picking).frame(width: 26).opacity(picking ? 0 : 1).disabled(picking)

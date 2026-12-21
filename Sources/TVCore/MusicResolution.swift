@@ -31,6 +31,8 @@ public struct MusicProber: Sendable {
         }
         let total = Self.totalLength(response)
         var result = Self.sniff(response.body, totalLength: total)
+        // A music server's transcode streams with no length in its header; the server lists it (#8264).
+        if result?.duration == nil, let stated = stream.statedDuration, stated > 0 { result?.duration = stated }
         let settled = result.map { $0.format.codec != .unknown && $0.duration != nil } ?? false
         if !settled, let inspector {
             let left = Self.timeout - Date().timeIntervalSince(start)
@@ -417,6 +419,8 @@ public struct MusicResolver: Sendable {
         }
         let spiders = preferences.enabled(.spider) ? MusicSpiders.shared.all.compactMap { MusicSpiderProvider(only: $0.id) } : []
         list += spiders
+        // Each music server the listener left on, for catalog songs it has too (#8264).
+        list += MusicServerLibrary.shared.servers.map(\.id).filter { preferences.enabled(.server($0)) }.map { MusicServerProvider(serverID: $0) }
         self.init(providers: list, prober: MusicProber(transport: transport), health: health,
                   companions: MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs(transport: transport, health: health)
                                                    + (spiders.isEmpty ? [] : [MusicSpiderCatalog()])))
@@ -429,7 +433,9 @@ public struct MusicResolver: Sendable {
     public func candidates(for track: MusicTrack) -> [MusicCandidate] {
         let listed = routes.order.compactMap { route -> MusicCandidate? in
             let platform = route.platform, provider = route.provider
-            guard let songID = track.ids[platform], let resolver = providers[provider], resolver.platforms.contains(platform),
+            // A music server looks a catalog song up by its title and artist, under the song's own ID (#8264).
+            guard let songID = platform == .server ? track.serverLookupID : track.ids[platform], let resolver = providers[provider],
+                  resolver.platforms.contains(platform),
                   resolver.serves(songID, platform: platform),
                   !ownSongsOnly.contains(provider) || track.id == platform.rawValue + ":" + songID else { return nil }
             return MusicCandidate(platform: platform, songID: songID, provider: provider)
@@ -589,25 +595,30 @@ public struct MusicResolver: Sendable {
                         attempts.append(MusicAttempt(candidate: candidate, outcome: .playable(probe), seconds: seconds))
                         let item = Found(candidate: candidate, stream: stream, probe: probe, order: rank(candidate))
                         found.append(item)
-                        if wanted(item), settleBy == nil, running.values.contains(where: { rank($0) < item.order }) {
-                            settleBy = Date().addingTimeInterval(Self.grace)
-                            tick(after: Self.grace)
-                        }
                     case .failure(let error):
                         attempts.append(MusicAttempt(candidate: candidate, outcome: .failed(error), seconds: seconds))
                     }
                     launch(force: true)
                 }
                 if let best = best() {
-                    let higher = running.values.contains { rank($0) < best.order } || queue.contains { rank($0) < best.order && !cooling.contains($0) }
+                    var higher = running.values.contains { rank($0) < best.order } || queue.contains { rank($0) < best.order && !cooling.contains($0) }
+                    // A higher source may still need the song's catalog ID. Give it the same grace (#7946).
+                    if lookupPending, await hasReadyMissingCatalog(for: current, before: best.candidate.provider) {
+                        looked.open()
+                        higher = true
+                    }
                     if !higher || settleBy.map({ Date() >= $0 }) == true || deadline.timeIntervalSinceNow <= 0.5 {
                         group.cancelAll()
                         return best
                     }
+                    if settleBy == nil {
+                        settleBy = Date().addingTimeInterval(Self.grace)
+                        tick(after: Self.grace)
+                    }
                     if let next = queue.first, rank(next) < best.order { launch(force: true) }
-                } else {
-                    launch(force: false)
+                    continue
                 }
+                launch(force: false)
                 guard running.isEmpty else { continue }
                 if launch(force: true) { continue }
                 // Nothing left to ask: the lookup, when it hasn't started, starts now; otherwise the best found plays.
@@ -644,9 +655,11 @@ public struct MusicResolver: Sendable {
     }
 
     /// Whether a catalog the track isn't known in has a channel ready to ask (not cooling down, requests left).
-    private func hasReadyMissingCatalog(for track: MusicTrack) async -> Bool {
+    private func hasReadyMissingCatalog(for track: MusicTrack, before provider: MusicProviderID? = nil) async -> Bool {
         let searchable = Set(companions?.catalogs.map(\.platform) ?? [])
-        for route in routes.order where searchable.contains(route.platform) && track.ids[route.platform] == nil {
+        for route in routes.order {
+            if route.provider == provider { break }
+            guard searchable.contains(route.platform), track.ids[route.platform] == nil else { continue }
             guard providers[route.provider]?.platforms.contains(route.platform) == true, !ownSongsOnly.contains(route.provider) else { continue }
             let key = MusicHealth.key(route.provider.rawValue, route.platform, .resolve)
             if !(await health.failing(key)), await health.remaining(route.provider.rawValue) != 0 { return true }

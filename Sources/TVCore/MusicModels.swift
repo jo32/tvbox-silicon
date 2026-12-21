@@ -10,6 +10,8 @@ public enum MusicPlatform: String, Codable, Sendable, CaseIterable, Hashable {
     case spider
     /// The listener's own music: songs on their Subsonic-API servers, and files in their folders (MusicOwnLibraries.swift).
     case server, local
+    /// Audio files on the listener's drives and servers in Cloud Files (MusicCloudFiles.swift, #7896).
+    case cloud
     public var name: String {
         switch self {
         case .qq: L10n.text("QQ Music")
@@ -20,6 +22,7 @@ public enum MusicPlatform: String, Codable, Sendable, CaseIterable, Hashable {
         case .spider: L10n.text("Spider Sources")
         case .server: L10n.text("Music Server")
         case .local: L10n.text("Local Music")
+        case .cloud: L10n.text("Cloud Files")
         }
     }
 }
@@ -244,10 +247,14 @@ public struct ResolvedMusicStream: Hashable, Sendable {
     public var expiresAt: Date?
     /// The service the provider says it used, when it says.
     public var upstream: String?
+    /// The length the listener's own server lists for the file (#8264), for a stream whose header doesn't say it (a
+    /// transcode the server makes as it streams). The header's own length wins when it has one.
+    public var statedDuration: Double?
     public init(url: URL, headers: [String: String] = [:], claimedQuality: String? = nil, resolvedAt: Date = Date(),
-                expiresAt: Date? = nil, upstream: String? = nil) {
+                expiresAt: Date? = nil, upstream: String? = nil, statedDuration: Double? = nil) {
         self.url = url; self.headers = headers; self.claimedQuality = claimedQuality
         self.resolvedAt = resolvedAt; self.expiresAt = expiresAt; self.upstream = upstream
+        self.statedDuration = statedDuration
     }
 }
 

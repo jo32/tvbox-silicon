@@ -6,7 +6,7 @@ public enum MusicMatching {
     /// Words that mark a version, matched inside brackets or after a dash in titles, anywhere in queries.
     static let keywords: [(MusicVersionTag, [String])] = [
         (.live, ["live", "现场", "現場", "演唱会", "演唱會", "ライブ"]),
-        (.instrumental, ["伴奏", "instrumental", "纯音乐", "純音樂", "karaoke", "off vocal", "inst."]),
+        (.instrumental, ["伴奏", "伴唱", "instrumental", "纯音乐", "純音樂", "karaoke", "カラオケ", "off vocal", "off-vocal", "inst.", "inst", "backing track"]),
         (.remix, ["remix", "dj", "mix", "加速", "减速", "減速", "降调", "升调", "sped up", "slowed", "0.8x", "0.9x", "1.1x", "1.2x"]),
         (.cover, ["翻唱", "cover", "女声版", "男声版", "女生版", "男生版", "女聲版", "男聲版", "翻自", "原唱"]),
         (.rerecorded, ["taylor's version", "taylor’s version", "重录", "重錄", "re-recorded", "rerecorded"]),
@@ -80,11 +80,21 @@ public enum MusicMatching {
 
     /// The title without its version parts, normalized.
     public static func baseTitle(_ title: String) -> String {
-        let range = NSRange(title.startIndex..., in: title)
-        var stripped = bracketed.stringByReplacingMatches(in: title, range: range, withTemplate: " ")
-        stripped = dashSuffix.stringByReplacingMatches(in: stripped, range: NSRange(stripped.startIndex..., in: stripped), withTemplate: "")
-        let base = normalize(stripped)
+        let base = normalize(withoutVersionParts(title))
         return base.isEmpty ? normalize(title) : base
+    }
+
+    /// The title as written, without its bracketed and dash-suffixed parts: "晴天 (Live)" → "晴天", for a search.
+    public static func plainTitle(_ title: String) -> String {
+        let plain = withoutVersionParts(title).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return plain.isEmpty ? title.trimmingCharacters(in: .whitespacesAndNewlines) : plain
+    }
+
+    private static func withoutVersionParts(_ title: String) -> String {
+        let range = NSRange(title.startIndex..., in: title)
+        let stripped = bracketed.stringByReplacingMatches(in: title, range: range, withTemplate: " ")
+        return dashSuffix.stringByReplacingMatches(in: stripped, range: NSRange(stripped.startIndex..., in: stripped), withTemplate: "")
     }
 
     /// The tolerance for two durations of one recording: `max(3 s, 2%)`.

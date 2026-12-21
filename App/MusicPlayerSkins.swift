@@ -404,7 +404,7 @@ struct MusicSkinLyrics: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: current)
-        } else if let note = music.lyricsLoading || music.busy ? L10n.text("Loading…") : empty {
+        } else if let note = music.lyricsLoading || music.busy ? L10n.text("Loading…") : music.lyricsInstrumental && empty != nil ? L10n.text("Instrumental Music") : empty {
             Text(note).font(.system(size: size)).foregroundStyle(look.upcoming(dim)).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -646,14 +646,14 @@ struct MusicGlassNowPlaying<Menu: View>: View {
                 Spacer()
                 menu.glassInk(ink).offset(y: -6)
             }
-            MusicNowPlayingLink(.album, track: music.track) {
+            MusicTrackLink(.album, track: music.track) {
                 Text(music.track?.title ?? "")
                     .font(.system(size: 34, weight: .bold))
                     .lineLimit(roomy ? 2 : 1).minimumScaleFactor(0.7)
                     .glassInk(ink)
             }
             .padding(.top, 6)
-            MusicNowPlayingLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
+            MusicTrackLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                 .font(.system(size: 19))
                 .glassInk(ink, secondary: true)
                 .padding(.top, 6)
@@ -793,7 +793,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
 
     private func transport(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 0) {
-            MusicMacButton(symbol: "shuffle", label: "Shuffle", size: 13, on: music.shuffled, frame: 32) { music.toggleShuffle() }
+            MusicMacButton(symbol: music.playOrder.symbol, label: music.playOrder.label, size: 13, on: music.playOrder != .inOrder, frame: 32) { music.cyclePlayOrder() }
             Spacer(minLength: 0)
             MusicMacButton(symbol: "backward.fill", label: "Previous", size: 20, prominent: true, frame: 44) { music.previous() }
             Spacer(minLength: 0)
@@ -801,7 +801,7 @@ struct MusicGlassNowPlaying<Menu: View>: View {
             Spacer(minLength: 0)
             MusicMacButton(symbol: "forward.fill", label: "Next", size: 20, prominent: true, frame: 44) { music.next() }.disabled(!music.canAdvance)
             Spacer(minLength: 0)
-            MusicMacButton(symbol: music.activeRepeat.symbol, label: music.activeRepeat.label, size: 13, on: music.activeRepeat != .off, frame: 32) { music.cycleRepeat() }
+            MusicMacButton(symbol: "repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 13, on: music.activeListRepeat, frame: 32) { music.toggleListRepeat() }
                 .disabled(!music.offersRepeat)
         }
     }
@@ -1091,13 +1091,13 @@ struct MusicGlassPhone<Menu: View>: View {
                 Spacer()
                 menu.glassInk(ink).frame(width: 34, height: 34).contentShape(.rect).offset(y: -8)
             }
-            MusicNowPlayingLink(.album, track: music.track) {
+            MusicTrackLink(.album, track: music.track) {
                 Text(music.track?.title ?? "")
                     .font(.system(size: 26, weight: .bold))
                     .lineLimit(roomy ? 2 : 1).minimumScaleFactor(0.7)
                     .glassInk(ink)
             }
-            MusicNowPlayingLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
+            MusicTrackLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                 .font(.system(size: 16))
                 .glassInk(ink, secondary: true)
                 .padding(.top, 4)
@@ -1202,8 +1202,8 @@ struct MusicGlassPhone<Menu: View>: View {
 
     private func transport(_ music: MusicPlaybackSession) -> some View {
         HStack(spacing: 0) {
-            round("shuffle", label: "Shuffle", size: 15, on: music.shuffled, frame: 38) { music.toggleShuffle() }
-                .disabled((music.queue?.tracks.count ?? 0) < 2)
+            round(music.playOrder.symbol, label: music.playOrder.label, size: 15, on: music.playOrder != .inOrder, frame: 38) { music.cyclePlayOrder() }
+                .disabled(!music.changesPlayOrder)
             Spacer(minLength: 0)
             round("backward.fill", label: "Previous", size: 24, frame: 50) { music.previous() }
             Spacer(minLength: 0)
@@ -1211,7 +1211,7 @@ struct MusicGlassPhone<Menu: View>: View {
             Spacer(minLength: 0)
             round("forward.fill", label: "Next", size: 24, frame: 50) { music.next() }.disabled(!music.canAdvance)
             Spacer(minLength: 0)
-            round(music.activeRepeat.symbol, label: music.activeRepeat.label, size: 15, on: music.activeRepeat != .off, frame: 38) { music.cycleRepeat() }
+            round("repeat", label: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), size: 15, on: music.activeListRepeat, frame: 38) { music.toggleListRepeat() }
                 .disabled(!music.offersRepeat)
         }
     }

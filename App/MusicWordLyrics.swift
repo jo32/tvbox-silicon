@@ -73,6 +73,10 @@ struct MusicLyricRow: View {
     var translationOpacity: (lit: Double, dim: Double) = (0.7, 0.25)
     /// Inside Now Playing, whose word clock stops when the player closes (see MusicLyricText.followsPlayer).
     var followsPlayer = false
+    /// Words float up as they are sung, and long ones glow (MusicLyricText.floats).
+    var floats = false
+    /// Already sung, before the line being sung: drawn floated (MusicLyricText.sung).
+    var sung = false
 
     var body: some View {
         let scale: CGFloat = line.isBackground == true ? 0.72 : 1
@@ -84,7 +88,8 @@ struct MusicLyricRow: View {
         let lighted = active || !synced
         VStack(alignment: alignment.horizontal, spacing: 4) {
             MusicLyricText(line: line, fontSize: fontSize * scale, active: active, synced: synced,
-                           color: lit, music: music, alignment: alignment, followsPlayer: followsPlayer, dim: rest, highlight: look.highlight)
+                           color: lit, music: music, alignment: alignment, followsPlayer: followsPlayer, dim: rest, highlight: look.highlight,
+                           floats: floats, sung: sung)
             if showsRomanization, let romanization = line.romanization, !romanization.isEmpty {
                 Text(romanization)
                     .font(look.font(size: auxiliarySize * scale, weight: .medium))
@@ -164,6 +169,11 @@ struct MusicLyricText: View {
     /// The listener's word-by-word colour: the line being sung shows in `color` and the words sung turn this colour.
     /// Without one, the line is `color` faded and the words sung turn `color`, as before.
     var highlight: Color? = nil
+    /// Now Playing's lyrics (#7385), as in Music: each word floats up a little as it is sung and the line stays
+    /// lifted until it ends, and a long held word swells and glows. Off for the other places lyrics show.
+    var floats = false
+    /// With `floats`, a line already sung keeps its words up, as they were when it ended.
+    var sung = false
     @State private var width: CGFloat = 0
     @State private var drawing: MusicLyricDrawing?
 
@@ -216,7 +226,7 @@ struct MusicLyricText: View {
             let sweep = highlight?.resolve(in: context.environment).cgColor
             context.withCGContext { cg in
                 drawing.draw(in: cg, time: time, active: active,
-                             color: resolved.cgColor, dim: idle, sweep: sweep, reduceMotion: reduceMotion)
+                             color: resolved.cgColor, dim: idle, sweep: sweep, reduceMotion: reduceMotion, floats: floats, sung: sung)
             }
         }
     }
@@ -253,12 +263,26 @@ struct MusicLyricDrawing {
     private let rows: [Row]
     private let fragments: [Fragment]
     private let wordWidths: [CGFloat]
+    /// Words held long enough to glow when `floats` (`emphasizes`), worked out once.
+    private let emphasized: [Bool]
+    /// How far a sung word floats up, in ems (`floats`).
+    static let floatHeight: CGFloat = 0.05
+
+    /// A held note worth a glow: a second or longer, and for words in letters a short word (2 to 7 letters), as a long
+    /// one sung slowly is several notes, not one held. Chinese, Japanese and Korean syllables have no such limit.
+    static func emphasizes(_ word: MusicLyricWord) -> Bool {
+        guard word.endTime - word.time >= 1 else { return false }
+        let text = word.text.trimmingCharacters(in: .whitespaces)
+        let cjk = text.unicodeScalars.contains { $0.properties.isIdeographic || (0x3040...0x30FF).contains($0.value) || (0xAC00...0xD7AF).contains($0.value) }
+        return cjk || (2...7).contains(text.count)
+    }
 
     /// `font` is the listener's face (#4604); nil is the system's bold face, as before.
     init(line: MusicLyricLine, fontSize: CGFloat, width: CGFloat, alignment: MusicLyricAlignment = .leading, font: CTFont? = nil) {
         self.width = max(1, width)
         self.fontSize = fontSize
         words = line.words ?? []
+        emphasized = words.map(Self.emphasizes)
         let font = font ?? CTFontCreateUIFontForLanguage(.emphasizedSystem, fontSize, nil)
             ?? CTFontCreateWithName("Helvetica-Bold" as CFString, fontSize, nil)
         let text = NSAttributedString(string: line.text, attributes: [
@@ -353,7 +377,7 @@ struct MusicLyricDrawing {
     /// `dim` colours a line not being sung (default: `color` faded). With a `sweep` colour the line being sung shows in
     /// `color` and its words turn `sweep` as they are sung; without one it shows faded and they turn `color`, as before.
     func draw(in context: CGContext, time: Double, active: Bool, color: CGColor, dim idle: CGColor? = nil,
-              sweep: CGColor? = nil, reduceMotion: Bool) {
+              sweep: CGColor? = nil, reduceMotion: Bool, floats: Bool = false, sung: Bool = false) {
         context.saveGState()
         defer { context.restoreGState() }
         context.translateBy(x: 0, y: height)
@@ -362,8 +386,12 @@ struct MusicLyricDrawing {
         let faded = color.copy(alpha: color.alpha * 0.32) ?? color
         let dim = active ? (sweep == nil ? faded : color) : (idle ?? faded)
         let color = sweep ?? color
+        // Floating (Now Playing, #7385): sung words stay up, so a line already sung is drawn lifted as it was when
+        // its last word ended, and handing over to the next line moves nothing.
+        let floats = floats && !reduceMotion
         context.setTextDrawingMode(.fill)
         if !active {
+            if floats && sung { context.translateBy(x: 0, y: Self.floatHeight * fontSize) }
             context.setFillColor(dim)
             // Keep color glyph placement identical to the animated path at fractional row offsets.
             // CTLineDraw can rasterize emoji differently from CTRunDraw when a trailing row starts.
@@ -387,24 +415,48 @@ struct MusicLyricDrawing {
             let progress = word.progress(at: time)
             let row = rows[fragment.row]
             let baseline = height - row.top - row.ascent
-            // A short syllable rises and settles; a held note stays gently lifted. Both the
-            // dim and lit parts use this transform, so an unmoving copy never remains below.
             let duration = word.endTime - word.time
-            let ramp = min(0.22, duration * 0.3)
-            let phase = ramp > 0 ? max(0, min(1, min(time - word.time, word.endTime - time) / ramp)) : 0
-            let emphasis = reduceMotion ? 0 : CGFloat(phase * phase * (3 - 2 * phase))
-            let lift = emphasis * fontSize * 0.045
+            var lift: CGFloat = 0, emphasis: CGFloat = 0, swell: CGFloat = 0, glow: CGFloat = 0
+            if floats {
+                // Each word rises as it is sung, over a second or the word's length if longer, and stays up with the
+                // line. A long held word swells a little and glows while it is held, more for longer notes and most
+                // for a line's last word.
+                let rise = CGFloat(max(0, min(1, (time - word.time) / max(1, duration))))
+                lift = Self.floatHeight * fontSize * (1 - (1 - rise) * (1 - rise))
+                if emphasized[fragment.word] {
+                    let last = fragment.word == words.count - 1
+                    let held = sin(.pi * CGFloat(progress)) * CGFloat(min(1, (duration - 0.6) / 1.4)) * (last ? 1.3 : 1)
+                    emphasis = held
+                    swell = 0.05 * held
+                    glow = 0.55 * held
+                }
+            } else {
+                // A short syllable rises and settles; a held note stays gently lifted. Both the
+                // dim and lit parts use this transform, so an unmoving copy never remains below.
+                let ramp = min(0.22, duration * 0.3)
+                let phase = ramp > 0 ? max(0, min(1, min(time - word.time, word.endTime - time) / ramp)) : 0
+                emphasis = reduceMotion ? 0 : CGFloat(phase * phase * (3 - 2 * phase))
+                lift = emphasis * fontSize * 0.045
+                glow = 0.28 * emphasis
+            }
             context.saveGState()
             if fragment.clipLeft != nil || fragment.clipRight != nil {
                 let left = fragment.clipLeft.map { $0 + row.x } ?? -fontSize
                 let right = fragment.clipRight.map { $0 + row.x } ?? width + fontSize
                 context.clip(to: CGRect(x: left, y: -fontSize, width: max(0, right - left), height: height + fontSize * 2))
             }
+            if swell > 0 {
+                // Around the word's middle, so it grows in place; the sweep below is drawn in the same transform.
+                let middle = CGPoint(x: row.x + fragment.x + fragment.width / 2, y: baseline + lift + (row.ascent - row.descent) / 2)
+                context.translateBy(x: middle.x, y: middle.y)
+                context.scaleBy(x: 1 + swell, y: 1 + swell)
+                context.translateBy(x: -middle.x, y: -middle.y)
+            }
             context.textPosition = CGPoint(x: row.x, y: baseline + lift)
             context.setFillColor(progress >= 1 ? color : dim)
-            if emphasis > 0 {
-                context.setShadow(offset: .zero, blur: fontSize * 0.1,
-                                  color: color.copy(alpha: color.alpha * 0.28 * emphasis))
+            if emphasis > 0, glow > 0 {
+                context.setShadow(offset: .zero, blur: fontSize * (floats ? 0.22 : 0.1),
+                                  color: color.copy(alpha: color.alpha * glow) ?? color)
             }
             CTRunDraw(fragment.run, context, fragment.glyphRange)
             context.setShadow(offset: .zero, blur: 0, color: nil)

@@ -304,14 +304,19 @@ final class ScriptSession: @unchecked Sendable {
         return session
     }
 
+    /// A call that runs out of its time answers as QuickJS's own deadline does ("interrupted: the script did not finish
+    /// in time"), which callers read as a timeout ("took too long", MusicProviderError.timeout). It used to answer
+    /// "The script operation stopped", the same as a call its caller cancelled, so timeouts were never told apart.
     func evaluate(_ expression: String, within seconds: Double) async -> [String: JSONValue] {
         let stopped: [String: JSONValue] = ["error": .string("The script operation stopped")]
-        return await perform(seconds: seconds, stopped: stopped) { token in
+        let late: [String: JSONValue] = ["error": .string("interrupted: the script did not finish in time")]
+        return await perform(seconds: seconds, stopped: stopped, timedOut: late) { token in
             self.evaluate(expression, seconds: seconds, token: token) ?? stopped
         }
     }
 
-    private func perform<T: Sendable>(seconds: Double, stopped: T, _ body: @escaping (ScriptCancellation) -> T) async -> T {
+    /// `stopped` answers a call that was cancelled or whose session closed; `timedOut`, when given, one that ran out of time.
+    private func perform<T: Sendable>(seconds: Double, stopped: T, timedOut: T? = nil, _ body: @escaping (ScriptCancellation) -> T) async -> T {
         let token = ScriptCancellation(), scope = ScriptRequestScope()
         let id = UUID()
         guard token.pointer != nil, stateLock.withLock({
@@ -326,19 +331,20 @@ final class ScriptSession: @unchecked Sendable {
                 // The time allowed starts when the VM takes the call, not while it waits behind the session's
                 // other calls (as `tv_script_call` counts it).
                 scope.arm(seconds)
-                let expiry = DispatchWorkItem { if token.cancel() { scope.cancel() } }
+                let expiry = DispatchWorkItem { if token.cancel(timedOut: true) { scope.cancel() } }
                 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + max(0, seconds), execute: expiry)
                 defer { expiry.cancel() }
                 self.bridge.beginRequest(scope)
                 let result = body(token)
-                if scope.deadline.timeIntervalSinceNow <= 0 { token.cancel() }
+                if scope.deadline.timeIntervalSinceNow <= 0 { token.cancel(timedOut: true) }
                 let completed = token.finish()
                 if !completed { scope.cancel() }
                 if let script = self.script {
                     tv_script_operation_finish(script, token.pointer)
                 }
                 self.bridge.endRequest(scope)
-                return completed ? result : stopped
+                if completed { return result }
+                return token.timedOut ? timedOut ?? stopped : stopped
             }
         } onCancel: { if token.cancel() { scope.cancel() } }
     }
@@ -371,7 +377,9 @@ final class ScriptSession: @unchecked Sendable {
         let envelope = await evaluate("__tvbox.call(\(json), \(given))", within: 60)
         try Task.checkCancellation()
         if let value = envelope["value"]?.object { return value }
-        return ["error": .string(envelope["error"]?.string ?? "The script failed"), "errorCode": .string("script_error")]
+        let error = envelope["error"]?.string ?? "The script failed"
+        // A call that ran out of its time is a slow source, said as such (PluginFailure), not a script error.
+        return ["error": .string(error), "errorCode": .string(error.contains("did not finish in time") ? "source_timeout" : "script_error")]
     }
 
     private func evaluate(_ expression: String, seconds: Double, token: ScriptCancellation) -> [String: JSONValue]? {
@@ -402,12 +410,16 @@ private final class ScriptCancellation: @unchecked Sendable {
     private let lock = NSLock()
     private enum State { case active, cancelled, finished }
     private var state = State.active
+    private var late = false
     init() { pointer = tv_script_cancellation_create() }
     var isActive: Bool { lock.withLock { state == .active } }
-    @discardableResult func cancel() -> Bool {
+    /// Whether the operation was stopped by its deadline rather than by its caller or its session closing.
+    var timedOut: Bool { lock.withLock { late } }
+    @discardableResult func cancel(timedOut: Bool = false) -> Bool {
         lock.withLock {
             guard state == .active else { return false }
             state = .cancelled
+            late = timedOut
             tv_script_cancellation_cancel(pointer)
             return true
         }

@@ -104,7 +104,31 @@ public enum SearchTitleGroups {
         }
         guard let wanted = core(keyword), let found = core(title) else { return false }
         // A bare season number ("喜人奇妙夜3") is a season too, on either side (#6510).
-        return TitleMatch.withoutBareSeasonNumber(found) == TitleMatch.withoutBareSeasonNumber(wanted)
+        if TitleMatch.withoutBareSeasonNumber(found) == TitleMatch.withoutBareSeasonNumber(wanted) { return true }
+        // A code that names the work itself (#6693): searching "sivr-059" found nothing exact, though every
+        // copy was titled "SIVR-059 【VR】…" — case was never the problem (normalizing folds it), the words
+        // after the code were. The code is the work's identifier, so a title whose first token is exactly
+        // that code is the work searched for; a longer or shorter code ("SIVR-0599", "SIVR-06") is not.
+        guard isCode(wanted) else { return false }
+        return firstToken(title) == wanted
+    }
+
+    /// A work code, normalized: at least two letters then at least two digits, nothing else ("sivr059").
+    private static func isCode(_ normalized: String) -> Bool {
+        let letters = normalized.prefix { $0.isASCII && $0.isLetter }
+        let digits = normalized.dropFirst(letters.count)
+        return letters.count >= 2 && digits.count >= 2 && digits.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    /// A title's first token, normalized, past any bracketed note it opens with ("【VR】SIVR-059 …").
+    private static func firstToken(_ title: String) -> String {
+        var rest = Substring(title.trimmingCharacters(in: .whitespaces))
+        while let open = rest.first, "【[（(".contains(open),
+              let close = rest.firstIndex(where: { "】]）)".contains($0) }) {
+            rest = rest[rest.index(after: close)...].drop { $0.isWhitespace }
+        }
+        let token = rest.prefix { !$0.isWhitespace && !"【[（(】]）)".contains($0) }
+        return TitleMatch.normalize(String(token))
     }
 
     /// The work a title names: its core, normalized, with a season past the first kept apart (第二季 is another work to

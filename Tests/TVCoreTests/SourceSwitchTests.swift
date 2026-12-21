@@ -21,5 +21,13 @@ private func episodes(_ names: [String], flag: String = "线路一") -> [Episode
     // A film: the other copy's first file, even when it calls it something else.
     let film = episodes(["HD中字"])
     #expect(SourceSwitch.episode(for: film[0], among: film, in: episodes(["正片"], flag: "x"))?.name == "正片")
+    // Seasons named on both sides: S02E03 is the other copy's S02E03, not the S01E03 ahead of it.
+    let seasons = episodes(["S02E02", "S02E03", "S02E04"])
+    let mixed = episodes(["S01E03", "S02E03", "S03E03"], flag: "全季")
+    #expect(SourceSwitch.episode(for: seasons[1], among: seasons, in: mixed)?.name == "S02E03")
+    // No episode of the playing season: nothing, rather than the same number of another season.
+    #expect(SourceSwitch.episode(for: seasons[1], among: seasons, in: episodes(["S01E03"], flag: "一季")) == nil)
+    // The other copy names no seasons: the number alone still matches, as before.
+    #expect(SourceSwitch.episode(for: seasons[1], among: seasons, in: other)?.name == "EP03")
     #expect(SourceSwitch.episode(for: playing[0], among: playing, in: []) == nil)
 }

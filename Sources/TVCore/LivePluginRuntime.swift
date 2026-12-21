@@ -133,12 +133,105 @@ public actor LivePluginRuntime {
     }
 }
 
+/// A live plugin's `Host.storage`: short values in the app's preferences, as before, and long ones in a file of their own.
+/// tvOS stops an app whose preferences pass about 1 MB in all, and some plugins keep a whole channel list there (an
+/// M3U of over 1 MB): saving it stopped the Apple TV app as Live TV listed that plugin's channels, and since the
+/// preferences stayed that big, every launch after it at the app's first save of anything (#8059, #8064).
+public struct LivePluginStorage {
+    static let prefix = "livePluginStorage."
+    /// The longest value kept in the preferences, and the most one plugin keeps there in all.
+    static let valueLimit = 2 * 1024
+    static let totalLimit = 16 * 1024
+    let defaults: UserDefaults
+    let key: String
+    /// The plugin's own folder for long values, one file per name.
+    let folder: URL
+
+    init(id: String, defaults: UserDefaults = .standard, folder: URL? = nil) {
+        self.defaults = defaults
+        key = Self.prefix + id
+        self.folder = folder ?? LivePlugins.shared.folder.deletingLastPathComponent()
+            .appending(path: "LivePluginStorage", directoryHint: .isDirectory).appending(path: id, directoryHint: .isDirectory)
+    }
+
+    func get(_ name: String) -> String? {
+        if let value = defaults.dictionary(forKey: key)?[name] as? String { return value }
+        return try? String(contentsOf: file(name), encoding: .utf8)
+    }
+
+    /// Nil removes it.
+    func set(_ name: String, _ value: String?) {
+        var stored = defaults.dictionary(forKey: key) ?? [:]
+        let before = stored.count
+        stored.removeValue(forKey: name)
+        try? FileManager.default.removeItem(at: file(name))
+        if let value {
+            if value.utf8.count <= Self.valueLimit, Self.size(stored) + name.utf8.count + value.utf8.count <= Self.totalLimit {
+                stored[name] = value
+            } else {
+                write(value, name)
+            }
+        }
+        // Not written when the value went to a file and nothing changed here.
+        guard stored.count != before || stored[name] != nil else { return }
+        if stored.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(stored, forKey: key) }
+    }
+
+    /// At launch, before anything saves a preference: moves the long values earlier versions kept in the preferences to
+    /// their files. On an Apple TV whose preferences are already too big, saving any value is refused and stops the app,
+    /// so each plugin's entry is removed first, the biggest first, and only then its short values saved again. The
+    /// system may still refuse saves until it has written the smaller preferences, which can cost one more stop; the
+    /// launch after it starts normally (#8059, #8064).
+    public static func moveLongValuesAtLaunch() {
+        moveLongValues(in: .standard)
+    }
+
+    static func moveLongValues(in defaults: UserDefaults, folder: ((String) -> URL)? = nil) {
+        var changed: [(key: String, kept: [String: Any], size: Int)] = [], bytes = 0
+        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            guard let stored = value as? [String: Any] else { continue }
+            let id = String(key.dropFirst(prefix.count))
+            let storage = LivePluginStorage(id: id, defaults: defaults, folder: folder?(id))
+            var kept = stored
+            for (name, value) in stored {
+                guard let text = value as? String, text.utf8.count > valueLimit else { continue }
+                storage.write(text, name)
+                kept.removeValue(forKey: name)
+                bytes += text.utf8.count
+            }
+            guard kept.count != stored.count else { continue }
+            changed.append((key, kept, size(stored)))
+        }
+        guard !changed.isEmpty else { return }
+        for entry in changed.sorted(by: { $0.size > $1.size }) { defaults.removeObject(forKey: entry.key) }
+        for entry in changed where !entry.kept.isEmpty { defaults.set(entry.kept, forKey: entry.key) }
+        Diagnostics.shared.record(.warning, "plugins", "moved \(bytes) bytes of plugin storage out of the preferences")
+    }
+
+    fileprivate func write(_ value: String, _ name: String) {
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(value.utf8).write(to: file(name), options: .atomic)
+        } catch {
+            Diagnostics.shared.record(.warning, "plugins", "\(key) \(value.utf8.count) bytes not saved: \(error.localizedDescription)")
+        }
+    }
+
+    private func file(_ name: String) -> URL {
+        folder.appending(path: SHA256.hash(data: Data(name.utf8)).map { String(format: "%02x", $0) }.joined())
+    }
+
+    private static func size(_ stored: [String: Any]) -> Int {
+        stored.reduce(0) { $0 + $1.key.utf8.count + (($1.value as? String)?.utf8.count ?? 0) }
+    }
+}
+
 /// One plugin's JavaScript context. Everything that touches it runs on `queue`.
 final class LoadedLivePlugin: @unchecked Sendable {
     let id: String
     private let queue: DispatchQueue
     private let context: JSContext
-    private let storageKey: String
+    private let storage: LivePluginStorage
     private var calls: [Int: CheckedContinuation<JSONValue, Error>] = [:]
     private var nextCall = 1
     private var closed = false
@@ -150,10 +243,13 @@ final class LoadedLivePlugin: @unchecked Sendable {
     /// `Host.ws` sockets the plugin has open, by session ID. Touched on `queue`.
     private var sockets: [String: URLSessionWebSocketTask] = [:]
 
-    init(id: String, folder: URL) throws {
+    private let inspecting: Bool
+
+    init(id: String, folder: URL, inspecting: Bool = false) throws {
+        self.inspecting = inspecting
         self.id = id
         queue = DispatchQueue(label: "tvbox.liveplugin.\(id)")
-        storageKey = "livePluginStorage." + id
+        storage = LivePluginStorage(id: id)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -172,8 +268,11 @@ final class LoadedLivePlugin: @unchecked Sendable {
         var failure: Error?
         queue.sync {
             context.name = "LivePlugin \(id)"
-            context.exceptionHandler = { [id] _, exception in
-                Diagnostics.shared.record(.warning, "plugins", "\(id) uncaught \(exception?.toString() ?? "-")")
+            // Inspection needs the default handler, which leaves the thrown exception on the context.
+            if !inspecting {
+                context.exceptionHandler = { [id] _, exception in
+                    Diagnostics.shared.record(.warning, "plugins", "\(id) uncaught \(exception?.toString() ?? "-")")
+                }
             }
             install()
             context.evaluateScript(Self.prelude, withSourceURL: URL(string: "yingxia://host.js"))
@@ -266,6 +365,7 @@ final class LoadedLivePlugin: @unchecked Sendable {
 
         let async: @convention(block) (String, String, Int) -> Void = { [weak self] name, json, ticket in
             guard let self else { return }
+            guard !self.inspecting else { return }
             let args = (try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8)))?.array ?? []
             Task { [self] in
                 let result: (Bool, String)
@@ -302,18 +402,17 @@ final class LoadedLivePlugin: @unchecked Sendable {
             guard let data = Data(base64Encoded: Self.padded(text)), let decoded = String(data: data, encoding: .utf8) else { return encode(.string("")) }
             return encode(.string(decoded))
         case "storageGet":
-            let stored = UserDefaults.standard.dictionary(forKey: storageKey)?[string(0)] as? String
-            return encode(stored.map(JSONValue.string) ?? .null)
+            return encode(storage.get(string(0)).map(JSONValue.string) ?? .null)
         case "storageSet":
-            var stored = UserDefaults.standard.dictionary(forKey: storageKey) ?? [:]
-            if args.count > 1, case .null = args[1] { stored.removeValue(forKey: string(0)) } else { stored[string(0)] = string(1) }
-            UserDefaults.standard.set(stored, forKey: storageKey)
+            guard !inspecting else { return "null" }
+            if args.count > 1, case .null = args[1] { storage.set(string(0), nil) } else { storage.set(string(0), string(1)) }
             return "null"
         case "cookieHeader":
             // Only the plugin's own platform.
             let asked = string(0)
             return encode(.string(asked.isEmpty || asked == id ? cookie() : ""))
         case "seedCookies":
+            guard !inspecting else { return "null" }
             // [transaction, {name: value}, {domain}]
             guard args.count > 1, let values = args[1].object else { return encode(.object(["ok": .bool(false)])) }
             let domain = args.count > 2 ? args[2].object?["domain"]?.string ?? "" : ""

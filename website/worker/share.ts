@@ -2,8 +2,9 @@
 // served as static assets).
 //   /u/<person id>   someone's profile: what they recommend (with their notes) and what they watched lately
 //   /r/<id>          one recommendation: a film or show and the note that came with it
-// Data: yingxia-accounts (GET /v1/people/<id>, /v1/recommendations/<id>; private repo jo32/yingxia-accounts,
-// src/recommend.ts) and yingxia-tmdb (GET /v1/details, pictures through /v1/proxy/ so they load where TMDB's hosts
+//   /p/<id>          a playlist shared from the Music page: its songs, and a button that opens it in the app to import
+// Data: yingxia-accounts (GET /v1/people/<id>, /v1/recommendations/<id>, /v1/playlists/<id>; private repo
+// jo32/yingxia-accounts, src/recommend.ts and src/music.ts) and yingxia-tmdb (GET /v1/details, pictures through /v1/proxy/ so they load where TMDB's hosts
 // are blocked). Pages are kept at the edge for a few minutes, the TMDB details for a day.
 
 // ACCOUNTS_ORIGIN: only for local QA (.dev.vars), a yingxia-accounts test server instead of the live one.
@@ -61,6 +62,26 @@ const STRINGS = {
   movie: { en: "Film", ja: "映画", ko: "영화", "zh-Hant": "電影", "zh-Hans": "电影" },
   tv: { en: "Series", ja: "シリーズ", ko: "시리즈", "zh-Hant": "劇集", "zh-Hans": "剧集" },
   minutes: { en: "{n} min", ja: "{n}分", ko: "{n}분", "zh-Hant": "{n} 分鐘", "zh-Hans": "{n} 分钟" },
+  playlist: { en: "Playlist", ja: "プレイリスト", ko: "플레이리스트", "zh-Hant": "歌單", "zh-Hans": "歌单" },
+  playlistTitle: { en: "{title}, a playlist by {name}", ja: "{name}さんのプレイリスト「{title}」", ko: "{name}님의 플레이리스트 「{title}」", "zh-Hant": "{name} 分享的歌單《{title}》", "zh-Hans": "{name} 分享的歌单《{title}》" },
+  sharedBy: { en: "Shared by {name}", ja: "{name}さんが共有", ko: "{name}님이 공유", "zh-Hant": "{name} 分享", "zh-Hans": "{name} 分享" },
+  songCount: { en: "{n} songs", ja: "{n} 曲", ko: "{n}곡", "zh-Hant": "{n} 首歌", "zh-Hans": "{n} 首歌" },
+  openInApp: { en: "Open in Yingxia", ja: "映匣で開く", ko: "Yingxia에서 열기", "zh-Hant": "在映匣中打開", "zh-Hans": "在映匣中打开" },
+  importHint: {
+    en: "Open it in Yingxia on iPhone, iPad or Mac to import the songs. On Apple TV, paste this page's link under Music › Import Playlist.",
+    ja: "iPhone、iPad、Mac の映匣で開くと曲を読み込めます。Apple TV では、このページのリンクを「ミュージック › プレイリストを読み込む」に貼り付けてください。",
+    ko: "iPhone, iPad, Mac의 Yingxia에서 열면 곡을 가져올 수 있습니다. Apple TV에서는 이 페이지의 링크를 음악 › 플레이리스트 가져오기에 붙여 넣으세요.",
+    "zh-Hant": "在 iPhone、iPad 或 Mac 上用映匣打開，即可匯入這些歌曲。在 Apple TV 上，把本頁連結貼到「音樂 › 匯入歌單」。",
+    "zh-Hans": "在 iPhone、iPad 或 Mac 上用映匣打开，即可导入这些歌曲。在 Apple TV 上，把本页链接粘贴到“音乐 › 导入歌单”。",
+  },
+  musicCtaTitle: { en: "Listen with Yingxia.", ja: "映匣で、もっと聴こう。", ko: "Yingxia로 더 많이 들으세요.", "zh-Hant": "用映匣，聽更多。", "zh-Hans": "用映匣，听更多。" },
+  musicCtaText: {
+    en: "A free player for music and video on iPhone, iPad, Mac and Apple TV.",
+    ja: "iPhone、iPad、Mac、Apple TV のための無料の音楽・ビデオプレーヤー。",
+    ko: "iPhone, iPad, Mac, Apple TV를 위한 무료 음악·비디오 플레이어.",
+    "zh-Hant": "適用於 iPhone、iPad、Mac 與 Apple TV 的免費音樂與影片播放器。",
+    "zh-Hans": "适用于 iPhone、iPad、Mac 和 Apple TV 的免费音乐与视频播放器。",
+  },
 } satisfies Record<string, Record<Lang, string>>;
 type Key = keyof typeof STRINGS;
 
@@ -90,6 +111,8 @@ interface Profile {
   id: string; name: string; avatar: string | null; tier: string; memberSince: number | null; history?: boolean;
   watched: { count: number; items: Watched[] } | null; recommendations?: { count: number; items: Rec[] };
 }
+interface Song { title: string; artists: string[]; album?: string; duration?: number; artwork?: string }
+interface SharedPlaylist { id: string; name: string; count: number; tracks: Song[]; created: number; updated: number; person: Person }
 interface Details {
   mediaType: "movie" | "tv"; id: number; name: string; originalName?: string; overview?: string; year?: number; genres?: string[];
   runtime?: number; rating?: number; poster?: string; backdrop?: string; logo?: string; link?: string;
@@ -208,6 +231,25 @@ section h2{font-size:28px;font-weight:600;letter-spacing:-.02em;margin:0 0 18px}
 .gone img{width:72px;height:72px;margin:0 auto;border-radius:22%}
 .gone h1{margin:20px 0 8px;font-size:32px;font-weight:600}
 .gone p{margin:0 0 20px;color:var(--sub)}
+.pl{display:flex;gap:32px;align-items:flex-end;padding:12px 0 8px}
+.pl .art{width:220px;height:220px;flex:none;border-radius:20px;overflow:hidden;background:var(--card);box-shadow:0 18px 40px rgba(0,0,0,.18);display:grid;grid-template-columns:1fr 1fr}
+.pl .art img{width:100%;height:100%;object-fit:cover}
+.pl .art.one{grid-template-columns:1fr}
+.pl .kind{margin:0;color:var(--sub);font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.pl h1{margin:6px 0 10px;font-size:44px;line-height:1.08;font-weight:600;letter-spacing:-.03em;overflow-wrap:anywhere}
+.pl .byline{margin-top:0}
+.pl .facts{margin-top:10px;color:var(--sub);font-size:15px}
+.pl .row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:20px}
+.pl .hint{margin:12px 0 0;color:var(--sub);font-size:13px;max-width:520px}
+.songs{list-style:none;margin:40px 0 0;padding:0;border-top:1px solid var(--line)}
+.songs li{display:flex;gap:14px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.songs .n{width:28px;text-align:right;color:var(--sub);font-size:14px;font-variant-numeric:tabular-nums;flex:none}
+.songs img,.songs .ph{width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--card);flex:none}
+.songs .x{min-width:0;flex:1}
+.songs .t{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.songs .s{color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.songs .d{color:var(--sub);font-size:13px;font-variant-numeric:tabular-nums;flex:none}
+@media (max-width:720px){.pl{flex-direction:column;align-items:flex-start;gap:20px}.pl .art{width:180px;height:180px}.pl h1{font-size:32px}}
 footer{border-top:1px solid var(--line);color:var(--sub);font-size:12px;text-align:center;padding:20px}
 @media (max-width:720px){
   main{padding:16px 16px 56px}
@@ -284,8 +326,9 @@ function page(head: Head, body: string, status = 200) {
   });
 }
 
-function cta(lang: Lang, extra = "") {
-  return `<div class="cta"><img src="${ICON}" alt="" width="72" height="72"><h2${CJK_LANGS.has(lang) ? ' class="cjk"' : ""}>${esc(STRINGS.ctaTitle[lang])}</h2><p>${esc(STRINGS.ctaText[lang])}</p>
+function cta(lang: Lang, extra = "", music = false) {
+  const title = STRINGS[music ? "musicCtaTitle" : "ctaTitle"][lang], text = STRINGS[music ? "musicCtaText" : "ctaText"][lang];
+  return `<div class="cta"><img src="${ICON}" alt="" width="72" height="72"><h2${CJK_LANGS.has(lang) ? ' class="cjk"' : ""}>${esc(title)}</h2><p>${esc(text)}</p>
 <div class="row"><a class="btn big" href="${HOME[lang]}#install">${esc(STRINGS.getApp[lang])}</a>${extra}</div></div>`;
 }
 
@@ -387,6 +430,40 @@ ${cta(lang)}`;
   return page({ title: fill(STRINGS.profileTitle[lang], { name }), description: listed || facts, image, url: `${origin}/u/${id}`, lang }, body);
 }
 
+// ---- /p/<id> ---------------------------------------------------------------------------------------------------------
+
+const songTime = (seconds?: number) => (seconds ? `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}` : "");
+const https = (url?: string) => (url && /^https:\/\//.test(url) ? url : "");
+
+async function playlistPage(request: Request, id: string, lang: Lang): Promise<Response> {
+  const origin = new URL(request.url).origin;
+  let list: SharedPlaylist;
+  try { list = await getJSON(`${ACCOUNTS}/v1/playlists/${id}`); } catch (problem) { return gone(request, lang, problem instanceof Missing ? 404 : 502, problem instanceof Missing ? "gone" : "error"); }
+  const name = shownName(list.person.name, lang);
+  const covers = [...new Set(list.tracks.map((song) => https(song.artwork)).filter(Boolean))].slice(0, 4);
+  const art = covers.length >= 4 ? `<div class="art">${covers.map((url) => `<img src="${esc(url)}" alt="">`).join("")}</div>`
+    : covers.length ? `<div class="art one"><img src="${esc(covers[0])}" alt=""></div>` : `<div class="art one"><img src="${ICON}" alt=""></div>`;
+  // The app's own link: Music › Import Playlist with this page's address filled in (App/MusicPlaylistImportView.swift).
+  const open = `yingxia://music/import?url=${encodeURIComponent(`${origin}/p/${id}`)}`;
+  const byline = `<a class="byline" ${list.person.id ? `href="/u/${list.person.id}"` : ""}>${avatarHTML(list.person, 40, lang)}<span><strong>${esc(fill(STRINGS.sharedBy[lang], { name }))}</strong>${tierHTML(list.person.tier)}<span class="when">${esc(date(list.updated, lang))}</span></span></a>`;
+  const songs = list.tracks.map((song, index) => {
+    const line = [song.artists.join(" / "), song.album ?? ""].filter(Boolean).join(" · ");
+    const cover = https(song.artwork) ? `<img src="${esc(https(song.artwork))}" alt="" loading="lazy">` : `<span class="ph"></span>`;
+    return `<li><span class="n">${index + 1}</span>${cover}<div class="x"><div class="t">${esc(song.title)}</div>${line ? `<div class="s">${esc(line)}</div>` : ""}</div><span class="d">${esc(songTime(song.duration))}</span></li>`;
+  }).join("");
+  const body = `
+<div class="pl">${art}
+  <div><p class="kind">${esc(STRINGS.playlist[lang])}</p><h1>${esc(list.name)}</h1>${byline}
+    <div class="facts">${esc(fill(STRINGS.songCount[lang], { n: list.count }))}</div>
+    <div class="row"><a class="btn big" href="${esc(open)}">${esc(STRINGS.openInApp[lang])}</a></div>
+    <p class="hint">${esc(STRINGS.importHint[lang])}</p></div>
+</div>
+<ol class="songs">${songs}</ol>
+${cta(lang, "", true)}`;
+  const description = list.tracks.slice(0, 6).map((song) => song.title).join(" · ");
+  return page({ title: fill(STRINGS.playlistTitle[lang], { name, title: list.name }), description, image: covers[0] || `${origin}/og/${OG_IMAGE[lang]}.jpg`, url: `${origin}/p/${id}`, lang }, body);
+}
+
 // ---- Worker -----------------------------------------------------------------------------------------------------------
 
 export default {
@@ -394,7 +471,8 @@ export default {
     const url = new URL(request.url);
     const profile = /^\/u\/([0-9a-f]{24})\/?$/.exec(url.pathname);
     const rec = /^\/r\/([A-Za-z0-9]{10})\/?$/.exec(url.pathname);
-    if ((!profile && !rec) || (request.method !== "GET" && request.method !== "HEAD")) return env.ASSETS.fetch(request);
+    const playlist = /^\/p\/([A-Za-z0-9]{10})\/?$/.exec(url.pathname);
+    if ((!profile && !rec && !playlist) || (request.method !== "GET" && request.method !== "HEAD")) return env.ASSETS.fetch(request);
     if (env.ACCOUNTS_ORIGIN) ACCOUNTS = env.ACCOUNTS_ORIGIN;
     const lang = pickLang(request);
     // Kept per page and language; ?lang= and the Accept-Language header both lead to one key.
@@ -402,7 +480,8 @@ export default {
     const key = new Request(`${url.origin}${url.pathname.replace(/\/$/, "")}?lang=${lang}`);
     const kept = await cache.match(key);
     if (kept) return kept;
-    const response = profile ? await profilePage(request, profile[1], lang) : await recommendationPage(request, rec![1], lang);
+    const response = profile ? await profilePage(request, profile[1], lang)
+      : playlist ? await playlistPage(request, playlist[1], lang) : await recommendationPage(request, rec![1], lang);
     if (response.status === 200 || response.status === 404) await cache.put(key, response.clone());
     return response;
   },

@@ -36,7 +36,7 @@ public struct URLSessionMusicTransport: MusicTransport {
     public init(session: URLSession = .shared) { self.session = session }
 
     public func send(_ request: URLRequest, limit: Int) async throws -> MusicHTTPResponse {
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.httpBytes(for: ServerPass.signedIfOurs(request))
         guard let http = response as? HTTPURLResponse else { throw MusicProviderError.invalidResponse("not HTTP") }
         var body = Data()
         body.reserveCapacity(min(limit, max(0, Int(http.expectedContentLength))))

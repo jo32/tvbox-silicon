@@ -29,7 +29,7 @@ const T: Record<string, Row> = {
   "All Sources": ["すべてのソース", "모든 소스", "全部來源"],
   "Stop": ["停止", "정지", "停止"],
   "SPACE": ["スペース", "스페이스", "空格"],
-  "Version 1.8.55": ["バージョン 1.8.55", "버전 1.8.55", "版本 1.8.55"],
+  "Version 1.8.59": ["バージョン 1.8.59", "버전 1.8.59", "版本 1.8.59"],
 };
 
 const COL: Record<Exclude<Lang, "en">, number> = { ja: 0, ko: 1, "zh-Hant": 2 };

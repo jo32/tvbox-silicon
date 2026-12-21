@@ -22,14 +22,38 @@ CREATE TABLE IF NOT EXISTS matches (
   millis INTEGER NOT NULL,
   created INTEGER NOT NULL,
   expires INTEGER NOT NULL,
-  hits INTEGER NOT NULL DEFAULT 0
+  hits INTEGER NOT NULL DEFAULT 0,
+  variant TEXT NOT NULL DEFAULT '', -- prefetch | control: the PREFETCH_PERCENT canary (src/prefetch.ts); source-sample
+  category TEXT NOT NULL DEFAULT '', -- the source's category as sent
+  source TEXT NOT NULL DEFAULT '',   -- the source's key, when the request names the video
+  output_tokens INTEGER NOT NULL DEFAULT 0 -- of tokens, the model's output (Gemini candidates + thoughts)
 );
 CREATE INDEX IF NOT EXISTS matches_expires ON matches (expires);
 
 -- Agent runs per UTC day, against DAILY_RUNS.
 CREATE TABLE IF NOT EXISTS usage (
   day TEXT PRIMARY KEY,
-  runs INTEGER NOT NULL DEFAULT 0
+  runs INTEGER NOT NULL DEFAULT 0,
+  skipped INTEGER NOT NULL DEFAULT 0,        -- answered by skip.ts without the model
+  skipped_source INTEGER NOT NULL DEFAULT 0, -- answered by the per-source rule (shadow: would have been)
+  source_sampled INTEGER NOT NULL DEFAULT 0, -- would-be per-source skips sent to the model anyway
+  would_skip INTEGER NOT NULL DEFAULT 0,     -- SOURCE_SKIP=shadow: runs the per-source rule would have skipped,
+  would_skip_not_found INTEGER NOT NULL DEFAULT 0, -- by the model's answer,
+  would_skip_matched INTEGER NOT NULL DEFAULT 0,
+  would_skip_ambiguous INTEGER NOT NULL DEFAULT 0,
+  would_skip_tokens INTEGER NOT NULL DEFAULT 0     -- and their tokens
+);
+
+-- Model runs per source (the subscription's source key), for the per-source rule (src/source-skip.ts).
+CREATE TABLE IF NOT EXISTS source_stats (
+  source TEXT PRIMARY KEY,
+  source_name TEXT NOT NULL,
+  runs INTEGER NOT NULL DEFAULT 0,
+  matched INTEGER NOT NULL DEFAULT 0,
+  not_found INTEGER NOT NULL DEFAULT 0,
+  ambiguous INTEGER NOT NULL DEFAULT 0,
+  tokens INTEGER NOT NULL DEFAULT 0,
+  last INTEGER NOT NULL DEFAULT 0
 );
 
 -- Source videos found to be a TMDB work, for the reverse lookup (GET /v1/sources): one row per source video.
@@ -80,4 +104,36 @@ CREATE TABLE IF NOT EXISTS douban_tmdb (
   kind TEXT NOT NULL,
   tmdb TEXT,
   checked INTEGER NOT NULL
+);
+
+-- Server pass (src/attest.ts, src/attest-routes.ts): App Attest keys, and soft-mode counts of what requests carried.
+CREATE TABLE IF NOT EXISTS attest_keys (
+  key_id TEXT PRIMARY KEY,      -- base64 SHA-256 of the key's public point (Apple's key ID)
+  public_key TEXT NOT NULL,     -- base64 SPKI, for later assertions
+  app_id TEXT NOT NULL,         -- team.bundle Apple certified it for
+  environment TEXT NOT NULL,    -- production | development
+  counter INTEGER NOT NULL,     -- last assertion counter
+  created INTEGER NOT NULL,
+  seen INTEGER NOT NULL
+);
+
+-- Sampled request counts (n already scaled by ATTEST_LOG_SAMPLE). pass: absent | none:<why> | ok:<env>:<bundle> | bad | expired.
+CREATE TABLE IF NOT EXISTS attest_stats (
+  day TEXT NOT NULL,
+  route TEXT NOT NULL,
+  pass TEXT NOT NULL,
+  bundle TEXT NOT NULL,
+  name TEXT NOT NULL,
+  ua TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (day, route, pass, bundle, name, ua)
+);
+
+-- Attest/assert outcomes per day: ok:<env>, or the reason it was refused (app-id:<hash>, chain, nonce…).
+CREATE TABLE IF NOT EXISTS attest_events (
+  day TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  result TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (day, kind, result)
 );

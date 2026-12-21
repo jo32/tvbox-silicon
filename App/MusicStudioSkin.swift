@@ -72,10 +72,10 @@ struct MusicStudioNowPlaying<Menu: View>: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
-                    MusicNowPlayingLink(.album, track: music.track) {
+                    MusicTrackLink(.album, track: music.track) {
                         Text(music.track?.title ?? "").font(.system(size: 17, weight: .semibold)).lineLimit(1)
                     }
-                    MusicNowPlayingLink(.artist, track: music.track) { Text(MusicSkinParts.byline(music.track)).lineLimit(1) }
+                    MusicBylineLinks(track: music.track)
                         .font(.system(size: 13)).foregroundStyle(Studio.grey)
                 }
                 Spacer(minLength: 16)
@@ -100,13 +100,13 @@ struct MusicStudioNowPlaying<Menu: View>: View {
     private func modes(_ music: MusicPlaybackSession) -> some View {
         let upcoming = MusicSkinParts.upcoming(music)
         return HStack(spacing: 12) {
-                modeCard(symbol: "shuffle", title: L10n.text("Shuffle"), on: music.shuffled,
+                modeCard(symbol: music.playOrder.symbol, title: music.playOrder.label, on: music.playOrder != .inOrder,
                          big: upcoming.first?.element.title ?? L10n.text("Nothing Up Next"),
                          foot: upcoming.first.map { [$0.element.artistLine, $0.element.duration.map(MusicTime.text)].compactMap { $0 }.joined(separator: " · ") } ?? "",
-                         enabled: (music.queue?.tracks.count ?? 0) > 1, open: { showsQueue = true }) { music.toggleShuffle() }
-                modeCard(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
-                         big: music.activeRepeat.label, foot: MusicCount.songs(music.queue?.tracks.count ?? 0),
-                         enabled: music.offersRepeat) { music.cycleRepeat() }
+                         enabled: music.changesPlayOrder, open: { showsQueue = true }) { music.cyclePlayOrder() }
+                modeCard(symbol: "repeat", title: L10n.text("Repeat"), on: music.activeListRepeat,
+                         big: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), foot: MusicCount.songs(music.queue?.tracks.count ?? 0),
+                         enabled: music.offersRepeat) { music.toggleListRepeat() }
         }
     }
 
@@ -881,10 +881,10 @@ struct MusicStudioPhone<Menu: View>: View {
         HStack(spacing: 10) {
             if let close { knob("chevron.down", label: "Close", action: close) }
             VStack(alignment: .leading, spacing: 2) {
-                MusicNowPlayingLink(.album, track: music.track) {
+                MusicTrackLink(.album, track: music.track) {
                     Text(music.track?.title ?? "").font(.system(size: 16, weight: .semibold)).lineLimit(1)
                 }
-                MusicNowPlayingLink(.artist, track: music.track) { Text(MusicSkinParts.byline(music.track)).lineLimit(1) }
+                MusicBylineLinks(track: music.track)
                     .font(.system(size: 12)).foregroundStyle(Studio.grey)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -929,10 +929,10 @@ struct MusicStudioPhone<Menu: View>: View {
     private func modes(_ music: MusicPlaybackSession) -> some View {
         let next = MusicSkinParts.upcoming(music).first?.element
         return HStack(spacing: 10) {
-            mode(symbol: "shuffle", title: L10n.text("Shuffle"), on: music.shuffled, detail: next?.title ?? L10n.text("Nothing Up Next"),
-                 enabled: (music.queue?.tracks.count ?? 0) > 1) { music.toggleShuffle() }
-            mode(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
-                 detail: music.activeRepeat.label, enabled: music.offersRepeat) { music.cycleRepeat() }
+            mode(symbol: music.playOrder.symbol, title: music.playOrder.label, on: music.playOrder != .inOrder, detail: next?.title ?? L10n.text("Nothing Up Next"),
+                 enabled: music.changesPlayOrder) { music.cyclePlayOrder() }
+            mode(symbol: "repeat", title: L10n.text("Repeat"), on: music.activeListRepeat,
+                 detail: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), enabled: music.offersRepeat) { music.toggleListRepeat() }
         }
     }
 
@@ -1010,11 +1010,11 @@ struct MusicStudioTV: View {
                 .frame(height: 210)
                 .padding(.top, 14)
             HStack(spacing: 12) {
-                modeCard(symbol: "shuffle", title: L10n.text("Shuffle"), on: music.shuffled,
+                modeCard(symbol: music.playOrder.symbol, title: music.playOrder.label, on: music.playOrder != .inOrder,
                          big: upcoming.first?.element.title ?? L10n.text("Nothing Up Next"),
                          foot: upcoming.first?.element.artistLine ?? "")
-                modeCard(symbol: music.activeRepeat.symbol, title: L10n.text("Repeat"), on: music.activeRepeat != .off,
-                         big: music.activeRepeat.label, foot: MusicCount.songs(music.queue?.tracks.count ?? 0))
+                modeCard(symbol: "repeat", title: L10n.text("Repeat"), on: music.activeListRepeat,
+                         big: L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"), foot: MusicCount.songs(music.queue?.tracks.count ?? 0))
             }
             .frame(height: 92)
             .padding(.top, 14)

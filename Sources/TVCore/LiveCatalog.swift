@@ -280,7 +280,7 @@ public enum LiveCatalog {
             // Relays made for Android TVBox can refuse other clients.
             request.setValue(HTTPClient.subscriptionUserAgent, forHTTPHeaderField: "User-Agent")
             channel.headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-            guard let (bytes, response) = try? await session.bytes(for: request) else { return channel }
+            guard let (bytes, response) = try? await session.httpBytes(for: request) else { return channel }
             bytes.task.cancel() // A live stream's body never ends.
             guard let http = response as? HTTPURLResponse, (300..<400).contains(http.statusCode),
                   let location = http.value(forHTTPHeaderField: "Location"),

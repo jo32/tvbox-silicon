@@ -147,7 +147,7 @@ private func defaults() throws -> (UserDefaults, String) {
     #expect(!keys.contains(SourceFolders.key(second.sites[0], origin: second.origin)))
 }
 
-@Test func groupsOfTheViewersOwnTakeTheirSourcesOutOfTheirSubscriptions() throws {
+@Test func groupsOfTheViewersOwnListSourcesThatStayInTheirSubscriptions() throws {
     let first = try document("https://one.example/a.json", keys: ["single"])
     let second = try document("https://two.example/b.json", keys: ["keep", "filed", "pinned"])
     let merged = try #require(Subscription.merge([first, second]))
@@ -158,21 +158,26 @@ private func defaults() throws -> (UserDefaults, String) {
     let documents = ["https://one.example/a.json": first, "https://two.example/b.json": second]
     let site = { (key: String) in merged.sites.first { $0.sourceKey == key }! }
     let key = { (site: Site) in SourceFolders.key(site, origin: merged.origin) }
-    // Moved in in this order; the pinned source leaves Pinned for the group, pin kept (#5187).
+    // Added in this order. Like a playlist: each source stays where it was too (Pinned, its subscription).
     let folder = SourceFolder(id: "g", name: "Mine", keys: [key(site("filed")), key(site("single")), key(site("pinned"))])
     let groups = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: merged.origin, mergedSites: merged.sites,
                                    pinOrder: [site("pinned")], userHidden: { _ in false }, includeHidden: false, jarURL: nil,
                                    folders: [folder], folderKey: key)
-    // One's only source went into the group, so One has no group of its own.
-    #expect(groups.map(\.id) == [SourceGroup.folderID("g"), "https://two.example/b.json"])
-    #expect(groups[0].title == "Mine")
-    #expect(groups[0].folderID == "g")
-    #expect(groups[0].sites.map(\.sourceKey) == ["filed", "single", "pinned"])
-    #expect(groups[1].sites.map(\.sourceKey) == ["keep"])
+    #expect(groups.map(\.id) == ["pinned", SourceGroup.folderID("g"), "https://one.example/a.json", "https://two.example/b.json"])
+    #expect(groups[0].sites.map(\.sourceKey) == ["pinned"])
+    #expect(groups[1].title == "Mine")
+    #expect(groups[1].folderID == "g")
+    #expect(groups[1].sites.map(\.sourceKey) == ["filed", "single", "pinned"])
+    #expect(groups[2].sites.map(\.sourceKey) == ["single"])
+    #expect(Set(groups[3].sites.map(\.sourceKey)) == ["keep", "filed"])
+    // Watch Now's row takes each source once.
+    let row = SourceGroups.homeRow(pinned: [site("pinned")], builtIn: [], groups: groups)
+    #expect(row.count == Set(row.map(\.id)).count)
+    #expect(Set(row.map(\.sourceKey)) == ["pinned", "filed", "single", "keep"])
     let includingHidden = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: merged.origin,
                                             mergedSites: merged.sites, pinOrder: [site("pinned")], userHidden: { _ in false },
                                             includeHidden: true, jarURL: nil, folders: [folder], folderKey: key)
-    #expect(!includingHidden.contains { $0.id == first.origin.absoluteString })
+    #expect(includingHidden.contains { $0.id == "https://one.example/a.json" })
 
     // A hidden source leaves the group for Hidden, like any other.
     let hiding = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: merged.origin, mergedSites: merged.sites,
@@ -187,4 +192,44 @@ private func defaults() throws -> (UserDefaults, String) {
                                     pinOrder: [], userHidden: { _ in false }, includeHidden: false, jarURL: nil,
                                     folders: [folder], folderKey: key)
     #expect(!removed.contains { $0.folderID == "g" })
+}
+
+@Test func sourceFolderCountsDropDeletedSubscriptionsAndRemovedSites() throws {
+    let original = try document("https://one.example/a", keys: ["same", "gone"])
+    let updated = try document(original.origin.absoluteString, keys: ["same"])
+    let removed = try document("https://two.example/b", keys: ["same"])
+    let kept = SourceFolders.key(original.sites[0], origin: original.origin)
+    let gone = SourceFolders.key(original.sites[1], origin: original.origin)
+    let deleted = SourceFolders.key(removed.sites[0], origin: removed.origin)
+    let folder = SourceFolder(name: "Mine", keys: [kept, gone, deleted])
+    let entry = SubscriptionEntry(address: updated.origin.absoluteString, enabled: true)
+    let members = SourceFolders.memberKeys(in: [folder], merged: Subscription.merge([updated]), entries: [entry],
+                                           documents: [entry.address: updated])
+    #expect(members[folder.id] == [kept])
+    let empty = SourceFolders.memberKeys(in: [folder], merged: nil, entries: [], documents: [:])
+    #expect(empty[folder.id] == [])
+}
+
+@Test func sourceFolderCountsIncludeOffAndHiddenMembersOnce() throws {
+    let on = try document("https://one.example/a", keys: ["visible", "hidden"])
+    let off = try document("https://two.example/b", keys: ["same", "available"])
+    let entries = [SubscriptionEntry(address: on.origin.absoluteString, enabled: true),
+                   SubscriptionEntry(address: off.origin.absoluteString, enabled: false)]
+    let documents = [entries[0].address: on, entries[1].address: off]
+    let key = { (site: Site) in SourceFolders.key(site, origin: on.origin) }
+    let filedOff = SourceFolders.key(off.sites[0], origin: off.origin)
+    let folder = SourceFolder(name: "Mine", keys: on.sites.map(key) + [filedOff])
+    let other = SourceFolder(name: "Other", keys: [filedOff])
+    let merged = try #require(Subscription.merge([on]))
+    let groups = SourceGroups.make(entries: entries, documents: documents, builtIns: [], builtInOrigin: merged.origin,
+                                   mergedSites: merged.sites, pinOrder: [], userHidden: { $0.key == "hidden" },
+                                   includeHidden: false, jarURL: nil, folders: [folder], folderKey: key)
+    #expect(groups.first { $0.folderID == folder.id }?.sites.map(\.key) == ["visible"])
+    let members = SourceFolders.memberKeys(in: [folder, other], merged: merged, entries: entries, documents: documents)
+    #expect(members[folder.id] == Set(folder.keys))
+    #expect(members[other.id] == [])
+    let allOff = SourceFolders.memberKeys(in: [folder], merged: nil, entries: [entries[1]], documents: documents)
+    #expect(allOff[folder.id] == [filedOff])
+    let available = off.sites.filter { !(allOff[folder.id] ?? []).contains(SourceFolders.key($0, origin: off.origin)) }
+    #expect(available.map(\.key) == ["available"])
 }

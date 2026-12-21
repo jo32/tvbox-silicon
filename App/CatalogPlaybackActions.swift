@@ -57,6 +57,9 @@ struct CatalogPlaybackActions: View {
 struct CatalogPlaybackItems<Middle: View>: View {
     let channel: Channel
     let session: PlaybackSession
+    /// Rows of the player panel's Episodes page (`PlayerPanel`): the precache choices as pickers with their value,
+    /// and the chapters as a list, rather than submenus.
+    var list = false
     @ViewBuilder var middle: () -> Middle
     @Environment(Store.self) private var store
 
@@ -72,7 +75,18 @@ struct CatalogPlaybackItems<Middle: View>: View {
                     }
                     // Submenus with their titles and the current choice: inline, a menu showed only "50 MB" and
                     // "50%" rows with nothing saying what they were (12-02).
-                    if store.precacheNext {
+                    if store.precacheNext && list {
+                        Picker(selection: Binding(get: { store.precacheMinutes }, set: { store.precacheMinutes = $0 })) {
+                            ForEach(StreamPrecache.minuteChoices, id: \.self) { minutes in Text(L10n.text("%lld min", minutes)).tag(minutes) }
+                        } label: { Label(L10n.text("Precache Size"), menuIcon: "internaldrive") }
+                        .pickerStyle(.menu)
+                        Picker(selection: Binding(get: { store.precacheProgress }, set: { store.precacheProgress = $0 })) {
+                            ForEach(Store.precacheProgressOptions, id: \.self) { percent in
+                                Text(L10n.text("When %@ has played", "\(percent)%")).tag(percent)
+                            }
+                        } label: { Label(L10n.text("Start Precaching"), menuIcon: "clock") }
+                        .pickerStyle(.menu)
+                    } else if store.precacheNext {
                         Menu {
                             // In minutes of video (#4166), as the episode playing reads them; its own size isn't known yet.
                             Picker(L10n.text("Precache Size"), selection: Binding(get: { store.precacheMinutes }, set: { store.precacheMinutes = $0 })) {
@@ -99,7 +113,20 @@ struct CatalogPlaybackItems<Middle: View>: View {
                 }
             }
             middle()
-            if !session.chapters.isEmpty {
+            if !session.chapters.isEmpty && list {
+                Section(L10n.text("Chapters")) {
+                    ForEach(Array(session.chapters.enumerated()), id: \.offset) { _, chapter in
+                        Button { session.jump(to: chapter.start) } label: {
+                            HStack {
+                                Text(chapter.title).foregroundStyle(.primary)
+                                Spacer(minLength: 8)
+                                Text(EpisodeSkipSettings.formatTime(chapter.start)).monospacedDigit().foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("player.chapters")
+            } else if !session.chapters.isEmpty {
                 Menu {
                     ForEach(Array(session.chapters.enumerated()), id: \.offset) { _, chapter in
                         Button { session.jump(to: chapter.start) } label: {
@@ -142,6 +169,8 @@ extension CatalogPlaybackItems where Middle == EmptyView {
 struct PlayerQualityItems: View {
     let channel: Channel
     let session: PlaybackSession
+    /// On the player panel's page (`PlayerPanel`) each picker is a list of its own, with no divider between.
+    var list = false
     @Environment(Store.self) private var store
 
     static func offered(_ channel: Channel, _ session: PlaybackSession) -> Bool {
@@ -158,7 +187,7 @@ struct PlayerQualityItems: View {
             .accessibilityIdentifier("player.sourceQuality")
         }
         if session.qualities.count > 1 {
-            if channel.qualities.count > 1 { Divider() }
+            if channel.qualities.count > 1 && !list { Divider() }
             QualityPicker(session: session)
         }
     }

@@ -193,9 +193,9 @@ struct MangaSourceBrowse: View {
     }
 
     #if !os(tvOS)
-    /// As Watch Now's Recommendations: a heading, then the source as a glass capsule that opens its categories and a
-    /// switch beside it for another source; a source with several explore pages lists them under it. Until the source
-    /// answers it has its installed name and the switch.
+    /// As the Music page's source bar: a heading, then the source's name as a glass capsule (its chevron opens the
+    /// categories), the round switch beside it for another source, and Search This Source at the end. A source with
+    /// several explore pages lists them under it. Until the source answers it has its installed name and the switch.
     private var phoneHeader: some View {
         let hasCategories = info.map { !$0.categoryParts.isEmpty || !$0.rankingOptions.isEmpty } ?? false
         return VStack(alignment: .leading, spacing: 10) {
@@ -215,19 +215,24 @@ struct MangaSourceBrowse: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .layoutPriority(1)
                 .accessibilityIdentifier("manga.source.open")
+                MangaSourceSwitch()
+                Spacer(minLength: 8)
                 // Search this source alone, not every installed one (#4098).
                 Button { openRoute?(Route { AnyView(MangaSourceSearchView(source: source)) }) } label: {
                     Image(systemName: "magnifyingglass").font(.subheadline.weight(.semibold))
                         .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
-                        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
-                        .contentShape(Capsule())
+                        .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Circle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(L10n.text("Search This Source"))
                 .accessibilityIdentifier("manga.source.search")
+                #if os(macOS)
+                .help(L10n.text("Search This Source"))
+                #endif
                 .disabled(info == nil)
-                MangaSourceSwitch()
             }
             if let info, info.explore.count > 1 {
                 SourceStrip(items: orderedExplore(info).map { .init(id: "\($0.offset)", name: info.text($0.element.title),
@@ -370,15 +375,21 @@ struct MangaJumpView: View {
 struct MangaCategoriesView: View {
     let source: String
     @State private var info: MangaSourceInfo?
+    @State private var failure: String?
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
                 if let info {
+                    // A part with nothing in it (a loader that found nothing) shows no lone heading.
+                    let parts = info.categoryParts.filter { !$0.categories.isEmpty }
                     if !info.rankingOptions.isEmpty {
                         RouteLink { MangaRankingView(source: source) } label: { Label(L10n.text("Ranking"), systemImage: "chart.bar.fill") }
                             .controlButton().padding(.horizontal, Layout.gutter)
                     }
-                    ForEach(Array(info.categoryParts.enumerated()), id: \.offset) { _, part in
+                    if parts.isEmpty, info.rankingOptions.isEmpty {
+                        EmptyResults(symbol: "square.grid.2x2", title: L10n.text("No Results"), message: L10n.text("This source lists no categories."))
+                    }
+                    ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
                             if !part.name.isEmpty { SectionHeader(title: info.text(part.name)) }
                             MangaFlow(spacing: 10) {
@@ -395,6 +406,10 @@ struct MangaCategoriesView: View {
                         .padding(.horizontal, Layout.gutter)
                         .tvFocusSection()
                     }
+                } else if let failure {
+                    // A source that fails to start says so, instead of a spinner that never ends.
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: failure,
+                                 action: L10n.text("Try Again")) { Task { await load() } }
                 } else { ProgressView().frame(maxWidth: .infinity).padding(40) }
             }
             .padding(.vertical, Layout.gutter)
@@ -402,11 +417,18 @@ struct MangaCategoriesView: View {
         }
         .background { Backdrop() }
         .screenTitle(info.map { $0.text($0.categoryTitle ?? "") }.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Categories"))
-        .task { if info == nil { info = try? await MangaRuntime.shared.info(source) } }
+        .task { if info == nil { await load() } }
+    }
+
+    private func load() async {
+        failure = nil
+        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
     }
 }
 
-/// Option chips of a source (sort order, time range), one row per option.
+/// Option chips of a source (sort order, time range, tags), one row per option. A select holds one
+/// value; a multi-select holds several, kept in `values` as the JSON array string Venera passes to
+/// `load`, so the runtime arguments stay plain strings either way.
 struct MangaOptionRows: View {
     let options: [MangaSourceInfo.Option]
     let info: MangaSourceInfo
@@ -417,8 +439,8 @@ struct MangaOptionRows: View {
             ChipRow {
                 HStack(spacing: 10) {
                     ForEach(option.choices, id: \.value) { choice in
-                        Chip(title: info.text(choice.text), selected: values.indices.contains(index) && values[index] == choice.value) {
-                            if values.indices.contains(index) { values[index] = choice.value }
+                        Chip(title: info.text(choice.text), selected: isSelected(index, option, choice.value)) {
+                            pick(index, option, choice.value)
                         }
                     }
                 }
@@ -427,27 +449,62 @@ struct MangaOptionRows: View {
             .tvFocusSection()
         }
         #else
-        // As a source's category filters on Watch Now: one glass "Sort: Popular" chip per option, each a menu.
-        if !options.isEmpty {
+        // Selects as a source's category filters on Watch Now: one glass "Sort: Popular" chip per
+        // option, each a menu. A multi-select needs toggles, not a menu, so it gets a chip flow.
+        if options.contains(where: { !$0.isMultiSelect }) {
             CategoryFilterBar(filters: filters, choices: Dictionary(uniqueKeysWithValues: values.enumerated().map { ("\($0.offset)", $0.element) })) { next in
-                for index in options.indices where values.indices.contains(index) {
+                for index in options.indices where values.indices.contains(index) && !options[index].isMultiSelect {
                     if let value = next["\(index)"] { values[index] = value }
                 }
             }
             .padding(.horizontal, Layout.gutter)
         }
+        ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+            if option.isMultiSelect {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !option.label.isEmpty {
+                        Text(info.text(option.label)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    MangaFlow(spacing: 10) {
+                        ForEach(option.choices, id: \.value) { choice in
+                            Chip(title: info.text(choice.text), selected: isSelected(index, option, choice.value)) {
+                                pick(index, option, choice.value)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, Layout.gutter)
+            }
+        }
         #endif
     }
 
+    private func isSelected(_ index: Int, _ option: MangaSourceInfo.Option, _ value: String) -> Bool {
+        guard values.indices.contains(index) else { return false }
+        return option.isMultiSelect ? MangaSourceInfo.Option.decodeMulti(values[index]).contains(value) : values[index] == value
+    }
+
+    private func pick(_ index: Int, _ option: MangaSourceInfo.Option, _ value: String) {
+        guard values.indices.contains(index) else { return }
+        if option.isMultiSelect {
+            var picked = MangaSourceInfo.Option.decodeMulti(values[index])
+            if let at = picked.firstIndex(of: value) { picked.remove(at: at) } else { picked.append(value) }
+            // Keep the script's own order, so the same picks always send the same string.
+            values[index] = MangaSourceInfo.Option.encodeMulti(option.choices.map(\.value).filter { picked.contains($0) })
+        } else {
+            values[index] = value
+        }
+    }
+
     private var filters: [CategoryFilter] {
-        options.enumerated().map { index, option in
+        options.enumerated().filter { !$0.element.isMultiSelect }.map { index, option in
             CategoryFilter(key: "\(index)", name: info.text(option.label),
                            options: option.choices.map { CategoryFilter.Option(name: info.text($0.text), value: $0.value) },
                            initial: option.defaultValue ?? option.choices.first?.value)
         }
     }
 
-    static func defaults(_ options: [MangaSourceInfo.Option]) -> [String] { options.map { $0.defaultValue ?? $0.choices.first?.value ?? "" } }
+    static func defaults(_ options: [MangaSourceInfo.Option]) -> [String] { options.map(\.defaultOptionValue) }
 }
 
 struct MangaCategoryComicsView: View {
@@ -536,20 +593,71 @@ struct MangaRankingView: View {
 
 // MARK: - Search
 
-/// Searches every installed source at once: one shelf per source, best first.
+/// Searches every installed source and shows one combined list. Each card keeps its source name as its caption, so
+/// hits from different sources stay distinguishable; the sources are asked independently, so a slow or failing one
+/// never holds back the others.
 struct MangaSearchView: View {
     @State private var store = MangaStore.shared
     @State private var query = ""
     @State private var submitted = ""
+    @State private var attempt = 0
+    @State private var comics: [MangaComic] = []
+    @State private var failures: [(name: String, message: String)] = []
+    @State private var searched = 0
+    @State private var total = 0
+    @State private var loading = false
+    @State private var loadedID: String?
+    @State private var generation = 0
+
+    private var searchID: String { "\(submitted)|\(attempt)" }
+    private var allFailed: Bool { total > 0 && searched >= total && comics.isEmpty && failures.count == total }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
                 if submitted.isEmpty {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Comics"),
                                  message: L10n.text("Searches all %d installed sources.", store.sources.count))
+                } else if store.sources.isEmpty {
+                    EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
+                                 message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                 } else {
-                    ForEach(store.sources) { source in
-                        MangaSearchShelf(source: source, keyword: submitted)
+                    if !failures.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(L10n.text("Search failed"), systemImage: "exclamationmark.triangle")
+                            Text(failures.map { "\($0.name): \($0.message)" }.joined(separator: "\n"))
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.callout).lineLimit(3)
+                        .padding(.horizontal, Layout.gutter)
+                        .accessibilityIdentifier("manga.search.failures")
+                    }
+                    if comics.isEmpty {
+                        if loading {
+                            VStack(spacing: 10) {
+                                ProgressView()
+                                Text(L10n.text("Searching %@ of %@ sources", "\(searched)", "\(total)"))
+                                    .font(.callout).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity).padding(.top, 60)
+                        } else if allFailed {
+                            EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"),
+                                         message: L10n.text("Search failed"), action: L10n.text("Try Again")) { retry() }
+                        } else {
+                            EmptyResults(symbol: "books.vertical", title: L10n.text("No Comics"),
+                                         message: L10n.text("No results"))
+                        }
+                    } else {
+                        LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+                            ForEach(comics) { comic in
+                                MangaComicLink(comic: comic, showsSource: true)
+                            }
+                        }
+                        .padding(.horizontal, Layout.gutter)
+                        .accessibilityIdentifier("manga.search.results")
+                        if loading {
+                            ProgressView().frame(maxWidth: .infinity).padding(24)
+                        }
                     }
                 }
             }
@@ -558,19 +666,93 @@ struct MangaSearchView: View {
         }
         .background { Backdrop() }
         .catalogSearchable(text: $query, prompt: L10n.text("Comic title or author"))
-        .onSearchSubmit { submitted = query.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .onSearchSubmit { submit(force: true) }
         #if os(tvOS)
         // The tvOS keyboard has no return key that submits: search as the text settles.
         .task(id: query) {
             try? await Task.sleep(for: .milliseconds(900))
-            if !Task.isCancelled { submitted = query.trimmingCharacters(in: .whitespacesAndNewlines) }
+            if !Task.isCancelled { submit() }
         }
         #endif
         .screenTitle(L10n.text("Search Comics"))
-        .task {
+        .task(id: searchID) {
             #if DEBUG
-            if let text = UserDefaults.standard.string(forKey: "qaMangaQuery"), submitted.isEmpty { query = text; submitted = text }
+            if let text = UserDefaults.standard.string(forKey: "qaMangaQuery"), submitted.isEmpty {
+                query = text; submitted = text
+                return
+            }
             #endif
+            guard !submitted.isEmpty, !store.sources.isEmpty, loadedID != searchID else { return }
+            await search(keyword: submitted)
+        }
+    }
+
+    /// A new word starts a search; submitting the same word again (or Try Again) starts a fresh one. The tvOS
+    /// settle timer calls this without `force`, so typing the same word does not keep restarting the search.
+    private func submit(force: Bool = false) {
+        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        if key == submitted {
+            if force { attempt += 1 }
+        } else {
+            submitted = key; attempt = 0
+        }
+    }
+
+    private func retry() { attempt += 1 }
+
+    /// Asks each source on its own and publishes its answer as soon as it arrives. One source's failure is kept as a
+    /// message but never stops the others; the cards carry `sourceKey`, so one combined grid still says where a hit
+    /// came from. Returning from a detail page does not search again unless the words or the retry counter changed.
+    /// Sources are asked as many at a time as Global Search's JavaScript lane allows (`SearchWidths`): each one starts
+    /// its own script runtime, and asking ~150 at once ran an iPad out of memory (#8116).
+    private func search(keyword: String) async {
+        let sources = store.sources
+        generation += 1
+        let mine = generation
+        let id = searchID
+        comics = []; failures = []; searched = 0; total = sources.count; loading = true
+        loadedID = id
+        defer { if generation == mine { loading = false } }
+        let width = SearchWidths.width(.javascript)
+        await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>).self) { group in
+            var next = 0
+            for source in sources.prefix(width) {
+                group.addTask { await Self.search(source, keyword: keyword) }
+                next += 1
+            }
+            for await (source, result) in group {
+                if Task.isCancelled || generation != mine { group.cancelAll(); return }
+                if next < sources.count {
+                    let source = sources[next]
+                    group.addTask { await Self.search(source, keyword: keyword) }
+                    next += 1
+                }
+                searched += 1
+                switch result {
+                case .success(let found): comics.append(contentsOf: found)
+                case .failure(let failure): failures.append((source.name, failure.message))
+                }
+            }
+        }
+    }
+
+    private nonisolated static func search(_ source: MangaInstalledSource, keyword: String) async -> (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>) {
+        do {
+            // One runtime start for both calls: a runtime closed in between to make room would start again.
+            let comics = try await MangaRuntime.shared.holding(source.key) { () async throws -> [MangaComic] in
+                let info = try await MangaRuntime.shared.info(source.key)
+                guard info.canSearch else { return [] }
+                let page = try await MangaRuntime.shared.search(source.key, keyword: keyword,
+                    options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
+                if !page.comics.isEmpty {
+                    await MangaImages.shared.prepareCovers(source: source.key, urls: page.comics.map(\.cover))
+                }
+                return page.comics
+            }
+            return (source, .success(comics))
+        } catch {
+            return (source, .failure(MangaSearchFailure(message: error.mangaMessage)))
         }
     }
 }
@@ -604,46 +786,6 @@ struct MangaSourceSearchView: View {
     }
 }
 
-private struct MangaSearchShelf: View {
-    let source: MangaInstalledSource
-    let keyword: String
-    @State private var comics: [MangaComic]?
-    @State private var failure: String?
-    /// The keyword the shown results (or the empty result) belong to.
-    @State private var loadedKeyword: String?
-    var body: some View {
-        Group {
-            if let comics, !comics.isEmpty {
-                MangaShelfRow(title: source.name, comics: comics,
-                              route: Route { [source, keyword] in AnyView(MangaSourceResults(source: source.key, keyword: keyword)) })
-            } else if comics == nil, failure == nil {
-                HStack(spacing: 10) { Text(ContentText.display(source.name)).font(.headline); ProgressView() }.padding(.horizontal, Layout.gutter)
-            } else {
-                HStack(spacing: 8) {
-                    Text(ContentText.display(source.name)).font(.headline)
-                    Text(failure ?? L10n.text("No results")).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                }
-                .padding(.horizontal, Layout.gutter)
-            }
-        }
-        .task(id: keyword) {
-            // Returning from a detail page re-runs the task, which re-searched every source (#3236). Keep results
-            // already fetched for this keyword; a failed search still retries on return, and a new keyword still
-            // searches. Whether the task re-runs on return is standard SwiftUI behaviour, not device-verified.
-            guard loadedKeyword != keyword else { return }
-            comics = nil; failure = nil
-            do {
-                let info = try await MangaRuntime.shared.info(source.key)
-                guard info.canSearch else { comics = []; loadedKeyword = keyword; return }
-                let page = try await MangaRuntime.shared.search(source.key, keyword: keyword, options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
-                await MangaImages.shared.prepareCovers(source: source.key, urls: page.comics.map(\.cover))
-                comics = page.comics
-                loadedKeyword = keyword
-            } catch { failure = error.mangaMessage }
-        }
-    }
-}
-
 /// One source's search results, with its search options.
 struct MangaSourceResults: View {
     let source: String
@@ -654,7 +796,7 @@ struct MangaSourceResults: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.headerSpacing) {
                 if let info {
-                    MangaOptionRows(options: info.searchOptions.filter { $0.type != "multi-select" }, info: info, values: $values)
+                    MangaOptionRows(options: info.searchOptions, info: info, values: $values)
                     MangaComicGrid(load: { cursor in
                         try await MangaRuntime.shared.search(source, keyword: keyword, options: values.map(Optional.some), cursor: cursor)
                     }, id: keyword + values.joined(separator: "|"))
@@ -668,7 +810,7 @@ struct MangaSourceResults: View {
         .task {
             if info == nil { info = try? await MangaRuntime.shared.info(source) }
             if values.isEmpty, let info {
-                values = MangaOptionRows.defaults(info.searchOptions.filter { $0.type != "multi-select" })
+                values = MangaOptionRows.defaults(info.searchOptions)
             }
         }
     }
@@ -741,9 +883,10 @@ enum MangaProgressText {
     }
 }
 
-/// Wrapping rows of chips.
+/// Wrapping rows of chips; `centered` centres each row (the creators under a centred title).
 struct MangaFlow: SwiftUI.Layout {
     var spacing: CGFloat = 8
+    var centered = false
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(proposal.width ?? .infinity, subviews)
         return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, rows.count - 1)))
@@ -751,9 +894,9 @@ struct MangaFlow: SwiftUI.Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in arrange(bounds.width, subviews) {
-            var x = bounds.minX
+            var x = bounds.minX + (centered ? max(0, (bounds.width - row.width) / 2) : 0)
             for index in row.items {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = Self.size(subviews[index], within: bounds.width)
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
@@ -764,7 +907,7 @@ struct MangaFlow: SwiftUI.Layout {
         var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
         var current: (items: [Int], width: CGFloat, height: CGFloat) = ([], 0, 0)
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = Self.size(subviews[index], within: width)
             if !current.items.isEmpty, current.width + spacing + size.width > width { rows.append(current); current = ([], 0, 0) }
             current.width += (current.items.isEmpty ? 0 : spacing) + size.width
             current.height = max(current.height, size.height)
@@ -772,6 +915,12 @@ struct MangaFlow: SwiftUI.Layout {
         }
         if !current.items.isEmpty { rows.append(current) }
         return rows
+    }
+    /// A chip's own size, or as wide as a row when it is longer (a long name truncates instead of running off).
+    private static func size(_ subview: LayoutSubview, within width: CGFloat) -> CGSize {
+        let size = subview.sizeThatFits(.unspecified)
+        guard width.isFinite, size.width > width else { return size }
+        return subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
     }
 }
 
@@ -792,8 +941,18 @@ private struct MangaSourceSwitch: View {
                 .contentShape(Circle())
         }
         .menuStyle(.button).buttonStyle(.plain).tint(.primary)
-        .accessibilityLabel(L10n.text("Comic Sources"))
+        .fixedSize()
+        #if os(macOS)
+        .help(L10n.text("Switch Source"))
+        #endif
+        .accessibilityLabel(L10n.text("Switch Source"))
         .accessibilityIdentifier("manga.source.switch")
     }
 }
 #endif
+
+/// One source's search failure in the combined comic search, as the message shown under the results: `Result`
+/// needs an `Error`, and a plain `String` isn't one.
+private struct MangaSearchFailure: Error {
+    let message: String
+}

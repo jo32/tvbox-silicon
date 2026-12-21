@@ -5,6 +5,8 @@ import CryptoKit
 #if !os(macOS)
 @_silgen_name("TVAppleRuntimeRequest")
 private func nativePluginRequest(_ resources: UnsafePointer<CChar>, _ request: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
+@_silgen_name("TVAppleRuntimeTrimIfStarted")
+private func nativePluginTrimIfStarted(_ resources: UnsafePointer<CChar>)
 #endif
 
 /// One JVM per app, shared by every plugin source: sources from one archive share a runtime
@@ -48,6 +50,17 @@ public actor EmbeddedJarHost {
         }
     }
     #endif
+    /// Closes the idle plugin runtimes and sources and gives their memory back, as a memory warning does, when the
+    /// runtime is running; it doesn't start one. Anything serving a request or a playback proxy stays. For an app
+    /// leaving the screen: a suspended app hears no memory warnings, and iOS reclaims the largest suspended apps first.
+    /// Blocks until done. The Mac's runtime is a process of its own.
+    public nonisolated static func releaseIdle() {
+        #if !os(macOS)
+        guard available, let resources = Bundle.main.resourcePath else { return }
+        resources.withCString { nativePluginTrimIfStarted($0) }
+        #endif
+    }
+
     /// Abandons a running request: if it is still waiting to open its plugin, it stops waiting.
     static func cancelCommand(_ id: String) -> String { "{\"command\":\"cancel\",\"request\":\"\(id)\"}" }
 
@@ -88,6 +101,31 @@ public actor EmbeddedJarHost {
         var headers: [String: String] = [:]
         if case .object(let values)? = media["headers"] { for (name, value) in values { headers[name] = value.string } }
         return CloudStreams.Source(url: direct, headers: headers, length: Int(length), name: url.lastPathComponent)
+    }
+
+    /// One call with a caller-built input, for a plugin kind that is not a TVBox site (a
+    /// Tachiyomi extension source, `TachiyomiHost`): the same worker lanes and envelope as a
+    /// site request, answering the envelope's result string. The caller names its session,
+    /// runtime, archive and profile in `input` and sets its own `deadline`.
+    public func request(input: [String: JSONValue], search: Bool = false) async throws -> String {
+        guard Self.available, let resources = Bundle.main.resourcePath else { throw TVError.unsupported("The on-device plugin runtime is missing from this build.") }
+        PluginConversionAhead.requestStarted()
+        defer { PluginConversionAhead.requestEnded() }
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let json = String(decoding: try encoder.encode(input), as: UTF8.self)
+        let response = try await worker.request(resources: resources, json: json, search: search)
+        let envelope = try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
+        if let login = CloudDriveLoginRequired(envelope: envelope) { throw login }
+        if let message = PluginFailure.message(envelope) {
+            if let name = envelope["error"]?.string.flatMap(PluginClassMissing.className(in:)) {
+                throw PluginClassMissing(className: name, message: message)
+            }
+            if PluginFailure.inPlugin(envelope) { throw PluginIncompatible(message: message) }
+            throw TVError.unsupported(message)
+        }
+        guard let result = envelope["result"]?.string else { throw TVError.unsupported("The plugin returned no content.") }
+        PluginPreparation.runtimeReady = true
+        return result
     }
 
     /// Starts the plugin runtime and opens the source (its spider's init) without asking it anything, on its own

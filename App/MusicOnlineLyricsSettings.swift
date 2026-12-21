@@ -221,9 +221,15 @@ struct MusicLyricsServerEditor: View {
 
     private func save() {
         guard valid else { return }
+        let firstTime = store.music.lyricsAPISettings.address.isEmpty
         store.music.lyricsAPISettings.address = trimmed
-        // A server set for the first time is used at once; one removed stops being asked.
-        store.music.lyricsAPISettings.enabled = !trimmed.isEmpty
+        // A server set for the first time is used at once; one removed stops being asked. Saving an
+        // address that was already there keeps the switch as the listener left it.
+        if trimmed.isEmpty {
+            store.music.lyricsAPISettings.enabled = false
+        } else if firstTime {
+            store.music.lyricsAPISettings.enabled = true
+        }
         dismiss()
     }
 }

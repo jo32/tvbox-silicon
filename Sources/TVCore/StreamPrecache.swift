@@ -137,9 +137,14 @@ public actor StreamPrecache {
         return sniffedExtension(MediaSniff.kind(head)) ?? guess
     }
 
-    /// The extension that serves a file of `kind` as what it is; nil for a kind no name helps (the repackager's).
+    /// The extension that serves a file of `kind` as what it is; nil for a kind no name helps.
+    /// An MKV and the other containers only the repackager opens (`Remux.handles`) are served as `.mkv`: the player
+    /// repackages a copy so named, and the repackager reads the container from the bytes, not the name. A plugin's
+    /// loopback link names no file, so its MKV was served as `0.ts`; AVPlayer refused the queued next episode
+    /// (-11828), and in Picture in Picture, where nothing else moves on, the next episode never started (#8197).
     static func sniffedExtension(_ kind: MediaSniff.Kind) -> String? {
         switch kind {
+        case .repackage: "mkv"
         case .mp4: "mp4"
         case .quickTime: "mov"
         case .transportStream: "ts"

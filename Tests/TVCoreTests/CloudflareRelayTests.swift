@@ -101,6 +101,26 @@ import Testing
         #expect(condition())
     }
 
+    /// A comic request carrying an earned clearance (#7926): the earned ticket and its User-Agent replace the
+    /// source's own, other cookies the source named stay, and the ticket lands in the jar for later pages.
+    @Test func aClearanceReplacesTheSourcesTicketAndAgentOnAComicRequest() {
+        let jar = MangaCookieJar(vault: SecretVault(store: MemorySecretStore(), account: "comic-cookies-test", legacyFile: nil))
+        var request = MangaHTTP.Request(url: URL(string: "https://www.comicbox.xyz/comic/1")!)
+        request.headers = ["User-Agent": "Chrome", "Cookie": "cf_clearance=stale; session=keep"]
+        let clearance = CloudflareClearance(domain: "comicbox.xyz", cookies: ["cf_clearance": "earned"],
+                                            userAgent: "Safari", expires: Date().addingTimeInterval(3600))
+        MangaHTTP.applyClearance(clearance, to: &request, jar: jar)
+        #expect(request.headers["User-Agent"] == "Safari")
+        #expect(request.headers["Cookie"] == "session=keep")
+        #expect(jar.cookies(for: request.url).map(\.value) == ["earned"])
+        // The check is recognised on a comic answer the same way as on a relayed one.
+        let check = HTTPURLResponse(url: request.url, statusCode: 403, httpVersion: nil,
+                                    headerFields: ["cf-mitigated": "challenge"])!
+        #expect(MangaHTTP.isChallenge(check, Data()))
+        let page = HTTPURLResponse(url: request.url, statusCode: 200, httpVersion: nil, headerFields: [:])!
+        #expect(!MangaHTTP.isChallenge(page, Data("ok".utf8)))
+    }
+
     @Test func withoutASolverPythonIsGivenNoRelay() async {
         CloudflareRelay.install(nil)
         #expect(await CloudflareRelay(file: FileManager.default.temporaryDirectory.appendingPathComponent("none.json")).settings() == .null)

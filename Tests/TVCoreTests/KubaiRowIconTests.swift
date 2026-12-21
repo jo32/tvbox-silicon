@@ -13,7 +13,8 @@ private let root = URL(filePath: #filePath).deletingLastPathComponent().deleting
 
 /// The helpers that lead a row with `SettingsIcon(symbol:tint:)`.
 private let rowHelpers = ["FormLabel", "FormLink", "FormActionLabel", "SettingsRow", "SettingsLinkRow", "SettingsActionRow",
-                          "SettingsWebRow", "SettingsIcon", "SourceVariableRowLabel", "BackupActionLabel", "AddSheetRow"]
+                          "SettingsWebRow", "SettingsIcon", "SourceVariableRowLabel", "BackupActionLabel", "AddSheetRow",
+                          "PlayerPanelRow", "PlayerPanelTile", "panelRow"]
 /// Row symbols that stay SF on purpose: the Show All / Show Less disclosure on Account's contributed code is a control.
 private let rowKeepsSF: Set<String> = ["chevron.down", "chevron.up"]
 /// Symbols that rows get from a switch rather than a literal at the call: (file, the declaration that starts the switch).
@@ -24,6 +25,7 @@ private let symbolSwitches = [
     ("App/PlaybackTagStyleView.swift", "static func symbol(_ kind:"), // Player info tag rows
     ("App/ColorThemes.swift", "var symbol: String {"),               // Custom colour theme rows
     ("App/BackupViews.swift", "static func symbol(_ part: BackupPart)"), // Copy from iPhone or iPad's parts to send
+    ("App/MusicLibraryGroup.swift", "var symbol: String {"),        // Music › My Library chips and tiles
 ]
 
 private func source(_ path: String) throws -> String {
@@ -182,7 +184,7 @@ private func blocks(_ opener: String, in text: String) -> [(offset: Int, body: S
                 "MenuIcon.kubai names m-\(name), which is missing from App/Assets.xcassets/KubaiMenu")
     }
     var count = 0
-    let call = try NSRegularExpression(pattern: #"(menuIcon:\s*|MenuIcon\.(?:image|uiImage)\(\s*)"#)
+    let call = try NSRegularExpression(pattern: #"(menuIcon:\s*|MenuIcon\.(?:image|uiImage|pageImage)\(\s*)"#)
     for (path, text) in try appSources() where path != "App/MenuIcons.swift" {
         let ns = text as NSString
         for match in call.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
@@ -207,5 +209,29 @@ private func blocks(_ opener: String, in text: String) -> [(offset: Int, body: S
                 Issue.record("\(path):\(line): a menu draws \"\(m[1])\" with systemImage:; use menuIcon: (and add the symbol to MenuIcon.kubai)")
             }
         }
+    }
+}
+
+@Test func sourcesOverviewRowsLeadWithKubaiArtwork() throws {
+    // The Sources overview's tiles and rows (App/SourcesLibraryView.swift) draw a Kubai still through GlyphTile: every
+    // page's `SourcesPage.icon`, and the literal artwork of All Sources. A name missing from the catalog draws nothing.
+    let text = try source("App/SourcesLibraryView.swift")
+    let start = try #require(text.range(of: "enum SourcesPage: String"))
+    let iconStart = try #require(text.range(of: "    var icon: String {", range: start.upperBound..<text.endIndex))
+    let iconEnd = try #require(text.range(of: "\n    }\n", range: iconStart.upperBound..<text.endIndex))
+    let icons = matches(#"case \.(\w+): "([^"]+)""#, in: String(text[iconStart.upperBound..<iconEnd.lowerBound]))
+    let casesLine = try #require(matches(#"enum SourcesPage: String[^\n]*\n\s*case ([^\n]+)"#, in: text).first)
+    let cases = casesLine[1].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+    #expect(Set(icons.map { $0[1] }) == Set(cases), "every Sources page needs a Kubai icon")
+    let literals = matches(#"(?:LibraryTile|OverviewRow)\(symbol: "([^"]+)""#, in: text).map { $0[1] }
+    #expect(!literals.isEmpty, "the scan found no overview tiles: did LibraryTile get renamed?")
+    // Every other tile or row names a page's icon.
+    #expect(matches(#"(?:LibraryTile|OverviewRow)\(symbol: (?!"|page\.icon|SourcesPage\.\w+\.icon)"#, in: text).isEmpty,
+            "an overview tile's icon must be Kubai artwork")
+    let catalog = root.appending(path: "App/Assets.xcassets/Kubai")
+    for artwork in Set(icons.map { $0[2] } + literals) {
+        #expect(artwork.hasPrefix("k-"), "\(artwork) is not Kubai artwork")
+        let png = catalog.appending(path: "\(artwork).imageset/\(artwork).png")
+        #expect(FileManager.default.fileExists(atPath: png.path), "\(artwork) is missing from the asset catalog")
     }
 }

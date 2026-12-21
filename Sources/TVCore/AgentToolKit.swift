@@ -165,20 +165,26 @@ public enum AgentToolKit {
         return String(repeating: "0", count: 16 - hex.count) + hex
     }
 
-    /// An id the model passes back to another tool: `prefix_` and the parts, as base64url JSON. It names what a
-    /// tool needs to find the thing again, so it still works after the app restarts.
+    /// An id the model passes back to another tool: `prefix_` and 10 hex digits, a handle for the parts it needs to
+    /// find the thing again (`AgentIDTable`). Short, because the model writes ids back into its calls, often many.
     public static func encodeID(_ prefix: String, _ parts: [String]) -> String {
-        let data = (try? JSONEncoder().encode(parts)) ?? Data()
-        let text = data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        return prefix + "_" + text
+        AgentIDTable.shared.handle(prefix, parts)
     }
 
-    /// The parts of an `encodeID` id with this prefix, exactly `count` of them.
+    /// The parts behind an `encodeID` id with this prefix, exactly `count` of them. Also reads the longer ids made
+    /// before handles (the parts as base64url JSON), which a kept conversation may still have.
     public static func decodeID(_ id: String, prefix: String, count: Int) throws -> [String] {
         let wrong = AgentToolError("`\(id)` is not a valid id here. Use an id a tool returned.")
         guard id.hasPrefix(prefix + "_") else { throw wrong }
-        var text = String(id.dropFirst(prefix.count + 1)).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        if let parts = AgentIDTable.shared.parts(for: id) {
+            guard parts.count == count else { throw wrong }
+            return parts
+        }
+        let body = id.dropFirst(prefix.count + 1)
+        if body.count == 10, body.allSatisfy(\.isHexDigit) {
+            throw AgentToolError("`\(id)` is no longer known (from an earlier session). Call the tool that listed it again for a new id.")
+        }
+        var text = String(body).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while text.count % 4 != 0 { text += "=" }
         guard let data = Data(base64Encoded: text), let parts = try? JSONDecoder().decode([String].self, from: data),
               parts.count == count else { throw wrong }

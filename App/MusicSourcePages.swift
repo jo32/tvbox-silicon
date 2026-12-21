@@ -369,6 +369,13 @@ struct MusicLXSourcesPageContent: View {
                     }
                 }
                 SettingsGroup(footer: MusicLXSourcesModel.note) {
+                    if model.updateCount > 0 {
+                        Button { model.updateAll() } label: {
+                            FormLabel(symbol: "arrow.clockwise", tint: .blue, title: model.busy ? L10n.text("Updating…") : L10n.text("Update All (%lld)", model.updateCount))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .formRowButton().tint(.primary).disabled(model.busy)
+                    }
                     if let message = model.message, !adding { MusicSourceMessage(text: message, failed: model.failed) }
                     addSheet(Button { adding = true } label: {
                         FormLabel(symbol: "plus", tint: kind.tint, title: L10n.text("Add Source…")).frame(maxWidth: .infinity, alignment: .leading)
@@ -381,6 +388,7 @@ struct MusicLXSourcesPageContent: View {
 
     private func addSheet(_ content: some View) -> some View {
         content
+            .onReceive(NotificationCenter.default.publisher(for: LXSourceLibrary.changed)) { _ in model.reload() }
             #if DEBUG
             // `-qaMusicSourcesAdd 1`: the Add sheet, open.
             .task { if UserDefaults.standard.bool(forKey: "qaMusicSourcesAdd") { try? await Task.sleep(for: .seconds(1)); adding = true } }
@@ -495,10 +503,12 @@ struct MusicLXSourceDetail: View {
                     }
                     .formRowButton().tint(.red)
                     .accessibilityIdentifier("music.lx.remove")
+                    // On the button, not the page: on iPad the popover hung at the page's foot and the
+                    // Remove button was half off screen (#7236).
+                    .confirmationDialog(L10n.text("Remove “%@”?", source.info.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
+                        Button(L10n.text("Remove"), role: .destructive) { model.remove(source); dismiss() }
+                    }
                 }
-            }
-            .confirmationDialog(L10n.text("Remove “%@”?", source.info.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
-                Button(L10n.text("Remove"), role: .destructive) { model.remove(source); dismiss() }
             }
         }
     }
@@ -544,6 +554,13 @@ struct MusicExtensionsPageContent: View {
                     ForEach(model.items) { item in card(item) }
                 }
                 SettingsGroup(footer: MusicExtensionsModel.note) {
+                    if model.updateCount > 0 {
+                        Button { model.updateAll() } label: {
+                            FormLabel(symbol: "arrow.clockwise", tint: .blue, title: model.busy ? L10n.text("Updating…") : L10n.text("Update All (%lld)", model.updateCount))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .formRowButton().tint(.primary).disabled(model.busy)
+                    }
                     if let message = model.message, !adding { MusicSourceMessage(text: message, failed: model.failed) }
                     addSheet(Button { adding = true } label: {
                         FormLabel(symbol: "plus", tint: kind.tint, title: L10n.text("Add Extension…")).frame(maxWidth: .infinity, alignment: .leading)
@@ -557,6 +574,7 @@ struct MusicExtensionsPageContent: View {
     /// The Add sheet, and the Music page's shelves fetched again after a change.
     private func addSheet(_ content: some View) -> some View {
         content
+            .onReceive(NotificationCenter.default.publisher(for: MusicExtensionLibrary.changed)) { _ in model.reload() }
             #if DEBUG
             .task { if UserDefaults.standard.bool(forKey: "qaMusicSourcesAdd") { try? await Task.sleep(for: .seconds(1)); adding = true } }
             #endif
@@ -589,6 +607,10 @@ struct MusicExtensionsPageContent: View {
         .padding(.vertical, 4)
         .opacity(item.enabled ? 1 : 0.6)
         .contextMenu {
+            if item.origin != nil {
+                Button { model.update(item) } label: { Label(L10n.text("Update"), menuIcon: "arrow.clockwise") }
+                    .disabled(model.busy)
+            }
             Button(role: .destructive) { model.remove(item) } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
         }
         .swipeActions {
@@ -624,7 +646,7 @@ struct MusicExtensionDetail: View {
                 SettingsGroup {
                     MusicSourceHeader(name: item.name, byline: Self.byline(item), summary: item.summary)
                 }
-                SettingsGroup {
+                SettingsGroup(footer: model.message) {
                     Toggle(isOn: model.enabled(item)) { FormLabel(symbol: "power", tint: .green, title: L10n.text("Use This Extension")) }
                         .settingsSwitch()
                     let abilities = Self.abilities(item)
@@ -632,6 +654,11 @@ struct MusicExtensionDetail: View {
                         FormLabel(symbol: "checklist", tint: MusicSourceKind.extensions.tint, title: L10n.text("Can Do"), subtitle: abilities.joined(separator: " · "))
                     }
                     if let origin = item.origin {
+                        Button { model.update(item) } label: {
+                            FormLabel(symbol: "arrow.clockwise", tint: .blue, title: model.busy ? L10n.text("Updating…") : L10n.text("Update"))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .formRowButton().tint(.primary).disabled(model.busy)
                         FormLabel(symbol: "link", tint: .gray, title: L10n.text("Address"), subtitle: origin.absoluteString)
                             .textSelection(.enabled)
                     }
@@ -647,10 +674,10 @@ struct MusicExtensionDetail: View {
                         FormLabel(symbol: "trash.fill", tint: .red, title: L10n.text("Remove Extension")).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .formRowButton().tint(.red)
+                    .confirmationDialog(L10n.text("Remove “%@”?", item.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
+                        Button(L10n.text("Remove"), role: .destructive) { model.remove(item); dismiss() }
+                    }
                 }
-            }
-            .confirmationDialog(L10n.text("Remove “%@”?", item.name), isPresented: $confirmsRemove, titleVisibility: .visible) {
-                Button(L10n.text("Remove"), role: .destructive) { model.remove(item); dismiss() }
             }
         }
     }

@@ -16,6 +16,8 @@ struct MusicNowPlayingScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var panel: Panel?
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
+    /// Music Settings › Auto-Hide Controls in Lyrics (#8165): off unless switched on.
+    @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
     @State private var showsSongInfo = false
@@ -28,6 +30,10 @@ struct MusicNowPlayingScreen: View {
     @State private var showsTiming = false
     /// The song's music video, once found (#3715).
     @State private var video: MusicVideo?
+    /// With the lyrics open and the song playing, the title, the scrubber and the buttons fade after a few seconds
+    /// untouched, leaving the lines alone (#8165); a tap anywhere brings them back.
+    @State private var lyricsAlone = false
+    @State private var lyricsIdle: Task<Void, Never>?
     @Namespace private var cover
 
     var body: some View {
@@ -61,6 +67,7 @@ struct MusicNowPlayingScreen: View {
         .modifier(MusicSkinRefusalToast())
         // Add to Playlist › New Playlist… asks for its name here, over the root's (#3551).
         .musicPlaylistPrompts().modifier(MusicPlaylistToastHost(bottomPadding: 140))
+        .musicInstrumentalChoices()
         .task(id: music.track?.artwork) {
             guard let url = music.track?.artwork, let color = await PosterPalette.average(url) else { return }
             withAnimation(.easeInOut(duration: 0.6)) { tint = color }
@@ -120,20 +127,27 @@ struct MusicNowPlayingScreen: View {
             } else {
                 VStack(spacing: 0) {
                     if let panel {
-                        header(music, compact: true)
+                        header(music, compact: true).modifier(MusicChromeFade(hidden: lyricsAlone))
                         panelView(panel, music)
                     } else {
                         Spacer(minLength: 12)
-                        Color.clear.aspectRatio(1, contentMode: .fit)
-                            .matchedGeometryEffect(id: "cover", in: cover)
+                        coverPlace(music)
                         Spacer(minLength: 12)
                         header(music, compact: false)
                     }
-                    controls(music)
+                    VStack(spacing: 0) { controls(music) }.modifier(MusicChromeFade(hidden: lyricsAlone))
                 }
             }
         }
-        .overlay { artwork(music) }
+        .overlay { artwork(music).opacity(lyricsAlone ? 0 : 1) }
+        // Any touch on the page wakes the faded controls, the buttons under it still taking theirs.
+        .simultaneousGesture(TapGesture().onEnded { wakeLyrics() })
+        .onChange(of: panel) { _, _ in wakeLyrics() }
+        .onChange(of: music.isPlaying) { _, _ in wakeLyrics() }
+        .onChange(of: showsTiming) { _, _ in wakeLyrics() }
+        .onChange(of: music.lyrics?.lines.count) { _, _ in wakeLyrics() }
+        .onChange(of: lyricsAutoHide) { _, _ in wakeLyrics() }
+        .onDisappear { lyricsIdle?.cancel() }
         // The full-screen close button sits in the top overlay (8pt + 40pt). A sideways cover, or the small cover
         // beside the title with a panel open, starts at the very top of the content, so both must clear that row:
         // otherwise the button lands on the artwork (#4532). The upright large cover has a spacer above it and the
@@ -181,10 +195,10 @@ struct MusicNowPlayingScreen: View {
                     controls(music)
                 }
                 .frame(maxWidth: .infinity)
+                .modifier(MusicChromeFade(hidden: lyricsAlone))
                 panelView(panel, music)
             } else {
-                Color.clear.aspectRatio(1, contentMode: .fit)
-                    .matchedGeometryEffect(id: "cover", in: cover)
+                coverPlace(music)
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
                     header(music, compact: false)
@@ -204,7 +218,7 @@ struct MusicNowPlayingScreen: View {
                 // scroll puts it away.
                 MusicNowPlayingLyrics()
                     .simultaneousGesture(TapGesture().onEnded { hideTiming() })
-                    .onUserScroll { hideTiming() }
+                    .onUserScroll { hideTiming(); wakeLyrics() }
                     .overlay(alignment: .bottom) {
                         if showsTiming, music.lyrics?.synced == true {
                             MusicLyricsTimingBar(music: music, isPresented: $showsTiming)
@@ -224,9 +238,37 @@ struct MusicNowPlayingScreen: View {
     /// AirPlay device set the volume, and the space went to the cover and the row.
     @ViewBuilder private func controls(_ music: MusicPlaybackSession) -> some View {
         MusicScrubber().padding(.top, 16)
+        if panel == .lyrics {
+            // Reserve the row while the format is unavailable so the scrubber and controls stay put.
+            ZStack {
+                if let format = MusicSkinParts.format(music) {
+                    Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.75).truncationMode(.middle)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(.white.opacity(0.14), in: Capsule())
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 22)
+        }
         playbackStatus(music)
         transport(music)
         bottomBar(music).padding(.top, 18)
+    }
+
+    /// Shows the controls again and, with the lyrics open and the song playing, fades them after three seconds
+    /// untouched (#8165). Only with lines to read; never with VoiceOver, which reads the controls, nor while the timing
+    /// bar is up.
+    private func wakeLyrics() {
+        lyricsIdle?.cancel()
+        if lyricsAlone { withAnimation(.smooth(duration: 0.3)) { lyricsAlone = false } }
+        guard lyricsAutoHide, panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming,
+              !UIAccessibility.isVoiceOverRunning else { return }
+        lyricsIdle = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, lyricsAutoHide, panel == .lyrics, store.music.isPlaying, store.music.lyrics?.lines.isEmpty == false, !showsTiming else { return }
+            withAnimation(.smooth(duration: 0.6)) { lyricsAlone = true }
+        }
     }
 
     private func hideTiming() {
@@ -271,6 +313,13 @@ struct MusicNowPlayingScreen: View {
             .allowsHitTesting(false)
     }
 
+    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the song's album, as
+    /// the title does.
+    private func coverPlace(_ music: MusicPlaybackSession) -> some View {
+        MusicTrackLink(.album, track: music.track) { Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect) }
+            .matchedGeometryEffect(id: "cover", in: cover)
+    }
+
     /// Title, artist and the menu; beside the small cover's place when a panel is open.
     private func header(_ music: MusicPlaybackSession, compact: Bool) -> some View {
         HStack(spacing: 14) {
@@ -280,14 +329,13 @@ struct MusicNowPlayingScreen: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 // The title opens the album, the artist their page (#7269).
-                MusicNowPlayingLink(.album, track: music.track) {
+                MusicTrackLink(.album, track: music.track) {
                     Text(music.track?.title ?? "").font(compact ? .headline : .title3.weight(.bold)).lineLimit(1)
                 }
-                MusicNowPlayingLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
+                MusicTrackLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                     .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
-                // What the channel is sending (#6644): the style's other looks print the codec and rate under the
-                // title, and this one said nothing about the quality being played.
-                if let format = MusicSkinParts.format(music) {
+                // What the channel is sending (#6644); in the lyrics panel it moves below the scrubber.
+                if panel != .lyrics, let format = MusicSkinParts.format(music) {
                     Text(format).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(.white.opacity(0.14), in: Capsule())
@@ -318,6 +366,7 @@ struct MusicNowPlayingScreen: View {
                 MusicArtistMenu(track: track)
                 MusicAlbumMenu(track: track)
                 if let video { MusicVideoButton(video: video, track: track) }
+                MusicSongFindMenuItems(track: track)
                 Button { showsLyricsPicker = true } label: {
                     Label(L10n.text("Choose Lyrics…"), menuIcon: "text.magnifyingglass")
                 }
@@ -415,7 +464,12 @@ struct MusicNowPlayingScreen: View {
     private func transport(_ music: MusicPlaybackSession) -> some View {
         HStack {
             Spacer()
-            control("backward.fill", size: 30, label: "Previous") { music.previous() }
+            // A podcast skips within the episode, as in Podcasts (#7406).
+            if music.isPodcast {
+                control("gobackward.15", size: 30, label: "Back 15 Seconds") { music.skip(by: -15) }
+            } else {
+                control("backward.fill", size: 30, label: "Previous") { music.previous() }
+            }
             Spacer()
             Group {
                 if music.failure != nil {
@@ -428,7 +482,11 @@ struct MusicNowPlayingScreen: View {
                 }
             }
             Spacer()
-            control("forward.fill", size: 30, label: "Next") { music.next() }.disabled(!music.canAdvance)
+            if music.isPodcast {
+                control("goforward.30", size: 30, label: "Forward 30 Seconds") { music.skip(by: 30) }
+            } else {
+                control("forward.fill", size: 30, label: "Next") { music.next() }.disabled(!music.canAdvance)
+            }
             Spacer()
         }
         .frame(height: 84)
@@ -445,7 +503,7 @@ struct MusicNowPlayingScreen: View {
         .accessibilityLabel(L10n.text(label))
     }
 
-    /// Shuffle, Lyrics, AirPlay, Up Next and Repeat, evenly spaced (owner, 12-12): Shuffle and Repeat left the row over
+    /// Play Order, Lyrics, AirPlay, Up Next and Repeat, evenly spaced (owner, 12-12): Shuffle and Repeat left the row over
     /// the transport (#5783) for this one, where they are as big as its other buttons and lit the same way when on
     /// (#6253). The Up Next panel has both too, so while it is open they step aside, keeping their places. An
     /// audiobook has neither (#3907): the row is Lyrics, AirPlay and Up Next.
@@ -485,17 +543,23 @@ struct MusicNowPlayingScreen: View {
     }
 }
 
-/// Repeat Off, All or One: a submenu in Now Playing's menu (#3907).
+/// The play order (In Order, Shuffle or Repeat One) as a submenu, and the list's repeat as a switch, in Now Playing's menu
+/// (#3907, #7890).
 struct MusicRepeatPicker: View {
     let music: MusicPlaybackSession
 
     var body: some View {
-        Picker(selection: Binding(get: { music.repeatMode }, set: { music.setRepeat($0) })) {
-            ForEach(MusicRepeatMode.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
+        Picker(selection: Binding(get: { music.playOrder }, set: { music.setPlayOrder($0) })) {
+            ForEach(MusicPlayOrder.allCases.filter { $0 != .shuffle || (music.queue?.tracks.count ?? 0) > 1 }, id: \.self) {
+                Label($0.label, menuIcon: $0.symbol).tag($0)
+            }
         } label: {
-            Label(L10n.text("Repeat"), systemImage: music.repeatMode.symbol)
+            Label(L10n.text("Play Order"), menuIcon: music.playOrder.symbol)
         }
         .pickerStyle(.menu)
+        Toggle(isOn: Binding(get: { music.activeListRepeat }, set: { if $0 != music.activeListRepeat { music.toggleListRepeat() } })) {
+            Label(L10n.text("Repeat All"), menuIcon: "repeat")
+        }
     }
 }
 
@@ -557,47 +621,50 @@ private struct MusicBarStepAside: ViewModifier {
     }
 }
 
-/// Shuffle, at the start of the bottom row (#5783): the songs after this one in a random order, or back in the list's
-/// own. Lit when on (#6253; a pale disc first, from #6313). An audiobook keeps its chapters in order as it keeps its
-/// repeat (#3907), and one song has nothing to shuffle.
+/// The play order, at the start of the bottom row (#5783, #7890): a tap moves In Order to Shuffle to Repeat One and back.
+/// In Order is the shuffle arrows unlit; Shuffle and Repeat One are lit (#6253; a pale disc first, from #6313). An
+/// audiobook keeps its chapters in order as it keeps its repeat (#3907), and one song has nothing to shuffle.
 private struct MusicShuffleButton: View {
     let music: MusicPlaybackSession
     let tint: Color
 
     var body: some View {
-        Button { music.toggleShuffle() } label: {
-            MusicBarFace(on: music.shuffled, tint: tint) {
-                Image(systemName: "shuffle").font(.body.weight(.semibold))
+        let order = music.playOrder
+        Button { music.cyclePlayOrder() } label: {
+            MusicBarFace(on: order != .inOrder, tint: tint) {
+                Image(systemName: order.symbol).font(.body.weight(.semibold))
             }
         }
         .buttonStyle(.plain)
-        .disabled((music.queue?.tracks.count ?? 0) < 2)
-        .accessibilityLabel(L10n.text("Shuffle"))
-        .accessibilityValue(music.shuffled ? L10n.text("On") : L10n.text("Off"))
+        .disabled(!music.changesPlayOrder)
+        .accessibilityLabel(L10n.text("Play Order"))
+        .accessibilityValue(order.label)
+        .accessibilityHint(L10n.text("Switches to %@.", order.next(canShuffle: (music.queue?.tracks.count ?? 0) > 1, canRepeatOne: music.offersRepeat).label))
         .accessibilityIdentifier("music.shuffleBadge")
     }
 }
 
-/// The repeat mode, at the end of the bottom row: a tap moves Off to All to One and back to Off (#4871). Off is drawn
-/// as two arrows pointing right, so it reads apart from Repeat All; All and One are lit as Shuffle is (#6253).
+/// The list's repeat, at the end of the bottom row (#4871, #7890): a tap turns starting over after the last song on or off;
+/// Repeat One moved to the play order button. Off is drawn as two arrows pointing right, so it reads apart from Repeat
+/// All; on it is lit as the play order is (#6253).
 private struct MusicRepeatButton: View {
     private static let iconSize: CGFloat = 17
     let music: MusicPlaybackSession
     let tint: Color
 
     var body: some View {
-        Button { music.cycleRepeat() } label: {
-            MusicBarFace(on: music.activeRepeat != .off, tint: tint) { symbol }
+        Button { music.toggleListRepeat() } label: {
+            MusicBarFace(on: music.activeListRepeat, tint: tint) { symbol }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L10n.text("Repeat"))
-        .accessibilityValue(music.activeRepeat.label)
-        .accessibilityHint(L10n.text("Switches to %@.", music.activeRepeat.next.label))
+        .accessibilityValue(L10n.text(music.activeListRepeat ? "Repeat All" : "Repeat Off"))
+        .accessibilityHint(L10n.text("Switches to %@.", L10n.text(music.activeListRepeat ? "Repeat Off" : "Repeat All")))
         .accessibilityIdentifier("music.repeatBadge")
     }
 
     @ViewBuilder private var symbol: some View {
-        if music.activeRepeat == .off {
+        if !music.activeListRepeat {
             let arrowScale = Self.iconSize / 12
             Canvas { context, size in
                 let lineWidth = 1.34 * arrowScale
@@ -626,7 +693,7 @@ private struct MusicRepeatButton: View {
             }
             .frame(width: 13 * arrowScale, height: 12 * arrowScale)
         } else {
-            Image(systemName: music.activeRepeat.symbol)
+            Image(systemName: "repeat")
                 .font(.system(size: Self.iconSize, weight: .semibold))
         }
     }
@@ -965,6 +1032,21 @@ private extension View {
         } else {
             self
         }
+    }
+}
+
+/// Whether the title, scrubber and buttons fade over the lyrics while a song plays (#8165). Off by default: the
+/// controls stay as they always were until the listener switches it on in Music Settings.
+enum MusicLyricsAutoHide {
+    static let key = "musicLyricsAutoHide"
+}
+
+/// The title, scrubber and buttons beside the lyrics, faded while the lines are left alone (#8165): they keep their
+/// places, so the lines don't jump, and take no touches while hidden.
+private struct MusicChromeFade: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        content.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
     }
 }
 #endif

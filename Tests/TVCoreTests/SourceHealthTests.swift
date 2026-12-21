@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 @testable import TVCore
 
@@ -67,4 +68,28 @@ private struct Failure: Error {}
     let arranged = SourceStrategy.arrange(sites, where: { _ in true }, failing: { failing.contains($0.key) })
     #expect(arranged.map { $0.key } == ["ok", "half2", "half", "bad", "bad2"])
     #expect(SourceStrategy.arrange(sites) { _ in true }.map { $0.key } == ["bad", "bad2", "ok", "half", "half2"])
+}
+
+/// The Sources page's "not responding" counts read `failing`, which follows the cooldowns alone: the answers a search or
+/// a check brings change `records` each time, and redrew every subscription card for each of them (#7428).
+@MainActor @Test func failingFollowsTheCooldownsAndOnlyTheyRedrawIt() {
+    let health = SourceHealth(file: nil), site = source("a", "A"), other = source("b", "B"), now = Date()
+    func redraws(_ change: () -> Void) -> Bool {
+        final class Flag: @unchecked Sendable { var raised = false }
+        let changed = Flag()
+        withObservationTracking { _ = health.failing(site, origin: origin, now: now) } onChange: { changed.raised = true }
+        change()
+        health.flushCoolingChanges()
+        return changed.raised
+    }
+    #expect(!redraws { health.record(site, origin: origin, seconds: 1, error: nil, now: now) })
+    #expect(!redraws { health.record(other, origin: origin, seconds: 1, error: nil, now: now) })
+    #expect(!redraws { health.record(site, origin: origin, seconds: 1, error: Failure(), now: now) })
+    #expect(!health.failing(site, origin: origin, now: now))
+    // The second failure in a row starts a cooldown: now the count changes.
+    #expect(redraws { health.record(site, origin: origin, seconds: 1, error: Failure(), now: now) })
+    #expect(health.failing(site, origin: origin, now: now) && health.status(site, origin: origin, now: now) == .failing)
+    #expect(!health.failing(site, origin: origin, now: now.addingTimeInterval(31 * 60)))
+    #expect(redraws { health.record(site, origin: origin, seconds: 1, error: nil, now: now) })
+    #expect(!health.failing(site, origin: origin, now: now))
 }
