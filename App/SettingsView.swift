@@ -3526,6 +3526,10 @@ struct AddSubscriptionSheet: View {
     @State private var adding: Task<Void, Never>?
     /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
     @State private var conflictPresenter = UUID()
+    /// Check Before Importing (#3216), shared with Add a Source: off unless the viewer turns it on.
+    @AppStorage(SubscriptionImportCheck.key) private var checksBeforeImport = false
+    /// This page, for the subscriptions its check holds back (#3216): only it shows their review, and closing it drops them.
+    @State private var presenter = UUID()
     private var canAdd: Bool { !store.importing && !store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -3548,6 +3552,12 @@ struct AddSubscriptionSheet: View {
                     if let error = store.importError { Text(error).foregroundStyle(Brand.amber) }
                     else { Text(L10n.text("Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server.")) }
                 }
+                Section {
+                    Toggle(isOn: $checksBeforeImport) {
+                        FormLabel(symbol: SubscriptionImportCheck.symbol, tint: .green, title: L10n.text("Check Before Importing"))
+                    }
+                    .disabled(store.importing)
+                } footer: { Text(L10n.text("Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are.")) }
                 Section {
                     Button { choosesFile = true } label: {
                         FormLabel(symbol: "doc.badge.plus", tint: .orange, title: L10n.text("Add from File…"))
@@ -3579,6 +3589,14 @@ struct AddSubscriptionSheet: View {
         // jumped. Autofocus stays: it is what makes the paste-address flow work.
         .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
+        // The check the viewer asked for found failed or unchecked items (#3216): they pick what to import.
+        .heldImportReview(store, presenter: presenter) { dismiss() }
+        // Closing the page stops its check, and what it held is not imported (#3216). The review on top of it doesn't
+        // count: the one on screen is dropped by the review itself if the page goes while it shows.
+        .onDisappear {
+            adding?.cancel()
+            if store.pendingImport(for: presenter) == nil { store.dropHeldImports(for: presenter) }
+        }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             // A failed pick says why instead of vanishing (#3683), through the same path as the Sources page's picker, so
             // it is also in the error report; a cancelled picker is not an error.
@@ -3593,9 +3611,12 @@ struct AddSubscriptionSheet: View {
 
     private func add() {
         guard canAdd else { return }
+        // The profile open at the tap (#3216): the import is for it, or nothing is added.
+        let askingPage = presenter, startedIn = store.importOrigin
         adding = Task {
-            await store.importSubscription()
-            if !Task.isCancelled, store.importError == nil { dismiss() }
+            await store.importSubscription(checkFor: checksBeforeImport ? askingPage : nil, origin: startedIn)
+            guard !Task.isCancelled, store.importOrigin == startedIn, store.importError == nil else { return }
+            if store.holdsImports(for: askingPage) { store.showHeldImports(for: askingPage) } else { dismiss() }
         }
     }
 }

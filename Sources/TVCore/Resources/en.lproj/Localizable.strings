@@ -4729,3 +4729,24 @@
 "These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@." = "These files are already added: %@. Replace them with the new files, or keep both? Keeping both adds the new files as %@.";
 "Keep Both can't rename files that a subscription picked with them uses by name: %@." = "Keep Both can't rename files that a subscription picked with them uses by name: %@.";
 "Replace the earlier copies with the new files? Both can't be kept: the subscription picked with them uses %@ by name, so renamed copies would leave it on the earlier files." = "Replace the earlier copies with the new files? Both can't be kept: the subscription picked with them uses %@ by name, so renamed copies would leave it on the earlier files.";
+
+/* Checking a subscription before importing it (#3216) */
+"%lld sources not responding" = "%lld sources not responding";
+"%lld live playlists not responding" = "%lld live playlists not responding";
+"%lld sources and %lld live playlists not responding" = "%lld sources and %lld live playlists not responding";
+"No channels found" = "No channels found";
+"Some items didn't respond" = "Some items didn't respond";
+"Sources Not Responding" = "Sources Not Responding";
+"Live Playlists Not Responding" = "Live Playlists Not Responding";
+"Import All (%lld)" = "Import All (%lld)";
+"No Answer" = "No Answer";
+"Responding" = "Responding";
+"Check Before Importing" = "Check Before Importing";
+"%lld more to review after this one" = "%lld more to review after this one";
+"Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are." = "Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are.";
+"%lld verified" = "%lld verified";
+"Some items weren't checked" = "Some items weren't checked";
+"Not checked items weren't asked (the device was offline or the check stopped), so they don't count as verified. Import All brings them in; Import Verified Only leaves them out." = "Not checked items weren't asked (the device was offline or the check stopped), so they don't count as verified. Import All brings them in; Import Verified Only leaves them out.";
+"Import Verified Only (%lld)" = "Import Verified Only (%lld)";
+"Nothing was verified, so Import Verified Only has nothing to import." = "Nothing was verified, so Import Verified Only has nothing to import.";
+"The profile changed before the review ended, so this subscription wasn't imported." = "The profile changed before the review ended, so this subscription wasn't imported.";
