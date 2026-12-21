@@ -51,6 +51,32 @@ private func feed(_ json: String) throws -> FestivalFeed {
     #expect(item.originalName == "Home Alone")
 }
 
+@Test func liveChannelMatchesPlaylistNames() {
+    let cctv1 = FestivalFeed.LiveChannel(name: "CCTV-1")
+    #expect(cctv1.matches("CCTV-1 综合"))
+    #expect(cctv1.matches("cctv1"))
+    #expect(cctv1.matches("CCTV１HD"))
+    #expect(!cctv1.matches("CCTV-13 新闻"))
+    #expect(!cctv1.matches("CCTV"))
+    let hunan = FestivalFeed.LiveChannel(name: "湖南卫视", aliases: ["湖南衛視"])
+    #expect(hunan.matches("湖南卫视 HD"))
+    #expect(hunan.matches("湖南衛視"))
+    #expect(!hunan.matches("湖南都市"))
+}
+
+@Test func festivalReadsLiveChannelsAndSongs() throws {
+    let decoded = try feed("""
+    {"festivals": [{"id": "x", "style": "newYear", "title": {"en": "Hi"}, "end": "2030-01-01",
+      "live": [{"name": "湖南卫视"}, {"name": "Gala", "url": "https://example.com/gala.m3u8"}],
+      "music": [{"title": "Happy New Year", "artists": ["ABBA"]}]}]}
+    """)
+    let festival = try #require(decoded.festivals.first)
+    #expect(festival.live?.map(\.name) == ["湖南卫视", "Gala"])
+    #expect(festival.live?.last?.url?.host() == "example.com")
+    let song = try #require(festival.music?.first)
+    #expect(song.importSong.title == "Happy New Year" && song.importSong.artists == ["ABBA"])
+}
+
 /// The published file: a mistake there would take every holiday away, so check what a test can.
 @Test func websiteFestivalsAreValid() throws {
     let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../website/public/festivals.json")
@@ -72,6 +98,15 @@ private func feed(_ json: String) throws -> FestivalFeed {
             #expect(pick.poster?.scheme == "https", "\(festival.id): pick \(pick.id) needs an https poster")
         }
         #expect(Set((festival.picks ?? []).map(\.id)).count == (festival.picks ?? []).count, "\(festival.id): a pick is listed twice")
+        for channel in festival.live ?? [] {
+            #expect(!FestivalFeed.LiveChannel.key(channel.name).isEmpty, "\(festival.id): a live channel needs a name")
+            if let url = channel.url { #expect(url.scheme != nil, "\(festival.id): \(channel.name)'s url is not an address") }
+        }
+        for song in festival.music ?? [] {
+            #expect(!song.title.isEmpty && !song.artists.isEmpty, "\(festival.id): a song needs a title and an artist")
+            if let cover = song.cover { #expect(cover.scheme == "https", "\(festival.id): \(song.title) needs an https cover") }
+        }
+        #expect(Set((festival.music ?? []).map(\.id)).count == (festival.music ?? []).count, "\(festival.id): a song is listed twice")
         for offer in festival.subscriptions ?? [] {
             #expect(URL(string: offer.url)?.scheme != nil, "\(festival.id): offer \(offer.url) is not an address")
         }

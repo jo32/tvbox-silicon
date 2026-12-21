@@ -28,6 +28,7 @@ enum QALaunch {
         case "history": .history
         case "settings": .settings
         case "messages": .messages
+        case "festival": .festival
         case "more": .more
         default: nil
         }

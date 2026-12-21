@@ -4663,4 +4663,15 @@
 "Hide Holiday Row" = "隱藏節日列";
 "Holiday Subscriptions" = "節日訂閱";
 "Holiday Picks" = "節日片單";
-"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "在聖誕、新年、新春等節日期間，App 會換上節日的配色和裝飾，節日過後恢復你的主題。在下方選擇一個主題，可在下個節日前關閉目前的節日主題。";
+
+/* The Holidays tab and Holiday Page */
+"Holidays" = "節日";
+"Holiday Live TV" = "節日直播";
+"Holiday Music" = "節日音樂";
+"Holiday Page" = "節日頁面";
+"First Tab" = "第一個標籤";
+"Last Tab" = "最後一個標籤";
+"On Watch Now" = "放在立即觀看";
+"Not found in music sources" = "音樂來源裡沒有找到";
+"Play All" = "全部播放";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "在聖誕、新年、新春等節日期間，App 會換上節日的配色和裝飾，節日過後恢復你的主題。在下方選擇一個主題，可在下個節日前關閉目前的節日主題。「節日頁面」可把節日的直播、影片和音樂放在「節日」標籤頁，或放在「立即觀看」的一列裡。";
