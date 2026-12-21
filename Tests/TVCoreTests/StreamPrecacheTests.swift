@@ -322,6 +322,22 @@ import Testing
         #expect(StreamPrecache.shouldWarmNext(position: 30, duration: 60, skip: tooLong, progressPercent: 50))
     }
 
+    /// A short episode's next one is fetched from the start, its first seconds only; the fuller prefix at
+    /// the chosen progress then replaces that small copy instead of settling for it.
+    @Test func theFirstSecondsAreSizedAndLaterToppedUp() async throws {
+        #expect(StreamPrecache.megabytes(seconds: 5, bytesPerSecond: nil) == 10)
+        #expect(StreamPrecache.megabytes(seconds: 5, bytesPerSecond: Double(4 << 20)) == 20)
+        let source = try await PrecacheOrigin.start(routes: ["/E01.mp4": .bytes(8 << 20)])
+        defer { source.stop() }
+        let precache = StreamPrecache()
+        let link = source.url.appending(path: "E01.mp4")
+        await precache.warm(link, headers: [:], megabytes: 1)
+        let before = source.requests
+        await precache.warm(link, headers: [:], megabytes: 4)
+        #expect(source.requests > before)
+        #expect(await precache.served(link) != nil)
+    }
+
     private static func status(of local: URL) async throws -> Int? {
         var request = URLRequest(url: local)
         request.setValue("bytes=0-99", forHTTPHeaderField: "Range")
