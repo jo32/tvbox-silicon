@@ -651,10 +651,50 @@ struct MangaShelfPage: View {
     }
 }
 
+/// Loaded grid and mixed-page state kept by the parent, keyed by the grid's `id`: the explore
+/// pages are rebuilt by `.id` when the tab or source changes, which used to throw away every
+/// page already fetched and start again from page 1 on coming back. Bounded, oldest out first.
+@MainActor
+final class MangaGridKept {
+    struct State {
+        var comics: [MangaComic] = []
+        var next: MangaCursor?
+        var finished = false
+    }
+    private var states: [String: State] = [:]
+    private var shelvesByKey: [String: [MangaShelf]] = [:]
+    private var order: [String] = []
+
+    func state(for id: String) -> State? { states[id] }
+    func shelves(for id: String) -> [MangaShelf]? { shelvesByKey[id] }
+
+    func keep(_ state: State, for id: String) {
+        if states[id] == nil, shelvesByKey[id] == nil { order.append(id) }
+        states[id] = state
+        trim()
+    }
+
+    func keepShelves(_ shelves: [MangaShelf], for id: String) {
+        if states[id] == nil, shelvesByKey[id] == nil { order.append(id) }
+        shelvesByKey[id] = shelves
+        trim()
+    }
+
+    private func trim() {
+        while order.count > 12 {
+            let oldest = order.removeFirst()
+            states[oldest] = nil
+            shelvesByKey[oldest] = nil
+        }
+    }
+}
+
 /// An endless grid of comics: a search, a category, a ranking or an explore list, a page at a time.
 struct MangaComicGrid: View {
     let load: (MangaCursor?) async throws -> MangaPage
     var id: String
+    /// Where the loaded pages survive this view being rebuilt (explore tab/source switches).
+    var kept: MangaGridKept? = nil
     @State private var comics: [MangaComic] = []
     @State private var next: MangaCursor?
     @State private var finished = false
@@ -684,6 +724,10 @@ struct MangaComicGrid: View {
         .task(id: id) {
             if loadedID == id, !comics.isEmpty || finished { return }
             loadedID = id
+            if let kept, let state = kept.state(for: id), !state.comics.isEmpty || state.finished {
+                comics = state.comics; next = state.next; finished = state.finished
+                return
+            }
             await reset()
         }
     }
@@ -730,6 +774,7 @@ struct MangaComicGrid: View {
             // A page of nothing new ends paging too: some sources answer every page past the last with the same
             // comics and a cursor, and following it would load forever.
             finished = page.next == nil || fresh.isEmpty
+            kept?.keep(MangaGridKept.State(comics: comics, next: next, finished: finished), for: id)
         } catch is CancellationError {
         } catch {
             guard gen == generation, !Task.isCancelled else { return }
