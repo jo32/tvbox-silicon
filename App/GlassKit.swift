@@ -1858,10 +1858,14 @@ struct PosterCard: View {
     var shape: Double = CoverShape.poster
     /// Told the loaded cover's own shape, for a list that works out its covers' shape from them.
     var measured: ((Double) -> Void)? = nil
+    /// On Apple TV, a title longer than its two lines moves up through them while the card has focus, so the whole of
+    /// it can be read (#6807). Only Global Search asks for it; everywhere else the card is as it was.
+    var scrollsLongTitle = false
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
-         badges: [MediaBadge] = [], shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
+         badges: [MediaBadge] = [], shape: Double = CoverShape.poster, scrollsLongTitle: Bool = false,
+         measured: ((Double) -> Void)? = nil) {
         self.name = name; self.poster = poster; self.headers = headers; self.remarks = remarks; self.symbol = symbol
-        self.badges = badges; self.shape = shape; self.measured = measured
+        self.badges = badges; self.shape = shape; self.scrollsLongTitle = scrollsLongTitle; self.measured = measured
     }
     init(video: Video, shape: Double = CoverShape.poster, measured: ((Double) -> Void)? = nil) {
         name = video.displayName; poster = video.poster; headers = video.posterHeaders; remarks = video.displayRemarks
@@ -1898,8 +1902,12 @@ struct PosterCard: View {
             // card of a row takes the height of the row's tallest title, so what is under the titles stays level. A
             // title too long for two lines is still cut in the middle, not at the tail: the season number usually sits
             // at the end of the title (#3244). Leading, because a button centres its label's wrapped lines.
-            Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading).cardCaption()
+            Text(name).font(Self.titleFont).foregroundStyle(.primary)
+                .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+                #if os(tvOS)
+                .modifier(FocusedTitleScroll(name: name, font: Self.titleFont, enabled: scrollsLongTitle))
+                #endif
+                .cardCaption()
                 .background {
                     if titleRows != nil {
                         GeometryReader { proxy in
@@ -1916,10 +1924,77 @@ struct PosterCard: View {
                 .frame(minHeight: titleRow.flatMap { titleRows?[$0] }, alignment: .top)
         }
     }
+    private static let titleFont = Font.subheadline.weight(.semibold)
     private var measuredAspect: Binding<CGFloat?>? {
         measured.map { tell in Binding(get: { nil }, set: { if let aspect = $0 { tell(Double(aspect)) } }) }
     }
 }
+
+#if os(tvOS)
+/// A poster title too long for its two lines, while its card has focus on Apple TV (#6807): the whole title, wrapped at
+/// the card's width, takes the two lines' place and moves up through them, holds at its end and goes back, for as long
+/// as the card keeps focus. The card's own focus look (the cover's lift, the captions moving down with it) is the
+/// system's as before; the title moves inside the same two lines, so the grid's rows and the levelled titles under the
+/// covers don't change height and the remote's focus doesn't jump. The two-line title stays in the layout, hidden, so
+/// the row is measured as before. With Reduce Motion the title stays still, cut in the middle as before.
+private struct FocusedTitleScroll: ViewModifier {
+    let name: String
+    let font: Font
+    let enabled: Bool
+    @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown: CGFloat = 0
+    @State private var whole: CGFloat = 0
+    @State private var offset: CGFloat = 0
+    /// Built only for the card in focus, so a page of results lays out no second title per card.
+    private var active: Bool { enabled && focused && !reduceMotion }
+    private var scroll: TitleScroll? { active ? TitleScroll(titleHeight: Double(whole), shownHeight: Double(shown)) : nil }
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content
+                .opacity(scroll == nil ? 1 : 0)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shown = $0 }
+                .overlay {
+                    if active {
+                        // Takes the two lines' size; the whole title inside is as tall as it wraps, and is clipped to them.
+                        Color.clear.overlay(alignment: .topLeading) {
+                            Text(name).font(font).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { whole = $0 }
+                                .offset(y: offset)
+                        }
+                        .clipped()
+                        .opacity(scroll == nil ? 0 : 1)
+                        // The hidden two-line title already tells VoiceOver the whole name.
+                        .accessibilityHidden(true)
+                    }
+                }
+                .task(id: scroll) { await run(scroll) }
+                // A short fade between the cut title and the whole one, not a jump.
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: scroll == nil)
+        } else {
+            content
+        }
+    }
+    /// Rounds of: the start held, the move up, the end held, the way back. Losing focus cancels it and puts the title
+    /// back at its start at once.
+    @MainActor private func run(_ scroll: TitleScroll?) async {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { offset = 0 }
+        guard let scroll else { return }
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(TitleScroll.leadIn))
+            if Task.isCancelled { break }
+            withAnimation(.linear(duration: scroll.duration)) { offset = -scroll.distance }
+            try? await Task.sleep(for: .seconds(scroll.duration + TitleScroll.hold))
+            if Task.isCancelled { break }
+            withAnimation(.easeInOut(duration: TitleScroll.back)) { offset = 0 }
+            try? await Task.sleep(for: .seconds(TitleScroll.back))
+        }
+    }
+}
+#endif
 
 extension View {
     /// Text selection where the platform supports it (not tvOS).

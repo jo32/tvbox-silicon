@@ -1129,8 +1129,10 @@ struct GlobalSearchView: View {
     private func searchPoster(_ card: SearchCard) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             let key = coverKey, listed = displayed.cards.count, covers = covers
+            // On Apple TV, which has no list layout for results, a long title moves through its two lines while its
+            // card has focus, so the whole of it can be read (#6807).
             PosterCard(name: card.title, poster: card.cover.poster, headers: card.cover.posterHeaders, remarks: card.best.video.remarks,
-                       shape: resultShape) { aspect in covers.add(aspect, id: card.id, listed: listed, key: key) }
+                       shape: resultShape, scrollsLongTitle: true) { aspect in covers.add(aspect, id: card.id, listed: listed, key: key) }
             Text(card.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
         }
     }
