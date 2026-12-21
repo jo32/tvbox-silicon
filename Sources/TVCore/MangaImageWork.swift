@@ -2,20 +2,28 @@ import Foundation
 
 /// One independent continuation per reader; only the final departure cancels shared work. Cancelled
 /// workers retain their slot until they actually finish, so a quick re-request cannot exceed the cap.
+/// Work nobody is looking at yet — chapter downloads and pre-cache at `.utility`, reader prefetch at
+/// `.medium`/`.utility` — may take at most `backgroundSlots` of the six, so a page or cover on screen
+/// (its view's task, `.userInitiated`) always has a slot to start in instead of waiting behind two
+/// downloading chapters and the prefetched pages around it, as prefetching already leaves a decode
+/// place free (`MangaDecodeGate`).
 actor MangaImageWork {
     private struct Flight {
         let id: UUID
         let page: Bool
         /// The most urgent waiter's: a page on screen (its view's task) goes before prefetched pages (`.utility`).
-        var priority: TaskPriority
+        var priority: TaskPriority { waiters.values.lazy.map(\.priority).max() ?? .background }
         let operation: @Sendable () async throws -> Data
         var task: Task<Void, Never>?
-        var waiters: [UUID: CheckedContinuation<Data, Error>]
+        var waiters: [UUID: (priority: TaskPriority, continuation: CheckedContinuation<Data, Error>)]
     }
     private var pending: [String: Flight] = [:]
     private var queue: [(key: String, id: UUID)] = []
     private var running = 0
+    private var runningBackground: Set<UUID> = []
     static let slots = 6
+    /// The most slots downloads and prefetch may hold at once; the rest are kept for on-screen work.
+    static let backgroundSlots = 4
 
     func data(key: String, page: Bool, operation: @escaping @Sendable () async throws -> Data) async throws -> Data {
         try Task.checkCancellation()
@@ -24,12 +32,13 @@ actor MangaImageWork {
             let data: Data = try await withCheckedThrowingContinuation { continuation in
                 guard !Task.isCancelled else { continuation.resume(throwing: CancellationError()); return }
                 if var flight = pending[key] {
-                    flight.waiters[waiter] = continuation
-                    if priority > flight.priority { flight.priority = priority }
+                    flight.waiters[waiter] = (priority, continuation)
+                    if priority > .medium { runningBackground.remove(flight.id) }
                     pending[key] = flight
+                    drain()
                 } else {
                     let id = UUID()
-                    pending[key] = Flight(id: id, page: page, priority: priority, operation: operation, waiters: [waiter: continuation])
+                    pending[key] = Flight(id: id, page: page, operation: operation, waiters: [waiter: (priority, continuation)])
                     queue.append((key, id))
                     drain()
                 }
@@ -46,26 +55,34 @@ actor MangaImageWork {
     var busySlots: Int { running }
 
     private func cancel(_ key: String, waiter: UUID) {
-        guard var flight = pending[key], let continuation = flight.waiters.removeValue(forKey: waiter) else { return }
+        guard var flight = pending[key], let (_, continuation) = flight.waiters.removeValue(forKey: waiter) else { return }
         continuation.resume(throwing: CancellationError())
         if flight.waiters.isEmpty {
             pending[key] = nil
             queue.removeAll { $0.id == flight.id }
             flight.task?.cancel()
-        } else { pending[key] = flight }
+        } else {
+            pending[key] = flight
+            if flight.task != nil, flight.priority <= .medium { runningBackground.insert(flight.id) }
+        }
     }
 
     private func drain() {
         while running < Self.slots, !queue.isEmpty {
             // The most urgent first; at one priority, reader pages before covers, then in the order asked.
-            var best = queue.startIndex
-            for index in queue.indices.dropFirst() {
-                guard let flight = pending[queue[index].key], let chosen = pending[queue[best].key] else { continue }
+            // Background work past its cap is passed over, so on-screen work behind it still starts.
+            var best: Int?
+            for index in queue.indices {
+                guard let flight = pending[queue[index].key], flight.id == queue[index].id else { continue }
+                if flight.priority <= .medium, runningBackground.count >= Self.backgroundSlots { continue }
+                guard let chosen = best.flatMap({ pending[queue[$0].key] }) else { best = index; continue }
                 if (flight.priority.rawValue, flight.page ? 1 : 0) > (chosen.priority.rawValue, chosen.page ? 1 : 0) { best = index }
             }
+            guard let best else { return }
             let next = queue.remove(at: best)
             guard var flight = pending[next.key], flight.id == next.id else { continue }
             running += 1
+            if flight.priority <= .medium { runningBackground.insert(flight.id) }
             let operation = flight.operation
             flight.task = Task.detached(priority: flight.priority) {
                 let result: Result<Data, Error>
@@ -80,10 +97,11 @@ actor MangaImageWork {
     private func finish(_ key: String, id: UUID, result: Result<Data, Error>) {
         running -= 1
         defer { drain() }
-        // A cancelled flight may finish after another request for the same image was queued.
+        // Cancelled work may outlive its last waiter and even a replacement with the same key.
+        runningBackground.remove(id)
         guard let flight = pending[key], flight.id == id else { return }
         pending[key] = nil
-        for continuation in flight.waiters.values { continuation.resume(with: result) }
+        for (_, continuation) in flight.waiters.values { continuation.resume(with: result) }
     }
 }
 

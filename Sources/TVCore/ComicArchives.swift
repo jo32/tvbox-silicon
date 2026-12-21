@@ -131,18 +131,22 @@ final class OpenComicArchive: Sendable {
 
 /// A solid RAR or 7-Zip archive unpacked from its start into the cache, as such archives must be: their pages depend on
 /// those before them. Pages show as they come out, the first ones at once; a page further on waits for its turn. The
-/// unpacking stops when nobody has asked for a page in two minutes, and picks up (from the start, passing over what is
-/// already unpacked) when asked again.
+/// unpacking stops when nobody has asked for a page in two minutes and no page is being waited for, and picks up (from
+/// the start, passing over what is already unpacked) when asked again.
 actor ComicUnpacking {
     private let bytes: any RandomAccessBytes
     private let folder: URL
     private let wanted: Set<Int>
+    private let idle: TimeInterval
     private var waiters: [Int: [CheckedContinuation<URL, Error>]] = [:]
     private var running = false
     private let asked = OSAllocatedUnfairLock(initialState: Date())
+    /// Pages being waited for, read by the unpacking between entries: a waiter is a reader still there, however long
+    /// the unpacking to its page takes, so it must not stop for want of a newer ask and restart into the same stop.
+    private let waiting = OSAllocatedUnfairLock(initialState: 0)
 
-    init(bytes: any RandomAccessBytes, folder: URL, wanted: Set<Int>) {
-        self.bytes = bytes; self.folder = folder; self.wanted = wanted
+    init(bytes: any RandomAccessBytes, folder: URL, wanted: Set<Int>, idle: TimeInterval = 120) {
+        self.bytes = bytes; self.folder = folder; self.wanted = wanted; self.idle = idle
     }
 
     func file(_ ordinal: Int) async throws -> URL {
@@ -151,6 +155,7 @@ actor ComicUnpacking {
         if FileManager.default.fileExists(atPath: file.path) { return file }
         guard wanted.contains(ordinal) else { throw ComicArchiveError.damaged }
         return try await withCheckedThrowingContinuation { continuation in
+            waiting.withLock { $0 += 1 }
             waiters[ordinal, default: []].append(continuation)
             start()
         }
@@ -160,11 +165,11 @@ actor ComicUnpacking {
         guard !running else { return }
         running = true
         ComicCache.trim(keeping: folder)
-        let bytes = bytes, folder = folder, wanted = wanted, asked = asked
+        let bytes = bytes, folder = folder, wanted = wanted, asked = asked, waiting = waiting, idle = idle
         Task.detached(priority: .userInitiated) {
             do {
                 let ended = try await ComicLibArchive.unpack(bytes, into: folder, wanted: wanted,
-                                                             goOn: { Date().timeIntervalSince(asked.withLock { $0 }) < 120 },
+                                                             goOn: { waiting.withLock { $0 } > 0 || Date().timeIntervalSince(asked.withLock { $0 }) < idle },
                                                              done: { ordinal in Task { await self.finished(ordinal) } })
                 await self.stopped(ended ? ComicArchiveError.damaged : nil)
             } catch {
@@ -175,7 +180,9 @@ actor ComicUnpacking {
 
     private func finished(_ ordinal: Int) {
         let file = folder.appending(component: "\(ordinal)")
-        for waiter in waiters.removeValue(forKey: ordinal) ?? [] { waiter.resume(returning: file) }
+        let resumed = waiters.removeValue(forKey: ordinal) ?? []
+        if !resumed.isEmpty { waiting.withLock { $0 -= resumed.count } }
+        for waiter in resumed { waiter.resume(returning: file) }
     }
 
     /// The unpacking ended: pages still waited for failed, or (when it stopped for want of readers) start it again.
@@ -186,7 +193,9 @@ actor ComicUnpacking {
         guard !waiters.isEmpty else { return }
         if let failure {
             Diagnostics.shared.record(.warning, "comics", "unpacking stopped: \(failure.localizedDescription)")
-            for waiter in waiters.values.joined() { waiter.resume(throwing: failure) }
+            let resumed = Array(waiters.values.joined())
+            waiting.withLock { $0 -= resumed.count }
+            for waiter in resumed { waiter.resume(throwing: failure) }
             waiters = [:]
         } else {
             start()

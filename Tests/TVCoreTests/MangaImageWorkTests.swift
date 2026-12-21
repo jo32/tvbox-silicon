@@ -94,7 +94,7 @@ private func settle(_ condition: () async -> Bool) async {
 
 @Test func imageWorkNeverExceedsSixConcurrentDownloads() async throws {
     let work = MangaImageWork(), probe = ImageWorkProbe()
-    let tasks = (0..<14).map { i in Task { try await work.data(key: "\(i)", page: false) { try await probe.load("\(i)") } } }
+    let tasks = (0..<14).map { i in Task(priority: .userInitiated) { try await work.data(key: "\(i)", page: false) { try await probe.load("\(i)") } } }
     await probe.until(starts: 6)
     await settle { await work.queuedCount == 8 }
     #expect(await probe.starts.count == 6)
@@ -110,7 +110,7 @@ private func settle(_ condition: () async -> Bool) async {
 
 @Test func queuedReaderPageStartsBeforeQueuedCovers() async throws {
     let work = MangaImageWork(), probe = ImageWorkProbe()
-    let running = (0..<6).map { i in Task { try await work.data(key: "running\(i)", page: false) { try await probe.load("running\(i)") } } }
+    let running = (0..<6).map { i in Task(priority: .userInitiated) { try await work.data(key: "running\(i)", page: false) { try await probe.load("running\(i)") } } }
     await probe.until(starts: 6)
     let cover = Task { try await work.data(key: "cover", page: false) { try await probe.load("cover") } }
     await settle { await work.isQueued("cover") }
@@ -126,7 +126,7 @@ private func settle(_ condition: () async -> Bool) async {
 
 @Test func onScreenImageGoesFirstAndKeepsItsPriority() async throws {
     let work = MangaImageWork(), probe = ImageWorkProbe()
-    let running = (0..<6).map { i in Task { try await work.data(key: "running\(i)", page: true) { try await probe.load("running\(i)") } } }
+    let running = (0..<6).map { i in Task(priority: .userInitiated) { try await work.data(key: "running\(i)", page: true) { try await probe.load("running\(i)") } } }
     await probe.until(starts: 6)
     // The reader prefetches at .utility; a page on screen asks from its view's task.
     let prefetch = Task(priority: .utility) { try await work.data(key: "prefetch", page: true) { try await probe.load("prefetch") } }
@@ -164,7 +164,7 @@ private func settle(_ condition: () async -> Bool) async {
 
 @Test func cancelledQueuedImageNeverStarts() async throws {
     let work = MangaImageWork(), probe = ImageWorkProbe()
-    let running = (0..<6).map { i in Task { try await work.data(key: "running\(i)", page: false) { try await probe.load("running\(i)") } } }
+    let running = (0..<6).map { i in Task(priority: .userInitiated) { try await work.data(key: "running\(i)", page: false) { try await probe.load("running\(i)") } } }
     await probe.until(starts: 6)
     let queued = Task { try await work.data(key: "queued", page: true) { try await probe.load("queued") } }
     await settle { await work.isQueued("queued") }
@@ -186,4 +186,68 @@ private func settle(_ condition: () async -> Bool) async {
     #expect(MangaImageRequest(source: "s", url: "u", page: true, comic: "c", chapter: "2").key == page.key)
     #expect(page.maximumBytes == 64 << 20)
     #expect(cover.maximumBytes == 8 << 20)
+}
+
+@Test func downloadsAndPrefetchLeaveSlotsForThePageOnScreen() async throws {
+    let work = MangaImageWork(), probe = ImageWorkProbe()
+    // Two chapters caching at once ask for eight pages at .utility, and the reader prefetches around
+    // the page being read: together they used to take all six slots, and turning to a page nobody had
+    // prefetched waited for a download to finish.
+    let downloads = (0..<8).map { i in Task(priority: .utility) { try await work.data(key: "download\(i)", page: true) { try await probe.load("download\(i)") } } }
+    await probe.until(starts: MangaImageWork.backgroundSlots)
+    await settle { await work.queuedCount == 8 - MangaImageWork.backgroundSlots }
+    #expect(await probe.starts.count == MangaImageWork.backgroundSlots)
+    let shown = Task(priority: .userInitiated) { try await work.data(key: "shown", page: true) { try await probe.load("shown") } }
+    await probe.until(starts: MangaImageWork.backgroundSlots + 1)
+    #expect(await probe.starts.last == "shown")
+    // The kept slots are for on-screen work only: the queued downloads still wait.
+    await settle { await work.queuedCount == 8 - MangaImageWork.backgroundSlots }
+    for key in await probe.starts { await probe.release(key) }
+    for i in 0..<8 { await probe.release("download\(i)") }
+    await probe.release("shown")
+    for task in downloads { _ = try await task.value }
+    _ = try await shown.value
+    #expect(await probe.starts.count == 9)
+}
+
+@Test func pageOnScreenJoiningAQueuedDownloadStartsItInAKeptSlot() async throws {
+    let work = MangaImageWork(), probe = ImageWorkProbe()
+    let downloads = (0..<5).map { i in Task(priority: .utility) { try await work.data(key: "download\(i)", page: true) { try await probe.load("download\(i)") } } }
+    await probe.until(starts: MangaImageWork.backgroundSlots)
+    await settle { await work.queuedCount == 1 }
+    let started = await probe.starts
+    let queued = (0..<5).map { "download\($0)" }.first { !started.contains($0) }!
+    // Turning to the queued page: the same flight, now asked for on screen, starts without waiting
+    // for a running download to finish, and is not fetched twice.
+    let shown = Task(priority: .userInitiated) { try await work.data(key: queued, page: true) { try await probe.load("again") } }
+    await probe.until(starts: MangaImageWork.backgroundSlots + 1)
+    #expect(await probe.starts.last == queued)
+    #expect(await probe.priorities[queued] == .userInitiated)
+    for i in 0..<5 { await probe.release("download\(i)") }
+    for task in downloads { _ = try await task.value }
+    #expect(try await shown.value == Data(queued.utf8))
+    #expect(await !probe.starts.contains("again"))
+}
+
+@Test func cancelledDownloadHoldsItsBackgroundSlotUntilItFinishes() async throws {
+    let work = MangaImageWork(), probe = ImageWorkProbe()
+    let slow = Task(priority: .utility) {
+        try await work.data(key: "slow", page: true) { await probe.hold("slow"); return Data() }
+    }
+    await probe.until(starts: 1)
+    let downloads = (0..<4).map { i in
+        Task(priority: .utility) { try await work.data(key: "\(i)", page: true) { try await probe.load("\(i)") } }
+    }
+    await probe.until(starts: 4)
+    await settle { await work.queuedCount == 1 }
+    slow.cancel()
+    await #expect(throws: CancellationError.self) { _ = try await slow.value }
+    let shown = Task(priority: .userInitiated) { try await work.data(key: "shown", page: true) { try await probe.load("shown") } }
+    await probe.until(starts: 5)
+    #expect(await work.queuedCount == 1)
+    #expect(await probe.starts.last == "shown")
+    await probe.release("slow")
+    await probe.release("shown")
+    for i in 0..<4 { await probe.release("\(i)") }
+    for task in downloads + [shown] { _ = try await task.value }
 }

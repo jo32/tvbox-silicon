@@ -42,10 +42,48 @@ public actor StreamPrecache {
         return min(largestMegabytes, max(20, Int((perMinute * Double(max(1, minutes))).rounded(.up))))
     }
 
+    /// The megabytes `seconds` of video take at `bytesPerSecond`, for a short episode's next one fetched
+    /// from the start: the first seconds, with room to probe the file.
+    /// Without a rate, the same 50 MB a minute `megabytes(minutes:)` assumes.
+    public static func megabytes(seconds: Double, bytesPerSecond: Double?) -> Int {
+        let perSecond = bytesPerSecond.flatMap { $0.isFinite && $0 > 0 ? $0 / Double(1 << 20) : nil } ?? 50.0 / 60
+        return min(largestMegabytes, max(10, Int((perSecond * max(1, seconds)).rounded(.up))))
+    }
+
     /// Playback reaches this percentage before the next episode is fetched, as Senplayer's precache does.
     public static let defaultProgress = 70
     /// The progress percentages the player's menu offers.
     public static let progresses = [50, 70, 90]
+
+    /// How often the player asks whether playback has reached `nextEpisodeStart`, in seconds.
+    public static let checkInterval: Double = 5
+    /// How long before a skipped outro the next episode's beginning is fetched at the latest (#4166). The player seeks
+    /// past the outro the moment it starts, so a fetch that waited for that moment came after the episode had moved
+    /// on, and the 5-second check could miss it outright. A minute covers more than one check (`checkInterval`), then
+    /// resolving the next episode's link and fetching its prefix while this one still plays.
+    public static let outroLead: Double = 60
+
+    /// Where playback must reach before the next episode's beginning is fetched: the chosen share of the video,
+    /// `progressPercent` (Senplayer's way). With Skip Intro / Outro on and an outro this video has room for
+    /// (`EpisodeSkipSettings.outro(in:)`), the player leaves for the next episode where the outro starts, so fetching
+    /// starts `outroLead` before then whenever the percentage comes later (#4166): 90% of a 24-minute episode (21:36)
+    /// came after its 2:30 outro started (21:30) and never fetched anything. Nil while the duration is unknown, so a
+    /// live stream or an unloaded item fetches nothing.
+    public static func nextEpisodeStart(in duration: Double, skip: EpisodeSkipSettings, progressPercent: Int) -> Double? {
+        guard duration.isFinite, duration > 0 else { return nil }
+        let progress = duration * Double(progressPercent) / 100
+        // The same test `EpisodeSkipPass.target` makes before it skips the outro.
+        guard skip.enabled, skip.validationError(duration: duration) == nil, let outro = skip.outro(in: duration) else { return progress }
+        return min(progress, max(0, outro.lowerBound - outroLead))
+    }
+
+    /// Whether playback at `position` seconds has reached `nextEpisodeStart`, so the next episode's beginning is
+    /// fetched now. False while the duration is unknown, and for a position that is not a number.
+    public static func shouldWarmNext(position: Double, duration: Double, skip: EpisodeSkipSettings, progressPercent: Int) -> Bool {
+        guard position.isFinite, let start = nextEpisodeStart(in: duration, skip: skip, progressPercent: progressPercent) else { return false }
+        return position >= start
+    }
+
     /// The first segments of a playlist copied whole: a few seconds of media each, enough to start on while
     /// the rest plays as it always did.
     static let segmentCount = 3
@@ -60,6 +98,9 @@ public actor StreamPrecache {
         let session: RelaySession
         let local: URL
         let at: Date
+        /// How much of a single file was copied: a later warm asking for more (the chosen progress reached
+        /// after an early few seconds) copies again instead of settling for the smaller prefix.
+        let megabytes: Int
     }
 
     private var entry: Entry?
@@ -77,7 +118,7 @@ public actor StreamPrecache {
                      fileExtension: String? = nil) async {
         guard !Task.isCancelled else { return }
         if let entry {
-            if entry.url == url, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
+            if entry.url == url, entry.megabytes >= megabytes, Date().timeIntervalSince(entry.at) < Self.lifetime { return }
             // A copy the player was given may still be playing; one it never took is closed now.
             if !handedOut.contains(where: { $0.session.id == entry.session.id }) { MediaRelay.shared.remove(entry.session.id) }
             self.entry = nil
@@ -103,7 +144,7 @@ public actor StreamPrecache {
             // A queue edit can cancel this warm while the connection opens. Its late answer must not replace the
             // new successor's copy; copies already handed to a player stay alive as before.
             try Task.checkCancellation()
-            entry = Entry(url: url, session: session, local: local, at: Date())
+            entry = Entry(url: url, session: session, local: local, at: Date(), megabytes: megabytes)
             Diagnostics.shared.record(.info, "precache", "next episode prefetched host=\(url.host() ?? "-") playlist=\(Self.isPlaylist(url))")
         } catch {
             MediaRelay.shared.remove(session.id)

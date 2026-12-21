@@ -41,13 +41,23 @@ private struct CloudComicReader: ViewModifier {
             #else
             .fullScreenCover(item: $reading) { MangaReaderView(reading: $0) }
             #endif
+            #if os(tvOS)
+            .safeAreaInset(edge: .bottom) {
+                if let failure {
+                    Label(failure, systemImage: "exclamationmark.triangle")
+                        .font(.callout).multilineTextAlignment(.center).padding()
+                }
+            }
+            #else
             .alert(L10n.text("Unable to Open"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
                 Button(L10n.text("OK"), role: .cancel) {}
             } message: { Text(failure ?? "") }
+            #endif
     }
 
     private func open() async {
         guard let request, !opening else { return }
+        failure = nil
         opening = true
         defer { opening = false; self.request = nil }
         do {
@@ -145,5 +155,151 @@ enum CloudComics {
     /// Whether a folder reads as a comic: it holds pictures, or more than one comic archive (its volumes).
     static func reads(_ files: [CloudFile]) -> Bool {
         files.contains { !$0.isFolder && ComicNames.isImage($0.name) } || files.filter(\.isComicArchive).count > 1
+    }
+}
+
+/// The folders of Cloud Files kept as comic libraries, on the Manga page: each opens as a shelf of its comics.
+/// A library whose drive is no longer in Cloud Files stays listed, so it can still be taken off.
+struct CloudComicLibrariesShelf: View {
+    @State private var libraries = CloudComicLibraries.shared
+
+    var body: some View {
+        if !libraries.libraries.isEmpty {
+            VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                SectionHeader(title: L10n.text("Cloud Comic Libraries")).padding(.horizontal, Layout.gutter)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(libraries.libraries) { library in
+                        RouteLink { CloudComicLibraryView(library: library) } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "books.vertical.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(library.name).lineLimit(1).truncationMode(.middle)
+                                    Text(CloudFiles.drive(key: library.drive)?.name ?? library.drive)
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 12)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                            }
+                            .padding(.horizontal, Layout.gutter).padding(.vertical, 6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        #if os(tvOS)
+                        .glassRow()
+                        #else
+                        .buttonStyle(.plain)
+                        #endif
+                        .contextMenu {
+                            Button(L10n.text("Remove Comic Library"), menuIcon: "trash", role: .destructive) {
+                                libraries.remove(library)
+                            }
+                        }
+                        .accessibilityIdentifier("manga.cloudLibrary." + library.name)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One kept folder as a comic library: its subfolders and comic archives are the comics, each covered by its
+/// first page, and a tap reads it in the comic reader — a subfolder's archives and picture folders are its
+/// chapters, as Read as Comic already reads them.
+struct CloudComicLibraryView: View {
+    let library: CloudComicLibrary
+    @State private var files: [CloudFile]?
+    @State private var failure: String?
+    @State private var comicRequest: CloudComicRequest?
+
+    private var drive: CloudFilesDrive? { CloudFiles.drive(key: library.drive) }
+
+    /// The library's comics in name order: subfolders and comic archives. Other files are not comics.
+    static func comics(_ files: [CloudFile]) -> [CloudFile] {
+        files.filter { $0.isFolder || $0.isComicArchive }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    var body: some View {
+        Group {
+            if let drive, let files {
+                let comics = Self.comics(files)
+                if comics.isEmpty {
+                    EmptyResults(symbol: "books.vertical", title: L10n.text("No Comics in This Folder"),
+                                 message: L10n.text("Put comic archives or folders of pictures in this folder and they show here, covered by their first page."),
+                                 fills: true)
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
+                            ForEach(comics) { file in
+                                Button {
+                                    comicRequest = CloudComicRequest(comic: file.isFolder
+                                        ? ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: library.folder)
+                                        : ComicFiles.comic(archive: file, in: drive, folder: library.folder))
+                                } label: {
+                                    CloudComicLibraryCard(file: file, drive: drive, folder: library.folder)
+                                }
+                                .cardButton()
+                                .accessibilityIdentifier("manga.cloudLibrary.comic." + file.name)
+                            }
+                        }
+                        .padding(Layout.gutter)
+                        .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                    }
+                    #if os(iOS)
+                    .refreshable { await load() }
+                    #endif
+                }
+            } else if let failure {
+                EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"),
+                             message: failure, action: L10n.text("Retry"), fills: true) {
+                    Task { await load() }
+                }
+            } else {
+                ProgressView().appControlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background { Backdrop() }
+        .screenTitle(library.name)
+        .task { if files == nil { await load() } }
+        .cloudComicReader($comicRequest)
+    }
+
+    private func load() async {
+        guard let drive else {
+            failure = L10n.text("This file's drive is no longer in Cloud Files.")
+            return
+        }
+        do {
+            files = try await CloudFiles.list(drive, folder: library.folder)
+            failure = nil
+        } catch is CancellationError {
+        } catch {
+            Diagnostics.shared.failure("comics", "library", error)
+            failure = error.localizedDescription
+        }
+    }
+}
+
+/// A library comic as a card: its first page as the cover, asked for only while the card is on screen, through
+/// the same details the reader opens with, so the cover is the first chapter's first page and nothing is
+/// downloaded whole. A comic that cannot be read keeps the plain cover and says why when tapped.
+private struct CloudComicLibraryCard: View {
+    let file: CloudFile
+    let drive: CloudFilesDrive
+    let folder: String
+    @State private var comic: MangaComic?
+
+    private var bare: MangaComic {
+        file.isFolder ? ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder)
+                      : ComicFiles.comic(archive: file, in: drive, folder: folder)
+    }
+
+    var body: some View {
+        MangaCard(comic: comic ?? bare)
+            .task(id: file.id) {
+                if let details = try? await MangaRuntime.shared.details(bare.sourceKey, id: bare.id), !Task.isCancelled {
+                    comic = details.comic
+                }
+            }
     }
 }

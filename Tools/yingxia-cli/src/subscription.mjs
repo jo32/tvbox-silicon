@@ -20,7 +20,11 @@ export async function loadSubscription(input) {
         // local spider file is wrapped, instead of failing with a JSON parse error.
         const file = origin.pathname.toLowerCase();
         if (!/\.(m?js|py)$/.test(file)) throw error;
-        const base = decodeURIComponent(origin.pathname.split('/').pop());
+        // A name like `a%ZZ.js` survives `new URL` but makes decodeURIComponent throw. That would
+        // replace the useful "not a subscription" error with a bare "URI malformed"; keep the raw
+        // segment as the id instead (the app uses it as a source key, where a literal '%' is fine).
+        let base = origin.pathname.split('/').pop();
+        try { base = decodeURIComponent(base); } catch { }
         const id = base.replace(/\.[^.]+$/, '');
         return { origin, config: { sites: [{ key: id, name: id, type: 3, api: origin.href, searchable: 1, quickSearch: 1, filterable: 1 }] }, raw: data };
     }

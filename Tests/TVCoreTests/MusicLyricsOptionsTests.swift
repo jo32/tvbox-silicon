@@ -47,6 +47,7 @@ private let apiTrack = MusicTrack(platform: .netease, songID: "42", title: "Silv
     #expect(loaded == .standard)
     #expect(loaded.isStandard)
     #expect(loaded.scale == 1 && loaded.lineSpacing == 1 && loaded.font.isEmpty && !loaded.showsNextLine)
+    #expect(loaded.blurStrength == 1)
     #expect(loaded.sungColor == nil && loaded.upcomingColor == nil && loaded.highlightColor == nil)
 }
 
@@ -56,10 +57,11 @@ private let apiTrack = MusicTrack(platform: .netease, songID: "42", title: "Silv
     defaults.set("keep", forKey: "unrelated")
     let custom = MusicLyricsAppearance(font: "kaiti", scale: 1.3, lineSpacing: 1.5,
                                        sungColor: MusicLyricsColor(hex: "#FFD60A"), upcomingColor: MusicLyricsColor(hex: "#FFFFFF80"),
-                                       highlightColor: MusicLyricsColor(hex: "FF453A"), showsNextLine: true)
+                                       highlightColor: MusicLyricsColor(hex: "FF453A"), showsNextLine: true, blurStrength: 0)
     custom.save(defaults)
     #expect(MusicLyricsAppearance.load(defaults) == custom)
     #expect(defaults.string(forKey: MusicLyricsAppearance.sungColorKey) == "#FFD60AFF")
+    #expect(defaults.double(forKey: MusicLyricsAppearance.blurKey) == 0)
     MusicLyricsAppearance.standard.save(defaults)
     for key in MusicLyricsAppearance.keys { #expect(defaults.object(forKey: key) == nil, "\(key) left behind") }
     #expect(defaults.string(forKey: "unrelated") == "keep")
@@ -75,6 +77,30 @@ private let apiTrack = MusicTrack(platform: .netease, songID: "42", title: "Silv
     #expect(MusicLyricsAppearance.load(defaults).scale == 1)
     defaults.set(40.0, forKey: MusicLyricsAppearance.spacingKey)
     #expect(MusicLyricsAppearance.load(defaults).lineSpacing == 3)
+}
+
+@Test func springLyricsBlurDefaultsToLegacyStrengthAndScalesLinearly() {
+    let standard = MusicLyricsAppearance.standard
+    // Before the setting, MusicSpringLyrics blurred a line (min(5, rows away) + 1) x size x 0.018: the default keeps it.
+    for distance in 0...8 {
+        for size in [28.0, 32.0] {
+            #expect(standard.springBlurRadius(distance: distance, size: size) == Double(min(5, distance) + 1) * size * 0.018)
+            #expect(MusicLyricsAppearance.springBlurRadius(strength: 1, distance: distance, size: size)
+                    == standard.springBlurRadius(distance: distance, size: size))
+        }
+    }
+    let zero = MusicLyricsAppearance(blurStrength: 0)
+    #expect(zero.springBlurRadius(distance: 4, size: 28) == 0)
+    let half = MusicLyricsAppearance(blurStrength: 0.5)
+    let double = MusicLyricsAppearance(blurStrength: 2)
+    #expect(half.springBlurRadius(distance: 2, size: 28) == standard.springBlurRadius(distance: 2, size: 28) * 0.5)
+    #expect(double.springBlurRadius(distance: 2, size: 28) == standard.springBlurRadius(distance: 2, size: 28) * 2)
+    #expect(standard.springBlurRadius(distance: 4, size: 28, current: true) == 0)
+    #expect(standard.springBlurRadius(distance: 4, size: 28, browsing: true) == 0)
+    #expect(standard.springBlurRadius(distance: 0, size: 0) == 0)
+    #expect(MusicLyricsAppearance(blurStrength: .nan).blurStrength == 1)
+    #expect(MusicLyricsAppearance(blurStrength: -1).blurStrength == 0)
+    #expect(MusicLyricsAppearance(blurStrength: 3).blurStrength == 2)
 }
 
 @Test func lyricsColorsParseAndFormatHex() {

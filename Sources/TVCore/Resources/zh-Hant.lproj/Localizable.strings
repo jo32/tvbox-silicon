@@ -1132,6 +1132,7 @@
 
 /* Cloud Files */
 "Cloud Files" = "網盤檔案";
+"Folders First" = "資料夾優先";
 "Cloud Drives" = "網盤";
 "Sign in to %@ to browse its files." = "登入%@後即可瀏覽其中的檔案。";
 "This folder is protected by a password." = "此檔案夾受密碼保護。";
@@ -2275,6 +2276,7 @@
 "Theme" = "主題";
 "Font Size" = "字級";
 "Line Spacing" = "行距";
+"Lyrics Blur" = "歌詞模糊";
 "Margins" = "頁邊距";
 "Appearance" = "外觀";
 "Light" = "淺色";
@@ -3896,6 +3898,7 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "字體、字級、顏色、行距、下一句和懸浮歌詞。";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "預覽使用「標準」播放器樣式。維持「預設」的顏色會沿用各樣式自己的顏色。";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "逐字醒目會在逐字歌詞中把正在唱的字染上這個顏色。未設定時，目前歌詞以自己的顏色亮起。";
+"Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp." = "讓正在唱的那句前後的歌詞變得柔和，適用於「標準」和「黑膠唱機」樣式。關閉後每一句都清晰顯示。";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "在只顯示一兩行歌詞的地方，正在唱的歌詞下方會顯示下一句。";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "在只顯示一兩行歌詞的地方（如 iPhone 上的「錄音室」樣式和 iPad 頁面下方的播放器），正在唱的歌詞下方會顯示下一句。";
 "Floating Lyrics" = "懸浮歌詞";
@@ -4710,6 +4713,12 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "行動數據";
 "Other Network" = "其他網路";
+"Cloud Comic Libraries" = "網盤漫畫庫";
+"Add as Comic Library" = "設為漫畫庫";
+"Remove Comic Library" = "移除漫畫庫";
+"No Comics in This Folder" = "此資料夾沒有漫畫";
+"Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "把漫畫壓縮檔或圖片資料夾放進此資料夾，就會顯示在這裡，封面取第一頁。";
+"Smooth Mosaic Blocks" = "平滑馬賽克塊";
 
 /* Checking a subscription before importing it (#3216) */
 "%lld sources not responding" = "%lld 個來源無回應";
