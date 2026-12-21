@@ -123,13 +123,16 @@ private func syncChapters(_ count: Int) -> [NovelChapter] {
     let opened = syncBook(1, chapter: 5, updated: start)
     mac.shelf = [opened]
     mac.sync.flush(now: start)
-    #expect(reader.moved(to: 5, position: 0.4))
+    let initial = reader.moved(to: 5, position: 0.4)
+    #expect(initial)
     phone.shelf = [syncBook(1, chapter: 12, updated: start.addingTimeInterval(10))]
     phone.sync.flush(now: start.addingTimeInterval(11))
     mac.sync.flush(now: start.addingTimeInterval(12))
     #expect(mac.shelf[0].chapterIndex == 12)
-    #expect(!reader.moved(to: 5, position: 0.398, relayout: true))
-    #expect(!reader.moved(to: 5, position: 0.398))
+    let relayout = reader.moved(to: 5, position: 0.398, relayout: true)
+    #expect(!relayout)
+    let background = reader.moved(to: 5, position: 0.398)
+    #expect(!background)
     // A stale local copy with a new bookmark is combined even when the cloud has nothing new.
     mac.shelf = [opened]
     mac.shelf[0].mark(NovelBookmark(chapterIndex: 5, chapterTitle: opened.chapterTitle, position: 0.4, excerpt: "here"))
@@ -140,5 +143,6 @@ private func syncChapters(_ count: Int) -> [NovelChapter] {
     phone.sync.flush(now: start.addingTimeInterval(40))
     #expect(cloud.values["sync.novelShelf"] == stamped)
     #expect(phone.shelf[0].bookmarks == mac.shelf[0].bookmarks && phone.shelf[0].bookmarks.count == 1)
-    #expect(reader.moved(to: 5, position: 0.2))
+    let backward = reader.moved(to: 5, position: 0.2)
+    #expect(backward)
 }
