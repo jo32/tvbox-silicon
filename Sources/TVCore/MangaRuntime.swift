@@ -10,12 +10,36 @@ public actor MangaRuntime {
     /// Posted when a site makes requests wait (拷贝漫画's 210); userInfo "host", "seconds".
     public static let throttleNotification = Notification.Name("MangaRuntime.throttle")
     /// Chapters' page lists for a while: reopening one (Continue, the chapter list) doesn't ask the site again.
-    private var pageLists: [String: (date: Date, pages: [String])] = [:]
+    private var pageLists: [String: (date: Date, revision: String, pages: [String])] = [:]
     /// Comics' details for a while too, as the open-source copymanga clients keep them (30 min): reading on from a
     /// comic's page and coming back doesn't ask the site again. Try Again asks afresh.
-    private var detailsKept: [String: (date: Date, details: MangaDetails)] = [:]
+    private var detailsKept: [String: (date: Date, revision: String, details: MangaDetails)] = [:]
     /// Explore pages' first screens for ten minutes: going back to a source doesn't ask the site again.
-    private var exploreKept: [String: (date: Date, value: (shelves: [MangaShelf], page: MangaPage))] = [:]
+    private var exploreKept: [String: (date: Date, revision: String, value: (shelves: [MangaShelf], page: MangaPage))] = [:]
+    /// Bumped whenever a source's kept answers are forgotten (sign-in/out, a setting, reset):
+    /// a fetch already in flight from before must not put its answer back.
+    private var keptGeneration: [String: Int] = [:]
+    /// Fetches already asking a source, shared by everyone who asks the same thing meanwhile:
+    /// the reader, the update check and a shelf can all want one comic's details at once, and
+    /// the site should be asked once, not once per caller.
+    private var exploreFlights: [String: Task<(shelves: [MangaShelf], page: MangaPage), Error>] = [:]
+    private var detailsFlights: [String: Task<MangaDetails, Error>] = [:]
+    private var pagesFlights: [String: Task<[String], Error>] = [:]
+    private var pythonHomeFlights: [String: Task<ComicPythonSource.Home, Error>] = [:]
+    private var tachiyomiInfoFlights: [String: Task<(info: TachiyomiSource.Info, sourceInfo: MangaSourceInfo), Error>] = [:]
+
+    private func revision(of key: String) -> String { MangaSources.shared.installed(key)?.revision ?? "" }
+
+    /// Forgets a source's kept explore/details/page answers. They were fetched as whoever was
+    /// signed in, under whatever settings and script revision then stood; after any of those
+    /// change they can be the wrong answer (an anonymous shelf after signing in, a signed-in
+    /// chapter list after signing out).
+    private func forgetKept(_ key: String) {
+        keptGeneration[key, default: 0] += 1
+        pageLists = pageLists.filter { !$0.key.hasPrefix(key + "|") }
+        detailsKept = detailsKept.filter { !$0.key.hasPrefix(key + "|") }
+        exploreKept = exploreKept.filter { !$0.key.hasPrefix(key + "|") }
+    }
 
     final class Session: @unchecked Sendable {
         let script: ScriptSession
@@ -46,7 +70,7 @@ public actor MangaRuntime {
     /// A Python spider's `homeContent`, mapped (`ComicPythonSource.Home`), kept while its
     /// script is unchanged: it names the categories and filters every other call needs, and
     /// asking again would make the spider fetch its home page for every screen.
-    private var pythonHomes: [String: (revision: String, home: ComicPythonSource.Home)] = [:]
+    private var pythonHomes: [String: (date: Date, revision: String, home: ComicPythonSource.Home)] = [:]
 
     private func isPython(_ key: String) -> Bool { MangaSources.shared.installed(key)?.isPython == true }
 
@@ -65,12 +89,21 @@ public actor MangaRuntime {
             throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
         }
         if let kept = tachiyomiInfos[key], kept.revision == installed.revision { return (kept.info, kept.sourceInfo) }
+        if let flight = tachiyomiInfoFlights[key] { return try await flight.value }
+        let flight = Task { try await self.tachiyomiInfoAfresh(key, installed: installed) }
+        tachiyomiInfoFlights[key] = flight
+        defer { tachiyomiInfoFlights[key] = nil }
+        return try await flight.value
+    }
+
+    private func tachiyomiInfoAfresh(_ key: String, installed: MangaInstalledSource) async throws -> (info: TachiyomiSource.Info, sourceInfo: MangaSourceInfo) {
+        let generation = keptGeneration[key, default: 0]
         let value = try await TachiyomiHost.request(key: key, params: ["op": "info"])
         guard let info = TachiyomiSource.info(value) else {
             throw TVError.unsupported(L10n.text("This Tachiyomi/Mihon extension has no sources Yingxia can run."))
         }
         let sourceInfo = TachiyomiSource.sourceInfo(info, key: key, version: installed.version)
-        tachiyomiInfos[key] = (installed.revision, info, sourceInfo)
+        if keptGeneration[key, default: 0] == generation { tachiyomiInfos[key] = (installed.revision, info, sourceInfo) }
         let saved = savedPreferences(key, settings: info.settings)
         if !saved.isEmpty {
             do { _ = try await TachiyomiHost.request(key: key, params: ["op": "preferences", "values": Self.json(saved)]) }
@@ -97,6 +130,7 @@ public actor MangaRuntime {
     public func applyTachiyomiPreferences(_ key: String, values: [String: String]) async throws {
         guard isTachiyomi(key), !values.isEmpty else { return }
         _ = try await TachiyomiHost.request(key: key, params: ["op": "preferences", "values": Self.json(values)])
+        forgetKept(key)
     }
 
     /// Loads a source's script on its own and describes it, without keeping it (for installing).
@@ -112,17 +146,44 @@ public actor MangaRuntime {
         return try await session(key).info
     }
 
-    /// A Python spider's mapped `homeContent`, asking the spider once per script revision.
+    /// A Python spider's mapped `homeContent`, kept ten minutes per script revision, as an
+    /// explore page is: it names the categories and filters every other call needs, and asking
+    /// again would make the spider fetch its home page for every screen — but kept for the
+    /// script's whole life, its home list was the one from whenever the app first asked.
     private func pythonHome(_ key: String) async throws -> ComicPythonSource.Home {
         guard let installed = MangaSources.shared.installed(key) else {
             throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
         }
-        if let kept = pythonHomes[key], kept.revision == installed.revision { return kept.home }
-        let value = try await pythonRequest(key, params: [:])
-        let home = ComicPythonSource.home(value, key: key, name: installed.name)
-        // Fetching a synced source's script records its revision.
-        pythonHomes[key] = (MangaSources.shared.installed(key)?.revision ?? installed.revision, home)
-        return home
+        if let kept = pythonHomes[key], kept.revision == installed.revision,
+           Date().timeIntervalSince(kept.date) < 10 * 60 { return kept.home }
+        if let flight = pythonHomeFlights[key] { return try await flight.value }
+        let flight = Task { try await self.pythonHomeAfresh(key, installed: installed) }
+        pythonHomeFlights[key] = flight
+        defer { pythonHomeFlights[key] = nil }
+        return try await flight.value
+    }
+
+    private func pythonHomeAfresh(_ key: String, installed: MangaInstalledSource) async throws -> ComicPythonSource.Home {
+        let generation = keptGeneration[key, default: 0]
+        do {
+            let value = try await pythonRequest(key, params: [:])
+            let home = ComicPythonSource.home(value, key: key, name: installed.name)
+            // Fetching a synced source's script records its revision.
+            if keptGeneration[key, default: 0] == generation {
+                pythonHomes[key] = (Date(), MangaSources.shared.installed(key)?.revision ?? installed.revision, home)
+            }
+            return home
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // A refresh that fails keeps the home already known, rather than taking the
+            // source's categories away with it; the next refresh is a TTL later, not per screen.
+            if let kept = pythonHomes[key], kept.revision == installed.revision {
+                if keptGeneration[key, default: 0] == generation { pythonHomes[key] = (Date(), kept.revision, kept.home) }
+                return kept.home
+            }
+            throw error
+        }
     }
 
     /// One TVBox call to a Python spider, with its installed script.
@@ -144,9 +205,7 @@ public actor MangaRuntime {
         if pythonHomes.removeValue(forKey: key) != nil || isPython(key) {
             Task { await ComicPythonHost.shared.close(key: key) }
         }
-        pageLists = pageLists.filter { !$0.key.hasPrefix(key + "|") }
-        detailsKept = detailsKept.filter { !$0.key.hasPrefix(key + "|") }
-        exploreKept = exploreKept.filter { !$0.key.hasPrefix(key + "|") }
+        forgetKept(key)
     }
 
     func session(_ key: String) async throws -> Session {
@@ -282,10 +341,21 @@ public actor MangaRuntime {
 extension MangaRuntime {
     public func explore(_ key: String, page index: Int, cursor: MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage) {
         let kept = "\(key)|explore|\(index)"
-        if cursor == nil, let entry = exploreKept[kept], Date().timeIntervalSince(entry.date) < 10 * 60 { return entry.value }
-        let value = try await exploreAfresh(key, page: index, cursor: cursor)
-        if cursor == nil { exploreKept[kept] = (Date(), value) }
-        return value
+        if cursor == nil, let entry = exploreKept[kept], entry.revision == revision(of: key),
+           Date().timeIntervalSince(entry.date) < 10 * 60 { return entry.value }
+        guard cursor == nil else { return try await exploreAfresh(key, page: index, cursor: cursor) }
+        if let flight = exploreFlights[kept] { return try await flight.value }
+        let generation = keptGeneration[key, default: 0]
+        let flight = Task { () throws -> (shelves: [MangaShelf], page: MangaPage) in
+            let value = try await self.exploreAfresh(key, page: index, cursor: nil)
+            if self.keptGeneration[key, default: 0] == generation {
+                self.exploreKept[kept] = (Date(), self.revision(of: key), value)
+            }
+            return value
+        }
+        exploreFlights[kept] = flight
+        defer { exploreFlights[kept] = nil }
+        return try await flight.value
     }
 
     private func exploreAfresh(_ key: String, page index: Int, cursor: MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage) {
@@ -442,7 +512,18 @@ extension MangaRuntime {
         // A comic read from Cloud Files: its volumes are its chapters.
         if ComicFiles.handles(key) { return try await ComicFiles.details(id) }
         let kept = "\(key)|\(id)"
-        if !fresh, let entry = detailsKept[kept], Date().timeIntervalSince(entry.date) < 30 * 60 { return entry.details }
+        if !fresh, let entry = detailsKept[kept], entry.revision == revision(of: key),
+           Date().timeIntervalSince(entry.date) < 30 * 60 { return entry.details }
+        // Try Again asks afresh itself; anyone else shares the fetch already asking.
+        if !fresh, let flight = detailsFlights[kept] { return try await flight.value }
+        let generation = keptGeneration[key, default: 0]
+        let flight = Task { try await self.detailsAfresh(key, id: id, kept: kept, generation: generation) }
+        if !fresh { detailsFlights[kept] = flight }
+        defer { if !fresh { detailsFlights[kept] = nil } }
+        return try await flight.value
+    }
+
+    private func detailsAfresh(_ key: String, id: String, kept: String, generation: Int) async throws -> MangaDetails {
         let details: MangaDetails
         if isPython(key) {
             details = try ComicPythonSource.details(try await pythonRequest(key, params: ["ids": id]), id: id, source: key)
@@ -454,8 +535,10 @@ extension MangaRuntime {
         } else {
             details = try MangaDetails(try await call(key, "comic.loadInfo", [id], seconds: 120), id: id, source: key)
         }
-        if detailsKept.count > 60 { detailsKept = detailsKept.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
-        detailsKept[kept] = (Date(), details)
+        if keptGeneration[key, default: 0] == generation {
+            if detailsKept.count > 60 { detailsKept = detailsKept.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
+            detailsKept[kept] = (Date(), revision(of: key), details)
+        }
         return details
     }
 
@@ -465,7 +548,17 @@ extension MangaRuntime {
         if let saved = ComicDownloadIndex.shared.pages(comic: MangaComic.identity(source: key, id: comic), chapter: chapter) { return saved }
         if ComicFiles.handles(key) { return try await ComicFiles.pages(comic: comic, chapter: chapter) }
         let id = "\(key)|\(comic)|\(chapter ?? "")"
-        if let kept = pageLists[id], Date().timeIntervalSince(kept.date) < 30 * 60 { return kept.pages }
+        if let kept = pageLists[id], kept.revision == revision(of: key),
+           Date().timeIntervalSince(kept.date) < 30 * 60 { return kept.pages }
+        if let flight = pagesFlights[id] { return try await flight.value }
+        let generation = keptGeneration[key, default: 0]
+        let flight = Task { try await self.pagesAfresh(key, comic: comic, chapter: chapter, id: id, generation: generation) }
+        pagesFlights[id] = flight
+        defer { pagesFlights[id] = nil }
+        return try await flight.value
+    }
+
+    private func pagesAfresh(_ key: String, comic: String, chapter: String?, id: String, generation: Int) async throws -> [String] {
         let images: [String]
         if isPython(key) {
             // The chapter carries its play line; a one-shot comic plays by its own id.
@@ -484,8 +577,10 @@ extension MangaRuntime {
             images = MangaValue.strings(value?["images"])
         }
         guard !images.isEmpty else { throw TVError.unsupported(L10n.text("This chapter has no pages.")) }
-        if pageLists.count > 40 { pageLists = pageLists.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
-        pageLists[id] = (Date(), images)
+        if keptGeneration[key, default: 0] == generation {
+            if pageLists.count > 40 { pageLists = pageLists.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
+            pageLists[id] = (Date(), revision(of: key), images)
+        }
         return images
     }
 
@@ -500,6 +595,7 @@ extension MangaRuntime {
         guard !isTachiyomi(key) else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
         _ = try await call(key, "account.login", [account, password])
         MangaSourceData.shared.set(key, "account", [account, password])
+        forgetKept(key)
     }
 
     public func signIn(_ key: String, cookies: [String]) async throws {
@@ -507,17 +603,20 @@ extension MangaRuntime {
         let valid = try await call(key, "account.loginWithCookies.validate", [cookies]) as? Bool ?? false
         guard valid else { throw TVError.unsupported(L10n.text("The source did not accept these cookies.")) }
         MangaSourceData.shared.set(key, "account", "ok")
+        forgetKept(key)
     }
 
     public func signOut(_ key: String) async {
         guard !isTachiyomi(key) else { return }
         _ = try? await call(key, "account.logout", [])
         MangaSourceData.shared.set(key, "account", nil)
+        forgetKept(key)
     }
 
     public func runSettingCallback(_ key: String, setting: String) async throws {
         guard !isTachiyomi(key) else { return }
         _ = try await call(key, "settings.\(setting).callback", [])
+        forgetKept(key)
     }
 
     /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad.
