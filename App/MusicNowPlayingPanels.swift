@@ -10,6 +10,7 @@ struct MusicNowPlayingLyrics: View {
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var fontScale: CGFloat { MusicLyricsLook.shared.scale }
+    private var blurStrength: Double { MusicLyricsLook.shared.appearance.blurStrength }
     @State private var scrolled: Int?
     /// The panel's height, for the room under the last line (below).
     @State private var panelHeight: CGFloat = 0
@@ -31,7 +32,7 @@ struct MusicNowPlayingLyrics: View {
             if #available(iOS 18, macOS 15, *), lyrics.synced, !reduceMotion, !Self.qaPlain {
                 MusicSpringLyrics(lyrics: lyrics, music: music, size: size, translationSize: translationSize,
                                   spacing: spacing * max(1, fontScale) * MusicLyricsLook.shared.lineSpacing,
-                                  showsTranslation: showsTranslation)
+                                  showsTranslation: showsTranslation, blurStrength: blurStrength)
             } else {
                 plain(lyrics, music)
             }
@@ -121,6 +122,7 @@ struct MusicSpringLyrics: View {
     let translationSize: CGFloat
     let spacing: CGFloat
     let showsTranslation: Bool
+    let blurStrength: Double
 
     @State private var position = ScrollPosition(idType: Int.self)
     @State private var panelHeight: CGFloat = 0
@@ -150,8 +152,9 @@ struct MusicSpringLyrics: View {
                     MusicSpringLyricRow(line: line, index: index, size: size, translationSize: translationSize,
                                         alignment: MusicLyricAlignment.shown(for: line, primaryAgent: primaryAgent),
                                         showsTranslation: showsTranslation, lit: lit, sung: !lit && index < (current ?? -1),
-                                        blur: browsing || lit ? 0 : CGFloat(distance + 1) * size * 0.018,
-                                        motion: wave.motion(for: index), music: music)
+                                        blur: CGFloat(MusicLyricsAppearance(blurStrength: blurStrength)
+                                            .springBlurRadius(distance: distance + 1, size: Double(size), browsing: browsing, current: lit)),
+                                        blurs: blurStrength > 0, motion: wave.motion(for: index), music: music)
                         .equatable()
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { layout.rows[index] = $0 }
                         .id(index)
@@ -268,6 +271,8 @@ private struct MusicSpringLyricRow: View, Equatable {
     let lit: Bool
     let sung: Bool
     let blur: CGFloat
+    /// Constant while lines light up and browsing changes, so those changes keep each row's view identity.
+    let blurs: Bool
     let motion: MusicLyricsWave.Motion?
     let music: MusicPlaybackSession
     /// Whether the lazy list has shown this row yet: a row laid out mid-move starts its part in it as it appears.
@@ -279,16 +284,13 @@ private struct MusicSpringLyricRow: View, Equatable {
     }
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.index == b.index && a.lit == b.lit && a.sung == b.sung && a.blur == b.blur && a.motion == b.motion && a.size == b.size
+        a.index == b.index && a.lit == b.lit && a.sung == b.sung && a.blur == b.blur && a.blurs == b.blurs && a.motion == b.motion && a.size == b.size
             && a.translationSize == b.translationSize && a.alignment == b.alignment && a.showsTranslation == b.showsTranslation
             && a.music === b.music && a.line == b.line
     }
 
     var body: some View {
-        MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: lit, synced: true,
-                      color: .white, music: music, alignment: alignment, showsTranslation: showsTranslation,
-                      translationOpacity: (1, 0.32), followsPlayer: true, floats: true, sung: sung)
-            .blur(radius: blur)
+        content
             .animation(.smooth(duration: 0.5), value: blur)
             // The line coming in swells into place with a little overshoot; the one leaving settles back.
             .scaleEffect(lit ? 1 : 0.97, anchor: alignment.anchor)
@@ -302,6 +304,18 @@ private struct MusicSpringLyricRow: View, Equatable {
             .onAppear { appeared = true }
             .contentShape(.rect)
             .onTapGesture { music.seek(toLyric: line) }
+    }
+
+    /// Off omits the blur altogether: no softening and no offscreen rendering pass.
+    @ViewBuilder private var content: some View {
+        let row = MusicLyricRow(line: line, fontSize: size, auxiliarySize: translationSize, active: lit, synced: true,
+                                color: .white, music: music, alignment: alignment, showsTranslation: showsTranslation,
+                                translationOpacity: (1, 0.32), followsPlayer: true, floats: true, sung: sung)
+        if blurs {
+            row.blur(radius: blur)
+        } else {
+            row
+        }
     }
 }
 

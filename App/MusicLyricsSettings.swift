@@ -12,7 +12,7 @@ struct MusicLyricsSettingsView: View {
         @Bindable var look = MusicLyricsLook.shared
         #if os(tvOS)
         TVSettingsSubpage(title: L10n.text("Lyrics"), hero: { MusicLyricsPreview().frame(width: 620, height: 300) }) {
-            TVSettingsSection(title: L10n.text("Appearance"), footer: Self.colorNote) {
+            TVSettingsSection(title: L10n.text("Appearance"), footer: Self.colorNote + " " + Self.blurNote) {
                 TVSettingsAction(title: L10n.text("Font"), value: fontValue) {
                     look.appearance.font = Self.cycle(MusicLyricsFace.offered.map(\.rawValue), after: look.face.rawValue)
                 }
@@ -21,6 +21,9 @@ struct MusicLyricsSettingsView: View {
                 }
                 TVSettingsAction(title: L10n.text("Line Spacing"), value: MusicLyricsStyle.title(look.appearance.lineSpacing)) {
                     look.appearance.lineSpacing = Self.cycle(MusicLyricsAppearance.spacings, after: look.appearance.lineSpacing)
+                }
+                TVSettingsAction(title: L10n.text("Spring Lyrics Blur"), value: Self.blurTitle(look.appearance.blurStrength)) {
+                    look.appearance.blurStrength = Self.cycle(MusicLyricsAppearance.blurStrengths, after: look.appearance.blurStrength)
                 }
                 colorAction(L10n.text("Sung Line Color"), \.sungColor)
                 colorAction(L10n.text("Other Lines Color"), \.upcomingColor)
@@ -68,6 +71,12 @@ struct MusicLyricsSettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("music.lyricsLook.spacing")
+                    Picker(L10n.text("Spring Lyrics Blur"), selection: $look.appearance.blurStrength) {
+                        ForEach(Self.withCurrent(MusicLyricsAppearance.blurStrengths, look.appearance.blurStrength), id: \.self) {
+                            Text(Self.blurTitle($0)).tag($0)
+                        }
+                    }
+                    .accessibilityIdentifier("music.lyricsLook.blur")
                     colorRow(L10n.text("Sung Line Color"), \.sungColor, style: .white, id: "sung")
                     colorRow(L10n.text("Other Lines Color"), \.upcomingColor, style: .white.opacity(0.32), id: "upcoming")
                     colorRow(L10n.text("Word Highlight Color"), \.highlightColor, style: Color(look.appearance.sungColor ?? MusicLyricsColor(red: 1, green: 1, blue: 1)), id: "highlight")
@@ -78,7 +87,7 @@ struct MusicLyricsSettingsView: View {
                 } header: {
                     Text(L10n.text("Appearance"))
                 } footer: {
-                    Text(Self.colorNote)
+                    Text(Self.colorNote + " " + Self.blurNote)
                 }
                 Section {
                     Toggle(L10n.text("Show Next Line"), isOn: $look.appearance.showsNextLine).settingsSwitch()
@@ -117,12 +126,19 @@ struct MusicLyricsSettingsView: View {
     static var colorNote: String {
         L10n.text("Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color.")
     }
+    static var blurNote: String {
+        L10n.text("Applies to Standard and Turntable. Off leaves every lyric line sharp.")
+    }
     static var nextLineNote: String {
         #if os(tvOS)
         L10n.text("Where lyrics show as one or two lines, the next line shows under the one being sung.")
         #else
         L10n.text("Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung.")
         #endif
+    }
+
+    private static func blurTitle(_ strength: Double) -> String {
+        strength == 0 ? L10n.text("Off") : MusicLyricsStyle.title(strength)
     }
 
     /// The listed values, and the saved one if it isn't among them, so a picker never shows blank.

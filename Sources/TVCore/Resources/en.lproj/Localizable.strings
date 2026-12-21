@@ -2278,6 +2278,7 @@
 "Theme" = "Theme";
 "Font Size" = "Font Size";
 "Line Spacing" = "Line Spacing";
+"Spring Lyrics Blur" = "Spring Lyrics Blur";
 "Margins" = "Margins";
 "Appearance" = "Appearance";
 "Light" = "Light";
@@ -3890,6 +3891,7 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "Font, size, colors, line spacing, the next line and floating lyrics.";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "The preview uses the Standard player style. Colors you leave at Default keep each style's own.";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color.";
+"Applies to Standard and Turntable. Off leaves every lyric line sharp." = "Applies to Standard and Turntable. Off leaves every lyric line sharp.";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "Where lyrics show as one or two lines, the next line shows under the one being sung.";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung.";
 "Floating Lyrics" = "Floating Lyrics";
