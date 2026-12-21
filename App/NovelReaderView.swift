@@ -1521,7 +1521,7 @@ struct NovelReaderView: View {
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
-                let marked = model.bookmark(among: store.bookmarks(model.book), key: pageKey)
+                let marked = model.bookmark(among: store.bookmarks(model.book, in: model.chapters), key: pageKey)
                 Button { toggleBookmark(marked) } label: { Image(systemName: marked == nil ? "bookmark" : "bookmark.fill") }
                     .buttonStyle(NovelRoundButtonStyle(size: 40))
                     .disabled(model.here == nil)
@@ -2812,7 +2812,7 @@ private struct NovelReaderContents: View {
     let open: (Int, Double) -> Void
     @State private var store = NovelStore.shared
 
-    private var bookmarks: [NovelBookmark] { store.bookmarks(model.book) }
+    private var bookmarks: [NovelBookmark] { store.bookmarks(model.book, in: model.chapters) }
 
     var body: some View {
         #if os(macOS)

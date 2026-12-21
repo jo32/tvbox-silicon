@@ -406,7 +406,9 @@ import TVCore
 
     // MARK: Bookmarks (#1452)
 
-    func bookmarks(_ book: NovelBook) -> [NovelBookmark] { shelfBook(book)?.bookmarks ?? [] }
+    func bookmarks(_ book: NovelBook, in chapters: [NovelChapter]) -> [NovelBookmark] {
+        shelfBook(book)?.matchedBookmarks(in: chapters) ?? []
+    }
     /// Marks a place. Reading has already put the book on the shelf.
     func addBookmark(_ bookmark: NovelBookmark, to book: NovelBook) {
         guard let index = shelfIndex(book) else { return }
