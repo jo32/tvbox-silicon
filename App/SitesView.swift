@@ -4252,9 +4252,6 @@ struct VideoDetailView: View {
     private func translatableTexts(_ detail: Video) -> [String] { [currentVideo().name, originalSynopsis(detail)] }
     /// TMDB's story when it has one, else the source's synopsis.
     private func originalSynopsis(_ detail: Video) -> String {
-        // Shown in the app's script (`DetailScript`, #8290): the description follows the app's language by default,
-        // and with ContentText's all-source setting on. TMDB's story when it has one (its zh-TW may be missing and
-        // fall back), else the source's own synopsis, which sources write in Simplified.
         if let story = tmdb.details?.story, !story.isEmpty { return DetailScript.display(story) }
         // The Bilibili source adds a video's hot comments to its synopsis; the page lists its comments itself.
         if client.site.isBilibili, BilibiliAPI.isVideo(detail.id), let range = detail.synopsis.range(of: "—— 热门评论 ——") {

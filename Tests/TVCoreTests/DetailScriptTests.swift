@@ -23,17 +23,17 @@ struct DetailScriptTests {
         let traditional = "這部電影講述了一個關於夢想與成長的故事。"
         // The detail setting off, the all-source setting off: as the source wrote it (main's behaviour).
         #expect(DetailScript.display(traditional, language: "zh-Hans", detailOn: false, contentOn: false) == traditional)
-        // The detail setting alone (its default) converts the description.
+        // The detail setting alone converts the description.
         #expect(DetailScript.display(traditional, language: "zh-Hans", detailOn: true, contentOn: false) == "这部电影讲述了一个关于梦想与成长的故事。")
         // With Show Source Text in the App's Script on, the description converts even with the detail setting off.
         #expect(DetailScript.display(traditional, language: "zh-Hans", detailOn: false, contentOn: true) == "这部电影讲述了一个关于梦想与成长的故事。")
     }
 
-    @Test func theSettingIsOnByDefaultAndCanBeTurnedOff() throws {
+    @Test func theSettingIsOffByDefaultAndCanBeTurnedOn() throws {
         let suite = "detailscript." + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(DetailScript.isOn(defaults))
+        #expect(!DetailScript.isOn(defaults))
         defaults.set(false, forKey: DetailScript.key)
         #expect(!DetailScript.isOn(defaults))
         defaults.set(true, forKey: DetailScript.key)

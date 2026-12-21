@@ -1152,7 +1152,7 @@ struct FormSettingsView: View {
     /// The language picked here, "" for the system's.
     @State private var language = AppLanguage.launched
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
-    @StoredSetting(DetailScript.key) private var detailDescriptionScript = true
+    @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
     #endif
     #if os(iOS)
     /// Whether Trakt has a sign-in, for its tile; read again whenever Settings shows.
@@ -2287,13 +2287,14 @@ private extension FormSettingsView {
         .settingsAnchor(.contentScript)
     }
 
-    /// On by default (#8290, #8291): a film's description on its detail page follows the app's script.
+    /// Optional conversion for the synopsis alone (#8290, #8291).
     var detailScriptToggle: some View {
         Toggle(isOn: $detailDescriptionScript) {
             FormLabel(symbol: "text.alignleft", tint: .blue, title: L10n.text("Detail Description Follows the App's Language"),
                       subtitle: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
         }
         .settingsSwitch()
+        .disabled(showsContentInAppScript)
         .accessibilityIdentifier("settings.detailScript")
         .settingsAnchor(.detailScript)
     }
@@ -3324,7 +3325,7 @@ struct AppearanceSettingsView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @AppStorage(CategoryFilterRows.key) private var expandsCategoryFilters = false
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
-    @StoredSetting(DetailScript.key) private var detailDescriptionScript = true
+    @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
     /// The language picked here, "" for the system's (#3617).
     @State private var language = AppLanguage.launched
     var body: some View {
@@ -3381,6 +3382,7 @@ struct AppearanceSettingsView: View {
                                   subtitle: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language."))
                     }
                     .settingsSwitch()
+                    .disabled(showsContentInAppScript)
                     .accessibilityIdentifier("settings.detailScript")
                     .settingsAnchor(.detailScript)
                 }
@@ -4422,7 +4424,7 @@ struct TVSettingsView: View {
     @StoredSetting(TVBack.twiceToStopKey) private var backTwiceToStop = false
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @StoredSetting(ContentText.key) private var showsContentInAppScript = false
-    @StoredSetting(DetailScript.key) private var detailDescriptionScript = true
+    @StoredSetting(DetailScript.key) private var detailDescriptionScript = false
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
     // Both already steer playback here (ad segments are cut, the controls can stay up) but had no row.
     @StoredSetting(AdSkip.key) private var skipsAds = true
@@ -4499,6 +4501,7 @@ struct TVSettingsView: View {
             if DetailScript.offered() {
                 TVSettingsSection(footer: L10n.text("A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language.")) {
                     TVSettingsToggle(title: L10n.text("Detail Description Follows the App's Language"), isOn: $detailDescriptionScript)
+                        .disabled(showsContentInAppScript)
                         .accessibilityIdentifier("settings.detailScript")
                 }
             }

@@ -61,8 +61,6 @@ struct DiscoverDetailView: View {
     /// With Settings › Keep the Source's Own Intro on, the source's own leads and TMDB's is the fallback (#3381).
     @AppStorage(TMDBMatch.introKey) private var keepsSourceIntro = false
     private var overview: String {
-        // Shown in the app's script (`DetailScript`, #8290), whichever of TMDB or the source wrote it: the description
-        // follows the app's language by default, and with ContentText's all-source setting on.
         let source = sources?.chosen?.video.synopsis ?? ""
         if keepsSourceIntro, !source.isEmpty { return DetailScript.display(source) }
         let tmdb = details?.overview ?? item.overview
