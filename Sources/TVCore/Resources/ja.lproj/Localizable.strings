@@ -1132,7 +1132,6 @@
 
 /* Cloud Files */
 "Cloud Files" = "クラウドファイル";
-"Folders First" = "フォルダを先頭に";
 "Cloud Drives" = "クラウドドライブ";
 "Sign in to %@ to browse its files." = "%@ にサインインするとファイルを閲覧できます。";
 "This folder is protected by a password." = "このフォルダはパスワードで保護されています。";
@@ -2235,6 +2234,9 @@
 "The source returned an empty chapter." = "ソースが空の章を返しました。";
 "The source took too long to answer. Try again, or switch to another source." = "ソースの応答に時間がかかりすぎました。もう一度試すか、別のソースに切り替えてください。";
 "This address is not a Legado book source list." = "このアドレスは Legado のブックソースリストではありません。";
+"This Xiangse book source can't be converted: %@." = "この Xiangse ブックソースは変換できません：%@。";
+"Some Xiangse book sources couldn't be converted: %@." = "一部の Xiangse ブックソースは変換できませんでした：%@。";
+"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "更新したリストを完全には変換できなかったため、前のリストを保持しました：%@。";
 "This address is now a book source list. Add it again to use it for Novels." = "このアドレスはブックソースリストになりました。「小説」で使うには追加し直してください。";
 "This book's source is no longer in your book source lists." = "この本のソースはブックソースリストにもうありません。";
 "This chapter is not in the table of contents." = "この章は目次にありません。";
@@ -2276,7 +2278,6 @@
 "Theme" = "テーマ";
 "Font Size" = "文字サイズ";
 "Line Spacing" = "行間";
-"Lyrics Blur" = "歌詞のぼかし";
 "Margins" = "余白";
 "Appearance" = "外観";
 "Light" = "ライト";
@@ -3540,10 +3541,6 @@
 "Rows" = "表示する列";
 "A source's row shows the picks on its home page. Its name opens the source." = "ソースの列には、そのソースのホームのおすすめが表示されます。名前を選ぶとソースが開きます。";
 "Add a Source's Row" = "ソースの列を追加";
-"Add a Category Row" = "カテゴリ行を追加";
-"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "各カテゴリがその名前で「今すぐ見る」の行になります。行は「今すぐ見るを編集」で並べ替えや削除ができます。";
-"This source has no categories to add." = "このソースには追加できるカテゴリがありません。";
-"This source's categories could not be loaded." = "このソースのカテゴリを読み込めませんでした。";
 "Picks from this source" = "このソースのおすすめ";
 "Press Left or Right to adjust. Press Select to seek." = "左右ボタンで再生位置を調整し、選択ボタンで移動します。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "列を長押しすると移動したり外したりできます。オフにした項目は「今すぐ観る」に表示されなくなるだけです。";
@@ -3896,7 +3893,6 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "フォント、サイズ、色、行間、次の行、フローティング歌詞。";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "プレビューは「標準」プレーヤースタイルです。「デフォルト」のままの色は、各スタイル本来の色になります。";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "単語ハイライトは、単語ごとにタイミングのある歌詞で、歌われた単語をこの色にします。設定しない場合、歌唱中の行は自身の色で光ります。";
-"Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp." = "歌唱中の行の前後をやわらかくぼかします。「標準」と「ターンテーブル」スタイルに適用されます。オフにするとすべての行がくっきり表示されます。";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "歌詞が 1〜2 行だけ表示される場所で、歌唱中の行の下に次の行を表示します。";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "iPhone の「スタジオ」や iPad のページ下部のプレーヤーなど、歌詞が 1〜2 行だけ表示される場所で、歌唱中の行の下に次の行を表示します。";
 "Floating Lyrics" = "フローティング歌詞";
@@ -4719,13 +4715,3 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "モバイルデータ";
 "Other Network" = "その他のネットワーク";
-"Cloud Comic Libraries" = "クラウド漫画ライブラリ";
-"Add as Comic Library" = "漫画ライブラリにする";
-"Remove Comic Library" = "漫画ライブラリを外す";
-"No Comics in This Folder" = "このフォルダに漫画がありません";
-"Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "漫画アーカイブや画像フォルダをこのフォルダに入れると、最初のページを表紙としてここに表示されます。";
-"Smooth Mosaic Blocks" = "モザイクをなめらかに";
-"What's New in Earlier Versions" = "以前のバージョンの新機能";
-"This Xiangse book source can't be converted: %@." = "この Xiangse ブックソースは変換できません：%@。";
-"Some Xiangse book sources couldn't be converted: %@." = "一部の Xiangse ブックソースは変換できませんでした：%@。";
-"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "更新したリストを完全には変換できなかったため、前のリストを保持しました：%@。";

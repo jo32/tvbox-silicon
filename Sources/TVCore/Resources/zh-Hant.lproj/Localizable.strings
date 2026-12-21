@@ -1132,7 +1132,6 @@
 
 /* Cloud Files */
 "Cloud Files" = "網盤檔案";
-"Folders First" = "資料夾優先";
 "Cloud Drives" = "網盤";
 "Sign in to %@ to browse its files." = "登入%@後即可瀏覽其中的檔案。";
 "This folder is protected by a password." = "此檔案夾受密碼保護。";
@@ -2235,6 +2234,9 @@
 "The source returned an empty chapter." = "書源傳回了空章節。";
 "The source took too long to answer. Try again, or switch to another source." = "書源回應太慢。請重試，或換一個書源。";
 "This address is not a Legado book source list." = "此地址不是閱讀書源列表。";
+"This Xiangse book source can't be converted: %@." = "這個香色閨閣書源無法轉換：%@。";
+"Some Xiangse book sources couldn't be converted: %@." = "部分香色閨閣書源無法轉換：%@。";
+"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "重新整理後的列表無法完整轉換，已保留原列表：%@。";
 "This address is now a book source list. Add it again to use it for Novels." = "此地址現在是書源列表。重新加入即可用於「小說」。";
 "This book's source is no longer in your book source lists." = "這本書的書源已不在你的書源列表中。";
 "This chapter is not in the table of contents." = "目錄中沒有這一章。";
@@ -2276,7 +2278,6 @@
 "Theme" = "主題";
 "Font Size" = "字級";
 "Line Spacing" = "行距";
-"Lyrics Blur" = "歌詞模糊";
 "Margins" = "頁邊距";
 "Appearance" = "外觀";
 "Light" = "淺色";
@@ -3540,10 +3541,6 @@
 "Rows" = "欄目";
 "A source's row shows the picks on its home page. Its name opens the source." = "點播來源欄目顯示該來源首頁的推薦，點名稱可打開該來源。";
 "Add a Source's Row" = "加入點播來源欄目";
-"Add a Category Row" = "新增分類欄目";
-"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "每個分類都會以自己的名稱成為觀看頁的一個欄目。欄目可在「編輯觀看頁」中排序或移除。";
-"This source has no categories to add." = "該點播源沒有可新增的分類。";
-"This source's categories could not be loaded." = "無法載入該點播源的分類。";
 "Picks from this source" = "此點播來源的推薦";
 "Press Left or Right to adjust. Press Select to seek." = "按左鍵或右鍵調整進度，按選取鍵跳轉。";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "按住欄目可以移動或移除它。關閉的欄目只是不在「立即觀看」中顯示。";
@@ -3902,7 +3899,6 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "字體、字級、顏色、行距、下一句和懸浮歌詞。";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "預覽使用「標準」播放器樣式。維持「預設」的顏色會沿用各樣式自己的顏色。";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "逐字醒目會在逐字歌詞中把正在唱的字染上這個顏色。未設定時，目前歌詞以自己的顏色亮起。";
-"Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp." = "讓正在唱的那句前後的歌詞變得柔和，適用於「標準」和「黑膠唱機」樣式。關閉後每一句都清晰顯示。";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "在只顯示一兩行歌詞的地方，正在唱的歌詞下方會顯示下一句。";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "在只顯示一兩行歌詞的地方（如 iPhone 上的「錄音室」樣式和 iPad 頁面下方的播放器），正在唱的歌詞下方會顯示下一句。";
 "Floating Lyrics" = "懸浮歌詞";
@@ -4717,13 +4713,3 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "行動數據";
 "Other Network" = "其他網路";
-"Cloud Comic Libraries" = "網盤漫畫庫";
-"Add as Comic Library" = "設為漫畫庫";
-"Remove Comic Library" = "移除漫畫庫";
-"No Comics in This Folder" = "此資料夾沒有漫畫";
-"Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "把漫畫壓縮檔或圖片資料夾放進此資料夾，就會顯示在這裡，封面取第一頁。";
-"Smooth Mosaic Blocks" = "平滑馬賽克塊";
-"What's New in Earlier Versions" = "歷史版本新功能";
-"This Xiangse book source can't be converted: %@." = "這個香色閨閣書源無法轉換：%@。";
-"Some Xiangse book sources couldn't be converted: %@." = "部分香色閨閣書源無法轉換：%@。";
-"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "重新整理後的列表無法完整轉換，已保留原列表：%@。";

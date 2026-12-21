@@ -1133,7 +1133,6 @@
 
 /* Cloud Files */
 "Cloud Files" = "Cloud Files";
-"Folders First" = "Folders First";
 "Cloud Drives" = "Cloud Drives";
 "Sign in to %@ to browse its files." = "Sign in to %@ to browse its files.";
 "This folder is protected by a password." = "This folder is protected by a password.";
@@ -2238,6 +2237,9 @@
 "The source returned an empty chapter." = "The source returned an empty chapter.";
 "The source took too long to answer. Try again, or switch to another source." = "The source took too long to answer. Try again, or switch to another source.";
 "This address is not a Legado book source list." = "This address is not a Legado book source list.";
+"This Xiangse book source can't be converted: %@." = "This Xiangse book source can't be converted: %@.";
+"Some Xiangse book sources couldn't be converted: %@." = "Some Xiangse book sources couldn't be converted: %@.";
+"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "The refreshed list couldn't be converted in full, so the previous list was kept: %@.";
 "This address is now a book source list. Add it again to use it for Novels." = "This address is now a book source list. Add it again to use it for Novels.";
 "This book's source is no longer in your book source lists." = "This book's source is no longer in your book source lists.";
 "This chapter is not in the table of contents." = "This chapter is not in the table of contents.";
@@ -2279,7 +2281,6 @@
 "Theme" = "Theme";
 "Font Size" = "Font Size";
 "Line Spacing" = "Line Spacing";
-"Lyrics Blur" = "Lyrics Blur";
 "Margins" = "Margins";
 "Appearance" = "Appearance";
 "Light" = "Light";
@@ -3540,10 +3541,6 @@
 "Rows" = "Rows";
 "A source's row shows the picks on its home page. Its name opens the source." = "A source's row shows the picks on its home page. Its name opens the source.";
 "Add a Source's Row" = "Add a Source's Row";
-"Add a Category Row" = "Add a Category Row";
-"Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now." = "Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now.";
-"This source has no categories to add." = "This source has no categories to add.";
-"This source's categories could not be loaded." = "This source's categories could not be loaded.";
 "Picks from this source" = "Picks from this source";
 "Press Left or Right to adjust. Press Select to seek." = "Press Left or Right to adjust. Press Select to seek.";
 "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now." = "Press and hold a row to move it or take it off. A section you switch off only leaves Watch Now.";
@@ -3896,7 +3893,6 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "Font, size, colors, line spacing, the next line and floating lyrics.";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "The preview uses the Standard player style. Colors you leave at Default keep each style's own.";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color.";
-"Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp." = "Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp.";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "Where lyrics show as one or two lines, the next line shows under the one being sung.";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung.";
 "Floating Lyrics" = "Floating Lyrics";
@@ -4719,13 +4715,3 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "Cellular";
 "Other Network" = "Other Network";
-"Cloud Comic Libraries" = "Cloud Comic Libraries";
-"Add as Comic Library" = "Add as Comic Library";
-"Remove Comic Library" = "Remove Comic Library";
-"No Comics in This Folder" = "No Comics in This Folder";
-"Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "Put comic archives or folders of pictures in this folder and they show here, covered by their first page.";
-"Smooth Mosaic Blocks" = "Smooth Mosaic Blocks";
-"What's New in Earlier Versions" = "What's New in Earlier Versions";
-"This Xiangse book source can't be converted: %@." = "This Xiangse book source can't be converted: %@.";
-"Some Xiangse book sources couldn't be converted: %@." = "Some Xiangse book sources couldn't be converted: %@.";
-"The refreshed list couldn't be converted in full, so the previous list was kept: %@." = "The refreshed list couldn't be converted in full, so the previous list was kept: %@.";
