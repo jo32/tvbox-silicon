@@ -101,6 +101,26 @@ private func fixture(_ name: String, _ ext: String) throws -> Data {
     #expect(channels.map(\.headers["Referer"]) == [nil, "https://example.com/", nil, nil])
     #expect(channels[0].group == "央视频道")
 }
+@Test func m3uAttributeParsingEdgeCases() throws {
+    let text = """
+    #EXTM3U url-tvg="https://fallback.example/a.xml" x-tvg-url="https://primary.example/b.xml"
+    #EXTINF:-1 tvg-id="  " tvg-name="CCTV1"tvg-logo="https://img.example/logo.png?w=200&h=100" group-title="News, Sports" http-referer="https://ref1.example/" http-referrer="https://ref2.example/" group-title="Ignored",Channel, One
+    https://example.com/1.m3u8
+    #EXTINF:-1 foo="bar"catchup-source="/{utc}" tvg-id="id-2" tvg-name="Fallback"
+    https://example.com/2.m3u8
+    """
+    #expect(Playlist.guideAddress(in: text) == "https://primary.example/b.xml")
+    let channels = try Playlist.parse(text, origin: base)
+    #expect(channels.count == 2)
+    #expect(channels[0].name == "Channel, One")
+    #expect(channels[0].group == "News, Sports")
+    #expect(channels[0].guideID == "CCTV1")
+    #expect(channels[0].logo?.absoluteString == "https://img.example/logo.png?w=200&h=100")
+    #expect(channels[0].headers["Referer"] == "https://ref2.example/")
+    #expect(channels[1].name == L10n.text("Unnamed channel"))
+    #expect(channels[1].guideID == "id-2")
+    #expect(channels[1].catchup == nil)
+}
 @Test func txtGroupsAndDeduplication() throws {
     let text = "新闻,#genre#\n一台,https://example.com/1.m3u8\n一台,https://example.com/1.m3u8\n体育,#genre#\n二台,https://example.com/2.m3u8"
     let channels = try Playlist.parse(text, origin: base)

@@ -280,11 +280,37 @@ struct MangaRepositoryView: View {
     @State private var busy: Set<String> = []
     @State private var errors: [String: String] = [:]
     @State private var filter = ""
+    /// The language the list is filtered to (#8387); empty shows every language.
+    @State private var language = ""
 
     private var shown: [MangaRepositoryEntry] {
-        let all = entries ?? []
-        guard !filter.isEmpty else { return all }
-        return all.filter { $0.name.localizedCaseInsensitiveContains(filter) || $0.description.localizedCaseInsensitiveContains(filter) || ($0.key ?? "").localizedCaseInsensitiveContains(filter) }
+        (entries ?? []).filter { entry in
+            // A source that reads in every language ("all") stays under any one of them.
+            (language.isEmpty || entry.languages.contains(language) || entry.languages.contains("all"))
+                && (filter.isEmpty || entry.name.localizedCaseInsensitiveContains(filter)
+                    || entry.description.localizedCaseInsensitiveContains(filter)
+                    || (entry.key ?? "").localizedCaseInsensitiveContains(filter))
+        }
+    }
+
+    /// The languages this list's sources read in, the app's own first, then by how many
+    /// sources read in each: a keiyoushi list holds thousands across dozens of languages (#8387).
+    private var languages: [String] {
+        var counts: [String: Int] = [:]
+        for entry in entries ?? [] {
+            for code in entry.languages where code != "all" { counts[code, default: 0] += 1 }
+        }
+        let own = TMDBMatch.language.split(separator: "-").first.map(String.init) ?? ""
+        return counts.keys.sorted { a, b in
+            let aOwn = a == own || a.hasPrefix(own + "-"), bOwn = b == own || b.hasPrefix(own + "-")
+            if aOwn != bOwn { return aOwn }
+            if counts[a] != counts[b] { return (counts[a] ?? 0) > (counts[b] ?? 0) }
+            return a < b
+        }
+    }
+
+    private func languageName(_ code: String) -> String {
+        Locale(identifier: TMDBMatch.language).localizedString(forIdentifier: code) ?? code
     }
 
     var body: some View {
@@ -301,9 +327,19 @@ struct MangaRepositoryView: View {
         TVSettingsSubpage(symbol: "books.vertical", title: MangaSources.title(of: url),
                           subtitle: entries.map { L10n.text("%lld sources", $0.count) }) {
             if let entries, !entries.isEmpty {
+                if languages.count > 1 {
+                    SettingsGroup {
+                        TVSettingsAction(title: L10n.text("Language"),
+                                         value: language.isEmpty ? L10n.text("All") : languageName(language)) {
+                            let options = [""] + languages
+                            language = options[((options.firstIndex(of: language) ?? 0) + 1) % options.count]
+                        }
+                        .accessibilityIdentifier("manga.repository.language")
+                    }
+                }
                 SettingsGroup(footer: entries.contains { ["jar", "apk"].contains($0.address.pathExtension.lowercased()) }
                     ? L10n.text("Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed.")
-                    : nil) { ForEach(entries) { tvRow($0) } }
+                    : nil) { ForEach(shown) { tvRow($0) } }
                 SettingsGroup {
                     TVSettingsAction(title: L10n.text("Remove Source List"), destructive: true) { store.removeRepository(url); dismiss() }
                 }
@@ -349,6 +385,20 @@ struct MangaRepositoryView: View {
         Group {
             if let entries, !entries.isEmpty {
                 List {
+                    if languages.count > 1 {
+                        Section {
+                            Picker(selection: $language) {
+                                Text(L10n.text("All")).tag("")
+                                ForEach(languages, id: \.self) { code in Text(languageName(code)).tag(code) }
+                            } label: {
+                                FormLabel(symbol: "translate", tint: .blue, title: L10n.text("Language"))
+                            }
+                            .accessibilityIdentifier("manga.repository.language")
+                        }
+                    }
+                    if shown.isEmpty {
+                        Text(L10n.text("No results")).foregroundStyle(.secondary)
+                    }
                     ForEach(shown) { entry in row(entry) }
                     if entries.contains(where: { ["jar", "apk"].contains($0.address.pathExtension.lowercased()) }) {
                         Section {

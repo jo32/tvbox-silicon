@@ -97,13 +97,13 @@ public enum SkipInterval {
 }
 
 /// How the picture meets the screen: fitted, cropped to fill, or stretched to the screen.
-public enum VideoFill: String, CaseIterable, Sendable {
+public enum VideoFill: String, CaseIterable, Codable, Sendable {
     case fit, fill, stretch
     public static let key = "player.videoFill"
 }
 
 /// The shape of the picture before it is sized to the screen.
-public enum PictureAspect: String, CaseIterable, Sendable {
+public enum PictureAspect: String, CaseIterable, Codable, Sendable {
     case original, widescreen, standard
     public static let key = "player.pictureAspect"
 

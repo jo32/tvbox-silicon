@@ -1,0 +1,20 @@
+import Foundation
+import Testing
+@testable import TVCore
+
+struct ComicUnpackingTests {
+    /// A page being waited for keeps the unpacking going past the idle limit: stopping there restarted into the
+    /// same stop at once, and the page never came out. With no idle grace at all the last page still arrives.
+    @Test func aWaitedForPageUnpacksPastTheIdleLimit() async throws {
+        let url = try #require(Bundle.module.url(forResource: "comic", withExtension: "cb7", subdirectory: "Fixtures/comics"))
+        let bytes = try LocalFileBytes(url)
+        let index = try await ComicLibArchive.index7z(bytes)
+        let wanted = Set(index.entries.map(\.ordinal))
+        let last = try #require(index.entries.map(\.ordinal).max())
+        let folder = FileManager.default.temporaryDirectory.appending(path: "comic-unpacking-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let unpacking = ComicUnpacking(bytes: bytes, folder: folder, wanted: wanted, idle: 0)
+        let file = try await unpacking.file(last)
+        #expect(FileManager.default.fileExists(atPath: file.path))
+    }
+}

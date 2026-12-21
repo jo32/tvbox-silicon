@@ -60,8 +60,9 @@ struct PlayerPanel: View {
     @State private var page: PlayerPanelPage?
 
     @Environment(Store.self) private var store
-    @StoredSetting(VideoFill.key) private var videoFill = VideoFill.fit
-    @StoredSetting(PictureAspect.key) private var pictureAspect = PictureAspect.original
+    /// This title's size, owned by the player (#8257).
+    @Binding var videoFill: VideoFill
+    @Binding var pictureAspect: PictureAspect
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
@@ -73,7 +74,7 @@ struct PlayerPanel: View {
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
 
     init(channel: Channel, session: PlaybackSession, inline: Bool, docked: Bool, start: PlayerPanelPage?,
-         showsDanmaku: Binding<Bool>, smoothsVideo: Binding<Bool>, frames: FrameSaver, canSaveFrame: Bool,
+         showsDanmaku: Binding<Bool>, smoothsVideo: Binding<Bool>, videoFill: Binding<VideoFill>, pictureAspect: Binding<PictureAspect>, frames: FrameSaver, canSaveFrame: Bool,
          setSpeed: @escaping (Float) -> Void, perform: @escaping (PlayerPanelAction) -> Void, close: @escaping () -> Void) {
         self.channel = channel
         self.session = session
@@ -81,6 +82,8 @@ struct PlayerPanel: View {
         self.docked = docked
         _showsDanmaku = showsDanmaku
         _smoothsVideo = smoothsVideo
+        _videoFill = videoFill
+        _pictureAspect = pictureAspect
         self.frames = frames
         self.canSaveFrame = canSaveFrame
         self.setSpeed = setSpeed

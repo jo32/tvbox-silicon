@@ -1132,6 +1132,7 @@
 
 /* Cloud Files */
 "Cloud Files" = "クラウドファイル";
+"Folders First" = "フォルダを先頭に";
 "Cloud Drives" = "クラウドドライブ";
 "Sign in to %@ to browse its files." = "%@ にサインインするとファイルを閲覧できます。";
 "This folder is protected by a password." = "このフォルダはパスワードで保護されています。";
@@ -2275,6 +2276,7 @@
 "Theme" = "テーマ";
 "Font Size" = "文字サイズ";
 "Line Spacing" = "行間";
+"Lyrics Blur" = "歌詞のぼかし";
 "Margins" = "余白";
 "Appearance" = "外観";
 "Light" = "ライト";
@@ -3890,6 +3892,7 @@
 "Font, size, colors, line spacing, the next line and floating lyrics." = "フォント、サイズ、色、行間、次の行、フローティング歌詞。";
 "The preview uses the Standard player style. Colors you leave at Default keep each style's own." = "プレビューは「標準」プレーヤースタイルです。「デフォルト」のままの色は、各スタイル本来の色になります。";
 "Word Highlight colors each word as it is sung, in lyrics timed word by word. Without it, the sung line lights up in its own color." = "単語ハイライトは、単語ごとにタイミングのある歌詞で、歌われた単語をこの色にします。設定しない場合、歌唱中の行は自身の色で光ります。";
+"Softens the lines around the one being sung, in the Standard and Turntable styles. Off keeps every line sharp." = "歌唱中の行の前後をやわらかくぼかします。「標準」と「ターンテーブル」スタイルに適用されます。オフにするとすべての行がくっきり表示されます。";
 "Where lyrics show as one or two lines, the next line shows under the one being sung." = "歌詞が 1〜2 行だけ表示される場所で、歌唱中の行の下に次の行を表示します。";
 "Where lyrics show as one or two lines, such as Studio on iPhone and the player under iPad pages, the next line shows under the one being sung." = "iPhone の「スタジオ」や iPad のページ下部のプレーヤーなど、歌詞が 1〜2 行だけ表示される場所で、歌唱中の行の下に次の行を表示します。";
 "Floating Lyrics" = "フローティング歌詞";
@@ -4712,3 +4715,9 @@
 "Wi-Fi" = "Wi-Fi";
 "Cellular" = "モバイルデータ";
 "Other Network" = "その他のネットワーク";
+"Cloud Comic Libraries" = "クラウド漫画ライブラリ";
+"Add as Comic Library" = "漫画ライブラリにする";
+"Remove Comic Library" = "漫画ライブラリを外す";
+"No Comics in This Folder" = "このフォルダに漫画がありません";
+"Put comic archives or folders of pictures in this folder and they show here, covered by their first page." = "漫画アーカイブや画像フォルダをこのフォルダに入れると、最初のページを表紙としてここに表示されます。";
+"Smooth Mosaic Blocks" = "モザイクをなめらかに";

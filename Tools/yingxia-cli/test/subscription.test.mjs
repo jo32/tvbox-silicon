@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createServer } from 'node:http';
 import { runtimeOf, kindOf, extString, scriptURL, pluginURL, stableJSON, sniffRuntime, loadSubscription, selectSites, findSite } from '../src/subscription.mjs';
 
 const origin = new URL('https://example.com/sub/tvbox.json');
@@ -85,4 +86,20 @@ test('a single spider at its own address wraps as a one-site subscription', asyn
     fs.writeFileSync(doc, JSON.stringify({ sites: [{ key: 'a', type: 1, api: 'https://x/api' }] }));
     const asSub = await loadSubscription(pathToFileURL(doc).href);
     assert.deepEqual(asSub.config.sites.map(site => site.key), ['a']);
+});
+
+test('a single spider with a malformed percent in its name still wraps, keeping the raw id', async t => {
+    // `/a%ZZ.js` survives `new URL` but makes decodeURIComponent throw. The fallback must not
+    // replace the useful error with a bare "URI malformed": keep the raw segment as the key.
+    const server = createServer((request, response) => {
+        response.setHeader('Content-Type', 'application/javascript');
+        response.end('class X extends Spider {}');
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.closeAllConnections?.() ?? server.close());
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const loaded = await loadSubscription(`${base}/a%ZZ.js`);
+    assert.equal(loaded.config.sites.length, 1);
+    assert.equal(loaded.config.sites[0].key, 'a%ZZ');
+    assert.equal(loaded.config.sites[0].api, `${base}/a%ZZ.js`);
 });

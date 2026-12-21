@@ -48,6 +48,9 @@ import Vision
     /// The page being read now (one at a time: Vision takes the memory of a page, and the next is read while this one
     /// is translated).
     @ObservationIgnored private var reading: (spot: Spot, task: Task<Void, Never>)?
+    /// Page parts whose picture is being read now, so turning translation off and on again does not read the same
+    /// page twice side by side while the cancelled read is still stopping.
+    @ObservationIgnored private var readingKeys: Set<String> = []
     /// Lines waiting for a request, by key: ranges of the page's blocks.
     @ObservationIgnored private var waiting: [String: [Range<Int>]] = [:]
     @ObservationIgnored private var jobs: [Job] = []
@@ -106,8 +109,9 @@ import Vision
         if showing {
             showing = false
             status = nil
+            // The slot stays taken until the cancelled read has actually stopped (it clears itself and pumps):
+            // clearing it here let a quick turn back on start the same page's OCR a second time beside the first.
             reading?.task.cancel()
-            reading = nil
             for job in jobs { end(job) }
             jobs = []
             waiting = [:]
@@ -222,7 +226,7 @@ import Vision
     private func readNext(_ wanted: [Spot]) {
         for spot in wanted {
             let shown = onScreen.filter { $0.value == spot }.map(\.key).sorted()
-            if let key = shown.first(where: { pages[$0] == nil && failures[$0] == nil && pictures[$0] != nil }),
+            if let key = shown.first(where: { pages[$0] == nil && failures[$0] == nil && pictures[$0] != nil && !readingKeys.contains($0) }),
                let picture = pictures[key] {
                 read([(key, picture)], at: spot)
                 return
@@ -230,7 +234,12 @@ import Vision
             guard shown.isEmpty, let reader, let id = preparedKey(spot), prepared[id] == nil else { continue }
             reading = (spot, Task { [weak self] in
                 let pieces = await reader.translationPieces(spot)
-                guard let self, !Task.isCancelled, self.showing else { return }
+                guard let self else { return }
+                if Task.isCancelled || !self.showing {
+                    if self.reading?.spot == spot { self.reading = nil }
+                    self.pump()
+                    return
+                }
                 let trim = MangaStore.shared.trimsMargins
                 let keyed = (pieces ?? []).compactMap { piece -> (key: String, image: CGImage)? in
                     guard let url = reader.translationURL(spot) else { return nil }
@@ -238,7 +247,7 @@ import Vision
                 }
                 self.prepared[id] = keyed.map(\.key)
                 for piece in keyed { self.spots[piece.key] = spot }
-                self.reading = nil
+                if self.reading?.spot == spot { self.reading = nil }
                 self.read(keyed.filter { self.pages[$0.key] == nil && self.failures[$0.key] == nil }, at: spot)
             })
             return
@@ -248,16 +257,21 @@ import Vision
     /// Reads the words on page parts, one after another, then queues their lines.
     private func read(_ pieces: [(key: String, image: CGImage)], at spot: Spot) {
         guard !pieces.isEmpty else { reading = nil; pump(); return }
-        for piece in pieces { pictures[piece.key] = nil }
+        for piece in pieces { pictures[piece.key] = nil; readingKeys.insert(piece.key) }
         reading = (spot, Task { [weak self] in
             for piece in pieces {
+                if Task.isCancelled { break }
                 let started = Date()
                 let blocks = await Self.read(piece.image)
-                guard let self, !Task.isCancelled, self.showing else { return }
+                guard let self else { return }
+                if Task.isCancelled || !self.showing { break }
                 self.didRead(piece.key, blocks: blocks, seconds: Date().timeIntervalSince(started))
             }
-            guard let self, !Task.isCancelled else { return }
-            self.reading = nil
+            guard let self else { return }
+            for piece in pieces { self.readingKeys.remove(piece.key) }
+            if self.reading?.spot == spot { self.reading = nil }
+            // Also after a cancel: if translation was turned back on meanwhile, the page is wanted again and
+            // only now may its read start (once, not beside the cancelled one).
             self.pump()
         })
     }
@@ -284,8 +298,25 @@ import Vision
     /// model, batches sent side by side.
     private func queue(_ key: String) {
         guard let blocks = pages[key] else { return }
-        let lines = blocks.map(\.original)
-        waiting[key] = SubtitleTranslationEngine.current == .onDevice ? [0..<lines.count] : MangaTranslationPlan.chunks(lines)
+        // Only lines still without an answer: a page put back in line (turned off midway, scrolled past) used to
+        // re-send every line, including the ones already translated and on screen.
+        let pending = blocks.indices.filter { blocks[$0].translated == nil }
+        guard !pending.isEmpty else { complete.insert(key); return }
+        var runs: [Range<Int>] = []
+        for index in pending {
+            if let last = runs.last, last.upperBound == index { runs[runs.count - 1] = last.lowerBound..<(index + 1) }
+            else { runs.append(index..<(index + 1)) }
+        }
+        if SubtitleTranslationEngine.current == .onDevice {
+            waiting[key] = runs
+        } else {
+            let lines = blocks.map(\.original)
+            waiting[key] = runs.flatMap { run in
+                MangaTranslationPlan.chunks(Array(lines[run])).map {
+                    ($0.lowerBound + run.lowerBound)..<($0.upperBound + run.lowerBound)
+                }
+            }
+        }
     }
 
     // MARK: - Requests
@@ -442,14 +473,17 @@ import Vision
     /// (whole, most of a strip's lines came out too small to read: 1 to 5 of 12 in a test strip, against 9 to 12).
     private nonisolated static func read(_ image: CGImage) async -> [Block] {
         #if canImport(Vision) && !os(tvOS)
-        await Task.detached(priority: .userInitiated) {
-            guard let gray = grayscale(image, width: min(image.width, readingWidth)) else { return [] }
+        // Not detached: a detached task ignores cancellation, so turning translation off left Vision reading every
+        // remaining tile of a tall strip, and turning it back on started the same page again beside it. This
+        // nonisolated function already runs off the main actor, and the tile loop stops between tiles.
+        do {
+            guard !Task.isCancelled, let gray = grayscale(image, width: min(image.width, readingWidth)) else { return [] }
             let width = gray.width, height = gray.height
             // A page of ordinary shape is read whole, as before; a strip in squares.
             let side = height <= width * 8 / 5 ? height : width, overlap = width / 6
             var blocks: [Block] = []
             var top = 0
-            while top < height, blocks.count < 60 {
+            while top < height, blocks.count < 60, !Task.isCancelled {
                 let bottom = min(height, top + side)
                 guard let tile = gray.cropping(to: CGRect(x: 0, y: top, width: width, height: bottom - top)) else { break }
                 // Each square keeps the lines centred in its own part; the overlap belongs half to each neighbour.
@@ -465,7 +499,7 @@ import Vision
                 top = bottom - overlap
             }
             return blocks
-        }.value
+        }
         #else
         return []
         #endif
