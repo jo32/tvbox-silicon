@@ -4661,7 +4661,18 @@
 "Hide Holiday Row" = "명절 행 가리기";
 "Holiday Subscriptions" = "명절 구독";
 "Holiday Picks" = "명절 추천작";
-"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one." = "크리스마스, 새해, 춘절 같은 명절 동안 앱이 명절의 색과 장식으로 바뀌고, 명절이 끝나면 내 테마로 돌아옵니다. 아래에서 테마를 고르면 다음 명절까지 명절 테마가 꺼집니다.";
+
+/* The Holidays tab and Holiday Page */
+"Holidays" = "명절";
+"Holiday Live TV" = "명절 라이브";
+"Holiday Music" = "명절 음악";
+"Holiday Page" = "명절 페이지";
+"First Tab" = "첫 번째 탭";
+"Last Tab" = "마지막 탭";
+"On Watch Now" = "지금 보기에 표시";
+"Not found in music sources" = "음악 소스에서 찾지 못했습니다";
+"Play All" = "모두 재생";
+"For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "크리스마스, 새해, 춘절 같은 명절 동안 앱이 명절의 색과 장식으로 바뀌고, 명절이 끝나면 내 테마로 돌아옵니다. 아래에서 테마를 고르면 다음 명절까지 명절 테마가 꺼집니다.‘명절 페이지’에서 명절의 라이브, 영화, 음악을 ‘명절’ 탭이나 ‘지금 보기’의 한 행에 둘 수 있습니다.";
 "Edit ext" = "ext 편집";
 "The source's ext as JSON. It is kept only for this source in the Keychain and applied when you save; the subscription file is not changed." = "이 소스의 ext를 JSON으로 편집합니다. 키체인에 이 소스 전용으로 저장되며 저장하면 즉시 적용됩니다. 구독 파일은 변경하지 않습니다.";
 "Use the Subscription's Value" = "구독 원래 값 사용";
