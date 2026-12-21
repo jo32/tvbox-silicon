@@ -104,7 +104,6 @@ struct MobilePlayerView: View {
     private func pickPictureAspect(_ aspect: PictureAspect) { pictureAspect = aspect; rememberTitlePicture() }
     private var videoFillBinding: Binding<VideoFill> { Binding(get: { videoFill }, set: { pickVideoFill($0) }) }
     private var pictureAspectBinding: Binding<PictureAspect> { Binding(get: { pictureAspect }, set: { pickPictureAspect($0) }) }
-
     @State private var showsDanmakuList = false
     @State private var showsDanmakuSettings = false
     @State private var showsSubtitleSettings = false
