@@ -2593,7 +2593,11 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     /// Full screen is the picture alone: the menu bar and the title bar slide away until the pointer
     /// reaches the top, instead of leaving a black strip across it (#8309).
     func window(_ window: NSWindow, willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions {
-        [.fullScreen, .autoHideMenuBar, .autoHideToolbar]
+        var options = proposedOptions
+        options.remove(.hideMenuBar)
+        if options.contains(.hideDock) { options.remove(.autoHideDock) }
+        else { options.insert(.autoHideDock) }
+        return options.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
