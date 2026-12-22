@@ -253,11 +253,11 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
     /// Starts `script`, keeps it when it is a music extension (it lists or searches, and gives songs' addresses),
     /// and returns it.
     @discardableResult
-    public func add(script: String, origin: URL?, runtime: MusicExtensionRuntime = .shared) async throws -> MusicExtension {
-        try await install(script: script, origin: origin, runtime: runtime, replacing: nil)
+    public func add(script: String, origin: URL?, fileName: String? = nil, runtime: MusicExtensionRuntime = .shared) async throws -> MusicExtension {
+        try await install(script: script, origin: origin, fileName: fileName, runtime: runtime, replacing: nil)
     }
 
-    private func install(script: String, origin: URL?, runtime: MusicExtensionRuntime, replacing target: MusicExtension?) async throws -> MusicExtension {
+    private func install(script: String, origin: URL?, fileName: String? = nil, runtime: MusicExtensionRuntime, replacing target: MusicExtension?) async throws -> MusicExtension {
         guard !script.isEmpty, script.utf8.count <= Self.scriptLimit else { throw TVError.unsupported(L10n.text("This file is not a music extension.")) }
         // Adding an extension again keeps one entry: the same text only turns it back on; a newer text from the address it
         // came from replaces it in its place.
@@ -267,7 +267,10 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
             return extensions.first { $0.id == previous.id } ?? previous
         }
         let header = MusicExtension.header(script)
-        var item = MusicExtension(id: previous?.id ?? UUID().uuidString, name: header["name"] ?? target?.name ?? L10n.text("Music Extension"),
+        // A picked file has no origin: its name says a `.py` is Python (as an addressed one does) and names it when
+        // the script's header doesn't, instead of every file extension being "Music Extension".
+        let fileStem = fileName.map { ($0 as NSString).deletingPathExtension }.flatMap { $0.isEmpty ? nil : $0 }
+        var item = MusicExtension(id: previous?.id ?? UUID().uuidString, name: header["name"] ?? target?.name ?? fileStem ?? L10n.text("Music Extension"),
                                   summary: header["description"] ?? "", version: header["version"] ?? "", author: header["author"] ?? "",
                                   origin: origin ?? previous?.origin, added: previous?.added ?? Date(),
                                   checksum: PluginChecksum.sha256(Data(script.utf8)))
@@ -278,7 +281,7 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
             item.summary = "musicdl · Python"
             item.functions = ["search", "getSongInfo"]
         } else {
-            guard origin?.pathExtension.lowercased() != "py" else {
+            guard origin?.pathExtension.lowercased() != "py", (fileName as NSString?)?.pathExtension.lowercased() != "py" else {
                 throw TVError.unsupported(L10n.text("This file is not a music extension."))
             }
             item.functions = try await runtime.start(item, script: script)
