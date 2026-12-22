@@ -6,6 +6,20 @@ import XCTest
 /// Runs the production PlaybackSession, including its periodic sampler and pause observation, with a local
 /// movie and isolated history. The same tests run on Mac, iPhone, iPad and Apple TV; no iCloud account is used.
 final class PlaybackHistoryTests: XCTestCase {
+    #if !os(tvOS)
+    /// The system voice hands over each sentence as soon as it is made, not after the 15 seconds kept for a voice that
+    /// never answers (#8110).
+    func testSystemVoiceHandsOverEachSentenceAtOnce() async throws {
+        try XCTSkipIf(AVSpeechSynthesisVoice(language: "zh-CN") == nil, "No Chinese voice here")
+        for text in ["他抬起头，望向远处的群山。", "“你来了。”"] {
+            let start = ContinuousClock.now
+            let samples = try await SystemSpeech.audio(text)
+            XCTAssertGreaterThan(samples.count, 4_000)
+            XCTAssertLessThan(ContinuousClock.now - start, .seconds(8))
+        }
+    }
+    #endif
+
     @MainActor private func context(_ episode: String) -> PlaybackHistoryContext {
         PlaybackHistoryContext(origin: URL(string: "https://example.com/qa.json")!, sourceKey: "qa", sourceName: "QA",
                                videoID: "series", videoName: "Series", episodeID: episode,
