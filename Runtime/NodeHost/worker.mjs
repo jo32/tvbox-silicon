@@ -45,6 +45,19 @@ Readable.from = function (iterable, options) {
     return originalReadableFrom.call(this, iterable, options);
 };
 
+// A bundle that closes the same FileHandle twice — `await handle.close()`, then an abort in catch/finally that
+// closes again — aborts the whole app on Apple TV: NodeMobile's libuv asserts in uv_close (#8220, the
+// fiihxrt/cat bundle; upstream Node tolerates the second close). Memoize each handle's close promise, so a
+// repeat or concurrent close returns the first one's promise and the handle closes once.
+const originalOpen = fs.promises.open;
+fs.promises.open = async function (...args) {
+    const handle = await originalOpen.apply(this, args);
+    const close = handle.close.bind(handle);
+    let closing;
+    handle.close = () => closing ??= close();
+    return handle;
+};
+
 // drpy-node's `ENV`: the app's drive sign-ins by key (Sources/TVCore/DriveAccess.swift; keep these keys in step), only
 // those the source's subscription may read, which each call brings in its `x-yingxia-drives` header. A key read without
 // a value goes to main.mjs, which reports it with the answer, and the app asks the viewer whether this subscription may
