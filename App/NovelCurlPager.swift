@@ -24,6 +24,8 @@ struct NovelCurlPager: UIViewControllerRepresentable {
     let paper: Color
     /// The place one screen on or back, nil at the book's ends or before the next chapter is fetched.
     let step: (NovelPlace, Bool) -> NovelPlace?
+    /// Swipe from Side Edges to Go Back is on: such a drag must not curl the page as well.
+    var guardsEdges = false
     let page: (NovelPlace) -> AnyView
     /// A turn finished on this place.
     let moved: (NovelPlace) -> Void
@@ -41,6 +43,11 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         controller.dataSource = context.coordinator
         controller.delegate = context.coordinator
         for recognizer in controller.gestureRecognizers where recognizer is UITapGestureRecognizer { recognizer.isEnabled = false }
+        let edge = UIPanGestureRecognizer()
+        edge.cancelsTouchesInView = false
+        edge.delegate = context.coordinator
+        controller.view.addGestureRecognizer(edge)
+        for recognizer in controller.gestureRecognizers where recognizer is UIPanGestureRecognizer { recognizer.require(toFail: edge) }
         controller.view.backgroundColor = UIColor(paper)
         context.coordinator.parent = self
         context.coordinator.handled = request.id
@@ -109,11 +116,25 @@ struct NovelCurlPager: UIViewControllerRepresentable {
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     }
 
-    @MainActor final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
+    @MainActor final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate, UIGestureRecognizerDelegate {
         var parent: NovelCurlPager?
         var key: NovelPageKey?
         var handled = 0
         var animating = false
+
+        // The edge guard: only touches in a side edge, only while the back gesture is on, only drags inward.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard parent?.guardsEdges == true, let view = recognizer.view else { return false }
+            let point = touch.location(in: view)
+            return NovelBackGesture.inLeadingEdge(point) || NovelBackGesture.inTrailingEdge(point, in: view.bounds.size)
+        }
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else { return true }
+            let velocity = pan.velocity(in: view)
+            guard abs(velocity.x) > abs(velocity.y) else { return false }
+            return (pan.location(in: view).x < view.bounds.midX) == (velocity.x > 0)
+        }
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
         func host(_ place: NovelPlace) -> Host {
             let host = Host(place: place, rootView: parent?.page(place) ?? AnyView(EmptyView()))

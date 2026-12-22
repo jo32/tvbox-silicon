@@ -13,13 +13,14 @@ import Testing
     #expect(NovelTurnStyle.restore("ripple", legacyCurl: true) == .ripple)
     #expect(NovelTurnStyle.restore("ink", legacyCurl: false) == .ink)
     // An unknown value (a newer build's mode) falls back to the slide the reader always used.
-    #expect(NovelTurnStyle.restore("unknown", legacyCurl: true) == .slide)
+    #expect(NovelTurnStyle.restore("unknown", legacyCurl: false) == .slide)
+    #expect(NovelTurnStyle.restore("none", legacyCurl: true) == .instant)
     #expect(NovelTurnStyle.restore("", legacyCurl: false) == .slide)
 }
 
-@Test func novelTurnStyleKeepsFiveDistinctModes() {
-    #expect(NovelTurnStyle.allCases.map(\.rawValue) == ["slide", "curl", "cover", "ripple", "ink"])
-    #expect(Set(NovelTurnStyle.allCases.map(\.id)).count == 5)
+@Test func novelTurnStyleKeepsItsModes() {
+    #expect(NovelTurnStyle.allCases.map(\.rawValue) == ["slide", "curl", "cover", "ripple", "ink", "none"])
+    #expect(Set(NovelTurnStyle.allCases.map(\.id)).count == 6)
     // Only UIKit's curl takes the finger; the three effects reveal the next page over the current one.
     #expect(NovelTurnStyle.allCases.filter(\.usesUIKitPager) == [.curl])
     #expect(NovelTurnStyle.allCases.filter(\.usesEffect) == [.cover, .ripple, .ink])

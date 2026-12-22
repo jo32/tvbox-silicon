@@ -48,7 +48,7 @@ struct NovelTurnMaskShape: Shape {
             }
             path.closeSubpath()
             return path
-        case .slide, .curl:
+        case .slide, .curl, .instant:
             return Path(rect)
         }
     }
@@ -81,8 +81,13 @@ struct NovelTurnReveal: ViewModifier, Animatable {
 
 /// The rings that spread out over a ripple turn, in step with the revealing circle. Purely decorative:
 /// the view never takes a touch, so the reader's swipe and tap zones stay exactly as they were.
-struct NovelRippleRings: View {
-    let progress: Double
+struct NovelRippleRings: View, Animatable {
+    /// Animated with the circle: without it the rings jumped to their end and were gone.
+    var progress: Double
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
     let origin: CGPoint?
     let size: CGSize
     let timing: NovelTurnTiming
@@ -96,7 +101,7 @@ struct NovelRippleRings: View {
                 let phase = min(1, max(0, progress - Double(index) * 0.12))
                 let diameter = diagonal * timing.spread * phase * 2
                 Circle()
-                    .stroke(Color.primary.opacity(0.16 * (1 - phase)), lineWidth: 1.5)
+                    .stroke(Color.primary.opacity(progress > 0 && progress < 1 ? 0.16 * (1 - phase) : 0), lineWidth: 1.5)
                     .frame(width: diameter, height: diameter)
                     .position(center)
             }

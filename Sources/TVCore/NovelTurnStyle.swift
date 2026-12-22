@@ -35,10 +35,12 @@ public struct NovelTurnTiming: Equatable, Sendable {
     }
 }
 
-/// How a page turns in the novel reader. Five modes sit side by side in the reader's settings; the saved raw
+/// How a page turns in the novel reader. The modes sit side by side in the reader's settings; the saved raw
 /// value is read at launch, so an unknown value falls back to the slide the reader always used.
 public enum NovelTurnStyle: String, CaseIterable, Identifiable, Sendable {
     case slide, curl, cover, ripple, ink
+    /// No animation (#8191, #6621).
+    case instant = "none"
 
     public var id: String { rawValue }
 
@@ -49,7 +51,7 @@ public enum NovelTurnStyle: String, CaseIterable, Identifiable, Sendable {
 
     public var timing: NovelTurnTiming {
         switch self {
-        case .slide, .curl, .cover:
+        case .slide, .curl, .cover, .instant:
             NovelTurnTiming(duration: 0.30, curve: self == .cover ? .easeOut : .smooth)
         case .ripple:
             NovelTurnTiming(duration: 0.24, curve: .easeOut, waves: 3, spread: 1.20)

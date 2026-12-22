@@ -2205,6 +2205,9 @@
 "Add to Bookshelf" = "加入書架";
 "Added a Legado book source list (%lld sources). Search and read in Novels." = "已加入閱讀書源列表（%lld 個書源）。在「小說」中搜尋並閱讀。";
 "Book Sources" = "書源";
+"Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "從螢幕邊緣內開始滑動。在本文區域滑動仍會翻頁，縱向滑動仍會捲動章節。";
+"Swipe from Side Edges to Go Back" = "從左右邊緣滑動返回";
+"Swipe Up from Bottom Edge to Go Back" = "從底部邊緣上滑返回";
 "Book sources are Legado (阅读) sources. Add a list as a subscription in Settings › Subscriptions. Each source reads a website; the website's content is its own." = "書源即「閱讀」（Legado）書源。在「設定 › 訂閱」中把書源列表作為訂閱加入。每個書源讀取一個網站，內容歸該網站所有。";
 "Bookshelf" = "書架";
 "Browse Books" = "發現";
@@ -4833,7 +4836,6 @@
 "This video playlist is full." = "這個播放清單已滿。";
 "You can have up to %d video playlists." = "最多只能建立 %d 個播放清單。";
 "This title has no episodes to play." = "這部作品沒有可播放的劇集。";
-"Cover Turn" = "覆蓋翻頁";
 "Ripple Turn" = "波紋翻頁";
 "Ink Turn" = "水墨翻頁";
 "Or choose an Excel workbook (.xlsx), a CSV table or a text file with the list. Each row's first columns are the song and its artist." = "也可以選擇存有列表的 Excel 工作簿（.xlsx）、CSV 表格或文字檔案。每列前幾欄依序是歌名和歌手。";
