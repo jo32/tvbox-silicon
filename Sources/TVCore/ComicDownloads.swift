@@ -279,9 +279,7 @@ public enum ComicDownloadRetry {
 
     public nonisolated static var defaultRoot: URL { DownloadLibrary.defaultRoot.appending(path: "Comics", directoryHint: .isDirectory) }
 
-    public private(set) var items: [ComicDownload] = [] {
-        didSet { positions = Dictionary(items.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a }) }
-    }
+    public private(set) var items: [ComicDownload] = []
     /// Comics with cached chapters, most recently added first.
     public private(set) var comics: [ComicDownloadedComic] = []
     /// Chapters are waiting because Cache on Wi-Fi Only is on and this device is off Wi-Fi; they go on by
@@ -306,6 +304,7 @@ public enum ComicDownloadRetry {
     @ObservationIgnored private var defaultsObserver: (any NSObjectProtocol)?
     /// The Wi-Fi Only switch as last seen, so only a change to it reschedules the queue.
     @ObservationIgnored private var wifiOnlySeen = false
+    // IDs are immutable. Only appending, removing or loading rows changes their positions, not page progress.
     @ObservationIgnored private var positions: [String: Int] = [:]
     @ObservationIgnored private var running: [String: (run: UUID, task: Task<Void, Never>)] = [:]
     /// Pages saved by running chapters, shown once a second rather than on every page.
@@ -366,11 +365,11 @@ public enum ComicDownloadRetry {
     public var completed: [ComicDownload] { items.filter { $0.status == .completed } }
     public var pending: [ComicDownload] { items.filter(\.isPending) }
     /// Bytes the finished chapters take.
-    public var size: Int64 { completed.reduce(0) { $0 + $1.size } }
+    public var size: Int64 { items.reduce(0) { $1.status == .completed ? $0 + $1.size : $0 } }
     public func size(of comic: String) -> Int64 { items.reduce(0) { $1.comic == comic && $1.status == .completed ? $0 + $1.size : $0 } }
     /// Chapters on their way that are paused, and none running or waiting: Resume All rather than Pause All.
     public var isPaused: Bool {
-        pending.contains { $0.status == .paused } && !pending.contains { $0.status == .queued || $0.isActive }
+        !hasWork && items.contains { $0.status == .paused }
     }
     /// For the downloads' background task: something is running or waiting to.
     public var hasWork: Bool { items.contains { $0.status == .queued || $0.isActive } }
@@ -390,8 +389,7 @@ public enum ComicDownloadRetry {
         }
         let wanted: [(id: String, title: String, index: Int)] = all.isEmpty
             ? [("", comic.title, 0)]
-            : chapters.map { chapter in (chapter.id, chapter.title, all.firstIndex(of: chapter) ?? all.firstIndex { $0.id == chapter.id } ?? 0) }
-                .sorted { $0.index < $1.index }
+            : Self.orderedChapters(chapters, in: all)
         for chapter in wanted {
             let id = ComicDownload.id(comic: identity, chapter: chapter.id)
             if let existing = item(id: id) {
@@ -399,6 +397,7 @@ public enum ComicDownloadRetry {
                 continue
             }
             items.append(ComicDownload(comic: identity, chapter: chapter.id, title: chapter.title, index: chapter.index))
+            positions[id] = items.count - 1
         }
         save(); schedule()
     }
@@ -453,6 +452,7 @@ public enum ComicDownloadRetry {
             try? FileManager.default.removeItem(at: ComicDownloadPaths.chapterFolder(root, comic: item.comic, chapter: item.chapter))
         }
         items.removeAll { removing.contains($0.id) }
+        rebuildPositions()
         let kept = Set(items.map(\.comic))
         for entry in comics where !kept.contains(entry.id) {
             try? FileManager.default.removeItem(at: ComicDownloadPaths.comicFolder(root, comic: entry.id))
@@ -467,7 +467,7 @@ public enum ComicDownloadRetry {
     /// Deletes every cached comic (Settings › Local Cache).
     public func removeAll() {
         for id in Array(running.keys) { stop(id) }
-        items = []; comics = []
+        items = []; positions = [:]; comics = []
         try? FileManager.default.removeItem(at: root)
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         save(); schedule()
@@ -707,6 +707,29 @@ public enum ComicDownloadRetry {
         change(&items[at])
     }
 
+    /// Prefer the first exact match, then the first matching ID (a source may have renamed a chapter).
+    private static func orderedChapters(_ chapters: [MangaChapter], in all: [MangaChapter]) -> [(id: String, title: String, index: Int)] {
+        guard let first = chapters.first else { return [] }
+        if chapters.count == 1 {
+            let index = all.firstIndex(of: first) ?? all.firstIndex { $0.id == first.id } ?? 0
+            return [(first.id, first.title, index)]
+        }
+        var exact = [MangaChapter: Int](minimumCapacity: all.count)
+        var byID = [String: Int](minimumCapacity: all.count)
+        for index in all.indices.reversed() {
+            let chapter = all[index]
+            exact[chapter] = index
+            byID[chapter.id] = index
+        }
+        return chapters.map { chapter in
+            (id: chapter.id, title: chapter.title, index: exact[chapter] ?? byID[chapter.id] ?? 0)
+        }.sorted { $0.index < $1.index }
+    }
+
+    private func rebuildPositions() {
+        positions = Dictionary(items.enumerated().lazy.map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
     // MARK: Persistence
 
     private func load() {
@@ -726,6 +749,7 @@ public enum ComicDownloadRetry {
             }
             return item
         }
+        rebuildPositions()
         let kept = Set(items.map(\.comic))
         comics = list.filter { kept.contains($0.id) }
         index.update(items, comics)

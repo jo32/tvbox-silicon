@@ -163,7 +163,8 @@ struct HomeView: View {
             if store.orderedSites(config).contains(where: { store.pinnedSources.contains($0, origin: config.origin) }) { pinnedSources(config) }
         case .recommendations: RecommendationsView(config: config)
         case .favorites:
-            if !store.homeFavorites.isEmpty { favorites }
+            let favorites = store.homeFavorites
+            if !favorites.isEmpty { favoriteShelf(favorites) }
         case .liveTV:
             if !store.liveSources.isEmpty { playlists(config).id("live") }
         }
@@ -358,12 +359,12 @@ struct HomeView: View {
         }
     }
 
-    private var favorites: some View {
+    private func favoriteShelf(_ favorites: [FavoriteItem]) -> some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: L10n.text("Favorites")) { openSection(.favorites) }
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
-                    ForEach(Array(store.homeFavorites.prefix(12))) { item in
+                    ForEach(favorites.prefix(12)) { item in
                         HomeFavoriteCard(item: item).frame(width: Layout.cardMin)
                     }
                 }.padding(.vertical, 6)

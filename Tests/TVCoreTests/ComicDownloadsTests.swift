@@ -97,6 +97,40 @@ private final class PageGate: @unchecked Sendable {
         #expect(ComicDownload.id(comic: "src@c1", chapter: nil) == ComicDownload.id(comic: "src@c1", chapter: ""))
     }
 
+    @Test func bulkQueueKeepsFirstMatchesAndTracksRowChanges() throws {
+        let root = folder(), suite = "comic-batch." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        defaults.set(true, forKey: "downloadsWifiOnly")
+        let library = ComicDownloadLibrary(root: root, starts: false, defaults: defaults, offWifi: { true })
+        let variant = MangaChapter(id: "ch1", title: "Another edition")
+        let renamed = MangaChapter(id: "ch2", title: "Renamed")
+        let missing = MangaChapter(id: "missing", title: "Extra")
+        let all = [chapters[0], chapters[1], variant, variant, chapters[2]]
+        // Exact matches come before ID fallbacks. Unknown chapters start at zero; duplicate picks queue once.
+        library.download([chapters[2], variant, renamed, missing, variant], of: comic, in: all)
+        #expect(library.items.map(\.chapter) == ["missing", "ch2", "ch1", "ch3"])
+        #expect(library.items.map(\.index) == [0, 1, 2, 4])
+        #expect(library.item(comic, chapter: "ch2")?.title == "Renamed")
+        library.remove([ComicDownload.id(comic: comic.identity, chapter: "ch2")])
+        #expect(library.item(comic, chapter: "ch2") == nil)
+        library.pauseAll()
+        #expect(library.isPaused)
+        library.download([variant, renamed], of: comic, in: all)
+        #expect(!library.isPaused)
+        #expect(library.item(comic, chapter: "ch1")?.status == .queued)
+        #expect(library.item(comic, chapter: "ch2")?.status == .queued)
+        #expect(library.item(comic, chapter: "ch3")?.status == .paused)
+        #expect(library.items.map(\.chapter) == ["missing", "ch1", "ch3", "ch2"])
+        let reloaded = ComicDownloadLibrary(root: root, starts: false, defaults: defaults, offWifi: { true })
+        #expect(reloaded.item(comic, chapter: "ch3")?.index == 4)
+        reloaded.removeAll()
+        #expect(reloaded.item(comic, chapter: "ch1") == nil)
+    }
+
     @Test func cachesChaptersWithinLimits() async throws {
         let root = folder(), site = ComicSite()
         defer { try? FileManager.default.removeItem(at: root) }
