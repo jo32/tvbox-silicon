@@ -30,6 +30,7 @@ public enum CatalogDanmakuParser {
     /// Dandanplay v2 JSON: p = time,mode,color,user. Bilibili-style XML uses
     /// time,mode,size,color,... instead; these two layouts must not be confused.
     public static func parse(_ data: Data) throws -> [CatalogDanmakuComment] {
+        try Task.checkCancellation()
         guard data.count <= maximumBytes else { throw TVError.unsupported(L10n.text("The danmaku file is too large.")) }
         if data.first(where: { ![9, 10, 13, 32].contains($0) }) == 60 {
             let reader = DanmakuXMLReader()
@@ -43,7 +44,8 @@ public enum CatalogDanmakuParser {
         let code = (root["code"] as? NSNumber)?.intValue
         if let rows = root["danmuku"] as? [[Any]], code == 23 || code == 200 {
             var seen = Set<CatalogDanmakuComment>()
-            return spread(rows.compactMap { row in
+            return spread(try rows.enumerated().compactMap { index, row -> CatalogDanmakuComment? in
+                if index.isMultiple(of: 256) { try Task.checkCancellation() }
                 guard row.count >= 5, let time = row[0] as? NSNumber else { return nil }
                 let mode: Int, text: String
                 if code == 23 {
@@ -68,7 +70,8 @@ public enum CatalogDanmakuParser {
             throw TVError.unsupported(L10n.text("The service did not return a supported danmaku list."))
         }
         var seen = Set<CatalogDanmakuComment>()
-        return spread(rows.compactMap { row -> CatalogDanmakuComment? in
+        return spread(try rows.enumerated().compactMap { index, row -> CatalogDanmakuComment? in
+            if index.isMultiple(of: 256) { try Task.checkCancellation() }
             guard let p = row["p"] as? String, let text = row["m"] as? String else { return nil }
             let fields = p.split(separator: ",", omittingEmptySubsequences: false)
             guard fields.count >= 3, let time = Double(fields[0]), let mode = Int(fields[1]), let color = UInt32(fields[2]),
@@ -116,10 +119,12 @@ private final class DanmakuXMLReader: NSObject, XMLParserDelegate {
         let parser = XMLParser(data: data)
         parser.delegate = self; parser.shouldResolveExternalEntities = false
         let valid = parser.parse()
+        try Task.checkCancellation()
         guard rootIsValid, valid else { throw TVError.unsupported(L10n.text("The service did not return a supported danmaku list.")) }
         return CatalogDanmakuParser.spread(Array(Set(comments)))
     }
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes fields: [String: String]) {
+        if Task.isCancelled { parser.abortParsing(); return }
         if name == "i" { rootIsValid = true }
         if name == "d" { attributes = fields["p"]; text = "" }
     }
@@ -307,12 +312,13 @@ public enum CatalogDanmakuMatcher {
         return 2 * Double(shared) / Double(a.count + b.count - 2)
         }
 
+    private static let numericTitlePattern = try? NSRegularExpression(pattern: #"[0-9零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟]+|(?<![a-z])[ivxlcdm]+(?![a-z])|[\u2160-\u217f]+"#)
+
     private static func numericTitleSignature(_ title: String) -> [String] {
         let parsed = SeasonTitles.parse(title); let title = parsed.season == 1 ? parsed.core : title
         let simplified = title.applyingTransform(StringTransform("Traditional-Simplified"), reverse: false) ?? title
         let core = simplified.folding(options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-        let pattern = #"[0-9零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟]+|(?<![a-z])[ivxlcdm]+(?![a-z])|[\u2160-\u217f]+"#
-        guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
+        guard let expression = numericTitlePattern else { return [] }
         return expression.matches(in: core, range: NSRange(core.startIndex..., in: core)).compactMap { match in
             guard let range = Range(match.range, in: core) else { return nil }
             return String(core[range])
@@ -328,22 +334,34 @@ public enum CatalogDanmakuMatcher {
     public static func episode(name: String, seriesTitle: String, source: DanmakuProvider = .automatic,
                                in episodes: [CatalogDanmakuEpisode]) -> CatalogDanmakuEpisode? {
         guard !isExtra(name) else { return nil }
-        let candidates = episodes.filter { !isExtra($0.title) && (source == .automatic || $0.provider == source) }
-        if let number = explicitEpisodeNumber(name) {
+        func isCandidate(_ episode: CatalogDanmakuEpisode) -> Bool {
+            (source == .automatic || episode.provider == source) && !isExtra(episode.title)
+        }
+        if let number = numberInMainTitle(name) {
             // A variety show's other cuts of an episode share its number too (#8726): never one's comments on another.
             let cut = episodeCut(name)
-            let explicit = candidates.filter { explicitEpisodeNumber($0.title) == number && episodeCut($0.title) == cut }
-            // A split episode's parts share its number: the part the name gives picks one ("第1期上", #1532).
-            let part = episodeQualifier(name)
-            let parts = explicit.count > 1 ? explicit.filter { episodeQualifier($0.title) == part } : explicit
-            if !explicit.isEmpty || !cut.isEmpty { return parts.count == 1 ? parts.first : nil }
-            let metadata = candidates.filter {
-                explicitEpisodeNumber($0.title) == nil && $0.episodeNumber == number && isUnnamedMain($0.title, seriesTitle: seriesTitle)
+            var explicit: [CatalogDanmakuEpisode] = []
+            var fallback: [CatalogDanmakuEpisode] = []
+            for candidate in episodes where isCandidate(candidate) {
+                if let stated = numberInMainTitle(candidate.title) {
+                    if stated == number, episodeCut(candidate.title) == cut { explicit.append(candidate) }
+                } else if cut.isEmpty, explicit.isEmpty, candidate.episodeNumber == number {
+                    fallback.append(candidate)
+                }
             }
+            // Preserve the single numbered match. Only use a part ("第1期上", #1532) to break ties.
+            if explicit.count == 1 { return explicit.first }
+            if explicit.count > 1 {
+                let part = episodeQualifier(name)
+                let parts = explicit.filter { episodeQualifier($0.title) == part }
+                return parts.count == 1 ? parts.first : nil
+            }
+            let metadata = fallback.filter { isUnnamedMain($0.title, seriesTitle: seriesTitle) }
             return metadata.count == 1 ? metadata.first : nil
         }
-        let movies = movieTitles
-        return candidates.count == 1 && movies.contains(normalized(name)) ? candidates.first : nil
+        guard movieTitles.contains(normalized(name)) else { return nil }
+        let candidates = episodes.filter(isCandidate)
+        return candidates.count == 1 ? candidates.first : nil
     }
 
     /// The part of a split episode its title names — "第1集(上)" and "第1集(下)", "第3集前篇" and "第3集后篇" are different
@@ -377,10 +395,15 @@ public enum CatalogDanmakuMatcher {
     }
 
     static func explicitEpisodeNumber(_ title: String) -> Int? {
-        guard !isExtra(title) else { return nil }
-        // Service titles often prefix the platform and work name: 【qq】 三体 第1集 …
-        let pattern = #"第\s*([0-9]{1,4}|[零〇一二两三四五六七八九十百]+)\s*[集话話回期]"#
-        guard let expression = try? NSRegularExpression(pattern: pattern) else { return nil }
+        isExtra(title) ? nil : numberInMainTitle(title)
+    }
+
+    // Service titles often prefix the platform and work name: 【qq】 三体 第1集 …
+    private static let explicitNumberPattern = try? NSRegularExpression(pattern: #"第\s*([0-9]{1,4}|[零〇一二两三四五六七八九十百]+)\s*[集话話回期]"#)
+
+    /// The caller has already excluded previews and extras.
+    private static func numberInMainTitle(_ title: String) -> Int? {
+        guard let expression = explicitNumberPattern else { return nil }
         let matches = expression.matches(in: title, range: NSRange(title.startIndex..., in: title))
         let numbers = matches.compactMap { match -> Int? in
             guard let range = Range(match.range, in: title) else { return nil }
@@ -390,8 +413,7 @@ public enum CatalogDanmakuMatcher {
         return episodeNumber(title)
     }
 
-    static func isUnnamedMain(_ title: String, seriesTitle: String) -> Bool {
-        guard !isExtra(title) else { return false }
+    private static func isUnnamedMain(_ title: String, seriesTitle: String) -> Bool {
         let clean = title.replacingOccurrences(of: #"^\s*[【\[][^】\]]+[】\]]\s*"#, with: "", options: .regularExpression)
         let key = normalized(clean)
         if !seriesTitle.isEmpty && key == normalized(titleMetadata(seriesTitle).title) { return true }
@@ -404,8 +426,10 @@ public enum CatalogDanmakuMatcher {
         title.range(of: #"[0-9零〇一二两三四五六七八九十百]"#, options: .regularExpression) != nil
     }
 
+    private static let episodeSourcePattern = try? NSRegularExpression(pattern: #"^\s*[【\[]([^】\]]+)[】\]]"#)
+
     static func episodeSource(title: String, url: URL?) -> String {
-        if let expression = try? NSRegularExpression(pattern: #"^\s*[【\[]([^】\]]+)[】\]]"#),
+        if let expression = episodeSourcePattern,
            let match = expression.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)),
            let range = Range(match.range(at: 1), in: title) {
             let tag = String(title[range]).replacingOccurrences(of: #"[0-9]+$"#, with: "", options: .regularExpression)
@@ -475,25 +499,24 @@ public enum CatalogDanmakuMatcher {
         return (title.trimmingCharacters(in: .whitespacesAndNewlines), year, source, type)
     }
 
+    private static let episodeNumberPatterns: [NSRegularExpression] = [
+        #"^(?:第\s*)?([0-9]{1,4})\s*(?:[集话話回]|$)"#,
+        #"^ep(?:isode)?\.?\s*([0-9]{1,4})(?:\D|$)"#,
+        // A bare E/EP marker is unambiguous. Keep S##E## out: we can't guess a season from a drive filename.
+        #"(?<![a-z0-9])(?:ep(?:isode)?[. ]?|e)([0-9]{1,4})(?![0-9])"#,
+        // "[1.5GB]1-4K.mp4" (#8588): require a file extension or picture size, not a date, channel or frame rate.
+        #"^\[[0-9.]+ ?[kmgt]i?b?\] ?(?!(?:480|540|576|720)\.)([0-9]{1,3})(?:\.(?:mp4|mkv|mp3|m2ts|ts|mov|avi|flv|wmv|rmvb|m4v|webm|iso|strm)|[-_. ]+(?:[48]k|(?:480|720|1080|2160)[pi]))(?![a-z0-9])"#
+    ].compactMap { try? NSRegularExpression(pattern: $0) }
+    private static let chineseEpisodeNumberPattern = try! NSRegularExpression(pattern: #"^第([零〇一二两三四五六七八九十百]+)[集话話回]"#)
+
     public static func episodeNumber(_ name: String) -> Int? {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        for pattern in [#"^(?:第\s*)?([0-9]{1,4})\s*(?:[集话話回]|$)"#,
-                        #"^ep(?:isode)?\.?\s*([0-9]{1,4})(?:\D|$)"#,
-                        // Drive sources name an episode by its file, e.g. "[5.1GB]E14.mkv【谷YU2026】".
-                        // A bare E/EP marker gives the episode without guessing a season; S##E## stays
-                        // unsupported (a season number would risk matching the wrong episode). The bounds
-                        // keep sizes, years and source tags ("5.1GB", "2026", "谷YU2026") from matching.
-                        #"(?<![a-z0-9])(?:ep(?:isode)?[. ]?|e)([0-9]{1,4})(?![0-9])"#,
-                        // The same file with no marker at all: "[1.5GB]1-4K.mp4" (#8588). Only a number with nothing
-                        // but the file's extension or picture size after it. Others may be no episode: a date (10.12第1期),
-                        // a title (12 Monkeys), channels (5.1), a picture size (720) or a frame rate (60 fps).
-                        #"^\[[0-9.]+ ?[kmgt]i?b?\] ?(?!(?:480|540|576|720)\.)([0-9]{1,3})(?:\.(?:mp4|mkv|mp3|m2ts|ts|mov|avi|flv|wmv|rmvb|m4v|webm|iso|strm)|[-_. ]+(?:[48]k|(?:480|720|1080|2160)[pi]))(?![a-z0-9])"#] {
-            if let expression = try? NSRegularExpression(pattern: pattern),
-               let match = expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
+        let searchRange = NSRange(value.startIndex..., in: value)
+        for expression in episodeNumberPatterns {
+            if let match = expression.firstMatch(in: value, range: searchRange),
                let range = Range(match.range(at: 1), in: value), let number = Int(value[range]), number > 0 { return number }
         }
-        let expression = try! NSRegularExpression(pattern: #"^第([零〇一二两三四五六七八九十百]+)[集话話回]"#)
-        guard let match = expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
+        guard let match = chineseEpisodeNumberPattern.firstMatch(in: value, range: searchRange),
               let range = Range(match.range(at: 1), in: value) else { return nil }
         let digits: [Character: Int] = ["零":0,"〇":0,"一":1,"二":2,"两":2,"三":3,"四":4,"五":5,"六":6,"七":7,"八":8,"九":9]
         var total = 0, digit = 0

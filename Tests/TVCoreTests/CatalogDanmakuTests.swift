@@ -144,6 +144,37 @@ import Testing
     #expect(CatalogDanmakuMatcher.episode(name: "1", in: [episodes[0], CatalogDanmakuEpisode(id: "3", title: "第1话 其他版本")]) == nil)
 }
 
+@Test func catalogDanmakuPrefersExplicitPartsOverMetadataAndPreservesAmbiguity() {
+    let metadata = CatalogDanmakuEpisode(id: "fallback", title: "正片", episodeNumber: 4)
+    let first = CatalogDanmakuEpisode(id: "a", title: "第4期上")
+    let second = CatalogDanmakuEpisode(id: "b", title: "第4期下")
+    let extra = CatalogDanmakuEpisode(id: "trailer", title: "第4期下 预告")
+    let rows = [metadata, first, second, extra]
+    #expect(CatalogDanmakuMatcher.episode(name: "第4期下", in: rows)?.id == "b")
+    // A qualifier only breaks ties. A sole explicit episode wins regardless of its part or the metadata.
+    #expect(CatalogDanmakuMatcher.episode(name: "第4期下", in: [first])?.id == "a")
+    #expect(CatalogDanmakuMatcher.episode(name: "第4期上", in: [metadata, second])?.id == "b")
+    #expect(CatalogDanmakuMatcher.episode(name: "第4期下", in: [second])?.id == "b")
+    #expect(CatalogDanmakuMatcher.episode(name: "第4期", in: rows) == nil)
+    #expect(CatalogDanmakuMatcher.episode(name: "第4期", in: [metadata, extra])?.id == "fallback")
+    let cut = CatalogDanmakuEpisode(id: "cut", title: "第4期纯享版")
+    #expect(CatalogDanmakuMatcher.episode(name: "第4期纯享", in: [metadata, first]) == nil)
+    #expect(CatalogDanmakuMatcher.episode(name: "第4期纯享", in: [metadata, first, cut])?.id == "cut")
+    #expect(CatalogDanmakuMatcher.episode(name: "第4期", in: [cut, metadata])?.id == "fallback")
+    #expect(CatalogDanmakuMatcher.episode(name: "[1GB]04.strm", in: [metadata, metadata]) == nil)
+    #expect(CatalogDanmakuMatcher.episodeNumber("[1GB]04.strm") == 4)
+}
+
+@Test func cancelledDanmakuImportStopsBeforeParsing() async {
+    for text in [#"{"comments":[]}"#, "<i></i>"] {
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try CatalogDanmakuParser.parse(Data(text.utf8))
+        }
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+    }
+}
+
 @Test func catalogDanmakuRejectsMalformedRowsAndDoesNotConfuseColorWithFontSize() throws {
     let data = Data(#"""
     {"comments":[

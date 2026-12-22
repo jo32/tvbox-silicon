@@ -33,6 +33,7 @@ import UniformTypeIdentifiers
     private var generation = UUID()
     private var automaticTask: Task<Void, Never>?
     private var prefetchTask: Task<Void, Never>?
+    @ObservationIgnored private var manualWrite: Task<Void, Never>?
     private var automaticContext: PlaybackHistoryContext?
     private var usesSourceComments = false
     private var allowsAutomatic = true
@@ -260,35 +261,30 @@ import UniformTypeIdentifiers
         guard generation == active, Preferences.load() == settings else { throw CancellationError() }
         guard !comments.isEmpty else { throw TVError.unsupported(L10n.text("No danmaku found. Try another title or server.")) }
         cancelAutomatic()
-        let ticket = automaticContext.map { resolver.invalidateEpisodes(for: $0) } ?? MediaCache.shared.ticket()
+        let others = siblings.isEmpty ? [] : settings.chain().resolvers
+        let ticket = automaticContext.map { resolver.invalidateEpisodes(for: $0, superseding: others) } ?? resolver.cache.ticket()
         self.comments = comments; track = anime.title + " · " + episode.title
         let platform = episode.source.isEmpty ? anime.source : episode.source
         source = platform.isEmpty ? L10n.text("Danmaku Service") : episode.source.isEmpty ? anime.sourceTitle : episode.sourceTitle
         fromCache = false; manuallySelected = true; selectedOverridesSource = true; currentResolver = resolver
-        cacheCurrent(resolver: resolver, ticket: ticket)
-        if let context = automaticContext, !siblings.isEmpty, !resolver.isCustomServer {
-            // The official server: saved as Dandanplay's, which is where automatic matching looks for (and first asks)
-            // a title already matched there. Saved under the platform instead, the next episode searched again.
-            resolver.remember(DanmakuMapping(provider: "dandan", title: context.videoName, year: context.year,
-                tracks: siblings.map { DanmakuTrack(number: CatalogDanmakuMatcher.episodeNumber($0.title), title: $0.title, id: $0.id) }),
-                for: context, ticket: ticket, picked: true)
-        } else if let context = automaticContext, !siblings.isEmpty {
+        offset = 0; revision = UUID(); automaticState = "loaded"; enabled = true
+        try await cacheCurrent(resolver: resolver, ticket: ticket) { context in
+            guard !siblings.isEmpty else { return nil }
+            if !resolver.isCustomServer {
+                // Official picks follow Dandanplay, even when the episode was labelled with another platform.
+                return DanmakuMapping(provider: "dandan", title: context.videoName, year: context.year,
+                    tracks: siblings.map { DanmakuTrack(number: CatalogDanmakuMatcher.episodeNumber($0.title), title: $0.title, id: $0.id) })
+            }
             let provider = DanmakuProvider(source: platform)
             let selectedTracks = siblings.filter { sibling in
                 let siblingSource = sibling.source.isEmpty ? anime.source : sibling.source
                 return provider == .automatic ? siblingSource == platform : DanmakuProvider(source: siblingSource) == provider
             }
-            resolver.remember(DanmakuMapping(provider: provider == .automatic ? platform : provider.rawValue,
+            return DanmakuMapping(provider: provider == .automatic ? platform : provider.rawValue,
                 title: context.videoName, year: context.year,
                 tracks: selectedTracks.map { DanmakuTrack(number: $0.episodeNumber ?? CatalogDanmakuMatcher.episodeNumber($0.title),
-                    title: $0.title, page: $0.url, id: $0.id, source: $0.source) }, animeID: anime.id, source: platform),
-                for: context, ticket: ticket, picked: true)
+                    title: $0.title, page: $0.url, id: $0.id, source: $0.source) }, animeID: anime.id, source: platform)
         }
-        if let context = automaticContext, !siblings.isEmpty {
-            // Picked on this server: one picked on another before no longer goes first (`DanmakuChain`).
-            for other in settings.chain().resolvers where other.dandanServer != resolver.dandanServer { other.forgetPick(context) }
-        }
-        offset = 0; revision = UUID(); automaticState = "loaded"; enabled = true
     }
 
     /// Comments for an episode page the viewer pasted, from `server` (#1089).
@@ -300,11 +296,11 @@ import UniformTypeIdentifiers
         guard generation == active, Preferences.load() == settings else { throw CancellationError() }
         guard !result.comments.isEmpty else { throw TVError.unsupported(L10n.text("No comments were found for this link.")) }
         cancelAutomatic()
-        let ticket = automaticContext.map { resolver.invalidateEpisodes(for: $0) } ?? MediaCache.shared.ticket()
+        let ticket = automaticContext.map { resolver.invalidateEpisodes(for: $0) } ?? resolver.cache.ticket()
         comments = result.comments; track = result.track; source = result.source
         fromCache = false; manuallySelected = true; selectedOverridesSource = true; currentResolver = resolver
-        cacheCurrent(resolver: resolver, ticket: ticket)
         offset = 0; revision = UUID(); automaticState = "loaded"; enabled = true
+        try await cacheCurrent(resolver: resolver, ticket: ticket)
     }
 
     func clear(keepingContext: Bool = false) {
@@ -323,23 +319,57 @@ import UniformTypeIdentifiers
         manuallySelected = false; selectedOverridesSource = false; currentResolver = nil
     }
 
-    func importFile(_ url: URL) throws {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size <= CatalogDanmakuParser.maximumBytes else { throw TVError.unsupported(L10n.text("The danmaku file is too large.")) }
-        let parsed = try CatalogDanmakuParser.parse(Data(contentsOf: url, options: .mappedIfSafe))
+    func importFile(_ url: URL) async throws {
+        let active = generation, ticket = MediaCache.shared.ticket()
+        let worker = Task.detached(priority: .userInitiated) {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            try Task.checkCancellation()
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size <= CatalogDanmakuParser.maximumBytes else { throw TVError.unsupported(L10n.text("The danmaku file is too large.")) }
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            try Task.checkCancellation()
+            let parsed = try CatalogDanmakuParser.parse(data)
+            try Task.checkCancellation()
+            return parsed
+        }
+        let parsed = try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: {
+            worker.cancel()
+        }
+        try Task.checkCancellation()
+        guard generation == active else { throw CancellationError() }
         guard !parsed.isEmpty else { throw TVError.unsupported(L10n.text("No matching episode has comments.")) }
         cancelAutomatic()
         comments = parsed; track = url.deletingPathExtension().lastPathComponent
         source = L10n.text("Imported file"); fromCache = false; manuallySelected = true; selectedOverridesSource = true
-        let resolver = Preferences.load().resolver(); currentResolver = resolver; cacheCurrent(resolver: resolver)
+        let resolver = Preferences.load().resolver(); currentResolver = resolver
         offset = 0; revision = UUID(); automaticState = "loaded"; enabled = true
+        try await cacheCurrent(resolver: resolver, ticket: ticket)
     }
-    private func cacheCurrent(resolver: DanmakuResolver, ticket: MediaCache.Ticket? = nil) {
+
+    /// Capture the accepted selection on the main actor; encode comments and build the show mapping off it.
+    private func cacheCurrent(resolver: DanmakuResolver, ticket: MediaCache.Ticket,
+                              mapping: (@Sendable (PlaybackHistoryContext) -> DanmakuMapping?)? = nil) async throws {
         guard let context = automaticContext, !comments.isEmpty else { return }
-        resolver.cache(AutomaticDanmakuResult(comments: comments, track: track, source: source, state: "loaded"),
-                       for: context, ticket: ticket ?? MediaCache.shared.ticket())
+        let result = AutomaticDanmakuResult(comments: comments, track: track, source: source, state: "loaded")
+        let active = generation, previous = manualWrite
+        previous?.cancel()
+        let write = Task.detached(priority: .utility) {
+            // Two file imports can share a ticket. An older write already in SQLite must finish first.
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            resolver.cache(result, for: context, ticket: ticket)
+            if !Task.isCancelled, let pick = mapping?(context), !Task.isCancelled {
+                resolver.remember(pick, for: context, ticket: ticket, picked: true)
+            }
+        }
+        manualWrite = write
+        await withTaskCancellationHandler { await write.value } onCancel: { write.cancel() }
+        if manualWrite == write { manualWrite = nil }
+        try Task.checkCancellation()
+        guard generation == active else { throw CancellationError() }
     }
 }
 
@@ -536,8 +566,12 @@ struct CatalogDanmakuSettingsView: View {
         }
         #if !os(tvOS)
         .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.xml, .json]) { result in
-            do { try model.importFile(result.get()); dismiss() }
-            catch { self.error = error.localizedDescription }
+            switch result {
+            case .success(let url):
+                perform(onSuccess: { dismiss() }) { try await model.importFile(url) }
+            case .failure(let error):
+                self.error = error.localizedDescription
+            }
         }
         #endif
     }

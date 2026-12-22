@@ -67,13 +67,18 @@ public struct DanmakuResolver: Sendable {
     /// A manual selection replaces prefetched episodes for this work and invalidates their in-flight tickets.
     /// Call after loading the selection, then use the returned ticket for `remember` and `cache`.
     public func invalidateEpisodes(for context: PlaybackHistoryContext) -> MediaCache.Ticket {
-        cache.remove(kind: .danmaku, scope: context.id)
-        return cache.ticket()
+        invalidateEpisodes(for: context, superseding: [])
+    }
+    public func invalidateEpisodes(for context: PlaybackHistoryContext, superseding others: [DanmakuResolver]) -> MediaCache.Ticket {
+        // Remove competing picks with the old episodes, not after handing out a ticket for the new choice.
+        let keys = others.filter { $0.cache === cache && $0.dandanServer != dandanServer }.map { $0.pickKey(context) }
+        return cache.beginReplacement(of: .danmaku, scope: context.id, removingLookups: keys)
     }
     /// Store manual/imported results using precisely the same namespace as automatic resolution.
     public func cache(_ result: AutomaticDanmakuResult, for context: PlaybackHistoryContext, ticket: MediaCache.Ticket? = nil) {
-        if let data = try? JSONEncoder().encode(result) {
-            cache.store(data, for: cacheKey(context), kind: .danmaku, scope: context.id, ttl: 7 * 86400, ticket: ticket ?? cache.ticket())
+        let ticket = ticket ?? cache.ticket()
+        if !Task.isCancelled, let data = try? JSONEncoder().encode(result), !Task.isCancelled {
+            cache.store(data, for: cacheKey(context), kind: .danmaku, scope: context.id, ttl: 7 * 86400, ticket: ticket)
         }
     }
     private func lookupKey(_ context: PlaybackHistoryContext) -> String {

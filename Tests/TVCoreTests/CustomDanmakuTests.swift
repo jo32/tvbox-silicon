@@ -290,6 +290,33 @@ private actor CustomDanmakuTransport {
     #expect(await transport.count("comment/expired") == 1)
 }
 
+@Test func manualSelectionRetiresOtherPicksBeforeSavingAndCannotUndoClear() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let cache = MediaCache(root: root), context = customContext()
+    let old = DanmakuResolver(cache: cache, dandanServer: "https://old.example/")
+    let latest = DanmakuResolver(cache: cache, dandanServer: "https://new.example/")
+    let mapping = DanmakuMapping(provider: "iqiyi", title: context.videoName, year: nil, tracks: [])
+    let result = AutomaticDanmakuResult(comments: [], track: "chosen", source: "test", state: "loaded")
+    let before = cache.ticket()
+    old.remember(mapping, for: context, ticket: before, picked: true)
+    old.cache(result, for: context, ticket: before)
+    #expect(old.hasPick(for: context))
+    let ticket = latest.invalidateEpisodes(for: context, superseding: [old, latest])
+    latest.cache(result, for: context, ticket: ticket)
+    latest.remember(mapping, for: context, ticket: ticket, picked: true)
+    old.cache(result, for: context, ticket: before)
+    #expect(!old.hasPick(for: context))
+    #expect(old.cachedResult(context) == nil)
+    #expect(latest.hasPick(for: context))
+    #expect(latest.cachedResult(context)?.track == "chosen")
+    cache.clear()
+    latest.cache(result, for: context, ticket: ticket)
+    latest.remember(mapping, for: context, ticket: ticket, picked: true)
+    #expect(latest.cachedResult(context) == nil)
+    #expect(!latest.hasPick(for: context))
+}
+
 @Test func customManualSelectionReplacesPrefetchedPlatformWithoutDeletingCatalogOrRestoringOldTickets() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
