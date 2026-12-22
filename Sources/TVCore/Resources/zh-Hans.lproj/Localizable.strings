@@ -1162,7 +1162,7 @@
 "Password" = "密码";
 "Open" = "打开";
 "Enter the password for %@." = "输入“%@”的密码。";
-"For a ZSpace NAS, enter its 极影视 media-server address, such as http://192.168.1.10:8021, and sign in with your 极影视 account." = "极空间 NAS 请填写极影视媒体服务地址（如 http://192.168.1.10:8021），并使用极影视账号登录。";
+"For a ZSpace NAS, enter the address of its media server, ZSpace Video (极影视), such as http://192.168.1.10:8021, and sign in with your ZSpace Video account." = "极空间 NAS 请填写极影视媒体服务地址（如 http://192.168.1.10:8021），并使用极影视账号登录。";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "服务器的地址，例如 AList 的 http://192.168.1.10:5244、Emby 或 Jellyfin 的 http://192.168.1.10:8096、飞牛 fnOS 的 http://192.168.1.10:5666、Plex 的 http://192.168.1.10:32400、NAS 显示的 WebDAV 地址，或 SMB 共享的 smb://192.168.1.10。在 AList、WebDAV 或 SMB 地址后面加上文件夹即可从那里开始浏览。Emby、Jellyfin 和飞牛 fnOS 总是需要用户名；Plex 服务器需要用访问令牌代替密码；其他服务器仅在不允许游客浏览时需要。";
 "Address" = "地址";
 "Path (Optional)" = "路径（可选）";

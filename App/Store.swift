@@ -2051,7 +2051,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                       followedTitles: followedTitles, history: playbackHistory, pinned: pinnedSources, hidden: hiddenSources,
                       search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder,
                       watchNow: watchNowLayout, folders: sourceFolders, aliases: sourceAliases, pinnedTabs: pinnedTabs, tabLayout: tabLayout,
-                      hiddenHistory: hiddenHistorySources)
+                      hiddenHistory: hiddenHistorySources, videoPlaylists: videoPlaylists)
     }
 
     /// Another profile's library, from what it saved.
@@ -2265,6 +2265,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // Remember where this search came from so Global Search's edge swipe can go back (#3242).
         if section != .search { sectionBeforeSearch = section }
+        videoSearches += 1
+        section = .search
+    }
+    /// Global Search with its field, for a button on another page; Back returns to `origin` (#2830).
+    func openSearch(from origin: AppSection) {
+        sectionBeforeSearch = origin
         videoSearches += 1
         section = .search
     }

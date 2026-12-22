@@ -87,13 +87,10 @@ struct WatchNowPhonePage: View {
             // Quick search from Watch Now (#2830): the capsule's magnifier opens Global Search, whose
             // results already stream in source by source with progress while the rest keep searching.
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    store.sectionBeforeSearch = .home
-                    store.section = .search
-                } label: {
-                    Label(L10n.text("Search"), systemImage: "magnifyingglass")
-                }
-                .accessibilityIdentifier("home.search")
+                Button { store.openSearch(from: .home) } label: { MenuIcon.toolbarImage("magnifyingglass").foregroundStyle(.primary) }
+                    .help(L10n.text("Search"))
+                    .accessibilityLabel(L10n.text("Search"))
+                    .accessibilityIdentifier("home.search")
             }
             // Edit Watch Now also lives at the foot of the page; up here it is found without scrolling to the
             // end, as on Discover (#3663). Hiding sections left viewers hunting for it at a blank foot (#7378),

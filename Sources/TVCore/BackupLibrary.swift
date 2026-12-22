@@ -7,6 +7,8 @@ import Foundation
     public let defaults: UserDefaults
     public let favorites: Favorites
     public let playlists: MusicPlaylists
+    /// The viewer's lists of titles, episodes and files to play in order (#6024).
+    public let videoPlaylists: VideoPlaylists
     public let followedShows: FollowedShows
     public let followedTitles: FollowedTitles
     public let history: PlaybackHistory
@@ -30,10 +32,11 @@ import Foundation
                 followedTitles: FollowedTitles, history: PlaybackHistory, pinned: PinnedSources, hidden: HiddenSources,
                 search: SearchSources, hiddenLive: HiddenLiveSources, order: SourceOrder, watchNow: WatchNowLayout,
                 folders: SourceFolders, aliases: SourceAliases, pinnedTabs: PinnedTabs, tabLayout: TabLayout,
-                hiddenHistory: HiddenHistorySources? = nil) {
+                hiddenHistory: HiddenHistorySources? = nil, videoPlaylists: VideoPlaylists? = nil) {
         self.defaults = defaults; self.favorites = favorites; self.playlists = playlists; self.followedShows = followedShows
         self.followedTitles = followedTitles; self.history = history; self.pinned = pinned; self.hidden = hidden
         self.hiddenHistory = hiddenHistory ?? HiddenHistorySources(defaults: defaults)
+        self.videoPlaylists = videoPlaylists ?? VideoPlaylists(defaults: defaults)
         self.search = search
         self.hiddenLive = hiddenLive; self.order = order; self.watchNow = watchNow; self.folders = folders
         self.aliases = aliases
@@ -75,6 +78,7 @@ import Foundation
         backup.musicCollections = favorites.musicCollections
         backup.musicArtists = favorites.musicArtists
         backup.playlists = playlists.playlists
+        backup.videoPlaylists = videoPlaylists.playlists
         backup.history = history.entries
         backup.followedShows = followedShows.shows
         backup.followedTitles = followedTitles.titles
@@ -134,6 +138,8 @@ import Foundation
                           artists: backup.musicArtists.map { BackupMerge.apply(mode, local: favorites.musicArtists, backup: $0, key: \.id) })
         favorites.restoreShelves(folders: backup.favoriteFolders, pins: backup.favoritePins, replace: mode == .replace)
         playlists.restore(BackupMerge.apply(mode, local: playlists.playlists, backup: backup.playlists, key: \.id))
+        // A backup from before the lists leaves this device's as they are, even on Replace.
+        if let saved = backup.videoPlaylists { videoPlaylists.restore(BackupMerge.apply(mode, local: videoPlaylists.playlists, backup: saved, key: \.id)) }
     }
 
     private func restoreSourceSettings(_ backup: ProfileBackup, mode: BackupMode) {

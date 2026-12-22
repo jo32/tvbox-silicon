@@ -4793,7 +4793,7 @@ struct VideoDetailView: View {
                         #else
                         Text(L10n.text("Episodes")).font(.headline)
                         Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                        if items.count > 1 { episodeOrderButton; episodeCoverButton }
+                        if items.count > 1 { episodeOrderButton; if offersEpisodeCovers(items) { episodeCoverButton } }
                         #endif
                         if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
                             SeasonsButton(video: video, client: client, play: playSeasonEpisode)
@@ -4858,6 +4858,8 @@ struct VideoDetailView: View {
 
     /// The small button beside 倒序 that turns the episode lists into picture tiles (选集封面), for a source
     /// TMDB has no stills for: its own cover on every tile, the episode's number over it.
+    /// Not while TMDB's own pictures are the tiles, or may still come: it would change nothing.
+    private func offersEpisodeCovers(_ items: [Episode]) -> Bool { !tmdbPending && tmdb.episodeTiles(items).isEmpty }
     private var episodeCoverButton: some View {
         Button { showsEpisodeCovers.toggle() } label: {
             Image(systemName: showsEpisodeCovers ? "photo.fill" : "photo")
@@ -5611,7 +5613,7 @@ extension VideoDetailView {
         Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
         if items.count > 1 {
             episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
-            episodeCoverButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
+            if offersEpisodeCovers(items) { episodeCoverButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
         }
     }
 
@@ -5948,9 +5950,9 @@ extension VideoDetailView {
             #endif
             .toolbar {
                 #if os(iOS)
-                ToolbarItem(placement: .topBarLeading) { HStack(spacing: 4) { episodeOrderButton; episodeCoverButton } }
+                ToolbarItem(placement: .topBarLeading) { HStack(spacing: 4) { episodeOrderButton; if offersEpisodeCovers(items) { episodeCoverButton } } }
                 #else
-                ToolbarItem(placement: .automatic) { HStack(spacing: 4) { episodeOrderButton; episodeCoverButton } }
+                ToolbarItem(placement: .automatic) { HStack(spacing: 4) { episodeOrderButton; if offersEpisodeCovers(items) { episodeCoverButton } } }
                 #endif
                 ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { showsAllEpisodes = false } }
             }

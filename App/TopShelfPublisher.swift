@@ -153,6 +153,7 @@ private struct TopShelfHost: ViewModifier {
             .onChange(of: scenePhase) { _, phase in if phase == .background { TopShelfPublisher.publish(store, delay: .zero) } }
             .onChange(of: store.playing == nil) { _, closed in if closed { TopShelfPublisher.publish(store) } }
             .onChange(of: store.hiddenHistorySources.revision) { TopShelfPublisher.publish(store) }
+            .onChange(of: store.historyMergingRevision) { TopShelfPublisher.publish(store) }
             .onChange(of: store.hiddenSources.revision) { TopShelfPublisher.publish(store) }
             .onChange(of: store.favorites.items.count) { TopShelfPublisher.publish(store) }
             // The first load, a refresh and another profile's.

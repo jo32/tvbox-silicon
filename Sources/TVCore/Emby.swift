@@ -48,8 +48,10 @@ public actor Emby {
                 guard let endpoint = URL(string: serviceBase + path) else { continue }
                 var request = URLRequest(url: endpoint, timeoutInterval: 8)
                 request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
-                guard let (data, _) = try? await session.data(for: request),
-                      let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                // An address that doesn't answer at all won't on the next path either: the other kinds of server are tried
+                // after this one, and waited for each path's timeout in turn.
+                guard let (data, _) = try? await session.data(for: request) else { return nil }
+                guard let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                       info["Id"] is String, info["Version"] is String else { continue }
                 let name = (info["ServerName"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
                 return AListServer(name: name.isEmpty ? host : name, address: serviceBase, kind: .emby)

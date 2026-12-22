@@ -1162,7 +1162,7 @@
 "Password" = "パスワード";
 "Open" = "開く";
 "Enter the password for %@." = "「%@」のパスワードを入力してください。";
-"For a ZSpace NAS, enter its 极影视 media-server address, such as http://192.168.1.10:8021, and sign in with your 极影视 account." = "ZSpace NAS では、极影视メディアサーバのアドレス（例: http://192.168.1.10:8021）を入力し、极影视アカウントでサインインしてください。";
+"For a ZSpace NAS, enter the address of its media server, ZSpace Video (极影视), such as http://192.168.1.10:8021, and sign in with your ZSpace Video account." = "ZSpace NAS では、メディアサーバ“ZSpace Video（极影视）”のアドレス（例: http://192.168.1.10:8021）を入力し、ZSpace Video のアカウントでサインインしてください。";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "サーバのアドレスです（例：AList なら http://192.168.1.10:5244、Emby・Jellyfin なら http://192.168.1.10:8096、飛牛 fnOS なら http://192.168.1.10:5666、Plex なら http://192.168.1.10:32400、NAS なら表示される WebDAV のアドレス、SMB 共有なら smb://192.168.1.10）。AList、WebDAV、SMB のアドレスの後ろにフォルダを付けると、そこから閲覧を始めます。Emby、Jellyfin、飛牛 fnOS では常にユーザ名が必要です。Plex ではパスワードの代わりにアクセストークンが必要です。それ以外は、ゲストに閲覧を許可していないサーバの場合のみ必要です。";
 "Address" = "アドレス";
 "Path (Optional)" = "パス（任意）";

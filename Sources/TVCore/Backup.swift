@@ -126,7 +126,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var summary: BackupSummary {
         BackupSummary(profiles: profiles.count,
                       subscriptions: profiles.reduce(0) { $0 + $1.subscriptions.count },
-                      favorites: profiles.reduce(0) { $0 + $1.favorites.count + $1.musicCollections.count + $1.playlists.count },
+                      favorites: profiles.reduce(0) { $0 + $1.favorites.count + $1.musicCollections.count + $1.playlists.count + ($1.videoPlaylists?.count ?? 0) },
                       history: profiles.reduce(0) { $0 + $1.history.count },
                       followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count },
                       sources: musicSources.count + musicExtensions.count + bookLists.count + comicSourceCount
@@ -168,6 +168,8 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     /// Liked artists (#5389); nil in a backup from before they were kept, which then leaves this device's as they are.
     public var musicArtists: [MusicLikedArtist]?
     public var playlists: [MusicPlaylist] = []
+    /// Video playlists (#6024); nil in a backup from before them, which then leaves this device's as they are.
+    public var videoPlaylists: [VideoPlaylist]?
     public var history: [PlaybackHistoryEntry] = []
     public var followedShows: [FollowedShow] = []
     public var followedTitles: [FollowedTitle] = []
@@ -209,7 +211,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, history, followedShows, followedTitles,
+        case id, name, subscriptions, importedFiles, favorites, ownSongs, favoritesOrder, favoriteFolders, favoritePins, musicCollections, musicArtists, playlists, videoPlaylists, history, followedShows, followedTitles,
              pinnedSources, hiddenSources, hiddenHistorySources, searchSourcesMode, searchSources, hiddenLiveSources, sourceOrder, sourceOrderOn, watchNowRows,
              watchNowHidden, sourceGroups, sourceAliases, pinnedTabs, tabOrder, hiddenTabs, settings, settingsKeys, comics
     }
@@ -228,6 +230,7 @@ public struct ProfileBackup: Codable, Sendable, Equatable {
         musicCollections = c.lossy(.musicCollections)
         musicArtists = c.contains(.musicArtists) ? c.lossy(.musicArtists) : nil
         playlists = c.lossy(.playlists)
+        videoPlaylists = c.contains(.videoPlaylists) ? c.lossy(.videoPlaylists) : nil
         history = c.lossy(.history)
         followedShows = c.lossy(.followedShows)
         followedTitles = c.lossy(.followedTitles)

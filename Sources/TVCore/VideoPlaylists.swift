@@ -75,8 +75,8 @@ extension FavoriteItem {
     }
 }
 
-/// The viewer's video playlists, kept in user defaults beside the favorites, and so per profile. Not synced over iCloud
-/// and not in backups yet. Bounded: at most `maxPlaylists` playlists of `maxItems` entries, names of `maxNameLength`.
+/// The viewer's video playlists, kept in user defaults beside the favorites, and so per profile, and in backups. Not synced
+/// over iCloud yet. Bounded: at most `maxPlaylists` playlists of `maxItems` entries, names of `maxNameLength`.
 @MainActor @Observable public final class VideoPlaylists {
     public private(set) var playlists: [VideoPlaylist] = []
     /// Why the last change could not be saved; the change was taken back. Nil once a change saves again.
@@ -112,8 +112,10 @@ extension FavoriteItem {
         let read = Self.decode(data)
         playlists = read.playlists
         if !read.complete, defaults.object(forKey: Self.unreadableKey) == nil {
-            defaults.set(data, forKey: Self.unreadableKey)
-            Diagnostics.shared.record(.warning, "playlists", "video playlists read in part; the saved copy is kept")
+            // Packed where the list itself is: the whole of it would take most of what tvOS allows.
+            let copy = compresses ? (try? (data as NSData).compressed(using: .lzfse) as Data) : data
+            if let copy, copy.count <= (compresses ? Self.compressedLimit : Self.jsonLimit) { defaults.set(copy, forKey: Self.unreadableKey) }
+            Diagnostics.shared.record(.warning, "playlists", "video playlists read in part; a copy is kept if it fits")
         }
     }
 
@@ -203,6 +205,19 @@ extension FavoriteItem {
     public func move(_ key: String, in id: String, by offset: Int) -> Bool {
         guard let from = playlist(id: id)?.items.firstIndex(where: { $0.key == key }) else { return false }
         return move(key, in: id, to: from + offset)
+    }
+
+    /// Puts a backup's playlists in place, merged by the caller. The run ends when its playlist is gone.
+    public func restore(_ next: [VideoPlaylist]) {
+        let kept = next.prefix(Self.maxPlaylists).map { playlist in
+            var playlist = playlist
+            let name = Self.cleanName(playlist.name)
+            playlist.name = name.isEmpty ? "?" : name
+            playlist.items = Self.cleanItems(playlist.items)
+            return playlist
+        }
+        guard kept != playlists, commit(kept) else { return }
+        if let run, playlist(id: run.playlistID) == nil { self.run = nil }
     }
 
     /// Titles and episodes of a subscription whose address changed (#982), under the new address, like the favorites;

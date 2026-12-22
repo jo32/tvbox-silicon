@@ -22,6 +22,13 @@ extension PlaybackHistory {
     /// which show a line is of.
     nonisolated static let showNameLimit = 160
 
+    /// NSCache locks for itself.
+    private nonisolated(unsafe) static let showKeys: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 4000
+        return cache
+    }()
+
     /// The show a history line is of, whatever source it was watched on: its name as search groups a work's copies
     /// (`SearchTitleGroups.workKey`: case, width, Traditional or Simplified, and tags such as 4K or 国语 don't count, a
     /// later season stays its own show). Nil for lines that never fold: Cloud Files and podcasts, whose names are files
@@ -31,7 +38,11 @@ extension PlaybackHistory {
               !AudioSources.isCandidate(name: context.sourceName, api: "") else { return nil }
         let name = String(context.videoName.prefix(showNameLimit))
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return SearchTitleGroups.workKey(name)
+        // The key takes several regular expressions, and every line asks for its own each time the history changes.
+        if let known = showKeys.object(forKey: name as NSString) { return known as String }
+        guard let key = SearchTitleGroups.workKey(name) else { return nil }
+        showKeys.setObject(key as NSString, forKey: name as NSString)
+        return key
     }
 
     /// The year a line's source gives its show: "2014", "2014-05-01", "2014年". Nil when it gives none.

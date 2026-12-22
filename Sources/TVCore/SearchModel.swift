@@ -466,6 +466,8 @@ import Observation
             if self.completed == self.total {
                 self.cacheResults(keyword)
             }
+            // The last answer's call came while the search still counted as running.
+            if !self.leftOut.isEmpty { self.onProgress?() }
         }
     }
 

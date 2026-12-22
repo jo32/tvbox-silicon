@@ -114,13 +114,10 @@ struct HomeView: View {
             // Quick search from Watch Now (#2830), as on the phone page: Global Search streams results
             // in source by source with progress while the rest keep searching.
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    store.sectionBeforeSearch = .home
-                    store.section = .search
-                } label: {
-                    Label(L10n.text("Search"), systemImage: "magnifyingglass")
-                }
-                .accessibilityIdentifier("home.search")
+                Button { store.openSearch(from: .home) } label: { MenuIcon.toolbarImage("magnifyingglass").foregroundStyle(.primary) }
+                    .help(L10n.text("Search"))
+                    .accessibilityLabel(L10n.text("Search"))
+                    .accessibilityIdentifier("home.search")
             }
             ToolbarItem(placement: .primaryAction) {
                 RouteLink { WatchNowEditor() } label: { MenuIcon.editWatchNow.foregroundStyle(.primary) }

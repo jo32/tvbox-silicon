@@ -331,7 +331,7 @@ struct PlayerEpisodesSheet: View {
         let tiles = showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60)
         return ScrollView {
             EpisodePagesColumn {
-                header(catalog, count: items.count)
+                header(catalog, count: items.count, offersCovers: items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items).isEmpty)
                 if flags.count > 1 {
                     SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) {
                         selectedFlag = $0; page = nil
@@ -368,7 +368,7 @@ struct PlayerEpisodesSheet: View {
     }
 
     /// The title and how many episodes the line has, with 倒序 beside them as on the video's page.
-    private func header(_ catalog: PlaybackCatalog, count: Int) -> some View {
+    private func header(_ catalog: PlaybackCatalog, count: Int, offersCovers: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(catalog.video.name).font(.headline).lineLimit(1)
             Text("\(count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
@@ -389,17 +389,19 @@ struct PlayerEpisodesSheet: View {
                 .accessibilityIdentifier("player.seasons")
             }
             if tmdb.details != nil { TMDBBadge() }
-            Button { showsEpisodeCovers.toggle() } label: {
-                Image(systemName: showsEpisodeCovers ? "photo.fill" : "photo")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(showsEpisodeCovers ? Brand.accent : Color.secondary)
-                    .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+            if offersCovers {
+                Button { showsEpisodeCovers.toggle() } label: {
+                    Image(systemName: showsEpisodeCovers ? "photo.fill" : "photo")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(showsEpisodeCovers ? Brand.accent : Color.secondary)
+                        .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.text("Episode Covers"))
+                .accessibilityLabel(L10n.text("Episode Covers"))
+                .accessibilityAddTraits(showsEpisodeCovers ? .isSelected : [])
+                .accessibilityIdentifier("episodes.covers")
             }
-            .buttonStyle(.plain)
-            .help(L10n.text("Episode Covers"))
-            .accessibilityLabel(L10n.text("Episode Covers"))
-            .accessibilityAddTraits(showsEpisodeCovers ? .isSelected : [])
-            .accessibilityIdentifier("episodes.covers")
             Button { reversesEpisodes.toggle() } label: {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(.subheadline.weight(.semibold))

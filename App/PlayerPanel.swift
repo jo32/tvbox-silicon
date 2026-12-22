@@ -643,6 +643,8 @@ struct PlayerFineSpeedSlider: View {
     let choose: (Float) -> Void
     /// The speed the drag started from and the one it has reached, while a finger is down.
     @State private var drag: (start: Float, reached: Float)?
+    /// Falls back to false when the system takes the drag away too, which never reaches `onEnded`.
+    @GestureState private var touching = false
 
     private let length: CGFloat = 176
     private let width: CGFloat = 72
@@ -669,7 +671,9 @@ struct PlayerFineSpeedSlider: View {
                 .contentShape(track)
                 // Over the page's scrolling, so an up-and-down drag sets the speed instead of moving the list.
                 .highPriorityGesture(
-                    DragGesture(minimumDistance: 0)
+                    // A tap is no drag: it would round 1.25× to a tenth.
+                    DragGesture(minimumDistance: 4)
+                        .updating($touching) { _, touching, _ in touching = true }
                         .onChanged { gesture in
                             let start = drag?.start ?? speed
                             let reached = FineSpeedSlider.speed(from: start, moved: gesture.translation.height, length: length)
@@ -683,6 +687,7 @@ struct PlayerFineSpeedSlider: View {
                 )
         }
         .foregroundStyle(.white)
+        .onChange(of: touching) { _, touching in if !touching { drag = nil } }
         .sensoryFeedback(.selection, trigger: shown)
         .animation(.snappy(duration: 0.15), value: shown)
         .accessibilityElement(children: .ignore)

@@ -41,7 +41,7 @@ struct CloudFilesView: View {
             // With the media servers in their own section, this one is named for what is left in it; the footer still
             // says Emby, Jellyfin, Plex and 极影视 are added here.
             FilesSection(title: mediaServers.isEmpty ? "AList · WebDAV · SMB · Emby · Plex" : "AList · WebDAV · SMB",
-                         footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.") + " " + L10n.text("For a ZSpace NAS, enter its 极影视 media-server address, such as http://192.168.1.10:8021, and sign in with your 极影视 account.")) {
+                         footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.")) {
                 ForEach(fileServers) { serverRow($0) }
                 Button { editing = AListServer(name: "", address: "") } label: {
                     FileRowLabel(symbol: "plus", tint: .green, title: L10n.text("Add Server"))
@@ -820,7 +820,7 @@ struct AListServerForm: View {
             Section {
                 fields
             } footer: {
-                Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.") + " " + L10n.text("For a ZSpace NAS, enter its 极影视 media-server address, such as http://192.168.1.10:8021, and sign in with your 极影视 account."))
+                Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.") + " " + L10n.text("For a ZSpace NAS, enter the address of its media server, ZSpace Video (极影视), such as http://192.168.1.10:8021, and sign in with your ZSpace Video account."))
             }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) } }
         }

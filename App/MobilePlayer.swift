@@ -2395,7 +2395,7 @@ private struct PlayerTitle: View {
             .overlay {
                 if let scroll {
                     // Ticks only while the controls show; hidden, it keeps the last frame.
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: since == nil)) { context in
+                    TimelineView(.animation(paused: since == nil)) { context in
                         let moved = CGFloat(scroll.offset(at: elapsed(at: context.date)))
                         Color.clear.overlay(alignment: .leading) {
                             Text(name).font(Self.font).lineLimit(1).fixedSize()
