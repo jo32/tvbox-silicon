@@ -620,7 +620,7 @@ function relisten() {
             await listen(messages);
             tell({ messagesPort: messages.address().port });
             await listen(control);
-            announce();
+            await retrySignalIO(announce);
             log('CATPAW_RELISTEN', control.address().port);
             // A later wake gets its own published generation even while an old worker is still timing out.
         } while (relistenRequested);
@@ -679,6 +679,35 @@ function relistenWorker(instance) {
         try { worker.postMessage({ relisten: id }); } catch (error) { finish(error); }
     });
 }
-fs.watch(relistenFile, () => relisten().catch(error => log('CATPAW_RELISTEN', error?.stack || String(error))));
+// A single write can generate several events, or just one. Retry transient file errors even if the OS
+// never sends a second event. Reuse the listening port on publication failure; workers need not restart.
+async function retrySignalIO(operation) {
+    for (let attempt = 0; ; attempt++) {
+        try { return operation(); }
+        catch (error) {
+            if (attempt === 3) throw error;
+            await new Promise(resolve => setTimeout(resolve, 50 * 2 ** attempt));
+        }
+    }
+}
+let lastRelistenSignal = '';
+let signalPending = false, signalWork = null;
+function onRelistenSignal() {
+    signalPending = true;
+    signalWork ??= (async () => {
+        while (signalPending) {
+            signalPending = false;
+            try {
+                const signal = await retrySignalIO(() => fs.readFileSync(relistenFile, 'utf8'));
+                if (!signal || signal === lastRelistenSignal) continue;
+                await relisten();
+                // Acknowledge only after control.json is visible. Re-read if another wake arrived meanwhile.
+                lastRelistenSignal = signal;
+            } catch (error) { log('CATPAW_RELISTEN', error?.stack || String(error)); }
+        }
+    })().finally(() => { signalWork = null; });
+    return signalWork;
+}
+fs.watch(relistenFile, onRelistenSignal);
 control.on('error', error => log('CATPAW_CONTROL', error?.stack || String(error)));
 control.listen(0, '127.0.0.1', announce);

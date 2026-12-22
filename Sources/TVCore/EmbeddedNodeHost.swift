@@ -234,7 +234,9 @@ public actor EmbeddedNodeHost {
     /// The control port found refusing: requests that fail together share one relisten.
     private func relisten(after stale: Control) async throws -> Control {
         if let current = try await control?.value, current.port != stale.port { return current }
-        let task = relistening ?? Task.detached { try await Self.relisten(from: stale) }
+        // Only the creator updates the cached endpoint and clears the in-flight recovery.
+        if let relistening { return try await relistening.value }
+        let task = Task.detached { try await Self.relisten(from: stale) }
         relistening = task
         defer { relistening = nil }
         let fresh = try await task.value
@@ -249,10 +251,12 @@ public actor EmbeddedNodeHost {
         }
         if let control = current(), control.port != stale.port { return control }
         Diagnostics.shared.record(.warning, "node.start", "port \(stale.port ?? 0) refused; asking Node to listen again")
-        let handle = try FileHandle(forWritingTo: relistenFile)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data("\n".utf8))
-        try handle.close()
+        do {
+            let handle = try FileHandle(forWritingTo: relistenFile)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data("\n".utf8))
+        }
         let deadline = ContinuousClock.now + .seconds(5)
         while ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(50))
@@ -262,7 +266,8 @@ public actor EmbeddedNodeHost {
             }
         }
         Diagnostics.shared.record(.error, "node.start", "Node did not listen again within 5 s")
-        return Control(error: L10n.text("The CatPawOpen runtime stopped. Quit and reopen the app to use these sources."))
+        // Report the same failure as send(to:) without persisting a transient timeout as a stopped process.
+        throw TVError.unsupported(L10n.text("The CatPawOpen runtime stopped. Quit and reopen the app to use these sources."))
     }
 
     /// The HTTP proxy set in Settings > Wi-Fi, which Node's and Python's own sockets would bypass. A proxy set by a PAC

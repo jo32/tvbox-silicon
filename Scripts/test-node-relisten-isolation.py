@@ -64,6 +64,55 @@ exports.start = async () => {
 };
 '''
 
+DUPLICATE_WATCH_PRELOAD = r'''
+const fs = require('node:fs');
+const path = require('node:path');
+const watch = fs.watch;
+const read = fs.readFileSync;
+const signalPath = path.resolve(process.env.YINGXIA_TEST_SIGNAL);
+const completionPath = process.env.YINGXIA_TEST_COMPLETION;
+const fault = process.env.YINGXIA_TEST_WAKE_FAULT;
+fs.watch = function (...args) {
+  const listenerIndex = args.findIndex(value => typeof value === 'function');
+  if (listenerIndex < 0 || path.resolve(String(args[0])) !== signalPath) return watch.apply(this, args);
+  const listener = args[listenerIndex];
+  let lastContent = '';
+  args[listenerIndex] = (...event) => {
+    const contents = read.call(fs, signalPath, 'utf8');
+    // Deliver exactly one batch per write, regardless of how many events the filesystem emits.
+    if (!contents || contents === lastContent) return;
+    if (fault && !lastContent) {
+      lastContent = contents;
+      // Drop duplicate OS notifications. A transient error must be recoverable without another write.
+      const method = fault === 'read' ? 'readFileSync' : 'renameSync';
+      const original = fs[method];
+      fs[method] = function (...params) {
+        const matches = fault === 'read' ? path.resolve(String(params[0])) === signalPath
+                                        : path.basename(String(params[1])) === 'control.json';
+        if (!matches) return original.apply(this, params);
+        fs[method] = original;
+        fs.appendFileSync(completionPath, 'f');
+        throw Object.assign(new Error('transient ' + fault), { code: 'EIO' });
+      };
+      return Promise.resolve(listener(...event)).then(() => fs.appendFileSync(completionPath, 'x'));
+    }
+    const calls = [];
+    if (!lastContent) {
+      fs.readFileSync = function (file, ...options) {
+        if (path.resolve(String(file)) === signalPath) return '';
+        return read.apply(this, [file, ...options]);
+      };
+      try { calls.push(listener(...event)); }
+      finally { fs.readFileSync = read; }
+    }
+    lastContent = contents;
+    calls.push(listener(...event), listener(...event));
+    return Promise.all(calls).then(() => fs.appendFileSync(completionPath, 'x'));
+  };
+  return watch.apply(this, args);
+};
+'''
+
 
 class RelistenIsolationTests(unittest.TestCase):
     def setUp(self):
@@ -73,10 +122,18 @@ class RelistenIsolationTests(unittest.TestCase):
         self.signal = self.job / 'relisten'
         self.signal.touch()
         self.log = (self.job / 'host.log').open('w')
-        self.process = subprocess.Popen(
-            [NODE, str(ROOT / 'Runtime/NodeHost/main.mjs'), str(self.control), str(self.signal)],
-            stdout=self.log, stderr=self.log,
-            env={**os.environ, 'YINGXIA_NODE_WORKERS': '4', 'YINGXIA_NODE_HEAP_MB': '64'})
+        env = {**os.environ, 'YINGXIA_NODE_WORKERS': '4', 'YINGXIA_NODE_HEAP_MB': '64'}
+        command = [NODE]
+        fault = {'test_transient_signal_read': 'read', 'test_transient_control_publish': 'publish'}.get(self._testMethodName)
+        if fault or self._testMethodName == 'test_duplicate_watch_notifications_ignore_empty_and_keep_later_wakes':
+            env['YINGXIA_TEST_WAKE_FAULT'] = fault or ''
+            preload = self.job / 'duplicate-watch.cjs'
+            preload.write_text(DUPLICATE_WATCH_PRELOAD)
+            env['YINGXIA_TEST_SIGNAL'] = str(self.signal)
+            env['YINGXIA_TEST_COMPLETION'] = str(self.job / 'watch-completions')
+            command.extend(['--require', str(preload)])
+        command.extend([str(ROOT / 'Runtime/NodeHost/main.mjs'), str(self.control), str(self.signal)])
+        self.process = subprocess.Popen(command, stdout=self.log, stderr=self.log, env=env)
         self.wait(self.control.exists)
 
     def tearDown(self):
@@ -95,6 +152,23 @@ class RelistenIsolationTests(unittest.TestCase):
             time.sleep(.01)
         self.fail('condition did not complete in %.1fs\n%s' % (timeout, (self.job / 'host.log').read_text()))
 
+    def control_info(self, previous=None, timeout=4):
+        current = None
+
+        def ready():
+            nonlocal current
+            try:
+                # Node publishes by rename. Opening the old file can block replacement on Windows.
+                if previous is not None and os.path.samestat(previous, self.control.stat()):
+                    return False
+                current = json.loads(self.control.read_text())
+                return True
+            except (FileNotFoundError, PermissionError, json.JSONDecodeError):
+                return False
+
+        self.wait(ready, timeout)
+        return current
+
     def bundle(self, name, delay=None):
         folder = self.job / name
         folder.mkdir()
@@ -104,7 +178,7 @@ class RelistenIsolationTests(unittest.TestCase):
         return folder
 
     def send(self, value):
-        config = json.loads(self.control.read_text())
+        config = self.control_info()
         request = urllib.request.Request(
             'http://127.0.0.1:%s/call' % config['port'], data=json.dumps(value).encode(),
             headers={'content-type': 'application/json', 'x-yingxia-token': config['token']})
@@ -118,12 +192,23 @@ class RelistenIsolationTests(unittest.TestCase):
         self.assertNotIn('error', envelope)
         return json.loads(envelope['result'])['list'][0]
 
+    def signal_relisten(self):
+        # EmbeddedNodeHost appends a single LF without replacing the file watched by Node.
+        with self.signal.open('ab') as signal:
+            signal.write(b'\n')
+
     def wake(self, timeout=1):
-        before = json.loads(self.control.read_text())
-        self.signal.write_text(str(time.monotonic()))
-        self.wait(lambda: json.loads(self.control.read_text())['port'] != before['port'], timeout)
-        after = json.loads(self.control.read_text())
+        before = self.control_info()
+        previous = self.control.stat()
+        self.signal_relisten()
+        after = self.control_info(previous, timeout)
+        self.assertNotEqual(after['port'], before['port'])
         self.assertEqual(after['token'], before['token'])
+
+    def relisten_count(self):
+        return sum(
+            len(line.split()) == 2 and line.startswith('CATPAW_RELISTEN ') and line.split()[1].isdigit()
+            for line in (self.job / 'host.log').read_text(errors='replace').splitlines())
 
     def test_control_and_healthy_source_recover_beside_a_frozen_worker(self):
         frozen = self.bundle('frozen')
@@ -197,6 +282,28 @@ class RelistenIsolationTests(unittest.TestCase):
             self.assertEqual(current['vod_id'], count)
             self.assertEqual(self.send({'relocate': old_media}),
                              {'result': 'http://127.0.0.1:%s/media' % current['vod_name']})
+
+    def test_duplicate_watch_notifications_ignore_empty_and_keep_later_wakes(self):
+        completions = self.job / 'watch-completions'
+        for count in (1, 2):
+            self.signal_relisten()
+            self.wait(lambda: completions.exists() and completions.stat().st_size >= count)
+            self.assertEqual(self.relisten_count(), count, 'expected one rebind per distinct wake')
+
+    def check_transient_wake(self):
+        self.wake(timeout=3)
+        marker = self.job / 'watch-completions'
+        self.wait(lambda: marker.exists() and marker.read_text() == 'fx')
+        self.assertEqual(self.relisten_count(), 1)
+        self.assertEqual(self.send({'trim': True}), {'result': 0})
+        self.wake(timeout=3)
+        self.wait(lambda: self.relisten_count() == 2)
+
+    def test_transient_signal_read(self):
+        self.check_transient_wake()
+
+    def test_transient_control_publish(self):
+        self.check_transient_wake()
 
     def test_failed_rebind_removes_stale_mapping_and_does_not_delay_healthy_source(self):
         failed = self.bundle('failed')
