@@ -188,13 +188,15 @@ struct GlobalSearchView: View {
     @State private var ownersCache = SubscriptionOwnersCache()
     /// The results' cover shape (#3622): wide covers (one source's, or most results') make the grid landscape.
     @State private var covers = CoverShapes()
+    /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     private var coverKey: String { [model.keyword, model.selectedSource ?? "*"].joined(separator: "\u{1}") }
     private var resultShape: Double {
         let chosen = model.selectedSource.flatMap { id in model.matches.first { $0.id == id }?.site.coverRatio }
         // The shape the first covers decide, until the viewer scrolls; from then on the columns stay as they are, as
         // switching from poster columns to wide ones moves every card under the finger (#6433). A repeat search of
         // the keyword starts at the remembered shape. Other grids keep using `sampled`.
-        return chosen ?? covers.sessionShape ?? CoverShape.poster
+        return coverShapeChoice.shape(chosen ?? covers.sessionShape)
     }
     /// Sort By › Quality (#2841, #2181): the cards whose titles, notes or sources name a sharper picture first
     /// (`VideoQualityHint.tier`), read from what the results already say — no site is asked anything more. Off, the
@@ -1736,6 +1738,8 @@ struct RecommendationsView: View {
     @State private var categorySite: String?
     @State private var browser = CatalogBrowser()
     @State private var covers = CoverShapes()
+    /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     private var model: RecommendationModel { store.recommendationModel }
     private var sites: [Site] { fixedSite.map { [$0] } ?? store.recommendationSites(config) }
     /// Until the user picks a source, default to the first in strategy order, so opening the app
@@ -1973,7 +1977,7 @@ struct RecommendationsView: View {
                 if (loadedSite.raw["indexs"]?.int ?? 0) == 1 {
                     Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
                 }
-                let shape = loadedSite.coverRatio ?? covers.sampled ?? CoverShape.poster
+                let shape = coverShapeChoice.shape(loadedSite.coverRatio ?? covers.sampled)
                 LazyVGrid(columns: Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                     ForEach(model.items) { item in
                         let cover = PosterCard(recommendation: item, shape: shape, measured: measure(item.id, listed: model.items.count))
@@ -2206,9 +2210,10 @@ struct RecommendationsView: View {
     /// The shown list, for `covers` (#3622): the source's picks or one of its categories.
     private var coverKey: String { [config.origin.absoluteString, site?.key ?? "", category ?? ""].joined(separator: "\u{1}") }
     /// A category's cover shape: what the source gives it, its answer or itself, else what its first covers showed.
+    /// Cover Shape › Landscape makes it wide (#4948).
     private func categoryShape(_ loadedSite: Site) -> Double {
         let given = model.categories.first { $0.id == category }?.coverRatio
-        return given ?? browser.coverRatio ?? loadedSite.coverRatio ?? covers.sampled ?? CoverShape.poster
+        return coverShapeChoice.shape(given ?? browser.coverRatio ?? loadedSite.coverRatio ?? covers.sampled)
     }
     private func measure(_ id: String, listed: Int) -> (Double) -> Void {
         let key = coverKey, covers = covers

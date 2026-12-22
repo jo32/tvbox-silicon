@@ -4863,3 +4863,6 @@
 "Use This File" = "Use This File";
 "Don't Use" = "Don't Use";
 "The newest %lld show how they're doing. Open an older one to check it." = "The newest %lld show how they're doing. Open an older one to check it.";
+"Cover Shape" = "Cover Shape";
+"Landscape Covers" = "Landscape Covers";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers.";

@@ -4861,3 +4861,6 @@
 "Use This File" = "使用此文件";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 条会显示处理进度，较早的打开后再查看。";
+"Cover Shape" = "封面形状";
+"Landscape Covers" = "横版";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "选「横版」时，片源列表里的封面都横着显示，适合封面是视频截图的片源。「自动」按片源的设置或最先加载的几张封面决定。";

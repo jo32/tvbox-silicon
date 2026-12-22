@@ -926,6 +926,21 @@ struct IconStylePicker: View {
     }
 }
 
+/// Appearance › Cover Shape (#4948): a source's lists lay out their covers as the source and its covers say, or wide.
+struct CoverShapePicker: View {
+    @StoredSetting(CoverShapePreference.key) private var choice = CoverShapePreference.automatic
+    var body: some View {
+        Picker(selection: $choice) {
+            ForEach(CoverShapePreference.allCases, id: \.self) { Text($0.title()).tag($0) }
+        } label: {
+            FormLabel(symbol: "rectangle.ratio.16.to.9.fill", tint: .teal, title: L10n.text("Cover Shape"),
+                      subtitle: L10n.text("Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers."))
+        }
+        .accessibilityIdentifier("settings.coverShape")
+        .settingsAnchor(.coverShape)
+    }
+}
+
 /// A row that opens a page, with its current value before the chevron.
 struct FormLink<Destination: View>: View {
     let symbol: String
@@ -1357,6 +1372,9 @@ struct FormSettingsView: View {
                          value: L10n.text(showsMediaBadges ? "On" : "Off")) { MediaBadgesView() }
                     .accessibilityIdentifier("settings.mediaBadges")
                     .settingsAnchor(.mediaBadges)
+                #if os(macOS)
+                CoverShapePicker()
+                #endif
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
                     ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
                 } label: {
@@ -2061,6 +2079,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case mediaBadges
     /// Expand Category Filters, on the Appearance page (#2113).
     case categoryFilterRows
+    /// Cover Shape, on the Appearance page (#4948); not on Apple TV.
+    case coverShape
     case contentScript
     case detailScript
     /// Which sites' scores show (#5393), on the Appearance page.
@@ -2153,7 +2173,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -2179,7 +2199,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2515,6 +2535,11 @@ private extension FormSettingsView {
         #if os(iOS)
         add(.categoryFilterRows, title: L10n.text("Expand Category Filters"), section: secGeneral,
             keywords: ["filter", "filters", "category", "expand", "rows", "筛选", "分类筛选", "多级筛选", "展开", "篩選", "フィルター", "필터"])
+        #endif
+        #if !os(tvOS)
+        add(.coverShape, title: L10n.text("Cover Shape"), section: secGeneral, subtitle: CoverShapePreference.current().title(),
+            keywords: ["cover", "covers", "poster", "landscape", "wide", "16:9", "thumbnail", "封面", "封面形状", "横版", "横屏", "竖版", "海报",
+                       "封面形狀", "橫版", "カバー", "サムネイル", "커버", "표지"])
         #endif
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
@@ -3464,8 +3489,10 @@ struct AppearanceSettingsView: View {
                     .accessibilityIdentifier("settings.mediaBadges")
                     .settingsAnchor(.mediaBadges)
             }
-            // A source category's filter groups as rows of choices instead of one menu chip each (#2113).
+            // A source category's filter groups as rows of choices instead of one menu chip each (#2113); wide covers
+            // for every source's lists (#4948).
             SettingsGroup {
+                CoverShapePicker()
                 Toggle(isOn: $expandsCategoryFilters) {
                     FormLabel(symbol: "line.3.horizontal.decrease", tint: .teal, title: L10n.text("Expand Category Filters"),
                               subtitle: L10n.text("Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group."))
