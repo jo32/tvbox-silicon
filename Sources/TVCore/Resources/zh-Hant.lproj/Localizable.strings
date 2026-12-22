@@ -3000,7 +3000,6 @@
 "Change the script “%@”?" = "修改腳本「%@」？";
 
 "Press Again to Clear" = "再按一次以清除";
-"Press Again to Remove" = "再按一次以移除";
 "Couldn’t play “%@”." = "無法播放「%@」。";
 "Looking in Discover…" = "正在查找「探索」…";
 "Looked in Discover" = "查找了「探索」";
@@ -4777,16 +4776,3 @@
 "Rename “%@” to “%@”?" = "將「%@」重新命名為「%@」？";
 "Remove %@?" = "刪除 %@？";
 "Install %@?" = "安裝 %@？";
-"Write a Note" = "寫推薦語";
-"Edit Note" = "編輯推薦語";
-"Search Podcasts" = "搜尋播客";
-"Books" = "書籍";
-"Audiobooks" = "聽書";
-"Their chapters are recordings, which play in the music player." = "這些書源的章節是音訊，在音樂播放器裡播放。";
-"Asking only the sources in %@" = "只問「%@」裡的來源";
-"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "這裡選的來源或分組會是這部作品唯一搜尋的對象，即使它不在「搜尋範圍」裡。";
-"Groups" = "分組";
-"Decrease" = "減小";
-"Increase" = "增大";
-"Select a color to change it. Press and hold one to remove it." = "選擇一個顏色可更換它，按住可刪除。";
-"Light Theme" = "淺色主題";
