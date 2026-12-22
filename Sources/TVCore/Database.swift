@@ -27,6 +27,8 @@ public final class Database: @unchecked Sendable {
     public struct Failure: Error, CustomStringConvertible {
         public let code: Int32
         public let message: String
+        /// SQLite's extended code for an I/O error; 0 for the rest.
+        var extended: Int32 = 0
         public var description: String { "SQLite \(code): \(message)" }
     }
 
@@ -76,7 +78,8 @@ public final class Database: @unchecked Sendable {
         fileprivate func failure(_ code: Int32) -> Failure {
             let message = String(cString: sqlite3_errmsg(handle))
             guard code & 0xFF == SQLITE_IOERR else { return Failure(code: code, message: message) }
-            return Failure(code: code, message: "\(message) extended=\(sqlite3_extended_errcode(handle)) errno=\(sqlite3_system_errno(handle))")
+            let extended = sqlite3_extended_errcode(handle)
+            return Failure(code: code, message: "\(message) extended=\(extended) errno=\(sqlite3_system_errno(handle))", extended: extended)
         }
 
         /// Runs SQL without results; several statements separated by `;` when nothing is bound.
@@ -141,7 +144,10 @@ public final class Database: @unchecked Sendable {
 
     public let url: URL
     private let queue: DispatchQueue
-    private let connection: Connection
+    /// Replaced on `queue` when a `.caches` file went away under it (`reopen`).
+    private var connection: Connection
+    private let disposable: Bool
+    private let migrations: [Migration]
 
     /// `<Application Support or Caches>/com.tvbox.yingxia/Databases/<name>.sqlite`.
     public static func url(name: String, location: Location) -> URL {
@@ -156,7 +162,7 @@ public final class Database: @unchecked Sendable {
 
     /// `disposable`: a file that fails to open or migrate is deleted and created again.
     public init(url: URL, disposable: Bool, migrations: [Migration]) throws {
-        self.url = url
+        self.url = url; self.disposable = disposable; self.migrations = migrations
         queue = DispatchQueue(label: "Database " + url.lastPathComponent, qos: .utility)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         do {
@@ -211,7 +217,9 @@ public final class Database: @unchecked Sendable {
 
     /// Runs `body` on the database's queue, outside any transaction.
     public func read<T>(_ body: (Connection) throws -> T) throws -> T {
-        try queue.sync { try body(connection) }
+        try queue.sync {
+            do { return try body(connection) } catch { reopen(after: error); throw error }
+        }
     }
 
     /// Runs `body` in one transaction on the database's queue: committed when it returns, rolled back if it throws.
@@ -221,16 +229,36 @@ public final class Database: @unchecked Sendable {
 
     /// On `queue`.
     private func transaction<T>(_ body: (Connection) throws -> T) throws -> T {
-        try connection.execute("BEGIN IMMEDIATE")
+        do { try connection.execute("BEGIN IMMEDIATE") } catch {
+            // Nothing of `body` ran yet, so it can run on the new file.
+            guard reopen(after: error) else { throw error }
+            try connection.execute("BEGIN IMMEDIATE")
+        }
         do {
             let value = try body(connection)
             try connection.execute("COMMIT")
             return value
         } catch {
             try? connection.execute("ROLLBACK")
+            reopen(after: error)
             throw error
         }
     }
+
+    /// On `queue`. Opens a `.caches` database again when its file was deleted while open (the system clearing Caches,
+    /// another copy of the app): Apple's SQLite then refuses the old connection for good, so every write failed until
+    /// the next launch ("disk I/O error", 377 times on 7 installs of build 98). The viewer's own data is never
+    /// started afresh here.
+    @discardableResult private func reopen(after error: Error) -> Bool {
+        guard disposable, (error as? Failure)?.extended == Self.fileLost,
+              let fresh = try? Self.open(url, migrations: migrations) else { return false }
+        sqlite3_close_v2(connection.handle)
+        connection = fresh
+        Diagnostics.shared.record(.info, "database", "\(url.lastPathComponent) reopened: its file was deleted while in use")
+        return true
+    }
+    /// SQLITE_IOERR_VNODE, which the Swift overlay doesn't export.
+    private static let fileLost: Int32 = SQLITE_IOERR | (27 << 8)
 
     /// Queues a `write` to run after those already queued, off the caller's thread. A failure is logged and rolled
     /// back, and `failed` told (on the database's queue); later reads see it once it ran (they wait on the same queue).
