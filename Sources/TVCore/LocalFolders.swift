@@ -77,6 +77,13 @@ public enum LocalFolders {
     /// Keeps a file opened with the app, so it plays and resumes as a folder's file does.
     public static func opened(_ url: URL) throws -> LocalFolder { try keep(url, isFile: true) }
 
+    /// Whether what was picked is a folder. The picker's address reads only while accessed.
+    public static func isFolder(_ url: URL) -> Bool {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? url.hasDirectoryPath
+    }
+
     private static func keep(_ url: URL, isFile: Bool) throws -> LocalFolder {
         // The picker's address reads only while accessed, the bookmark included.
         let scoped = url.startAccessingSecurityScopedResource()

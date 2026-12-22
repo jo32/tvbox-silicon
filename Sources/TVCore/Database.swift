@@ -71,7 +71,13 @@ public final class Database: @unchecked Sendable {
         fileprivate init(handle: OpaquePointer) { self.handle = handle }
         deinit { for statement in statements.values { sqlite3_finalize(statement) } }
 
-        fileprivate func failure(_ code: Int32) -> Failure { Failure(code: code, message: String(cString: sqlite3_errmsg(handle))) }
+        /// An I/O error says which operation failed and why: "disk I/O error" alone, 377 times on 7 installs of build 98,
+        /// didn't tell a full disk from a locked or lost file.
+        fileprivate func failure(_ code: Int32) -> Failure {
+            let message = String(cString: sqlite3_errmsg(handle))
+            guard code & 0xFF == SQLITE_IOERR else { return Failure(code: code, message: message) }
+            return Failure(code: code, message: "\(message) extended=\(sqlite3_extended_errcode(handle)) errno=\(sqlite3_system_errno(handle))")
+        }
 
         /// Runs SQL without results; several statements separated by `;` when nothing is bound.
         public func execute(_ sql: String, _ bindings: [Value] = []) throws {
