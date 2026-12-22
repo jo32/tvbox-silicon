@@ -16,6 +16,8 @@ feeds and refreshes with them.
 2. Return a [JSON Feed](https://www.jsonfeed.org/version/1.1/) from `homeContent` (Python) or `home` (JavaScript).
 3. Optional: return an article's text from `detailContent` (Python) or `detail` (JavaScript). The app asks for it when
    an article without text is opened, and keeps it.
+4. Optional: categories, filters, more pages and search. They are the same calls and fields a video source uses, with
+   `items` in place of `list` (see below).
 
 ### Fields
 
@@ -30,7 +32,26 @@ feeds and refreshes with them.
 | Article | `date_published`, `date_modified` | `2026-12-22T08:00:00Z`, or a Unix time |
 | Article | `authors` | `[{ "name": "…" }]` |
 
-The app keeps the newest 200 articles of a feed. The reader shows text only for now: pictures inside an article are
+### Categories, filters, pages and search
+
+| Where | Field | Meaning |
+| --- | --- | --- |
+| `homeContent` / `home` | `class` | The categories: `[{ "type_id": "tech", "type_name": "Tech" }]`. They show as chips after **Latest** |
+| `homeContent` / `home` | `filters` | A category's filters by its `type_id`: `{ "tech": [{ "key": "year", "name": "Year", "value": [{ "n": "2026", "v": "2026" }] }] }` |
+| Every list | `pagecount` | How many pages the list has. Without it, there is one. Don't know? Give a large number: a page with nothing new ends the list |
+
+| Call | Asked for |
+| --- | --- |
+| `categoryContent(tid, pg, filter, extend)` / `category(tid, pg, filter, extend)` | Page `pg` of category `tid`, with the chosen filters in `extend` (`{ "year": "2026" }`). An empty `tid` is the feed's own list, from page `"2"` on (`homeContent` / `home` gave page 1) |
+| `searchContent(key, quick, pg)` / `search(wd, quick, pg)` | Page `pg` of a search |
+
+- `pg` is text and starts at `"1"`. The next page is asked for when the reader scrolls to the end, so a site can have any
+  number of articles.
+- Search also finds saved articles. In All Feeds it asks up to 8 scripts at once.
+- A script can leave `items` out of `homeContent` / `home` when it has `class`: the first category then opens.
+- Older pages, categories and search results are not saved. Their articles open and can be marked read like any other.
+
+The app saves the newest 200 articles of a feed's own list. The reader shows text only for now: pictures inside an article are
 left out.
 
 ### Python
@@ -55,6 +76,16 @@ class Spider(BaseSpider):
                        'summary': p['intro'], 'date_published': p['time']} for p in posts],
         }
 
+    # Optional: more pages and categories (homeContent then adds 'class' and 'pagecount')
+    def categoryContent(self, tid, pg, filter, extend):
+        data = self.fetch(f'{HOST}/api/posts?category={tid}&page={pg}&year={extend.get("year", "")}').json()
+        return {'items': [{'id': str(p['id']), 'title': p['title']} for p in data['posts']], 'pagecount': data['pages']}
+
+    # Optional: search
+    def searchContent(self, key, quick, pg='1'):
+        data = self.fetch(f'{HOST}/api/search', params={'q': key, 'page': pg}).json()
+        return {'items': [{'id': str(p['id']), 'title': p['title']} for p in data['posts']], 'pagecount': data['pages']}
+
     def detailContent(self, ids):
         return {'content_html': self.fetch(f'{HOST}/api/posts/{ids[0]}').json()['body']}
 ```
@@ -75,6 +106,16 @@ export default {
             home_page_url: HOST,
             items: posts.map(p => ({ id: String(p.id), title: p.title, url: `/post/${p.id}`, summary: p.intro, date_published: p.time })),
         });
+    },
+    // Optional: more pages and categories (home then adds class and pagecount)
+    async category(tid, pg, filter, extend) {
+        const data = await get(`${HOST}/api/posts?category=${tid}&page=${pg}&year=${extend.year || ''}`);
+        return JSON.stringify({ items: data.posts.map(p => ({ id: String(p.id), title: p.title })), pagecount: data.pages });
+    },
+    // Optional: search
+    async search(wd, quick, pg) {
+        const data = await get(`${HOST}/api/search?q=${encodeURIComponent(wd)}&page=${pg}`);
+        return JSON.stringify({ items: data.posts.map(p => ({ id: String(p.id), title: p.title })), pagecount: data.pages });
     },
     async detail(id) {
         return JSON.stringify({ content_html: (await get(`${HOST}/api/posts/${id}`)).body });
