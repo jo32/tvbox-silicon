@@ -1054,7 +1054,7 @@
 "Send" = "보내기";
 "Sending…" = "보내는 중…";
 "View on GitHub" = "GitHub에서 보기";
-"Thanks! Your feedback is issue #%lld." = "감사합니다! 피드백이 이슈 #%lld(으)로 등록되었습니다.";
+"Thanks! Your feedback is issue #%@." = "감사합니다! 피드백이 이슈 #%@(으)로 등록되었습니다.";
 "You've sent a lot of feedback. Please try again later." = "피드백을 너무 많이 보냈습니다. 잠시 후 다시 시도하세요.";
 "You're sending feedback too quickly. Wait a minute and try again." = "피드백을 너무 빨리 보내고 있습니다. 1분 후에 다시 시도하세요.";
 "You can send %lld messages in 24 hours and have sent them all. You can send another after %@." = "24시간 동안 최대 %lld개의 메시지를 보낼 수 있으며 모두 보냈습니다. %@ 이후에 다시 보낼 수 있습니다.";
@@ -1091,7 +1091,7 @@
 "Pictures can be up to %@." = "사진은 최대 %@까지 가능합니다.";
 "Your subscriptions and what you played lately help find the problem. Edit or remove anything you'd rather keep private." = "구독 정보와 최근 재생한 항목은 문제를 찾는 데 도움이 됩니다. 공개하고 싶지 않은 내용은 편집하거나 제거하세요.";
 "Thank You!" = "감사합니다!";
-"Your feedback is now issue #%lld on GitHub." = "피드백이 GitHub의 이슈 #%lld(으)로 등록되었습니다.";
+"Your feedback is now issue #%@ on GitHub." = "피드백이 GitHub의 이슈 #%@(으)로 등록되었습니다.";
 "Send Another" = "하나 더 보내기";
 "Your Feedback" = "내 피드백";
 "Feedback from Pro members is handled first." = "Pro 회원의 피드백은 우선 처리됩니다.";
@@ -3008,8 +3008,8 @@
 "Couldn’t open “%@”." = "‘%@’을(를) 열 수 없습니다.";
 "All Sources Paused" = "모든 소스 일시 정지됨";
 "All sources are paused after repeated failures, so nothing was searched." = "실패가 반복되어 모든 소스가 일시 정지되었으므로 아무것도 검색하지 않았습니다.";
-"Already sent as issue #%lld." = "이미 이슈 #%lld(으)로 전송되었습니다.";
-"Already sent as issue #%lld on GitHub." = "이미 GitHub에 이슈 #%lld(으)로 전송되었습니다.";
+"Already sent as issue #%@." = "이미 이슈 #%@(으)로 전송되었습니다.";
+"Already sent as issue #%@ on GitHub." = "이미 GitHub에 이슈 #%@(으)로 전송되었습니다.";
 "Already in Up Next" = "이미 ‘다음 재생’에 있음";
 "Added 1 song to Up Next" = "‘다음 재생’에 1곡을 추가함";
 "Added %lld songs to Up Next" = "‘다음 재생’에 %lld곡을 추가함";
@@ -4454,7 +4454,7 @@
 "Show Original" = "원문 보기";
 "Add Details" = "내용 추가";
 "What would you like to add?" = "추가할 내용을 입력하세요";
-"Added to issue #%lld." = "#%lld에 추가했습니다.";
+"Added to issue #%@." = "#%@에 추가했습니다.";
 "Add Pictures" = "사진 추가";
 "Next Song" = "다음 곡";
 "Previous Song" = "이전 곡";
