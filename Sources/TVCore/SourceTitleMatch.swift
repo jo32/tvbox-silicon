@@ -105,6 +105,38 @@ public enum SourceTitleMatch {
         }
     }
 
+    /// The candidates of one title with their covers unified across lines. A line that answered with no `vod_pic`
+    /// borrows the resource's main cover from a line that did; a line that already has one, or one the viewer
+    /// protected, keeps its own. Only `Video.poster` is changed — episodes, addresses and line order are untouched.
+    /// The merge report is recorded for diagnostics. `proxyBase`, when given, routes anti-hotlink covers through the
+    /// image proxy before they are applied.
+    public static func unifiedPosters(_ candidates: [Candidate], proxyBase: URL? = nil,
+                                      protectedKeys: Set<String> = UnifiedCoverProtection.protectedKeys()) -> [Candidate] {
+        let lines = candidates.map { candidate -> CoverLine in
+            var fields: [String: String] = [:]
+            if let poster = candidate.video.poster { fields["vod_pic"] = poster.absoluteString }
+            let key = UnifiedCover.resourceKey(vodID: candidate.video.id, title: candidate.video.name)
+            return CoverLine(line: candidate.site.key, vodID: candidate.video.id, title: candidate.video.name,
+                             fields: fields, protectedCover: key.map { protectedKeys.contains($0) } ?? false)
+        }
+        let (merged, report) = UnifiedCover.unify(lines, proxyBase: proxyBase)
+        guard !merged.isEmpty else { return candidates }
+        Diagnostics.shared.record(.info, "cover.unify", "resources=\(report.totalResources) covered=\(report.coveredResources) missing=\(report.missingResources) proxied=\(report.proxiedResources)")
+        // `filledLines` already excludes protected and non-empty lines, so the site keys here are safe to fill.
+        // Two candidates of one title never share a site key, so the key is unambiguous.
+        var coverByLine: [String: URL] = [:]
+        for card in merged {
+            guard let cover = card.coverURL else { continue }
+            for line in card.filledLines { coverByLine[line] = cover }
+        }
+        return candidates.map { candidate in
+            guard let cover = coverByLine[candidate.site.key], candidate.video.poster == nil else { return candidate }
+            let video = candidate.video.keepingPoster(cover)
+            return Candidate(site: candidate.site, video: video, laterSeason: candidate.laterSeason,
+                             year: candidate.year, position: candidate.position)
+        }
+    }
+
     /// The first four-digit year in a source's year field ("2008", "2008-01-20", "2008年").
     static func fit(_ text: String?, _ year: Int?) -> Year {
         guard let year, let text else { return .unknown }

@@ -1300,7 +1300,9 @@ private struct DiscoverSeasonPicker: View {
             pending -= 1
             if !more.isEmpty {
                 found += more
-                matches = SourceTitleMatch.ranked(found, sourceOrder: order)
+                // A film's lines often answer with the poster on only one of them (e.g. the Quark 2 line).
+                // Borrow that cover for lines that answered empty, without touching episodes, addresses or order.
+                matches = SourceTitleMatch.unifiedPosters(SourceTitleMatch.ranked(found, sourceOrder: order))
             }
             settle()
         }
