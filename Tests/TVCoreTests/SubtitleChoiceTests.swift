@@ -105,6 +105,27 @@ struct SubtitleChoiceTests {
     }
 }
 
+/// #8705: a streaming service's files tag both scripts `chi`, Traditional first, and only the title says which.
+@Test func theNextShowTakesThePickedChineseScript() {
+    func tracks(_ named: (String, String?)...) -> [TrackLabel.Option] {
+        named.map { TrackLabel.Option(displayName: "Chinese", language: $0.0, title: $0.1) }
+    }
+    let simplified = SubtitleChoice(scope: "a", name: "Simplified", language: "chi")
+    #expect(simplified.match(tracks(("chi", "Traditional"), ("chi", "Simplified")), in: "b") == 1)
+    #expect(simplified.match(tracks(("chi", "繁體中文"), ("chi", "简体中文")), in: "b") == 1)
+    #expect(simplified.match(tracks(("zh-Hant", nil), ("zh-Hans", nil)), in: "b") == 1)
+    // The same show's next episode, with its tracks named another way.
+    #expect(simplified.match(tracks(("chi", "繁"), ("chi", "简")), in: "a") == 1)
+    // A track that doesn't say is likelier than the other script, and that one is better than none.
+    #expect(simplified.match(tracks(("chi", "Traditional"), ("chi", nil)), in: "b") == 1)
+    #expect(simplified.match(tracks(("chi", "Traditional")), in: "b") == 0)
+    let traditional = SubtitleChoice(scope: "a", name: "繁体中文", language: "zh")
+    #expect(traditional.match(tracks(("chi", "CHS"), ("chi", "CHT")), in: "b") == 1)
+    // Without a script in the pick, the first stays, as before.
+    #expect(SubtitleChoice(scope: "a", name: "Chinese", language: "chi").match(tracks(("chi", "Traditional"), ("chi", "Simplified")), in: "b") == 0)
+    #expect(SubtitlePriority.classify(.init(tracks(("chi", "Traditional"))[0])) == .traditionalChinese)
+}
+
 @Test func subtitlePriorityKeepsOnlyTheTitlesOwnPick() throws {
     let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
     let track = TrackLabel.Option(displayName: "English", language: "en", title: nil)
