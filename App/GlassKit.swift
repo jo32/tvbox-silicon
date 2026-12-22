@@ -1754,16 +1754,22 @@ struct PosterImage: View {
     }
 
     private func cover(_ request: Request) -> some View {
-        artwork(shown(request))
+        let drawn = shown(request)
+        let blank = drawn == nil
+        return artwork(drawn)
         .contentShape(.rect)
         .task(id: request) {
             // Only real changes: each write here evaluates the cover again, and a rail's cards all appear at once.
             if bitmap != nil { bitmap = nil }
             guard let resource else { return }
-            // The loader already holds it, and `shown` drew it in the first frame: nothing to load or to set, only a
-            // reference to keep, as the loader may let it go.
+            // The loader already holds it, and `shown` usually drew it in the first frame: nothing to load or to set,
+            // only a reference to keep, as the loader may let it go.
             if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape, frame: request.fill?.size) {
                 kept.keep(cached, for: request)
+                // Drawn as the placeholder, and the cover came in since: a card scrolled off while its cover loaded
+                // (this task was cancelled, the loader's wasn't) comes back without being drawn again, so without
+                // this it kept the placeholder until it was scrolled far enough away to be made anew.
+                if blank { bitmap = cached }
                 if let aspect, aspect.wrappedValue != cached.aspect { aspect.wrappedValue = cached.aspect }
                 return
             }
