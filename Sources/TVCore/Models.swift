@@ -87,7 +87,12 @@ public enum JSONValue: Codable, Equatable, Sendable {
         let c = try decoder.singleValueContainer()
         if c.decodeNil() { self = .null }
         else if let v = try? c.decode(Bool.self) { self = .bool(v) }
-        else if let v = try? c.decode(Double.self) { self = .number(v) }
+        else if let v = try? c.decode(Double.self) {
+            // A whole number past 2^53 loses digits as a Double, and an ID that long (a source's 18-digit `vod_id`) then
+            // named another video, or none: those keep their digits as text.
+            if abs(v) >= 0x1p53, let exact = (try? c.decode(Int64.self)).map(String.init) ?? (try? c.decode(UInt64.self)).map(String.init),
+               exact != String(format: "%.0f", v) { self = .string(exact) } else { self = .number(v) }
+        }
         else if let v = try? c.decode(String.self) { self = .string(v) }
         else if let v = try? c.decode([String: JSONValue].self) { self = .object(v) }
         else { self = .array(try c.decode([JSONValue].self)) }

@@ -250,3 +250,10 @@ private actor FetchCancellationProbe {
     }
     #expect(fromSearchWithHome.hasRecommendations)
 }
+
+/// An API that numbers its videos with 18 digits: read as a Double, the ID named another video and its page was empty.
+@Test func longNumericVideoIDsKeepTheirDigits() throws {
+    let json = try JSONDecoder().decode([String: JSONValue].self, from: Data(#"{"list":[{"vod_id":651640722721735048,"vod_name":"A"},{"vod_id":18446744073709551615,"vod_name":"B"},{"vod_id":42,"vod_name":"C"}],"rate":1.5,"size":9007199254740992}"#.utf8))
+    #expect(CatalogPage(json: json, origin: URL(string: "https://example.com")!).videos.map(\.id) == ["651640722721735048", "18446744073709551615", "42"])
+    #expect(json["rate"] == .number(1.5) && json["size"] == .number(9007199254740992))
+}
