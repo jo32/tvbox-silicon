@@ -103,28 +103,49 @@ import AppKit
 }
 
 /// The music charts (`MusicCommunity.Popular`), kept on disk so the rows show at once on the next visit, and asked for
-/// again every half hour at most (the server's answer changes no faster).
+/// again every half hour at most (the server's answer changes no faster). The window is the listener's choice: today
+/// (1 day) or this week (7 days), remembered; each window keeps its own kept answer, so switching back shows at once.
+/// A week-long window over a small audience barely moves day to day, which read as a chart that never changes; the
+/// day window turns over with each day's plays.
 @MainActor @Observable final class MusicHotModel {
     static let shared = MusicHotModel()
     private(set) var popular: MusicCommunity.Popular?
+    /// The chart window in days: 1 (today) or 7 (this week).
+    private(set) var days: Int
     @ObservationIgnored private var loading = false
-    @ObservationIgnored private var restored = false
+    @ObservationIgnored private var restoredDays: Int?
     static let freshFor: TimeInterval = 30 * 60
-    nonisolated static let cacheKey = AnswerCache.key("music", "popular", "7")
+    private static let daysKey = "music.popularDays"
+
+    init() {
+        days = UserDefaults.standard.object(forKey: Self.daysKey) == nil ? 7 : UserDefaults.standard.integer(forKey: Self.daysKey)
+        if days != 1 && days != 7 { days = 7 }
+    }
+
+    nonisolated static func cacheKey(days: Int) -> String { AnswerCache.key("music", "popular", String(days)) }
+
+    func setDays(_ newDays: Int) async {
+        guard newDays != days else { return }
+        days = newDays
+        UserDefaults.standard.set(newDays, forKey: Self.daysKey)
+        popular = nil
+        await load(force: true)
+    }
 
     func load(force: Bool = false) async {
         guard !loading else { return }
         loading = true
         defer { loading = false }
-        if !restored {
-            restored = true
-            let key = Self.cacheKey
+        let window = days
+        if restoredDays != window {
+            restoredDays = window
+            let key = Self.cacheKey(days: window)
             if popular == nil { popular = await Task.detached(priority: .utility) { AnswerCache.shared.kept(MusicCommunity.Popular.self, for: key)?.value }.value }
         }
-        let outcome = await AnswerCache.shared.refresh(Self.cacheKey, freshFor: popular == nil ? 0 : Self.freshFor, force: force) {
-            try await MusicCommunity.popular(reload: true)
+        let outcome = await AnswerCache.shared.refresh(Self.cacheKey(days: window), freshFor: popular == nil ? 0 : Self.freshFor, force: force) {
+            try await MusicCommunity.popular(days: window, reload: true)
         }
-        if case .fetched(let found) = outcome, found != popular { popular = found }
+        if case .fetched(let found) = outcome, found != popular, window == days { popular = found }
     }
 }
 
@@ -150,6 +171,16 @@ struct MusicHotShelves: View {
     var body: some View {
         let popular = musicHotShelvesVisible && !store.music.library.history.isEmpty ? model.popular : nil
         VStack(alignment: .leading, spacing: 0) {
+            if popular != nil {
+                Picker(L10n.text("Popular Songs on Yingxia"), selection: Binding(get: { model.days }, set: { days in Task { await model.setDays(days) } })) {
+                    Text(L10n.text("Today")).tag(1)
+                    Text(L10n.text("This Week")).tag(7)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.bottom, MusicBrowseMetrics.sectionSpacing)
+                .accessibilityIdentifier("music.hot.window")
+            }
             if let songs = popular?.songs, !songs.isEmpty {
                 MusicHotSongsShelf(songs: songs).padding(.bottom, MusicBrowseMetrics.sectionSpacing)
             }
