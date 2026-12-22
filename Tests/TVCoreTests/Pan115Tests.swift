@@ -72,7 +72,8 @@ import Testing
         let files = try await Pan115Files(session: Pan115Stub.session, account: { "UID=busy; CID=c; SEID=s" },
                                           wait: { waits.record($0) }).list("0")
         #expect(files.map(\.name) == ["庆余年", "第1集.mkv"])
-        #expect(Pan115Stub.calls.count == 2 && waits.all == [3])
+        // The pause is recorded, not slept through, so the pace asks for its own wait after it.
+        #expect(Pan115Stub.calls.count == 2 && waits.all.first == 3 && waits.all.count == 2)
     }
 
     @Test func aListingStillRefusedSaysItIsTheRateLimit() async throws {
