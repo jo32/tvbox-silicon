@@ -137,12 +137,14 @@ import Testing
 }
 
 /// Profiles in a temporary folder, logins in memory rather than the Keychain.
-private func prepareNovelSignInTests() {
+private func prepareNovelSignInTests() { _ = novelSignInTestsPrepared }
+/// Once: tests running side by side each set these variables, which stopped the test process.
+private let novelSignInTestsPrepared: Void = {
     if NovelRuntime.profilesRoot == nil {
         NovelRuntime.profilesRoot = FileManager.default.temporaryDirectory.appendingPathComponent("novel-signin-tests-\(UUID().uuidString)")
     }
-    if !(NovelStore.logins is MemorySubtitleCredentials) { NovelStore.logins = MemorySubtitleCredentials() }
-}
+    NovelStore.logins = MemorySubtitleCredentials()
+}()
 
 /// A source without a form or a sign-in page has nothing to ask (a login script alone, as in Legado).
 @Test func novelSourceWithoutSignIn() throws {
@@ -150,4 +152,20 @@ private func prepareNovelSignInTests() {
     #expect(!plain.signsIn)
     let script = try #require(NovelSource(object: ["bookSourceUrl": "https://script.example", "loginUrl": "function login() { }"]))
     #expect(!script.signsIn)
+}
+
+/// "cannot read property 'getLoginInfoMap' of undefined" and "'Elements' of undefined" in book sources that work in Legado.
+@Test func bookSourceScriptsReachTheSourceAndJsoupElementsAsInLegado() async throws {
+    prepareNovelSignInTests()
+    let script = """
+    <js>
+    var found = new org.jsoup.select.Elements();
+    org.jsoup.Jsoup.parse('<p>一</p><p>二</p>').select('p').forEach(p => found.add(p));
+    JSON.stringify([{title: String(java.source.getLoginInfoMap() != null), url: '/a'}, {title: java.source.bookSourceName, url: '/b'},
+                    {title: java.tag, url: '/c'}, {title: found.text() + found.size(), url: '/d'}])
+    </js>
+    """
+    let source = try #require(NovelSource(object: ["bookSourceUrl": "https://bean-\(UUID().uuidString.prefix(8).lowercased()).invalid",
+                                                   "bookSourceName": "豆", "exploreUrl": script]))
+    #expect(try await NovelRuntime.shared.exploreKinds(source).map(\.title) == ["true", "豆", "豆", "一 二2"])
 }
