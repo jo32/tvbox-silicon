@@ -7,6 +7,141 @@ import UniformTypeIdentifiers
 // Playlists, the Music page and a playlist link pasted into Music's search field.
 
 /// The page: what to import, then the review.
+/// Import Playlist's file drop (#8533): while the input page shows, a small web page on the local network
+/// (`LANDropServer`, as Add from Another Device) where a phone or computer browser picks a songs file — the way in on
+/// Apple TV, which has no file picker, and for a file that lives on another computer. What arrives is read at once;
+/// a good file waits for Use or Don't Use here, a bad one tells both sides why. The server stops when the import
+/// starts, when the page closes or the app goes to the background, or after `LANDrop.lifetime`.
+@MainActor @Observable final class MusicFileDropSession {
+    enum Phase: Equatable {
+        case starting
+        case listening(URL)
+        case stopped(String)
+    }
+
+    private(set) var phase = Phase.starting
+    private(set) var deadline: Date?
+    /// A file that read as songs, waiting for Use or Don't Use.
+    private(set) var received: (name: String, songs: [MusicImportSong])?
+    /// A file that didn't read, as the page says why; the browser is told the same.
+    private(set) var failure: String?
+    @ObservationIgnored private var server: LANDropServer?
+    @ObservationIgnored private var serverID = UUID()
+
+    var address: URL? { if case .listening(let url) = phase { url } else { nil } }
+    var isStopped: Bool { if case .stopped = phase { true } else { false } }
+
+    func start() {
+        guard server == nil else { return }
+        failure = nil; deadline = nil
+        guard let host = LANDrop.networkAddress() else {
+            phase = .stopped(L10n.text("Connect this device to Wi-Fi or Ethernet first."))
+            return
+        }
+        phase = .starting
+        var code = LANDrop.newCode()
+        #if DEBUG
+        // `-qaLANCode 123456`: a known code, so QA can post to the page with curl.
+        if let fixed = UserDefaults.standard.string(forKey: "qaLANCode"), fixed.count == 6, fixed.allSatisfy(\.isNumber) { code = fixed }
+        #endif
+        let id = UUID()
+        serverID = id
+        let onStop: @Sendable (LANDropServer.Stop) -> Void = { [weak self] reason in
+            Task { @MainActor in self?.stopped(reason, id: id) }
+        }
+        let server = LANDropServer(code: code, onFile: { [weak self] name, data in
+            Task { @MainActor in self?.receive(name, data: data, id: id) }
+        }, onStop: onStop)
+        self.server = server
+        Task {
+            do {
+                let port = try await server.start()
+                guard serverID == id, self.server != nil else { return }
+                phase = .listening(URL(string: "http://\(host):\(port)/\(server.code)")!)
+                deadline = .now.addingTimeInterval(server.lifetime)
+                Diagnostics.shared.record(.info, "lan-drop", "listening port=\(port) purpose=songsFile")
+            } catch {
+                guard serverID == id else { return }
+                self.server = nil
+                phase = .stopped(L10n.text("Couldn't start: %@", error.localizedDescription))
+            }
+        }
+    }
+
+    /// Stops listening; `reason` is shown with Start Again.
+    func stop(_ reason: String = "") {
+        server?.stop()
+        server = nil
+        serverID = UUID()
+        received = nil
+        guard !isStopped else { return }
+        phase = .stopped(reason)
+    }
+
+    private func stopped(_ reason: LANDropServer.Stop, id: UUID) {
+        guard id == serverID, server != nil else { return }
+        server = nil
+        switch reason {
+        case .closed: phase = .stopped("")
+        case .expired: phase = .stopped(L10n.text("Stopped after %lld minutes.", Int(LANDrop.lifetime / 60)))
+        case .wrongCodes: phase = .stopped(L10n.text("Stopped after too many wrong codes."))
+        case .failed(let message): phase = .stopped(L10n.text("Couldn't start: %@", message))
+        }
+    }
+
+    /// A file arrived: read it at once. Songs wait for the viewer's answer here; anything else is a failure both
+    /// sides can read, the browser's status page through the server.
+    private func receive(_ name: String, data: Data, id: UUID) {
+        guard id == serverID, server != nil else { return }
+        failure = nil
+        let ext = (name as NSString).pathExtension
+        do {
+            let songs = try MusicPlaylistFile.songs(from: data, kind: ext)
+            received = (name, songs)
+        } catch {
+            failure = (error as? MusicPlaylistFile.Failure) == .noSongs
+                ? L10n.text("No songs were found in this file. The first columns of each row should be the song and its artist.")
+                : L10n.text("This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list.")
+            if let failure { server?.update(.failed(failure)) }
+        }
+    }
+
+    /// The viewer says Use: the browser is told it's in, and the server stops a few seconds later — long enough for
+    /// the page's refresh to show it. Returns the file's name and songs for the import.
+    func use() -> (name: String, songs: [MusicImportSong])? {
+        guard let answer = received else { return nil }
+        received = nil
+        // The server leaves the session and stops itself in a few seconds, long enough for the browser's refreshing
+        // status page to read the outcome; the input page is about to disappear, and its stop() must not find it.
+        let closing = server
+        server = nil
+        closing?.update(.added(L10n.text("Importing %lld songs.", answer.songs.count)))
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            closing?.stop()
+        }
+        phase = .stopped("")
+        return answer
+    }
+
+    func decline() {
+        guard received != nil else { return }
+        received = nil
+        server?.update(.declined)
+    }
+
+    /// The footer: when it stops, or why it stopped.
+    var note: String {
+        switch phase {
+        case .starting: L10n.text("Starting…")
+        case .listening:
+            L10n.text("Stops at %@, or when you leave this page. Nothing listens in the background.",
+                      (deadline ?? .now).formatted(date: .omitted, time: .shortened))
+        case .stopped(let reason): reason
+        }
+    }
+}
+
 struct MusicPlaylistImportView: View {
     var initialText = ""
     @Environment(Store.self) private var store
@@ -21,8 +156,11 @@ struct MusicPlaylistImportView: View {
     @State private var started = false
     /// On Apple TV the focused control goes away as the page moves on (Import, then Stop, then Save); focus is put on
     /// the next one, or it falls back to the sidebar.
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var focus: ImportFocus?
-    private enum ImportFocus: Hashable { case text, cancel, save, stop, startOver, open }
+    private enum ImportFocus: Hashable { case text, cancel, save, stop, startOver, open, useFile, declineFile }
+    /// The local network's file drop (#8533), running while the input page shows.
+    @State private var drop = MusicFileDropSession()
     #if !os(tvOS)
     @State private var pickingFile = false
     @State private var fileError: String?
@@ -68,6 +206,10 @@ struct MusicPlaylistImportView: View {
         .toolbar(removing: .title)
         #endif
         .musicPlayerInset()
+        // Never listens in the background; iOS and tvOS would take the socket back anyway.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, !drop.isStopped { drop.stop(L10n.text("Stopped while Yingxia was in the background.")) }
+        }
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
         .onChange(of: focusTarget) { _, target in
@@ -102,6 +244,12 @@ struct MusicPlaylistImportView: View {
     /// Where Apple TV's focus belongs in the page's current state.
     private var focusTarget: ImportFocus {
         if saved != nil { return .open }
+        if drop.received != nil {
+            switch session.phase {
+            case .idle, .failed: return .useFile
+            default: break
+            }
+        }
         switch session.phase {
         case .idle, .failed: return .text
         case .reading: return .cancel
@@ -141,6 +289,13 @@ struct MusicPlaylistImportView: View {
         }
     }
     #endif
+
+    /// A file from the drop the viewer said Use to: its songs start matching, its name seeds the playlist's.
+    private func useFile() {
+        guard let answer = drop.use() else { return }
+        filter = nil; name = ""
+        session.start(songs: answer.songs, named: (answer.name as NSString).deletingPathExtension)
+    }
 
     // MARK: Input
 
@@ -208,6 +363,75 @@ struct MusicPlaylistImportView: View {
         .tvFocusSection()
         #if !os(tvOS)
         .copyingFileImporter(isPresented: $pickingFile, allowedContentTypes: Self.fileTypes, onCompletion: importFile)
+        #endif
+        fileDrop
+    }
+
+    /// The local network's file drop (#8533): a QR code and address where a browser on another device picks the file,
+    /// then what arrived with Use and Don't Use. On Apple TV this is the way a file gets here at all.
+    @ViewBuilder private var fileDrop: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L10n.text("Send a File from Another Device")).font(.subheadline.weight(.semibold))
+            if let received = drop.received {
+                receivedFile(received)
+            } else {
+                HStack(alignment: .center, spacing: MusicLayout.gap) {
+                    LANQRCode(address: drop.address, side: qrSide)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let address = drop.address {
+                            Text(address.absoluteString.replacingOccurrences(of: "http://", with: ""))
+                                #if os(tvOS)
+                                .font(.footnote.monospaced().weight(.semibold))
+                                #else
+                                .font(.callout.monospaced().weight(.semibold))
+                                #endif
+                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Text(L10n.text("Scan the code with your phone's camera, or open the address in a browser on a device on the same network."))
+                            .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(drop.note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        if drop.isStopped {
+                            Button { drop.start() } label: { Text(L10n.text("Start Again")).padding(.horizontal, 8) }
+                                .controlButton()
+                        }
+                    }
+                }
+            }
+            if let failure = drop.failure { StatusNotice(text: failure) }
+        }
+        .tvFocusSection()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("music.import.drop")
+        .task { drop.start() }
+        .onDisappear { drop.stop() }
+    }
+
+    #if os(tvOS)
+    private let qrSide: CGFloat = 260
+    #else
+    private let qrSide: CGFloat = 120
+    #endif
+
+    /// A file that read as songs, waiting for the viewer's answer.
+    @ViewBuilder private func receivedFile(_ received: (name: String, songs: [MusicImportSong])) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(received.name).font(.callout.weight(.semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Text(L10n.text("%lld songs", received.songs.count)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+            HStack(spacing: 10) {
+                Button(action: useFile) { Label(L10n.text("Use This File"), systemImage: "checkmark").padding(.horizontal, 8) }
+                    .controlButton(prominent: true)
+                    .focused($focus, equals: .useFile)
+                    .accessibilityIdentifier("music.import.usefile")
+                Button { drop.decline() } label: { Text(L10n.text("Don't Use")).padding(.horizontal, 8) }
+                    .controlButton()
+                    .focused($focus, equals: .declineFile)
+                    .accessibilityIdentifier("music.import.declinefile")
+            }
+        }
+        #if !os(tvOS)
+        .padding(14)
+        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 1) }
         #endif
     }
 

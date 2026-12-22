@@ -4792,3 +4792,12 @@
 "Or choose an Excel workbook (.xlsx), a CSV table or a text file with the list. Each row's first columns are the song and its artist." = "也可以選擇存有列表的 Excel 工作簿（.xlsx）、CSV 表格或文字檔案。每列前幾欄依序是歌名和歌手。";
 "No songs were found in this file. The first columns of each row should be the song and its artist." = "這個檔案裡沒有找到歌曲。每列前幾欄應依序是歌名和歌手。";
 "This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list." = "無法讀取這個檔案。請選擇 Excel 工作簿（.xlsx）、CSV 或 TSV 表格，或者文字列表。";
+// Import Playlist: a songs file sent over the local network (#8533).
+"Send a Songs File" = "傳送歌曲檔案";
+"Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list of songs. Nothing is imported until you confirm it on the screen." = "選擇儲存歌曲清單的 Excel 活頁簿（.xlsx）、CSV 或 TSV 表格，或者文字檔案。在螢幕上確認之前不會匯入任何內容。";
+"Songs file" = "歌曲檔案";
+"Choose a file first." = "請先選擇檔案。";
+"Send a File from Another Device" = "從其他裝置傳送檔案";
+"Importing %lld songs." = "正在匯入 %lld 首歌曲。";
+"Use This File" = "使用此檔案";
+"Don't Use" = "不使用";

@@ -66,6 +66,9 @@ import TVCore
         case .backup:
             LANDropServer(code: code, onBackup: { [weak self] backup, sealed in Task { @MainActor in self?.receive(backup, sealed: sealed, id: id) } },
                           onStop: onStop)
+        case .songsFile:
+            // Import Playlist drops files with its own session (MusicFileDropSession); this screen never does.
+            preconditionFailure("Add from Another Device doesn't drop files")
         }
         self.server = server
         Task {
@@ -333,7 +336,7 @@ struct BackupReceiveView: View {
 }
 
 /// The page's address as a QR code, on white so a phone's camera reads it in a dark room.
-private struct LANQRCode: View {
+struct LANQRCode: View {
     let address: URL?
     let side: CGFloat
     var body: some View {

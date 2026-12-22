@@ -331,3 +331,98 @@ private final class ReceivedBackups: @unchecked Sendable {
     func add(_ backup: BackupDocument) { lock.withLock { backups.append(backup) } }
     var all: [BackupDocument] { lock.withLock { backups } }
 }
+
+// Import Playlist's file drop (#8533): the multipart upload a browser sends when a file is chosen.
+
+/// A multipart body with the given parts, as a browser builds it.
+private func multipartBody(_ boundary: String, _ parts: [(field: String, filename: String?, content: Data)]) -> Data {
+    var body = Data()
+    for part in parts {
+        body.append(Data("--\(boundary)\r\n".utf8))
+        var disposition = "Content-Disposition: form-data; name=\"\(part.field)\""
+        if let filename = part.filename { disposition += "; filename=\"\(filename)\"" }
+        body.append(Data("\(disposition)\r\n\r\n".utf8))
+        body.append(part.content)
+        body.append(Data("\r\n".utf8))
+    }
+    body.append(Data("--\(boundary)--\r\n".utf8))
+    return body
+}
+
+@Test func lanDropReadsAMultipartFile() {
+    let content = Data([0x50, 0x4B, 0x03, 0x04, 0x0D, 0x0A, 0xFF, 0x00, 0x0D, 0x0A])
+    let body = multipartBody("AaB03x", [
+        ("note", nil, Data("hello".utf8)),
+        ("file", "songs.xlsx", content),
+    ])
+    let part = LANDrop.multipart(body, contentType: "multipart/form-data; boundary=AaB03x")
+    #expect(part?.field == "file" && part?.filename == "songs.xlsx" && part?.data == content)
+    // A quoted boundary reads the same, and a text field first doesn't end the search.
+    let quoted = LANDrop.multipart(body, contentType: #"multipart/form-data; boundary="AaB03x""#)
+    #expect(quoted?.data == content)
+    // One file is enough: the first one wins.
+    let two = multipartBody("bb", [("a", "one.txt", Data("1".utf8)), ("b", "two.txt", Data("2".utf8))])
+    #expect(LANDrop.multipart(two, contentType: "multipart/form-data; boundary=bb")?.filename == "one.txt")
+    // A Chinese filename comes through as the browser sends it, plain UTF-8 bytes.
+    let chinese = multipartBody("cc", [("file", "歌单 2024.csv", Data("x".utf8))])
+    #expect(LANDrop.multipart(chinese, contentType: "multipart/form-data; boundary=cc")?.filename == "歌单 2024.csv")
+}
+
+@Test func lanDropMultipartRefusesTheMalformed() {
+    let body = multipartBody("AaB03x", [("file", "a.txt", Data("x".utf8))])
+    #expect(LANDrop.multipart(body, contentType: "application/x-www-form-urlencoded") == nil)
+    #expect(LANDrop.multipart(body, contentType: "multipart/form-data") == nil)
+    #expect(LANDrop.multipart(body, contentType: "multipart/form-data; boundary=WrongBoundary") == nil)
+    #expect(LANDrop.multipart(Data(), contentType: "multipart/form-data; boundary=AaB03x") == nil)
+    // A part cut short, and a form without any file in it.
+    #expect(LANDrop.multipart(body.dropLast(10), contentType: "multipart/form-data; boundary=AaB03x") == nil)
+    let noFile = multipartBody("dd", [("note", nil, Data("hello".utf8))])
+    #expect(LANDrop.multipart(noFile, contentType: "multipart/form-data; boundary=dd") == nil)
+}
+
+@Test func lanDropSongsFilePageAndUpload() {
+    let code = "482913"
+    var (response, event) = LANDrop.respond(to: get("/482913"), code: code, status: .idle, purpose: .songsFile)
+    #expect(response.status == 200 && event == nil)
+    #expect(page(response).contains("type=\"file\"") && page(response).contains("enctype=\"multipart/form-data\"") && page(response).contains("action=\"/482913\""))
+    // The upload redirects to the status page and hands the file over.
+    let body = multipartBody("AaB03x", [("file", "songs.csv", Data("晴天,周杰伦".utf8))])
+    let upload = LANDrop.Request(method: "POST", path: "/482913", query: [:],
+                                 headers: ["content-type": "multipart/form-data; boundary=AaB03x"], body: body)
+    (response, event) = LANDrop.respond(to: upload, code: code, status: .idle, purpose: .songsFile)
+    #expect(response.status == 303 && response.headers.contains { $0 == ("Location", "/482913/status") })
+    #expect(event == .file(name: "songs.csv", data: Data("晴天,周杰伦".utf8)))
+    // A form without a file is answered with the picker again, not an event.
+    let empty = LANDrop.Request(method: "POST", path: "/482913", query: [:], headers: ["content-type": "multipart/form-data; boundary=zz"], body: Data())
+    (response, event) = LANDrop.respond(to: empty, code: code, status: .idle, purpose: .songsFile)
+    #expect(response.status == 400 && event == nil && page(response).contains("type=\"file\""))
+    // The status page is the one a pasted address uses.
+    (response, _) = LANDrop.respond(to: get("/482913/status"), code: code, status: .waiting, purpose: .songsFile)
+    #expect(response.status == 200 && page(response).contains("http-equiv=\"refresh\""))
+    (response, _) = LANDrop.respond(to: get("/482913"), code: code, status: .idle, purpose: .subscription)
+    #expect(!page(response).contains("type=\"file\""))
+}
+
+private final class ReceivedFiles: @unchecked Sendable {
+    private let lock = NSLock()
+    private var files: [(String, Data)] = []
+    func add(_ name: String, _ data: Data) { lock.withLock { files.append((name, data)) } }
+    var all: [(String, Data)] { lock.withLock { files } }
+}
+
+@Test func lanDropSongsFileServerTakesLargeBodiesOnlyOnItsPath() async throws {
+    let received = ReceivedFiles()
+    let server = LANDropServer(code: "135790", onFile: { received.add($0, $1) }, onStop: { _ in })
+    let port = try await server.start()
+    defer { server.stop() }
+    // A few kilobytes over the form limit are fine on the upload path, which allows `songsFileLimit`.
+    let content = Data(repeating: 7, count: LANDrop.bodyLimit + 1000)
+    let body = multipartBody("AaB03x", [("file", "big.xlsx", content)])
+    let sent = try await exchange(port, request("POST /135790 HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=AaB03x\r\nContent-Length: \(body.count)", body: String(decoding: body, as: UTF8.self)))
+    #expect(sent.hasPrefix("HTTP/1.1 303"))
+    #expect(received.all.first?.0 == "big.xlsx" && received.all.first?.1 == content)
+    // Past the file limit the body is refused from its header alone.
+    let large = try await exchange(port, request("POST /135790 HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=a\r\nContent-Length: \(LANDrop.songsFileLimit + 1)"))
+    #expect(large.hasPrefix("HTTP/1.1 413"))
+    #expect(received.all.count == 1)
+}
