@@ -42,6 +42,8 @@
 "Mute checks from “%@”?" = "要靜音「%@」的人機驗證嗎？";
 "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "這個網站的人機驗證又跳出來了。靜音期間不再跳出它的驗證視窗，這個網站上的來源可能無法載入。";
 "Cloudflare Human Check" = "Cloudflare 人機驗證";
+"Show Cloudflare Checks" = "跳出 Cloudflare 驗證";
+"Opens a window when a source's website asks you to pass Cloudflare's human check. When this is off, no window opens, and sources whose check doesn't pass by itself may not load." = "來源的網站要求通過 Cloudflare 人機驗證時跳出視窗。關閉後不再跳出，驗證無法自動通過的來源可能無法載入。";
 "This source's website checks that you're human before it loads. Complete the check below, or close this window to skip it." = "這個來源的網站要先確認你是真人才能載入。完成下方的驗證，或關閉視窗略過。";
 "Why Am I Seeing This?" = "為什麼會出現這個？";
 "The source's website is protected by Cloudflare, which asks for this check when it doesn't trust your connection: your IP address is shared or flagged (common with some VPNs and proxies), or the site limits visitors from your region. Once you pass, the source loads normally for a while. If the check keeps coming back, try another network or VPN server." = "這個來源的網站使用了 Cloudflare 防護。Cloudflare 不信任你的網路時就會要求驗證：你的 IP 被很多人共用或被標記過（部分 VPN 和代理常見），或者網站限制了你所在地區的存取。通過驗證後，這個來源會正常載入一段時間。如果驗證反覆出現，請換個網路或 VPN 節點試試。";
@@ -4201,7 +4203,8 @@
 "RSS" = "RSS";
 "All Feeds" = "全部訂閱";
 "No RSS Feeds Yet" = "還沒有 RSS 訂閱";
-"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "在「加入來源」中貼上 RSS 或 Atom 訂閱地址，或 OPML 列表。";
+"Paste an RSS or Atom feed address, an OPML list, or a feed script (JavaScript or Python), in Add a Source." = "在「加入來源」中貼上 RSS 或 Atom 訂閱地址、OPML 列表，或文章腳本（JavaScript 或 Python）的地址。";
+"This feed script returned no articles." = "這個文章腳本沒有傳回任何文章。";
 "No Articles Yet" = "還沒有文章";
 "Articles from your feeds appear here after they refresh." = "訂閱重新整理後，文章會出現在這裡。";
 "Mark All as Read" = "全部標為已讀";
@@ -4691,8 +4694,6 @@
 "On Watch Now" = "放在立即觀看";
 "Not found in music sources" = "音樂來源裡沒有找到";
 "Play All" = "全部播放";
-"Shorts Feed" = "連刷";
-"Details" = "詳情";
 "For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now." = "在聖誕、新年、新春等節日期間，App 會換上節日的配色和裝飾，節日過後恢復你的主題。在下方選擇一個主題，可在下個節日前關閉目前的節日主題。「節日頁面」可把節日的直播、影片和音樂放在「節日」標籤頁，或放在「立即觀看」的一列裡。";
 "Check Live Sources" = "檢測直播源";
 "Not checked" = "未檢測";
@@ -4860,3 +4861,9 @@
 "Use This File" = "使用此檔案";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 則會顯示處理進度，較早的打開後再查看。";
+"Shorts Feed" = "連刷";
+"Details" = "詳情";
+"Next Title" = "下一部";
+"Previous Title" = "上一部";
+"Keep swiping…" = "再滑動一點…";
+"Release to switch" = "鬆手切換";

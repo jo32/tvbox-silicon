@@ -2543,10 +2543,35 @@ struct SiteView: View {
                                     guard browser.moreError == nil, video.id == browser.videos.last?.id else { return }
                                     Task { await loadMore() }
                                 }
+                                #if os(iOS)
+                                // The feed from this title: the list keeps its order, swiping down reaches the
+                                // titles before it and up the ones after it. Not an index source (its titles are
+                                // searched for) and not a drive folder (its files are not titles).
+                                .contextMenu {
+                                    if !isIndex, !site.isCloudFiles, browser.videos.count > 1 {
+                                        Button {
+                                            store.startShortsFeed(browser.videos.map {
+                                                .video(FavoriteVideo(origin: origin, site: site, video: $0))
+                                            }, from: browser.videos.firstIndex { $0.id == video.id } ?? 0)
+                                        } label: { Label(L10n.text("Shorts Feed"), menuIcon: "rectangle.stack") }
+                                            .accessibilityIdentifier("site.card.shortsFeed")
+                                    }
+                                }
+                                #endif
                             }
                         }
                         .levelsPosterTitles()
                         .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
+                        #if os(iOS)
+                        // The list being browsed, kept for a title page's feed: the list a title was reached
+                        // from follows it into the feed, after the title itself.
+                        .task(id: browser.videos.map(\.id).joined(separator: "|")) {
+                            guard !isIndex, !site.isCloudFiles, browser.videos.count > 1 else { return }
+                            store.shortsFeedList = browser.videos.map {
+                                .video(FavoriteVideo(origin: origin, site: site, video: $0))
+                            }
+                        }
+                        #endif
                         .opacity(browser.busy && !browser.videos.isEmpty ? 0.55 : 1).animation(.smooth, value: browser.busy)
                         if !browser.videos.isEmpty && (site.isTelegram || browser.hasMore || browser.loadingMore || browser.moreError != nil) {
                             // A focus section, so moving down from a cover in any column reaches Load More or Try Again.
@@ -2620,7 +2645,8 @@ struct SiteView: View {
                     #endif
                     if site.isTelegram { TelegramPromosButton(site: site) }
                     #if os(iOS)
-                    // Swipe through this list's titles like a short-video feed, from the first one shown.
+                    // Swipe through this list's titles like a short-video feed, from the first one shown;
+                    // a card's menu starts it from that title instead.
                     // Not an index source (its titles are searched for) and not a drive folder (its files
                     // are not titles): those keep their own pages.
                     if !isIndex, !site.isCloudFiles, browser.videos.count > 1 {
@@ -3662,6 +3688,8 @@ struct VideoDetailView: View {
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     /// Playback began on the page with Start in Full Screen on: Full Screen once the picture shows.
     @State private var fullScreenOnStart = false
+    /// A feed was started from this page and its player hasn't appeared yet: Full Screen, upright, once it does.
+    @State private var feedFullScreenPending = false
     /// The source's config center, open in the app (`ConfigCenterView`).
     @State private var showsConfigCenter = false
     #endif
@@ -3915,7 +3943,7 @@ struct VideoDetailView: View {
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
         #if os(iOS)
-        .sheet(isPresented: $showsConfigCenter) { ConfigCenterView { await configCenterAddress() } }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         // The source's own sign-in where playback failed, then the episode that needed the account plays. Plugins that
         // sign in by themselves show their code while the request runs (PluginSignIn); the app's sign-ins stay in
@@ -4536,6 +4564,48 @@ struct VideoDetailView: View {
         .episode(FavoriteEpisode(video: FavoriteVideo(origin: client.origin, site: client.site, video: currentVideo()), episodeFlag: episode.flag, episodeName: episode.name, episodeID: episode.id))
     }
 
+    #if os(iOS)
+    /// The feed from this page, at the episode picked: this title's episodes first, then the list it was
+    /// reached from. On the watch page it plays full screen and upright, where the swipes are.
+    private func startFeed(episode: Episode) {
+        let picked = FavoriteEpisode(video: FavoriteVideo(origin: client.origin, site: client.site, video: currentVideo()),
+                                     episodeFlag: episode.flag, episodeName: episode.name, episodeID: episode.id)
+        guard store.startShortsFeed(title: videoFavorite(), episode: picked) else { return }
+        showsAllEpisodes = false
+        guard watchLayout else { return }
+        if let channel = watchChannel, store.inShortsFeed(channel) {
+            enterFeedFullScreen()
+        } else {
+            feedFullScreenPending = true
+        }
+    }
+
+    private func enterFeedFullScreen() {
+        feedFullScreenPending = false
+        if !fullScreen { setFullScreen(landscape: false) }
+    }
+
+    /// The episode the heading's feed button starts at: the one playing or watched last, else the line's first.
+    private var feedStartEpisode: Episode? {
+        let items = activeEpisodes
+        return items.first { $0.id == currentEpisodeID } ?? watchHistory?.continuation(in: items) ?? items.first
+    }
+
+    /// Beside 倒序 and 选集封面: the feed from this title, at the episode above.
+    private var shortsFeedButton: some View {
+        Button { if let episode = feedStartEpisode { startFeed(episode: episode) } } label: {
+            Image(systemName: "rectangle.stack")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.secondary)
+                .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text("Shorts Feed"))
+        .accessibilityLabel(L10n.text("Shorts Feed"))
+        .accessibilityIdentifier("detail.shortsFeed")
+    }
+    #endif
+
     @ViewBuilder private var playControl: some View {
         if let detail {
             // The episode watched last, or the next one once it is finished, so Play continues the video instead of
@@ -4974,6 +5044,9 @@ struct VideoDetailView: View {
                     // The file name a label stands for: its resolution and codec can matter on a netdisk line.
                     if episodeLabels[episode.id] != nil { Text(episode.name) }
                     FavoriteMenuButton(item: episodeFavorite(episode), name: episode.name)
+                    #if os(iOS)
+                    Button(L10n.text("Shorts Feed"), menuIcon: "rectangle.stack") { startFeed(episode: episode) }
+                    #endif
                     WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
                     chooseQualityButton(episode)
                     if saved == nil || saved?.status == .failed {
@@ -5310,7 +5383,14 @@ struct VideoDetailView: View {
             guard started, fullScreenOnStart else { return }
             fullScreenOnStart = false
             guard !fullScreen, let session = playerSession, session.error == nil else { return }
-            setFullScreen(landscape: FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape))
+            // A feed is swiped upright: a landscape episode letterboxes in it rather than turning the phone.
+            let feed = watchChannel.map { store.inShortsFeed($0) } ?? false
+            setFullScreen(landscape: !feed && FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape))
+        }
+        // A feed started from this page goes full screen as soon as its episode is the page's player.
+        .onChange(of: watchChannel?.historyContext?.id) { _, _ in
+            guard feedFullScreenPending, let channel = watchChannel, store.inShortsFeed(channel) else { return }
+            enterFeedFullScreen()
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
     }
@@ -5627,6 +5707,9 @@ extension VideoDetailView {
         if items.count > 1 {
             episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
             if offersEpisodeCovers(items) { episodeCoverButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
+            #if os(iOS)
+            if embed == nil { shortsFeedButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
+            #endif
         }
     }
 
@@ -5893,6 +5976,9 @@ extension VideoDetailView {
             // The full name: the card shows a short label, or cuts a long name to one line, and in the All sheet too,
             // so a long drive filename had no place it could be read whole (#1721, #2907).
             if episodeLabels[episode.id] != nil || !compact { Text(episode.name) }
+            #if os(iOS)
+            Button(L10n.text("Shorts Feed"), menuIcon: "rectangle.stack") { startFeed(episode: episode) }
+            #endif
             WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
             chooseQualityButton(episode)
             if saved == nil || saved?.status == .failed {
@@ -6070,7 +6156,7 @@ extension VideoDetailView {
         #else
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
         #if os(iOS)
-        .sheet(isPresented: $showsConfigCenter) { ConfigCenterView { await configCenterAddress() } }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         .sheet(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }

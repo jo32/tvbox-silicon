@@ -143,6 +143,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 lineFallback.reset()
             }
             if let playing { rememberLiveChannel(playing) }
+            // A feed entered from a title's watch page crosses to the next title in that page's full-screen
+            // player, as another season or source does (`keepInWatchPage`): without this the next title's
+            // scope isn't the page's, and the standalone cover takes over mid-feed. Done here, as `playing`
+            // changes, so the scope is the page's before anything decides where the player shows.
+            if let playing, let page = oldValue?.historyContext?.id, watchPageScopes.contains(page),
+               inShortsFeed(playing) {
+                keepInWatchPage(playing, of: page)
+            }
         }
     }
     /// Set while a listening source's episode goes to the video player on purpose.
@@ -153,8 +161,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Previous and Next Channel and its channel list go through them (#1010).
     var liveLineup: LiveLineup?
     /// The short-video feed being swiped through, while it is (`ShortsFeed`): the titles of the list it was
-    /// started from, in order. Not saved; playing anything outside it leaves it behind.
+    /// started from, in order, stepped by episode. Not saved; playing anything outside it leaves it behind.
     var shortsFeed: ShortsFeed?
+    /// The last source list shown, for a title page's feed: the list the title was reached from follows it
+    /// into the feed. Not saved.
+    @ObservationIgnored var shortsFeedList: [FavoriteItem] = []
     /// The program guide of the playlist `liveLineup` is (#802).
     private(set) var liveGuide: LiveGuide?
     /// Plays a live channel picked from `lineup`, with its playlist's guide.
@@ -256,6 +267,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// the queue start it without asking the source again, so the cover no longer waits on the source each time.
     @ObservationIgnored private var nextAhead: (episode: Episode, resolved: Channel, at: Date)?
     @ObservationIgnored private var nextAheadTask: (episode: Episode, task: Task<Void, Never>)?
+    /// A feed's next title, resolved while the current title's last episode plays: its details, the episode it
+    /// would start at (where Continue Watching has it, else its first) and that episode's stream, so crossing
+    /// titles starts at once instead of asking the source then. Keyed by the title's favorite key.
+    @ObservationIgnored private var shortsFeedAhead: (key: String, video: Video, client: CatalogClient,
+                                                      episode: Episode, resolved: Channel, resume: Double?, at: Date)?
+    @ObservationIgnored private var shortsFeedAheadTask: (key: String, task: Task<Void, Never>)?
     /// Signed links expire: one resolved longer ago than this is asked for again. Its precached copy outlives it
     /// (`StreamPrecache.lifetime`): a fresh resolve that gives the same address still starts from the copy.
     static let nextAheadLifetime: TimeInterval = 5 * 60
@@ -1433,6 +1450,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             notice = L10n.text("%@ could not be refreshed; its last copy stays in use.", entry.title)
         }
     }
+    /// After a CatPawOpen bundle's config center (`page`) closes: sources downloaded there are in the bundle's list only
+    /// once it has started again and the list is read anew (#8765).
+    func refreshBundle(of site: Site, page: URL?) async {
+        guard site.raw["catPawOpen"] != nil, let entry = subscriptions.first(where: { entry in
+            entry.enabled && documents[entry.address]?.sites.contains { $0.raw["catPawOpen"] != nil && $0.api == site.api } == true
+        }) else { return }
+        if let page { await CatPawOpen.restart(behind: page) }
+        await refreshSubscription(entry)
+    }
     func setSubscription(_ entry: SubscriptionEntry, enabled: Bool) async {
         guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
         subscriptions[index].enabled = enabled
@@ -1955,7 +1981,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
-        "player.skipAds": .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "live.mergePlaylists": .bool,
+        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "live.mergePlaylists": .bool,
         "videoSDRToHDRStrength": .string, "player.networkSpeed": .bool, "player.infoHideAfter": .double,
         "player.bufferAhead": .int,
         "tmdbKeepSourceIntro": .bool, "subtitleSearchSeconds": .double, "watchPage.autoPlay": .bool, "watchPage.startsFullScreen": .bool,
@@ -2494,7 +2520,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if CloudFiles.isFile(channel.url) || channel.url.scheme == DownloadLibrary.scheme {
             return autoPlayNext && isCurrent(channel) ? nextFile(after: channel) : nil
         }
-        guard autoPlayNext, let catalog = catalog(for: channel), let next = nextEpisode(after: channel) else { return nil }
+        // In a feed the next episode queues whether Auto-play Next is on or not: entering the feed was the
+        // viewer's choice to keep moving, and the queue is what starts it without a black gap.
+        guard autoPlayNext || inShortsFeed(channel), let catalog = catalog(for: channel),
+              let next = nextEpisode(after: channel) else { return nil }
         do {
             let resolved: Channel
             if let ahead = await nextAhead(for: next) { resolved = ahead } else { resolved = await precached(try await catalog.client.playback(next)) }
@@ -2541,7 +2570,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     /// Resolves the episode after `channel` while it plays, when it lasts `nextAheadLength` or less, once per episode.
     func resolveNextAhead(after channel: Channel, duration: Double) {
-        guard duration > 0, duration <= Self.nextAheadLength, playing == channel,
+        guard duration > 0, duration <= Self.nextAheadLength || inShortsFeed(channel) else { return }
+        resolveNextAhead(after: channel)
+    }
+
+    /// The resolve itself, for a feed whose next episode is wanted from the first second — a 10-second
+    /// episode is half over before its length is even reported — rather than once the length is known.
+    func resolveNextAhead(after channel: Channel) {
+        guard playing == channel,
               let catalog = catalog(for: channel), let next = nextEpisode(after: channel) else { return }
         if nextAheadTask?.episode == next { return }
         if let ahead = nextAhead, ahead.episode == next, Date().timeIntervalSince(ahead.at) < Self.nextAheadLifetime { return }
@@ -2571,8 +2607,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// prefix is due it takes priority, so a single check never starts two fetches.
     func precacheNextAhead(after channel: Channel, position: Double, duration: Double, skip: EpisodeSkipSettings, bytesPerSecond: Double? = nil) {
         guard precacheNext, playing == channel, duration > 0, position.isFinite else { return }
-        let full = autoPlayNext && StreamPrecache.shouldWarmNext(position: position, duration: duration, skip: skip, progressPercent: precacheProgress)
-        let early = !full && duration <= Self.nextAheadLength && MusicNetworkPath.shared.allowsEarlyPrecache
+        // A feed moves on by itself, so its next episode precaches as Auto-play Next's does, whatever that
+        // switch says; the early few seconds still wait for an inexpensive connection, as they always have.
+        let feed = inShortsFeed(channel)
+        let full = (autoPlayNext || feed) && StreamPrecache.shouldWarmNext(position: position, duration: duration, skip: skip, progressPercent: precacheProgress)
+        let early = !full && (duration <= Self.nextAheadLength || feed) && MusicNetworkPath.shared.allowsEarlyPrecache
         guard full || early,
               let catalog = catalog(for: channel), let next = nextEpisode(after: channel) else { return }
         // Once per episode, renewed with its resolution while the episode plays on. A paused player asks nothing:
@@ -2616,6 +2655,98 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 if !(error is CancellationError) { Diagnostics.shared.record(.warning, "catalog", "next episode not precached \(Diagnostics.describe(error))") }
             }
         }
+    }
+
+    /// A feed's next step, readied while this episode plays: the next episode resolved and its first seconds
+    /// precached, or — at the title's last episode — the next title's details fetched, its starting episode
+    /// resolved and its first seconds precached. From the episode's first second, not at the precache
+    /// progress: a swipe can come at any moment, and these episodes are seconds long. The precached bytes
+    /// still wait for an inexpensive connection (`allowsEarlyPrecache`), as the short-episode precache does;
+    /// resolving the address is the small request it always was.
+    func prepareShortsFeedNext(after channel: Channel) {
+        guard inShortsFeed(channel), playing == channel else { return }
+        if let next = nextEpisode(after: channel) {
+            resolveNextAhead(after: channel)
+            warmShortsFeedPrefix(episode: next, after: channel)
+        } else if let item = shortsFeed?.neighbor(back: false) {
+            prepareShortsFeedTitle(item)
+        }
+    }
+
+    /// The next episode's first seconds, once its resolve lands. Marked in `precacheFor` so the player's
+    /// precache tick doesn't fetch the same prefix again; the fuller prefix at the chosen progress still runs.
+    private func warmShortsFeedPrefix(episode: Episode, after channel: Channel) {
+        guard precacheNext, MusicNetworkPath.shared.allowsEarlyPrecache else { return }
+        if let precacheFor, precacheFor.episode == episode,
+           Date().timeIntervalSince(precacheFor.at) < Self.nextAheadLifetime { return }
+        precacheFor = (episode, Date(), 0, true)
+        let pending = nextAheadTask?.episode == episode ? nextAheadTask?.task : nil
+        let previous = precacheTask
+        precacheTask = Task { [weak self] in
+            await previous?.value
+            await pending?.value
+            guard let self, !Task.isCancelled, playing == channel, precacheNext,
+                  MusicNetworkPath.shared.allowsEarlyPrecache,
+                  let ahead = nextAhead, ahead.episode == episode,
+                  Date().timeIntervalSince(ahead.at) < Self.nextAheadLifetime else { return }
+            await StreamPrecache.shared.warm(ahead.resolved.url, headers: ahead.resolved.headers,
+                                            megabytes: StreamPrecache.megabytes(seconds: 5, bytesPerSecond: nil))
+            Diagnostics.shared.record(.info, "catalog", "feed next episode first seconds precached flag=\(episode.flag)")
+        }
+    }
+
+    /// The feed's next title readied ahead (`shortsFeedAhead`). Only a whole title readies this way; an
+    /// episode or a file entry plays as its favorite does when the swipe comes.
+    private func prepareShortsFeedTitle(_ item: FavoriteItem) {
+        guard case .video(let video) = item, let client = catalogClient(for: video) else { return }
+        if shortsFeedAheadTask?.key == item.key { return }
+        if let ahead = shortsFeedAhead, ahead.key == item.key,
+           Date().timeIntervalSince(ahead.at) < Self.nextAheadLifetime { return }
+        shortsFeedAheadTask?.task.cancel()
+        let token = shortsFeed?.token
+        let task = Task { [weak self] in
+            do {
+                let detail = try await client.detail(video.videoID, cached: true)
+                guard let self, !Task.isCancelled, shortsFeed?.token == token else { throw CancellationError() }
+                let scope = EpisodeSkipSettings.scope(origin: video.origin, source: video.sourceKey, video: video.videoID)
+                let watched = playbackHistory.entries.filter { $0.context.id == scope }
+                    .max(by: { $0.updatedAt < $1.updatedAt })
+                guard let episode = watched?.continuation(in: detail.episodes) ?? detail.episodes.first else { throw CancellationError() }
+                let resume = watched.flatMap { entry in
+                    !entry.completed && entry.context.episode(in: detail.episodes) == episode
+                        ? entry.resumePosition : nil
+                }
+                let resolved = try await client.playback(episode)
+                guard !Task.isCancelled, shortsFeed?.token == token else { throw CancellationError() }
+                shortsFeedAhead = (item.key, detail, client, episode, resolved, resume, Date())
+                Diagnostics.shared.record(.info, "catalog", "feed next title resolved ahead flag=\(episode.flag)")
+                if precacheNext, MusicNetworkPath.shared.allowsEarlyPrecache {
+                    await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
+                                                    megabytes: StreamPrecache.megabytes(seconds: 5, bytesPerSecond: nil))
+                    Diagnostics.shared.record(.info, "catalog", "feed next title first seconds precached flag=\(episode.flag)")
+                }
+            } catch {
+                if !(error is CancellationError) {
+                    Diagnostics.shared.record(.warning, "catalog", "feed next title not readied \(Diagnostics.describe(error))")
+                }
+            }
+            if self?.shortsFeedAheadTask?.key == item.key { self?.shortsFeedAheadTask = nil }
+        }
+        shortsFeedAheadTask = (item.key, task)
+    }
+
+    /// Starts the feed's next title from what was readied ahead, waiting for a readying still on its way.
+    /// False when nothing usable was readied — the caller plays the title as its favorite does instead.
+    func playShortsFeedAhead(_ item: FavoriteItem, from channel: Channel) async -> Bool {
+        if let pending = shortsFeedAheadTask, pending.key == item.key { await pending.task.value }
+        guard playing == channel, let ahead = shortsFeedAhead, ahead.key == item.key,
+              Date().timeIntervalSince(ahead.at) < Self.nextAheadLifetime else { return false }
+        shortsFeedAhead = nil
+        let resolved = await precached(ahead.resolved)
+        guard playing == channel else { return false }
+        playing = catalogChannel(resolved, video: ahead.video, episode: ahead.episode,
+                                 client: ahead.client, resumePosition: ahead.resume)
+        return true
     }
 
     /// The stream resolved ahead for `episode`, waiting for one still on its way; nil when there is none, or it is too

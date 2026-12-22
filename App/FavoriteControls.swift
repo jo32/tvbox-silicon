@@ -391,14 +391,28 @@ extension Store {
 
     // MARK: Short-video feed
 
-    /// Starts swiping through `items` (the titles of the list being browsed) from `index`, playing that title
-    /// the way its favorite plays. The feed is the viewer's explicit choice: outside it, the player's slides
-    /// keep setting brightness and volume as they do now.
-    func startShortsFeed(_ items: [FavoriteItem], from index: Int = 0) {
-        guard let feed = ShortsFeed(items: items, startingAt: index) else { return }
+    /// Starts swiping through `items` (the titles of the list being browsed) from the title picked at
+    /// `index`, playing it the way its favorite plays — or at `episode`, the episode picked on its page.
+    /// The list keeps its order: swiping down reaches the titles before the pick, up the ones after it.
+    /// The feed is the viewer's explicit choice: outside it, the player's slides keep setting brightness
+    /// and volume as they do now.
+    func startShortsFeed(_ items: [FavoriteItem], from index: Int = 0, episode: FavoriteEpisode? = nil) {
+        guard let feed = ShortsFeed(items: items, startingAt: index, allowSingleTitle: episode != nil) else { return }
         shortsFeed = feed
-        playPlaylistEntry(feed.current)
-        prefetchShortsFeedNext()
+        if let episode { play(episode) } else { playPlaylistEntry(feed.current) }
+    }
+
+    /// A title page's feed: this title at the episode picked, then the list it was reached from
+    /// (`shortsFeedList`) after it — or its episodes alone when no list holds it. Returns whether it started.
+    @discardableResult
+    func startShortsFeed(title: FavoriteItem, episode: FavoriteEpisode) -> Bool {
+        let list = shortsFeedList
+        if let index = list.firstIndex(where: { $0.key == title.key }) {
+            startShortsFeed(list, from: index, episode: episode)
+        } else {
+            startShortsFeed([title], episode: episode)
+        }
+        return shortsFeed != nil
     }
 
     /// Whether `channel` is the feed's current title, so the player's middle slide swipes the feed.
@@ -406,36 +420,106 @@ extension Store {
         shortsFeed?.plays(channel.historyContext) == true
     }
 
-    /// The feed title a swipe from `channel` would go to, named for the player's label, or nil outside the
-    /// feed and at either end.
-    func shortsFeedNeighbor(back: Bool, from channel: Channel) -> String? {
-        guard inShortsFeed(channel), let item = shortsFeed?.neighbor(back: back) else { return nil }
-        return Self.feedTitle(item)
+    /// Where a swipe from `channel` would go, for the player's label: the next or previous episode of this
+    /// title first, and only at its ends the neighboring title. Nil outside the feed and at the feed's ends.
+    func shortsFeedTarget(back: Bool, from channel: Channel) -> (target: ShortsFeed.Target, name: String)? {
+        guard inShortsFeed(channel), let feed = shortsFeed else { return nil }
+        switch shortsFeedStep(back: back, from: channel, feed: feed) {
+        case .episode(let episode): return (back ? .previousEpisode : .nextEpisode, episode.name)
+        case .title(let item): return (back ? .previousTitle : .nextTitle, Self.feedTitle(item))
+        case .none: return nil
+        }
     }
 
-    /// Swipes the feed from `channel` to its neighboring title. Returns whether it moved.
+    private enum ShortsFeedStep {
+        case episode(Episode)
+        case title(FavoriteItem)
+        case none
+    }
+
+    /// The step itself, by `ShortsFeed.target`: episodes within the title's line, titles across the list.
+    private func shortsFeedStep(back: Bool, from channel: Channel, feed: ShortsFeed) -> ShortsFeedStep {
+        var episodeIndex: Int?, episodeCount = 0
+        if let catalog = catalog(for: channel), let context = channel.historyContext,
+           let current = context.episode(in: catalog.video.episodes) {
+            let line = catalog.playlist.episodes(for: current.flag)
+            episodeIndex = line.firstIndex(of: current)
+            episodeCount = line.count
+        }
+        switch ShortsFeed.target(back: back, episodeIndex: episodeIndex, episodeCount: episodeCount,
+                                 hasNextTitle: feed.hasNext, hasPreviousTitle: feed.hasPrevious) {
+        case .nextEpisode:
+            return nextEpisode(after: channel).map(ShortsFeedStep.episode) ?? .none
+        case .previousEpisode:
+            return previousEpisode(before: channel).map(ShortsFeedStep.episode) ?? .none
+        case .nextTitle, .previousTitle:
+            return feed.neighbor(back: back).map(ShortsFeedStep.title) ?? .none
+        case .none:
+            return .none
+        }
+    }
+
+    /// Swipes the feed from `channel`: the next or previous episode, crossing to the neighboring title at
+    /// this title's ends. Returns whether it moved. Only while `channel` is still the one playing — the
+    /// queue may already have moved an ended episode on, and stepping from the old one would skip.
     @discardableResult
     func stepShortsFeed(back: Bool, from channel: Channel) -> Bool {
-        guard inShortsFeed(channel), var feed = shortsFeed, let item = feed.step(back: back) else { return false }
-        shortsFeed = feed
-        playPlaylistEntry(item)
-        prefetchShortsFeedNext()
-        return true
+        guard playing == channel, inShortsFeed(channel), var feed = shortsFeed else { return false }
+        switch shortsFeedStep(back: back, from: channel, feed: feed) {
+        case .episode(let episode):
+            selectEpisode(episode, from: channel)
+            return true
+        case .title(let item):
+            guard feed.step(back: back) != nil else { return false }
+            shortsFeed = feed
+            playShortsFeedTitle(item, back: back, from: channel, token: feed.token)
+            return true
+        case .none:
+            return false
+        }
     }
 
-    /// Playback of the feed's current title ended: the next title plays, whatever episodes the ended one had
-    /// left — a feed moves on. False when this is not the feed playing, or it was the last title.
+    /// An episode of the feed ended: the next episode plays, and at the title's last episode the next
+    /// title — a feed moves on, without waiting for Auto-play Next, since entering it was the viewer's
+    /// choice. False when this is not the feed playing, or the feed's last episode just ended.
     func advanceShortsFeed(after channel: Channel) -> Bool {
         stepShortsFeed(back: false, from: channel)
     }
 
-    /// The next title's details are asked for while this one plays, so swiping to it (or its end arriving)
-    /// starts from a warm cache instead of the source. Its first seconds precache through the same path a
-    /// short episode's next one does once it is the title playing.
-    private func prefetchShortsFeedNext() {
-        guard let feed = shortsFeed, let next = feed.neighbor(back: false),
-              case .video(let video) = next, let client = catalogClient(for: video) else { return }
-        Task { _ = try? await client.detail(video.videoID, cached: true) }
+    /// The neighboring title, starting where a swipe expects it: forward where Continue Watching has it,
+    /// else its first episode (from what was readied ahead when that is ready); back at its last episode,
+    /// so swiping down retraces what swiping up played.
+    private func playShortsFeedTitle(_ item: FavoriteItem, back: Bool, from channel: Channel, token: UUID) {
+        guard back, case .video(let video) = item, let client = catalogClient(for: video) else {
+            if !back {
+                Task { [weak self] in
+                    guard let self, shortsFeed?.token == token else { return }
+                    if await playShortsFeedAhead(item, from: channel) { return }
+                    guard shortsFeed?.token == token, playing == channel else { return }
+                    playPlaylistEntry(item)
+                }
+            } else {
+                playPlaylistEntry(item)
+            }
+            return
+        }
+        Task { [weak self] in
+            do {
+                let detail = try await client.detail(video.videoID, cached: true)
+                guard let self, shortsFeed?.token == token, playing == channel else { return }
+                let playlist = EpisodePlaylist(detail.episodes)
+                guard let flag = playlist.flags.first, let last = playlist.episodes(for: flag).last else {
+                    playPlaylistEntry(item)
+                    return
+                }
+                let resolved = try await client.playback(last)
+                guard shortsFeed?.token == token, playing == channel else { return }
+                playing = catalogChannel(resolved, video: detail, episode: last, client: client)
+            } catch {
+                guard let self, !(error is CancellationError), shortsFeed?.token == token, playing == channel else { return }
+                playPlaylistEntry(item)
+            }
+        }
     }
 
     private static func feedTitle(_ item: FavoriteItem) -> String {
