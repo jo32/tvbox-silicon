@@ -95,6 +95,13 @@ public enum SubtitlePriority {
         let simplified = ["简英", "英简", "簡英", "英簡"].contains(where: title.contains)
         let traditional = ["繁英", "英繁"].contains(where: title.contains)
         if !both, simplified != traditional { return simplified ? "zh-Hans" : "zh-Hant" }
+        // A track tagged only as Chinese (`chi`), as in most films and series from streaming services, says which in
+        // English or in one character: "Simplified", "Chinese (Traditional)", "简", "繁".
+        if !both, language.hasPrefix("zh") {
+            let simplified = ["simplified", "简", "簡"].contains(where: title.contains)
+            let traditional = ["traditional", "繁"].contains(where: title.contains)
+            if simplified != traditional { return simplified ? "zh-Hans" : "zh-Hant" }
+        }
         if let text, let written = SubtitleLanguageGuess.script(inText: text) { return written }
         if language == "zh-Hans" || language == "zh-Hant" { return language }
         return nil

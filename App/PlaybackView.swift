@@ -4956,7 +4956,10 @@ extension PlaybackSession {
     /// The waiting screen's words: the facts `loadingProgress` reports, said calmly. Past
     /// `PlaybackWait.detailsAfter` the small print joins them: how the download goes, and what the player did to get here.
     func wait(elapsed: TimeInterval, resume: Double?, linesHint: Bool) -> PlaybackWait {
-        var wait = message(elapsed: elapsed, resume: resume, linesHint: linesHint)
+        // An episode opened again after a break goes on from where it broke off, not from where it was first opened (#8707).
+        let current = player.currentTime().seconds
+        let place = pendingResume ?? (!isLive && current.isFinite && current > 1 ? current : resume)
+        var wait = message(elapsed: elapsed, resume: place, linesHint: linesHint)
         if elapsed >= PlaybackWait.detailsAfter {
             wait.detail = downloadLine
             if loading || !showsPicture { wait.steps = steps }

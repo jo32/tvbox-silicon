@@ -1228,7 +1228,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     @discardableResult
     func importSubscriptionFiles(_ result: Result<[URL], Error>, group: String? = nil, presenter: UUID) async -> FileImportOutcome {
         switch result {
-        case .success(let files): return await importSubscriptionFiles(files, group: group, presenter: presenter)
+        case .success(let files) where !files.isEmpty: return await importSubscriptionFiles(files, group: group, presenter: presenter)
+        case .success:
+            importError = L10n.text("Import failed: %@", L10n.text("No file was handed over."))
+            return .failed
         case .failure(let error as CocoaError) where error.code == .userCancelled: return .cancelled
         case .failure(let error):
             Diagnostics.shared.failure("subscription", "file picker", error)

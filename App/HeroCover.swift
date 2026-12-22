@@ -235,6 +235,8 @@ struct HeroCoverStage<Cover: View>: View {
 
     private var revealDuration: TimeInterval { reduceMotion ? 0.2 : HeroCoverLook.reveal }
     private var ticking: Bool {
+        // Nothing is drawn in the background: iOS ended the app there when a slow frame held up its last update.
+        if scenePhase.hidesApp { return false }
         if revealStart != nil { return true }
         return paint == nil && dotsOpacity > 0 && !failed && visible && !reduceMotion && scenePhase == .active
     }

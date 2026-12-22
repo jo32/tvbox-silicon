@@ -81,10 +81,14 @@ struct NovelView: View {
         .sheet(isPresented: $showingSettings) { NovelReaderSettingsSheet() }
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: NovelImportTypes.all, allowsMultipleSelection: true) { result in
             switch result {
-            case .success(let urls):
+            case .success(let urls) where !urls.isEmpty:
                 Task { await runImport(urls) }
-            case .failure:
-                importMessage = L10n.text("Couldn't open the selected files.")
+            case .success:
+                importMessage = L10n.text("Import failed: %@", L10n.text("No file was handed over."))
+            case .failure(let error as CocoaError) where error.code == .userCancelled:
+                break
+            case .failure(let error):
+                importMessage = L10n.text("Import failed: %@", error.localizedDescription)
             }
         }
         .alert(L10n.text("Import Books"), isPresented: Binding(

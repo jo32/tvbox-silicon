@@ -30,6 +30,21 @@ import Testing
         #expect(!StreamPrecache.isPlaylist(URL(string: "https://drive.example/play?file=E01.mkv")!))
     }
 
+    /// A 4K episode over the 4 GB copy limit still precaches: admission counts the prefix it will copy,
+    /// not the whole file, while a whole-file copy of the same episode stays over the limit.
+    @Test func aFileOverTheCopyLimitStillPrecachesItsPrefix() {
+        let episode: Int64 = 6 << 30, prefix: Int64 = 600 << 20
+        #expect(RelaySpool.planned(length: episode, prefix: prefix) == prefix)
+        #expect(RelaySpool.planned(length: episode, prefix: prefix) <= RelaySpool.limit)
+        #expect(RelaySpool.planned(length: episode, prefix: nil) == episode)
+        #expect(RelaySpool.planned(length: episode, prefix: nil) > RelaySpool.limit)
+        // A prefix past the limit, and one past a small file's end, count only what would be copied.
+        #expect(RelaySpool.planned(length: episode, prefix: RelaySpool.limit + 1) > RelaySpool.limit)
+        #expect(RelaySpool.planned(length: 1 << 20, prefix: prefix) == 1 << 20)
+        // A length the server never named is unchanged, still bounded by the unknown-length cap.
+        #expect(RelaySpool.planned(length: -1, prefix: prefix) == -1)
+    }
+
     @Test func thePrefixAnswersAtOnceAndTheRestPassesThrough() async throws {
         let source = try await PrecacheOrigin.start(routes: ["/E01.mp4": .bytes(8 << 20)])
         defer { source.stop() }

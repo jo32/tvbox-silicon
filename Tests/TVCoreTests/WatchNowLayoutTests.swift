@@ -334,3 +334,21 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     for device in [phone, updated, phone] { now += 10; device.sync.flush(["sync.watchNowLayout"], now: now) }
     #expect(layout.savedKeys.count == 2 && newer.savedKeys.count == 2)
 }
+
+/// Drawing Watch Now worked out the row of every source in the subscription, even with none added.
+@Test func onlyAddedSourcesAreLookedUpForWatchNow() {
+    func source(_ key: String) -> Site { Site(key: key, name: key, type: 1, api: "https://api.example/" + key, raw: ["key": .string(key)]) }
+    let origin = URL(string: "https://example.com/tv.json")!
+    let sites = ["a", "b", "c"].map(source)
+    var asked = 0
+    func all() -> [Site] { asked += 1; return sites }
+    #expect(WatchNowLayout.sites(for: ["recommendations", "upNext"], among: all(), origin: origin).isEmpty)
+    #expect(asked == 0)
+    let row = WatchNowLayout.row(sites[1], origin: origin)
+    let custom = WatchNowLayout.CustomRow(origin: origin.absoluteString, sourceKey: "c", kind: .category, value: "1", title: "Films")
+    let found = WatchNowLayout.sites(for: ["upNext", row, WatchNowLayout.customRow(custom)], among: all(), origin: origin)
+    #expect(found.mapValues(\.key) == [row: "b", custom.sourceRow: "c"])
+    // The same key in another subscription isn't this source.
+    let other = WatchNowLayout.row(sites[0], origin: URL(string: "https://other.example/tv.json")!)
+    #expect(WatchNowLayout.sites(for: [other], among: all(), origin: origin)[other] == nil)
+}

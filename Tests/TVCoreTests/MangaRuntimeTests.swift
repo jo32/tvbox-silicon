@@ -60,6 +60,53 @@ import Testing
     }
 }
 
+/// A cover whose onThumbnailLoad carries callbacks (onResponse decrypts, modifyImage unscrambles)
+/// must be flagged `needsConfig`, so it loads through the whole imageConfig path; a headers-only
+/// cover keeps the fast path. The flag used to be dropped with the functions, and such covers
+/// fetched their raw encrypted bytes and stayed blank.
+@Test func mangaThumbnailHeadersFlagCoversWhoseConfigHasCallbacks() async throws {
+    let key = "thumbnailcallbacktest"
+    let code = """
+    class ThumbnailCallbackTest extends ComicSource {
+        name = "Thumbnail Callback Test"
+        key = "\(key)"
+        version = "1.0.0"
+        minAppVersion = "1.0.0"
+        url = ""
+        comic = {
+            onThumbnailLoad: (url) => {
+                if (url.includes('encrypted')) return {
+                    headers: { Referer: 'https://example.com/' },
+                    onResponse: async (bytes) => bytes,
+                    modifyImage: 'let modifyImage = (image) => image'
+                }
+                if (url.includes('retry')) return { onLoadFailed: async () => ({ url: 'https://example.com/other.jpg' }) }
+                if (url.includes('post')) return { method: 'POST', data: { a: 1 } }
+                return { headers: { Referer: 'https://example.com/' } }
+            }
+        }
+    }
+    """
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("manga-test-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let session = try await MangaRuntime.start(key: key, code: code, revision: "", profile: folder)
+    defer { session.script.close() }
+    let urls = ["https://example.com/plain.jpg", "https://example.com/encrypted.jpg",
+                "https://example.com/retry.jpg", "https://example.com/post.jpg"]
+    let list = urls.map { "'\($0)'" }.joined(separator: ", ")
+    let answer = await session.script.evaluate("__venera.thumbnailHeaders([\(list)]).then(JSON.stringify)", within: 10)
+    let parsed = try #require(answer["value"]?.string.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] })
+    let value = try #require(parsed["value"] as? [String: Any], "\(parsed)")
+    func needsConfig(_ url: String) -> Bool? { (value[url] as? [String: Any])?["needsConfig"] as? Bool }
+    #expect(needsConfig(urls[0]) == false, "a headers-only cover keeps the fast path")
+    #expect(needsConfig(urls[1]) == true, "onResponse/modifyImage must not be dropped")
+    #expect(needsConfig(urls[2]) == true, "onLoadFailed must not be dropped")
+    #expect(needsConfig(urls[3]) == true, "a method/body is not an address and headers")
+    let plain = try #require(value[urls[0]] as? [String: Any])
+    #expect(plain["url"] as? String == urls[0])
+    #expect((plain["headers"] as? [String: Any])?["Referer"] as? String == "https://example.com/")
+}
+
 /// One Global Search over ~150 comic sources kept ~150 script runtimes open for the life of the app, each a QuickJS heap
 /// on a thread with a 16 MB stack, and an iPad ran out of address space (#8116). Idle runtimes past the limit close,
 /// least recently used first; one a call is using never does.

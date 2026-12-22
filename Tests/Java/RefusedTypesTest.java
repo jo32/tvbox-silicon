@@ -49,6 +49,12 @@ public final class RefusedTypesTest {
             method("missing", OBJECT, List.of(OBJECT), 1,
                 new ImmutableInstruction35c(Opcode.INVOKE_STATIC, 1, 0, 0, 0, 0, 0, new ImmutableMethodReference(PROBE, "keep", List.of("Lgone/Library;"), OBJECT)),
                 new ImmutableInstruction11x(Opcode.MOVE_RESULT_OBJECT, 0), new ImmutableInstruction11x(Opcode.RETURN_OBJECT, 0)),
+            // Gson's date adapters: java.sql is in none of the bundled Java runtimes.
+            method("time", OBJECT, List.of(), 3,
+                new ImmutableInstruction21c(Opcode.NEW_INSTANCE, 0, new ImmutableTypeReference("Ljava/sql/Time;")),
+                new ImmutableInstruction21s(Opcode.CONST_WIDE_16, 1, 0),
+                new ImmutableInstruction35c(Opcode.INVOKE_DIRECT, 3, 0, 1, 2, 0, 0, new ImmutableMethodReference("Ljava/sql/Time;", "<init>", List.of("J"), "V")),
+                new ImmutableInstruction11x(Opcode.RETURN_OBJECT, 0)),
             // An interface takes any object: no cast, so a wrong one still fails as it did.
             method("compare", "I", List.of(OBJECT, OBJECT), 2,
                 new ImmutableInstruction35c(Opcode.INVOKE_INTERFACE, 2, 0, 1, 0, 0, 0, compare),
@@ -79,6 +85,8 @@ public final class RefusedTypesTest {
                 check(probe.getMethod("self", Object.class).invoke(null, self) == self, "an Object returned as the probe");
                 check("text".equals(probe.getMethod("under", Object.class, long.class, String.class).invoke(null, self, 5L, "text")), "an operand under others");
                 check(probe.getMethod("compare", Object.class, Object.class).invoke(null, 1, 1).equals(0), "an interface call");
+                Object time = probe.getMethod("time").invoke(null);
+                check(time instanceof Date && time.getClass().getName().equals("tvbox.runtime.sql.Time"), "java.sql.Time is " + time.getClass());
                 check("text".equals(probe.getMethod("missing", Object.class).invoke(null, "text")), "an object passed as a missing type");
                 try {
                     probe.getMethod("self", Object.class).invoke(null, "text");

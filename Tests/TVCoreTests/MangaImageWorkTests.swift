@@ -257,7 +257,7 @@ private func settle(_ condition: () async -> Bool) async {
     let probe = ImageWorkProbe()
     let images = MangaImages(lane: MangaSearchLane()) { _, urls in
         await probe.hold("rewrite")
-        return [urls[0]: ("https://example.org/real", [:])]
+        return [urls[0]: ("https://example.org/real", [:], false)]
     }
     let token = images.expectCoverPreparation(source: "s", urls: ["raw"])
     async let cover = images.coverRequest(source: "s", url: "raw")
@@ -278,7 +278,7 @@ private func settle(_ condition: () async -> Bool) async {
     await probe.release("ask")
     let images = MangaImages(lane: MangaSearchLane()) { _, urls in
         await probe.hold("ask")
-        return await probe.starts.count == 1 ? [:] : [urls[0]: ("https://example.org/retry", [:])]
+        return await probe.starts.count == 1 ? [:] : [urls[0]: ("https://example.org/retry", [:], false)]
     }
     await #expect(throws: URLError.self) { try await images.coverRequest(source: "s", url: "raw") }
     let answer = try await images.coverRequest(source: "s", url: "raw")

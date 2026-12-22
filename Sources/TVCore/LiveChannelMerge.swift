@@ -4,13 +4,18 @@ import Foundation
 /// one channel; CCTV-5 and CCTV-5+, or CCTV-4K and CCTV-4, are not. Case, width, script, spaces and punctuation are
 /// set aside, and so are notes in brackets and picture words at the end (HD, 4K, 高清, 1080P…).
 public enum LiveChannelName {
+    // Made once: a literal inside `key` is parsed again on every call, and the Live TV list asks for each row it draws.
+    nonisolated(unsafe) private static let brackets = /[\[\(【（「『<《][^\]\)】）」』>》]*[\]\)】）」』>》]/
+    nonisolated(unsafe) private static let cctv = /^\s*CCTV[\s\-_]*([0-9]{1,2})\s*(\+|PLUS|K)?/
+    nonisolated(unsafe) private static let picture = /(?:[\s\-_.·|]*(?:HD|FHD|UHD|SD|4K|8K|HEVC|H265|H264|1080[PI]?|720P|576[PI]?|2160P|超高清|高清|超清|标清|蓝光|频道|直播|台))+\s*$/
+
     public static func key(_ name: String) -> String {
         var text = name.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? name
         text = (text.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? text).uppercased()
         // Notes in brackets: "CCTV-1【高清】", "湖南卫视(备用)".
-        text = text.replacing(/[\[\(【（「『<《][^\]\)】）」』>》]*[\]\)】）」』>》]/, with: " ")
+        text = text.replacing(brackets, with: " ")
         // CCTV channels by number: what follows the number names the channel (综合, 财经) or its picture.
-        if let match = text.firstMatch(of: /^\s*CCTV[\s\-_]*([0-9]{1,2})\s*(\+|PLUS|K)?/) {
+        if let match = text.firstMatch(of: cctv) {
             let number = String(match.1)
             switch match.2.map(String.init) {
             case "K"?: return "CCTV" + number + "K"
@@ -19,7 +24,6 @@ public enum LiveChannelName {
             }
         }
         // Picture words at the end, as many as there are: "凤凰卫视 HD", "湖南卫视1080P高清".
-        let picture = /(?:[\s\-_.·|]*(?:HD|FHD|UHD|SD|4K|8K|HEVC|H265|H264|1080[PI]?|720P|576[PI]?|2160P|超高清|高清|超清|标清|蓝光|频道|直播|台))+\s*$/
         var stripped = text.replacing(picture, with: "")
         stripped = stripped.filter { $0.isLetter || $0.isNumber || $0 == "+" }
         if !stripped.isEmpty { return stripped }
@@ -186,7 +190,11 @@ public struct HiddenChannelLines {
 
     private var all: [String: [String]] { (defaults.dictionary(forKey: Self.key) as? [String: [String]]) ?? [:] }
 
-    public func hidden(for channel: Channel) -> Set<String> { Set(all[LiveChannelName.key(channel.name)] ?? []) }
+    public func hidden(for channel: Channel) -> Set<String> {
+        // Mostly nothing is hidden: then no name needs working out for every row on screen.
+        let all = all
+        return all.isEmpty ? [] : Set(all[LiveChannelName.key(channel.name)] ?? [])
+    }
 
     public func hide(_ urls: [URL], for channel: Channel) {
         guard !urls.isEmpty else { return }

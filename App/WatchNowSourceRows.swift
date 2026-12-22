@@ -20,8 +20,9 @@ extension Store {
     /// Watch Now's rows in the viewer's order: the sections switched on in `shown`, and the rows added whose source is
     /// still in the subscription (a source gone from it leaves no row, and comes back with it).
     func watchNowRows(_ config: Subscription, shown: Set<HomeSection>) -> [WatchNowRow] {
-        let sites = watchNowSites(config)
-        return watchNowLayout.rows(sections: HomeSection.rowIDs).compactMap { id in
+        let rows = watchNowLayout.rows(sections: HomeSection.rowIDs)
+        let sites = WatchNowLayout.sites(for: rows, among: orderedSites(config), origin: config.origin)
+        return rows.compactMap { id in
             if let section = HomeSection(rawValue: id) { return shown.contains(section) ? .section(section) : nil }
             if let custom = WatchNowLayout.parseCustom(id) {
                 return sites[custom.sourceRow].map { .custom($0, custom) }
