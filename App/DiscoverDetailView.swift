@@ -25,6 +25,10 @@ struct DiscoverDetailView: View {
     /// its `.task`, so a load still waiting to retry stops when the page goes away.
     @State private var detailsAttempt = 0
     @State private var seasonAttempt = 0
+    /// The next load is the page's own retry, not the viewer's: what is on screen stays until it succeeds.
+    @State private var quietDetailsRetry = false
+    @State private var quietSeasonRetry = false
+    @State private var lastQuietRetry = Date.distantPast
     @State private var onScreen = false
     @State private var overviewShown = false
     @State private var seasonsShown = false
@@ -153,9 +157,14 @@ struct DiscoverDetailView: View {
             copyReset?.cancel(); copyShown = false; titleCopied = false
             #endif
         }
-        .task(id: DiscoverLoadAttempt(key: item.key, attempt: detailsAttempt)) { await model.load(item) }
+        .task(id: DiscoverLoadAttempt(key: item.key, attempt: detailsAttempt)) {
+            let quiet = quietDetailsRetry
+            quietDetailsRetry = false
+            await model.load(item, quiet: quiet)
+        }
         // A page left on Try Again (a failed request outlasted its retries) tries once more when the viewer comes back
-        // to the app, which is also when a lost network has usually come back.
+        // to the app, which is also when a lost network has usually come back. It shows nothing unless it succeeds: with
+        // the server refusing, every click back into the window swapped the button for a spinner and moved the page.
         #if os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in retryFailedLoads() }
         #else
@@ -893,18 +902,22 @@ struct DiscoverDetailView: View {
     }
 
     private func retryFailedLoads() {
-        if model.failed { detailsAttempt += 1 }
-        if seasonFailed { seasonAttempt += 1 }
+        guard model.failed || seasonFailed, Date().timeIntervalSince(lastQuietRetry) >= 30 else { return }
+        lastQuietRetry = Date()
+        if model.failed { quietDetailsRetry = true; detailsAttempt += 1 }
+        if seasonFailed { quietSeasonRetry = true; seasonAttempt += 1 }
     }
 
     private func loadSeason() async {
+        let quiet = quietSeasonRetry
+        quietSeasonRetry = false
         guard let number = catalogSeason else { return }
-        loadingSeason = true; seasonFailed = false; season = nil
+        if !quiet { loadingSeason = true; seasonFailed = false; season = nil }
         defer { if !Task.isCancelled { loadingSeason = false } }
         do {
             // A dropped connection or a busy server is tried again by itself before the row offers Try Again.
             let value = try await TransientRetry.retrying { try await TMDBMatch.details(item.mediaType, id: item.id, season: number) }
-            if !Task.isCancelled { season = value.season }
+            if !Task.isCancelled { season = value.season; seasonFailed = false }
         } catch { if !Task.isCancelled { seasonFailed = true } }
     }
 }
@@ -924,18 +937,21 @@ private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
     /// The notes people wrote on the title (App/DiscoverTitleNotes.swift), asked for alongside its details.
     let notes = TitleNotesModel()
     @ObservationIgnored private var notesLoad: Task<Void, Never>?
-    func load(_ item: TMDBCatalog.Item) async {
-        details = nil; paint = nil
-        notesLoad?.cancel()
-        notesLoad = Task { [notes] in await notes.load(item.key) }
-        loading = true; failed = false
-        defer { loading = false }
+    /// `quiet`: the page's own retry of a failed load. The page stays as it is, Try Again included, until it succeeds.
+    func load(_ item: TMDBCatalog.Item, quiet: Bool = false) async {
+        if !quiet {
+            details = nil; paint = nil
+            notesLoad?.cancel()
+            notesLoad = Task { [notes] in await notes.load(item.key) }
+            loading = true; failed = false
+        }
+        defer { if !quiet { loading = false } }
         do {
             // A dropped connection or a busy server is tried again by itself (twice, within a few seconds) before the
             // page offers Try Again: one hiccup left a whole page without its backdrop, logo and stills.
             let value = try await TransientRetry.retrying { try await TMDBMatch.details(item.mediaType, id: item.id, season: nil) }
             guard !Task.isCancelled else { return }
-            details = value
+            details = value; failed = false
             // A cover that fails to load must not leave the page black: try each in order, as Discover's hero does
             // (#4564), skipping repeats so a failed URL isn't fetched twice.
             var seen = Set<URL>()
