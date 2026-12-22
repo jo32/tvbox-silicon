@@ -105,12 +105,16 @@ public enum DanmakuSource {
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
               let parsed = try? CatalogDanmakuParser.parse(data) else { return [] }
-        let comments = parsed.map { comment in
-            Danmaku(time: comment.time, position: comment.mode == .bottom ? .bottom : comment.mode == .top ? .top : .scroll,
-                    color: comment.color, text: comment.text)
-        }
+        let comments = parsed.map { Danmaku($0) }
         Diagnostics.shared.record(.info, "danmaku", "feed=\(feed) comments=\(comments.count)")
         return comments
+    }
+}
+
+private extension Danmaku {
+    init(_ comment: CatalogDanmakuComment) {
+        self.init(time: comment.time, position: comment.mode == .bottom ? .bottom : comment.mode == .top ? .top : .scroll,
+                  color: comment.color, text: comment.text)
     }
 }
 
@@ -130,10 +134,11 @@ enum BilibiliDanmaku {
     private static let lock = NSLock()
 
     static func load(cid: String, duration: Double?, session: URLSession) async -> [Danmaku] {
-        await load(cid: cid, duration: duration) { await fetch(cid: cid, index: $0, session: session) }
+        await load(cid: cid, duration: duration) { await fetch(cid: cid, index: $0, session: session) } whole: { await file(cid: cid, session: session) }
     }
 
-    static func load(cid: String, duration: Double?, fetch: @escaping @Sendable (Int) async -> Segment) async -> [Danmaku] {
+    static func load(cid: String, duration: Double?, fetch: @escaping @Sendable (Int) async -> Segment,
+                     whole: @Sendable () async -> [Danmaku] = { [] }) async -> [Danmaku] {
         if let known = lock.withLock({ kept.first { $0.cid == cid }?.comments }) { return known }
         // Unknown length: try the first hour; segments past the end come back empty.
         let count = max(1, min(60, Int(((duration ?? 3600) / segment).rounded(.up))))
@@ -153,9 +158,12 @@ enum BilibiliDanmaku {
                 }
             }
         }
+        // The segments refused, the video's one file on another server still answers (#8761).
+        var fromFile = false
+        if refused, !Task.isCancelled, case let file = await whole(), file.count > all.count { all = file; fromFile = true }
         all.sort { $0.time < $1.time }
-        Diagnostics.shared.record(.info, "danmaku", "cid=\(cid) segments=\(count) comments=\(all.count)\(refused ? " refused" : "")")
-        if !refused, !all.isEmpty, !Task.isCancelled {
+        Diagnostics.shared.record(.info, "danmaku", "cid=\(cid) segments=\(count) comments=\(all.count)\(refused ? " refused" : "")\(fromFile ? " file" : "")")
+        if !refused || fromFile, !all.isEmpty, !Task.isCancelled {
             lock.withLock {
                 kept.removeAll { $0.cid == cid }
                 kept.append((cid, all))
@@ -172,6 +180,16 @@ enum BilibiliDanmaku {
         Bilibili.mediaHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200 else { return .comments([]) }
         return isRefusal(data) ? .refused : .comments(parse(data))
+    }
+
+    /// Every comment of a video in one XML file, as the site served them before segments.
+    private static func file(cid: String, session: URLSession) async -> [Danmaku] {
+        guard let url = URL(string: "https://comment.bilibili.com/\(cid).xml") else { return [] }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        Bilibili.mediaHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+              let comments = try? CatalogDanmakuParser.parse(data) else { return [] }
+        return comments.map { Danmaku($0) }
     }
 
     /// A refusal is a short JSON object in place of the protobuf reply, which never starts with `{`.

@@ -258,6 +258,7 @@ public enum Remux {
         RemuxStore.shared.remove(id)?.close()
     }
 
+    static func bufferedAhead(for url: URL) -> Double { session(url)?.source.bufferedAhead ?? 0 }
     public static func transfer(for url: URL) -> (received: Int64, host: String?)? {
         if let source = session(url)?.source.transfer { return source }
         return liveTransfer(for: url)
@@ -347,6 +348,7 @@ struct CloudRemuxSource: RemuxSource {
     }
     func read(at offset: Int64, count: Int) async throws -> Data { try await stream.read(at: Int(offset), count: count) }
     var transfer: (received: Int64, host: String?)? { (stream.counter.value, stream.host) }
+    var bufferedAhead: Double { stream.bufferedAhead.withLock { $0 } }
     func learned(duration seconds: Double) async { await stream.setDuration(seconds) }
     func close() async { await stream.clear() }
 }
@@ -363,6 +365,7 @@ public final class SharedRemuxSource: RemuxSource, @unchecked Sendable {
     public func read(at offset: Int64, count: Int) async throws -> Data { try await base.read(at: offset, count: count) }
     public var transfer: (received: Int64, host: String?)? { base.transfer }
     public var isOnDevice: Bool { base.isOnDevice }
+    public var bufferedAhead: Double { base.bufferedAhead }
     public func learned(duration seconds: Double) async { await base.learned(duration: seconds) }
     /// The repackaged file plays now: closing it closes the stream.
     public func adopt() { lock.withLock { adopted = true } }

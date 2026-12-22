@@ -3056,7 +3056,16 @@ struct BufferedTrack: Shape {
             MainActor.assumeIsolated { self?.tick(time) }
         }
         tick(player.currentTime())
+        // Paused, the player has no ticks, and the stream goes on reading ahead.
+        aheadTicks = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                if self.player?.timeControlStatus != .playing, let address = self.address, PlaybackBuffer.ahead(of: address) > 0 { self.measureLoaded() }
+            }
+        }
     }
+    @ObservationIgnored private var aheadTicks: Task<Void, Never>?
 
     /// Follows the mpv engine instead (`MPVPlayback`), four times a second as with AVPlayer.
     func attach(_ playback: MPVPlayback) {
@@ -3077,6 +3086,7 @@ struct BufferedTrack: Shape {
 
     func detach() {
         mpvTicks?.cancel(); mpvTicks = nil; mpv = nil
+        aheadTicks?.cancel(); aheadTicks = nil
         if let token { player?.removeTimeObserver(token) }
         token = nil
         loading = nil
@@ -3324,14 +3334,19 @@ struct BufferedTrack: Shape {
             let range = value.timeRangeValue
             return (start: range.start.seconds, end: CMTimeRangeGetEnd(range).seconds)
         } ?? []
-        updateBuffered(PlaybackBuffer.ranges(ranges, duration: duration))
+        let loaded = PlaybackBuffer.ranges(ranges, duration: duration)
+        // A cloud drive's stream reads far ahead of the player, which counts only what it has read itself (#8747).
+        let ahead = address.map(PlaybackBuffer.ahead(of:)) ?? 0
+        updateBuffered(PlaybackBuffer.extended(loaded, at: position, by: ahead, duration: duration))
     }
+
+    private var address: URL? { (item?.asset as? AVURLAsset)?.url }
 
     /// Growing buffers redraw at most once per second of media; removed segments and changed starts update at once.
     private func updateBuffered(_ ranges: [Range<Double>]) {
         if ranges.count != bufferedRanges.count || zip(bufferedRanges, ranges).contains(where: { pair in
             let old = pair.0, new = pair.1
-            return old.lowerBound != new.lowerBound || new.upperBound < old.upperBound || new.upperBound - old.upperBound >= 1
+            return old.lowerBound != new.lowerBound || abs(new.upperBound - old.upperBound) >= 1
         }) { bufferedRanges = ranges }
     }
 }
