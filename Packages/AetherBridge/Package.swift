@@ -25,5 +25,6 @@ let package = Package(
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@loader_path/..",
                                            "-Xlinker", "-rpath", "-Xlinker", "@loader_path/../../.."])]
         ),
+        .testTarget(name: "YXAetherTests", dependencies: ["YXAether"], swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

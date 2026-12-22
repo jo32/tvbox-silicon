@@ -361,39 +361,53 @@ final class AetherSourceReader: IOReader, @unchecked Sendable {
     private let source: AetherByteSource
     private let lock = NSLock()
     private var offset: Int64 = 0
-    private var waiting: (ticket: Int, done: DispatchSemaphore, outcome: Outcome)?
+    private var waiting: PendingRead?
+    private var closed = false
     private static let largestRead = 1 << 20
     private static let sizeQuery: Int32 = 0x10000 // AVSEEK_SIZE
 
-    private final class Outcome: @unchecked Sendable {
-        let lock = NSLock()
-        var data: Data?
-        var finished = false
-        var cancelled = false
+    /// All state, including the handoff of the ticket, is protected by the reader lock.
+    private final class PendingRead: @unchecked Sendable {
+        enum State { case reading, completed(Data?), cancelled }
+        var state = State.reading
+        var ticket: Int?
+        let done = DispatchSemaphore(value: 0)
     }
 
     init(_ source: AetherByteSource) { self.source = source }
 
     func read(_ buffer: UnsafeMutablePointer<UInt8>?, size: Int32) -> Int32 {
         guard let buffer, size > 0 else { return 0 }
-        let start = lock.withLock { offset }
+        let request = PendingRead()
+        guard let start = lock.withLock({ () -> Int64? in
+            guard !closed, waiting == nil else { return nil }
+            waiting = request
+            return offset
+        }) else { return -5 }
+        defer { lock.withLock { waiting = nil } }
         let length = source.length
         if length > 0, start >= length { return 0 }
         let wanted = min(Int(size), Self.largestRead)
-        let outcome = Outcome(), done = DispatchSemaphore(value: 0)
-        let ticket = source.read(at: start, count: wanted) { data in
-            let first = outcome.lock.withLock { () -> Bool in
-                guard !outcome.finished else { return false }
-                outcome.finished = true
-                outcome.data = data
-                return true
+        // The source can call back or trigger cancel() synchronously. Never call it under our lock.
+        let ticket = source.read(at: start, count: wanted) { [lock] data in
+            lock.withLock {
+                guard case .reading = request.state else { return }
+                request.state = .completed(data)
+                request.done.signal()
             }
-            if first { done.signal() }
         }
-        lock.withLock { waiting = (ticket, done, outcome) }
-        done.wait()
-        lock.withLock { waiting = nil }
-        guard let data = outcome.lock.withLock({ outcome.cancelled ? nil : outcome.data }) else { return -5 } // AVERROR(EIO)
+        let cancelled = lock.withLock {
+            request.ticket = ticket
+            if case .cancelled = request.state { return true }
+            return false
+        }
+        if cancelled { source.cancelRead(ticket) } // cancelled before read(at:count:done:) returned
+        request.done.wait()
+        let result = lock.withLock { () -> Data? in
+            guard case .completed(let data) = request.state else { return nil }
+            return data
+        }
+        guard let data = result else { return -5 } // AVERROR(EIO)
         let count = min(data.count, wanted)
         guard count > 0 else { return 0 }
         data.withUnsafeBytes { bytes in
@@ -422,18 +436,18 @@ final class AetherSourceReader: IOReader, @unchecked Sendable {
         }
     }
 
-    func close() { cancel() }
+    func close() { interrupt(closing: true) }
+    func cancel() { interrupt(closing: false) }
 
-    func cancel() {
-        guard let waiting = lock.withLock({ waiting }) else { return }
-        let first = waiting.outcome.lock.withLock { () -> Bool in
-            guard !waiting.outcome.finished else { return false }
-            waiting.outcome.finished = true
-            waiting.outcome.cancelled = true
-            return true
+    private func interrupt(closing: Bool) {
+        let ticket = lock.withLock { () -> Int? in
+            if closing { closed = true }
+            guard let request = waiting, case .reading = request.state else { return nil }
+            request.state = .cancelled
+            request.done.signal()
+            return request.ticket
         }
-        source.cancelRead(waiting.ticket)
-        if first { waiting.done.signal() }
+        if let ticket { source.cancelRead(ticket) }
     }
 
     func makeIndependentReader() -> IOReader? { AetherSourceReader(source) }

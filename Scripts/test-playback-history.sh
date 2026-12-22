@@ -112,6 +112,7 @@ $WIDGET_DEPENDENCIES
     platform: $PLATFORM
     sources:
       - path: ../../AppTests/PlaybackHistoryTests.swift
+      - path: ../../AppTests/AetherRemuxSourceTests.swift
       - path: ../../AppTests/SubtitlePlaybackTests.swift
       - path: ../../AppTests/DiscoverSearchNameTests.swift
       - path: ../../AppTests/DiscoverBackupTests.swift
