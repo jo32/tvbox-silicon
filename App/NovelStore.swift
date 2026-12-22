@@ -220,7 +220,13 @@ import TVCore
     private func recompute() {
         enabledSources = sources.filter { enabledKeys.contains($0.key) }
         searchable = enabledSources.filter(\.searchable)
+        #if os(tvOS)
+        // Apple TV's Novels browses books only: audiobook sources (听书) filled its source list and their recordings
+        // didn't belong there (owner, 12-22). Search still finds their titles.
+        explorable = enabledSources.filter { $0.explorable && !$0.isAudio }
+        #else
         explorable = enabledSources.filter(\.explorable)
+        #endif
         var counts: [String: Int] = [:]
         for source in searchable { for group in source.groups { counts[group, default: 0] += 1 } }
         searchGroups = counts.map { (name: $0.key, count: $0.value) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
@@ -337,9 +343,18 @@ import TVCore
     }
     func shelfBook(_ book: NovelBook) -> NovelLibrary.ShelfBook? { shelfIndex(book).map { shelf[$0] } }
     func isOnShelf(_ book: NovelBook) -> Bool { shelfBook(book) != nil }
+    /// Books the details page's shelf button took off in this session, by id: adding one back restores its place and
+    /// bookmarks. One Select on On Bookshelf took a started book off, and the next put it back as unread (QA, 12-22).
+    @ObservationIgnored private var takenOff: [String: NovelLibrary.ShelfBook] = [:]
     func toggleShelf(_ book: NovelBook, count: Int) {
-        if let entry = shelfBook(book) { shelf.removeAll { $0.id == entry.id } }
-        else { shelf.insert(NovelLibrary.ShelfBook(book: book, chapterCount: count), at: 0) }
+        if let entry = shelfBook(book) {
+            shelf.removeAll { $0.id == entry.id }
+            takenOff[entry.id] = entry
+        } else if let entry = takenOff.removeValue(forKey: book.match) {
+            shelf.insert(entry, at: 0)
+        } else {
+            shelf.insert(NovelLibrary.ShelfBook(book: book, chapterCount: count), at: 0)
+        }
         saveShelf()
     }
     func remove(_ entry: NovelLibrary.ShelfBook) {
@@ -406,7 +421,9 @@ import TVCore
 
     // MARK: Bookmarks (#1452)
 
-    func bookmarks(_ book: NovelBook) -> [NovelBookmark] { shelfBook(book)?.bookmarks ?? [] }
+    func bookmarks(_ book: NovelBook, in chapters: [NovelChapter]) -> [NovelBookmark] {
+        shelfBook(book)?.matchedBookmarks(in: chapters) ?? []
+    }
     /// Marks a place. Reading has already put the book on the shelf.
     func addBookmark(_ bookmark: NovelBookmark, to book: NovelBook) {
         guard let index = shelfIndex(book) else { return }
@@ -629,11 +646,17 @@ struct NovelCover: View {
             if let request = book.coverRequest {
                 PosterImage(url: request.url, headers: request.headers, symbol: "book.closed")
             } else {
+                #if os(tvOS)
+                // As one picture: the card button lifts the first image in its label, and a cover drawn from shapes and
+                // text stayed flat under focus, so the book didn't look selected.
+                TVCoverImage(image: NovelPlainCover.picture(title: book.name, author: book.author))
+                #else
                 NovelPlainCover(title: book.name, author: book.author)
+                #endif
             }
         }
         // An audiobook (#1130) is told from the text of the same title by a headphones mark.
-        .overlay(alignment: .bottomTrailing) {
+        .coverOverlay(alignment: .bottomTrailing) {
             if book.isAudio {
                 Image(systemName: "headphones").font(.caption.weight(.bold)).foregroundStyle(.white)
                     .padding(6).background(.black.opacity(0.55), in: Circle()).padding(6)
@@ -647,6 +670,8 @@ struct NovelCover: View {
 struct NovelPlainCover: View {
     let title: String
     let author: String
+    /// The board alone, for a hero that has the title beside it.
+    var wordless = false
     /// From the title's characters, so a book keeps its colour (hashValue changes every launch).
     private var hue: Double { Double(title.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 3600 } % 360) / 360 }
     var body: some View {
@@ -655,17 +680,42 @@ struct NovelPlainCover: View {
             ZStack(alignment: .topLeading) {
                 LinearGradient(colors: [Color(hue: hue, saturation: 0.35, brightness: 0.42), Color(hue: hue, saturation: 0.45, brightness: 0.26)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                Rectangle().fill(.white.opacity(0.10)).frame(width: max(2, width * 0.035)).padding(.leading, width * 0.07)
-                VStack(alignment: .leading, spacing: width * 0.05) {
-                    Text(ContentText.display(title)).font(.system(size: max(10, width * 0.13), weight: .bold, design: .serif)).lineLimit(4).minimumScaleFactor(0.6)
-                    if !author.isEmpty { Text(ContentText.display(author)).font(.system(size: max(8, width * 0.08))).lineLimit(1).opacity(0.75) }
+                if !wordless {
+                    Rectangle().fill(.white.opacity(0.10)).frame(width: max(2, width * 0.035)).padding(.leading, width * 0.07)
+                    VStack(alignment: .leading, spacing: width * 0.05) {
+                        Text(ContentText.display(title)).font(.system(size: max(10, width * 0.13), weight: .bold, design: .serif)).lineLimit(4).minimumScaleFactor(0.6)
+                        if !author.isEmpty { Text(ContentText.display(author)).font(.system(size: max(8, width * 0.08))).lineLimit(1).opacity(0.75) }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.leading, width * 0.17).padding(.trailing, width * 0.08).padding(.top, width * 0.14)
                 }
-                .foregroundStyle(.white)
-                .padding(.leading, width * 0.17).padding(.trailing, width * 0.08).padding(.top, width * 0.14)
             }
         }
         .accessibilityHidden(true)
     }
+
+    #if os(tvOS)
+    @MainActor private static var pictures: [String: CGImage] = [:]
+
+    /// The whole cover as a picture, for shelves and grids. Kept, as a card asks for it at every redraw.
+    @MainActor static func picture(title: String, author: String) -> CGImage? {
+        let key = title + "\n" + author
+        if let kept = pictures[key] { return kept }
+        let renderer = ImageRenderer(content: NovelPlainCover(title: title, author: author).frame(width: 260, height: 390))
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { return nil }
+        if pictures.count >= 60 { pictures.removeAll() }
+        pictures[key] = image
+        return image
+    }
+
+    /// Its colours as a picture, for the hero of a page whose book or comic has no cover: an empty hero was a black screen.
+    @MainActor static func board(for title: String) -> CGImage? {
+        let renderer = ImageRenderer(content: NovelPlainCover(title: title, author: "", wordless: true).frame(width: 600, height: 800))
+        renderer.scale = 1
+        return renderer.cgImage
+    }
+    #endif
 }
 
 /// A cover with its title and a detail line under it, for shelves and grids.
@@ -692,14 +742,12 @@ struct NovelCard: View {
         VStack(spacing: 5) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay { NovelCover(book: book) }
-                .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
-            VStack(spacing: 0) {
-                Text(ContentText.display(book.name)).font(.system(size: 26))
-                Text(detail.isEmpty ? " " : ContentText.display(detail)).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
-            }
-            .lineLimit(1).cardCaption()
+                .coverOverlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
+            TVCoverCaption(title: ContentText.display(book.name), detail: ContentText.display(detail))
         }
         .accessibilityElement(children: .combine)
+        // The badge is painted into the cover, so its count is said here.
+        .accessibilityValue(newChapters > 0 ? L10n.text("%lld new chapters", newChapters) : "")
         #else
         VStack(alignment: .leading, spacing: 8) {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)

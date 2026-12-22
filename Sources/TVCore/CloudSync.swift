@@ -188,6 +188,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     let modifiedAt: ((Value) -> Date)?
     let movedAt: ((Value) -> Date)?
     let combining: ((Value, Value) -> Value)?
+    let migrateID: ((String) -> String?)?
     let current: @MainActor () -> [String: Value]
     let apply: @MainActor ([CloudSyncItem<Value>]) -> Void
     var ledger: CloudSyncLedger<Value>
@@ -198,11 +199,26 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     var rejoining = false
 
     init(key: String, file: URL, delay: Duration, limit: Int, modifiedAt: ((Value) -> Date)?, movedAt: ((Value) -> Date)?,
-         combining: ((Value, Value) -> Value)?, current: @escaping @MainActor () -> [String: Value],
+         combining: ((Value, Value) -> Value)?, migrateID: ((String) -> String?)?, current: @escaping @MainActor () -> [String: Value],
          apply: @escaping @MainActor ([CloudSyncItem<Value>]) -> Void) {
         self.key = key; self.file = file; self.delay = delay; self.limit = limit; self.current = current; self.apply = apply
+        self.migrateID = migrateID
         self.modifiedAt = modifiedAt; self.movedAt = movedAt; self.combining = combining
         ledger = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(CloudSyncLedger<Value>.self, from: $0) } ?? CloudSyncLedger()
+    }
+
+    /// Rename live keys and tombstones together so migration cannot resurrect a removal.
+    private func migrate(_ copy: inout CloudSyncLedger<Value>) -> Bool {
+        guard let migrateID else { return false }
+        var changed = false
+        for (id, record) in copy.records {
+            let next = migrateID(id)
+            guard next != id else { continue }
+            changed = true
+            copy.records[id] = nil
+            if let next, (copy.records[next]?.stamp ?? .distantPast) < record.stamp { copy.records[next] = record }
+        }
+        return changed
     }
 
     func flush(_ cloud: any CloudValueStore, now: Date) {
@@ -219,6 +235,8 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
             guard let decoded = CloudSync.decode(CloudSyncLedger<Value>.self, from: data) else { return }
             remote = decoded
         }
+        let migrated = migrate(&ledger)
+        let rewrite = migrate(&remote)
         let local = current()
         let forgot = rejoining && ledger.forgetMissing(local)
         rejoining = false
@@ -228,9 +246,9 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         remote.prune(before: cutoff)
         let incoming = ledger.merge(remote, movedAt: movedAt, combining: combining)
         ledger.prune(before: cutoff)
-        if forgot || restamped || noted || incoming { save() }
+        if migrated || forgot || restamped || noted || incoming { save() }
         if incoming || (combining != nil && noted && ledger.values != local) { apply(ledger.live) }
-        guard ledger != remote else { return }
+        guard rewrite || ledger != remote else { return }
         push(cloud)
     }
 
@@ -255,8 +273,10 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         guard var remote = CloudSync.decode(CloudSyncLedger<Value>.self, from: data) else { return false }
         remote.useModificationDates(modifiedAt)
         remote.prune(before: cutoff)
+        let rewrite = migrate(&remote)
         ledger = remote
         save()
+        if rewrite { push(cloud) }
         apply(ledger.live)
         return true
     }
@@ -340,12 +360,14 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
                                                                 modifiedAt: ((Value) -> Date)? = nil,
                                                                 movedAt: ((Value) -> Date)? = nil,
                                                                 combining: ((Value, Value) -> Value)? = nil,
+                                                                migrateID: ((String) -> String?)? = nil,
                                                                 current: @escaping @MainActor () -> [String: Value],
                                                                 apply: @escaping @MainActor ([CloudSyncItem<Value>]) -> Void) {
         let cloudKey = "sync." + key
         if channels[cloudKey] == nil { order.append(cloudKey) }
         channels[cloudKey] = SyncChannel(key: cloudKey, file: directory.appending(path: key + ".json"), delay: delay, limit: limit,
-                                         modifiedAt: modifiedAt, movedAt: movedAt, combining: combining, current: current, apply: apply)
+                                         modifiedAt: modifiedAt, movedAt: movedAt, combining: combining, migrateID: migrateID,
+                                         current: current, apply: apply)
     }
 
     /// Listens for other devices' changes and merges everything once.

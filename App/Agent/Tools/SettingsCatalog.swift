@@ -117,13 +117,14 @@ import TVCore
     }
 
     private static func numbers(_ id: String, _ key: String, _ title: String, page: @escaping () -> String, standard: Double,
-                                choices: @escaping () -> [Double], label: @escaping (Double) -> String = { Self.plain($0) },
+                                choices: @escaping () -> [Double], normalize: @escaping (Double) -> Double = { $0 },
+                                label: @escaping (Double) -> String = { Self.plain($0) },
                                 anchor: String? = nil, keywords: [String] = [],
                                 available: @escaping @MainActor (Store) -> Bool = { _ in true }) -> AgentSetting {
         AgentSetting(id: id, key: key, title: { L10n.text(title) }, titleKey: title, page: page, kind: .choice,
                      choices: { choices().map { AgentSetting.Choice(value: .number($0), label: label($0)) } },
                      keywords: keywords, anchor: anchor, available: available,
-                     read: { _ in .number(UserDefaults.standard.object(forKey: key) as? Double ?? standard) },
+                     read: { _ in .number(normalize(UserDefaults.standard.object(forKey: key) as? Double ?? standard)) },
                      write: { _, value in if let number = value.string.flatMap(Double.init) { UserDefaults.standard.set(number, forKey: key) } })
     }
 
@@ -260,6 +261,8 @@ import TVCore
         list.append(flag("icloud_sync", CloudSync.enabledKey, "iCloud Sync", page: general, standard: true, anchor: "iCloudSync",
                          keywords: ["sync", "同步"], available: { $0.cloudSync != nil },
                          changed: { store, on in store.cloudSync?.setEnabled(on) }))
+        list.append(flag("check_before_importing", SubscriptionImportCheck.key, "Check Before Importing", page: general, standard: false,
+                         keywords: ["subscription", "sources", "订阅", "片源"], available: notTV))
         list.append(integers("update_subscriptions_on_launch", Store.autoUpdateIntervalKey, "Auto Update Subscriptions", page: general, standard: 0,
                          choices: { SubscriptionAutoUpdate.allCases.map { ($0.rawValue, $0.title) } },
                          keywords: ["subscription", "refresh", "订阅", "更新"], available: { $0.hasRefreshableSources }))
@@ -360,7 +363,7 @@ import TVCore
         #if !os(tvOS)
         // The desktop player reads these three as well; Apple TV's transport bar does not.
         list.append(numbers("controls_hide_delay", PlayerControlsHideDelay.key, "Controls Hide After", page: controls,
-                            standard: 0, choices: { [0] + PlayerControlsHideDelay.choices },
+                            standard: 0, choices: { [0] + PlayerControlsHideDelay.choices }, normalize: PlayerControlsHideDelay.normalized,
                             label: { $0 == 0 ? L10n.text("Default") : L10n.text("%g s", $0) },
                             anchor: AppTools.platform == "macOS" ? "playback.controlsHideDelay" : "playback",
                             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏"]))

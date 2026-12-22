@@ -22,6 +22,17 @@ struct MangaRepositoryNameTests {
         #expect(sources.namedRepositories.allSatisfy { $0.name == nil })
     }
 
+    @Test func lateRepositoryImportCannotWriteToAnotherProfile() {
+        let first = folder(), second = folder()
+        defer { for root in [first, second] { try? FileManager.default.removeItem(at: root) } }
+        let sources = MangaSources(root: first)
+        let profile = sources.root
+        sources.open(root: second)
+        #expect(!sources.addRepository(MangaSources.veneraRepository, profile: profile))
+        #expect(sources.repositories.isEmpty)
+        #expect(MangaSources(root: second).repositories.isEmpty)
+    }
+
     @Test func theNameGivenAtImportIsKept() throws {
         let root = folder()
         defer { try? FileManager.default.removeItem(at: root) }

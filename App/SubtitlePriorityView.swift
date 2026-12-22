@@ -6,8 +6,9 @@ import TVCore
 /// track in this order — an embedded track, a source's subtitle file or an mpv track. Reset to Standard turns
 /// automatic picking off again and the app keeps its own choice.
 struct SubtitlePriorityView: View {
-    @State private var list = SubtitlePriorityList.load()
-    @State private var saved = SubtitlePriorityList.isSaved()
+    @StoredSetting(SubtitlePriorityList.key) private var data: Data?
+    private var list: SubtitlePriorityList { .decode(data) }
+    private var saved: Bool { data != nil }
 
     private var enabled: [SubtitlePriorityList.Item] { list.items.filter(\.enabled) }
     private var others: [SubtitlePriorityList.Item] { list.items.filter { !$0.enabled } }
@@ -107,14 +108,12 @@ struct SubtitlePriorityView: View {
     }
 
     private func save(_ items: [SubtitlePriorityList.Item]) {
-        list = SubtitlePriorityList(items: items)
-        list.save()
-        saved = true
+        data = try? JSONEncoder().encode(SubtitlePriorityList(items: items))
+        NotificationCenter.default.post(name: SubtitlePriorityList.changed, object: nil)
     }
 
     private func reset() {
-        SubtitlePriorityList.reset()
-        list = SubtitlePriorityList.load()
-        saved = false
+        data = nil
+        NotificationCenter.default.post(name: SubtitlePriorityList.changed, object: nil)
     }
 }

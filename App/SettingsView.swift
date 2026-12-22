@@ -229,6 +229,8 @@ struct SettingsPage<Content: View>: View {
     var symbol = "gearshape"
     var subtitle: String? = nil
     var glassCards = false
+    /// A long list: on Apple TV a header across the top and rows across the screen (`TVSettingsListPage`).
+    var wide = false
     @ViewBuilder var content: Content
     #if !os(tvOS)
     /// A search result can point at a row on this pushed page; scroll to it and mark it once it lands
@@ -238,7 +240,8 @@ struct SettingsPage<Content: View>: View {
     #endif
     var body: some View {
         #if os(tvOS)
-        TVSettingsSubpage(symbol: symbol, title: title, subtitle: subtitle) { content }
+        if wide { TVSettingsListPage(symbol: symbol, title: title, subtitle: subtitle) { content } }
+        else { TVSettingsSubpage(symbol: symbol, title: title, subtitle: subtitle) { content } }
         #else
         ScrollViewReader { proxy in
             Form { Group { content }.settingsRows(glass: glassCards) }.settingsForm(title)
@@ -3524,6 +3527,12 @@ struct AddSubscriptionSheet: View {
     @FocusState private var focused: Bool
     @State private var choosesFile = false
     @State private var adding: Task<Void, Never>?
+    /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
+    @State private var conflictPresenter = UUID()
+    /// Check Before Importing (#3216), shared with Add a Source: off unless the viewer turns it on.
+    @AppStorage(SubscriptionImportCheck.key) private var checksBeforeImport = false
+    /// This page, for the subscriptions its check holds back (#3216): only it shows their review, and closing it drops them.
+    @State private var presenter = UUID()
     private var canAdd: Bool { !store.importing && !store.subscriptionAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -3546,6 +3555,12 @@ struct AddSubscriptionSheet: View {
                     if let error = store.importError { Text(error).foregroundStyle(Brand.amber) }
                     else { Text(L10n.text("Paste the address of a TVBox JSON subscription, an M3U or TXT live playlist, or an AList server.")) }
                 }
+                Section {
+                    Toggle(isOn: $checksBeforeImport) {
+                        FormLabel(symbol: SubscriptionImportCheck.symbol, tint: .green, title: L10n.text("Check Before Importing"))
+                    }
+                    .disabled(store.importing)
+                } footer: { Text(L10n.text("Asks each source and live playlist first; when any don't respond or can't be checked, you choose what to import. Files and links from other devices import as they are.")) }
                 Section {
                     Button { choosesFile = true } label: {
                         FormLabel(symbol: "doc.badge.plus", tint: .orange, title: L10n.text("Add from File…"))
@@ -3577,21 +3592,34 @@ struct AddSubscriptionSheet: View {
         // jumped. Autofocus stays: it is what makes the paste-address flow work.
         .presentationDetents([.large])
         .onAppear { store.importError = nil; focused = true }
+        // The check the viewer asked for found failed or unchecked items (#3216): they pick what to import.
+        .heldImportReview(store, presenter: presenter)
+        // Closing the page stops its check, and what it held is not imported (#3216). The review on top of it doesn't
+        // count: the one on screen is dropped by the review itself if the page goes while it shows.
+        .onDisappear {
+            adding?.cancel()
+            store.reviews.dropHeldImports(for: presenter)
+        }
         .copyingFileImporter(isPresented: $choosesFile, allowedContentTypes: SubscriptionFile.types, allowsMultipleSelection: true) { result in
             // A failed pick says why instead of vanishing (#3683), through the same path as the Sources page's picker, so
             // it is also in the error report; a cancelled picker is not an error.
-            Task {
-                await store.importSubscriptionFiles(result)
-                if store.importError == nil, case .success = result { dismiss() }
+            store.importConflicts.start(conflictPresenter) {
+                // Cancelling the picker or the question about a clashing name keeps the sheet open (#1682).
+                if await store.importSubscriptionFiles(result, presenter: conflictPresenter) == .imported { dismiss() }
             }
         }
+        // A picked file named like one already added asks Replace or Keep Both (#1682).
+        .importConflictDialog(presenter: conflictPresenter)
     }
 
     private func add() {
         guard canAdd else { return }
+        // The profile open at the tap (#3216): the import is for it, or nothing is added.
+        let askingPage = presenter, startedIn = store.importOrigin
         adding = Task {
-            await store.importSubscription()
-            if !Task.isCancelled, store.importError == nil { dismiss() }
+            await store.importSubscription(checkFor: checksBeforeImport ? askingPage : nil, origin: startedIn)
+            guard !Task.isCancelled, store.importOrigin == startedIn, store.importError == nil else { return }
+            dismiss()
         }
     }
 }
@@ -3641,10 +3669,8 @@ extension View {
     func copyingFileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], allowsMultipleSelection: Bool = false,
                              onCompletion: @escaping (Result<[URL], Error>) -> Void) -> some View {
         #if os(iOS)
-        sheet(isPresented: isPresented) {
-            CopyingDocumentPicker(types: allowedContentTypes, multiple: allowsMultipleSelection, isPresented: isPresented, picked: onCompletion)
-                .ignoresSafeArea()
-        }
+        modifier(CopyingPickerSheet(isPresented: isPresented, types: allowedContentTypes,
+                                    multiple: allowsMultipleSelection, completion: onCompletion))
         #else
         fileImporter(isPresented: isPresented, allowedContentTypes: allowedContentTypes,
                      allowsMultipleSelection: allowsMultipleSelection, onCompletion: onCompletion)
@@ -3654,6 +3680,24 @@ extension View {
 #endif
 
 #if os(iOS)
+/// Present any follow-up question only after the picker has left the screen.
+private struct CopyingPickerSheet: ViewModifier {
+    @Binding var isPresented: Bool
+    let types: [UTType]
+    let multiple: Bool
+    let completion: (Result<[URL], Error>) -> Void
+    @State private var result: Result<[URL], Error>?
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented, onDismiss: {
+            if let result { self.result = nil; completion(result) }
+        }) {
+            CopyingDocumentPicker(types: types, multiple: multiple, isPresented: $isPresented) { result = $0 }
+                .ignoresSafeArea()
+        }
+    }
+}
+
 /// The system file picker, handing over copies (`asCopy`). A cancel reports nothing, as `fileImporter` does.
 private struct CopyingDocumentPicker: UIViewControllerRepresentable {
     let types: [UTType]
@@ -4777,7 +4821,8 @@ struct TVSettingsSection<Content: View>: View {
             }
             content
             if let footer, !footer.isEmpty {
-                Text(footer).font(.system(size: 22)).foregroundStyle(.tertiary)
+                // Secondary, not tertiary: the faint grey was hard to read across a room.
+                Text(footer).font(.system(size: 23)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 28).padding(.top, 8)
             }
@@ -4805,8 +4850,10 @@ struct TVSettingsRowLabel<Accessory: View>: View {
             Spacer(minLength: 32)
             if busy { ProgressView() }
             if let value, !value.isEmpty {
+                // Ahead of the detail line for room: a long note squeezed Installed to "I…ed" (QA, 12-22).
                 Text(value).font(.system(size: 27)).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(warning ? AnyShapeStyle(Brand.amber) : AnyShapeStyle(.secondary))
+                    .layoutPriority(2)
             }
             accessory
             if chevron {
@@ -5037,6 +5084,56 @@ struct TVSettingsSubpage<Hero: View, Content: View>: View {
 extension TVSettingsSubpage where Hero == TVSettingsSymbol {
     init(symbol: String, title: String, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
         self.init(title: title, subtitle: subtitle, hero: { TVSettingsSymbol(name: symbol) }, content: content)
+    }
+}
+
+/// A long list on Apple TV: the page's symbol, name and note in a header across the top, and its rows in the full width
+/// of the screen below, scrolling with it. The two-column page left a third of the screen to one symbol and squeezed a
+/// list of sources into the rest (owner, 12-22). Sections of short rows go into two columns (`TVSettingsColumns`).
+struct TVSettingsListPage<Content: View>: View {
+    let symbol: String
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var content: Content
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 48) {
+                HStack(alignment: .center, spacing: 28) {
+                    Image(systemName: symbol).font(.system(size: 46, weight: .medium)).foregroundStyle(.secondary)
+                        .frame(width: 104, height: 104)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(title).font(.system(size: 48, weight: .bold)).lineLimit(1)
+                        if let subtitle, !subtitle.isEmpty {
+                            Text(subtitle).font(.system(size: 25)).foregroundStyle(.secondary).lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: 1300, alignment: .leading)
+                }
+                .padding(.horizontal, 28)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassRowInsets()
+            .padding(.top, 20).padding(.bottom, 60)
+        }
+        .scrollClipDisabled()
+        .tvFocusSection()
+        .padding(.horizontal, Layout.gutter)
+        .screenBackdrop()
+        .screenTitle("")
+    }
+}
+
+/// Rows two to a line on a `TVSettingsListPage`: a list of sources fills the screen's width rather than one long column.
+struct TVSettingsColumns<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 40, alignment: .top), GridItem(.flexible(), spacing: 40, alignment: .top)],
+                  alignment: .leading, spacing: 4) { content }
     }
 }
 

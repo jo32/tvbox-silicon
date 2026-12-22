@@ -146,3 +146,147 @@ private enum UnscramblePage {
         return (0..<height).map { row in [pixels[row * width * 4], pixels[row * width * 4 + 1]] }
     }
 }
+
+/// A fetch still suspended when the viewer signs out (or the source is reset — both bump the
+/// kept-answer generation in `forgetKept`) must not be joined by the next caller, and its
+/// answer must not be published: it was fetched as whoever was signed in before (#8481).
+@Test func mangaFlightFromBeforeSignOutOrResetIsNotJoinedOrPublished() async {
+    let flights = MangaFlights<String>()
+    let before = MangaFlightKey(request: "src|comic", revision: "r1", generation: 0)
+    let id = UUID()
+    let task = Task { try await Task.sleep(for: .seconds(60)); return "signed-in answer" }
+    flights.register(id, task, for: before)
+    #expect(flights.task(for: before) != nil)
+    // Sign-out / reset: the generation moves while the fetch is suspended.
+    let after = MangaFlightKey(request: "src|comic", revision: "r1", generation: 1)
+    #expect(flights.task(for: after) == nil, "a caller after sign-out joined the signed-in fetch")
+    #expect(!before.matches(revision: "r1", generation: 1), "the suspended fetch may still publish")
+    #expect(after.matches(revision: "r1", generation: 1))
+    task.cancel()
+    _ = try? await task.value
+}
+
+/// The same for a revision that moves while a fetch is suspended (an update landing without
+/// a reset): the next caller asks the new script, and the old script's answer is not kept.
+@Test func mangaFlightFromBeforeRevisionChangeIsNotJoinedOrPublished() async {
+    let flights = MangaFlights<String>()
+    let before = MangaFlightKey(request: "src|explore|0", revision: "r1", generation: 0)
+    let id = UUID()
+    let task = Task { try await Task.sleep(for: .seconds(60)); return "old script answer" }
+    flights.register(id, task, for: before)
+    let after = MangaFlightKey(request: "src|explore|0", revision: "r2", generation: 0)
+    #expect(flights.task(for: after) == nil, "a caller after the update joined the old script's fetch")
+    #expect(!before.matches(revision: "r2", generation: 0), "the suspended fetch may still publish")
+    task.cancel()
+    _ = try? await task.value
+}
+
+/// A details Try Again supersedes the fetch already asking, `forgetPages` invalidates a page
+/// fetch already asking, and a superseded fetch finishing removes only itself — never the
+/// fetch that replaced it (#8481).
+@Test func mangaFreshRetrySupersedesAndForgetPagesInvalidatesFlights() async {
+    let flights = MangaFlights<String>()
+    let key = MangaFlightKey(request: "src|comic|chapter", revision: "r1", generation: 0)
+    let olderID = UUID()
+    let older = Task { try await Task.sleep(for: .seconds(60)); return "older" }
+    flights.register(olderID, older, for: key)
+    let retryID = UUID()
+    let retry = Task { try await Task.sleep(for: .seconds(60)); return "retry" }
+    flights.register(retryID, retry, for: key)
+    #expect(!flights.isCurrent(key, olderID), "the superseded fetch may still publish")
+    #expect(flights.isCurrent(key, retryID))
+    flights.remove(key, if: olderID)
+    #expect(flights.isCurrent(key, retryID), "the superseded fetch removed its replacement")
+    flights.invalidate(request: "src|comic|chapter")
+    #expect(!flights.isCurrent(key, retryID), "forgetPages left the page fetch publishable")
+    #expect(flights.task(for: key) == nil, "forgetPages left the page fetch joinable")
+    older.cancel()
+    retry.cancel()
+    _ = try? await older.value
+    _ = try? await retry.value
+}
+
+/// Suspend a real runtime fetch at the plugin boundary. Replacement calls answer first.
+private actor MangaPluginGate {
+    private var pending: CheckedContinuation<Void, Never>?
+    private(set) var requests: [String] = []
+    let hold: Int
+    init(hold: Int) { self.hold = hold }
+
+    func request(_ params: [String: String]) async -> sending [String: Any] {
+        requests.append(params["op"] ?? "python")
+        let index = requests.count
+        if index == hold { await withCheckedContinuation { pending = $0 } }
+        let name = "answer-\(index)"
+        return ["id": "1", "packageName": "test", "name": name, "settings": [["key": "mode"]],
+                "pics": [name], "list": [["vod_id": "comic", "vod_name": name]]]
+    }
+
+    func wait() async {
+        while pending == nil { await Task.yield() }
+    }
+
+    func release() { pending?.resume(); pending = nil }
+}
+
+@Suite struct MangaRuntimeFlightTests {
+    enum Change: CaseIterable { case signOut, reset, revision, forget, retry, preferences, duringReplay }
+
+    @Test(arguments: Change.allCases)
+    func obsoleteAnswersNeverReachTheReader(_ change: Change) async throws {
+        let key = UUID().uuidString
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(key)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sources = MangaSources(root: root)
+        let data = MangaSourceData(folder: root, accounts: nil)
+        let extensionSource = change == .preferences || change == .duringReplay
+        sources.list = [MangaInstalledSource(key: key, name: key, version: "1", installed: Date(),
+                                             revision: "a", kind: extensionSource ? "tachiyomi" : "py")]
+        data.setSetting(key, "mode", "saved")
+        data.set(key, "account", "ok")
+        let gate = MangaPluginGate(hold: change == .duringReplay || change == .retry ? 2 : 1)
+        let runtime = MangaRuntime(sources: sources, sourceData: data) { await gate.request($0) }
+        @Sendable func read(fresh: Bool = false) async throws -> String? {
+            switch change {
+            case .preferences, .duringReplay: return try await runtime.info(key).name
+            case .forget: return try await runtime.pages(key, comic: "comic", chapter: nil).first
+            case .signOut, .revision: return try await runtime.explore(key, page: 0, cursor: nil).page.comics.first?.title
+            case .reset, .retry: return try await runtime.details(key, id: "comic", fresh: fresh).comic.title
+            }
+        }
+        if change == .retry { #expect(try await read() == "answer-1") }
+        let old = Task { try await read(fresh: change == .retry) }
+        await gate.wait()
+        switch change {
+        case .signOut: await runtime.signOut(key)
+        case .revision: sources.lock.withLock { sources.list[0].revision = "b" }
+        case .forget: await runtime.forgetPages(key, comic: "comic", chapter: nil)
+        case .retry: break
+        default: await runtime.reset(key)
+        }
+        let replacement = try await read(fresh: change == .retry)
+        await gate.release()
+        await #expect(throws: CancellationError.self) { try await old.value }
+        #expect(replacement == (change == .duringReplay || change == .retry ? "answer-3" : "answer-2"))
+        #expect(try await read() == replacement)
+        if change == .preferences { #expect(await gate.requests == ["info", "info", "preferences"]) }
+        if change == .duringReplay { #expect(await gate.requests == ["info", "preferences", "info", "preferences"]) }
+    }
+}
+
+@Test func mangaPythonBrowseHandsOffFreshProxyPageButOnlyKeepsMetadata() async throws {
+    let key = UUID().uuidString
+    let sources = MangaSources(root: FileManager.default.temporaryDirectory.appendingPathComponent(key))
+    sources.list = [MangaInstalledSource(key: key, name: key, version: "1", installed: Date(), revision: "a", kind: "py")]
+    let gate = MangaPluginGate(hold: 0)
+    let runtime = MangaRuntime(sources: sources) { params in
+        _ = await gate.request(params)
+        return ["list": [["vod_id": "http://127.0.0.1:42/py-proxy", "vod_name": "First"]]]
+    }
+    let browse = try await runtime.browseInfo(key)
+    #expect(browse.firstPage?.comics.first?.title == "First")
+    _ = try await runtime.info(key)
+    #expect(await gate.requests.count == 1)
+    _ = try await runtime.explore(key, page: 0, cursor: nil)
+    #expect(await gate.requests.count == 2)
+}

@@ -156,3 +156,17 @@ private let huya = LiveSource(name: "Huya", url: URL(string: "huya://rooms")!)
     #expect(kept.match(in: [other]) == other)
     #expect(kept.match(in: [Channel(name: "CCTV2", url: URL(string: "https://a.example/2.m3u8")!)]) == nil)
 }
+
+@Test func namedPlaylistsOnOneHostKeepTheirTitlesWithoutCredentials() {
+    let parts = ["Home", "Travel"].map { name in
+        let address = "https://user:password@example.org/list?token=secret-\(name)"
+        let entry = SubscriptionEntry(address: address, name: name)
+        let document = Subscription(origin: URL(string: address)!, importedAt: Date(), sites: [],
+                                    lives: [playlist("Live TV", address)], raw: [:])
+        return (entry: entry, document: document)
+    }
+    let sources = parts.flatMap { $0.document.lives }
+    let shown = LivePlaylistGroup.make(sources, subscriptions: parts).flatMap(\.sources)
+    #expect(shown.map(\.name) == ["Home", "Travel"])
+    #expect(shown.map(\.url) == sources.map(\.url))
+}

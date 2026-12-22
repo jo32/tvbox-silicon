@@ -3,9 +3,18 @@ import Foundation
 /// The on-device plugin queue turning a caller away because it is full. That is this device's queue, not the
 /// source: the same call works once the calls ahead of it finish.
 public enum PluginQueue {
-    static let busyMessage = "The plugin runtime is busy. Wait for the current source."
+    enum Failure: LocalizedError {
+        case busy, timeout
 
-    public static func isBusy(_ error: Error) -> Bool { error.localizedDescription.hasPrefix("The plugin runtime is busy") }
+        var errorDescription: String? {
+            switch self {
+            case .busy: L10n.text("The plugin runtime is busy. Wait for the current source.")
+            case .timeout: L10n.text("The source took too long to respond.")
+            }
+        }
+    }
+
+    public static func isBusy(_ error: Error) -> Bool { error as? Failure == .busy }
 
     /// Runs `call`, and while the queue turns it away, waits `delays` seconds in turn and calls again.
     public static func retrying<T: Sendable>(delays: [Double] = [1, 2, 4, 8], _ call: @Sendable () async throws -> T) async throws -> T {
@@ -91,7 +100,7 @@ final class SerializedPluginWorker: @unchecked Sendable {
                     let state = "pending=\(pending.count) running=\(running.count)"
                     lock.unlock()
                     Diagnostics.shared.record(.warning, "jar.queue", "rejected busy search=\(search) \(state)")
-                    continuation.resume(throwing: TVError.unsupported(PluginQueue.busyMessage)); return
+                    continuation.resume(throwing: PluginQueue.Failure.busy); return
                 }
                 let work = Work(resources: resources, json: json, search: search)
                 work.waiters[id] = continuation; work.startHandlers[id] = onStart; pending.append(work)
@@ -143,7 +152,7 @@ final class SerializedPluginWorker: @unchecked Sendable {
         guard let index = pending.firstIndex(where: { $0 === work }) else { lock.unlock(); return }
         pending.remove(at: index)
         lock.unlock()
-        for waiter in work.waiters.values { waiter.resume(throwing: TVError.unsupported(PluginQueue.busyMessage)) }
+        for waiter in work.waiters.values { waiter.resume(throwing: PluginQueue.Failure.busy) }
     }
 
     /// A slow call (first preparation, heavy plugin crypto on the interpreter) is not a stuck
@@ -155,7 +164,7 @@ final class SerializedPluginWorker: @unchecked Sendable {
         let waiters = Array(work.waiters.values); work.waiters.removeAll()
         lock.unlock()
         Diagnostics.shared.record(.warning, "jar.timing", "search=\(work.search) timed out after \(Int(limit))s; asked the plugin to stop")
-        for waiter in waiters { waiter.resume(throwing: TVError.unsupported("The source took too long to respond.")) }
+        for waiter in waiters { waiter.resume(throwing: PluginQueue.Failure.timeout) }
         if let abandon { DispatchQueue.global(qos: .utility).async { abandon(work.resources, work.id) } }
     }
 

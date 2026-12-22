@@ -215,7 +215,7 @@ extension Subscription {
 extension HTTPClient {
     /// `fresh`: the viewer added the address by hand, so it reads what the address holds now, and a lone spider's script
     /// becomes the one its source runs. Adding a script again is how people get its new version (#1431).
-    public func subscriptionImport(_ address: URL, fresh: Bool = false) async throws -> SubscriptionImport {
+    public func subscriptionImport(_ address: URL, fresh: Bool = false, staging: ImportScript? = nil) async throws -> SubscriptionImport {
         let (url, headers) = Subscription.headerSuffix(address)
         // A public Telegram channel's address is a subscription of its own; its page is not fetched as one.
         if let channel = TelegramSource.channel(url) { return .subscription(TelegramSource.subscription(channel, origin: url)) }
@@ -241,7 +241,10 @@ extension HTTPClient {
         if !offers.isEmpty { return .novelIndex(offers) }
         do {
             let subscription = try await Subscription.parse(data, origin: finalURL, headers: headers).sniffingScripts(http: self)
-            if fresh, subscription.isSingleSpider { await PluginDownloads.shared.store(data, for: finalURL) }
+            if fresh, subscription.isSingleSpider {
+                if let staging { await staging.stage(data, for: finalURL) }
+                else { await PluginDownloads.shared.store(data, for: finalURL) }
+            }
             return .subscription(subscription)
         }
         catch {

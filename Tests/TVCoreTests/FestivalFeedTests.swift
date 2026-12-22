@@ -64,6 +64,22 @@ private func feed(_ json: String) throws -> FestivalFeed {
     #expect(!hunan.matches("湖南都市"))
 }
 
+@Test func festivalTelegramInviteIsOptionalAndLocalized() throws {
+    let decoded = try feed("""
+    {"festivals":[
+      {"id":"x","style":"christmas","title":"Christmas",
+       "telegramInvite":{"title":{"en":"Join the group","zh-Hans":"加入群组"},"message":"A surprise awaits!","action":{"en":"Open gift","zh-Hans":"拆礼物"}}},
+      {"id":"y","style":"newYear","title":"New Year"}
+    ]}
+    """)
+    let invite = try #require(decoded.festivals.first?.telegramInvite)
+    #expect(invite.title.text(language: "zh-Hans") == "加入群组")
+    #expect(invite.message.text(language: "zh-Hans") == "A surprise awaits!")
+    #expect(invite.action.text(language: "zh-Hans") == "拆礼物")
+    #expect(decoded.festivals.count == 2)
+    #expect(decoded.festivals.last?.telegramInvite == nil)
+}
+
 @Test func festivalReadsLiveChannelsAndSongs() throws {
     let decoded = try feed("""
     {"festivals": [{"id": "x", "style": "newYear", "title": {"en": "Hi"}, "end": "2030-01-01",
@@ -103,6 +119,7 @@ private func feed(_ json: String) throws -> FestivalFeed {
                                 "poster": "https://example.com/bg.jpg", "width": 1920, "height": 1080},
                 "overlay": {"video": "https://example.com/top.mov", "poster": "https://example.com/top.png", "width": 2560, "height": 640},
                 "overlayPortrait": {"video": "https://example.com/top-tall.mov"},
+                "overlayMac": {"poster": "https://example.com/top-mac.png"},
                 "weather": "sparkles"}}]}
     """)
     let festival = try #require(decoded.festivals.first)
@@ -111,6 +128,7 @@ private func feed(_ json: String) throws -> FestivalFeed {
     #expect(scene.background(upright: true)?.video?.lastPathComponent == "bg.mp4")
     #expect(scene.overlay(upright: true)?.video?.lastPathComponent == "top-tall.mov")
     #expect(scene.overlay(upright: false)?.aspect == 4)
+    #expect(scene.overlayMac?.poster?.lastPathComponent == "top-mac.png")
     // A weather this build doesn't know doesn't lose the holiday; the app falls back to the style's.
     #expect(scene.weather == "sparkles")
     #expect(festival.titleImage?.address(language: "zh-Hans")?.lastPathComponent == "title-hans.png")
@@ -152,7 +170,7 @@ private func feed(_ json: String) throws -> FestivalFeed {
                     "\(festival.id): clip \(hero.id) needs https videos")
         }
         #expect(Set((festival.heroes ?? []).map(\.id)).count == (festival.heroes ?? []).count, "\(festival.id): a clip is listed twice")
-        let media = [festival.scene?.background, festival.scene?.backgroundPortrait, festival.scene?.overlay, festival.scene?.overlayPortrait].compactMap { $0 }
+        let media = [festival.scene?.background, festival.scene?.backgroundPortrait, festival.scene?.overlay, festival.scene?.overlayPortrait, festival.scene?.overlayMac].compactMap { $0 }
         for item in media {
             #expect(item.video != nil || item.poster != nil, "\(festival.id): a scene clip needs a video or a poster")
             #expect([item.video, item.webm, item.poster].allSatisfy { $0.map { $0.scheme == "https" } != false }, "\(festival.id): scene files need https")
@@ -160,6 +178,9 @@ private func feed(_ json: String) throws -> FestivalFeed {
                     "\(festival.id): the app plays MP4 or MOV (HEVC with alpha for overlays), not \(item.video?.pathExtension ?? "")")
         }
         if let weather = festival.scene?.weather { #expect(["snow", "glitter", "embers", "none"].contains(weather), "\(festival.id): unknown weather") }
+        for platform in festival.appTheme?.platforms ?? [] {
+            #expect(FestivalFeed.AppTheme.platformNames.contains(platform), "\(festival.id): appTheme platform \(platform) is not ios, tvos or macos")
+        }
         if let art = festival.titleImage {
             #expect(art.url.values["en"] != nil, "\(festival.id): the title image needs an English (default) picture")
             #expect(art.url.values.values.allSatisfy { URL(string: $0)?.scheme == "https" }, "\(festival.id): title images need https")
@@ -174,4 +195,20 @@ private func feed(_ json: String) throws -> FestivalFeed {
             #expect(URL(string: offer.url)?.scheme != nil, "\(festival.id): offer \(offer.url) is not an address")
         }
     }
+}
+
+@Test func festivalSaysWhereTheAppWearsItsLook() throws {
+    let decoded = try feed("""
+    {"festivals": [
+      {"id": "a", "style": "christmas", "title": {"en": "Hi"}, "end": "2030-01-01",
+       "appTheme": {"platforms": ["ios", "macos"], "ornaments": false, "snowfall": false}},
+      {"id": "b", "style": "newYear", "title": {"en": "Hi"}, "end": "2030-01-01", "appTheme": {"platforms": []}},
+      {"id": "c", "style": "springFestival", "title": {"en": "Hi"}, "end": "2030-01-01", "appTheme": {}}]}
+    """)
+    let looks = decoded.festivals.map(\.appTheme)
+    #expect(looks[0]?.worn(on: "macos") == true && looks[0]?.worn(on: "tvos") == false)
+    #expect(looks[0]?.ornaments == false && looks[0]?.snowfall == false)
+    // An empty list is nowhere; no list leaves it to the app (everywhere but the Mac).
+    #expect(looks[1]?.worn(on: "ios") == false)
+    #expect(looks[2]?.worn(on: "ios") == nil && looks[2]?.ornaments == nil)
 }

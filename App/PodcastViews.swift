@@ -70,6 +70,21 @@ enum PodcastText {
 /// The subscriptions, what to hear next, and finding shows: a search of Apple's podcast directory, or a feed link
 /// (an Apple Podcasts link finds its feed). On iPhone, iPad and Mac the page opens on the shows' covers, then Up Next as
 /// cards in each cover's colour, then the other new episodes; Apple TV keeps its focusable lists.
+#if os(tvOS)
+/// The search keyboard, on Podcasts' search page only.
+private struct PodcastTVSearchField: ViewModifier {
+    let on: Bool
+    @Binding var query: String
+    func body(content: Content) -> some View {
+        if on {
+            content.catalogSearchable(text: $query, prompt: L10n.text("Search podcasts, or paste a feed link"))
+        } else {
+            content
+        }
+    }
+}
+#endif
+
 struct PodcastsView: View {
     @Environment(Store.self) private var store
     @State private var query = ""
@@ -83,6 +98,14 @@ struct PodcastsView: View {
     /// directory's episodes when the feed can't be read.
     @State private var openedHint: PodcastDirectory.Result?
     @State private var opening = false
+    #if !os(tvOS)
+    /// New-episode alerts for the subscriptions (#8219): off until the listener turns them on in this page's menu.
+    @AppStorage(PodcastNotifications.alertsEnabledKey) private var alerts = false
+    #else
+    /// Apple TV: this is the search page a Search button on Podcasts opens. The search keyboard sat over the top of
+    /// Podcasts itself and the page's title ran into its rows (owner, 12-22), so only this page has it.
+    var searchPage = false
+    #endif
 
     static var title: String { L10n.text("Podcasts") }
     /// Up Next holds this many cards: one per show.
@@ -104,11 +127,29 @@ struct PodcastsView: View {
                 #if os(macOS)
                 Text(Self.title).font(.largeTitle.weight(.bold)).padding(.bottom, 12)
                 #endif
+                #if os(tvOS)
+                if !searchPage {
+                    RouteLink { PodcastsView(searchPage: true) } label: {
+                        Label(L10n.text("Search Podcasts"), systemImage: "magnifyingglass")
+                    }
+                    .glassPill()
+                    .focusSection()
+                    .padding(.bottom, 24)
+                    .accessibilityIdentifier("podcasts.search")
+                    home(library)
+                } else if typed.isEmpty {
+                    Text(L10n.text("Search podcasts, or paste a feed link")).font(.system(size: 26)).foregroundStyle(.secondary)
+                        .padding(.top, 20)
+                } else {
+                    search(library)
+                }
+                #else
                 if typed.isEmpty {
                     home(library)
                 } else {
                     search(library)
                 }
+                #endif
             }
             .glassRowInsets()
             .pageContainer()
@@ -124,12 +165,34 @@ struct PodcastsView: View {
             }
         }
         #endif
+        #if !os(tvOS)
+        .toolbar {
+            if !library.shows.isEmpty {
+                ToolbarItem(placement: .automatic) {
+                    Menu {
+                        Toggle(isOn: Binding(get: { alerts }, set: { on in
+                            alerts = on
+                            PodcastNotifications.setEnabled(on, store: store)
+                        })) {
+                            Label(L10n.text("New Episode Alerts"), menuIcon: "bell")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel(L10n.text("New Episode Alerts"))
+                    .accessibilityIdentifier("podcasts.alerts")
+                }
+            }
+        }
+        #endif
         // On iOS 26+ a second `.searchable` drawer pushed from Music's hid both pages' search capsules until the
         // push or the pop finished, so the field popped in late each way (#8128); the pinned field Liked Songs uses
         // for the same reason (#2443) stays put. Its return key searches at once, as the drawer's did.
         #if os(iOS)
         .musicLikedSearch(text: $query, prompt: L10n.text("Search podcasts, or paste a feed link"))
         .onSubmit(of: .text) { runSearch(immediately: true) }
+        #elseif os(tvOS)
+        .modifier(PodcastTVSearchField(on: searchPage, query: $query))
         #else
         .catalogSearchable(text: $query, prompt: L10n.text("Search podcasts, or paste a feed link"))
         #endif

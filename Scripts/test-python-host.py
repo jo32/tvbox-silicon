@@ -264,8 +264,10 @@ class Spider(Spider):
 request = dict(session='comic-empty', kind='comic', script=comic, cache=job + '/comic-empty', api='x', key='comic-empty', params={})
 def read_home(request):
     return json.loads(json.loads(host.handle(json.dumps(request)))['result'])
-result = read_home(request)
-assert result['class'] and not result['list'] and result['msg'] == 'Network request failed: 127.0.0.1', result
+reply = json.loads(host.handle(json.dumps(request)))
+result = json.loads(reply['result'])
+assert result['class'] and not result['list'] and 'msg' not in result, result
+assert reply['comicFailure']['errorCode'] == 'source_network' and reply['comicFailure']['host'] == '127.0.0.1', reply
 assert read_home(request)['list'] == [{'vod_id': '2'}]
 video = read_home(dict(request, kind='video', session='comic-control', cache=job + '/ordinary'))
 assert video['list'] == [{'vod_id': '1'}] and 'msg' not in video, video
@@ -347,6 +349,20 @@ assert host.with_system_proxy('https://site.example/', {'https': 'http://own:1'}
 host.handle(json.dumps(dict(session='e', script=plain, cache=job + '/e', api='x', key='e', ext='plain', params={})))
 assert host.system_proxy is None and host.with_system_proxy('https://site.example/', None) is None
 server.shutdown()
+for name, success in (('success', True), ('failed', False)):
+    path = job + '/' + name + '.py'
+    with open(path, 'w') as stream:
+        stream.write(f"""
+from base.spider import Spider
+class Spider(Spider):
+    def homeContent(self, filter):
+        return {{'class': [{{'type_id': '1'}}], 'list': [], 'success': {success}, 'msg': '{name}'}}
+    def homeVideoContent(self):
+        return {{'list': [{{'vod_id': '1'}}]}}
+""")
+    result = read_home(dict(request, script=path, session=name, key=name, cache=job + '/' + name))
+    if success: assert result['list'] and 'msg' not in result, result
+    else: assert not result['list'] and result['msg'] == name, result
 print('embedded ok')
 '''
     done = subprocess.run([str(host / 'python/bin/python3'), '-I', '-B', '-c', embedded, str(host), str(job / 'embedded'), str(source)],

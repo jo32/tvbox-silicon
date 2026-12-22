@@ -26,6 +26,13 @@ public enum MangaSpreads {
     public static func fitsTwo(width: Double, height: Double) -> Bool { height > 0 && width / height >= 1.2 }
 }
 
+/// Opening a chapter takes the timer off the old pages without turning automatic reading off.
+public enum MangaAutoAdvance {
+    public static func interval(enabled: Bool, opening: Bool, pagesPerMinute: Double) -> TimeInterval? {
+        enabled && !opening && pagesPerMinute > 0 ? 60 / pagesPerMinute : nil
+    }
+}
+
 /// New chapters of the comics the viewer follows (#1105): the chapter count the source shows now, against the count the
 /// viewer last saw, on the comic's page or while reading. Both are kept by comic.
 public struct MangaUpdates: Codable, Equatable, Sendable {
@@ -65,6 +72,22 @@ public struct MangaUpdates: Codable, Equatable, Sendable {
     public mutating func keep(_ comics: Set<String>) {
         latest = latest.filter { comics.contains($0.key) }
         seen = seen.filter { comics.contains($0.key) }
+    }
+
+    /// A profile can change even during a request that fails. Check again before using its answer or asking for more.
+    @MainActor public static func check(_ comics: [MangaComic], current: () -> Bool,
+                                        chapters: @MainActor (MangaComic) async throws -> Int, found: (MangaComic, Int) -> Void) async -> Int {
+        var answered = 0
+        for comic in comics {
+            guard !Task.isCancelled, current() else { break }
+            let count = try? await chapters(comic)
+            guard !Task.isCancelled, current() else { break }
+            if let count, count > 0 {
+                found(comic, count)
+                answered += 1
+            }
+        }
+        return answered
     }
 
     /// Whether it is time to look again: at most every few hours, so sources aren't asked on every visit.

@@ -328,3 +328,35 @@ func comicShelfSaveCost() throws {
         print("USERDATA_BENCH comics \(useDatabase ? "database" : "json"): \(written / saves) bytes/save, \(String(format: "%.3f", spent / Double(saves) * 1000)) ms CPU/save, \(String(format: "%.3f", mainThread / Double(saves) * 1000)) ms on the caller/save, \(String(format: "%.3f", wall / Double(saves) * 1000)) ms wall/save; history.json \(size(folder.file(.history))) B, read.json \(size(folder.file(.read))) B, db \(size(folder.database)) B; load \(String(format: "%.1f", loading * 1000)) ms (first, with the copy), next launch \(String(format: "%.1f", reload * 1000)) ms, footprint \(memory / 1024) KB -> \(footprint() / 1024) KB")
     }
 }
+
+@MainActor @Test func mangaExploreKeepsMixedPagesTogetherAndRejectsObsoleteWrites() {
+    let cache = MangaGridKept(), id = "s|page"
+    let old = UUID(), latest = UUID()
+    let comic = MangaComic(id: "1", sourceKey: "s", title: "A")
+    let shelf = MangaShelf(title: "Shelf", comics: [comic])
+    cache.begin(id, request: old)
+    cache.begin(id, request: latest)
+    cache.keep(.init(comics: [comic], next: .page(2), finished: false, shelves: [shelf]), for: id, request: latest)
+    cache.keep(.init(comics: [comic], shelves: []), for: id, request: old)
+    #expect(cache.state(for: id)?.next == .page(2))
+    #expect(cache.state(for: id)?.shelves.first?.title == "Shelf")
+    let proxy = MangaComic(id: "http://127.0.0.1:42/py-proxy", sourceKey: "s", title: "B")
+    cache.keep(.init(comics: [proxy], shelves: [shelf]), for: id, request: latest)
+    #expect(cache.state(for: id) == nil)
+    cache.keep(.init(comics: Array(repeating: comic, count: 2000), shelves: [shelf]), for: id, request: latest)
+    #expect(cache.state(for: id) == nil)
+    cache.invalidate("s")
+    #expect(cache.generation("s") == 1)
+    cache.keep(.init(shelves: [shelf]), for: id, request: latest)
+    #expect(cache.state(for: id) == nil)
+    cache.begin(id, request: latest)
+    cache.invalidate()
+    #expect(!cache.current(id, request: latest))
+}
+
+@Test func mangaListIDsKeepBothSidesOfTheSeparator() {
+    let a = MangaComic(id: "c", sourceKey: "a@b", title: "One")
+    let b = MangaComic(id: "b@c", sourceKey: "a", title: "Two")
+    #expect(a.identity == b.identity)
+    #expect(Set([a, b, a].map(\.listID)).count == 2)
+}

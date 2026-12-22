@@ -3006,6 +3006,7 @@
 "Change the script “%@”?" = "修改脚本“%@”？";
 
 "Press Again to Clear" = "再按一次以清除";
+"Press Again to Remove" = "再按一次以移除";
 "Couldn’t play “%@”." = "无法播放“%@”。";
 "Looking in Discover…" = "正在查找“发现”…";
 "Looked in Discover" = "查找了“发现”";
@@ -4779,3 +4780,16 @@
 "Rename “%@” to “%@”?" = "将“%@”重命名为“%@”？";
 "Remove %@?" = "删除 %@？";
 "Install %@?" = "安装 %@？";
+"Write a Note" = "写推荐语";
+"Edit Note" = "编辑推荐语";
+"Search Podcasts" = "搜索播客";
+"Books" = "书籍";
+"Audiobooks" = "听书";
+"Their chapters are recordings, which play in the music player." = "这些书源的章节是音频，在音乐播放器里播放。";
+"Asking only the sources in %@" = "只问「%@」里的来源";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "这里选的来源或分组会是这部作品唯一搜索的对象，即使它不在「搜索范围」里。";
+"Groups" = "分组";
+"Decrease" = "减小";
+"Increase" = "增大";
+"Select a color to change it. Press and hold one to remove it." = "选择一个颜色可更换它，按住可删除。";
+"Light Theme" = "浅色主题";

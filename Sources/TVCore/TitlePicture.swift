@@ -22,7 +22,9 @@ public enum TitlePicture {
     /// Remembers the size picked in the player for a title. Picking the global size forgets the title's own, so
     /// it follows the global settings again.
     public static func remember(fill: VideoFill, aspect: PictureAspect, for scope: String,
-                                globalFill: VideoFill, globalAspect: PictureAspect, defaults: UserDefaults = .standard) {
+                                globalFill: VideoFill, globalAspect: PictureAspect, defaults: UserDefaults = .standard,
+                                incognito: Incognito = .shared) {
+        guard incognito.remembers else { return }
         let entries = load(defaults)
         let own = (fill != globalFill || aspect != globalAspect) ? Entry(scope: scope, fill: fill, aspect: aspect) : nil
         // Already as asked: no write, and the title keeps its place (#8257).

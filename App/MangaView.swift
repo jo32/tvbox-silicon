@@ -8,7 +8,7 @@ struct MangaView: View {
 
     var body: some View {
         Group {
-            if store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty && CloudComicLibraries.shared.libraries.isEmpty {
+            if store.sources.isEmpty && store.history.isEmpty && store.favorites.isEmpty && store.cloudLibraries.libraries.isEmpty {
                 MangaWelcome()
             } else {
                 ScrollView {
@@ -50,14 +50,11 @@ struct MangaView: View {
                         MangaCachedShelf()
                         #endif
                         // Folders of Cloud Files kept as comic libraries.
-                        CloudComicLibrariesShelf()
-                        if store.sources.isEmpty && CloudComicLibraries.shared.libraries.isEmpty {
+                        CloudComicLibrariesShelf(libraries: store.cloudLibraries)
+                        if store.sources.isEmpty && store.cloudLibraries.libraries.isEmpty {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                         } else if !store.sources.isEmpty {
-                            #if os(tvOS)
-                            MangaSourceBar()
-                            #endif
                             if let source = store.currentSource {
                                 MangaSourceBrowse(source: source.key, revision: source.revision)
                             }
@@ -116,28 +113,36 @@ private struct MangaWelcome: View {
     }
 }
 
-/// The installed sources as chips; the chosen one fills the page under it.
-private struct MangaSourceBar: View {
+#if os(tvOS)
+/// Apple TV's Switch Source: every installed comic source as a row, the one being browsed ticked; picking one goes
+/// back to the page with it. Comic Sources, to add or manage them, is under the list.
+private struct MangaSourcePickerTV: View {
     @State private var store = MangaStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: String?
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            SectionHeader(title: L10n.text("Comic Sources")).padding(.horizontal, Layout.gutter)
-            ChipRow {
-                HStack(spacing: 10) {
-                    #if os(tvOS)
-                    // First, where it is seen: after the sources it was off the screen with several installed (#1276).
-                    RouteLink { MangaSearchView() } label: { Label(L10n.text("Search"), systemImage: "magnifyingglass") }.mangaPill()
-                    #endif
-                    ForEach(store.sources) { source in
-                        Chip(title: source.name, selected: source.key == store.currentSource?.key) { store.selectedSource = source.key }
+        TVSettingsListPage(symbol: "books.vertical", title: L10n.text("Switch Source"),
+                          subtitle: store.currentSource.map { ContentText.display($0.name) }) {
+            TVSettingsSection(title: L10n.text("Comic Sources")) {
+                TVSettingsColumns { ForEach(store.sources) { source in
+                    let chosen = source.key == store.currentSource?.key
+                    TVSettingsAction(title: ContentText.display(source.name), value: chosen ? "✓" : nil) {
+                        store.selectedSource = source.key
+                        dismiss()
                     }
-                }
+                    .focused($focused, equals: source.key)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                } }
             }
-            .padding(.horizontal, Layout.gutter)
+            TVSettingsSection {
+                TVSettingsLink(title: L10n.text("Comic Sources")) { MangaSourcesView() }
+            }
         }
-        .tvFocusSection()
+        // On the source being browsed: it was the 29th row down from the first (QA, 12-22).
+        .defaultFocus($focused, store.currentSource?.key)
     }
 }
+#endif
 
 /// One source's explore pages (shelves or a grid), with its categories and ranking a tap away.
 struct MangaSourceBrowse: View {
@@ -146,24 +151,30 @@ struct MangaSourceBrowse: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @State private var loadedInfo: MangaSourceInfo?
+    @State private var firstPage: MangaPage?
     @State private var infoRequest = UUID()
     @State private var failure: String?
     @State private var page = 0
-    @State private var shelves: [MangaShelf] = []
+    private let keptGrids = MangaGridKept.shared
+    @State private var shownShelves: (key: String, shelves: [MangaShelf])?
     @State private var shelfRequest: UUID?
+    /// The cover-header batch behind the shelves shown, cancelled when they are replaced.
+    @State private var shelfPrepareTask: Task<Void, Never>?
     private var loadingShelves: Bool { shelfRequest != nil }
+    private func shelfKey(_ page: Int) -> String { "\(sourceID)|\(page)" }
+    private var shelves: [MangaShelf] {
+        keptGrids.state(for: shelfKey(page))?.shelves ?? (shownShelves?.key == shelfKey(page) ? shownShelves?.shelves ?? [] : [])
+    }
     /// The explore page the shelves hold, so coming back to this tab does not fetch them again (#4711).
-    @State private var loadedPage: Int?
+    private var loadedPage: Int? { keptGrids.state(for: shelfKey(page))?.shelves != nil || shownShelves?.key == shelfKey(page) ? page : nil }
     @State private var shelfFailure: (page: Int, message: String)?
     /// The source (and its revision) the state above belongs to. This view keeps one identity across
     /// sources — it holds the switch menu, and tearing its host down while the menu dismisses froze
     /// the page — so a new source resets the state instead of rebuilding the view.
-    private struct SourceID: Hashable {
-        let key: String
-        let revision: String
+    private var sourceID: String {
+        "\(source)|\(revision)|\(keptGrids.generation(source))|\(keptGrids.profileGeneration)"
     }
-    private var sourceID: SourceID { SourceID(key: source, revision: revision) }
-    @State private var loadedSource: SourceID?
+    @State private var loadedSource: String?
     private var info: MangaSourceInfo? { loadedSource == sourceID ? loadedInfo : nil }
 
     private var explorePinScope: String { PinnedTabs.scope(kind: "mangaExplore", owner: source) }
@@ -176,7 +187,7 @@ struct MangaSourceBrowse: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             #if os(tvOS)
-            if let info { header(info) }
+            tvHeader
             #else
             // Also while the source loads or after it failed, as Novels does: this header has the only way to another
             // source, and the failed one stays chosen, so the page offered nothing but Try Again (#7117).
@@ -192,6 +203,10 @@ struct MangaSourceBrowse: View {
                 ProgressView().frame(maxWidth: .infinity).padding(40)
             }
         }
+        .onChange(of: page) {
+            shownShelves = nil
+            shelfPrepareTask?.cancel()
+        }
         // Once per source: `.task` runs again each time the page shows, as on switching back to the Manga
         // tab, and refetching the source's info each time is the refresh the report sees (#4711; novels,
         // #4360). A different source, or the same one updated, resets and loads afresh.
@@ -204,8 +219,9 @@ struct MangaSourceBrowse: View {
                 return
             }
             loadedSource = sourceID
-            loadedInfo = nil; failure = nil; page = 0
-            shelves = []; shelfRequest = nil; loadedPage = nil; shelfFailure = nil
+            loadedInfo = nil; firstPage = nil; failure = nil; page = 0
+            shelfPrepareTask?.cancel(); shelfPrepareTask = nil
+            shownShelves = nil; shelfRequest = nil; shelfFailure = nil
             await load()
         }
     }
@@ -216,10 +232,12 @@ struct MangaSourceBrowse: View {
         infoRequest = request
         failure = nil
         do {
-            let loaded = try await MangaRuntime.shared.info(source)
+            let loaded = try await MangaRuntime.shared.browseInfo(source)
             guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
-            loadedInfo = loaded
-        } catch {
+            firstPage = loaded.firstPage
+            loadedInfo = loaded.info
+        } catch is CancellationError { return }
+        catch {
             guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
             failure = error.mangaMessage
         }
@@ -291,36 +309,66 @@ struct MangaSourceBrowse: View {
         return Route { AnyView(MangaShelfPage(title: title, comics: comics)) }
     }
 
-    @ViewBuilder private func header(_ info: MangaSourceInfo) -> some View {
-        let hasCategories = !info.categoryParts.isEmpty || !info.rankingOptions.isEmpty
-        ChipRow {
-            HStack(spacing: 10) {
-                if info.explore.count > 1 {
-                    ForEach(orderedExplore(info), id: \.offset) { index, item in
-                        let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: "\(index)")
-                        Chip(title: info.text(item.title), selected: index == page, symbol: pinned ? "pin.fill" : nil) { page = index }
-                            .pinTabMenu(pinned: pinned) {
-                                store.pinnedTabs.toggle(scope: explorePinScope, id: "\(index)")
-                                if !pinned { page = index }
-                            }
+    #if os(tvOS)
+    /// As on iPhone (owner, 12-22): a heading, then one row: the source's name (it opens its categories), Switch Source,
+    /// Search This Source and Search Comics across every source. A source with several explore pages lists them under
+    /// it. Shown while the source loads or after it failed too, so another source is always one press away. It replaces
+    /// a chip per installed source over the page and a second row whose categories pill carried the source's own name.
+    private var tvHeader: some View {
+        let hasCategories = info.map { !$0.categoryParts.isEmpty || !$0.rankingOptions.isEmpty } ?? false
+        let name = ContentText.display(info?.name ?? MangaStore.shared.name(of: source))
+        return VStack(alignment: .leading, spacing: 18) {
+            SectionHeader(title: L10n.text("Browse Comics"))
+            HStack(spacing: 20) {
+                if hasCategories {
+                    RouteLink { MangaCategoriesView(source: source) } label: {
+                        HStack(spacing: 10) {
+                            Text(name).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold)).foregroundStyle(.secondary)
+                        }
                     }
+                    .mangaPill()
+                    .accessibilityHint(L10n.text("Categories"))
+                    .accessibilityIdentifier("manga.source.open")
+                } else {
+                    Text(name).font(.system(size: 29, weight: .semibold)).lineLimit(1).padding(.horizontal, 8)
                 }
+                RouteLink { MangaSourcePickerTV() } label: {
+                    Label(L10n.text("Switch Source"), systemImage: "arrow.left.arrow.right")
+                }
+                .mangaPill()
+                .accessibilityIdentifier("manga.source.switch")
                 // Search this source alone, not every installed one (#4098).
                 RouteLink { MangaSourceSearchView(source: source) } label: {
                     Label(L10n.text("Search This Source"), systemImage: "magnifyingglass")
                 }
                 .mangaPill()
-                if hasCategories {
-                    RouteLink { MangaCategoriesView(source: source) } label: {
-                        Label(info.text(info.categoryTitle ?? "").isEmpty ? L10n.text("Categories") : info.text(info.categoryTitle ?? ""), systemImage: "square.grid.2x2")
+                .disabled(info == nil)
+                .accessibilityIdentifier("manga.source.search")
+                RouteLink { MangaSearchView() } label: {
+                    Label(L10n.text("Search Comics"), systemImage: "text.magnifyingglass")
+                }
+                .mangaPill()
+            }
+            if let info, info.explore.count > 1 {
+                ChipRow {
+                    HStack(spacing: 10) {
+                        ForEach(orderedExplore(info), id: \.offset) { index, item in
+                            let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: "\(index)")
+                            Chip(title: info.text(item.title), selected: index == page, symbol: pinned ? "pin.fill" : nil) { page = index }
+                                .pinTabMenu(pinned: pinned) {
+                                    store.pinnedTabs.toggle(scope: explorePinScope, id: "\(index)")
+                                    if !pinned { page = index }
+                                }
+                        }
                     }
-                    .mangaPill()
                 }
             }
         }
         .padding(.horizontal, Layout.gutter)
         .tvFocusSection()
     }
+    #endif
 
     @ViewBuilder private func content(_ info: MangaSourceInfo) -> some View {
         if info.explore.isEmpty {
@@ -344,13 +392,23 @@ struct MangaSourceBrowse: View {
                         MangaShelfRow(title: info.text(shelf.title), comics: shelf.comics, route: shelfRoute(shelf, info))
                     }
                 }
-                .task(id: page) { await loadShelves() }
+                .onDisappear { shelfPrepareTask?.cancel() }
+                .task(id: shelfKey(page)) { await loadShelves() }
             case "mixed":
-                MangaMixedPage(source: source, page: page).id(sourceID).id(page)
+                MangaMixedPage(source: source, page: page, keptID: shelfKey(page)).id(shelfKey(page))
             default:
-                MangaComicGrid(load: { cursor in try await MangaRuntime.shared.explore(source, page: page, cursor: cursor).page }, id: "\(source)-\(page)").id(sourceID).id(page)
+                MangaComicGrid(load: loadGrid, id: shelfKey(page), kept: keptGrids).id(shelfKey(page))
             }
         }
+    }
+
+    private func loadGrid(_ cursor: MangaCursor?) async throws -> MangaPage {
+        guard loadedSource == sourceID, !Task.isCancelled else { throw CancellationError() }
+        if cursor == nil, let firstPage {
+            self.firstPage = nil
+            return firstPage
+        }
+        return try await MangaRuntime.shared.explore(source, page: page, cursor: cursor).page
     }
 
     private func loadShelves() async {
@@ -358,28 +416,45 @@ struct MangaSourceBrowse: View {
         // A failed load records nothing, so Try Again still retries.
         guard !Task.isCancelled, loadedSource == sourceID else { return }
         let requested = page, request = UUID()
+        let key = shelfKey(requested)
         shelfFailure = nil
-        if loadedPage == requested {
+        if let kept = keptGrids.state(for: key)?.shelves {
+            shownShelves = (key, kept)
             shelfRequest = nil
             return
         }
+        shelfPrepareTask?.cancel(); shelfPrepareTask = nil
         shelfRequest = request
+        keptGrids.begin(key, request: request)
         func current() -> Bool {
-            !Task.isCancelled && shelfRequest == request && loadedSource == sourceID && page == requested
+            !Task.isCancelled && shelfRequest == request && loadedSource == sourceID && key == shelfKey(page)
+                && keptGrids.current(key, request: request)
         }
-        defer { if current() { shelfRequest = nil } }
+        defer {
+            if shelfRequest == request { shelfRequest = nil }
+            keptGrids.end(key, request: request)
+        }
         do {
             let result = try await MangaRuntime.shared.explore(source, page: requested, cursor: nil)
             guard current() else { return }
-            await MangaImages.shared.prepareCovers(source: source, urls: result.shelves.flatMap { $0.comics.map(\.cover) })
-            guard current() else { return }
-            shelves = result.shelves
-            loadedPage = requested
-        } catch {
+            // The shelves show now; their cover headers (one serial call per cover on a Tachiyomi
+            // source) are asked for behind them. The batch is promised before the titles publish, so a
+            // visible cover waits for it instead of racing it.
+            let urls = result.shelves.flatMap { $0.comics.map(\.cover) }
+            let sourceKey = source
+            let token = MangaImages.shared.expectCoverPreparation(source: sourceKey, urls: urls)
+            shelfPrepareTask = Task {
+                defer { MangaImages.shared.finishCoverPreparation(source: sourceKey, token: token) }
+                await MangaImages.shared.prepareCovers(source: sourceKey, urls: urls)
+            }
+            shownShelves = (key, result.shelves)
+            keptGrids.keep(.init(shelves: result.shelves), for: key, request: request)
+        } catch is CancellationError { return }
+        catch {
             guard current() else { return }
             // Not this page any more: going back to the page held before must fetch it again, not show
             // this failure as its shelves.
-            shelves = []; shelfFailure = (requested, error.mangaMessage); loadedPage = nil
+            shelfFailure = (requested, error.mangaMessage)
         }
     }
 }
@@ -388,17 +463,17 @@ struct MangaSourceBrowse: View {
 private struct MangaMixedPage: View {
     let source: String
     let page: Int
+    let keptID: String
     @State private var shelves: [MangaShelf] = []
+
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
             ForEach(shelves) { shelf in
                 MangaShelfRow(title: shelf.title, comics: shelf.comics, route: Route { AnyView(MangaShelfPage(title: shelf.title, comics: shelf.comics)) })
             }
-            MangaComicGrid(load: { cursor in
-                let result = try await MangaRuntime.shared.explore(source, page: page, cursor: cursor ?? .page(1))
-                if cursor == nil { await MainActor.run { shelves = result.shelves } }
-                return result.page
-            }, id: "\(source)-mixed-\(page)")
+            MangaComicGrid(mixed: { cursor in
+                try await MangaRuntime.shared.explore(source, page: page, cursor: cursor ?? .page(1))
+            }, id: keptID, shelves: $shelves, kept: .shared)
         }
     }
 }
@@ -468,7 +543,9 @@ struct MangaCategoriesView: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        do { info = try await MangaRuntime.shared.info(source) }
+        catch is CancellationError { return }
+        catch { failure = error.mangaMessage }
     }
 }
 
@@ -584,7 +661,9 @@ struct MangaCategoryComicsView: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        do { info = try await MangaRuntime.shared.info(source) }
+        catch is CancellationError { return }
+        catch { failure = error.mangaMessage }
         if values.isEmpty, let info { values = MangaOptionRows.defaults(info.categoryOptions) }
     }
 }
@@ -651,12 +730,53 @@ struct MangaRankingView: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        do { info = try await MangaRuntime.shared.info(source) }
+        catch is CancellationError { return }
+        catch { failure = error.mangaMessage }
         if option == nil, let info { option = orderedOptions(info).first?.value }
     }
 }
 
 // MARK: - Search
+
+/// A source that failed a search, and why.
+struct MangaSearchMiss: Identifiable {
+    /// The source's key.
+    let id: String
+    let name: String
+    let message: String
+}
+
+#if os(tvOS)
+/// Apple TV: the sources that failed a comic search and why. Each opens its settings, where one that wants an account
+/// signs in.
+private struct MangaSearchMissesView: View {
+    let query: String
+    let misses: [MangaSearchMiss]
+    var body: some View {
+        TVSettingsListPage(symbol: "exclamationmark.triangle", title: L10n.text("%lld sources didn't answer", misses.count), subtitle: "“\(query)”") {
+            TVSettingsColumns {
+                ForEach(misses) { miss in
+                    RouteLink { MangaSourceSettingsView(key: miss.id) } label: {
+                        HStack(spacing: 18) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(ContentText.display(miss.name)).font(.system(size: 29, weight: .medium)).lineLimit(1)
+                                Text(miss.message.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 23)).foregroundStyle(.secondary)
+                                    .lineLimit(2, reservesSpace: true)
+                            }
+                            Spacer(minLength: 16)
+                            Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold)).foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .glassRow()
+                }
+            }
+        }
+    }
+}
+#endif
 
 /// Searches every installed source and shows one combined list. Each card keeps its source name as its caption, so
 /// hits from different sources stay distinguishable; the sources are asked independently, so a slow or failing one
@@ -668,24 +788,39 @@ struct MangaSearchView: View {
     @State private var submitted = ""
     @State private var attempt = 0
     @State private var comics: [MangaComic] = []
-    @State private var failures: [(name: String, message: String)] = []
+    @State private var failures: [MangaSearchMiss] = []
     @State private var searched = 0
     @State private var total = 0
     @State private var loading = false
     @State private var loadedID: String?
     @State private var generation = 0
+    /// The search in flight, held so a new word (or clearing the field) cancels it at once instead of
+    /// whenever its next source happens to answer.
+    @State private var running: Task<Void, Never>?
 
+    #if os(tvOS)
+    private let searchSpacing: CGFloat = 36
+    #else
+    private let searchSpacing = Layout.sectionSpacing
+    #endif
     private var searchID: String { "\(submitted)|\(attempt)" }
     private var allFailed: Bool { total > 0 && searched >= total && comics.isEmpty && failures.count == total }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+            VStack(alignment: .leading, spacing: searchSpacing) {
                 #if os(tvOS)
                 let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !typed.isEmpty {
-                    SearchQueryButton(query: typed) { remember(typed); submit() }
-                        .padding(.horizontal, Layout.gutter)
+                    // How the search is going shares the word's line, so the covers come right under it.
+                    HStack(spacing: 20) {
+                        SearchQueryButton(query: typed) { remember(typed); submit() }
+                        Spacer(minLength: 24)
+                        if !submitted.isEmpty, !store.sources.isEmpty { searchState }
+                    }
+                    .frame(minHeight: 66)
+                    .padding(.horizontal, Layout.gutter)
+                    .tvFocusSection()
                 }
                 #endif
                 if submitted.isEmpty {
@@ -699,6 +834,7 @@ struct MangaSearchView: View {
                     EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                  message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                 } else {
+                    #if !os(tvOS)
                     if !failures.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             Label(L10n.text("Search failed"), systemImage: "exclamationmark.triangle")
@@ -709,6 +845,7 @@ struct MangaSearchView: View {
                         .padding(.horizontal, Layout.gutter)
                         .accessibilityIdentifier("manga.search.failures")
                     }
+                    #endif
                     if comics.isEmpty {
                         if loading {
                             VStack(spacing: 10) {
@@ -726,7 +863,7 @@ struct MangaSearchView: View {
                         }
                     } else {
                         LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                            ForEach(comics, id: \.identity) { comic in
+                            ForEach(comics, id: \.listID) { comic in
                                 MangaComicLink(comic: comic, showsSource: true)
                             }
                         }
@@ -744,6 +881,11 @@ struct MangaSearchView: View {
         .background { Backdrop() }
         .catalogSearchable(text: $query, prompt: L10n.text("Comic title or author"))
         .onSearchSubmit { submit(force: true) }
+        // Clearing the field usually never submits, so watch the text itself: a trimmed-empty query
+        // cancels the search and clears the page at once, not whenever a submit happens to follow.
+        .onChange(of: query) { _, text in
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { clearSearch() }
+        }
         #if os(tvOS)
         // The tvOS keyboard has no return key that submits: search as the text settles.
         .task(id: query) {
@@ -760,7 +902,22 @@ struct MangaSearchView: View {
             }
             #endif
             guard !submitted.isEmpty, !store.sources.isEmpty, loadedID != searchID else { return }
-            await search(keyword: submitted)
+            loadedID = searchID
+            comics = []; failures = []; searched = 0; total = store.sources.count; loading = true
+            // The replaced search is cancelled now, but not drained: generations share one
+            // `SearchWidths` lane (`MangaSearchLane`), so the two groups together never hold more
+            // runtimes than the width allows (#8116), and each place an old source frees goes to the
+            // latest word at once instead of waiting for the slowest old source to answer.
+            running?.cancel()
+            let keyword = submitted
+            let mine = generation
+            let task = Task { await search(keyword: keyword, mine: mine) }
+            running = task
+            await withTaskCancellationHandler {
+                await task.value
+            } onCancel: {
+                task.cancel()
+            }
         }
     }
 
@@ -768,14 +925,43 @@ struct MangaSearchView: View {
     /// settle timer calls this without `force`, so typing the same word does not keep restarting the search.
     private func submit(force: Bool = false) {
         let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return }
+        if key.isEmpty {
+            clearSearch()
+            return
+        }
         if force { remember(key) }
         if key == submitted {
-            if force { attempt += 1 }
+            if force {
+                generation += 1
+                running?.cancel()
+                attempt += 1
+            }
         } else {
+            generation += 1
+            running?.cancel()
             submitted = key; attempt = 0
         }
     }
+
+    #if os(tvOS)
+    /// At the end of the word's line: how far the search is, then how many sources failed, which opens their reasons. The
+    /// reasons used to stand over the covers under "Search failed", though other sources had answered (QA, 12-22).
+    @ViewBuilder private var searchState: some View {
+        if loading, !comics.isEmpty {
+            HStack(spacing: 14) {
+                ProgressView()
+                Text(L10n.text("Searching %@ of %@ sources", "\(searched)", "\(total)"))
+                    .font(.system(size: 25)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            }
+        } else if !loading, !failures.isEmpty {
+            RouteLink { MangaSearchMissesView(query: submitted, misses: failures) } label: {
+                Label(L10n.text("%lld sources didn't answer", failures.count), systemImage: "exclamationmark.triangle").lineLimit(1)
+            }
+            .glassPill()
+            .accessibilityIdentifier("manga.search.failures")
+        }
+    }
+    #endif
 
     private var history: [String] { SearchHistory.decode(historyData) }
 
@@ -796,63 +982,102 @@ struct MangaSearchView: View {
             .padding(.horizontal, Layout.gutter)
     }
 
-    private func retry() { attempt += 1 }
-
-    /// Asks each source on its own and publishes its answer as soon as it arrives. One source's failure is kept as a
-    /// message but never stops the others; the cards carry `sourceKey`, so one combined grid still says where a hit
-    /// came from. Returning from a detail page does not search again unless the words or the retry counter changed.
-    /// Sources are asked as many at a time as Global Search's JavaScript lane allows (`SearchWidths`): each one starts
-    /// its own script runtime, and asking ~150 at once ran an iPad out of memory (#8116).
-    private func search(keyword: String) async {
-        let sources = store.sources
+    private func retry() {
         generation += 1
-        let mine = generation
-        let id = searchID
-        comics = []; failures = []; searched = 0; total = sources.count; loading = true
-        loadedID = id
+        running?.cancel()
+        attempt += 1
+    }
+
+    /// Clearing the field clears the page, as Search This Source does: the old word's results do not
+    /// stay under an empty field, and its search stops now. Reached from the text changing (clearing
+    /// usually never submits) as well as from an empty submit.
+    private func clearSearch() {
+        guard !submitted.isEmpty else { return }
+        generation += 1
+        running?.cancel()
+        running = nil
+        submitted = ""; attempt = 0
+        comics = []; failures = []; searched = 0; total = 0; loading = false; loadedID = nil
+    }
+
+    /// A source yields its titles first, then prepares covers before taking another
+    /// source. The shared lane bounds both operations across replacement searches.
+    private func search(keyword: String, mine: Int) async {
+        guard !Task.isCancelled, generation == mine else { return }
+        let sources = store.sources
         defer { if generation == mine { loading = false } }
         let width = SearchWidths.width(.javascript)
-        await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>).self) { group in
+        await withTaskGroup(of: (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>)?.self) { group in
             var next = 0
+            var known = Set<MangaComic.ListID>()
             for source in sources.prefix(width) {
-                group.addTask { await Self.search(source, keyword: keyword) }
+                group.addTask { await Self.search(source, keyword: keyword, generation: mine, width: width) }
                 next += 1
             }
-            for await (source, result) in group {
-                if Task.isCancelled || generation != mine { group.cancelAll(); return }
+            for await result in group {
+                guard !Task.isCancelled, generation == mine else { group.cancelAll(); return }
+                if let (source, result) = result {
+                    searched += 1
+                    if searched >= total { loading = false }
+                    switch result {
+                    case .success(let found):
+                        let fresh = found.filter { known.insert($0.listID).inserted }
+                        if !fresh.isEmpty {
+                            let key = source.key, urls = fresh.map(\.cover)
+                            let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
+                            group.addTask {
+                                defer { MangaImages.shared.finishCoverPreparation(source: key, token: token) }
+                                await MangaImages.shared.prepareCovers(source: key, urls: urls, generation: mine, width: width)
+                                return nil
+                            }
+                            comics += fresh
+                            continue
+                        }
+                    case .failure(let failure): failures.append(MangaSearchMiss(id: source.key, name: source.name, message: failure.message))
+                    }
+                }
                 if next < sources.count {
                     let source = sources[next]
-                    group.addTask { await Self.search(source, keyword: keyword) }
+                    group.addTask { await Self.search(source, keyword: keyword, generation: mine, width: width) }
                     next += 1
-                }
-                searched += 1
-                switch result {
-                case .success(let found):
-                    let known = Set(comics.map(\.identity))
-                    comics.append(contentsOf: found.filter { !known.contains($0.identity) })
-                case .failure(let failure): failures.append((source.name, failure.message))
                 }
             }
         }
     }
 
-    private nonisolated static func search(_ source: MangaInstalledSource, keyword: String) async -> (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>) {
-        do {
-            // One runtime start for both calls: a runtime closed in between to make room would start again.
-            let comics = try await MangaRuntime.shared.holding(source.key) { () async throws -> [MangaComic] in
-                let info = try await MangaRuntime.shared.info(source.key)
-                guard info.canSearch else { return [] }
-                let page = try await MangaRuntime.shared.search(source.key, keyword: keyword,
-                    options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
-                if !page.comics.isEmpty {
-                    await MangaImages.shared.prepareCovers(source: source.key, urls: page.comics.map(\.cover))
-                }
-                return page.comics
-            }
-            return (source, .success(comics))
-        } catch {
-            return (source, .failure(MangaSearchFailure(message: error.mangaMessage)))
+    private nonisolated static func search(_ source: MangaInstalledSource, keyword: String, generation: Int,
+                                           width: Int) async -> (MangaInstalledSource, Result<[MangaComic], MangaSearchFailure>) {
+        // One place in the shared lane for info and search: that is the runtime
+        // the width bounds. A search replaced while queued never takes a place at all.
+        guard await MangaSearchLane.shared.acquire(generation: generation, width: width) else {
+            return (source, .success([]))
         }
+        let result: Result<[MangaComic], MangaSearchFailure>
+        if Task.isCancelled {
+            result = .success([])
+        } else {
+            do {
+                // One runtime start for both calls: a runtime closed in between to make room would start again.
+                let comics = try await MangaRuntime.shared.holding(source.key) { () async throws -> [MangaComic] in
+                    let info = try await MangaRuntime.shared.info(source.key)
+                    // Replaced while the info was loading: stop before searching or preparing covers
+                    // for a word nobody is looking at any more.
+                    try Task.checkCancellation()
+                    guard info.canSearch else { return [] }
+                    let page = try await MangaRuntime.shared.search(source.key, keyword: keyword,
+                        options: MangaOptionRows.defaults(info.searchOptions).map(Optional.some), cursor: nil)
+                    try Task.checkCancellation()
+                    return page.comics
+                }
+                result = .success(comics)
+            } catch is CancellationError {
+                result = .success([])
+            } catch {
+                result = .failure(MangaSearchFailure(message: error.mangaMessage))
+            }
+        }
+        await MangaSearchLane.shared.release()
+        return (source, result)
     }
 }
 
@@ -910,6 +1135,11 @@ struct MangaSourceSearchView: View {
             submitted = query.trimmingCharacters(in: .whitespacesAndNewlines)
             remember(submitted)
         }
+        // Clearing the field usually never submits: a trimmed-empty query drops the results (and with
+        // them their load) at once, instead of leaving the old word's page under an empty field.
+        .onChange(of: query) { _, text in
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { submitted = "" }
+        }
         #if os(tvOS)
         // The tvOS keyboard has no return key that submits: search as the text settles.
         .task(id: query) {
@@ -951,7 +1181,9 @@ struct MangaSourceResults: View {
 
     private func load() async {
         failure = nil
-        do { info = try await MangaRuntime.shared.info(source) } catch { failure = error.mangaMessage }
+        do { info = try await MangaRuntime.shared.info(source) }
+        catch is CancellationError { return }
+        catch { failure = error.mangaMessage }
         if values.isEmpty, let info { values = MangaOptionRows.defaults(info.searchOptions) }
     }
 }

@@ -359,7 +359,7 @@ struct GlobalSearchView: View {
             .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
             // Turning exact on filters this keyword again, even if its other results were revealed (#7032).
             .onChange(of: exactTitles) { _, exact in if exact { othersShownFor = nil } }
-            .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
+            .tvFullScreen(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear { if let config = store.subscription { model.resumeSuspended(config: config) } }
             // The keyboard's screen covers the page without leaving it, so a running search goes on under it.
             .onDisappear { if !entering { endVisible = false; model.suspend() } }
@@ -419,7 +419,7 @@ struct GlobalSearchView: View {
             .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
             // Turning exact on filters this keyword again, even if its other results were revealed (#7032).
             .onChange(of: exactTitles) { _, exact in if exact { othersShownFor = nil } }
-            .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
+            .tvFullScreen(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear {
                 // Not on iPhone and iPad: the keyboard would cover the tab bar, and a tab's root page has no back
                 // button, so there would be no way to leave without searching.
@@ -1813,7 +1813,7 @@ struct RecommendationsView: View {
         forceRefresh = true; revision += 1
         guard rails, let loadedSite = model.site else { return }
         let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
-        for item in model.categories.prefix(4) { WatchNowRows.shared.load(category: item.id, client: client, force: true) }
+        for item in model.categories.prefix(4) { store.watchNowLayout.categoryRows.load(category: item, client: client, force: true) }
     }
 
     /// Opens the Sources page to choose the source from, as on every platform; choosing comes back here.
@@ -2023,7 +2023,7 @@ struct RecommendationsView: View {
             .task(id: "\(model.site?.key ?? "")|" + model.categories.prefix(4).map(\.id).joined(separator: ",")) {
                 guard let loadedSite = model.site else { return }
                 let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
-                for item in model.categories.prefix(4) { WatchNowRows.shared.load(category: item.id, client: client) }
+                for item in model.categories.prefix(4) { store.watchNowLayout.categoryRows.load(category: item, client: client) }
             }
             if let error = model.error {
                 HStack(spacing: 24) {
@@ -2052,7 +2052,7 @@ struct RecommendationsView: View {
                         .foregroundStyle(.secondary).padding(.horizontal, DiscoverLayout.gutter)
                 }
                 ForEach(model.categories.prefix(4)) { item in
-                    WatchNowTVCategoryRail(title: item.name, category: item.id, client: client, seeAll: sitePage(loadedSite, category: item))
+                    WatchNowTVCategoryRail(title: item.name, category: item, client: client, seeAll: sitePage(loadedSite, category: item))
                 }
 
             } else if model.busy {
@@ -2089,7 +2089,7 @@ struct RecommendationsView: View {
             .task(id: "\(model.site?.key ?? "")|" + model.categories.prefix(4).map(\.id).joined(separator: ",")) {
                 guard let loadedSite = model.site else { return }
                 let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
-                for item in model.categories.prefix(4) { WatchNowRows.shared.load(category: item.id, client: client) }
+                for item in model.categories.prefix(4) { store.watchNowLayout.categoryRows.load(category: item, client: client) }
             }
             if let error = model.error {
                 VStack(alignment: .leading, spacing: 10) {
@@ -2120,7 +2120,7 @@ struct RecommendationsView: View {
                         .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, DiscoverLayout.gutter)
                 }
                 ForEach(model.categories.prefix(4)) { item in
-                    WatchNowPhoneCategoryRail(title: item.name, category: item.id, client: client, seeAll: sitePage(loadedSite, category: item))
+                    WatchNowPhoneCategoryRail(title: item.name, category: item, client: client, seeAll: sitePage(loadedSite, category: item))
                 }
             } else if model.busy {
                 WatchNowPhoneSkeletonRow().padding(.top, -16)

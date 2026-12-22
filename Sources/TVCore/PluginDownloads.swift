@@ -4,9 +4,24 @@ import Foundation
 /// response's declared length and the streamed bytes on the same, larger ceiling.
 private let pluginSizeLimit = 50_000_000
 
+/// The check sees the newly downloaded script without publishing it to other requests.
+public actor ImportScript {
+    private var script: (URL, Data)?
+    public init() {}
+    func stage(_ data: Data, for url: URL) { script = (url, data) }
+
+    public func probe(_ operation: @Sendable () async -> SubscriptionImportCheck.Report) async -> SubscriptionImportCheck.Report {
+        await PluginDownloads.$preview.withValue(script) { await operation() }
+    }
+
+    public func accept() async {
+        if let (url, data) = script { await PluginDownloads.shared.store(data, for: url) }
+    }
+}
+
 /// Coalesces downloads and reuses verified disk artifacts across app launches.
-/// SHA-256 is computed locally; expiration triggers HTTP revalidation.
 actor PluginDownloads {
+    @TaskLocal static var preview: (URL, Data)?
     static let shared = PluginDownloads(directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("com.tvbox.yingxia/PluginDownloads", isDirectory: true))
     typealias Update = @Sendable (PluginPreparation.Stage, Int64, Int64?) -> Void
     private struct Cached {
@@ -51,6 +66,7 @@ actor PluginDownloads {
     }
 
     func data(at url: URL, http: HTTPClient, progress: Update? = nil) async throws -> Data {
+        if let (address, data) = Self.preview, address == url { return data }
         if let data = try ImportedFiles.data(at: url) { return data }
         // `yingxia serve` (DeveloperServer): the developer's files change at any moment, so they are never reused.
         if DeveloperServer.shared.reports(url) { return try await download(url, http: http, key: nil, stored: nil, declared: nil) }
@@ -89,7 +105,7 @@ actor PluginDownloads {
     /// The viewer just added the script at `url` again, and this is what came down for it: it is the plugin from now on.
     /// Without this, the next request ran the older stored copy first and only refreshed it for the time after (#1431).
     func store(_ data: Data, for url: URL) {
-        guard ImportedFiles.file(for: url) == nil else { return }
+        guard !Task.isCancelled, ImportedFiles.file(for: url) == nil else { return }
         let meta = Metadata(sha256: PluginChecksum.sha256(data), etag: nil, modified: nil, expires: Date().addingTimeInterval(lifetime))
         save(data, metadata: meta, url: url)
         cached[url] = Cached(data: data, expires: meta.expires, used: Date(), md5: PluginChecksum.md5(data))

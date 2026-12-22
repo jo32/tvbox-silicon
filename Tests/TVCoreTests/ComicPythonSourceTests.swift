@@ -158,3 +158,48 @@ import Testing
     #expect(home.message == "Network request failed: timed out")
     #expect(home.info.categoryParts.first?.categories == ["全部"])
 }
+
+#if os(macOS)
+@Test func comicPythonProcessesTrimWhenOneProxyStopsWithoutAnotherRequest() async throws {
+    let pool = ComicPythonHost()
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let executable = root.appendingPathComponent("python/bin/python3")
+    try files.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+    // A local host that stays alive until the app closes its input.
+    try "#!/bin/sh\nread line\n".write(to: executable, atomically: true, encoding: .utf8)
+    try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+    var processes: [LocalJarProcess] = []
+    defer {
+        for process in processes { process.stop() }
+        try? files.removeItem(at: root)
+    }
+    for index in 0..<5 {
+        let job = root.appendingPathComponent(String(index))
+        try files.createDirectory(at: job, withIntermediateDirectories: true)
+        try Data().write(to: job.appendingPathComponent("proxy-serving"))
+        let process = try LocalJarProcess(host: root, job: job, request: job, cacheRoot: root,
+                                          profile: job, context: "pool test", runtime: .python)
+        processes.append(process)
+        await pool.track(process, for: .init(key: String(index), script: ""))
+    }
+    #expect(processes.allSatisfy { $0.isRunning })
+    try files.removeItem(at: root.appendingPathComponent("2/proxy-serving"))
+    for _ in 0..<80 where processes[2].isRunning { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(processes.map(\.isRunning) == [true, true, false, true, true])
+}
+#endif
+
+@Test func comicHostFailuresAreLocalizedBesideCategories() throws {
+    for code in ["source_network", "script_error"] {
+        let failure: [String: JSONValue] = ["errorCode": .string(code), "error": .string("ValueError"), "host": .string("example.org")]
+        let value = try ComicPythonHost.result([
+            "result": .string(#"{"class":[{"type_id":"1","type_name":"All"}],"list":[]}"#),
+            "comicFailure": .object(failure)
+        ])
+        let home = ComicPythonSource.home(value, key: "s", name: "S")
+        #expect(home.info.categoryParts.first?.categories == ["All"])
+        #expect(home.message == (code == "source_network" ? PluginFailure.message(failure)
+            : L10n.text("The plugin runtime could not complete this request. Try again or use another source.")))
+    }
+}

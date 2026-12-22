@@ -188,6 +188,16 @@ struct FestivalPage: View {
         _motion = State(initialValue: FestivalMotion(style: festival.weatherStyle ?? festival.style))
     }
 
+    private func overlay(size: CGSize, heroHeight: CGFloat) -> FestivalFeed.Media? {
+        let upright = size.height > size.width
+        #if os(macOS)
+        // Switch back to the shallower artwork when a wide window leaves too little room for the greeting.
+        if !upright, let mac = festival.scene?.overlayMac, let aspect = mac.aspect,
+           size.width / CGFloat(aspect) <= heroHeight - 180 { return mac }
+        #endif
+        return festival.scene?.overlay(upright: upright)
+    }
+
     private var heroes: [FestivalFeed.Hero] { festival.heroes ?? [] }
     private var animates: Bool { !reduceMotion && !scenePhase.hidesApp }
     /// The page's clips play: it's on screen and the app in front.
@@ -211,7 +221,7 @@ struct FestivalPage: View {
                             .frame(width: width, height: heroHeight)
                             // The holiday's ornaments hang in over the hero and scroll away with it.
                             .overlay(alignment: .top) {
-                                if let overlay = festival.scene?.overlay(upright: proxy.size.height > width) {
+                                if let overlay = overlay(size: proxy.size, heroHeight: heroHeight) {
                                     FestivalOverlay(media: overlay, width: width, maxHeight: heroHeight, playing: playing, animates: animates)
                                 }
                             }
@@ -233,6 +243,10 @@ struct FestivalPage: View {
                 })
                 .scrollIndicators(.hidden)
             }
+            #if os(macOS)
+            // Extend the content inside GeometryReader under the window toolbar as well.
+            .ignoresSafeArea(edges: .top)
+            #endif
             // The clip for the hero's shape: an upright one on a phone held upright.
             .task(id: hero?.video(upright: heroHeight > width)) { await player.load(hero?.video(upright: heroHeight > width)) }
         }
@@ -284,6 +298,12 @@ private struct FestivalRows: View {
     var body: some View {
         let offers = festivals.offers(festival)
         VStack(alignment: .leading, spacing: 30) {
+            if let invite = festival.telegramInvite {
+                FestivalTelegramInvite(invite: invite)
+                    .accessibilityIdentifier("festival.telegramInvite")
+                    .padding(.horizontal, DiscoverLayout.gutter)
+                    .tvFocusSection()
+            }
             if let picks = festival.picks, !picks.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     FestivalHeader(title: L10n.text("Holiday Picks"))
@@ -535,5 +555,68 @@ struct HolidayThemesGroup: View {
 
     private var footer: String {
         L10n.text("For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now.")
+    }
+}
+
+/// The whole invitation opens the same Telegram group as Settings.
+private struct FestivalTelegramInvite: View {
+    let invite: FestivalFeed.TelegramInvite
+    private let red = Color(red: 0.65, green: 0.09, blue: 0.14)
+    #if os(macOS)
+    private let panel = Color.black.opacity(0.28)
+    private let heading = Color.white
+    private let caption = Color.white.opacity(0.87)
+    #else
+    private let panel = Color(red: 1, green: 0.94, blue: 0.8)
+    private var heading: Color { red }
+    private let caption = Color(red: 0.08, green: 0.32, blue: 0.23)
+    #endif
+
+    var body: some View {
+        #if os(tvOS)
+        RouteLink { TelegramGroupView() } label: { card }
+            .tileButton()
+        #else
+        Link(destination: Support.telegram) { card }
+            .buttonStyle(.plain)
+        #endif
+    }
+
+    private var card: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                invitation.fixedSize(horizontal: true, vertical: true)
+                Spacer(minLength: 0)
+                gift
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                invitation
+                gift
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .background(panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var invitation: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(invite.title.text()).font(.headline).foregroundStyle(heading)
+            Text(invite.message.text()).font(.subheadline).foregroundStyle(caption)
+        }
+    }
+
+    private var gift: some View {
+        Label(invite.action.text(), systemImage: "gift.fill")
+            .font(.subheadline.bold())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .background(red, in: Capsule())
     }
 }

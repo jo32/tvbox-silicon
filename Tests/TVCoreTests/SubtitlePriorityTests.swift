@@ -10,6 +10,8 @@ struct SubtitlePriorityTests {
     private let bilingualTraditional = "Hello there, how are you?\n這個時候你還沒來。\nWe said we would meet him.\n我們說過了，你會見到他的。\n"
 
     @Test func tracksAreClassifiedByTitleLanguageAndLines() {
+        #expect(SubtitlePriority.classify(.init(language: nil, title: "CHS")) == .simplifiedChinese)
+        #expect(SubtitlePriority.classify(.init(language: nil, title: "CHT")) == .traditionalChinese)
         // Language tags alone.
         #expect(SubtitlePriority.classify(.init(language: "en", title: "English")) == .english)
         #expect(SubtitlePriority.classify(.init(language: "zh-Hans", title: nil)) == .simplifiedChinese)
@@ -82,14 +84,14 @@ struct SubtitlePriorityTests {
             .init(kind: .bilingualSimplified, enabled: true),
             .init(kind: .simplifiedChinese, enabled: false),
         ])
-        mine.save(defaults)
+        defaults.set(try JSONEncoder().encode(mine), forKey: SubtitlePriorityList.key)
         #expect(SubtitlePriorityList.isSaved(defaults))
         let loaded = try #require(SubtitlePriorityList.automatic(defaults))
         #expect(loaded.wanted == [.traditionalChinese, .bilingualSimplified])
         #expect(loaded.items.prefix(3).map(\.kind) == [.traditionalChinese, .bilingualSimplified, .simplifiedChinese])
         // Kinds it never saved join the list unticked.
         #expect(loaded.items.contains { $0.kind == .english && !$0.enabled })
-        SubtitlePriorityList.reset(defaults)
+        defaults.removeObject(forKey: SubtitlePriorityList.key)
         #expect(!SubtitlePriorityList.isSaved(defaults))
         #expect(SubtitlePriorityList.automatic(defaults) == nil)
     }

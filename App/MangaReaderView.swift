@@ -1,10 +1,3 @@
-#if !os(tvOS)
-import ImageIO
-import UniformTypeIdentifiers
-#endif
-#if os(iOS)
-import Photos
-#endif
 import SwiftUI
 import TVCore
 
@@ -63,7 +56,7 @@ import TVCore
     @ObservationIgnored var targetFromEnd = false
     /// Pages decoded for the paged reader, the latest last: a page turned to shows at once rather than its placeholder
     /// for a moment, which flashed on every turn (#1280). A few pages, and at most `decodedBytes`.
-    typealias DecodedPage = (key: String, chapter: Int, page: Int, image: CGImage, enhanced: Bool)
+    typealias DecodedPage = (key: String, chapter: Int, page: Int, image: CGImage, stage: MangaEnhancementQueue.Stage)
     @ObservationIgnored private var decoded: [DecodedPage] = []
     private static let decodedBytes = 160 << 20, decodedCount = 10
     /// Prefetch tasks by the page and decode they are for: turning keeps the ones still around and cancels
@@ -114,7 +107,8 @@ import TVCore
             save(force: true)
             prefetch()
             precacheNextChapter(after: chapter)
-        } catch {
+        } catch is CancellationError { return }
+        catch {
             guard mine == generation else { return }
             failure = error.mangaMessage
             failedOpen = (chapter, page)
@@ -289,7 +283,7 @@ import TVCore
                     // Upscaled ahead too (Upscale Pages), so a page turned to is already sharp.
                     if let better = await MangaPageEnhancer.shared.enhance(page.image, width: width, tag: tag),
                        !Task.isCancelled, tag == MangaPageUpscaling.cacheTag {
-                        keepDecoded(better, enhanced: true, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
+                        keepDecoded(better.image, stage: better.stage, url: url, chapter: chapter, page: pageIndex, width: width, part: part, trim: trim)
                     }
                 }
             }
@@ -373,10 +367,10 @@ import TVCore
         return decoded.last { $0.key == key }
     }
 
-    func keepDecoded(_ image: CGImage, enhanced: Bool = false, url: String, chapter: Int, page: Int, width: CGFloat, part: MangaPiece.Part, trim: Bool) {
+    func keepDecoded(_ image: CGImage, stage: MangaEnhancementQueue.Stage = .original, url: String, chapter: Int, page: Int, width: CGFloat, part: MangaPiece.Part, trim: Bool) {
         let key = Self.decodedKey(url, width, part, trim)
         decoded.removeAll { $0.key == key }
-        decoded.append((key, chapter, page, image, enhanced))
+        decoded.append((key, chapter, page, image, stage))
         var bytes = decoded.reduce(0) { $0 + $1.image.bytesPerRow * $1.image.height }
         while decoded.count > 1, decoded.count > Self.decodedCount || bytes > Self.decodedBytes {
             // Farthest from the page on screen goes first, the oldest of those: prefetching both ways,
@@ -506,9 +500,6 @@ struct MangaReaderView: View {
     @State private var model: MangaReaderModel
     @State private var chrome = true
     @State private var showsChapters = false
-    #if !os(tvOS)
-    @State private var pageSaver = MangaPageSaver()
-    #endif
     /// A chapter has been opening for over a second while another is on screen.
     @State private var slowOpen = false
     @Environment(\.dismiss) private var dismiss
@@ -577,21 +568,7 @@ struct MangaReaderView: View {
                     .padding(.bottom, chrome ? 76 : 28)
                     .allowsHitTesting(false)
             }
-            #if !os(tvOS)
-            if let message = pageSaver.message {
-                Text(message).font(.footnote.weight(.medium)).foregroundStyle(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .glassSurface(MangaReaderChrome.glass, in: Capsule())
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, chrome ? 76 : 28)
-                    .allowsHitTesting(false)
-            }
-            #endif
-            #if os(tvOS)
             MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close)
-            #else
-            MangaReaderChrome(model: model, visible: chrome, showsChapters: $showsChapters, close: close, pageSaver: pageSaver)
-            #endif
         }
         .subtitleTranslation(active: model.translation.needsSession)
         .environment(\.colorScheme, .dark)
@@ -637,6 +614,7 @@ struct MangaReaderView: View {
         .task { await MangaQA.translate(model) }
         #endif
         .environment(\.mangaToggleChrome, MangaChromeToggle { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } })
+        .environment(\.mangaChromeShown, chrome)
     }
 
     @ViewBuilder private var pages: some View {
@@ -653,7 +631,11 @@ struct MangaReaderView: View {
 }
 
 struct MangaChromeToggle { let toggle: () -> Void; func callAsFunction() { toggle() } }
-extension EnvironmentValues { @Entry var mangaToggleChrome: MangaChromeToggle? = nil }
+extension EnvironmentValues {
+    @Entry var mangaToggleChrome: MangaChromeToggle? = nil
+    /// The controls are up: on Apple TV the remote moves among them rather than turning pages.
+    @Entry var mangaChromeShown = false
+}
 
 // MARK: - One page
 
@@ -734,11 +716,11 @@ struct MangaPageImage: View {
     }
 
     /// A page smaller than it shows, upscaled with the reader's choice (Upscale Pages): shown as it is first, then sharp.
-    private func upscale(_ shown: CGImage, tag: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
-        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width, tag: tag),
+    private func upscale(_ shown: CGImage, stage: MangaEnhancementQueue.Stage = .original, tag: String, width: CGFloat, part: MangaPiece.Part, trim: Bool) async {
+        guard let better = await MangaPageEnhancer.shared.enhance(shown, width: width, tag: tag, stage: stage, foreground: true),
               !Task.isCancelled, tag == MangaPageUpscaling.cacheTag else { return }
-        if fitsScreen { model.keepDecoded(better, enhanced: true, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
-        image = better
+        if fitsScreen { model.keepDecoded(better.image, stage: better.stage, url: url, chapter: chapter, page: index, width: width, part: part, trim: trim) }
+        image = better.image
     }
 
     private func load() async {
@@ -747,9 +729,8 @@ struct MangaPageImage: View {
         let width = pixelWidth, part = part, trim = trim, key = model.renderKey(url)
         if fitsScreen, let decoded = model.decodedPage(url, width: width, part: part, trim: trim) {
             image = decoded.image
-            guard !decoded.enhanced else { return }
             // Turned to while it was still being upscaled ahead: it waits for that run (`enhance` shares it).
-            await upscale(decoded.image, tag: tag, width: width, part: part, trim: trim)
+            await upscale(decoded.image, stage: decoded.stage, tag: tag, width: width, part: part, trim: trim)
             return
         }
         do {
@@ -962,16 +943,16 @@ struct MangaVerticalReader: View {
                 }
                 #endif
             }
-            .task(id: "\(model.autoAdvance)-\(store.autoAdvancePagesPerMinute)") {
-                guard model.autoAdvance else { return }
-                while !Task.isCancelled, model.autoAdvance {
+            .task(id: advanceInterval) {
+                guard let duration = advanceInterval else { return }
+                while !Task.isCancelled, advanceInterval == duration {
                     var next = nextPage(after: model.position)
                     if next == nil {
                         await model.loadNext()
+                        guard !Task.isCancelled, advanceInterval == duration else { return }
                         next = nextPage(after: model.position)
                     }
                     if let next {
-                        let duration = 60 / store.autoAdvancePagesPerMinute
                         withAnimation(.linear(duration: duration)) { reader.scrollTo(next, anchor: .top) }
                         do { try await Task.sleep(for: .seconds(duration)) } catch { return }
                     } else if !model.loadingNext {
@@ -983,6 +964,10 @@ struct MangaVerticalReader: View {
                 }
             }
         }
+    }
+
+    private var advanceInterval: TimeInterval? {
+        MangaAutoAdvance.interval(enabled: model.autoAdvance, opening: model.opening, pagesPerMinute: store.autoAdvancePagesPerMinute)
     }
 
     private func nextPage(after position: MangaReaderModel.Position) -> MangaReaderModel.Position? {
@@ -1039,6 +1024,7 @@ struct MangaPagedReader: View {
     @State private var piece: MangaPiece
     #if os(tvOS)
     @FocusState private var focused: Bool
+    @Environment(\.mangaChromeShown) private var chromeShown
     #endif
 
     init(model: MangaReaderModel) {
@@ -1122,8 +1108,11 @@ struct MangaPagedReader: View {
                 .onKeyPress(.rightArrow) { turn(rtl ? -1 : 1, screens); return .handled }
                 .onKeyPress(.space) { turn(1, screens); return .handled }
                 #else
-                .focusable().focused($focused)
-                .onAppear { focused = true }
+                // Only while the controls are hidden: with them up the remote moves among their buttons, as in the novel
+                // reader. The page kept focus before, so every press turned a page and the buttons could never be reached.
+                .focusable(!chromeShown).focused($focused)
+                .onAppear { focused = !chromeShown }
+                .onChange(of: chromeShown) { _, shown in if !shown { focused = true } }
                 .onMoveCommand { direction in
                     // Left is the previous page and Right the next in every reading mode, as on any TV list: pages fade
                     // here rather than slide, and a remote's Left going forward in right-to-left comics read as backwards.
@@ -1523,8 +1512,9 @@ private struct MangaReaderChrome: View {
     @Binding var showsChapters: Bool
     let close: () -> Void
     #if !os(tvOS)
-    var pageSaver = MangaPageSaver()
     @State private var adjustingPage = false
+    #else
+    @FocusState private var playFocused: Bool
     #endif
 
     var body: some View {
@@ -1534,6 +1524,14 @@ private struct MangaReaderChrome: View {
             bottom
         }
         .opacity(visible ? 1 : 0)
+        #if os(tvOS)
+        // Hidden controls take no focus, so a press while reading turns the page; shown, they start at Play.
+        .disabled(!visible)
+        .onChange(of: visible, initial: true) { _, shown in
+            guard shown else { return }
+            Task { try? await Task.sleep(for: .milliseconds(80)); playFocused = true }
+        }
+        #endif
         // 淡出時不關 hit testing：opacity 0 本來就不接收觸控，但在 iOS 17 上把整塊視圖設為不接收觸控
         // 會關掉從其中按鈕開啟的選單，所以首次點右上方 icon 看似沒反應（播放器 #1449 的同一個問題）。
         .animation(.smooth(duration: 0.2), value: visible)
@@ -1583,10 +1581,6 @@ private struct MangaReaderChrome: View {
                 }
                 Section { MangaPageOptions(model: model) { adjustingPage = true } }
                 if !model.single { Section { MangaBookmarkToggle(model: model) } }
-                Section {
-                    Button(L10n.text("Save Page"), menuIcon: "square.and.arrow.down") { pageSaver.save(model) }
-                        .disabled(pageSaver.busy || !model.currentPages.indices.contains(model.position.page))
-                }
                 Menu {
                     if MangaPageUpscaling.available { MangaPageUpscalingPicker().pickerStyle(.inline) }
                     else { MangaMosaicSmoothingToggle() }
@@ -1643,11 +1637,9 @@ private struct MangaReaderChrome: View {
         let page = min(model.position.page + 1, count)
         let track: CGFloat = 420
         return HStack(spacing: 24) {
-            Button { model.autoAdvance.toggle() } label: {
-                Image(systemName: model.autoAdvance ? "pause.fill" : "play.fill")
-                    .font(.system(size: 24, weight: .semibold)).frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
+            Button { model.autoAdvance.toggle() } label: { Image(systemName: model.autoAdvance ? "pause.fill" : "play.fill") }
+            .buttonStyle(NovelRoundButtonStyle())
+            .focused($playFocused)
             .accessibilityLabel(L10n.text(model.autoAdvance ? "Pause Automatic Reading" : "Start Automatic Reading"))
             MangaReaderSpeedControl()
             // Fills from the left in every reading mode, as progress bars do on the TV: filled from the right for
@@ -1657,7 +1649,9 @@ private struct MangaReaderChrome: View {
                 .overlay(alignment: .leading) {
                     Capsule().fill(.white).frame(width: max(track * CGFloat(page) / CGFloat(count), 8), height: 8)
                 }
-            Text("\(page) / \(count)").font(.system(size: 26, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+            // A fixed slot as wide as the longest count, so the bar doesn't move as the pages go by.
+            Text("\(page) / \(count)").font(.system(size: 29, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                .frame(minWidth: CGFloat(String(count).count * 2 + 3) * 17, alignment: .trailing)
         }
         .padding(.horizontal, 32).padding(.vertical, 18)
         .glassSurface(MangaReaderChrome.glass, in: Capsule())
@@ -1735,18 +1729,16 @@ private struct MangaReaderSpeedControl: View {
 
     var body: some View {
         #if os(tvOS)
-        HStack(spacing: 8) {
-            Button { store.autoAdvancePagesPerMinute = max(2, store.autoAdvancePagesPerMinute - 1) } label: {
-                Image(systemName: "minus").frame(width: 44, height: 44)
-            }
-            .accessibilityLabel(L10n.text("Decrease Reading Speed"))
+        HStack(spacing: 16) {
+            Button { store.autoAdvancePagesPerMinute = max(2, store.autoAdvancePagesPerMinute - 1) } label: { Image(systemName: "minus") }
+                .buttonStyle(NovelRoundButtonStyle())
+                .accessibilityLabel(L10n.text("Decrease Reading Speed"))
             Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
-                .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
+                .font(.system(size: 26, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
                 .fixedSize()
-            Button { store.autoAdvancePagesPerMinute = min(20, store.autoAdvancePagesPerMinute + 1) } label: {
-                Image(systemName: "plus").frame(width: 44, height: 44)
-            }
-            .accessibilityLabel(L10n.text("Increase Reading Speed"))
+            Button { store.autoAdvancePagesPerMinute = min(20, store.autoAdvancePagesPerMinute + 1) } label: { Image(systemName: "plus") }
+                .buttonStyle(NovelRoundButtonStyle())
+                .accessibilityLabel(L10n.text("Increase Reading Speed"))
         }
         #else
         Button { showsSpeed = true } label: {
@@ -1966,125 +1958,5 @@ private struct ReaderWindowProbe: NSViewRepresentable {
             for kind in Self.kinds { window?.standardWindowButton(kind)?.isHidden = !shown }
         }
     }
-}
-#endif
-
-#if !os(tvOS)
-/// Save Page in the reader's menu (#7033, #7058): the page on screen, to Photos on iPhone and iPad and to the
-/// Pictures folder on the Mac, the way the player's Save Frame keeps a frame. The page's own bytes are kept
-/// as they came from the source — not the screen, so the controls, trimming, tint and translation stay out
-/// of it — except a format Photos won't take (WebP, say), which is decoded and written as JPEG instead.
-/// There is no Photos library to add to on Apple TV, and the reader's menu is already hidden there.
-@MainActor @Observable final class MangaPageSaver {
-    private(set) var busy = false
-    /// Said over the page for a moment.
-    private(set) var message: String?
-    @ObservationIgnored private var clearTask: Task<Void, Never>?
-
-    func save(_ model: MangaReaderModel) {
-        let pages = model.currentPages, page = model.position.page, chapter = model.position.chapter
-        guard !busy, pages.indices.contains(page) else { return }
-        busy = true
-        let url = pages[page]
-        let name = Self.fileName(comic: model.comic.title, chapter: model.title(chapter), page: page + 1)
-        Task {
-            var result = L10n.text("Couldn't save this page")
-            if let data = try? await model.pageData(url, chapter: chapter),
-               let kept = await Task.detached(priority: .userInitiated, operation: { Self.kept(data) }).value {
-                result = await Self.keep(kept.data, named: name + "." + kept.type)
-            }
-            busy = false
-            show(result)
-        }
-    }
-
-    private func show(_ result: String) {
-        withAnimation(.easeOut(duration: 0.2)) { message = result }
-        clearTask?.cancel()
-        clearTask = Task {
-            try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.3)) { message = nil }
-        }
-    }
-
-    /// The page's bytes and their file type: as they came for JPEG, PNG, GIF and HEIC, which Photos takes,
-    /// and a JPEG re-encode of the decoded page for anything else.
-    nonisolated private static func kept(_ data: Data) -> (data: Data, type: String)? {
-        if let type = sniffed(data) { return (data, type) }
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        let output = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
-        return CGImageDestinationFinalize(destination) ? (output as Data, "jpg") : nil
-    }
-
-    nonisolated private static func sniffed(_ data: Data) -> String? {
-        let head = [UInt8](data.prefix(12))
-        func has(_ bytes: [UInt8], at offset: Int = 0) -> Bool {
-            head.count >= offset + bytes.count && Array(head[offset..<(offset + bytes.count)]) == bytes
-        }
-        if has([0xFF, 0xD8, 0xFF]) { return "jpg" }
-        if has([0x89, 0x50, 0x4E, 0x47]) { return "png" }
-        if has([0x47, 0x49, 0x46, 0x38]) { return "gif" }
-        // An ISO-BMFF box: the brand says whether it is HEIC/HEIF, which Photos takes, or AVIF, which it may not.
-        if has([0x66, 0x74, 0x79, 0x70], at: 4) {
-            let brand = String(bytes: head[8..<12], encoding: .ascii) ?? ""
-            if ["heic", "heix", "hevc", "mif1", "mif2", "msf1"].contains(brand) { return "heic" }
-        }
-        return nil
-    }
-
-    /// `Title Chapter p3`: the comic, its chapter when it has one, and the page.
-    private static func fileName(comic: String, chapter: String, page: Int) -> String {
-        let parts = [comic, chapter].map {
-            $0.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ")
-                .trimmingCharacters(in: .whitespaces)
-        }.filter { !$0.isEmpty }
-        return (parts.isEmpty ? "Yingxia" : parts.joined(separator: " ")) + " p\(page)"
-    }
-
-    #if os(iOS)
-    private static func keep(_ data: Data, named name: String) async -> String {
-        let access = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard access == .authorized || access == .limited else {
-            return L10n.text("Allow Yingxia to add photos in Settings, then try again.")
-        }
-        do {
-            try await addToPhotos(data, named: name)
-            return L10n.text("Saved to Photos")
-        } catch {
-            return L10n.text("Couldn't save this page")
-        }
-    }
-
-    /// Photos runs the change on its own queue: the closure must not belong to the main actor.
-    nonisolated private static func addToPhotos(_ data: Data, named name: String) async throws {
-        try await PHPhotoLibrary.shared().performChanges {
-            let options = PHAssetResourceCreationOptions()
-            options.originalFilename = name
-            PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: options)
-        }
-    }
-    #else
-    private static func keep(_ data: Data, named name: String) async -> String {
-        guard let folder = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first else {
-            return L10n.text("Couldn't save this page")
-        }
-        var url = folder.appending(path: name)
-        let stem = url.deletingPathExtension().lastPathComponent, type = url.pathExtension
-        var copy = 2
-        while FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
-            url = folder.appending(path: "\(stem) \(copy).\(type)"); copy += 1
-        }
-        do {
-            try data.write(to: url, options: .atomic)
-            return L10n.text("Saved to Pictures")
-        } catch {
-            return L10n.text("Couldn't save this page")
-        }
-    }
-    #endif
 }
 #endif

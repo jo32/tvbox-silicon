@@ -23,3 +23,15 @@ import Testing
     kept.remove(kept.libraries[0])
     #expect(kept.libraries.isEmpty)
 }
+
+@MainActor @Test func cloudComicLibrariesStayInTheirProfile() {
+    let main = UUID().uuidString, other = UUID().uuidString
+    let first = UserDefaults(suiteName: main)!, second = UserDefaults(suiteName: other)!
+    defer { first.removePersistentDomain(forName: main); second.removePersistentDomain(forName: other) }
+    CloudComicLibraries(defaults: first).toggle(drive: .uc, folder: "1", name: "Main")
+    let switched = CloudComicLibraries(defaults: second)
+    #expect(switched.libraries.isEmpty)
+    switched.toggle(drive: .uc, folder: "1", name: "Other")
+    #expect(CloudComicLibraries(defaults: first).libraries.map(\.name) == ["Main"])
+    #expect(CloudComicLibraries(defaults: second).libraries.map(\.name) == ["Other"])
+}

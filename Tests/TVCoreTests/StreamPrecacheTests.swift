@@ -73,6 +73,8 @@ import Testing
         await precache.warm(url, headers: [:])
         let local = try #require(await precache.served(url), "no local address served for a precached playlist")
 
+        await precache.warm(url, headers: [:], megabytes: StreamPrecache.defaultMegabytes + 1)
+        #expect(await precache.served(url) == local)
         // The relay serves the playlist with its addresses rewritten back through itself.
         let (data, response) = try await URLSession.shared.data(from: local)
         #expect((response as? HTTPURLResponse)?.statusCode == 200)

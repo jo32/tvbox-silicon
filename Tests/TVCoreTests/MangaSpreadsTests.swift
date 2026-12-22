@@ -149,3 +149,37 @@ struct MangaSpreadsTests {
         #expect(try JSONDecoder().decode([MangaLibrary.Bookmark].self, from: JSONEncoder().encode(bookmarks)) == bookmarks)
     }
 }
+
+@MainActor @Test func switchingProfilesStopsFavoriteRequestsEvenAfterFailure() async {
+    let comic = MangaComic(id: "1", sourceKey: "s", title: "One")
+    for fails in [true, false] {
+        var current = true, calls = 0
+        let answers = await MangaUpdates.check([comic, comic], current: { current }) { _ in
+            calls += 1
+            await Task.yield()
+            current = false
+            if fails { throw URLError(.notConnectedToInternet) }
+            return 12
+        } found: { _, _ in Issue.record("Stored a previous profile's answer") }
+        #expect(answers == 0)
+        #expect(calls == 1)
+    }
+}
+
+@MainActor @Test func offlineFavoritesKeepTheirCountsAndRemainDue() async {
+    var updates = MangaUpdates()
+    let comic = MangaComic(id: "1", sourceKey: "s", title: "One")
+    updates.found(12, for: comic.identity)
+    let answers = await MangaUpdates.check([comic], current: { true }) { _ in
+        throw URLError(.notConnectedToInternet)
+    } found: { updates.found($1, for: $0.identity) }
+    #expect(answers == 0)
+    #expect(updates.latest[comic.identity] == 12)
+    #expect(updates.due())
+}
+
+@Test func automaticReadingSuspendsUntilTheNewChapterOpens() {
+    let intervals = [false, true, false].map { MangaAutoAdvance.interval(enabled: true, opening: $0, pagesPerMinute: 4) }
+    #expect(intervals == [15, nil, 15])
+    #expect(MangaAutoAdvance.interval(enabled: false, opening: false, pagesPerMinute: 4) == nil)
+}

@@ -24,11 +24,10 @@ import { doubanTMDB, readItems } from "./douban-tmdb.ts";
 import { answer } from "./answers.ts";
 import { attestRoute, type AttestEnv } from "./attest-routes.ts";
 import { classify, routeGroup } from "./attest.ts";
-import { clientAuth, type ClientAuthEnv } from "./client-auth.ts";
-import { dailyLimit, limitDay, type DailyLimitEnv } from "./daily-limit.ts";
+import { guard, type GuardEnv } from "./guard.ts";
 import { buildCalendar, type Calendar, calendarFor, type CalendarKind, type CalendarStore, coverSource, isRegion, servingCovers } from "./calendar.ts";
 
-interface Env extends AttestEnv, ClientAuthEnv, DailyLimitEnv {
+interface Env extends AttestEnv, GuardEnv {
   DB: D1Database;
   GEMINI_RELAY: DurableObjectNamespace<GeminiRelay>;
   MATCH_LIMITER: RateLimit;
@@ -563,19 +562,14 @@ async function lookup(request: Request, env: Env, ctx: ExecutionContext): Promis
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
-    // Server pass endpoints (src/attest-routes.ts), then the client check (src/client-auth.ts): the app's signature
-    // or its App Attest pass, then the daily cap for clients without a pass (src/daily-limit.ts). Pictures
-    // (cover/proxy) are neither counted nor checked.
+    // The guard first (src/guard.ts), with the request's App Attest pass; pictures (cover/proxy) without.
+    const group = routeGroup(pathname);
+    const seen = group ? await classify(request.headers, env.ATTEST_SECRET, Date.now(), env.PASS_SECRET) : undefined;
+    const refused = await guard(request, env, { worker: "tmdb", route: group, appOnly: true, pass: seen?.pass, device: seen?.device });
+    if (refused) return refused;
+    // Server pass endpoints (src/attest-routes.ts).
     const attest = await attestRoute(request, env, ctx, pathname);
     if (attest) return attest;
-    const group = routeGroup(pathname);
-    if (group) {
-      const { pass } = await classify(request.headers, env.ATTEST_SECRET);
-      const refused = await clientAuth(request, env, { worker: "tmdb", route: group, appOnly: true, pass });
-      if (refused) return refused;
-      const limited = await dailyLimit(request, env, pass);
-      if (limited) return limited;
-    }
     if (pathname === "/v1/match" && request.method === "POST") return match(request, env, ctx);
     if (pathname === "/v1/details" && request.method === "GET") return lookup(request, env, ctx);
     if (pathname === "/v1/catalog/search" && request.method === "GET") return searchCatalog(request, env, ctx);
@@ -602,7 +596,6 @@ export default {
     ]);
     // On its own: before migrations/0006 runs the table isn't there.
     await env.DB.prepare("DELETE FROM trakt_ratings WHERE expires < ?").bind(now).run().catch(() => undefined);
-    await env.DB.prepare("DELETE FROM client_daily WHERE day < ?").bind(limitDay(now * 1000) - 7).run().catch(() => undefined);
     await env.DB.prepare("DELETE FROM douban_tmdb WHERE checked < ?").bind(now - 60 * DAY).run().catch(() => undefined);
     const before = new Date((now - 60 * DAY) * 1000).toISOString().slice(0, 10);
     await env.DB.prepare("DELETE FROM attest_events WHERE day < ?").bind(before).run().catch(() => undefined);

@@ -19,6 +19,7 @@ import TVCore
         tools += ScriptTools.make(context)
         tools += MediaTools.make(context)
         tools += SourceGroupTools.make(context)
+        tools += MediaSourceTools.make(context)
         tools += CommunityTools.make(context)
         tools += FeedTools.make(context)
         return tools

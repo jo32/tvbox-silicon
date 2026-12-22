@@ -69,6 +69,11 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
         let key = key ?? Self.key
         if let scope, let data = defaults.data(forKey: titleKey(scope, key: key)),
            let local = try? JSONDecoder().decode(Preference.self, from: data) { return local }
+        // A saved order replaces cross-title guesses, including on the first play after upgrading.
+        if key == Self.key, SubtitlePriorityList.isSaved(defaults) {
+            guard let scope, let old = saved(in: defaults), old.scope == scope else { return nil }
+            return .track(old)
+        }
         if let source, !source.isEmpty, let data = defaults.data(forKey: sourceKey(source, key: key)),
            let choice = try? JSONDecoder().decode(SubtitleChoice.self, from: data) { return .track(choice) }
         return saved(key: key, in: defaults).map(Preference.track)
