@@ -67,6 +67,8 @@ struct PlayerEpisodesSheet: View {
     @State private var page: Int?
     /// The same 倒序 as the video's page.
     @AppStorage("episodesReversed") private var reversesEpisodes = false
+    /// The same 选集封面 as the video's page.
+    @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
     /// Settings › Playback: leave the fast lines out of the line picker (#4447).
     @StoredSetting(PlaybackLineFilter.hideFastKey) private var hideFastLines = false
     /// The viewer chose an episode here: the sheet closes once it plays.
@@ -326,7 +328,7 @@ struct PlayerEpisodesSheet: View {
         // TMDB hasn't answered, tiles with the episodes' numbers, also as on the page, so its stills fade into the same
         // tiles: even the answer this device kept arrives a moment after the sheet opens, and rows turning into tiles
         // then drew every tile at a row's width, shrinking, over the others.
-        let tiles = !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60)
+        let tiles = showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60)
         return ScrollView {
             EpisodePagesColumn {
                 header(catalog, count: items.count)
@@ -346,7 +348,7 @@ struct PlayerEpisodesSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 grid(shownPage.map { Array(items[pages[$0]]) } ?? items, tiles: tiles, labels: catalog.labels, details: catalog.details, current: current?.id,
-                     marks: marks)
+                     marks: marks, poster: catalog.video.poster, posterHeaders: catalog.video.posterHeaders)
             }
             .padding(16)
         }
@@ -387,6 +389,17 @@ struct PlayerEpisodesSheet: View {
                 .accessibilityIdentifier("player.seasons")
             }
             if tmdb.details != nil { TMDBBadge() }
+            Button { showsEpisodeCovers.toggle() } label: {
+                Image(systemName: showsEpisodeCovers ? "photo.fill" : "photo")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(showsEpisodeCovers ? Brand.accent : Color.secondary)
+                    .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(L10n.text("Episode Covers"))
+            .accessibilityLabel(L10n.text("Episode Covers"))
+            .accessibilityAddTraits(showsEpisodeCovers ? .isSelected : [])
+            .accessibilityIdentifier("episodes.covers")
             Button { reversesEpisodes.toggle() } label: {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(.subheadline.weight(.semibold))
@@ -406,7 +419,7 @@ struct PlayerEpisodesSheet: View {
     }
 
     private func grid(_ items: [Episode], tiles showsStills: Bool, labels: [Episode.ID: String], details: [Episode.ID: EpisodeFileInfo.Detail],
-                      current: Episode.ID?, marks: EpisodeWatchMarks) -> some View {
+                      current: Episode.ID?, marks: EpisodeWatchMarks, poster: URL?, posterHeaders: [String: String]) -> some View {
         let stills = tmdb.episodes(items)
         let titles = Dictionary(items.map {
             ($0.id, EpisodeLabels.displayLabel(labels[$0.id] ?? EpisodeRow.title($0.name)))
@@ -435,7 +448,10 @@ struct PlayerEpisodesSheet: View {
                 } label: {
                     if showsStills {
                         TMDBEpisodeTile(name: title, info: stills[episode.id], detail: details[episode.id], current: isCurrent, loading: loading, width: nil,
-                                        backdrops: tmdb.episodeBackdrops, watch: marks.state(episode.id))
+                                        backdrops: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
+                                            ? [poster].compactMap { $0 } : tmdb.episodeBackdrops,
+                                        backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers ? posterHeaders : [:],
+                                        watch: marks.state(episode.id))
                     } else {
                         EpisodeCell(title: title, detail: details[episode.id], current: isCurrent, loading: loading, compact: short, whole: rows,
                                     watch: marks.state(episode.id))

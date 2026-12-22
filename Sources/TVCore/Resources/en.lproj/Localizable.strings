@@ -354,6 +354,7 @@
 "Library" = "Library";
 "Episodes" = "Episodes";
 "Reverse Order" = "Reverse Order";
+"Episode Covers" = "Episode Covers";
 "Download Offline" = "Download Offline";
 "Offline: %lld" = "Offline: %lld";
 "Save Chapters for Offline Reading" = "Save Chapters for Offline Reading";

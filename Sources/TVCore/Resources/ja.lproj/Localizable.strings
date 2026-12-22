@@ -353,6 +353,7 @@
 "Library" = "ライブラリ";
 "Episodes" = "エピソード";
 "Reverse Order" = "逆順";
+"Episode Covers" = "エピソードカバー";
 "Download Offline" = "オフラインにダウンロード";
 "Offline: %lld" = "オフライン：%lld";
 "Save Chapters for Offline Reading" = "オフラインで読むための章の保存";
