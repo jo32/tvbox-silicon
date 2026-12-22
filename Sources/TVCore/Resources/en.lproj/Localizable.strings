@@ -4791,3 +4791,6 @@
 "Increase" = "Increase";
 "Select a color to change it. Press and hold one to remove it." = "Select a color to change it. Press and hold one to remove it.";
 "Light Theme" = "Light Theme";
+"Or choose an Excel workbook (.xlsx), a CSV table or a text file with the list. Each row's first columns are the song and its artist." = "Or choose an Excel workbook (.xlsx), a CSV table or a text file with the list. Each row's first columns are the song and its artist.";
+"No songs were found in this file. The first columns of each row should be the song and its artist." = "No songs were found in this file. The first columns of each row should be the song and its artist.";
+"This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list." = "This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list.";

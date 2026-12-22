@@ -4789,3 +4789,6 @@
 "Increase" = "增大";
 "Select a color to change it. Press and hold one to remove it." = "选择一个颜色可更换它，按住可删除。";
 "Light Theme" = "浅色主题";
+"Or choose an Excel workbook (.xlsx), a CSV table or a text file with the list. Each row's first columns are the song and its artist." = "也可以选择存有列表的 Excel 工作簿（.xlsx）、CSV 表格或文本文件。每行前几列依次是歌名和歌手。";
+"No songs were found in this file. The first columns of each row should be the song and its artist." = "这个文件里没有找到歌曲。每行前几列应依次是歌名和歌手。";
+"This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list." = "无法读取这个文件。请选择 Excel 工作簿（.xlsx）、CSV 或 TSV 表格，或者文本列表。";

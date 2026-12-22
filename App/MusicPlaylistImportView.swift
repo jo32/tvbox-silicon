@@ -1,5 +1,6 @@
 import SwiftUI
 import TVCore
+import UniformTypeIdentifiers
 
 // Import Playlist (#3121, #4792 and the requests with them): a playlist link from a music app, or a list of songs, read
 // and matched against the app's catalogs, reviewed, then saved as one of the listener's own playlists. Reached from My
@@ -22,11 +23,21 @@ struct MusicPlaylistImportView: View {
     /// the next one, or it falls back to the sidebar.
     @FocusState private var focus: ImportFocus?
     private enum ImportFocus: Hashable { case text, cancel, save, stop, startOver, open }
+    #if !os(tvOS)
+    @State private var pickingFile = false
+    @State private var fileError: String?
+    #endif
     #if DEBUG
     @State private var qaChoice: Int?
     #endif
 
     static var title: String { L10n.text("Import Playlist") }
+
+    #if !os(tvOS)
+    /// The types Choose File offers (#8533): Excel workbooks, CSV and TSV tables, plain lists.
+    static let fileTypes: [UTType] = [.commaSeparatedText, .tabSeparatedText, .plainText]
+        + [UTType("org.openxmlformats.spreadsheetml.sheet")].compactMap { $0 }
+    #endif
 
     var body: some View {
         ScrollView {
@@ -103,8 +114,33 @@ struct MusicPlaylistImportView: View {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { return }
         filter = nil; name = ""
+        #if !os(tvOS)
+        fileError = nil
+        #endif
         session.start(input)
     }
+
+    #if !os(tvOS)
+    /// A picked songs file (#8533): its rows go straight into matching, its name seeds the playlist's.
+    private func importFile(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, let url = urls.first else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        fileError = nil
+        do {
+            let data = try Data(contentsOf: url)
+            let songs = try MusicPlaylistFile.songs(from: data, kind: url.pathExtension)
+            filter = nil; name = ""
+            session.start(songs: songs, named: url.deletingPathExtension().lastPathComponent)
+        } catch let error as MusicPlaylistFile.Failure {
+            fileError = error == .noSongs
+                ? L10n.text("No songs were found in this file. The first columns of each row should be the song and its artist.")
+                : L10n.text("This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list.")
+        } catch {
+            fileError = L10n.text("The file couldn't be opened.")
+        }
+    }
+    #endif
 
     // MARK: Input
 
@@ -137,6 +173,9 @@ struct MusicPlaylistImportView: View {
                         Button { text = "" } label: { Label(L10n.text("Clear"), systemImage: "xmark.circle") }
                             .buttonStyle(.plain).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                     }
+                    Button { pickingFile = true } label: { Label(L10n.text("Choose File…"), systemImage: "doc") }
+                        .buttonStyle(.plain).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("music.import.file")
                 }
                 #endif
             }
@@ -149,6 +188,9 @@ struct MusicPlaylistImportView: View {
             detected
             #endif
             if let failure { StatusNotice(text: failure) }
+            #if !os(tvOS)
+            if let fileError { StatusNotice(text: fileError) }
+            #endif
             Button(action: start) { Label(L10n.text("Import"), systemImage: "square.and.arrow.down").padding(.horizontal, 8) }
                 .controlButton(prominent: true)
                 .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -156,11 +198,17 @@ struct MusicPlaylistImportView: View {
             #if os(tvOS)
             Text(L10n.text("On Apple TV, type the link, or paste it with the keyboard on your iPhone or iPad when it offers to help (Continuity Keyboard). A list of songs fits on one line with “;” between songs."))
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            #else
+            Text(L10n.text("Or choose an Excel workbook (.xlsx), a CSV table or a text file with the list. Each row's first columns are the song and its artist."))
+                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             #endif
             Text(L10n.text("Songs are matched by name with the music sources Yingxia searches; you check the matches before the playlist is saved."))
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .tvFocusSection()
+        #if !os(tvOS)
+        .copyingFileImporter(isPresented: $pickingFile, allowedContentTypes: Self.fileTypes, onCompletion: importFile)
+        #endif
     }
 
     /// What the box holds, as it will be read: a playlist link and its app, or a number of songs.

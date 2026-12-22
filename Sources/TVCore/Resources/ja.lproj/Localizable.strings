@@ -4791,3 +4791,6 @@
 "Increase" = "大きく";
 "Select a color to change it. Press and hold one to remove it." = "色を選ぶと変更できます。長押しで削除します。";
 "Light Theme" = "ライトテーマ";
+"Or choose an Excel workbook (.xlsx), a CSV table or a text file with the list. Each row's first columns are the song and its artist." = "またはリストの入った Excel ワークブック（.xlsx）、CSV 表、テキストファイルを選べます。各行の先頭の列は曲名とアーティストです。";
+"No songs were found in this file. The first columns of each row should be the song and its artist." = "このファイルに曲が見つかりませんでした。各行の先頭の列は曲名とアーティストにしてください。";
+"This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list." = "このファイルを読み取れませんでした。Excel ワークブック（.xlsx）、CSV または TSV 表、テキストリストを選んでください。";

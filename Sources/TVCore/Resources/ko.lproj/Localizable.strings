@@ -4791,3 +4791,6 @@
 "Increase" = "늘리기";
 "Select a color to change it. Press and hold one to remove it." = "색상을 선택하면 바꿀 수 있습니다. 길게 누르면 삭제됩니다.";
 "Light Theme" = "라이트 테마";
+"Or choose an Excel workbook (.xlsx), a CSV table or a text file with the list. Each row's first columns are the song and its artist." = "또는 목록이 담긴 Excel 통합 문서(.xlsx), CSV 표 또는 텍스트 파일을 선택할 수 있습니다. 각 행의 첫 열은 곡과 아티스트입니다.";
+"No songs were found in this file. The first columns of each row should be the song and its artist." = "이 파일에서 곡을 찾지 못했습니다. 각 행의 첫 열은 곡과 아티스트여야 합니다.";
+"This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list." = "이 파일을 읽을 수 없습니다. Excel 통합 문서(.xlsx), CSV 또는 TSV 표, 텍스트 목록을 선택하세요.";

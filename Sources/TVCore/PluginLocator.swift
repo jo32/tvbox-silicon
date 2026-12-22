@@ -128,10 +128,16 @@ public actor PluginLocator {
 
 /// Just enough ZIP reading for plugin archives, including ones disguised behind image or text bytes.
 enum ZipArchive {
-    static func entries(in archive: Data, where include: (String) -> Bool) -> [Data] {
+    static func entries(in archive: Data, where include: @escaping (String) -> Bool) -> [Data] {
+        namedEntries(in: archive, where: include).map(\.data)
+    }
+
+    /// The archive's entries with their names, only the ones `include` passes when given (an entry not wanted is never
+    /// inflated). Excel workbooks (MusicPlaylistFile) are read through this too.
+    static func namedEntries(in archive: Data, where include: ((String) -> Bool)? = nil) -> [(name: String, data: Data)] {
         // Read in place: copying a whole plugin jar into an array first doubled the memory it takes, and low-memory
         // iPads were killed making that copy while a search looked through the subscription's archives.
-        archive.withUnsafeBytes { raw -> [Data] in
+        archive.withUnsafeBytes { raw -> [(name: String, data: Data)] in
             let bytes = raw.bindMemory(to: UInt8.self)
             func u16(_ at: Int) -> Int { at >= 0 && at + 1 < bytes.count ? Int(bytes[at]) | Int(bytes[at + 1]) << 8 : 0 }
             func u32(_ at: Int) -> Int { at >= 0 && at + 3 < bytes.count ? u16(at) | u16(at + 2) << 16 : 0 }
@@ -147,7 +153,7 @@ enum ZipArchive {
             // Bytes prepended to the archive shift every recorded offset by the same amount.
             let shift = end - size - declared
             var cursor = end - size
-            var found: [Data] = []
+            var found: [(name: String, data: Data)] = []
             for _ in 0..<u16(end + 10) {
                 guard cursor >= 0, u32(cursor) == 0x0201_4b50 else { break }
                 let method = u16(cursor + 10), compressed = u32(cursor + 20), length = u32(cursor + 24)
@@ -155,16 +161,16 @@ enum ZipArchive {
                 let local = u32(cursor + 42) + shift
                 let name = String(decoding: UnsafeBufferPointer(rebasing: bytes[min(bytes.count, cursor + 46)..<min(bytes.count, cursor + 46 + nameLength)]), as: UTF8.self)
                 cursor += 46 + nameLength + extra + comment
-                guard include(name), local >= 0, u32(local) == 0x0403_4b50, length > 0, length < 64 << 20 else { continue }
+                guard include?(name) ?? true, local >= 0, u32(local) == 0x0403_4b50, length > 0, length < 64 << 20 else { continue }
                 let start = local + 30 + u16(local + 26) + u16(local + 28)
                 guard start + compressed <= bytes.count else { continue }
-                if method == 0 { found.append(Data(bytes: base + start, count: compressed)); continue }
+                if method == 0 { found.append((name, Data(bytes: base + start, count: compressed))); continue }
                 guard method == 8 else { continue }
                 var output = Data(count: length)
                 let written = output.withUnsafeMutableBytes { target in
                     compression_decode_buffer(target.bindMemory(to: UInt8.self).baseAddress!, length, base + start, compressed, nil, COMPRESSION_ZLIB)
                 }
-                if written == length { found.append(output) }
+                if written == length { found.append((name, output)) }
             }
             return found
         }
