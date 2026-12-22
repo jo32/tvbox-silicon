@@ -91,7 +91,7 @@ import TVCore
         guard let article else { throw AgentToolError("No article has the id `\(id)`. Call rss_articles.") }
         let feed = article.feed, itemID = article.item.id, summary = article.item.summary
         let paragraphs = await Task.detached(priority: .userInitiated) {
-            FeedLibrary.shared.item(itemID, in: feed)?.paragraphs ?? summary.map { [$0] } ?? []
+            await FeedLibrary.shared.paragraphs(of: itemID, in: feed) ?? summary.map { [$0] } ?? []
         }.value
         FeedStore.shared.setRead(true, article: article)
         let title = FeedStore.shared.title(of: feed)

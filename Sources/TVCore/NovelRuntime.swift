@@ -75,18 +75,19 @@ public actor NovelRuntime {
     public func content(_ source: NovelSource, book: NovelBook, chapter: NovelChapter, next: NovelChapter?) async throws -> NovelContent {
         let value = try await readingCall(source, "content", [Self.object(book), Self.object(chapter), next.map(Self.object) ?? NSNull()], budget: 45) as? [String: Any]
         let content = try decode(NovelContent.self, value)
-        // Illustrations (#3584): only web addresses are fetched, and a marker without its picture (or a
-        // picture without its marker) is dropped rather than shown as a stray private-use character.
-        let images = (content.images ?? []).filter { image in
-            guard let url = image.url, let parsed = URL(string: url) else { return false }
-            return (parsed.scheme == "https" || parsed.scheme == "http") && parsed.host != nil
-                && !image.file.isEmpty && (image.file as NSString).lastPathComponent == image.file
-        }
-        var seen = 0
+        // Illustrations (#3584): only web addresses are fetched, and a marker without its picture is dropped
+        // rather than shown as a stray private-use character.
+        let listed = content.images ?? []
+        var images: [NovelContentImage] = [], seen = 0
         let paragraphs = content.paragraphs.filter { paragraph in
             guard NovelContent.isImageMarker(paragraph) else { return true }
-            seen += 1
-            return seen <= images.count
+            defer { seen += 1 }
+            guard listed.indices.contains(seen), let address = NovelLibrary.pictureURL(listed[seen]) else { return false }
+            var image = listed[seen]
+            // Named by its address: the same picture is kept once, and no two pictures share a file.
+            image.file = "web-" + PluginChecksum.sha256(Data(address.absoluteString.utf8)).prefix(32)
+            images.append(image)
+            return true
         }
         return NovelContent(title: content.title.isEmpty ? chapter.title : content.title,
                             paragraphs: paragraphs, images: images.isEmpty ? nil : images)

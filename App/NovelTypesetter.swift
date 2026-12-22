@@ -547,8 +547,8 @@ private struct NovelColumnCanvas: UIViewRepresentable {
 #endif
 
 
-/// Chapter pictures — an imported EPUB's (#6931) or a source's illustrations (#3584) — decoded off the main thread and kept downsampled in a bounded cache, so the
-/// readers only look them up: the paged layout, the iPhone's rows and the scroll view never decode on the main thread.
+/// Chapter pictures, an imported EPUB's (#6931) or a source's illustrations (#3584), decoded off the main thread and
+/// kept downsampled in a bounded cache, so the readers only look them up: the paged layout, the iPhone's rows and the scroll view never decode on the main thread.
 enum NovelIllustrations {
     private final class Box: @unchecked Sendable {
         let image: CGImage
@@ -565,6 +565,8 @@ enum NovelIllustrations {
     private static let sizes = OSAllocatedUnfairLock<[String: CGSize]>(initialState: [:])
     /// The longest side a picture is decoded at: sharp on a phone's or a TV's width, small beside a full scan.
     static let maxPixels = 1_400
+    /// The longest side for the pictures of a chapter with many of them (`prepare`).
+    private static let limits = OSAllocatedUnfairLock<[String: Int]>(initialState: [:])
 
     private static func key(_ book: NovelBook, _ file: String) -> NSString { (book.url + "|" + file) as NSString }
 
@@ -581,51 +583,53 @@ enum NovelIllustrations {
         return autoreleasepool {
             guard let data = NovelLibrary.imageData(book, file: file),
                   let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            let name = key(book, file) as String
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+                kCGImageSourceThumbnailMaxPixelSize: limits.withLock { $0[name] } ?? maxPixels,
             ]
             guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
             cache.setObject(Box(image), forKey: key(book, file), cost: image.bytesPerRow * image.height)
-            let name = key(book, file) as String, size = CGSize(width: image.width, height: image.height)
+            let size = CGSize(width: image.width, height: image.height)
             sizes.withLock { $0[name] = size }
             return image
         }
     }
 
-    /// Decodes a chapter's pictures off the main thread before it is laid out. A source illustration
-    /// (#3584) is downloaded into the book's folder first, four at a time, so the chapter lays out with
-    /// its pictures and reads offline afterwards; one that fails leaves its caption, not a failed chapter.
-    static func prepare(_ book: NovelBook, _ content: NovelContent) async {
-        guard let images = content.images, !images.isEmpty else { return }
-        await withTaskGroup(of: Void.self) { group in
-            var pending = images.makeIterator()
-            func next(_ group: inout TaskGroup<Void>) {
-                guard let image = pending.next() else { return }
-                group.addTask { await fetch(book, image) }
-            }
-            for _ in 0..<4 { next(&group) }
-            while await group.next() != nil { next(&group) }
+    /// Decodes a chapter's pictures off the main thread before it is laid out. A source's illustrations (#3584) are
+    /// downloaded first, but a slow site holds the text back a few seconds at most: the answer is then the rest of
+    /// the work, after which the chapter can be laid out again with its pictures. Nil when nothing is left to do.
+    static func prepare(_ book: NovelBook, _ content: NovelContent) async -> Task<Void, Never>? {
+        guard let images = content.images, !images.isEmpty else { return nil }
+        // Pages hold all their chapter's pictures at once, so one with many draws them smaller.
+        if images.count > 8 {
+            let limit = max(600, Int(Double(maxPixels) * (8 / Double(images.count)).squareRoot()))
+            let keys = images.map { key(book, $0.file) as String }
+            limits.withLock { limits in for key in keys { limits[key] = limit } }
         }
-        await Task.detached(priority: .userInitiated) {
-            for image in images { _ = decode(book, file: image.file) }
-        }.value
+        func decodeAll() async {
+            await Task.detached(priority: .userInitiated) {
+                for image in images { _ = decode(book, file: image.file) }
+            }.value
+        }
+        if NovelLibrary.hasImages(book, images) { await decodeAll(); return nil }
+        let download = Task { await NovelLibrary.fetchImages(book, images) }
+        let (finished, signal) = AsyncStream.makeStream(of: Bool.self)
+        Task { await download.value; signal.yield(true); signal.finish() }
+        let timer = Task { try? await Task.sleep(for: .seconds(4)); signal.yield(false); signal.finish() }
+        let inTime = await finished.first { _ in true } ?? false
+        timer.cancel()
+        await decodeAll()
+        guard !inTime else { return nil }
+        return Task { await download.value; await decodeAll() }
     }
 
-    /// Downloads one source illustration if its bytes aren't in the book's folder yet. Web addresses
-    /// only, a bounded size, and the headers the source asked for; anything else is left to its caption.
-    static func fetch(_ book: NovelBook, _ image: NovelContentImage) async {
-        guard NovelLibrary.imageData(book, file: image.file) == nil,
-              let address = image.url, let url = URL(string: address),
-              url.scheme == "https" || url.scheme == "http" else { return }
-        var request = URLRequest(url: url, timeoutInterval: 30)
-        for (name, value) in image.headers ?? [:] { request.setValue(value, forHTTPHeaderField: name) }
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false,
-              !data.isEmpty, data.count <= 20 * 1024 * 1024 else { return }
-        NovelLibrary.saveImageData(book, file: image.file, data: data)
+    /// One illustration downloaded, unless it is here, and decoded.
+    static func fetch(_ book: NovelBook, _ image: NovelContentImage) async -> CGImage? {
+        await NovelLibrary.fetchImage(book, image)
+        return await Task.detached(priority: .userInitiated) { decode(book, file: image.file) }.value
     }
 
     /// The pictures named, decoded off the main thread and held by the caller, whatever the cache keeps of them.

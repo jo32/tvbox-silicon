@@ -39,9 +39,7 @@ struct NovelChapterImage: View {
         }
         .task(id: image.file) {
             guard cgImage == nil else { return }
-            let book = book, image = image
-            await NovelIllustrations.fetch(book, image)
-            cgImage = await Task.detached(priority: .userInitiated) { NovelIllustrations.decode(book, file: image.file) }.value
+            cgImage = await NovelIllustrations.fetch(book, image)
         }
     }
 }
@@ -216,8 +214,16 @@ struct NovelPageKey: Equatable {
     func load(_ index: Int, refresh: Bool = false) async throws -> NovelContent {
         if !refresh, let content = contents[index] { return content }
         let source = try await NovelBooks.shared.content(book, chapters: chapters, index: index, refresh: refresh)
-        // An imported EPUB's pictures are decoded off the main thread before the chapter is laid out (#6931).
-        await NovelIllustrations.prepare(book, source)
+        // Its pictures are downloaded (a source's, #3584) and decoded off the main thread before the chapter is laid
+        // out (#6931); pages laid out before a slow site's arrived are laid out again with them.
+        if let late = await NovelIllustrations.prepare(book, source) {
+            Task { [weak self] in
+                await late.value
+                guard let self, contents[index] != nil else { return }
+                paged[index] = nil
+                pictureRound += 1
+            }
+        }
         if refresh { paged[index] = nil }
         lineStarts[index] = nil
         fetched[index] = source
@@ -3002,10 +3008,7 @@ private struct NovelNativeColumn: UIViewRepresentable {
                 for index in heights.count..<rows.count {
                     let line = rows[index]
                     rowIDs[line.id] = index
-                    measuring.attributedText = text(for: line)
-                    let padding = padding(for: line)
-                    let textHeight = measuring.sizeThatFits(CGSize(width: next.width, height: .greatestFiniteMagnitude)).height
-                    let height = max(1, ceil(textHeight + padding.top + padding.bottom))
+                    let height = height(of: line)
                     heights.append(height)
                     next.model.heights[line.id] = height
                 }
@@ -3036,6 +3039,13 @@ private struct NovelNativeColumn: UIViewRepresentable {
                 pending = (index, oldOffset, nil, false)
             }
             applyPending(to: table)
+        }
+
+        private func height(of line: NovelLine) -> CGFloat {
+            measuring.attributedText = text(for: line)
+            let padding = padding(for: line)
+            let textHeight = measuring.sizeThatFits(CGSize(width: column.width, height: .greatestFiniteMagnitude)).height
+            return max(1, ceil(textHeight + padding.top + padding.bottom))
         }
 
         func layoutReady(_ table: UITableView) {
@@ -3072,8 +3082,21 @@ private struct NovelNativeColumn: UIViewRepresentable {
         /// its row kept (#7439).
         private func restorePicture(of line: NovelLine, at path: IndexPath, in table: UITableView) {
             let book = column.model.book
-            guard let file = line.image?.file, NovelIllustrations.cached(book, file: file) == nil,
-                  NovelIllustrations.size(book, file: file) != nil else { return }
+            guard let image = line.image, NovelIllustrations.cached(book, file: image.file) == nil else { return }
+            let file = image.file
+            guard NovelIllustrations.size(book, file: file) != nil else {
+                // Not here when the chapter was laid out: the row grows to the picture once it has come (#3584).
+                guard image.url != nil else { return }
+                Task { [weak self, weak table] in
+                    guard await NovelIllustrations.fetch(book, image) != nil, let self, let table,
+                          rows.indices.contains(path.row), rows[path.row] == line else { return }
+                    let height = height(of: line)
+                    heights[path.row] = height
+                    column.model.heights[line.id] = height
+                    UIView.performWithoutAnimation { table.reloadRows(at: [path], with: .none) }
+                }
+                return
+            }
             Task { [weak self, weak table] in
                 guard let picture = await NovelIllustrations.pictures(book, files: [file])[file], let self, let table,
                       rows.indices.contains(path.row), rows[path.row] == line else { return }

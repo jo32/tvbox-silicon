@@ -227,6 +227,8 @@ extension HTTPClient {
         let (data, finalURL) = try await get(url, headers: ["User-Agent": Self.subscriptionUserAgent].merging(headers) { $1 },
                                              fresh: fresh, limit: Self.subscriptionLimit)
         if let bundle = CatPawOpen.bundle(data, at: finalURL) { return .subscription(try await CatPawOpen.subscription(bundle: bundle, origin: finalURL, http: self)) }
+        // A script marked as a feed: it answers with articles, for the RSS section (`FeedScript`).
+        if let feed = try await FeedScript.read(data, origin: finalURL, http: self) { return .feed(finalURL, feed) }
         if let count = MangaSources.listedCount(data) { return .comicSources(count) }
         if let sources = NovelSource.list(from: data) { return .novelSources(sources.count, data) }
         if let pages = NovelSourceIndex.pages(from: data) { return .novelIndex(try await NovelSourceIndex.offers(pages: pages, http: self)) }

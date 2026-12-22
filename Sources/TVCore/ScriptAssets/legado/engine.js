@@ -1020,7 +1020,7 @@ function regexElement(text, regs, index = 0) {
 }
 
 // --- HtmlFormatter ---------------------------------------------------------------------------
-const imgPattern = /<img[^>]*\ssrc\s*=\s*['"]([^'"{>]*\{(?:[^{}]|\{[^}>]+\})+\})['"][^>]*>|<img[^>]*\sdata-(?:src|original|srcset)|srcset\s*=\s*['"]([^'">]+)['"][^>]*>|<img[^>]*\ssrc\s*=\s*"([^">]+)"[^>]*>|<img[^>]*\s(?:data-[^=>]*|src)=\s*['"]([^'">]*)['"][^>]*>/gi;
+const imgPattern = /<img[^>]*\ssrc\s*=\s*['"]([^'"{>]*\{(?:[^{}]|\{[^}>]+\})+\})['"][^>]*>|<img[^>]*\sdata-(?:src|original|srcset)\s*=\s*['"]([^'">]+)['"][^>]*>|<img[^>]*\ssrc\s*=\s*"([^">]+)"[^>]*>|<img[^>]*\s(?:data-[^=>]*|srcset|src)\s*=\s*['"]([^'">]*)['"][^>]*>/gi;
 function formatText(html, otherRegex, indent) {
     return String(html ?? '').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\\r/g, '\n')
         .replace(/(&nbsp;)+/g, ' ').replace(/(&ensp;|&emsp;)/g, ' ').replace(/(&thinsp;|&zwnj;|&zwj;| |‌|‍)/g, '')
@@ -1040,7 +1040,8 @@ function formatKeepImg(html, base) {
     return keep.replace(imgPattern, (all, g1, g2, g3, g4) => {
         let param = '', src;
         if (g1) { const [u, o] = splitOptions(g1); src = u; if (o != null) param = ',' + o; } else src = g2 ?? g3 ?? g4 ?? '';
-        if (/\ssrcset\s*=/i.test(all) && !/\ssrc\s*=/i.test(all)) src = src.trim().split(/\s+/)[0];
+        // A srcset lists the picture at several sizes (`a.jpg 1x, b.jpg 2x`): the first one.
+        if (!g1 && /\s\d+(?:\.\d+)?[wx](?:\s*,|\s*$)/i.test(src)) src = src.trim().split(/\s+/)[0];
         const alt = /\salt\s*=\s*['"]([^'"]*)['"]/i.exec(all)?.[1] ?? '';
         return `<img src="${absoluteURL(base, src) + param}" alt="${alt.replace(/"/g, '&quot;')}">`;
     });
@@ -2389,19 +2390,21 @@ globalThis.__legado = {
         const next = nextValue && nextValue.url ? nextValue.url : null;
         const text = chapterContent(book, chapter, next);
         keepBook(book);
-        // Illustrations (#3584): an <img> the formatter kept becomes a marker paragraph where it stood,
-        // with its address (and any headers its options carry) beside the text, as an imported EPUB's do.
+        // Illustrations (#3584): an <img> the formatter kept becomes a marker paragraph where it stood, with its
+        // address and headers beside the text, as an imported EPUB's do. Icon fonts use the marker's character too:
+        // the text's own ones go first. The formatter's `src` may hold quotes (`url,{"headers":{…}}`), so its exact
+        // form is matched before any other.
         const images = [];
-        const marked = String(text).replace(/<img[^>]*\ssrc\s*=\s*"([^"]*)"[^>]*>/gi, (all, src) => {
-            const [address, options] = splitOptions(src);
-            if (!/^https?:\/\//i.test(address) || images.length >= 100) return '';
-            let headers;
-            try { headers = options ? JSON.parse(options)?.headers : undefined; } catch { headers = undefined; }
-            const alt = /\salt\s*=\s*"([^"]*)"/i.exec(all)?.[1]?.replace(/&quot;/g, '"') ?? '';
-            let hash = 5381;
-            for (const ch of address) hash = ((hash << 5) + hash + ch.codePointAt(0)) >>> 0;
-            images.push({ file: `remote-${hash.toString(16)}.img`, source: address, alt, url: address,
-                          ...(headers && typeof headers === 'object' ? { headers } : {}) });
+        let shared = null;
+        const marked = String(text).replace(/\uE000/g, '').replace(/<img src="([^>]*?)" alt="([^"]*)">|<img[^>]*\ssrc\s*=\s*["']([^"'>]*)["'][^>]*>/gi, (all, kept, alt, other) => {
+            const [address, options] = splitOptions(unescapeHtml(kept ?? other ?? '').trim());
+            if (!isAbsUrl(address) || images.length >= 100) return '';
+            // As Legado asks for a picture: the source's own headers, then the ones its address carries.
+            const own = options ? lenientJSON(options)?.headers : null;
+            const headers = { ...(shared ??= headerMap(false)) };
+            const given = typeof own === 'string' ? lenientJSON(own) : own;
+            if (given && typeof given === 'object') for (const [k, v] of Object.entries(given)) if (v != null) headers[k] = String(v);
+            images.push({ file: String(images.length), source: address, alt: unescapeHtml(alt ?? ''), url: address, headers });
             return '\n\uE000\n';
         });
         const paragraphs = marked.split(/\r?\n/)

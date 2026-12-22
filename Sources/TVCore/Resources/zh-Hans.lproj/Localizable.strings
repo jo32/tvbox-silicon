@@ -4201,7 +4201,8 @@
 "RSS" = "RSS";
 "All Feeds" = "全部订阅";
 "No RSS Feeds Yet" = "还没有 RSS 订阅";
-"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "在“添加源”中粘贴 RSS 或 Atom 订阅地址，或 OPML 列表。";
+"Paste an RSS or Atom feed address, an OPML list, or a feed script (JavaScript or Python), in Add a Source." = "在“添加源”中粘贴 RSS 或 Atom 订阅地址、OPML 列表，或文章脚本（JavaScript 或 Python）的地址。";
+"This feed script returned no articles." = "这个文章脚本没有返回任何文章。";
 "No Articles Yet" = "还没有文章";
 "Articles from your feeds appear here after they refresh." = "订阅刷新后，文章会出现在这里。";
 "Mark All as Read" = "全部标为已读";
