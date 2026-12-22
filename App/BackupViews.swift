@@ -157,7 +157,18 @@ struct BackupSettingsView: View {
 
     private func open(_ result: Result<[URL], Error>) {
         fileMessage = nil
-        guard case .success(let urls) = result, let url = urls.first else { return }
+        let url: URL
+        switch result {
+        case .success(let urls) where !urls.isEmpty: url = urls[0]
+        case .success:
+            fileMessage = L10n.text("Import failed: %@", L10n.text("No file was handed over."))
+            return
+        case .failure(let error as CocoaError) where error.code == .userCancelled: return
+        case .failure(let error):
+            Diagnostics.shared.failure("backup", "file picker", error)
+            fileMessage = L10n.text("Import failed: %@", error.localizedDescription)
+            return
+        }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {

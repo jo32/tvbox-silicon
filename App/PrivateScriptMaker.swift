@@ -64,9 +64,10 @@ struct PrivateScriptMakerView: View {
         // name and content are checked when it's sealed.
         .copyingFileImporter(isPresented: $choosing, allowedContentTypes: [.pythonScript, .javaScript, .sourceCode, .plainText, .data]) { result in
             switch result {
-            case .success(let files): if let file = files.first { seal(file) }
+            case .success(let files) where !files.isEmpty: seal(files[0])
+            case .success: failure = L10n.text("Import failed: %@", L10n.text("No file was handed over."))
             case .failure(let error as CocoaError) where error.code == .userCancelled: break
-            case .failure(let error): failure = error.localizedDescription
+            case .failure(let error): failure = L10n.text("Import failed: %@", error.localizedDescription)
             }
         }
         #if os(iOS)
