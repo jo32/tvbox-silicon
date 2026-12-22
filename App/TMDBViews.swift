@@ -1178,6 +1178,11 @@ struct TMDBEpisodeTile: View {
     var showsOverview = false
     /// Watched, or how far it got (#7263): a checkmark before the name, or a line along the picture's foot.
     var watch: EpisodeWatchState = .unwatched
+    /// The source's own name for the episode, its file name, which leads the tile when the viewer picked file names
+    /// over TMDB's titles (#1981). nil keeps `name`.
+    var source: String? = nil
+    /// Read as the tile is drawn, so the episode list's button turns every tile at once.
+    @AppStorage(EpisodeTitleStyle.key) private var titleStyle = EpisodeTitleStyle.summary.rawValue
     private var backdrop: URL? {
         guard !backdrops.isEmpty else { return nil }
         let number = max(info?.number ?? TMDBMatch.episodeNumber(name) ?? 1, 1)
@@ -1185,6 +1190,7 @@ struct TMDBEpisodeTile: View {
     }
     var body: some View {
         let shownName = EpisodeLabels.displayLabel(name)
+        let style = EpisodeTitleStyle.normalized(titleStyle)
         VStack(alignment: .leading, spacing: 6) {
             Color.clear.aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .overlay {
@@ -1234,20 +1240,29 @@ struct TMDBEpisodeTile: View {
             let episodeTitle = info.map { EpisodeLabels.displayLabel($0.name) }
                 .flatMap { $0.isEmpty || $0 == shownName || Self.isPlaceholder($0) ? nil : $0 }
             // TMDB's scraped title is the primary line when there is one; the resource's name moves to the caption,
-            // so the episode is still found by its file name.
-            let primary = episodeTitle ?? shownName
-            let resourceName: String? = episodeTitle == nil ? nil : shownName
+            // so the episode is still found by its file name. With file names picked (#1981) the two swap places.
+            let lines = EpisodeTitleStyle.lines(tmdbTitle: episodeTitle, label: shownName, source: source, style: style)
+            let primary = lines.primary
+            let resourceName = lines.secondary
             if oneLine {
                 HStack(spacing: 4) {
                     if watch.isWatched { WatchedCheck(font: .caption2.weight(.bold)) }
                     Text(([primary] + [resourceName].compactMap { $0 }).joined(separator: " · "))
                         .font(.caption.weight(current ? .bold : .medium)).lineLimit(1)
+                        .truncationMode(style == .fileName ? .middle : .tail)
                 }
                 .foregroundStyle(current ? Brand.accent : watch.isWatched ? .secondary : .primary).cardCaption()
             } else {
-                HStack(spacing: 4) {
+                HStack(alignment: style == .fileName ? .firstTextBaseline : .center, spacing: 4) {
                     if watch.isWatched { WatchedCheck() }
-                    Text(primary).font(.subheadline.weight(current ? .bold : .semibold)).lineLimit(1)
+                    if style == .fileName {
+                        // Two lines on every tile, cut in the middle: a file name's tail (2160p, DV, 60fps) is what
+                        // tells the copies apart, and the room kept on short names keeps a row of tiles one height.
+                        Text(primary).font(.subheadline.weight(current ? .bold : .semibold))
+                            .lineLimit(2, reservesSpace: true).truncationMode(.middle)
+                    } else {
+                        Text(primary).font(.subheadline.weight(current ? .bold : .semibold)).lineLimit(1)
+                    }
                 }
                 .foregroundStyle(current ? Brand.accent : watch.isWatched ? .secondary : .primary).cardCaption()
                 // Always a second line, so tiles in a row stay one height.
@@ -1298,6 +1313,8 @@ struct EpisodePickerCard: View {
     /// The video's own cover, for a show TMDB doesn't know: drawn whole over a blurred fill of itself.
     var poster: URL? = nil
     var posterHeaders: [String: String] = [:]
+    /// TMDB's titles or the file names first, as on `TMDBEpisodeTile` (#1981).
+    @AppStorage(EpisodeTitleStyle.key) private var titleStyle = EpisodeTitleStyle.summary.rawValue
 
     var body: some View {
         let title = EpisodeLabels.cardName(name)
@@ -1305,6 +1322,11 @@ struct EpisodePickerCard: View {
         let key = label.flatMap { $0.count <= 16 ? EpisodeLabels.displayLabel($0) : nil } ?? EpisodeLabels.key(source ?? name)
         let tmdbTitle = info.map { EpisodeLabels.displayLabel($0.name) }
             .flatMap { $0.isEmpty || $0 == title || TMDBEpisodeTile.isPlaceholder($0) ? nil : $0 }
+        let style = EpisodeTitleStyle.normalized(titleStyle)
+        let lines = EpisodeTitleStyle.lines(tmdbTitle: tmdbTitle, label: title, source: source, style: style)
+        // Under TMDB's title the source's name, unless it is only the key the cover already shows; under a file name,
+        // TMDB's title.
+        let resource = style == .fileName ? lines.secondary : tmdbTitle == nil || title == key ? nil : title
         VStack(alignment: .leading, spacing: 6) {
             cover(title: tmdbTitle ?? title, key: key)
             // Room for two lines of name and the caption whatever the name needs, so every card in the grid is one
@@ -1318,15 +1340,17 @@ struct EpisodePickerCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         if watch.isWatched { WatchedCheck() }
-                        Text(tmdbTitle ?? title)
+                        Text(lines.primary)
                             .font(titleFont)
                             .lineLimit(2)
                             // With the number on the cover the end can go; without one, the end may tell episodes apart.
-                            .truncationMode(key == nil ? .middle : .tail)
+                            // A file name's end (2160p, DV) always tells its copies apart.
+                            .truncationMode(key == nil || style == .fileName ? .middle : .tail)
                             .multilineTextAlignment(.leading)
                     }
                     .foregroundStyle(current ? Brand.accent : watch.isWatched ? Color.secondary : Color.primary)
-                    caption(resource: tmdbTitle == nil || title == key ? nil : title)
+                    // Under a file name, which already carries its size and quality, TMDB's title beats the details.
+                    caption(resource: resource, first: style == .fileName && resource != nil)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1400,9 +1424,12 @@ struct EpisodePickerCard: View {
             .background(.black.opacity(0.55), in: Capsule()).foregroundStyle(.white)
     }
 
-    /// One line: the file's badges and size, else the source's name when TMDB's title is above it.
-    @ViewBuilder private func caption(resource: String?) -> some View {
-        if let detail {
+    /// One line: the file's badges and size, else the source's name when TMDB's title is above it. `first` puts
+    /// `resource` ahead of the details.
+    @ViewBuilder private func caption(resource: String?, first: Bool = false) -> some View {
+        if first, let resource {
+            Text(resource).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        } else if let detail {
             EpisodeFileDetail(detail: detail).foregroundStyle(.secondary)
         } else if let resource {
             Text(resource).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)

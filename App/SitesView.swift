@@ -3695,6 +3695,10 @@ struct VideoDetailView: View {
     /// 选集封面: the episodes as picture tiles even when TMDB has no still for them, the source's own cover
     /// standing in, else the episode number on a plate. Off, a source TMDB doesn't know keeps its small cards.
     @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
+    /// 文件名: the episode tiles lead with the source's file name rather than TMDB's title (#1981). Remembered for
+    /// every video, like 倒序; the tiles read it themselves.
+    @AppStorage(EpisodeTitleStyle.key) private var episodeTitleStyle = EpisodeTitleStyle.summary.rawValue
+    private var showsEpisodeFileNames: Bool { EpisodeTitleStyle.normalized(episodeTitleStyle) == .fileName }
     /// The video whose cover stands in on those tiles: the card the page opened from, else its details.
     private var episodeCoverPoster: Video { video.poster != nil ? video : detail ?? video }
     /// Play takes over focus from the loading placeholder; otherwise nothing is focused once details load.
@@ -4787,13 +4791,18 @@ struct VideoDetailView: View {
                         #if os(tvOS)
                         if items.count > 1 {
                             episodeOrderButton(count: items.count)
+                            if offersEpisodeFileNames(items) { episodeFileNameButton }
                         } else {
                             Text(L10n.text("Episodes")).font(.headline)
                         }
                         #else
                         Text(L10n.text("Episodes")).font(.headline)
                         Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                        if items.count > 1 { episodeOrderButton; if offersEpisodeCovers(items) { episodeCoverButton } }
+                        if items.count > 1 {
+                            episodeOrderButton
+                            if offersEpisodeCovers(items) { episodeCoverButton }
+                            if offersEpisodeFileNames(items) { episodeFileNameButton }
+                        }
                         #endif
                         if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
                             SeasonsButton(video: video, client: client, play: playSeasonEpisode)
@@ -4840,6 +4849,17 @@ struct VideoDetailView: View {
         .accessibilityAddTraits(reversesEpisodes ? .isSelected : [])
         .accessibilityIdentifier("episodes.reverse")
     }
+
+    /// 文件名 beside the heading (#1981): the tiles lead with the file names, TMDB's titles under them, and back.
+    private var episodeFileNameButton: some View {
+        Button { episodeTitleStyle = EpisodeTitleStyle.normalized(episodeTitleStyle).toggled.rawValue } label: {
+            Image(systemName: showsEpisodeFileNames ? "doc.text.fill" : "doc.text")
+        }
+        .glassPill()
+        .accessibilityLabel(L10n.text("File Names"))
+        .accessibilityAddTraits(showsEpisodeFileNames ? .isSelected : [])
+        .accessibilityIdentifier("episodes.fileNames")
+    }
     #else
     /// The small button beside the episode count that turns the lists around (倒序).
     private var episodeOrderButton: some View {
@@ -4873,7 +4893,29 @@ struct VideoDetailView: View {
         .accessibilityAddTraits(showsEpisodeCovers ? .isSelected : [])
         .accessibilityIdentifier("episodes.covers")
     }
+
+    /// The small button beside 选集封面 (文件名, #1981): the tiles lead with the source's file names, TMDB's titles under
+    /// them, so the 2160p or Dolby Vision copy is found without opening each episode; again for TMDB's titles.
+    private var episodeFileNameButton: some View {
+        Button { episodeTitleStyle = EpisodeTitleStyle.normalized(episodeTitleStyle).toggled.rawValue } label: {
+            Image(systemName: showsEpisodeFileNames ? "doc.text.fill" : "doc.text")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(showsEpisodeFileNames ? Brand.accent : Color.secondary)
+                .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text("File Names"))
+        .accessibilityLabel(L10n.text("File Names"))
+        .accessibilityAddTraits(showsEpisodeFileNames ? .isSelected : [])
+        .accessibilityIdentifier("episodes.fileNames")
+    }
     #endif
+
+    /// 文件名 only where the episodes are picture tiles, the only place it changes anything: TMDB's titles on them,
+    /// or 选集封面's tiles, whose short labels (第1集) hide the file names too. Discover's title page always has tiles.
+    private func offersEpisodeFileNames(_ items: [Episode]) -> Bool {
+        items.count > 1 && (showsEpisodeCovers || !(embed != nil ? tmdb.episodes(items) : tmdb.episodeTiles(items)).isEmpty)
+    }
 
     /// What the pickers show for an episode: its short label when its line has them, else its name without the size tag.
     private func episodeTitle(_ episode: Episode) -> String {
@@ -4926,7 +4968,7 @@ struct VideoDetailView: View {
                                                 ? [episodeCoverPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
                                             backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
                                                 ? episodeCoverPoster.posterHeaders : [:],
-                                            watch: marks.state(episode.id))
+                                            watch: marks.state(episode.id), source: episode.name)
                         }
                         .tmdbCardButton()
                         .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
@@ -5614,6 +5656,7 @@ extension VideoDetailView {
         if items.count > 1 {
             episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
             if offersEpisodeCovers(items) { episodeCoverButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
+            if offersEpisodeFileNames(items) { episodeFileNameButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
         }
     }
 
@@ -5838,7 +5881,7 @@ extension VideoDetailView {
                                     ? [pickerPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
                                 backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
                                     ? pickerPoster.posterHeaders : [:],
-                                showsOverview: embed != nil, watch: watch)
+                                showsOverview: embed != nil, watch: watch, source: episode.name)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
             } else {
             HStack(spacing: 6) {
@@ -5950,9 +5993,17 @@ extension VideoDetailView {
             #endif
             .toolbar {
                 #if os(iOS)
-                ToolbarItem(placement: .topBarLeading) { HStack(spacing: 4) { episodeOrderButton; if offersEpisodeCovers(items) { episodeCoverButton } } }
+                ToolbarItem(placement: .topBarLeading) { HStack(spacing: 4) {
+                    episodeOrderButton
+                    if offersEpisodeCovers(items) { episodeCoverButton }
+                    if offersEpisodeFileNames(items) { episodeFileNameButton }
+                } }
                 #else
-                ToolbarItem(placement: .automatic) { HStack(spacing: 4) { episodeOrderButton; if offersEpisodeCovers(items) { episodeCoverButton } } }
+                ToolbarItem(placement: .automatic) { HStack(spacing: 4) {
+                    episodeOrderButton
+                    if offersEpisodeCovers(items) { episodeCoverButton }
+                    if offersEpisodeFileNames(items) { episodeFileNameButton }
+                } }
                 #endif
                 ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { showsAllEpisodes = false } }
             }
@@ -6120,6 +6171,7 @@ extension VideoDetailView {
             HStack(spacing: 16) {
                 if items.count > 1 {
                     episodeOrderButton(count: items.count)
+                    if offersEpisodeFileNames(items) { episodeFileNameButton }
                 } else {
                     Text(L10n.text("Episodes")).font(.title3.weight(.semibold))
                 }
@@ -6160,7 +6212,8 @@ extension VideoDetailView {
                             Button { startRequest { await play(episode) } } label: {
                                 TMDBEpisodeTile(name: episodeTitle(episode), info: metadata[episode.id], detail: episodeDetails[episode.id],
                                                 current: episode.id == current, loading: episode.id == loadingEpisode, width: 360,
-                                                backdrops: backdrops, showsOverview: true, watch: marks.state(episode.id))
+                                                backdrops: backdrops, showsOverview: true, watch: marks.state(episode.id),
+                                                source: episode.name)
                             }
                             .tmdbCardButton()
                             .accessibilityIdentifier("discover.sources.episode")

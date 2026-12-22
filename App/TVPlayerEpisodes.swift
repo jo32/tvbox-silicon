@@ -209,7 +209,8 @@ struct TVPlayerEpisodesPanel: View {
                             } label: {
                                 TMDBEpisodeTile(name: titles[episode.id] ?? episode.name, info: stills[episode.id], detail: catalog.details[episode.id],
                                                 current: isCurrent, loading: store.resolvingEpisode?.id == episode.id, width: 250,
-                                                backdrops: backdrops, backdropHeaders: backdropHeaders, oneLine: true, watch: marks.state(episode.id))
+                                                backdrops: backdrops, backdropHeaders: backdropHeaders, oneLine: true, watch: marks.state(episode.id),
+                                                source: episode.name)
                                     // Its whole 16:9 picture: the panel's height otherwise squeezed it to a stamp.
                                     .fixedSize(horizontal: false, vertical: true)
                             }
