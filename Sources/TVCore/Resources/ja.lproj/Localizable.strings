@@ -4804,3 +4804,8 @@
 "Ethernet" = "イーサネット";
 "No Connection" = "接続なし";
 "Show Network Type" = "ネットワークの種類を表示";
+"Icons" = "アイコン";
+"Tab Icons" = "タブのアイコン";
+"Reset All Icons" = "すべてのアイコンをデフォルトに戻す";
+"Icon %@" = "アイコン %@";
+"Pick an icon for each section. The tab bar draws symbols, so a Kubai icon shows there as the symbol it stands for." = "セクションごとにアイコンを選べます。タブバーはシステムシンボルで表示されるため、Kubai アイコンを選んだセクションはタブバーでは対応するシンボルで表示されます。";
