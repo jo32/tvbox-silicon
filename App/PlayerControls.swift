@@ -65,9 +65,19 @@ struct PlayerControlsState: Equatable {
 
 // MARK: Pieces
 
+/// A capsule of the player's glass, sized by its frame. Its shape is set once: set again with each new second, the glass
+/// on iOS 26 started over.
+@MainActor func playerGlass() -> UIView {
+    let effect: UIVisualEffect
+    if #available(iOS 26, *), LiquidGlassSupport.current { effect = UIGlassEffect(style: .regular) } else { effect = UIBlurEffect(style: .systemUltraThinMaterialDark) }
+    let view = UIVisualEffectView(effect: effect)
+    if #available(iOS 26, *) { view.cornerConfiguration = .capsule() } else { view.clipsToBounds = true }
+    return view
+}
+
 /// The glass behind a button or a group, a dark plate for a label over the bare picture, or nothing (Classic).
 private final class PlayerSurfaceView: UIView {
-    private var glass: UIVisualEffectView?
+    private var glass: UIView?
     private var kind: (classic: Bool, backed: Bool)?
     init() { super.init(frame: .zero); isUserInteractionEnabled = false; overrideUserInterfaceStyle = .dark }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -78,12 +88,9 @@ private final class PlayerSurfaceView: UIView {
         glass?.removeFromSuperview(); glass = nil
         backgroundColor = classic && backed ? .black.withAlphaComponent(0.55) : .clear
         guard !classic else { return }
-        let effect: UIVisualEffect
-        if #available(iOS 26, *), LiquidGlassSupport.current { effect = UIGlassEffect(style: .regular) } else { effect = UIBlurEffect(style: .systemUltraThinMaterialDark) }
-        let view = UIVisualEffectView(effect: effect)
+        let view = playerGlass()
         view.frame = bounds
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        if #available(iOS 26, *) { view.cornerConfiguration = .capsule() } else { view.clipsToBounds = true }
         addSubview(view)
         glass = view
         setNeedsLayout()
@@ -307,9 +314,28 @@ private final class PassthroughView: UIView {
 /// tap on the picture never reached it: such a touch goes to whatever would have it if the controls weren't there.
 private final class ControlsRootView: UIView {
     private var asking = false
+    /// Draws the glass of everything in it in one pass. Each button's glass on its own read the moving picture for itself,
+    /// which took the system over three times the work.
+    private var shared: UIVisualEffectView?
+    /// Where the controls go.
+    var content: UIView { shared?.contentView ?? self }
+
+    init() {
+        super.init(frame: .zero)
+        guard #available(iOS 26, *), LiquidGlassSupport.current else { return }
+        let effect = UIGlassContainerEffect()
+        // Neighbours stay apart, as they were.
+        effect.spacing = 0
+        let view = UIVisualEffectView(effect: effect)
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(view)
+        shared = view
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        guard hit === self else { return hit }
+        guard hit === self || hit === shared || hit === shared?.contentView else { return hit }
         if #available(iOS 26, *) { return nil }
         guard !asking, let host = superview, let under = host.superview, host.isUserInteractionEnabled else { return nil }
         asking = true
@@ -385,11 +411,14 @@ final class PlayerControlsController: UIViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func loadView() {
-        view = ControlsRootView()
+        let root = ControlsRootView()
+        view = root
         view.backgroundColor = .clear
         view.overrideUserInterfaceStyle = .dark
         chrome.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(chrome)
+        // The shading lies under the glass, not in its layer.
+        for scrim in [topScrim, bottomScrim] { view.insertSubview(scrim, at: 0) }
+        root.content.addSubview(chrome)
         titleView.isAccessibilityElement = true
         titleView.accessibilityTraits = .staticText
         titleView.layer.shadowColor = UIColor.black.cgColor
@@ -399,11 +428,11 @@ final class PlayerControlsController: UIViewController {
         liveBadge.backgroundColor = .systemRed
         liveBadge.clipsToBounds = true
         liveBadge.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12, weight: .bold))
-        for view in [topScrim, bottomScrim, back, titleView, toolbar, liveBadge, seekBar, lists, choices, fullScreen, backward, play, forward] as [UIView] {
+        for view in [back, titleView, toolbar, liveBadge, seekBar, lists, choices, fullScreen, backward, play, forward] as [UIView] {
             chrome.addSubview(view)
         }
-        view.addSubview(lock)
-        view.addSubview(saveFrame)
+        root.content.addSubview(lock)
+        root.content.addSubview(saveFrame)
         wire()
     }
 
@@ -508,7 +537,7 @@ final class PlayerControlsController: UIViewController {
         // Buttons that come, go or move do so at once; only the controls as a whole fade.
         UIView.performWithoutAnimation { view.layoutIfNeeded() }
         let shows = { [self] in
-            chrome.alpha = next.visible ? 1 : 0
+            for view in [chrome, topScrim, bottomScrim] as [UIView] { view.alpha = next.visible ? 1 : 0 }
             let edge = next.shown && next.transport && !next.scrubbing && !next.docked && !next.inline
             lock.alpha = next.inline || next.docked ? 0 : next.locked ? (next.lockFlash ? 1 : 0) : edge ? 1 : 0
             saveFrame.alpha = edge && !next.locked && next.saveFrame != nil ? (next.saveFrame?.enabled == true ? 1 : 0.38) : 0

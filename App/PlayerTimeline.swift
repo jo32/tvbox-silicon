@@ -143,7 +143,7 @@ private final class TimelineTrack: UIView {
 private final class TimeCapsule: UIView {
     private let label = UILabel()
     private let backed: Bool, inset: CGSize, style: UIFont.TextStyle, weight: UIFont.Weight, dimmed: CGFloat
-    private var surface: UIVisualEffectView?
+    private var surface: UIView?
     private var classic: Bool?
     private var parts: [String] = []
 
@@ -173,13 +173,9 @@ private final class TimeCapsule: UIView {
         label.layer.shadowRadius = 3
         label.layer.shadowOffset = CGSize(width: 0, height: 1)
         guard !classic else { return }
-        let effect: UIVisualEffect
-        if #available(iOS 26, *), LiquidGlassSupport.current { effect = UIGlassEffect(style: .regular) } else { effect = UIBlurEffect(style: .systemUltraThinMaterialDark) }
-        let view = UIVisualEffectView(effect: effect)
+        let view = playerGlass()
         view.frame = bounds
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        // Once: set again with each new second, the glass on iOS 26 started over and never came to rest while a video played.
-        if #available(iOS 26, *) { view.cornerConfiguration = .capsule() } else { view.clipsToBounds = true }
         insertSubview(view, at: 0)
         surface = view
         setNeedsLayout()

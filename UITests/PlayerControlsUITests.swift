@@ -105,8 +105,7 @@ final class PlayerControlsUITests: XCTestCase {
     /// The small player at the top of a watch page, full screen and back (the project's local server's own source).
     @MainActor func testWatchPage() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
-        // Classic controls: the test waits for a still screen, and Liquid Glass over a playing video never is.
-        let app = launch(["-player.controlsStyle", "classic", "-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
         XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
         // A new install's notice comes over the page.
         if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
