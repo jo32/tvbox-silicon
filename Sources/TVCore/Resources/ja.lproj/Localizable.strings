@@ -4812,3 +4812,6 @@
 "Merge the Same Title from Other Sources" = "他のソースの同じ作品を1件にまとめる";
 "Fine Playback Speed…" = "細かな再生速度…";
 "Slide up to speed up, down to slow down." = "上にスライドで速く、下にスライドで遅くなります。";
+"No answer within %lld seconds." = "%lld 秒以内に応答がありませんでした。";
+"Only the first %lld of %lld sources are searched here." = "ここでは最初の %lld 件のソースだけを検索します（全 %lld 件）。";
+"Search the Other %lld Sources" = "残りの %lld 件のソースを検索";

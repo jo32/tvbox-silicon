@@ -4812,3 +4812,6 @@
 "Merge the Same Title from Other Sources" = "다른 소스의 같은 작품을 하나로 합치기";
 "Fine Playback Speed…" = "세부 재생 속도…";
 "Slide up to speed up, down to slow down." = "위로 밀면 빨라지고, 아래로 밀면 느려집니다.";
+"No answer within %lld seconds." = "%lld초 안에 응답이 없었습니다.";
+"Only the first %lld of %lld sources are searched here." = "여기서는 처음 %lld개 소스만 검색합니다(전체 %lld개).";
+"Search the Other %lld Sources" = "나머지 소스 %lld개 검색";

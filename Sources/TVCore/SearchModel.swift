@@ -20,6 +20,14 @@ import Observation
     public private(set) var paused: [Site] = []
     /// Keys of the sources this search asks: searchable, not hidden by the viewer, not paused.
     public private(set) var asking: Set<String> = []
+    /// Asks only the first sources, each for a set time (#4925: Discover's title page); nil asks every source for as long
+    /// as it takes, as the Search tab does. Read when a search starts: change it before calling `search`.
+    @ObservationIgnored public var limits: SearchLimits?
+    /// The sources `limits` left out of this search, in the order they would have been asked. A retry or a resumed
+    /// search doesn't ask them; `askLeftOut` does, when the viewer asks.
+    public private(set) var leftOut: [Site] = []
+    /// Sources a limited search asks wherever they come in the order: the one a title last played from (#4726).
+    @ObservationIgnored public var keeping: Set<String> = []
     /// Paused because the viewer left the results, not by Stop; `resumeSuspended` continues it.
     public private(set) var suspended = false
     /// The result at the top of the page, kept so a page built again opens where the viewer left it. SwiftUI
@@ -111,7 +119,9 @@ import Observation
     @ObservationIgnored public var onResult: (@MainActor (SearchSourceResult) -> Void)?
     /// Progress can advance without a retained answer when its payload does not fit.
     @ObservationIgnored public var onProgress: (@MainActor () -> Void)?
-    public init(http: HTTPClient = HTTPClient(), store: SearchResultStore? = .shared) { self.http = http; self.store = store }
+    public init(http: HTTPClient = HTTPClient(), store: SearchResultStore? = .shared, limits: SearchLimits? = nil) {
+        self.http = http; self.store = store; self.limits = limits
+    }
     deinit { store?.discard(owner: owner) }
 
     public var failures: [SearchSourceResult] { results.filter { $0.error != nil } }
@@ -283,7 +293,7 @@ import Observation
 
     public func reset() {
         stop()
-        draft = ""; keyword = ""; results = []; completed = 0; total = 0; paused = []; asking = []
+        draft = ""; keyword = ""; results = []; completed = 0; total = 0; paused = []; asking = []; leftOut = []
         selectedSource = nil; scrollID = nil; stopped = false
         clearPages()
         store?.discard(owner: owner); storeRun = nil; subscriptionID = nil
@@ -337,6 +347,14 @@ import Observation
         // never asked, so a long list of them answers in the time of one. A chosen source that isn't in this
         // subscription leaves every source in.
         sites = Self.restricted(sites, to: selectedSource)
+        // #4925: a limited search asks the first sources in the order it asks them; the others wait for the viewer.
+        if let limits {
+            let queue = Self.askingOrder(arrange(sites, config: config, failing: failing(config)), ownOrder: order?.enabled == true)
+            let split = limits.split(queue, keeping: keeping)
+            sites = split.asked; leftOut = split.leftOut
+        } else {
+            leftOut = []
+        }
         asking = Set(sites.map(\.key))
         rank = Dictionary(arrange(eligible, config: config, failing: failing(config)).enumerated().map { ($1.id, $0) }) { first, _ in first }
         total = sites.count
@@ -373,9 +391,11 @@ import Observation
         let failed = Set(failures.map(\.id))
         // A retry also asks the sources paused for failing: the viewer asked for them.
         let held = Set(paused.map(\.id))
+        // The sources a limited search left out stay out of a retry and a resumed search too (#4925).
+        let skipped = Set(leftOut.map(\.id))
         let sites = Self.restricted(Self.eligible(config.sites, jarURL: config.spiderURL, excluding: excluded).filter {
-            retryFailures ? failed.contains($0.id) || held.contains($0.id) || (interrupted && !finished.contains($0.id))
-                : !finished.contains($0.id) && !held.contains($0.id)
+            !skipped.contains($0.id) && (retryFailures ? failed.contains($0.id) || held.contains($0.id) || (interrupted && !finished.contains($0.id))
+                : !finished.contains($0.id) && !held.contains($0.id))
         }, to: selectedSource)
         if retryFailures {
             results.removeAll { failed.contains($0.id) }; completed = results.count + omittedSources.count
@@ -389,6 +409,28 @@ import Observation
         total = completed + sites.count
         asking.formUnion(sites.map(\.key))
         run(sites, config: config)
+    }
+
+    /// The viewer asked for the sources a limited search left out (#4925): they are asked now, each with the same time
+    /// to answer, and count toward this search's progress like the rest.
+    public func askLeftOut(config: Subscription) {
+        guard !leftOut.isEmpty, !keyword.isEmpty, !busy, !suspended,
+              subscriptionID == "\(config.origin)|\(config.importedAt.timeIntervalSince1970)" else { return }
+        let sites = leftOut
+        leftOut = []
+        total += sites.count
+        asking.formUnion(sites.map(\.key))
+        run(sites, config: config)
+        // The search isn't done any more: a page that waits for every answer (`DiscoverSources`) learns it now.
+        onProgress?()
+    }
+
+    /// The order a search asks its sources: the viewer's own order as it is, top first; otherwise sources already
+    /// running first (`warm`), and built-in sources before the rest, keeping that order within each.
+    static func askingOrder(_ arranged: [Site], warm: Set<String> = [], ownOrder: Bool) -> [Site] {
+        guard !ownOrder else { return arranged }
+        return (arranged.filter { warm.contains($0.key) } + arranged.filter { !warm.contains($0.key) }).enumerated()
+            .sorted { ($0.element.isBuiltIn ? 0 : 1, $0.offset) < ($1.element.isBuiltIn ? 0 : 1, $1.offset) }.map(\.element)
     }
 
     private func run(_ sites: [Site], config: Subscription) {
@@ -408,12 +450,12 @@ import Observation
             // Built-in sources answer first: they are quick and the ones most often filtered to.
             // The viewer's own order is asked as it is, top first.
             // Sources that keep failing go last, warm or not, so they never hold up the rest.
-            let preferred = self.order?.enabled == true ? arranged
-                : (arranged.filter { warm.contains($0.key) } + arranged.filter { !warm.contains($0.key) }).enumerated().sorted { ($0.element.isBuiltIn ? 0 : 1, $0.offset) < ($1.element.isBuiltIn ? 0 : 1, $1.offset) }.map(\.element)
+            let preferred = Self.askingOrder(arranged, warm: warm, ownOrder: self.order?.enabled == true)
             let ordered = preferred.filter { !failing($0) } + preferred.filter(failing)
             guard self.generation == token else { return }
             self.waitingSources = ordered
-            await GlobalSearch.search(sites: ordered, origin: config.origin, jarURL: config.spiderURL, query: keyword, http: self.http, onStart: { site in
+            await GlobalSearch.search(sites: ordered, origin: config.origin, jarURL: config.spiderURL, query: keyword, http: self.http,
+                                      limits: self.limits, onStart: { site in
                 await self.started(site, token: token)
             }) { result in
                 await self.receive(result, token: token)

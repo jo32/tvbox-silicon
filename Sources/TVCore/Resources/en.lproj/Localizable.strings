@@ -4812,3 +4812,6 @@
 "Merge the Same Title from Other Sources" = "Merge the Same Title from Other Sources";
 "Fine Playback Speed…" = "Fine Playback Speed…";
 "Slide up to speed up, down to slow down." = "Slide up to speed up, down to slow down.";
+"No answer within %lld seconds." = "No answer within %lld seconds.";
+"Only the first %lld of %lld sources are searched here." = "Only the first %lld of %lld sources are searched here.";
+"Search the Other %lld Sources" = "Search the Other %lld Sources";
