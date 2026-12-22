@@ -1365,6 +1365,7 @@
 "Some lists couldn't load. Try again." = "一部のリストを読み込めませんでした。再試行してください。";
 "No Titles Available" = "作品がありません";
 "Please try again later." = "しばらくしてから再試行してください。";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@ がリクエストを制限しています（HTTP 405）。しばらく待ってから再試行してください。";
 "Search Sources" = "配信元を検索";
 "View on TMDB" = "TMDB で見る";
 "Search couldn't load. Please try again." = "検索できませんでした。再試行してください。";

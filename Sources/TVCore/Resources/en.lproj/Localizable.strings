@@ -1368,6 +1368,7 @@
 "Some lists couldn't load. Try again." = "Some lists couldn't load. Try again.";
 "No Titles Available" = "No Titles Available";
 "Please try again later." = "Please try again later.";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@ is rate-limiting requests (HTTP 405). Wait a while and try again.";
 "Search Sources" = "Search Sources";
 "View on TMDB" = "View on TMDB";
 "Search couldn't load. Please try again." = "Search couldn't load. Please try again.";

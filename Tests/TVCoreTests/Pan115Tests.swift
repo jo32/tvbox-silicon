@@ -66,6 +66,28 @@ import Testing
         }
     }
 
+    @Test func aRateLimitedListingPausesAndAsksOnceMore() async throws {
+        Pan115Stub.reset()
+        let waits = Waits()
+        let files = try await Pan115Files(session: Pan115Stub.session, account: { "UID=busy; CID=c; SEID=s" },
+                                          wait: { waits.record($0) }).list("0")
+        #expect(files.map(\.name) == ["庆余年", "第1集.mkv"])
+        #expect(Pan115Stub.calls.count == 2 && waits.all == [3])
+    }
+
+    @Test func concurrentListingsArePacedApart() async throws {
+        Pan115Stub.reset()
+        let waits = Waits()
+        let drive = Pan115Files(session: Pan115Stub.session, account: { "UID=ok; CID=c; SEID=s" },
+                                wait: { waits.record($0) })
+        async let first = drive.list("0")
+        async let second = drive.list("100")
+        async let third = drive.list("200")
+        _ = try await (first, second, third)
+        // The first starts at once; the other two each wait out the pace instead of bursting past 115's limit.
+        #expect(waits.all.count == 2 && waits.all.allSatisfy { $0 > 0.5 && $0 <= Pan115Files.pace })
+    }
+
     @Test func cloudFilesKnows115() {
         #expect(CloudFilesDrive.pan115.key == "pan115" && CloudFilesDrive.pan115.root == "0")
         #expect(CloudFilesDrive.pan115.plays(CloudFile(id: "a", name: "第1集.mkv", isFolder: false)))
@@ -97,7 +119,16 @@ import Testing
     }
 }
 
-/// 115's file listing: one folder and one file for the account "UID=ok", and the expired-login answer for any other.
+/// The pauses a drive was asked to take, recorded instead of slept through.
+final class Waits: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [Double] = []
+    var all: [Double] { lock.withLock { recorded } }
+    func record(_ seconds: Double) { lock.withLock { recorded.append(seconds) } }
+}
+
+/// 115's file listing: one folder and one file for the account "UID=ok", a 405 then the listing for "UID=busy",
+/// and the expired-login answer for any other.
 final class Pan115Stub: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var log: [String] = []
@@ -113,8 +144,14 @@ final class Pan115Stub: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         guard let url = request.url, let client else { return }
         Self.lock.withLock { Self.log.append(url.absoluteString) }
+        let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
         let answer: [String: Any]
-        if request.value(forHTTPHeaderField: "Cookie")?.hasPrefix("UID=ok") == true {
+        var status = 200
+        if cookie.hasPrefix("UID=busy"), Self.calls.count == 1 {
+            // The rate limit: no JSON worth reading, just the status.
+            status = 405
+            answer = [:]
+        } else if cookie.hasPrefix("UID=ok") || cookie.hasPrefix("UID=busy") {
             answer = ["state": true, "count": 2, "offset": 0, "cid": "0", "data": [
                 ["cid": "100", "pid": "0", "n": "庆余年", "pc": "fc100", "te": "1714565700"],
                 ["fid": "200", "cid": "0", "n": "第1集.mkv", "s": "1234567", "pc": "a1b2c3", "t": "2024-05-01 20:15", "te": "1714565700"],
@@ -122,7 +159,7 @@ final class Pan115Stub: URLProtocol, @unchecked Sendable {
         } else {
             answer = ["state": false, "error": "登录超时，请重新登录。", "errNo": 990001, "errno": 990001]
         }
-        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
+        client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!, cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: answer))
         client.urlProtocolDidFinishLoading(self)
     }

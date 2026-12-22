@@ -1365,6 +1365,7 @@
 "Some lists couldn't load. Try again." = "部分欄目載入失敗，點此重試。";
 "No Titles Available" = "暫無影片";
 "Please try again later." = "請稍後重試。";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@ 正在限流（HTTP 405），請等一會兒再重試。";
 "Search Sources" = "搜尋片源";
 "View on TMDB" = "在 TMDB 檢視";
 "Search couldn't load. Please try again." = "搜尋失敗，請重試。";

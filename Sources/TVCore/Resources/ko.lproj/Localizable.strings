@@ -1365,6 +1365,7 @@
 "Some lists couldn't load. Try again." = "일부 목록을 불러올 수 없습니다. 다시 시도하세요.";
 "No Titles Available" = "작품 없음";
 "Please try again later." = "잠시 후 다시 시도하세요.";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@에서 요청을 제한하고 있습니다(HTTP 405). 잠시 후 다시 시도하세요.";
 "Search Sources" = "소스 검색";
 "View on TMDB" = "TMDB에서 보기";
 "Search couldn't load. Please try again." = "검색 결과를 불러올 수 없습니다. 다시 시도하세요.";
