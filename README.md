@@ -36,6 +36,7 @@
 ---
 
 Yingxia (映匣) plays your TVBox subscriptions the way an Apple app should: live channels, on-demand catalogs, and one search across every source, all in SwiftUI and AVKit. No ported Android screens, no account.
+映匣是为 Apple TV、iPhone、iPad 和 Mac 打造的原生 TVBox 播放器：直播频道、点播片库，以及跨所有片源的一次搜索，全部用 SwiftUI 和 AVKit 实现。没有移植的 Android 界面，也不需要账号。
 
 👉 **See it in action at [yingxia.getmegaportal.com](https://yingxia.getmegaportal.com)**, including the intro film.
 
