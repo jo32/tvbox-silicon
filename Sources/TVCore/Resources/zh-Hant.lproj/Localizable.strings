@@ -2529,7 +2529,7 @@
 "Enter a code" = "輸入兌換碼";
 "Feedback points" = "意見積分";
 "Feedback points and Pro codes" = "意見積分與 Pro 兌換碼";
-"Feedback you send counts toward points, more for each message the developer adopts, and you can redeem Pro codes. Feedback this device sent in the last 30 days counts too." = "你傳送的意見會累積積分，被開發者採納的意見積分更多，還可以兌換 Pro。這台裝置最近 30 天傳送的意見也會計入。";
+"Feedback you send counts toward points, more for each message the developer adopts, and you can redeem Pro codes. Feedback this device sent in the last 30 days counts too." = "你傳送的意見會累積積分，被開發者採納的意見積分更多，你還可以使用兌換碼開通 Pro。這台裝置最近 30 天傳送的意見也會計入。";
 "Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too." = "你傳送的意見會累積積分，被開發者採納的意見積分更多。這台裝置最近 30 天傳送的意見也會計入。";
 "Lifetime" = "永久";
 "%lld points" = "%lld 積分";
