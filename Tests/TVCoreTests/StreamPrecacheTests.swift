@@ -30,6 +30,21 @@ import Testing
         #expect(!StreamPrecache.isPlaylist(URL(string: "https://drive.example/play?file=E01.mkv")!))
     }
 
+    /// A 4K episode over the 4 GB copy limit still precaches: admission counts the prefix it will copy,
+    /// not the whole file, while a whole-file copy of the same episode stays over the limit.
+    @Test func aFileOverTheCopyLimitStillPrecachesItsPrefix() {
+        let episode: Int64 = 6 << 30, prefix: Int64 = 600 << 20
+        #expect(RelaySpool.planned(length: episode, prefix: prefix) == prefix)
+        #expect(RelaySpool.planned(length: episode, prefix: prefix) <= RelaySpool.limit)
+        #expect(RelaySpool.planned(length: episode, prefix: nil) == episode)
+        #expect(RelaySpool.planned(length: episode, prefix: nil) > RelaySpool.limit)
+        // A prefix past the limit, and one past a small file's end, count only what would be copied.
+        #expect(RelaySpool.planned(length: episode, prefix: RelaySpool.limit + 1) > RelaySpool.limit)
+        #expect(RelaySpool.planned(length: 1 << 20, prefix: prefix) == 1 << 20)
+        // A length the server never named is unchanged, still bounded by the unknown-length cap.
+        #expect(RelaySpool.planned(length: -1, prefix: prefix) == -1)
+    }
+
     @Test func thePrefixAnswersAtOnceAndTheRestPassesThrough() async throws {
         let source = try await PrecacheOrigin.start(routes: ["/E01.mp4": .bytes(8 << 20)])
         defer { source.stop() }
@@ -54,6 +69,29 @@ import Testing
         let (small, smallResponse) = try await session.data(for: inner)
         #expect((smallResponse as? HTTPURLResponse)?.statusCode == 206)
         #expect(small == source.body("/E01.mp4")[100...299])
+    }
+
+    /// What passes through behind the copy is read at the player's pace, however fast its server sends and however often
+    /// the response was paused and went on: the rest of the episode came into memory instead (#8569).
+    @Test(.timeLimit(.minutes(1))) func thePassThroughStaysAFewMegabytesAhead() async throws {
+        let server = try await RemuxTests.FastFileServer.start(size: 2 << 30)
+        defer { server.stop() }
+        var request = URLRequest(url: server.url)
+        request.setValue("bytes=1000-", forHTTPHeaderField: "Range")
+        let upstream = try await RelayUpstream.open(request, configuration: .ephemeral, trusts: { _ in false })
+        defer { upstream.close() }
+        var read = 0, most = 0
+        for _ in 0..<24 {
+            try await Task.sleep(for: .milliseconds(60))
+            most = max(most, upstream.buffered)
+            let target = read + 2 * RelayUpstream.high
+            while read < target {
+                let data = try #require(try await upstream.next())
+                #expect(data.allSatisfy { $0 == 0x5A })
+                read += data.count
+            }
+        }
+        #expect(most < 64 << 20, "\(most >> 20) MB ahead of \(read >> 20) MB read")
     }
 
     @Test func aPlaylistsFirstSegmentsAreCopiedWhole() async throws {
