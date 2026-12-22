@@ -305,6 +305,20 @@ import Testing
             _ = try await client.probe(URL(string: "https://dav.test/selfsigned/Movies%20Library")!, username: "me", password: "pw")
             Issue.record("an untrusted certificate went unreported")
         } catch { #expect(error.localizedDescription.contains("dav.test") && error.localizedDescription.contains("http://")) }
+        // -1200 (secureConnectionFailed) is all some untrusted setups surface as; it says the same,
+        // in probe and for a share already saved (check/list), not a generic SSL error.
+        for root in ["/selfsigned", "/securefailed"] {
+            do {
+                _ = try await client.probe(URL(string: "https://dav.test" + root)!, username: "me", password: "pw")
+                Issue.record("an untrusted certificate went unreported in probe")
+            } catch { #expect(error.localizedDescription.contains("dav.test") && error.localizedDescription.contains("http://")) }
+            let saved = AListServer(name: "NAS", address: "https://dav.test", root: root, username: "me", password: "pw", kind: .webdav)
+            do {
+                try await client.check(saved)
+                Issue.record("an untrusted certificate went unreported for a saved share")
+            } catch { #expect(error.localizedDescription.contains("dav.test") && error.localizedDescription.contains("http://")) }
+            await #expect(throws: TVError.self) { try await client.list(saved, path: root) }
+        }
     }
 
     /// #3505: a share whose http:// address redirects to https:// (as some hosted ones do) turned the right account
@@ -847,6 +861,7 @@ final class WebDAVStub: URLProtocol, @unchecked Sendable {
         let file = #"<D:response><D:href>http://dav.test/NAS/S01E01%20%231.mp4</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>1048576</D:getcontentlength><D:getlastmodified>Fri, 30 Oct 2026 07:40:00 GMT</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat><D:propstat><D:prop><D:quota/></D:prop><D:status>HTTP/1.1 404 Not Found</D:status></D:propstat></D:response>"#
         let subfolder = #"<D:response><D:href>/NAS/%E5%89%A7%E9%9B%86/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"#
         if path.hasPrefix("/selfsigned") { client.urlProtocol(self, didFailWithError: URLError(.serverCertificateUntrusted)); return }
+        if path.hasPrefix("/securefailed") { client.urlProtocol(self, didFailWithError: URLError(.secureConnectionFailed)); return }
         if path.hasPrefix("/offline") { client.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost)); return }
         let status: Int, responses: [String]
         if path.hasPrefix("/site") { (status, responses) = (405, []) }
