@@ -81,6 +81,9 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
             data = Data(#"[{"key":"good","fileName":"good.js","version":"2"},{"key":"bad","fileName":"bad.js","version":"2"},{"key":"local","fileName":"bad.js","version":"2"}]"#.utf8)
         case "/good.js":
             data = Data(#"class Test extends ComicSource { name="Good"; key="good"; version="2"; minAppVersion="1.0.0"; url="" }"#.utf8)
+        case "/ahead": data = Data(#"[{"key":"behind","fileName":"behind.js","version":"2"}]"#.utf8)
+        case "/behind.js":
+            data = Data(#"class Test extends ComicSource { name="Behind"; key="behind"; version="1"; minAppVersion="1.0.0"; url="" }"#.utf8)
         case "/bad.js": data = Data("throw new Error('broken')".utf8)
         case "/jars":
             data = Data(#"{"extensionList":{"extensions":[{"name":"Test","packageName":"package","resources":{"jarUrl":"https://example.org/new.jar"},"versionName":"2"}]}}"#.utf8)
@@ -189,6 +192,17 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
         #expect(await comics.refreshAll(.daily, http: http).count == 1)
         #expect(await comics.refreshAll(.onLaunch, http: http).count == 1)
         #expect(MangaSources(root: comics.root).installed("good")?.checked != nil)
+    }
+
+    /// The list names version 2 while its script still says 1: the refresh reported "no valid TVBox sites" each time.
+    @Test func aComicListAheadOfItsScriptIsNoFailure() async throws {
+        let device = SourceSyncDevice(SourceSyncCloud())
+        defer { device.clean() }
+        device.manga.addRepository(URL(string: "https://example.org/ahead")!)
+        device.installComic("behind", version: "1", origin: "https://example.org/behind.js", code: "old")
+        #expect(await device.manga.refreshAll(.onLaunch, http: http).isEmpty)
+        #expect(try device.manga.code("behind") == "old")
+        #expect(device.manga.installed("behind")?.checked != nil)
     }
 
     @Test func aComicUpdateReturningAListDoesNotAddARepository() async throws {

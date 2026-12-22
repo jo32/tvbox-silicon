@@ -135,14 +135,15 @@ public enum CatPawOpen {
         return (data.prefix(16), length)
     }
 
-    /// A bundle's media proxy stream at the port the bundle listens on now, after iOS took back the suspended app's
-    /// sockets (`EmbeddedNodeHost.relocate`, #485); nil when it hasn't moved. The Mac's Node is never suspended.
-    public static func relocated(_ source: CloudStreams.Source) async -> CloudStreams.Source? {
+    /// A bundle's media proxy address at the port the bundle listens on now, after iOS took back the suspended app's
+    /// sockets (`EmbeddedNodeHost.relocate`, #485); any other address, or one that hasn't moved, as it is. The Mac's
+    /// Node is never suspended.
+    public static func recoverProxy(_ url: URL) async -> URL {
         #if os(iOS) || os(tvOS)
-        guard let url = await EmbeddedNodeHost.shared.relocate(source.url) else { return nil }
-        return CloudStreams.Source(url: url, headers: source.headers, length: source.length, name: source.name)
+        guard isMediaProxy(url) else { return url }
+        return await EmbeddedNodeHost.shared.relocate(url) ?? url
         #else
-        return nil
+        return url
         #endif
     }
 

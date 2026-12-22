@@ -517,10 +517,9 @@ public final class MangaSources: @unchecked Sendable {
             let info = try await MangaRuntime.shared.inspect(code: code)
             if let current {
                 guard info.key == current.key else { throw TVError.invalidConfiguration }
-                if !manual, Self.compare(info.version, current.version) != .orderedDescending {
-                    if entry == nil { return current }
-                    throw TVError.invalidConfiguration
-                }
+                // No newer script to put in its place. A list may name a version its script doesn't carry yet (or a CDN
+                // still serves the last one), which is no failure either.
+                if !manual, Self.compare(info.version, current.version) != .orderedDescending { return current }
             }
             described = (info.key, info.name, info.version)
         }

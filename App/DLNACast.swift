@@ -318,7 +318,7 @@ enum CastStream {
     }
 
     static func resolve(_ channel: Channel) async throws -> Resolved {
-        var address = try await EmbeddedJarHost.shared.recoverProxy(channel.url)
+        var address = await CatPawOpen.recoverProxy(try await EmbeddedJarHost.shared.recoverProxy(channel.url))
         var headers = channel.headers
         if CloudFiles.isFile(address) { address = try await CloudFiles.prepare(address) }
         // A drive file the plugin only proxies goes from the drive itself, as it plays here (PlaybackSession.prepare).

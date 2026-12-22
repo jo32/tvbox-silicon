@@ -17,7 +17,8 @@ with tempfile.TemporaryDirectory() as folder:
     source.write_text('''
 import sys
 sys.path.append('..')
-from base.spider import Spider
+from base.spider import BaseSpider, Spider
+assert BaseSpider is Spider
 from Crypto.Cipher import AES
 from pyquery import PyQuery
 from bs4 import BeautifulSoup

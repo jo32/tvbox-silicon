@@ -634,10 +634,16 @@ async function startCatPaw() {
     const require = createRequire(input.script);
     // The bundle's settings sit beside it (index.js -> index.config.js); without them it starts with none.
     let config = {};
-    const configResponse = request(new URL(input.api.replace(/\.js(?=$|[?#])/, '.config.js')).href);
-    if (configResponse.code >= 200 && configResponse.code < 300 && configResponse.content) {
-        const file = path.join(cache, 'index.config.js');
-        fs.writeFileSync(file, configResponse.content);
+    // The app downloads them as it does the bundle (PluginDownloads.settings); without its copy they are asked for here.
+    let file = input.settings;
+    if (!file) {
+        const response = request(new URL(input.api.replace(/\.js(?=$|[?#])/, '.config.js')).href);
+        if (response.code >= 200 && response.code < 300 && response.content) {
+            file = path.join(cache, 'index.config.js');
+            fs.writeFileSync(file, response.content);
+        }
+    }
+    if (file) {
         try { const module = require(file); config = module?.default ?? module ?? {}; } catch (error) { log('CATPAW_CONFIG', error.message); }
     }
     const bundle = require(input.script);

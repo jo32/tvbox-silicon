@@ -47,6 +47,8 @@ actor PluginDownloads {
     /// The declared MD5 each plugin's fresh download didn't match this launch (see `DeclaredChecksums`).
     private var mismatches: [URL: String] = [:]
     private var pending: [String: Flight] = [:]
+    /// Bundles' settings files that didn't come down, and when to ask for them again (`settings(beside:)`).
+    private var missingSettings: [URL: Date] = [:]
     private let lifetime: TimeInterval
     private let directory: URL?
     init(lifetime: TimeInterval = 300, directory: URL? = nil) { self.lifetime = lifetime; self.directory = directory }
@@ -95,13 +97,43 @@ actor PluginDownloads {
             cached[url] = Cached(data: data, expires: Date().addingTimeInterval(lifetime), used: Date(), md5: PluginChecksum.md5(data))
             // The plugin just fetched always stays, even alone over the budget: one up to `pluginSizeLimit` would
             // otherwise be read from disk and hashed again on every request it serves.
-            while cached.count > 4 || (cached.count > 1 && cached.values.reduce(0, { $0 + $1.data.count }) > 40_000_000) {
+            while cached.count > 8 || (cached.count > 1 && cached.values.reduce(0, { $0 + $1.data.count }) > 40_000_000) {
                 guard let oldest = cached.filter({ $0.key != url }).min(by: { $0.value.used < $1.value.used })?.key else { break }
                 cached[oldest] = nil
             }
             return data
         } catch { pending[key] = nil; throw error }
     }
+    /// The settings beside a CatPawOpen bundle (index.js -> index.config.js), which name the sites its sources read.
+    /// They come down as the bundle does, with its GitHub mirrors and stored copy: Node asked their address alone, so
+    /// where that was blocked the bundle arrived without them, and every source of it failed with "Cannot read
+    /// properties of undefined (reading 'list')". Nil when the bundle has none or they can't be had now.
+    func settings(beside bundle: URL, http: HTTPClient) async -> Data? {
+        guard let url = Self.settingsURL(beside: bundle) else { return nil }
+        if let again = missingSettings[url], again > Date() { return nil }
+        do {
+            let data = try await data(at: url, http: http)
+            missingSettings[url] = nil
+            return Self.isWebPage(data) || data.isEmpty ? nil : data
+        } catch {
+            if error is CancellationError || Task.isCancelled { return nil }
+            // This is asked on every call to the bundle. A host's own answer (404: it has no settings) holds for a
+            // lifetime; a host that couldn't be reached is asked again soon.
+            var wait: TimeInterval = 30
+            if case TVError.http = error { wait = lifetime }
+            missingSettings[url] = Date().addingTimeInterval(wait)
+            Diagnostics.shared.record(.warning, "jar.download", "catpaw settings host=\(url.host ?? "-") failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    static func settingsURL(beside bundle: URL) -> URL? {
+        guard ["http", "https"].contains(bundle.scheme?.lowercased() ?? "") else { return nil }
+        let address = bundle.absoluteString
+        guard let match = address.firstMatch(of: #/\.js(?=$|[?#])/#) else { return nil }
+        return URL(string: address.replacingCharacters(in: match.range, with: ".config.js"))
+    }
+
     /// The viewer just added the script at `url` again, and this is what came down for it: it is the plugin from now on.
     /// Without this, the next request ran the older stored copy first and only refreshed it for the time after (#1431).
     func store(_ data: Data, for url: URL) {

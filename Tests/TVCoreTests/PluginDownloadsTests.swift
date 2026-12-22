@@ -24,7 +24,7 @@ private final class DownloadProtocol: URLProtocol, @unchecked Sendable {
         let url = request.url!
         let count = Self.counts.increment(url.absoluteString)
         let conditional = url.path.contains("conditional") && request.value(forHTTPHeaderField: "If-None-Match") == "\"v1\""
-        let status = conditional ? 304 : (url.path.contains("retry") && count == 1 ? 503 : 200)
+        let status = url.host() == "blocked.example" ? 503 : conditional ? 304 : (url.path.contains("retry") && count == 1 ? 503 : 200)
         let body = url.path.contains("bytes") ? String(repeating: "p", count: 131_072) : (url.path.contains("changed") && count > 1 ? "plugin-v2" : "plugin")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) {
             self.client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["ETag": "\"v1\"", "Content-Length": String(status == 304 ? 0 : body.utf8.count)])!, cacheStoragePolicy: .notAllowed)
@@ -78,7 +78,7 @@ private func downloadHTTP() -> HTTPClient {
     _ = try await expired.data(at: url, http: http)
     #expect(DownloadProtocol.counts.count(url.absoluteString) == 2)
     let bounded = PluginDownloads()
-    let urls = (0..<5).map { _ in URL(string: "https://example.com/\(UUID()).jar")! }
+    let urls = (0..<9).map { _ in URL(string: "https://example.com/\(UUID()).jar")! }
     for item in urls { _ = try await bounded.data(at: item, http: http) }
     _ = try await bounded.data(at: urls[0], http: http)
     #expect(DownloadProtocol.counts.count(urls[0].absoluteString) == 2)
@@ -369,3 +369,24 @@ private final class TransferSamples: @unchecked Sendable {
     #expect(!FileManager.default.fileExists(atPath: running.path))
 }
 #endif
+
+/// Node asked for a bundle's settings by their own address alone, so a blocked proxy left every source of it failing.
+@Test func catPawOpenSettingsComeFromTheBundlesMirrors() async throws {
+    let bundle = URL(string: "https://blocked.example/https://raw.githubusercontent.com/o/\(UUID())/main/index.js")!
+    let settings = try #require(PluginDownloads.settingsURL(beside: bundle))
+    #expect(settings.absoluteString.hasSuffix("/main/index.config.js"))
+    #expect(PluginDownloads.settingsURL(beside: URL(string: "https://a.example/index.js?v=2")!)?.absoluteString == "https://a.example/index.config.js?v=2")
+    #expect(PluginDownloads.settingsURL(beside: URL(string: "file:///index.js")!) == nil)
+    let cache = PluginDownloads()
+    #expect(await cache.settings(beside: bundle, http: downloadHTTP()) == Data("plugin".utf8))
+    #expect(DownloadProtocol.counts.count(settings.absoluteString) == 1)
+    #expect(DownloadProtocol.counts.count(String(settings.absoluteString.dropFirst("https://blocked.example/".count))) == 1)
+}
+
+@Test func missingCatPawOpenSettingsAreNotAskedForOnEveryCall() async throws {
+    let bundle = URL(string: "https://example.com/retry/\(UUID())/index.js")!
+    let settings = try #require(PluginDownloads.settingsURL(beside: bundle))
+    let cache = PluginDownloads(), http = downloadHTTP()
+    for _ in 0..<3 { #expect(await cache.settings(beside: bundle, http: http) == nil) }
+    #expect(DownloadProtocol.counts.count(settings.absoluteString) == 1)
+}

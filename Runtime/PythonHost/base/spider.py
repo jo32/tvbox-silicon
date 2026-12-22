@@ -1009,3 +1009,7 @@ class Spider(metaclass=ABCMeta):
         values.pop(key, None)
         _write_cache(runtime, values)
         return 'succeed'
+
+
+# Some spiders import the class under this name, so they need no `class Spider(Spider)`.
+BaseSpider = Spider
