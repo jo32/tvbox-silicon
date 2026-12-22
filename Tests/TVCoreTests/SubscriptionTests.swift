@@ -318,3 +318,11 @@ import Testing
     #expect(ConfigCenter.shown(try #require(URL(string: "https://pan.example.com/"))) == "pan.example.com")
     #expect(ConfigCenter.shown(try #require(URL(string: "http://[::1]:8080/config"))) == "[::1]:8080/config")
 }
+
+@Test func aNoticeWithACommaBeforeTheChannelsStillReadsAsALivePlaylist() {
+    let origin = URL(fileURLWithPath: "/tmp/list.txt")
+    func isPlaylist(_ text: String) -> Bool { Subscription.isLivePlaylist(Data(text.utf8), origin: origin) }
+    #expect(isPlaylist("Free list, updated daily\nCentral,#genre#\nOne,http://a.example/1.m3u8\nTwo,http://a.example/2.m3u8"))
+    #expect(!isPlaylist("He stopped, and looked back.\nThe site, http://a.example, was gone.\nShe left, too."))
+    #expect(!isPlaylist("{\"sites\": [1,2\n\"a\":1,\"api\":\"http://a.example\"\n\"b\",\"http://a.example\""))
+}

@@ -7107,7 +7107,7 @@ extension VideoDetailView {
         // Always dark, as the comic and novel pages (#7755): the hero darkens its leading edge to 80% black under the
         // back chevron whatever the cover, so a bright cover's light toolbar drew a black chevron on black on macOS 15,
         // whose toolbar buttons have no platter.
-        .artUnderToolbar()
+        .artUnderToolbar(titled: macPastHero)
     }
 
     private var bilibiliMacPage: some View {

@@ -402,6 +402,7 @@ public struct Subscription: Codable, Sendable {
         let text = Playlist.text(data)
         let lines = text.replacingOccurrences(of: "\u{FEFF}", with: "").split(whereSeparator: \.isNewline)
             .lazy.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(50)
+        var channels = 0, others = 0
         for line in lines {
             if line.hasPrefix("#EXTM3U") || line.hasPrefix("#EXTINF:") {
                 return (try? Playlist.parse(text, origin: origin)) != nil
@@ -410,9 +411,14 @@ public struct Subscription: Codable, Sendable {
             if line.hasPrefix("#") || !line.contains(",") { continue }
             let parts = line.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             let playlist = parts.count == 2 && (parts[1] == "#genre#" || parts[1].contains("://"))
-            return playlist && (try? Playlist.parse(text, origin: origin)) != nil
+            if playlist, channels + others == 0 { return (try? Playlist.parse(text, origin: origin)) != nil }
+            // A notice with a comma in it before the channels (#8735): the lines after it decide, by an address right
+            // after the comma, which neither JSON nor a script has.
+            let entry = parts.count == 2 && !"{[\"'".contains(line.first!)
+                && (parts[1] == "#genre#" || parts[1].firstMatch(of: /^[A-Za-z][A-Za-z0-9+.-]*:\/\//) != nil)
+            if entry { channels += 1 } else { others += 1 }
         }
-        return false
+        return channels > 1 && channels > others && (try? Playlist.parse(text, origin: origin)) != nil
     }
 }
 

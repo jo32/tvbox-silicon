@@ -273,3 +273,14 @@ private enum ZipStored {
         return ~crc
     }
 }
+
+@Test func aBookWithoutChapterLinesIsCutIntoParts() throws {
+    let line = String(repeating: "a", count: 1_000)
+    let text = Array(repeating: line, count: 95).joined(separator: "\n")
+    let book = try NovelLocalBook.parse(name: "long.txt", data: Data(text.utf8))
+    #expect(book.chapters.count == 3)
+    #expect(book.chapters.flatMap(\.paragraphs).count == 95)
+    #expect(Set(book.chapters.map(\.title)).count == 3)
+    let short = try NovelLocalBook.parse(name: "short.txt", data: Data(line.utf8))
+    #expect(short.chapters.count == 1)
+}

@@ -1068,7 +1068,7 @@ struct MangaDetailView: View {
         .background { MangaPageBackground(image: heroCover) }
         .environment(\.colorScheme, .dark)
         .navigationTitle(macPastHero ? current.title : "")
-        .artUnderToolbar()
+        .artUnderToolbar(titled: macPastHero)
         .animation(.smooth(duration: 0.3), value: details != nil)
         .task(id: coverURL) { await loadHeroCover() }
     }

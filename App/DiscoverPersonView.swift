@@ -123,7 +123,9 @@ struct DiscoverPersonView: View {
     private func header(width: CGFloat) -> some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: min(width * 0.88, 430))
-            PosterImage(url: person?.profile ?? profile, symbol: "person.fill")
+            // The photo already on screen stays: the profile's own address is the same picture, and fetching it again
+            // left the placeholder there while TMDB was slow (#8738).
+            PosterImage(url: profile ?? person?.profile, symbol: "person.fill")
                 .frame(width: 90, height: 135).clipShape(RoundedRectangle(cornerRadius: 14))
             Text(person?.name ?? name).font(.system(size: 22, weight: .medium)).padding(.top, 11)
             if let person { Text(L10n.text("%lld works", person.works.count)).font(.system(size: 14)).opacity(0.85).padding(.top, 7) }
