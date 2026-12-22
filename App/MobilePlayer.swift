@@ -1495,9 +1495,11 @@ struct MobilePlayerView: View {
 
     private static func speedLabel(_ speed: Float) -> String { PlayerSpeedPicker.label(speed) }
     /// The speed button's menu. Picking a speed ends a kept hold speed: left in place, it came back over the picked speed
-    /// at the next pause/play or episode.
+    /// at the next pause/play or episode. With fine control on it lists the usual speeds and opens the fine speed's
+    /// slider on the panel's speed page (#5363).
     private var speedPicker: some View {
-        PlayerSpeedPicker(session: session) { endBoost(); session.setSpeed($0) }
+        PlayerSpeedPicker(session: session, choose: { endBoost(); session.setSpeed($0) },
+                          offersSlider: true, openSlider: { openPanel(.speed) })
     }
 
     // MARK: Player panel

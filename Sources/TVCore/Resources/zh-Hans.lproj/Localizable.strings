@@ -4808,3 +4808,5 @@
 "Icon %@" = "图标 %@";
 "Pick an icon for each section. The tab bar draws symbols, so a Kubai icon shows there as the symbol it stands for." = "为每个栏目选一个图标。标签栏只显示系统图标，所以选了 Kubai 图标的栏目在标签栏上显示它对应的系统图标。";
 "Merge the Same Title from Other Sources" = "合并其他源的同一部作品";
+"Fine Playback Speed…" = "精细倍速…";
+"Slide up to speed up, down to slow down." = "向上滑动加快，向下滑动减慢。";

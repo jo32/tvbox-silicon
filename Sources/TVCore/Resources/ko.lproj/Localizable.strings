@@ -4810,3 +4810,5 @@
 "Icon %@" = "아이콘 %@";
 "Pick an icon for each section. The tab bar draws symbols, so a Kubai icon shows there as the symbol it stands for." = "섹션마다 아이콘을 고를 수 있습니다. 탭 막대는 시스템 기호로 표시되므로 Kubai 아이콘을 고른 섹션은 탭 막대에서 그에 해당하는 기호로 표시됩니다.";
 "Merge the Same Title from Other Sources" = "다른 소스의 같은 작품을 하나로 합치기";
+"Fine Playback Speed…" = "세부 재생 속도…";
+"Slide up to speed up, down to slow down." = "위로 밀면 빨라지고, 아래로 밀면 느려집니다.";
