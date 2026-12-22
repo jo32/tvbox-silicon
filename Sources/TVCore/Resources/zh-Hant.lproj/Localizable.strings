@@ -4861,3 +4861,6 @@
 "Use This File" = "使用此檔案";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 則會顯示處理進度，較早的打開後再查看。";
+"Rename Server" = "重新命名伺服器";
+"Copy Address" = "拷貝位址";
+"Leave the name empty to show the server's address again." = "名稱留空則重新顯示伺服器位址。";
