@@ -19,12 +19,27 @@ private actor Calls {
     func add() { count += 1 }
 }
 
+@Test func incompleteAnswerHeaderIsTreatedAsACacheMiss() {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let media = MediaCache(root: root)
+    let cache = AnswerCache(media: media)
+    var incomplete = Data("YXA1".utf8)
+    incomplete.append(contentsOf: [UInt8](repeating: 0, count: 8))
+
+    #expect(incomplete.count == 12)
+    #expect(media.store(incomplete, for: "incomplete", kind: .catalog, scope: AnswerCache.scope, ttl: 60, ticket: media.ticket()))
+    #expect(cache.fetchedDate("incomplete") == nil)
+}
+
 @Test func keptAnswerComesBackWithItsFetchTime() throws {
     let (cache, root) = fresh()
     defer { try? FileManager.default.removeItem(at: root) }
     let at = Date(timeIntervalSince1970: 1_797_000_000)
     #expect(cache.kept(TMDBCatalog.Page.self, for: "k") == nil)
     #expect(cache.store(page, for: "k", fetched: at))
+    #expect(cache.fetchedDate("k") == at)
     let kept = try #require(cache.kept(TMDBCatalog.Page.self, for: "k"))
     #expect(kept.value.items.map(\.name) == ["此刻的生活"])
     #expect(abs(kept.fetched.timeIntervalSince1970 - at.timeIntervalSince1970) <= 1e-6)

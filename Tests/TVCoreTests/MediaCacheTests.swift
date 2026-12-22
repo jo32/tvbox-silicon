@@ -23,6 +23,60 @@ import Testing
     #expect(cache.summary().bytes == 0)
 }
 
+@Test func cachePrefixBoundsReadsAndLeavesFullReadsIntact() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let now = Date()
+    let payload = Data([1, 2, 3, 4])
+    let cache = MediaCache(root: root.appending(path: "valid"), budget: 100)
+    #expect(cache.store(payload, for: "answer", kind: .catalog, ttl: 60, ticket: cache.ticket(), now: now))
+    cache.waitForPendingWrites()
+    #expect(cache.prefix(for: "answer", kind: .catalog, count: 2, now: now) == Data([1, 2]))
+    #expect(cache.prefix(for: "answer", kind: .catalog, count: payload.count + 1, now: now) == payload)
+    #expect(cache.prefix(for: "answer", kind: .catalog, count: 0, now: now) == Data())
+    #expect(cache.prefix(for: "answer", kind: .catalog, count: -1, now: now) == nil)
+    #expect(cache.data(for: "answer", kind: .catalog, now: now) == payload)
+
+    let expiredRoot = root.appending(path: "expired")
+    let expired = MediaCache(root: expiredRoot, budget: 100)
+    #expect(expired.store(Data([5]), for: "expired", kind: .catalog, ttl: 1, ticket: expired.ticket(), now: now))
+    expired.waitForPendingWrites()
+    let afterExpiry = now.addingTimeInterval(2)
+    #expect(expired.prefix(for: "expired", kind: .catalog, count: 1, now: afterExpiry) == nil)
+    expired.waitForPendingWrites()
+    // The Settings storage rows must drop expired bytes without a separate summary or store.
+    #expect(expired.bytesByKind()[.catalog] == nil)
+    #expect(expired.store(Data([6]), for: "expired", kind: .catalog, ttl: 1, ticket: expired.ticket(), now: afterExpiry))
+    #expect(expired.data(for: "expired", kind: .catalog, now: afterExpiry) == Data([6]))
+    #expect(expired.data(for: "expired", kind: .catalog, now: afterExpiry.addingTimeInterval(1)) == nil)
+    expired.waitForPendingWrites()
+    #expect(expired.bytesByKind()[.catalog] == nil)
+    #expect(expired.summary(now: afterExpiry.addingTimeInterval(2)).bytes == 0)
+
+    let missingRoot = root.appending(path: "missing")
+    let missing = MediaCache(root: missingRoot, budget: 100)
+    #expect(missing.store(Data([6, 7]), for: "missing", kind: .catalog, ttl: 60, ticket: missing.ticket(), now: now))
+    missing.waitForPendingWrites()
+    let missingFile = try #require(try FileManager.default.contentsOfDirectory(at: missingRoot, includingPropertiesForKeys: nil)
+        .first(where: { MediaCache.isEntryName($0.lastPathComponent) }))
+    try FileManager.default.removeItem(at: missingFile)
+    #expect(missing.prefix(for: "missing", kind: .catalog, count: 1, now: now) == nil)
+    missing.waitForPendingWrites()
+    #expect(missing.bytesByKind()[.catalog] == nil)
+
+    let changedRoot = root.appending(path: "changed")
+    let changed = MediaCache(root: changedRoot, budget: 100)
+    #expect(changed.store(Data([8, 9, 10]), for: "changed", kind: .catalog, ttl: 60, ticket: changed.ticket(), now: now))
+    changed.waitForPendingWrites()
+    let changedFile = try #require(try FileManager.default.contentsOfDirectory(at: changedRoot, includingPropertiesForKeys: nil)
+        .first(where: { MediaCache.isEntryName($0.lastPathComponent) }))
+    try Data([8, 9]).write(to: changedFile, options: .atomic)
+    #expect(changed.prefix(for: "changed", kind: .catalog, count: 1, now: now) == nil)
+    changed.waitForPendingWrites()
+    #expect(changed.bytesByKind()[.catalog] == nil)
+    #expect(changed.summary(now: now).bytes == 0)
+}
+
 @Test func cacheRetainsOnlyTwentyWorkMappingsAndProtectsHistoryUnderPressure() {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

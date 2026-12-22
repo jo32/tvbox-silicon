@@ -1,11 +1,12 @@
 import Foundation
 import CryptoKit
+import Darwin
 
 /// Disposable data only. History, subscriptions, pins and skip settings never live here.
 /// A ticket prevents a download started before deletion from recreating deleted data.
 ///
-/// Each entry's data is a file named by its key's SHA-256; the index (kind, scope, size, expiry, last use) is a SQLite
-/// file beside them (`index.sqlite`, `Database`), read one entry at a time and pruned with its indexes: nothing of it
+/// Each logical key points to an immutable file version. The SQLite index (kind, scope, size, expiry, last use) lives
+/// beside the files (`index.sqlite`, `Database`), read one entry at a time and pruned with its indexes: nothing of it
 /// is held in memory, and a store no longer sorts every entry or rewrites the whole index (until build 82 a JSON file
 /// of up to 4 MB, `index.json`, decoded at launch).
 public final class MediaCache: @unchecked Sendable {
@@ -33,6 +34,7 @@ public final class MediaCache: @unchecked Sendable {
     public var revision: UInt64 { lock.withLock { generation } }
 
     static let indexName = "index.sqlite"
+    private static let stagingPrefix = ".pending-"
     private static let migrations = [Database.Migration(1, sql: """
         CREATE TABLE entries(key TEXT PRIMARY KEY, kind TEXT NOT NULL, scope TEXT NOT NULL, bytes INTEGER NOT NULL,
             expires REAL NOT NULL, used REAL NOT NULL) WITHOUT ROWID;
@@ -40,6 +42,9 @@ public final class MediaCache: @unchecked Sendable {
         CREATE INDEX entries_expires ON entries(expires);
         CREATE INDEX entries_scope ON entries(scope, kind);
         CREATE INDEX entries_kind ON entries(kind, used);
+        """), Database.Migration(2, sql: """
+        ALTER TABLE entries ADD COLUMN file TEXT;
+        CREATE UNIQUE INDEX entries_file ON entries(COALESCE(file, key));
         """)]
 
     public init(root: URL = URL.cachesDirectory.appending(path: "YingxiaMedia-v1"), budget: Int = 256 * 1024 * 1024) {
@@ -55,7 +60,7 @@ public final class MediaCache: @unchecked Sendable {
             try db.execute("PRAGMA cache_size = -512")
             total = try db.scalar("SELECT sum(bytes) FROM entries") ?? 0
         }
-        database?.writeLater { [self] db in try prune(db, now: Date()) }
+        database?.writeLater { [self] db in try prune(db, changes: changes(in: db), now: Date()) }
         if fresh, database != nil {
             // Only files older than this instance: a store under way meanwhile is not taken for an orphan.
             let opened = Date()
@@ -67,84 +72,171 @@ public final class MediaCache: @unchecked Sendable {
         let data = (try? JSONEncoder().encode([kind.rawValue, scope, key])) ?? Data()
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
-    public func data(for key: String, kind: Kind, scope: String = "", now: Date = Date()) -> Data? {
+    // Version 1 stored the payload under its logical key. A NULL file keeps that format readable until refreshed.
+    private func liveEntry(for key: String, kind: Kind, scope: String, now: Date) -> (file: String, database: Database, bytes: Int, used: Double)? {
         let key = id(key, kind, scope)
         guard let database, let entry = try? database.read({ db in
-            try db.query("SELECT bytes, expires, used FROM entries WHERE key = ?", [.text(key)]) { (bytes: $0.int(0), expires: $0.double(1), used: $0.double(2)) }.first
-        }) else { return nil }
-        // The file read runs off the database's queue (#3784): a burst of poster loads would otherwise wait on every
-        // disk read. The entry's byte count validates what comes back, as before.
-        guard entry.expires > now.timeIntervalSince1970, let data = try? Data(contentsOf: root.appending(path: key)), data.count == entry.bytes else {
-            // A store may have replaced the entry and its file while we read; only drop a stale match.
+            try db.query("SELECT COALESCE(file, key), bytes, used, expires FROM entries WHERE key = ?", [.text(key)]) {
+                (file: $0.string(0) ?? "", bytes: $0.int(1), used: $0.double(2), expires: $0.double(3))
+            }.first
+        }), Self.isEntryName(entry.file) else { return nil }
+        guard entry.expires > now.timeIntervalSince1970 else {
+            // Settings reads the index directly. Reclaim expired bytes on access, even on a header-only read.
             database.writeLater { [self] db in
-                if try db.scalar("SELECT bytes FROM entries WHERE key = ?", [.text(key)]) == entry.bytes { try erase(key, bytes: entry.bytes, db) }
+                try eraseAll("COALESCE(file, key) = ? AND expires <= ?", [.text(entry.file), .real(now.timeIntervalSince1970)],
+                             db, changes(in: db))
             }
             return nil
         }
-        // The last use only matters to eviction: renewed at most once a minute, and nobody waits for it.
-        if now.timeIntervalSince1970 - entry.used > 60 {
-            database.writeLater { db in
-                try db.execute("UPDATE entries SET used = ? WHERE key = ? AND bytes = ?", [.real(now.timeIntervalSince1970), .text(key), .init(entry.bytes)])
-            }
+        return (entry.file, database, entry.bytes, entry.used)
+    }
+    public func data(for key: String, kind: Kind, scope: String = "", now: Date = Date()) -> Data? {
+        guard let entry = liveEntry(for: key, kind: kind, scope: scope, now: now) else { return nil }
+        // The file read runs off the database's queue (#3784): a burst of poster loads would otherwise wait on every
+        // disk read. The entry's byte count validates what comes back, as before.
+        guard let data = try? Data(contentsOf: root.appending(path: entry.file)), data.count == entry.bytes else {
+            discardInvalidIndex(entry.file, bytes: entry.bytes, database: entry.database)
+            return nil
         }
+        // The last use only matters to eviction: renewed at most once a minute, and nobody waits for it.
+        renewUse(entry.file, used: entry.used, database: entry.database, now: now)
         return data
+    }
+    /// Reads only the start of an entry when the caller needs its header, not its payload.
+    /// The indexed file size is checked before returning the prefix, as in `data(for:)`.
+    func prefix(for key: String, kind: Kind, scope: String = "", count: Int, now: Date = Date()) -> Data? {
+        guard count >= 0 else { return nil }
+        guard let entry = liveEntry(for: key, kind: kind, scope: scope, now: now) else { return nil }
+        guard entry.bytes >= 0, let handle = try? FileHandle(forReadingFrom: root.appending(path: entry.file)) else {
+            discardInvalidIndex(entry.file, bytes: entry.bytes, database: entry.database)
+            return nil
+        }
+        defer { try? handle.close() }
+        do {
+            guard try handle.seekToEnd() == UInt64(entry.bytes) else {
+                discardInvalidIndex(entry.file, bytes: entry.bytes, database: entry.database)
+                return nil
+            }
+            try handle.seek(toOffset: 0)
+            let length = min(count, entry.bytes)
+            var prefix = Data()
+            prefix.reserveCapacity(length)
+            while prefix.count < length {
+                guard let chunk = try handle.read(upToCount: length - prefix.count), !chunk.isEmpty else { break }
+                prefix.append(chunk)
+            }
+            guard prefix.count == length else {
+                return nil
+            }
+            renewUse(entry.file, used: entry.used, database: entry.database, now: now)
+            return prefix
+        } catch {
+            return nil
+        }
+    }
+    private func discardInvalidIndex(_ name: String, bytes: Int, database: Database) {
+        database.writeLater { [self] db in
+            let file = root.appending(path: name)
+            guard (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) != bytes else { return }
+            // A delayed invalidation can only affect this immutable version, never a same-size refresh.
+            try db.execute("DELETE FROM entries WHERE COALESCE(file, key) = ?", [.text(name)])
+            if db.changes > 0 { changes(in: db).retire(name, bytes: bytes) }
+        }
+    }
+    private func renewUse(_ name: String, used: Double, database: Database, now: Date) {
+        guard now.timeIntervalSince1970 - used > 60 else { return }
+        database.writeLater { db in
+            try db.execute("UPDATE entries SET used = ? WHERE COALESCE(file, key) = ?", [.real(now.timeIntervalSince1970), .text(name)])
+        }
     }
     @discardableResult public func store(_ data: Data, for key: String, kind: Kind, scope: String = "",
                                          ttl: TimeInterval, ticket: Ticket, now: Date = Date()) -> Bool {
-        // Admission first, the file write off the database's queue (#3784): a poster burst would otherwise hold it
-        // through every directory create and atomic write. The generation is checked again where the entry lands, on
-        // the same queue as every removal, so a clear() under way cannot pair an entry with a file it deleted; a file
-        // written for a lost race is swept by summary().
+        // Write the bytes outside the transaction. Never replace a file the committed index still references.
         let key = id(key, kind, scope)
         guard let database, lock.withLock({ ticket.generation == generation }), !data.isEmpty,
               data.count <= min(budget, 8 * 1024 * 1024), ttl > 0 else { return false }
+        let name = UUID().uuidString
+        let staged = root.appending(path: Self.stagingPrefix + name)
+        let destination = root.appending(path: name)
+        var installed = false, committed = false
+        defer {
+            if !committed { try? FileManager.default.removeItem(at: installed ? destination : staged) }
+        }
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            try data.write(to: root.appending(path: key), options: .atomic)
+            try data.write(to: staged, options: .withoutOverwriting)
+            let kept = try database.write { db -> Bool in
+                guard lock.withLock({ ticket.generation == generation }) else { return false }
+                let changes = changes(in: db)
+                if let old = try db.query("SELECT COALESCE(file, key), bytes FROM entries WHERE key = ?", [.text(key)], {
+                    (file: $0.string(0) ?? "", bytes: $0.int(1))
+                }).first { changes.retire(old.file, bytes: old.bytes) }
+                try db.execute("INSERT OR REPLACE INTO entries(key, kind, scope, bytes, expires, used, file) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                               [.text(key), .text(kind.rawValue), .text(scope), .init(data.count),
+                                .real(now.addingTimeInterval(ttl).timeIntervalSince1970), .real(now.timeIntervalSince1970), .text(name)])
+                guard Darwin.rename(staged.path, destination.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+                installed = true
+                changes.total += data.count
+                try prune(db, changes: changes, now: now)
+                return try db.scalar("SELECT 1 FROM entries WHERE key = ?", [.text(key)]) != nil
+            }
+            committed = installed
+            return kept
         } catch { return false } // Cache failures never prevent playback.
-        return (try? database.write { db -> Bool in
-            guard lock.withLock({ ticket.generation == generation }) else { return false }
-            let old = try db.scalar("SELECT bytes FROM entries WHERE key = ?", [.text(key)]) ?? 0
-            try db.execute("INSERT OR REPLACE INTO entries(key, kind, scope, bytes, expires, used) VALUES (?, ?, ?, ?, ?, ?)",
-                           [.text(key), .text(kind.rawValue), .text(scope), .init(data.count),
-                            .real(now.addingTimeInterval(ttl).timeIntervalSince1970), .real(now.timeIntervalSince1970)])
-            total += data.count - old
-            try prune(db, now: now)
-            return try db.scalar("SELECT 1 FROM entries WHERE key = ?", [.text(key)]) != nil
-        }) ?? false
     }
     public func remove(scope: String) {
-        invalidate { [self] db in try eraseAll("scope = ?", [.text(scope)], db) }
+        invalidate { [self] db in try eraseAll("scope = ?", [.text(scope)], db, changes(in: db)) }
     }
     /// Remove one category in a work's scope, invalidating downloads started before the deletion.
     public func remove(kind: Kind, scope: String) {
-        invalidate { [self] db in try eraseAll("scope = ? AND kind = ?", [.text(scope), .text(kind.rawValue)], db) }
+        invalidate { [self] db in try eraseAll("scope = ? AND kind = ?", [.text(scope), .text(kind.rawValue)], db, changes(in: db)) }
+    }
+    /// Reserve the replacement before handing expensive encoding to a worker. The removals are queued before
+    /// anyone can obtain the new ticket, so subsequent reads and writes see them without blocking the UI.
+    func beginReplacement(of kind: Kind, scope: String, removingLookups: [String]) -> Ticket {
+        lock.withLock {
+            generation &+= 1
+            database?.writeLater { [self] db in
+                let changes = changes(in: db)
+                try eraseAll("scope = ? AND kind = ?", [.text(scope), .text(kind.rawValue)], db, changes)
+                for key in removingLookups {
+                    try eraseAll("key = ?", [.text(id(key, .lookup, ""))], db, changes)
+                }
+            }
+            return Ticket(generation: generation)
+        }
     }
     /// Remove every entry of one kind, invalidating downloads started before the deletion. Storage Cleanup frees
     /// one category at a time, so the categories the viewer left unchecked stay exactly as they were.
     public func remove(kind: Kind) {
-        invalidate { [self] db in try eraseAll("kind = ?", [.text(kind.rawValue)], db) }
+        invalidate { [self] db in try eraseAll("kind = ?", [.text(kind.rawValue)], db, changes(in: db)) }
     }
     public func remove(_ key: String, kind: Kind, scope: String = "") {
         let key = id(key, kind, scope)
-        invalidate { [self] db in try eraseAll("key = ?", [.text(key)], db) }
+        invalidate { [self] db in try eraseAll("key = ?", [.text(key)], db, changes(in: db)) }
     }
     /// Waits for index writes queued so far: for a caller that reads the index back from disk at once.
     func waitForPendingWrites() { _ = try? database?.read { _ in } }
     public func clear() {
+        // Snapshot leftovers before advancing the generation, so we never unlink a new writer’s staging file.
+        let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
         invalidate { [self] db in
+            let indexed = try db.query("SELECT COALESCE(file, key) FROM entries") { $0.string(0) ?? "" }
             try db.execute("DELETE FROM entries")
-            total = 0
-            // Every file but the index itself.
-            for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] where !name.hasPrefix(Self.indexName) {
-                try? FileManager.default.removeItem(at: root.appending(path: name))
+            db.afterCommit { [self] in
+                total = 0
+                // Include any stores committed between the directory snapshot and this transaction.
+                for name in Set(leftovers).union(indexed.filter(Self.isEntryName)) where !name.hasPrefix(Self.indexName) {
+                    try? FileManager.default.removeItem(at: root.appending(path: name))
+                }
             }
         }
     }
     public func summary(now: Date = Date()) -> Summary {
         let counts = (try? database?.write { db -> [String: Int] in
-            try prune(db, now: now)
-            total = try db.scalar("SELECT sum(bytes) FROM entries") ?? 0
+            let changes = changes(in: db)
+            changes.total = try db.scalar("SELECT sum(bytes) FROM entries") ?? 0
+            try prune(db, changes: changes, now: now)
             return Dictionary(try db.query("SELECT kind, count(*) FROM entries GROUP BY kind") { ($0.string(0) ?? "", $0.int(1)) }, uniquingKeysWith: { $1 })
         }) ?? [:]
         return Summary(bytes: sweep(), artwork: counts[Kind.artwork.rawValue] ?? 0, danmaku: counts[Kind.danmaku.rawValue] ?? 0,
@@ -163,7 +255,8 @@ public final class MediaCache: @unchecked Sendable {
         return result
     }
     static func isEntryName(_ name: String) -> Bool {
-        name.utf8.count == 64 && name.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+        if name.utf8.count == 36 { return UUID(uuidString: name)?.uuidString == name }
+        return name.utf8.count == 64 && name.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
     /// The Settings storage card walks the disk, so measure the store the same way instead of trusting the index: a
@@ -174,23 +267,30 @@ public final class MediaCache: @unchecked Sendable {
     /// `before`: only files last written before then are looked at.
     private func sweep(before: Date? = nil) -> Int {
         guard let database else { return 0 }
-        let live = Set((try? database.read { try $0.query("SELECT key FROM entries") { $0.string(0) ?? "" } }) ?? [])
+        let live = Set((try? database.read { try $0.query("SELECT COALESCE(file, key) FROM entries") { $0.string(0) ?? "" } }) ?? [])
+        let staleStage = Date().addingTimeInterval(-86400)
         var bytes: Int64 = 0
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [],
                                                           errorHandler: { _, _ in true }) else { return 0 }
         while let url = walker.nextObject() as? URL {
             guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true, let size = values.fileSize else { continue }
-            // Only a file named like an entry (a SHA-256 key) is cached data, and only such a file can be an orphan: the
-            // index's own files, and an atomic write's temporary file, are neither swept nor counted. A store in flight
-            // writes its file before its entry lands, so a sweep can take that file; the entry then reads as a miss and
-            // is dropped, as for any lost file.
             let name = url.lastPathComponent
-            guard Self.isEntryName(name) else { continue }
             if let before, (values.contentModificationDate ?? .distantFuture) >= before { continue }
-            if !live.contains(name), (try? database.read { try $0.scalar("SELECT 1 FROM entries WHERE key = ?", [.text(name)]) }) == nil {
-                try? FileManager.default.removeItem(at: url)
+            if name.hasPrefix(Self.stagingPrefix) {
+                // A crash can leave a partial write. Leave recent files to their writers.
+                if (values.contentModificationDate ?? .distantFuture) < staleStage { try? FileManager.default.removeItem(at: url) }
                 continue
+            }
+            guard Self.isEntryName(name) else { continue }
+            if !live.contains(name) {
+                // Recheck and remove together: the snapshot above can predate a concurrent publish.
+                let orphan = try? database.write { db -> Bool in
+                    guard try db.scalar("SELECT 1 FROM entries WHERE COALESCE(file, key) = ?", [.text(name)]) == nil else { return false }
+                    try? FileManager.default.removeItem(at: url)
+                    return true
+                }
+                if orphan == true { continue }
             }
             bytes += Int64(size)
         }
@@ -203,38 +303,56 @@ public final class MediaCache: @unchecked Sendable {
         lock.withLock { generation &+= 1 }
         _ = try? database?.write(body)
     }
-    /// On the database's queue, in a write.
-    private func erase(_ key: String, bytes: Int, _ db: Database.Connection) throws {
-        try db.execute("DELETE FROM entries WHERE key = ?", [.text(key)])
-        total -= bytes
-        try? FileManager.default.removeItem(at: root.appending(path: key))
+    /// One plan per SQLite transaction. Evicted files and the previous version stay intact on rollback.
+    private final class Changes {
+        var total: Int
+        var retired: [String] = []
+        init(total: Int) { self.total = total }
+        func retire(_ name: String, bytes: Int) {
+            total -= bytes
+            retired.append(name)
+        }
     }
-    private func eraseAll(_ condition: String, _ bindings: [Database.Value], _ db: Database.Connection) throws {
-        for (key, bytes) in try db.query("SELECT key, bytes FROM entries WHERE \(condition)", bindings, { ($0.string(0) ?? "", $0.int(1)) }) {
-            try erase(key, bytes: bytes, db)
+    private func changes(in db: Database.Connection) -> Changes {
+        let changes = Changes(total: total)
+        db.afterCommit { [self] in
+            total = changes.total
+            for name in changes.retired where Self.isEntryName(name) {
+                try? FileManager.default.removeItem(at: root.appending(path: name))
+            }
+        }
+        return changes
+    }
+    private func erase(_ name: String, bytes: Int, _ db: Database.Connection, _ changes: Changes) throws {
+        try db.execute("DELETE FROM entries WHERE COALESCE(file, key) = ?", [.text(name)])
+        changes.retire(name, bytes: bytes)
+    }
+    private func eraseAll(_ condition: String, _ bindings: [Database.Value], _ db: Database.Connection, _ changes: Changes) throws {
+        for (name, bytes) in try db.query("SELECT COALESCE(file, key), bytes FROM entries WHERE \(condition)", bindings, { ($0.string(0) ?? "", $0.int(1)) }) {
+            try erase(name, bytes: bytes, db, changes)
         }
     }
     /// On the database's queue, in a write: drops what expired, all but the newest 20 lookups, then the least recently
     /// used until the data fits the budget, entries of prioritized scopes last.
-    private func prune(_ db: Database.Connection, now: Date) throws {
-        try eraseAll("expires <= ?", [.real(now.timeIntervalSince1970)], db)
+    private func prune(_ db: Database.Connection, changes: Changes, now: Date) throws {
+        try eraseAll("expires <= ?", [.real(now.timeIntervalSince1970)], db, changes)
         // Lookup scope is a work, not an episode. Retain only the last 20 successful work mappings.
-        for (key, bytes) in try db.query("SELECT key, bytes FROM entries WHERE kind = ? ORDER BY used DESC LIMIT -1 OFFSET 20",
+        for (name, bytes) in try db.query("SELECT COALESCE(file, key), bytes FROM entries WHERE kind = ? ORDER BY used DESC LIMIT -1 OFFSET 20",
                                          [.text(Kind.lookup.rawValue)], { ($0.string(0) ?? "", $0.int(1)) }) {
-            try erase(key, bytes: bytes, db)
+            try erase(name, bytes: bytes, db, changes)
         }
-        guard total > budget else { return }
+        guard changes.total > budget else { return }
         let frequent = lock.withLock { frequentScopes }
         for prioritized in [false, true] {
             var offset = 0
-            while total > budget {
-                let batch = try db.query("SELECT key, scope, bytes FROM entries ORDER BY used LIMIT 64 OFFSET ?", [.init(offset)]) {
-                    (key: $0.string(0) ?? "", scope: $0.string(1) ?? "", bytes: $0.int(2))
+            while changes.total > budget {
+                let batch = try db.query("SELECT COALESCE(file, key), scope, bytes FROM entries ORDER BY used LIMIT 64 OFFSET ?", [.init(offset)]) {
+                    (file: $0.string(0) ?? "", scope: $0.string(1) ?? "", bytes: $0.int(2))
                 }
                 if batch.isEmpty { break }
                 var erased = 0
-                for entry in batch where total > budget && frequent.contains(entry.scope) == prioritized {
-                    try erase(entry.key, bytes: entry.bytes, db); erased += 1
+                for entry in batch where changes.total > budget && frequent.contains(entry.scope) == prioritized {
+                    try erase(entry.file, bytes: entry.bytes, db, changes); erased += 1
                 }
                 offset += batch.count - erased
             }

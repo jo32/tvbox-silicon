@@ -31,6 +31,7 @@ public final class AnswerCache: Sendable {
     /// The most one answer may take on disk, compressed.
     static let largest = 2 * 1024 * 1024
     private static let magic = Data("YXA1".utf8)
+    private static let headerBytes = magic.count + MemoryLayout<UInt64>.size
 
     private let media: MediaCache
     /// How long an answer stays on disk after it was fetched, shown or not.
@@ -79,7 +80,8 @@ public final class AnswerCache: Sendable {
 
     /// When the kept answer was fetched, without decoding it.
     func fetchedDate(_ key: String) -> Date? {
-        guard let data = media.data(for: key, kind: .catalog, scope: Self.scope) else { return nil }
+        // One extra byte preserves `header`'s check that a compressed payload follows its timestamp.
+        guard let data = media.prefix(for: key, kind: .catalog, scope: Self.scope, count: Self.headerBytes + 1) else { return nil }
         return Self.header(data)
     }
 
@@ -94,15 +96,15 @@ public final class AnswerCache: Sendable {
     }
 
     static func header(_ data: Data) -> Date? {
-        guard data.count > magic.count + 8, data.prefix(magic.count) == magic else { return nil }
+        guard data.count > headerBytes, data.prefix(magic.count) == magic else { return nil }
         var bits: UInt64 = 0
-        for (index, byte) in data.dropFirst(magic.count).prefix(8).enumerated() { bits |= UInt64(byte) << (8 * UInt64(index)) }
+        for (index, byte) in data.prefix(headerBytes).dropFirst(magic.count).enumerated() { bits |= UInt64(byte) << (8 * UInt64(index)) }
         return Date(timeIntervalSince1970: Double(bitPattern: bits))
     }
 
     static func decode<Value: Decodable>(_ type: Value.Type, _ data: Data) -> Kept<Value>? {
         guard let fetched = header(data),
-              let json = try? (Data(data.dropFirst(magic.count + 8)) as NSData).decompressed(using: .lzfse) as Data,
+              let json = try? (Data(data.dropFirst(headerBytes)) as NSData).decompressed(using: .lzfse) as Data,
               let value = try? JSONDecoder().decode(type, from: json) else { return nil }
         return Kept(value: value, fetched: fetched)
     }

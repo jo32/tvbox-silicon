@@ -70,6 +70,15 @@ public final class Database: @unchecked Sendable {
         fileprivate let handle: OpaquePointer
         /// Prepared statements by SQL text, reused: a statement is compiled once per connection.
         private var statements: [String: OpaquePointer] = [:]
+        fileprivate var commitActions: [() -> Void] = []
+
+        /// For a write only. Publish non-SQL changes on the same queue, before the next reader.
+        /// Actions must not re-enter the database. Rollback drops them without running them.
+        func afterCommit(_ action: @escaping () -> Void) {
+            precondition(sqlite3_get_autocommit(handle) == 0)
+            commitActions.append(action)
+        }
+
         fileprivate init(handle: OpaquePointer) { self.handle = handle }
         deinit { for statement in statements.values { sqlite3_finalize(statement) } }
 
@@ -235,8 +244,10 @@ public final class Database: @unchecked Sendable {
             try connection.execute("BEGIN IMMEDIATE")
         }
         do {
+            defer { connection.commitActions.removeAll(keepingCapacity: true) }
             let value = try body(connection)
             try connection.execute("COMMIT")
+            for action in connection.commitActions { action() }
             return value
         } catch {
             try? connection.execute("ROLLBACK")
