@@ -167,7 +167,7 @@ public final class NovelSources: @unchecked Sendable {
         var failures: [SourceRefresh.Failure] = []
         for list in lists {
             if Task.isCancelled { break }
-            guard SourceSync.fetchable(list.address) != nil, mode.isDue(fetched: list.updated) else { continue }
+            guard Self.refreshable(list.address), mode.isDue(fetched: list.updated) else { continue }
             do {
                 let data = try await Self.download(list.address, http: http)
                 try Task.checkCancellation()
@@ -180,6 +180,12 @@ public final class NovelSources: @unchecked Sendable {
             }
         }
         return failures
+    }
+
+    /// Whether a list can be read again. One added from a file whose copy isn't kept has nothing to read: it keeps the
+    /// sources read then, and asking again only failed, on every automatic update (1.8.61).
+    static func refreshable(_ address: URL) -> Bool {
+        SourceSync.fetchable(address) != nil && !ImportedFiles.isMissing(address.absoluteString)
     }
 
     private static func download(_ address: URL, http: HTTPClient = HTTPClient()) async throws -> Data {
