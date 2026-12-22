@@ -1022,6 +1022,9 @@ struct LiftButtonStyle: ButtonStyle {
         @State private var hovering = false
         var body: some View {
             configuration.label
+                // The whole card takes the tap: a glass panel over a clear colour takes none, so a row answered only on
+                // its words and its chevron (#8673).
+                .contentShape(Rectangle())
                 .environment(\.iconActive, configuration.isPressed || hovering)
                 .opacity(configuration.isPressed ? 0.72 : (hovering ? 0.88 : 1))
                 .animation(.smooth(duration: 0.22), value: hovering)
