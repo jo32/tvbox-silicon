@@ -1,28 +1,18 @@
 package eu.kanade.tachiyomi.network
 
 import android.content.Context
-import kotlinx.coroutines.suspendCancellableCoroutine
-import okhttp3.CacheControl
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.CompressionInterceptor
 import okhttp3.Cookie
 import okhttp3.CookieJar
-import okhttp3.FormBody
 import okhttp3.Gzip
-import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody
 import okhttp3.Response
 import okhttp3.brotli.Brotli
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 class HttpException(val code: Int) : IllegalStateException("HTTP error $code")
 
@@ -142,62 +132,4 @@ class JavaScriptEngine(context: Context) {
     @Suppress("RedundantSuspendModifier", "UNCHECKED_CAST")
     suspend fun <T> evaluate(script: String): T =
         throw UnsupportedOperationException("JavaScriptEngine is not available in this host")
-}
-
-private val DEFAULT_CACHE_CONTROL: CacheControl =
-    CacheControl.Builder().maxAge(10, TimeUnit.MINUTES).build()
-private val DEFAULT_HEADERS: Headers = Headers.Builder().build()
-private val DEFAULT_BODY: RequestBody = FormBody.Builder().build()
-
-@Suppress("FunctionName")
-fun GET(
-    url: String,
-    headers: Headers = DEFAULT_HEADERS,
-    cache: CacheControl = DEFAULT_CACHE_CONTROL,
-): Request = Request.Builder().url(url).headers(headers).cacheControl(cache).build()
-
-@Suppress("FunctionName")
-fun GET(
-    url: HttpUrl,
-    headers: Headers = DEFAULT_HEADERS,
-    cache: CacheControl = DEFAULT_CACHE_CONTROL,
-): Request = Request.Builder().url(url).headers(headers).cacheControl(cache).build()
-
-@Suppress("FunctionName")
-fun POST(
-    url: String,
-    headers: Headers = DEFAULT_HEADERS,
-    body: RequestBody = DEFAULT_BODY,
-    cache: CacheControl = DEFAULT_CACHE_CONTROL,
-): Request = Request.Builder().url(url).headers(headers).cacheControl(cache).post(body).build()
-
-@Suppress("FunctionName")
-fun POST(
-    url: HttpUrl,
-    headers: Headers = DEFAULT_HEADERS,
-    body: RequestBody = DEFAULT_BODY,
-    cache: CacheControl = DEFAULT_CACHE_CONTROL,
-): Request = Request.Builder().url(url).headers(headers).cacheControl(cache).post(body).build()
-
-suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
-    continuation.invokeOnCancellation { cancel() }
-    enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) {
-            if (continuation.isActive) continuation.resumeWithException(e)
-        }
-
-        override fun onResponse(call: Call, response: Response) {
-            if (continuation.isActive) continuation.resume(response) else response.close()
-        }
-    })
-}
-
-/** Like [await] but throws [HttpException] when the response is not successful. */
-suspend fun Call.awaitSuccess(): Response {
-    val response = await()
-    if (!response.isSuccessful) {
-        response.close()
-        throw HttpException(response.code)
-    }
-    return response
 }

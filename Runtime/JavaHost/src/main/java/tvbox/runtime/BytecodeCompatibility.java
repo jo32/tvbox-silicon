@@ -23,7 +23,7 @@ public final class BytecodeCompatibility {
     // were too long again.
     // v24: a value the verifier would refuse is cast where it is used (TypeRepair), so its class loads.
     // v25: java.sql's dates and exception are the host's own (tvbox.runtime.sql): no bundled runtime has that module.
-    public static final String VERSION = "host-v25";
+    public static final String VERSION = "host-v26";
     // dex2jar's own output (the vendored com.googlecode classes, the dex2jar dependency, LazyDexArchive's
     // conversion), which LazyDexArchive keeps per class. Bump it, and VERSION, only when that output changes;
     // a change to the rewrite below needs VERSION alone. Tests/TVCoreTests/JavaHostVersionTests checks both.
