@@ -9,7 +9,8 @@ import WebKit
 /// window gives up, and so does a check that hasn't passed after 55 seconds: within the Mac's 60-second source
 /// request, so the window never outlasts the request that opened it. A site whose window the viewer closed twice in a
 /// few minutes is offered a mute (`CloudflareMuteOffer`, #6118); while muted, its checks fail out of sight.
-/// A global search's checks never come forward at all (#8126): they pass out of sight or fail there.
+/// A global search's checks never come forward at all (#8126): they pass out of sight or fail there. Neither does any
+/// check while Show Cloudflare Checks is off in Settings (`CloudflareCheckWindows`).
 final class WKCloudflareSolver: CloudflareSolving {
     func solve(url: URL, userAgent: String, present: Bool) async -> CloudflareClearance? {
         let box = CloudflareCheckBox()
@@ -130,7 +131,7 @@ private final class CloudflareCheck {
     /// A global search's check never shows (#8126): by now it has had its out-of-sight chance, so it fails here
     /// and that source simply has no answer for this search.
     private func comeForward() async {
-        guard present else { return end(nil) }
+        guard present, CloudflareCheckWindows.shown else { return end(nil) }
         guard let webView else { return }
         let script = "!!(window._cf_chl_opt || document.querySelector('#challenge-form, #challenge-stage, .cf-turnstile, [name=\"cf-turnstile-response\"]'))"
         let checking = (try? await webView.evaluateJavaScript(script)) as? Bool ?? false

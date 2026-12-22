@@ -185,7 +185,9 @@ private final class SniffSession: NSObject, WKNavigationDelegate, WKScriptMessag
     }
 
     func showChallenge(_ webView: WKWebView) {
-        guard challenge == nil, !stopped else { return }
+        // With Show Cloudflare Checks off, the page stays out of sight: a check that passes by itself goes on to the
+        // video, and one that wants the viewer runs out the sniff's clock.
+        guard challenge == nil, !stopped, CloudflareCheckWindows.shown else { return }
         challenge = SniffChallenge(webView: webView) { [weak self] in self?.stop() }
     }
 

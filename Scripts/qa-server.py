@@ -155,6 +155,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({'list':[{'vod_id':'drive','vod_name':'玩具总动员 5','vod_pic':base+'/poster.png','vod_remarks':'4K HDR',
                     'vod_content':'这是一段用于检查详情页布局的简介。 '*24,
                     'vod_play_from':'夸父原1$$$夸父智1$$$嘟嘟无限2','vod_play_url':'$$$'.join(f'[18.35GB] 玩-居-宗 01.mkv$file-{i}' for i in range(3))}]})
+            # One line of 11 episodes: the Apple TV player's Episodes tab with no line buttons.
+            if q.get('ids')=='12':
+                return self.send({'list':[{'vod_id':'12','vod_name':'单线路影片','vod_pic':base+'/poster.png',
+                    'vod_play_from':'独家6','vod_play_url':'#'.join(f'第{i:02d}集$episode-{i}' for i in range(1,12))}]})
             if 'ids' in q:
                 return self.send({'list':[{'vod_id':q['ids'],'vod_name':'测试影片 '+q['ids'],'vod_pic':base+'/poster.png',
                     'vod_content':'这是一段用于检查详情页布局的简介。 '*24,

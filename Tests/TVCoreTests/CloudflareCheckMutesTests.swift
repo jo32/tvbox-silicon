@@ -43,4 +43,16 @@ import Testing
         #expect(!mutes.isMuted("mirror2.example", at: start))
         #expect(CloudflareCheckMutes.durations == [600, 3600])
     }
+
+    @Test func checkWindowsShowUnlessTurnedOff() {
+        let key = CloudflareCheckWindows.key, defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: key)
+        defer { defaults.set(saved, forKey: key) }
+        defaults.removeObject(forKey: key)
+        #expect(CloudflareCheckWindows.shown)
+        defaults.set(false, forKey: key)
+        #expect(!CloudflareCheckWindows.shown)
+        defaults.set(true, forKey: key)
+        #expect(CloudflareCheckWindows.shown)
+    }
 }

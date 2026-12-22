@@ -13,6 +13,13 @@ struct FeedView: View {
     /// Which feeds the chips show: all, the ones whose last refresh failed, or the ones turned off.
     @State private var feedFilter: FeedFilter = .all
     @State private var adding = false
+    /// The older pages and categories of the script whose feed the page shows (`scriptFeed`).
+    @State private var browser = FeedBrowser()
+    @State private var categories: [TVCore.Category] = []
+    /// The script's category on screen; nil is its own list.
+    @State private var category: String?
+    @State private var search = FeedSearch()
+    @State private var query = ""
 
     enum FeedFilter: String, CaseIterable, Identifiable {
         case all, failed, off
@@ -65,51 +72,87 @@ struct FeedView: View {
         selected.flatMap { address in store.feeds.first { $0.address == address } }
     }
 
+    /// The one feed on screen, when a script makes it: the feed picked, or the only one there is.
+    private var scriptFeed: FeedSubscription? {
+        let feed = selectedFeed ?? (scopedFeeds.count == 1 ? scopedFeeds.first : nil)
+        return feed?.isScript == true ? feed : nil
+    }
+    /// What `scriptFeed`'s list and categories depend on: another feed, or a refresh of this one.
+    private struct ScriptState: Hashable { var feed: URL?, updated: Date? }
+    private var scriptState: ScriptState { ScriptState(feed: scriptFeed?.address, updated: scriptFeed?.updated) }
+    /// The feeds a search looks in.
+    private var searchedFeeds: [FeedSubscription] { selectedFeed.map { [$0] } ?? scopedFeeds }
+    private var isSearching: Bool { !search.words.isEmpty }
+
+    /// The articles on screen: a search's, a category's, or the saved ones with the older pages after them.
+    private var listed: [FeedArticle] {
+        if isSearching { return search.articles }
+        if category != nil { return browser.articles }
+        guard !browser.articles.isEmpty else { return shown }
+        let saved = Set(shown.map(\.id))
+        return shown + browser.articles.filter { !saved.contains($0.id) }
+    }
+    private var pager: FeedBrowser { isSearching ? search.browser : browser }
+    private var isLoading: Bool { isSearching ? search.busy : category != nil ? browser.busy : store.loading }
+
+    private func open(_ id: String?, filters: [String: String]? = nil) {
+        guard let feed = scriptFeed else { return }
+        category = id
+        guard let id else { return browser.reset(to: feed) }
+        let choices = filters ?? CategoryFilter.initialChoices(categories.first { $0.id == id }?.filters ?? [])
+        Task { await browser.load(.category(id, filters: choices), in: [feed]) }
+    }
+
+    /// The end of the list came on screen: the script's next page, or more of the saved articles.
+    private func more() async {
+        if isSearching { await search.more() }
+        else if browser.hasMore { await browser.loadMore(excluding: category == nil ? Set(shown.map(\.id)) : []) }
+        else if category == nil { await store.showMore() }
+    }
+
     var body: some View {
         Group {
             if store.feeds.isEmpty {
                 // Reachable only after the last feed is removed here: with none subscribed Sources
                 // has no RSS row, as it has no Manga or Novels without a source list.
                 EmptyResults(symbol: "dot.radiowaves.up.forward", title: L10n.text("No RSS Feeds Yet"),
-                             message: L10n.text("Paste an RSS or Atom feed address, or an OPML list, in Add a Source."),
+                             message: L10n.text("Paste an RSS or Atom feed address, an OPML list, or a feed script (JavaScript or Python), in Add a Source."),
                              action: L10n.text("Add a Source"), actionSymbol: "plus", fills: true) { openAdd() }
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Layout.headerSpacing) {
                         headerRow
+                        if !isSearching, !categories.isEmpty { categoryBar }
                         if let failure = store.failure {
                             Label(failure, systemImage: "exclamationmark.triangle")
                                 .font(.subheadline).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        if shown.isEmpty, store.loading {
+                        let list = listed
+                        if list.isEmpty, isLoading {
                             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
-                        } else if shown.isEmpty {
+                        } else if list.isEmpty, let error = pager.error {
+                            EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to load this source"), message: error,
+                                         action: L10n.text("Try Again"), actionSymbol: "arrow.clockwise") { Task { await reload() } }
+                        } else if list.isEmpty, isSearching || category != nil {
+                            EmptyResults(symbol: isSearching ? "magnifyingglass" : "doc.text", title: L10n.text("No Results"))
+                        } else if list.isEmpty {
                             EmptyResults(symbol: "doc.text", title: L10n.text("No Articles Yet"),
                                          message: L10n.text("Articles from your feeds appear here after they refresh."))
                         } else {
-                            ForEach(shown) { article in
-                                RouteLink { FeedReaderView(article: article, feedTitle: store.title(of: article.feed)) } label: {
-                                    ArticleRow(article: article, feedTitle: store.title(of: article.feed))
-                                }
-                                .glassRow()
-                                .contextMenu {
-                                    Button {
-                                        store.setRead(!article.read, article: article)
-                                    } label: {
-                                        Label(article.read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
-                                              menuIcon: article.read ? "circle" : "checkmark.circle")
-                                    }
-                                }
-                                .accessibilityIdentifier("feed.article." + article.id)
-                            }
+                            FeedArticleRows(articles: list, browser: pager) { await more() }
                         }
                     }
                     .glassRowInsets()
                     .pageContainer()
                 }
                 #if os(iOS)
-                .refreshable { await refreshSelected() }
+                .refreshable { await reload() }
+                #endif
+                #if !os(tvOS)
+                .catalogSearchable(text: $query, prompt: L10n.text("Search"), endsWhenIdle: true)
+                .onSearchSubmit { search.run(query, in: searchedFeeds, immediately: true) }
+                .onChange(of: query) { _, text in search.run(text, in: searchedFeeds, immediately: false) }
                 #endif
             }
         }
@@ -118,7 +161,7 @@ struct FeedView: View {
         #if !os(tvOS)
         .toolbar {
             ToolbarItemGroup {
-                Button { Task { await refreshSelected() } } label: {
+                Button { Task { await reload() } } label: {
                     if !isRefreshing {
                         Image(systemName: "arrow.clockwise")
                     } else {
@@ -155,6 +198,11 @@ struct FeedView: View {
             await store.show(selected, among: scopedAddresses, excludingOff: activeFilter == .all)
             if let feed = selectedFeed, feed.updated == nil { await store.refresh(feed) }
             #if DEBUG
+            // QA: `-qaFeedCategory <id>` opens a script's category, `-qaFeedSearch <words>` searches, and `-qaFeedPages <n>`
+            // then loads that many more pages; the log's `feed.page` lines say what came.
+            if let id = UserDefaults.standard.string(forKey: "qaFeedCategory") { try? await Task.sleep(for: .seconds(1)); open(id) }
+            if let words = UserDefaults.standard.string(forKey: "qaFeedSearch") { search.run(words, in: searchedFeeds, immediately: true) }
+            for _ in 0..<UserDefaults.standard.integer(forKey: "qaFeedPages") { try? await Task.sleep(for: .seconds(2)); await more() }
             // QA: `-qaFeedArticle 1` opens the first article, for the reader's screenshots.
             if UserDefaults.standard.bool(forKey: "qaFeedArticle"), let article = store.articles.first {
                 let title = store.title(of: article.feed)
@@ -165,11 +213,40 @@ struct FeedView: View {
         .onChange(of: store.feeds) { _, feeds in
             if let selected, !feeds.contains(where: { $0.address == selected }) { self.selected = nil }
         }
+        .onChange(of: scriptState, initial: true) { old, new in
+            categories = scriptFeed?.categories ?? []
+            // A refresh keeps the category on screen; another feed starts from its own list, or its first category.
+            if old.feed == new.feed, let category, categories.contains(where: { $0.id == category }) { return }
+            category = nil
+            browser.reset(to: scriptFeed)
+            if scriptFeed?.categoriesOnly == true, let first = categories.first { open(first.id) }
+        }
+        .onChange(of: selected) { if isSearching { search.run(query, in: searchedFeeds, immediately: true) } }
         // The filter narrows the articles themselves, not only the picker: picking one, or a feed
         // entering or leaving its scope, re-reads the list.
         .task(id: selected == nil ? scopedAddresses : nil) {
             guard selected == nil else { return }
             await store.show(nil, among: scopedAddresses, excludingOff: activeFilter == .all)
+        }
+    }
+
+    /// The script's categories as chips, its own list first, and the chosen one's filters, as a video source shows them.
+    @ViewBuilder private var categoryBar: some View {
+        ChipRow(scrollTo: category ?? "") {
+            HStack(spacing: 8) {
+                if scriptFeed?.categoriesOnly != true {
+                    Chip(title: L10n.text("Latest"), selected: category == nil) { open(nil) }.id("")
+                }
+                ForEach(categories) { item in
+                    Chip(title: item.name, selected: category == item.id) { open(item.id) }.id(item.id)
+                }
+            }.padding(.vertical, 4)
+        }
+        .tvFocusSection()
+        .accessibilityIdentifier("feed.categories")
+        if let current = categories.first(where: { $0.id == category }), !current.filters.isEmpty,
+           case .category(_, let choices) = browser.request {
+            CategoryFilterBar(filters: current.filters, choices: choices) { open(current.id, filters: $0) }
         }
     }
 
@@ -180,11 +257,16 @@ struct FeedView: View {
             feedPicker
             Spacer(minLength: 0)
             #if os(tvOS)
-            Button { Task { await refreshSelected() } } label: {
+            Button { Task { await reload() } } label: {
                 Label(L10n.text("Refresh"), systemImage: "arrow.clockwise")
             }
             .controlButton(prominent: true)
             .disabled(isRefreshing || !canRefresh)
+            RouteLink { TVFeedSearchPage(feeds: searchedFeeds) } label: {
+                Label(L10n.text("Search"), systemImage: "magnifyingglass")
+            }
+            .controlButton()
+            .accessibilityIdentifier("feed.search")
             RouteLink { TVAddSourcePage() } label: {
                 Label(L10n.text("Add a Source"), systemImage: "plus")
             }
@@ -278,6 +360,13 @@ struct FeedView: View {
         selectedFeed != nil || scopedFeeds.contains(where: \.isEnabled)
     }
 
+    /// Refresh, pull to refresh and Try Again: what is on screen, from its first page.
+    private func reload() async {
+        if isSearching { search.run(search.words, in: searchedFeeds, immediately: true) }
+        else if category != nil, let feed = scriptFeed { await browser.load(browser.request, in: [feed]) }
+        else { await refreshSelected() }
+    }
+
     private func refreshSelected() async {
         if let feed = selectedFeed { await store.refresh(feed) } else { await store.refreshAll(in: scopedFeeds) }
     }
@@ -315,20 +404,20 @@ struct FeedView: View {
     private var moreMenu: some View {
         Menu {
             if let feed = selectedFeed {
-                Button { store.markAllRead(in: feed.address) } label: {
+                Button { store.markAllRead(in: feed.address, listed: browser.articles) } label: {
                     Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
                 }
-                .disabled((feed.unread ?? 0) == 0)
+                .disabled((feed.unread ?? 0) == 0 && browser.articles.allSatisfy(store.isRead))
                 Button { store.setEnabled(feed, !feed.isEnabled) } label: {
                     Label(L10n.text(feed.isEnabled ? "Turn Off" : "Turn On"),
                           systemImage: feed.isEnabled ? "pause.circle" : "play.circle")
                 }
                 removeFeedItem(feed, title: L10n.text("Remove Feed"))
             } else {
-                Button { store.markAllRead(in: nil, among: scopedAddresses) } label: {
+                Button { store.markAllRead(in: nil, among: scopedAddresses, listed: browser.articles) } label: {
                     Label(L10n.text("Mark All as Read"), menuIcon: "checkmark.circle")
                 }
-                .disabled(scopedUnread == 0)
+                .disabled(scopedUnread == 0 && browser.articles.allSatisfy(store.isRead))
                 Menu {
                     ForEach(store.feeds) { feed in
                         removeFeedItem(feed, title: feed.title)
@@ -368,9 +457,98 @@ struct FeedView: View {
     }
 }
 
+/// The articles of a list, then its end: the next page loads as the last article comes on screen, as a video source's
+/// does; a page that failed waits for Try Again.
+private struct FeedArticleRows: View {
+    let articles: [FeedArticle]
+    let browser: FeedBrowser
+    let more: () async -> Void
+    @State private var store = FeedStore.shared
+
+    var body: some View {
+        let last = articles.last?.id
+        ForEach(articles) { article in
+            let read = store.isRead(article)
+            RouteLink { FeedReaderView(article: article, feedTitle: store.title(of: article.feed)) } label: {
+                ArticleRow(article: article, read: read, feedTitle: store.title(of: article.feed))
+            }
+            .glassRow()
+            .contextMenu {
+                Button {
+                    store.setRead(!read, article: article)
+                } label: {
+                    Label(read ? L10n.text("Mark as Unread") : L10n.text("Mark as Read"),
+                          menuIcon: read ? "circle" : "checkmark.circle")
+                }
+            }
+            .accessibilityIdentifier("feed.article." + article.id)
+            .onAppear {
+                guard article.id == last, browser.moreError == nil else { return }
+                Task { await more() }
+            }
+        }
+        if let message = browser.moreError ?? browser.error {
+            VStack(spacing: 12) {
+                Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                if browser.moreError != nil {
+                    Button(L10n.text("Try Again")) { Task { await more() } }
+                        .controlButton()
+                        .accessibilityIdentifier("feed.more.retry")
+                }
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 16).tvFocusSection()
+        } else if browser.loadingMore || browser.busy {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+        } else if browser.hasMore {
+            Button(L10n.text("Load More")) { Task { await more() } }
+                .controlButton()
+                .frame(maxWidth: .infinity).padding(.vertical, 16).tvFocusSection()
+                .accessibilityIdentifier("feed.loadMore")
+        }
+    }
+}
+
+#if os(tvOS)
+/// Search on Apple TV: a page of its own, so the RSS page doesn't open on the keyboard.
+private struct TVFeedSearchPage: View {
+    let feeds: [FeedSubscription]
+    @State private var search = FeedSearch()
+    @State private var query = ""
+
+    private var pending: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Layout.headerSpacing) {
+                if !pending.isEmpty, pending != search.words {
+                    SearchQueryButton(query: pending) { search.run(pending, in: feeds, immediately: true) }
+                }
+                let list = search.articles
+                if !list.isEmpty {
+                    FeedArticleRows(articles: list, browser: search.browser) { await search.more() }
+                } else if search.busy {
+                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+                } else if let error = search.browser.error {
+                    EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to load this source"), message: error)
+                } else if !search.words.isEmpty {
+                    EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Results"))
+                }
+            }
+            .glassRowInsets()
+            .pageContainer()
+        }
+        .catalogSearchable(text: $query, prompt: L10n.text("Search"))
+        .onSearchSubmit { search.run(query, in: feeds, immediately: true) }
+        .background { Backdrop() }
+        .screenTitle(L10n.text("RSS"))
+    }
+}
+#endif
+
 /// One article in the list: unread articles lead with a dot and a semibold title, as mail does.
 private struct ArticleRow: View {
     let article: FeedArticle
+    let read: Bool
     let feedTitle: String
     #if os(tvOS)
     private let titleSize: CGFloat = 30, metaSize: CGFloat = 24
@@ -381,14 +559,14 @@ private struct ArticleRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Circle()
-                .fill(article.read ? Color.clear : Brand.accent)
+                .fill(read ? Color.clear : Brand.accent)
                 .frame(width: 9, height: 9)
                 .padding(.top, titleSize * 0.42)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(article.item.title.isEmpty ? L10n.text("Untitled Article") : article.item.title)
-                    .font(.system(size: titleSize, weight: article.read ? .regular : .semibold))
-                    .foregroundStyle(article.read ? .secondary : .primary)
+                    .font(.system(size: titleSize, weight: read ? .regular : .semibold))
+                    .foregroundStyle(read ? .secondary : .primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text(meta)
@@ -405,7 +583,7 @@ private struct ArticleRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityValue(article.read ? L10n.text("Read") : L10n.text("Unread"))
+        .accessibilityValue(read ? L10n.text("Read") : L10n.text("Unread"))
     }
 
     private var meta: String {

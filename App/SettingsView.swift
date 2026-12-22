@@ -1084,6 +1084,9 @@ enum SettingsNote {
     static var metadataProxy: String {
         L10n.text("Gets TMDB and Douban pictures, and Douban and IMDb details, through Yingxia's server on Cloudflare, so they load on networks that block those sites. When the server can't be reached, they load directly. Videos always play directly.")
     }
+    static var cloudflareChecks: String {
+        L10n.text("Opens a window when a source's website asks you to pass Cloudflare's human check. When this is off, no window opens, and sources whose check doesn't pass by itself may not load.")
+    }
     static var errorReports: String {
         L10n.text("Sends errors to the developer a few times a day so they can be fixed: the error text with web addresses cut to the server name, the app and system versions, and a random ID. Never your accounts, passwords or viewing history.")
     }
@@ -1148,6 +1151,7 @@ struct FormSettingsView: View {
     // Settings the desktop player already obeys but this page never showed: ad skipping runs in the
     // HLS proxy, and the controls, skip buttons and held-arrow boost read the rest.
     @StoredSetting(AdSkip.key) private var skipsAds = true
+    @StoredSetting(CloudflareCheckWindows.key) private var showsCloudflareChecks = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
     // Hides recognized fast lines when another line remains (#4447).
@@ -1568,6 +1572,12 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.skipAds")
                 .settingsAnchor(.playbackRow("skipAds"))
+                Toggle(isOn: $showsCloudflareChecks) {
+                    FormLabel(symbol: "person.crop.circle.badge.checkmark", tint: .green, title: L10n.text("Show Cloudflare Checks"), subtitle: SettingsNote.cloudflareChecks)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.cloudflareChecks")
+                .settingsAnchor(.playbackRow("cloudflareChecks"))
                 // Where people look for it first (#1488): the switch, and where each title's times are set.
                 Toggle(isOn: $skipsIntros) {
                     FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Automatically skip intro and outro"), subtitle: SettingsNote.introOutro)
@@ -2600,6 +2610,8 @@ private extension FormSettingsView {
             keywords: ["tags", "badges", "style", "color", "size", "标签", "勋章", "样式", "颜色"])
         add(.playbackRow("skipAds"), title: L10n.text("Skip Ad Segments"), section: secPlayback,
             keywords: ["skip", "ad", "广告", "跳过"])
+        add(.playbackRow("cloudflareChecks"), title: L10n.text("Show Cloudflare Checks"), section: secPlayback, subtitle: SettingsNote.cloudflareChecks,
+            keywords: ["cloudflare", "cf", "captcha", "verify", "human", "popup", "验证", "人机验证", "弹窗", "盾"])
         if store.extrasUnlocked {
             add(.playbackRow("showDanmaku"), title: L10n.text("Show Danmaku"), section: secPlayback,
                 keywords: ["danmaku", "show", "弹幕"])
@@ -2694,6 +2706,8 @@ private extension FormSettingsView {
             keywords: ["hold", "arrow", "speed", "boost", "长按", "倍速"])
         add(.playbackRow("skipAds"), title: L10n.text("Skip Ad Segments"), section: secPlayback,
             keywords: ["ads", "advert", "skip", "广告", "跳过"])
+        add(.playbackRow("cloudflareChecks"), title: L10n.text("Show Cloudflare Checks"), section: secPlayback, subtitle: SettingsNote.cloudflareChecks,
+            keywords: ["cloudflare", "cf", "captcha", "verify", "human", "popup", "验证", "人机验证", "弹窗", "盾"])
         add(.playerWindowSize, title: L10n.text("Default Window Size"), section: secPlayback,
             keywords: ["window", "size", "default", "resize", "窗口", "大小", "默认尺寸"])
         add(.skipIntroOutro, title: L10n.text("Automatically skip intro and outro"), section: secPlayback, subtitle: SettingsNote.introOutro,
@@ -2876,6 +2890,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(AdSkip.key) private var skipsAds = true
+    @StoredSetting(CloudflareCheckWindows.key) private var showsCloudflareChecks = true
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
@@ -3276,6 +3291,15 @@ struct PlaybackSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("skipAds"))
+            }
+            // Its own group, so the note sits under it as a footer.
+            SettingsGroup(footer: SettingsNote.cloudflareChecks) {
+                Toggle(isOn: $showsCloudflareChecks) {
+                    FormLabel(symbol: "person.crop.circle.badge.checkmark", tint: .green, title: L10n.text("Show Cloudflare Checks"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.cloudflareChecks")
+                .settingsAnchor(.playbackRow("cloudflareChecks"))
             }
             // Its own group, so the long note sits under it as a footer rather than pushing the choice onto a line of its own.
             if SubtitleTranslationEngine.onDeviceAvailable {
