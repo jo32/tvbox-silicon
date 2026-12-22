@@ -4777,3 +4777,15 @@
 "Rename “%@” to “%@”?" = "‘%@’의 이름을 ‘%@’(으)로 변경하겠습니까?";
 "Remove %@?" = "%@을(를) 삭제하겠습니까?";
 "Install %@?" = "%@을(를) 설치하겠습니까?";
+"Novel Reading" = "소설 읽기";
+"Gestures, pages and text" = "제스처, 페이지 및 텍스트";
+"Pages & Scrolling" = "페이지 및 스크롤";
+"Reading Layout" = "읽기 레이아웃";
+"Automatic Reading Speed" = "자동 읽기 속도";
+"pages per minute" = "페이지/분";
+"Text & Spacing" = "텍스트 및 간격";
+"Theme & Background" = "테마 및 배경";
+"Text Colour" = "글자 색상";
+"Page Colour" = "페이지 색상";
+"Resets only reading settings to their defaults. Books, sources and the bookshelf are left alone." = "읽기 설정만 기본값으로 초기화합니다. 책, 서소스, 책장은 변경되지 않습니다.";
+"Reset Reading Settings" = "읽기 설정 초기화";

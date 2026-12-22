@@ -4777,3 +4777,15 @@
 "Rename “%@” to “%@”?" = "Rename “%@” to “%@”?";
 "Remove %@?" = "Remove %@?";
 "Install %@?" = "Install %@?";
+"Novel Reading" = "Novel Reading";
+"Gestures, pages and text" = "Gestures, pages and text";
+"Pages & Scrolling" = "Pages & Scrolling";
+"Reading Layout" = "Reading Layout";
+"Automatic Reading Speed" = "Automatic Reading Speed";
+"pages per minute" = "pages per minute";
+"Text & Spacing" = "Text & Spacing";
+"Theme & Background" = "Theme & Background";
+"Text Colour" = "Text Colour";
+"Page Colour" = "Page Colour";
+"Resets only reading settings to their defaults. Books, sources and the bookshelf are left alone." = "Resets only reading settings to their defaults. Books, sources and the bookshelf are left alone.";
+"Reset Reading Settings" = "Reset Reading Settings";

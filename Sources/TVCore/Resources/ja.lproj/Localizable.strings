@@ -4777,3 +4777,15 @@
 "Rename “%@” to “%@”?" = "「%@」の名前を「%@」に変更しますか？";
 "Remove %@?" = "%@ を削除しますか？";
 "Install %@?" = "%@ をインストールしますか？";
+"Novel Reading" = "小説リーディング";
+"Gestures, pages and text" = "ジェスチャ、ページと文字";
+"Pages & Scrolling" = "ページとスクロール";
+"Reading Layout" = "読書レイアウト";
+"Automatic Reading Speed" = "自動読み上げ速度";
+"pages per minute" = "ページ/分";
+"Text & Spacing" = "文字と間隔";
+"Theme & Background" = "テーマと背景";
+"Text Colour" = "文字色";
+"Page Colour" = "ページ色";
+"Resets only reading settings to their defaults. Books, sources and the bookshelf are left alone." = "読書設定だけを初期値に戻します。書籍、書源、本棚には影響しません。";
+"Reset Reading Settings" = "読書設定をリセット";

@@ -549,6 +549,17 @@ private enum FormMetrics {
 /// Settings rows use. A symbol missing here keeps the SF Symbol. Made from build/sm/kubai/settings-map.py.
 enum KubaiSymbols {
     static let settings: [String: String] = [
+        // Reading settings rows (NovelReadingSettingsView).
+        "book.pages": "k-book-open-orange",
+        "arrow.left.and.right": "k-arrow-left-right-gray",
+        "arrow.left.and.right.square": "k-arrow-left-right-gray",
+        "arrow.up.and.down.square": "k-arrow-up-down-indigo",
+        "line.3.horizontal": "k-align-left-teal",
+        "paragraphsign": "k-text-cursor-gray",
+        "character": "k-type-indigo",
+        "paintpalette": "k-palette-purple",
+        "square.fill": "k-square-gray",
+        "menu.bars.show": "k-panel-bottom-gray",
         // Rows that came in after the table was made (Start Muted, Play Series Automatically, Show Source Text, Note, music source pages).
         // Rows that came in after that (Points Leaderboard, Picture Aspect Ratio, Check Sources' Stop, a novel source's Save).
         "trophy.fill": "k-trophy-amber",
@@ -1234,6 +1245,15 @@ struct FormSettingsView: View {
                     .settingsAnchor(.backup)
             } header: {
                 Text(L10n.text("Library"))
+            }
+            // One categorised home for the reader's pages, text and theme, instead of entries scattered between
+            // the reader's panel and Settings. The reader still has its own quick controls.
+            Section {
+                FormLink(symbol: "book.pages", tint: .indigo, title: L10n.text("Novel Reading")) { NovelReadingSettingsView() }
+                    .accessibilityIdentifier("settings.novelReading")
+                    .settingsAnchor(.novelReading)
+            } header: {
+                Text(L10n.text("Reading"))
             }
             // Two tiles side by side, so the way to the developer reads as a place, not two more rows.
             Section {
@@ -2025,6 +2045,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case livePlugins
     case comicSources
     case bookSources
+    /// Novel Reading settings: pages, text and theme.
+    case novelReading
     case extra(SubscriptionExtra)
     case bilibili
     case douyin
@@ -2124,6 +2146,7 @@ private enum SettingsSubpage {
     case appearanceTabs
     case watchNow
     case assistant
+    case novelReading
 
     @MainActor @ViewBuilder var page: some View {
         switch self {
@@ -2131,6 +2154,7 @@ private enum SettingsSubpage {
         case .appearanceTabs: AppearanceSettingsView()
         case .watchNow: WatchNowSettingsView()
         case .assistant: AssistantSettingsView()
+        case .novelReading: NovelReadingSettingsView()
         }
     }
 }
@@ -2143,6 +2167,7 @@ private extension SettingsSearchTarget {
         case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
+        case .novelReading: return .novelReading
         default: return nil
         }
     }
@@ -2170,7 +2195,7 @@ enum SettingsRowAnchor {
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
-            .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
+            .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses, .novelReading,
         ]
         // A row of the Playback rows by its key ("playback.liveOnAirBadges"), where the Mac's form draws it.
         if name.hasPrefix("playback.") { return SettingsSearchTarget.playbackRow(String(name.dropFirst(9))).anchor }
@@ -2443,6 +2468,8 @@ private extension FormSettingsView {
             add(.bookSources, title: L10n.text("Book Sources"), section: L10n.text("Novels"),
                 keywords: ["novel", "book", "legado", "小说", "书源"])
         }
+        add(.novelReading, title: L10n.text("Novel Reading"), section: L10n.text("Reading"),
+            keywords: ["novel", "book", "read", "text", "theme", "小说", "阅读", "排版"])
 
         if store.extrasUnlocked {
             add(.bilibili, title: L10n.text("Bilibili"), section: secSubs, subtitle: bilibiliSummary,
@@ -4564,6 +4591,8 @@ struct TVSettingsView: View {
                 TVSettingsLink(title: L10n.text("Sidebar")) { TVSidebarSettingsView() }
                     .accessibilityIdentifier("settings.sidebar")
                 TVSettingsLink(title: L10n.text("Watch Now")) { WatchNowSettingsView() }
+                TVSettingsLink(title: L10n.text("Novel Reading")) { NovelReadingSettingsView() }
+                    .accessibilityIdentifier("settings.novelReading")
                 TVSettingsLink(title: L10n.text("Assistant"), value: L10n.text(assistantOn ? "On" : "Off")) { AssistantSettingsView() }
                 TVSettingsLink(title: L10n.text("App Icon"), value: AppIcons.shared.title) { AppIconSettingsView() }
                 TVSettingsLink(title: L10n.text("Color Theme"), value: ColorThemes.shared.current.title) { ColorThemeSettingsView() }

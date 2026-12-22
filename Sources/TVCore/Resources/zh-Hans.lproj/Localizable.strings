@@ -4775,3 +4775,15 @@
 "Rename “%@” to “%@”?" = "将“%@”重命名为“%@”？";
 "Remove %@?" = "删除 %@？";
 "Install %@?" = "安装 %@？";
+"Novel Reading" = "小说阅读";
+"Gestures, pages and text" = "手势、翻页与文字";
+"Pages & Scrolling" = "翻页与滚动";
+"Reading Layout" = "阅读排版";
+"Automatic Reading Speed" = "自动阅读速度";
+"pages per minute" = "页/分钟";
+"Text & Spacing" = "文字与间距";
+"Theme & Background" = "主题与背景";
+"Text Colour" = "文字颜色";
+"Page Colour" = "页面颜色";
+"Resets only reading settings to their defaults. Books, sources and the bookshelf are left alone." = "仅将阅读设置恢复为默认值，不影响书籍、书源和书架。";
+"Reset Reading Settings" = "重置阅读设置";

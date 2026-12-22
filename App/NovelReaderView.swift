@@ -728,6 +728,7 @@ struct NovelReaderView: View {
     @State private var switching = false
     @State private var switchFailure: String?
     @State private var viewport: CGFloat = 600
+    @State private var showsReadingSettings = false
     // Page turning.
     @State private var drag: CGFloat = 0
     @State private var turning = false
@@ -880,6 +881,7 @@ struct NovelReaderView: View {
             .presentationBackground(colors.background)
             #endif
         }
+        .sheet(isPresented: $showsReadingSettings) { NovelReadingSettingsView() }
         .onChange(of: store.pageTurn) { old, turn in model.switchLayout(from: old, to: turn) }
         // Read Aloud: the page follows the sentence being read, and turns in the middle of one that runs over it.
         .onChange(of: readAloud.current) { old, new in follow(from: old, to: new) }
@@ -1622,6 +1624,10 @@ struct NovelReaderView: View {
                 tab("listen", L10n.text("Read Aloud"), readAloud.isReading(model) ? "waveform" : "headphones",
                     selected: panel == .listen || readAloud.isReading(model)) { toggle(.listen) }
                 .accessibilityIdentifier("novel.reader.readAloud")
+                #if !os(tvOS)
+                tab("settings", L10n.text("Settings"), "gearshape", selected: false) { showsReadingSettings = true }
+                    .accessibilityIdentifier("novel.reader.settings")
+                #endif
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 16)
