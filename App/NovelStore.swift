@@ -649,17 +649,14 @@ struct NovelCover: View {
                 #if os(tvOS)
                 // As one picture: the card button lifts the first image in its label, and a cover drawn from shapes and
                 // text stayed flat under focus, so the book didn't look selected.
-                GeometryReader { proxy in
-                    Image(decorative: PosterImage.cover(NovelPlainCover.picture(title: book.name, author: book.author), proxy.size), scale: 1).resizable()
-                        .preference(key: CardCoverHeightKey.self, value: proxy.size.height)
-                }
+                TVCoverImage(image: NovelPlainCover.picture(title: book.name, author: book.author))
                 #else
                 NovelPlainCover(title: book.name, author: book.author)
                 #endif
             }
         }
         // An audiobook (#1130) is told from the text of the same title by a headphones mark.
-        .overlay(alignment: .bottomTrailing) {
+        .coverOverlay(alignment: .bottomTrailing) {
             if book.isAudio {
                 Image(systemName: "headphones").font(.caption.weight(.bold)).foregroundStyle(.white)
                     .padding(6).background(.black.opacity(0.55), in: Circle()).padding(6)
@@ -745,10 +742,12 @@ struct NovelCard: View {
         VStack(spacing: 5) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay { NovelCover(book: book) }
-                .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
+                .coverOverlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
             TVCoverCaption(title: ContentText.display(book.name), detail: ContentText.display(detail))
         }
         .accessibilityElement(children: .combine)
+        // The badge is painted into the cover, so its count is said here.
+        .accessibilityValue(newChapters > 0 ? L10n.text("%lld new chapters", newChapters) : "")
         #else
         VStack(alignment: .leading, spacing: 8) {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)

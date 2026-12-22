@@ -1682,14 +1682,6 @@ struct PosterImage: View {
     #if os(macOS)
     @Environment(\.displayScale) private var displayScale
     #endif
-    #if os(tvOS)
-    @Environment(\.coverOverlays) private var overlays
-    @Environment(\.displayScale) private var displayScale
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.locale) private var locale
-    @Environment(\.layoutDirection) private var layoutDirection
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    #endif
     private var resource: PosterResource? { url.map { PosterResource(url: $0, headers: headers) } }
     /// The cover the loader held when the task ran, kept here without drawing the view again. The loader's memory
     /// cache lets covers go (96 at most, and all of them when memory runs low or the app leaves the screen); a card
@@ -1823,31 +1815,12 @@ struct PosterImage: View {
     /// One image, cropped to the frame and never clipped: a borderless button lifts the first image in its label and
     /// draws the glass rim around it, which a clip would cut off, as on Discover's covers.
     private func artwork(_ bitmap: PosterBitmap?) -> some View {
-        GeometryReader { proxy in
-            Image(decorative: baked(Self.cover(bitmap?.image, proxy.size), proxy.size), scale: 1).resizable()
-                .overlay { if bitmap == nil, let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
-                .preference(key: CardCoverHeightKey.self, value: proxy.size.height)
-        }
+        TVCoverImage(image: bitmap?.image, symbol: symbol)
     }
 
     static let placeholder: CGImage = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { context in
         UIColor(white: 0.2, alpha: 1).setFill(); context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
     }.cgImage!
-
-    /// The cover with its `coverOverlay`s painted in, so the lift moves, grows and tilts them with the artwork.
-    private func baked(_ cover: CGImage, _ size: CGSize) -> CGImage {
-        guard !overlays.isEmpty, size.width > 0, size.height > 0 else { return cover }
-        let renderer = ImageRenderer(content: ZStack {
-            Image(decorative: cover, scale: 1).resizable()
-            CoverOverlayLayers(overlays: overlays)
-        }
-        .frame(width: size.width, height: size.height)
-        .environment(\.colorScheme, colorScheme).environment(\.locale, locale)
-        .environment(\.layoutDirection, layoutDirection).environment(\.dynamicTypeSize, dynamicTypeSize)
-        .environment(\.bakingCover, true))
-        renderer.scale = displayScale
-        return renderer.cgImage ?? cover
-    }
 
     /// The middle of the image at the frame's shape, as a fill would show it.
     static func cover(_ image: CGImage?, _ size: CGSize) -> CGImage {
@@ -1872,6 +1845,44 @@ struct PosterImage: View {
     }
     #endif
 }
+
+#if os(tvOS)
+/// A cover as the card button lifts it on Apple TV: one image cropped to the frame, with its `coverOverlay`s (badges)
+/// painted in, so they grow and tilt with it. `PosterImage` draws with it, and so do covers loaded another way.
+struct TVCoverImage: View {
+    let image: CGImage?
+    /// Shown while there is no image.
+    var symbol: String? = nil
+    @Environment(\.coverOverlays) private var overlays
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.locale) private var locale
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var body: some View {
+        GeometryReader { proxy in
+            Image(decorative: baked(PosterImage.cover(image, proxy.size), proxy.size), scale: 1).resizable()
+                .overlay { if image == nil, let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
+                .preference(key: CardCoverHeightKey.self, value: proxy.size.height)
+        }
+    }
+
+    /// The cover with its `coverOverlay`s painted in, so the lift moves, grows and tilts them with the artwork.
+    private func baked(_ cover: CGImage, _ size: CGSize) -> CGImage {
+        guard !overlays.isEmpty, size.width > 0, size.height > 0 else { return cover }
+        let renderer = ImageRenderer(content: ZStack {
+            Image(decorative: cover, scale: 1).resizable()
+            CoverOverlayLayers(overlays: overlays)
+        }
+        .frame(width: size.width, height: size.height)
+        .environment(\.colorScheme, colorScheme).environment(\.locale, locale)
+        .environment(\.layoutDirection, layoutDirection).environment(\.dynamicTypeSize, dynamicTypeSize)
+        .environment(\.bakingCover, true))
+        renderer.scale = displayScale
+        return renderer.cgImage ?? cover
+    }
+}
+#endif
 
 struct PosterCard: View {
     let name: String

@@ -468,13 +468,7 @@ struct MangaCover: View {
         #if os(tvOS)
         // One image cropped to the frame and never clipped, as PosterImage draws Watch Now's and Discover's covers: the
         // card button lifts the first image in its label and draws the glass rim around it. A clipped stack never grew.
-        GeometryReader { proxy in
-            Image(decorative: PosterImage.cover(image, proxy.size), scale: 1).resizable()
-                .overlay {
-                    if image == nil { Image(systemName: failed ? "photo" : "book.closed").font(.title2).foregroundStyle(.white.opacity(0.5)) }
-                }
-                .preference(key: CardCoverHeightKey.self, value: proxy.size.height)
-        }
+        TVCoverImage(image: image, symbol: failed ? "photo" : "book.closed")
         .task(id: key) { await load() }
         #else
         ZStack {
@@ -522,10 +516,12 @@ struct MangaCard: View {
         VStack(spacing: 5) {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
-                .overlay(alignment: .topTrailing) { newBadge }
+                .coverOverlay(alignment: .topTrailing) { newBadge }
             TVCoverCaption(title: comic.title, detail: detail)
         }
         .accessibilityElement(children: .combine)
+        // The badge is painted into the cover, so its count is said here.
+        .accessibilityValue(newChapters > 0 ? L10n.text("%d new", newChapters) : "")
         #else
         VStack(alignment: .leading, spacing: 8) {
             Color.clear.aspectRatio(3.0 / 4.0, contentMode: .fit)
