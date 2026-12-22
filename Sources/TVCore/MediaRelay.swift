@@ -498,7 +498,8 @@ final class RelayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable
     private let request: URLRequest
     private let configuration: URLSessionConfiguration
     private let trusts: @Sendable (String) -> Bool
-    /// The span of the file still to arrive, known for a 206 alone: only such a response can be ended and continued.
+    /// The span of the file still to arrive, when the server can be asked for it again (`span`): only such a response
+    /// can be ended and continued.
     private var rest: ClosedRange<Int64>?
     /// Ended while its pause didn't hold: `next` continues at `rest` once what arrived is read.
     private var cut = false
@@ -537,7 +538,7 @@ final class RelayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable
         var request = request
         request.setValue("bytes=\(rest.lowerBound)-\(rest.upperBound)", forHTTPHeaderField: "Range")
         try await start(request)
-        guard status == 206, Self.span(header("Content-Range")) == rest else { throw TVError.http(status) }
+        guard status == 206, span() == rest else { throw TVError.http(status) }
     }
 
     var status: Int { response?.statusCode ?? 0 }
@@ -611,7 +612,7 @@ final class RelayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         let opening = lock.withLock { () -> CheckedContinuation<Void, Error>? in
             self.response = response as? HTTPURLResponse
-            rest = status == 206 ? Self.span(header("Content-Range")) : nil
+            rest = span()
             defer { self.opening = nil }
             return self.opening
         }
@@ -636,10 +637,14 @@ final class RelayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable
         waiter?.resume()
     }
 
-    /// The bytes a Content-Range (`bytes 0-99/1000`) says follow.
-    private static func span(_ range: String?) -> ClosedRange<Int64>? {
-        guard let match = range?.firstMatch(of: /^bytes (\d+)-(\d+)\//), let start = Int64(match.1), let end = Int64(match.2),
-              start <= end else { return nil }
+    /// The bytes of the file that follow: a 206's Content-Range (`bytes 0-99/1000`), or all of them for a whole file
+    /// asked for as one from a server that takes ranges. Nil when it isn't known, or what arrives is a compressed form.
+    private func span() -> ClosedRange<Int64>? {
+        guard header("Content-Encoding")?.lowercased() ?? "identity" == "identity" else { return nil }
+        if status == 200, request.value(forHTTPHeaderField: "Range") == nil, length > 0,
+           header("Accept-Ranges")?.lowercased() == "bytes" { return 0...length - 1 }
+        guard status == 206, let match = header("Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\//),
+              let start = Int64(match.1), let end = Int64(match.2), start <= end else { return nil }
         return start...end
     }
 
