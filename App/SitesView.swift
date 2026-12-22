@@ -102,12 +102,17 @@ struct SitesView: View {
     /// plugin, and only the address in `ext` tells them apart, so hiding repeats kept one of the four (#5992).
     private var duplicateSources: [Site] {
         guard let config = store.subscription else { return [] }
+        let groups = store.sourceGroups(includeHidden: false)
+        // The viewer's own groups take no part in this (#8628): a source filed in one is listed there and in its
+        // subscription, and hiding it as a repeat took it out of both, leaving the group without the source the
+        // viewer put there. Only the plain listings are judged, and a filed source is never the copy hidden;
+        // sources already hidden are not offered again either.
+        let filed = Set(groups.filter { $0.folderID != nil }.flatMap { $0.sites.map(\.id) })
         var seen = Set<String>()
         var listed = Set<Site.ID>()
         var later: [Site] = []
-        for group in store.sourceGroups(includeHidden: false) {
-            // A source in one of the viewer's groups is listed there and in its subscription: the same source, not a copy.
-            for site in group.sites where listed.insert(site.id).inserted {
+        for group in groups where group.folderID == nil && group.kind != .hidden {
+            for site in group.sites where listed.insert(site.id).inserted && !filed.contains(site.id) {
                 guard let key = site.duplicateKey(origin: site.origin(or: config.origin)) else { continue }
                 if seen.contains(key) { later.append(site) } else { seen.insert(key) }
             }
