@@ -504,6 +504,42 @@ import Testing
         #expect(try JSONDecoder().decode(AListServer.self, from: JSONEncoder().encode(server)).isEmby)
     }
 
+    @Test func aZSpaceNasAtPort8021UsesItsEmbyMediaServer() async throws {
+        EmbyStub.reset()
+        var server = try #require(await Emby.probe(URL(string: "http://emby.test:8021")!, session: EmbyStub.session))
+        #expect(server.isEmby && server.address == "http://emby.test:8021" && server.name == "极影视")
+        #expect(EmbyStub.requestedURLs.map(\.port) == [8021])
+
+        server.username = "me"
+        server.password = "pw"
+        let client = Emby(session: EmbyStub.session)
+        try await client.check(server)
+        let films = try await client.list(server, id: "films")
+        #expect(films.map(\.name) == ["Arrival (2016).mkv", "Heat (1995).mp4"])
+
+        let url = try await client.stream(server, id: "e2", name: "Pilot.mp4")
+        defer { CloudStreams.stop(url) }
+        #expect(url.scheme == CloudStreams.scheme)
+        let source = try #require(await CloudStreams.source(for: url))
+        #expect(source.url.host() == "emby.test" && source.url.port == 8021)
+        #expect(EmbyStub.calls.contains("POST /Users/AuthenticateByName -"))
+        #expect(EmbyStub.calls.contains { $0.hasPrefix("GET /Users/u1/Views ") })
+        #expect(EmbyStub.calls.contains { $0.hasPrefix("GET /Users/u1/Items/e2 ") })
+        #expect(EmbyStub.requestedURLs.allSatisfy { $0.port == 8021 })
+    }
+
+    @Test func aZSpaceNasCanExposeItsEmbyInfoUnderTheEmbyPrefix() async throws {
+        EmbyStub.reset()
+        EmbyStub.infoPath = "/System/Info"
+        defer { EmbyStub.infoPath = "/System/Info/Public" }
+        var server = try #require(await Emby.probe(URL(string: "http://emby.test:8021")!, session: EmbyStub.session))
+        #expect(server.isEmby && server.address == "http://emby.test:8021/emby" && server.name == "极影视")
+        #expect(EmbyStub.requestedURLs.map { $0.path } == ["/System/Info/Public", "/System/Info", "/emby/System/Info/Public", "/emby/System/Info"])
+        server.username = "me"; server.password = "pw"
+        try await Emby(session: EmbyStub.session).check(server)
+        #expect(EmbyStub.calls.contains("POST /emby/Users/AuthenticateByName -"))
+    }
+
     @Test func embyLibrariesListAsFoldersAndEpisodesInOrder() async throws {
         EmbyStub.reset()
         let server = AListServer(id: "e", name: "Home", address: "http://emby.test/emby", username: "me", password: "pw", kind: .emby)
@@ -880,9 +916,12 @@ final class WebDAVStub: URLProtocol, @unchecked Sendable {
 final class EmbyStub: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var log: [String] = []
+    nonisolated(unsafe) private static var requests: [URL] = []
+    nonisolated(unsafe) static var infoPath = "/System/Info/Public"
     nonisolated(unsafe) private static var issued = 0, valid = 0
     static var calls: [String] { lock.withLock { log } }
-    static func reset() { lock.withLock { log = []; issued = 0; valid = 0 } }
+    static var requestedURLs: [URL] { lock.withLock { requests } }
+    static func reset() { lock.withLock { log = []; requests = []; issued = 0; valid = 0 } }
     static func forgetTokens() { lock.withLock { valid = issued } }
     static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -893,6 +932,7 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         guard let url = request.url, let client else { return }
+        let path = url.path.hasPrefix("/emby/") ? String(url.path.dropFirst("/emby".count)) : url.path
         let target = url.path + (url.query.map { "?" + $0 } ?? ""), token = request.value(forHTTPHeaderField: "X-Emby-Token")
         var body: [String: Any] = [:]
         if let stream = request.httpBodyStream {
@@ -902,11 +942,15 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
             body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         }
         // A .strm's stream: the file it names, by ranges.
-        if url.path == "/emby/Videos/e3/stream" {
-            Self.lock.withLock { Self.log.append("\(request.httpMethod ?? "-") \(target) \(token ?? "-")") }
+        if path.hasPrefix("/Videos/") && path.hasSuffix("/stream") {
+            Self.lock.withLock {
+                Self.log.append("\(request.httpMethod ?? "-") \(target) \(token ?? "-")")
+                Self.requests.append(url)
+            }
             let ranged = request.value(forHTTPHeaderField: "Range") == "bytes=0-0"
+            let length = path.contains("/e3/") ? 734_003_200 : 1_048_576
             client.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: ranged ? 206 : 200, httpVersion: "HTTP/1.1",
-                                                                  headerFields: ranged ? ["Content-Range": "bytes 0-0/734003200"] : [:])!,
+                                                                  headerFields: ranged ? ["Content-Range": "bytes 0-0/\(length)"] : [:])!,
                                cacheStoragePolicy: .notAllowed)
             client.urlProtocol(self, didLoad: Data([0x1A]))
             client.urlProtocolDidFinishLoading(self)
@@ -914,41 +958,46 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
         }
         let (status, answer): (Int, Any) = Self.lock.withLock {
             Self.log.append("\(request.httpMethod ?? "-") \(target) \(token ?? "-")")
+            Self.requests.append(url)
             let signedIn = token.flatMap { Int($0.dropFirst(4)) }.map { $0 > Self.valid && $0 <= Self.issued } ?? false
-            switch url.path {
-            case "/emby/System/Info/Public": return (200, ["Id": "abc", "Version": "4.10.2.0", "ServerName": "Home"])
-            case "/emby/Users/AuthenticateByName":
+            if (url.port == 8021 && url.path == (Self.infoPath == "/System/Info" ? "/emby/System/Info" : "/System/Info/Public")) ||
+                (url.port != 8021 && path == "/System/Info/Public") {
+                let zspace = url.port == 8021
+                return (200, ["Id": "abc", "Version": zspace ? "4.7.0.0" : "4.10.2.0", "ServerName": zspace ? "极影视" : "Home"])
+            }
+            switch path {
+            case "/Users/AuthenticateByName":
                 guard body["Username"] as? String == "me", body["Pw"] as? String == "pw" else { return (401, [:]) }
                 Self.issued += 1
                 return (200, ["AccessToken": "tok-\(Self.issued)", "User": ["Id": "u1"]])
             case _ where !signedIn: return (401, [:])
-            case "/emby/Users/u1/Views":
+            case "/Users/u1/Views":
                 return (200, ["Items": [["Id": "shows", "Name": "Shows", "IsFolder": true, "CollectionType": "tvshows", "ImageTags": ["Primary": "t1"]],
                                         ["Id": "tv", "Name": "Live TV", "IsFolder": true, "CollectionType": "livetv"],
                                         ["Id": "films", "Name": "Films", "IsFolder": true, "CollectionType": "movies"],
                                         ["Id": "home", "Name": "Home Videos", "IsFolder": true, "CollectionType": "homevideos"]]])
-            case "/emby/Users/u1/Items" where url.query?.contains("ParentId=films") == true:
+            case "/Users/u1/Items" where url.query?.contains("ParentId=films") == true:
                 // Films in folders of their own (Crime/Heat/Heat.mp4): only a recursive listing reaches them.
                 guard url.query?.contains("Recursive=true") == true else { return (200, ["Items": [["Id": "crime", "Name": "Crime", "Type": "Folder", "IsFolder": true]]]) }
                 return (200, ["Items": [["Id": "m1", "Name": "Arrival", "Type": "Movie", "ProductionYear": 2016, "IsFolder": false, "Container": "mkv",
                                          "ImageTags": ["Primary": "p1"]],
                                         ["Id": "m2", "Name": "Heat", "Type": "Movie", "ProductionYear": 1995, "IsFolder": false, "Path": "/m/Crime/Heat/Heat.mp4"]],
                               "TotalRecordCount": url.query?.contains("Limit=") == true ? 120 : 2])
-            case "/emby/Users/u1/Items" where url.query?.contains("ParentId=remote") == true:
+            case "/Users/u1/Items" where url.query?.contains("ParentId=remote") == true:
                 return (200, ["Items": [["Id": "e3", "Name": "Remote", "Type": "Episode", "IndexNumber": 1, "IsFolder": false, "MediaType": "Video",
                                          "Path": "/media/Show/S01E01.strm"],
                                         ["Id": "e4", "Name": "Hidden", "Type": "Episode", "IndexNumber": 2, "IsFolder": false, "MediaType": "Video", "Container": "mkv"],
                                         ["Id": "e5", "Name": "Probed", "Type": "Episode", "IndexNumber": 3, "IsFolder": false, "MediaType": "Video",
                                          "Path": "/media/Show/S01E03.strm", "Container": "strm"],
                                         ["Id": "b", "Name": "Booklet", "Type": "Book", "IsFolder": false, "MediaType": "Book"]]])
-            case "/emby/Users/u1/Items/e3":
+            case "/Users/u1/Items/e3":
                 return (200, ["Id": "e3", "MediaType": "Video", "MediaSources": [["Id": "ms3", "Size": 31, "Container": "strm", "Protocol": "Http",
                                                                                  "Path": "http://nas:5244/d/S01E01.mkv?sign=abc"]]])
-            case "/emby/Users/u1/Items":
+            case "/Users/u1/Items":
                 return (200, ["Items": [["Id": "e10", "Name": "Finale", "Type": "Episode", "IndexNumber": 10, "IsFolder": false, "Path": "/media/Show/S01E10.mkv"],
                                         ["Id": "e2", "Name": "Pilot", "Type": "Episode", "IndexNumber": 2, "IsFolder": false, "Container": "mov,mp4,m4a,3gp,3g2,mj2"],
                                         ["Id": "m", "Name": "Film", "Type": "Movie", "ProductionYear": 2024, "IsFolder": false, "Container": "mkv"]]])
-            case "/emby/Users/u1/Items/e2":
+            case "/Users/u1/Items/e2":
                 return (200, ["Id": "e2", "MediaType": "Video", "MediaSources": [["Id": "ms2", "Size": 1_048_576, "Container": "mp4"]]])
             default: return (404, [:])
             }

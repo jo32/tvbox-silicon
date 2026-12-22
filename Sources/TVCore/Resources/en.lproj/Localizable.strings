@@ -1162,6 +1162,7 @@
 "Password" = "Password";
 "Open" = "Open";
 "Enter the password for %@." = "Enter the password for %@.";
+"For a ZSpace NAS, enter its 极影视 media-server address, such as http://192.168.1.10:8021, and sign in with your 极影视 account." = "For a ZSpace NAS, enter its 极影视 media-server address, such as http://192.168.1.10:8021, and sign in with your 极影视 account.";
 "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse." = "The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.";
 "Address" = "Address";
 "Path (Optional)" = "Path (Optional)";

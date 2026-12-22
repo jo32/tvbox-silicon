@@ -2,8 +2,8 @@ import SwiftUI
 import TVCore
 
 /// Cloud Files: the Quark, UC, 115 and Baidu Netdisk drives signed in under Cloud Drive Accounts and the saved AList
-/// servers, WebDAV shares and Emby or Jellyfin servers. Open folders and play their videos; the rest of the folder plays
-/// after the one chosen.
+/// servers, WebDAV shares, Emby or Jellyfin servers, and the 极影视 media server on ZSpace NAS devices. Open folders
+/// and play their videos; the rest of the folder plays after the one chosen.
 struct CloudFilesView: View {
     @State private var drives: [CloudFilesDrive] = []
     /// The server being added (a blank one) or edited.
@@ -39,9 +39,9 @@ struct CloudFilesView: View {
                 }
             }
             // With the media servers in their own section, this one is named for what is left in it; the footer still
-            // says Emby, Jellyfin and Plex are added here.
+            // says Emby, Jellyfin, Plex and 极影视 are added here.
             FilesSection(title: mediaServers.isEmpty ? "AList · WebDAV · SMB · Emby · Plex" : "AList · WebDAV · SMB",
-                         footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.")) {
+                         footer: L10n.text("Add an AList or OpenList server, a NAS's WebDAV or SMB share, an Emby, Jellyfin or Plex server, or an fnOS NAS's media library, by the address you open it at. Pasting an AList address, or a TVBox AList configuration, in Add Subscription adds servers too.") + " " + L10n.text("For a ZSpace NAS, enter its 极影视 media-server address, such as http://192.168.1.10:8021, and sign in with your 极影视 account.")) {
                 ForEach(fileServers) { serverRow($0) }
                 Button { editing = AListServer(name: "", address: "") } label: {
                     FileRowLabel(symbol: "plus", tint: .green, title: L10n.text("Add Server"))
@@ -715,8 +715,8 @@ private struct CloudComicPoster: View {
     }
 }
 
-/// Adding or editing an AList server, a WebDAV or SMB share or an Emby or Jellyfin server: its address, and
-/// an account for servers that keep guests out. The server is checked before it is saved.
+/// Adding or editing an AList server, a WebDAV or SMB share, an Emby or Jellyfin server, or the 极影视 media server
+/// on a ZSpace NAS: its address, and an account for servers that keep guests out. The server is checked before it is saved.
 struct AListServerForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var server: AListServer
@@ -820,7 +820,7 @@ struct AListServerForm: View {
             Section {
                 fields
             } footer: {
-                Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse."))
+                Text(L10n.text("The server's address, such as http://192.168.1.10:5244 for AList, http://192.168.1.10:8096 for Emby or Jellyfin, http://192.168.1.10:5666 for fnOS, http://192.168.1.10:32400 for Plex, the WebDAV address your NAS shows, or smb://192.168.1.10 for an SMB share. Add a folder after an AList, WebDAV or SMB address to start there. Emby, Jellyfin and fnOS always want the user name; a Plex server wants its access token in place of a password; the others only when they don't let guests browse.") + " " + L10n.text("For a ZSpace NAS, enter its 极影视 media-server address, such as http://192.168.1.10:8021, and sign in with your 极影视 account."))
             }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Brand.amber) } }
         }
