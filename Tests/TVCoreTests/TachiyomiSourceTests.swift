@@ -96,11 +96,22 @@ import Testing
     @Test func mapsPagesAndHeaders() throws {
         let value = try json("""
         {"pages":[{"url":"/p/1","imageUrl":"https://example.com/1.jpg"},
-                  {"url":"/p/2","imageUrl":""}]}
+                  {"url":"/p/2","imageUrl":"https://example.com/2.jpg"}]}
         """)
-        #expect(TachiyomiSource.pages(value) == ["https://example.com/1.jpg"])
+        let read = TachiyomiSource.pages(value)
+        #expect(read.images == ["https://example.com/1.jpg", "https://example.com/2.jpg"] && read.unresolved == 0)
         let headers = TachiyomiSource.headers(try json("{\"headers\":{\"Referer\":\"https://example.com/\"}}"))
         #expect(headers == ["Referer": "https://example.com/"])
+    }
+
+    @Test func unresolvedPagesAreCounted() throws {
+        // A page with no imageUrl yet is left out and counted, so the short list isn't kept as the chapter's pages.
+        let value = try json("""
+        {"pages":[{"url":"/p/1","imageUrl":"https://example.com/1.jpg"},
+                  {"url":"/p/2","imageUrl":""},{"url":"/p/3"}]}
+        """)
+        let read = TachiyomiSource.pages(value)
+        #expect(read.images == ["https://example.com/1.jpg"] && read.unresolved == 2)
     }
 
     @Test func rejectsInfoWithoutPackage() throws {

@@ -107,8 +107,8 @@ test("challenges and tokens are signed and expire", async () => {
   assert.ok(!(await checkChallenge(SECRET, challenge, now + 3_600_000)));
   assert.ok(!(await checkChallenge("other", challenge, now)));
 
-  const { token, expires } = await makeToken(SECRET, { appId: APP, environment: "production" }, now);
-  assert.deepEqual(await readToken(SECRET, token, now), { app: "com.jo32.yingxia.ios", env: "p", exp: expires });
+  const { token, expires } = await makeToken(SECRET, { keyId: "AAAA", appId: APP, environment: "production" }, now);
+  assert.deepEqual(await readToken(SECRET, token, now), { app: "com.jo32.yingxia.ios", env: "p", exp: expires, key: "709e80c88487a241" });
   assert.equal(await readToken(SECRET, token, expires * 1000 + 1), "expired");
   assert.equal(await readToken("other", token, now), undefined);
   assert.equal(await readToken(SECRET, token.slice(0, -2) + "xx", now), undefined);
@@ -116,7 +116,7 @@ test("challenges and tokens are signed and expire", async () => {
 
 test("requests are counted by what they carried", async () => {
   const now = Date.UTC(2026, 11, 20);
-  const { token } = await makeToken(SECRET, { appId: APP, environment: "development" }, now);
+  const { token } = await makeToken(SECRET, { keyId: "AAAA", appId: APP, environment: "development" }, now);
   const seen = (headers: Record<string, string>) => classify(new Headers(headers), SECRET, now);
   assert.deepEqual(await seen({ "user-agent": "Yingxia/97 CFNetwork/3860 Darwin/26.0" }), { pass: "absent", bundle: "", name: "", ua: "Yingxia/97" });
   assert.equal((await seen({ "x-yingxia-pass": token })).pass, "ok:d:com.jo32.yingxia.ios");
@@ -134,4 +134,10 @@ test("CBOR reads the shapes Apple sends", () => {
   const value = cbor(encode({ a: [new Uint8Array([1, 2]), "x"] })) as Map<string, unknown>;
   assert.deepEqual(value.get("a"), [new Uint8Array([1, 2]), "x"]);
   assert.throws(() => cbor(new Uint8Array([0x5f])), AttestError);
+});
+
+test("passes signed with the new secret and with the old one are both good", async () => {
+  const now = Date.parse("2026-12-22T00:00:00Z"), key = { keyId: "AAAA", appId: APP, environment: "production" };
+  const seen = async (signer: string) => (await classify(new Headers({ "x-yingxia-pass": (await makeToken(signer, key, now)).token }), "old", now, "new")).pass;
+  assert.deepEqual([await seen("new"), await seen("old"), await seen("forged")], ["ok:p:com.jo32.yingxia.ios", "ok:p:com.jo32.yingxia.ios", "bad"]);
 });

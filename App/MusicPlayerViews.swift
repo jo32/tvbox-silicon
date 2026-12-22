@@ -1476,6 +1476,8 @@ struct MusicScrubber: View {
         }, names: files.map(\.lastPathComponent))
     }
 
+    func reportImportFailure(_ message: String) { failed = true; self.message = message }
+
     var updateCount: Int { sources.filter { $0.origin != nil }.count }
 
     func reload() { sources = LXSourceLibrary.shared.sources }
@@ -1555,7 +1557,7 @@ struct MusicScrubber: View {
         guard !busy, !works.isEmpty else { return }
         busy = true; message = nil; failed = false
         Task {
-            var failure: String?
+            var failures: [String] = []
             var addedNew = 0
             for (index, work) in works.enumerated() {
                 do {
@@ -1566,10 +1568,10 @@ struct MusicScrubber: View {
                     if !added.contains(source.id) { addedNew += 1 }
                 } catch {
                     let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                    failure = names.indices.contains(index) ? "\(names[index]): \(reason)" : reason
+                    failures.append(names.indices.contains(index) ? "\(names[index]): \(reason)" : reason)
                 }
             }
-            if let failure { message = failure; failed = true }
+            if !failures.isEmpty { message = failures.joined(separator: "\n"); failed = true }
             if addedNew > 0 { addedCount += addedNew }
             busy = false
         }
@@ -1678,7 +1680,12 @@ struct MusicLXSourcesSection: View {
             }
         }
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .plainText, .data], allowsMultipleSelection: true) { result in
-            if case .success(let files) = result { model.add(files: files) }
+            switch result {
+            case .success(let files) where !files.isEmpty: model.add(files: files)
+            case .success: model.reportImportFailure(L10n.text("Import failed: %@", L10n.text("No file was handed over.")))
+            case .failure(let error as CocoaError) where error.code == .userCancelled: break
+            case .failure(let error): model.reportImportFailure(L10n.text("Import failed: %@", error.localizedDescription))
+            }
         }
     }
 
@@ -1724,10 +1731,12 @@ struct MusicLXSourcesSection: View {
                 defer { if scoped { file.stopAccessingSecurityScopedResource() } }
                 let data = try ImportedFiles.read(file)
                 guard let script = String(data: data, encoding: .utf8) else { throw TVError.unsupported(L10n.text("This file is not a music extension.")) }
-                return try await MusicExtensionLibrary.shared.add(script: script, origin: nil)
+                return try await MusicExtensionLibrary.shared.add(script: script, origin: nil, fileName: file.lastPathComponent)
             }
         }, names: files.map(\.lastPathComponent))
     }
+
+    func reportImportFailure(_ message: String) { failed = true; self.message = message }
 
     var updateCount: Int { items.filter { $0.origin != nil }.count }
 
@@ -1797,7 +1806,7 @@ struct MusicLXSourcesSection: View {
         guard !busy, !works.isEmpty else { return }
         busy = true; message = nil; failed = false
         Task {
-            var failure: String?
+            var failures: [String] = []
             var addedNew = 0
             var anyAdded = false
             for (index, work) in works.enumerated() {
@@ -1810,10 +1819,10 @@ struct MusicLXSourcesSection: View {
                     anyAdded = true
                 } catch {
                     let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                    failure = names.indices.contains(index) ? "\(names[index]): \(reason)" : reason
+                    failures.append(names.indices.contains(index) ? "\(names[index]): \(reason)" : reason)
                 }
             }
-            if let failure { message = failure; failed = true }
+            if !failures.isEmpty { message = failures.joined(separator: "\n"); failed = true }
             if addedNew > 0 { addedCount += addedNew }
             if anyAdded { changed() }
             busy = false
@@ -1904,7 +1913,12 @@ struct MusicExtensionsSection: View {
             Text(MusicExtensionsModel.note)
         }
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data], allowsMultipleSelection: true) { result in
-            if case .success(let files) = result { model.add(files: files) }
+            switch result {
+            case .success(let files) where !files.isEmpty: model.add(files: files)
+            case .success: model.reportImportFailure(L10n.text("Import failed: %@", L10n.text("No file was handed over.")))
+            case .failure(let error as CocoaError) where error.code == .userCancelled: break
+            case .failure(let error): model.reportImportFailure(L10n.text("Import failed: %@", error.localizedDescription))
+            }
         }
         .onAppear { model.changed = { [store] in Task { @MainActor in store.musicHomes.sourcesChanged(.ext) } } }
     }

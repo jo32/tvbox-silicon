@@ -491,6 +491,10 @@ private final class ReportsByBuildProtocol: URLProtocol, @unchecked Sendable {
     defaults.set("https://reports-by-build.test/v1/reports", forKey: "qaErrorReports")
     new.collect([entry("write error=513"), entry("other")])
     await new.sendIfDue()
+    // Collecting starts an upload of its own, and `sendIfDue` returns at once while that one runs: wait for both builds'.
+    for _ in 0..<500 where ReportsByBuildProtocol.lock.withLock({ ReportsByBuildProtocol.bodies.count }) < 2 {
+        try await Task.sleep(for: .milliseconds(10))
+    }
 
     struct Upload: Decodable {
         struct Item: Decodable { let message: String; let count: Int }

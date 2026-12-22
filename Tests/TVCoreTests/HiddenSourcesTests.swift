@@ -192,3 +192,15 @@ private let builtIns = [Site(key: "builtin.bilibili", name: "Bilibili", type: 3,
     #expect(make(api: "csp_Douban", ext: .string("")).duplicateKey(origin: one) == make(api: "csp_Douban", ext: nil).duplicateKey(origin: two))
     #expect(make(api: " ", ext: nil).duplicateKey(origin: one) == nil)
 }
+
+/// A CatPawOpen bundle's sources share the bundle's address as their api (#8628): its other sources are not repeats,
+/// while the same source from a second subscription to the bundle is one.
+@Test func duplicateKeyTellsABundlesSourcesApart() {
+    let one = URL(string: "https://one.example/config.json")!
+    let two = URL(string: "https://two.example/config.json")!
+    func make(_ path: String) -> Site {
+        Site(key: path, name: path, type: 3, api: "https://bundle.example/index.js.md5", raw: ["catPawOpen": .string(path)])
+    }
+    #expect(make("/spider/a/3").duplicateKey(origin: one) != make("/spider/b/3").duplicateKey(origin: one))
+    #expect(make("/spider/a/3").duplicateKey(origin: one) == make("/spider/a/3").duplicateKey(origin: two))
+}

@@ -34,13 +34,14 @@ public actor CastRelay {
     private var transfers: [UUID: Task<Void, Never>] = [:]
     private var headerDeadlines: [UUID: Task<Void, Never>] = [:]
     private let queue = DispatchQueue(label: "tvbox.cast.relay")
-    private nonisolated let session: URLSession = {
+    private static let configuration: URLSessionConfiguration = {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
         configuration.httpMaximumConnectionsPerHost = 6
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: configuration)
+        return configuration
     }()
+    private nonisolated let session = URLSession(configuration: CastRelay.configuration)
 
     /// The address a TV at `host` fetches `url` from, registered with the headers it needs.
     public func address(for url: URL, headers: [String: String], playlist: Bool, towards host: String?) async throws -> URL {
@@ -304,20 +305,20 @@ public actor CastRelay {
     }
 
     private func serveMedia(_ connection: NWConnection, request: URLRequest, route: Route, head: Bool) async {
-        let upstream = Upstream(session: session, request: request)
-        defer { upstream.cancel() }
         do {
-            let response = try await withTaskCancellationHandler { try await upstream.start() } onCancel: { upstream.cancel() }
+            // It pauses while the TV is behind, so a long video never sits in memory.
+            let upstream = try await RelayUpstream.open(request, configuration: Self.configuration, trusts: { _ in false })
+            defer { upstream.close() }
+            guard let response = upstream.response else { throw URLError(.badServerResponse) }
             guard (200..<300).contains(response.statusCode) else {
                 Diagnostics.shared.record(.warning, "cast", "relay media status=\(response.statusCode) host=\(route.url.host() ?? "-")")
                 return Self.reply(connection, status: response.statusCode == 416 ? "416 Range Not Satisfiable" : "502 Bad Gateway")
             }
             let type = response.value(forHTTPHeaderField: "Content-Type") ?? DLNA.mime(for: route.url)
-            var iterator = upstream.chunks.makeAsyncIterator()
-            var first = try await iterator.next() ?? Data()
+            var first = try await upstream.next() ?? Data()
             // An address that turns out to be a playlist (no extension, a plugin's route) is rewritten as one.
             if type.lowercased().contains("mpegurl") || first.starts(with: Data("#EXTM3U".utf8)) {
-                while first.count < 4 << 20, let more = try await iterator.next() { first.append(more) }
+                while first.count < 4 << 20, let more = try await upstream.next() { first.append(more) }
                 guard headerContexts[route.headerContext] != nil else { return Self.reply(connection, status: "410 Gone") }
                 let text = try rewrite(String(decoding: first, as: UTF8.self), base: response.url ?? route.url, headers: route.headers)
                 let body = Data(text.utf8)
@@ -333,13 +334,11 @@ public actor CastRelay {
             let status = response.statusCode == 206 ? "206 Partial Content" : "200 OK"
             try await Self.send(connection, Self.header(status: status, fields: fields))
             if head { return connection.cancel() }
-            upstream.consumed(first.count)
             try await Self.send(connection, first)
-            while let chunk = try await iterator.next() {
+            while let chunk = try await upstream.next() {
                 try Task.checkCancellation()
                 // Each piece goes out before the next is taken, so a slow TV slows the download instead of filling memory.
                 try await Self.send(connection, chunk)
-                upstream.consumed(chunk.count)
             }
             connection.send(content: nil, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
         } catch {
@@ -377,79 +376,5 @@ private final class Once: @unchecked Sendable {
     func run(_ body: () -> Void) {
         lock.lock(); let first = !done; done = true; lock.unlock()
         if first { body() }
-    }
-}
-
-/// One upstream download, read piece by piece. It pauses while the TV is behind, so a long video never sits in memory.
-private final class Upstream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    let chunks: AsyncThrowingStream<Data, Error>
-    private let continuation: AsyncThrowingStream<Data, Error>.Continuation
-    private let task: URLSessionDataTask
-    private let lock = NSLock()
-    private var answer: CheckedContinuation<HTTPURLResponse, Error>?
-    private var answered = false
-    private var pending = 0
-    private var paused = false
-    private var cancelled = false
-    private static let high = 8 << 20, low = 2 << 20
-
-    init(session: URLSession, request: URLRequest) {
-        (chunks, continuation) = AsyncThrowingStream.makeStream(of: Data.self)
-        task = session.dataTask(with: request)
-        super.init()
-        task.delegate = self
-    }
-
-    func start() async throws -> HTTPURLResponse {
-        try await withCheckedThrowingContinuation { continuation in
-            let stopped = lock.withLock { () -> Bool in
-                guard !cancelled else { return true }
-                answer = continuation; return false
-            }
-            if stopped { continuation.resume(throwing: CancellationError()) } else { task.resume() }
-        }
-    }
-
-    func consumed(_ count: Int) {
-        lock.withLock {
-            pending -= count
-            if paused, pending < Self.low { paused = false; task.resume() }
-        }
-    }
-
-    func cancel() {
-        let waiting: CheckedContinuation<HTTPURLResponse, Error>? = lock.withLock {
-            cancelled = true
-            defer { answer = nil; answered = true }
-            return answered ? nil : answer
-        }
-        task.cancel(); waiting?.resume(throwing: CancellationError()); continuation.finish(throwing: CancellationError())
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        let waiting: CheckedContinuation<HTTPURLResponse, Error>? = lock.withLock {
-            defer { answer = nil; answered = true }
-            return answered ? nil : answer
-        }
-        if let http = response as? HTTPURLResponse { waiting?.resume(returning: http) } else { waiting?.resume(throwing: URLError(.badServerResponse)) }
-        completionHandler(.allow)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        lock.withLock {
-            pending += data.count
-            if !paused, pending > Self.high { paused = true; task.suspend() }
-        }
-        continuation.yield(data)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let waiting: CheckedContinuation<HTTPURLResponse, Error>? = lock.withLock {
-            defer { answer = nil; answered = true }
-            return answered ? nil : answer
-        }
-        waiting?.resume(throwing: error ?? URLError(.badServerResponse))
-        continuation.finish(throwing: error)
     }
 }

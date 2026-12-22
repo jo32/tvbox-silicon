@@ -96,6 +96,9 @@ public enum GlobalSearch {
         // history; later pages (`loadMore`) use the same keyword.
         let keyword = SearchModel.sourceKeyword(query)
         guard !keyword.isEmpty else { return }
+        // While the search runs, Cloudflare checks its sources trigger stay out of sight (#8126): they pass
+        // silently or that source fails this search, instead of each site's human check coming forward in turn.
+        await CloudflareRelay.shared.searchBegan()
         var seen = Set<String>()
         let eligible = sites.filter { $0.searchable && $0.canBrowse(jarURL: jarURL) && seen.insert($0.id).inserted }
         let began = ContinuousClock.now
@@ -128,6 +131,7 @@ public enum GlobalSearch {
         #else
         await run(eligible, concurrency: concurrency, origin: origin, jarURL: jarURL, keyword: keyword, http: http, onStart: onStart, onResult: onResult)
         #endif
+        await CloudflareRelay.shared.searchEnded()
     }
 
     private static func run(_ eligible: [Site], concurrency: Int, origin: URL, jarURL: URL?, keyword: String, http: HTTPClient,

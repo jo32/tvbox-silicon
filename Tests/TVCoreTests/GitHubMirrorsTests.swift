@@ -47,6 +47,24 @@ private actor Hosts {
     #expect(await hosts.list == ["raw.githubusercontent.com", "gcore.jsdelivr.net", "fastly.jsdelivr.net", "fastly.jsdelivr.net"])
 }
 
+/// DNS that answers 0.0.0.0 for GitHub: URLSession calls the good address a bad URL.
+@Test func gitHubBlockedByDNSFallsBackToAMirror() async throws {
+    let file = URL(string: "https://raw.githubusercontent.com/o/r/main/tv.json")!
+    #expect(try await GitHubMirrors().fetch(file, timeout: 25) { url, _ in
+        if url.host() == "raw.githubusercontent.com" { throw URLError(.badURL) }
+        return url.absoluteString
+    } == "https://gcore.jsdelivr.net/gh/o/r@main/tv.json")
+    // With every mirror down too, the address isn't blamed.
+    do {
+        _ = try await GitHubMirrors().fetch(file, timeout: 25) { url, _ -> String in
+            throw URLError(url.host() == "raw.githubusercontent.com" ? .badURL : .timedOut)
+        }
+        Issue.record("every address failed")
+    } catch let error as URLError {
+        #expect(error.code == .timedOut)
+    }
+}
+
 @Test func gitHubAnswersAndPrivateAddressesNeverReachMirrors() async throws {
     let hosts = Hosts()
     let load: @Sendable (URL, TimeInterval) async throws -> String = { url, _ in

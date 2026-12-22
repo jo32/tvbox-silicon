@@ -3525,6 +3525,9 @@ import CoreAudio
         self.item = item
         audioChoices = []; audioChoice = nil; observedAudioTracks = []; ungroupedUnplayable = []; liveReadyAt = nil; stuckPlayback.reset()
         mediaTracks.follow(item)
+        // Here, not only once the player says its item changed: that can come after the item is ready, and the remembered
+        // secondary subtitle was then passed over for the last episode's, which was let go of a moment later.
+        subtitles.follow(item)
         let replay = channel.replay
         replayCanReopen = ProgramCatchup.seek(channel, to: 0) != nil
         updateTimeline(item, replay: replay)
@@ -5499,9 +5502,11 @@ extension PlaybackSession {
             }
             engine = chosen; input = .file(source, name: channel.url.lastPathComponent)
         } else {
-            // An HLS stream AVPlayer would read itself, with mpv or AetherEngine picked (#7119): the engine reads it.
+            // An HLS stream AVPlayer would read itself, with mpv picked (#7119): mpv reads it. Not AetherEngine: it takes
+            // the playlist on its single-file path ("probe failed (HLS playlist supplied to the VOD loopback path)"), played
+            // ten seconds of a film and stopped there, and the stopped engine took no seek (owner, 12-22). AVPlayer reads it.
             guard engineReadsDirectly(channel), engineReadsStream(url, channel: channel),
-                  let chosen = PlayerEngine.effective.engine(after: failedEngines) else { return false }
+                  let chosen = PlayerEngine.effective.engine(after: failedEngines), chosen != .aether else { return false }
             engine = chosen; input = .stream(url)
         }
         mpvByChoice = !converts && !fel && !av1 && !refusedFile
