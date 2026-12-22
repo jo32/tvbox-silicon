@@ -1020,7 +1020,7 @@ function regexElement(text, regs, index = 0) {
 }
 
 // --- HtmlFormatter ---------------------------------------------------------------------------
-const imgPattern = /<img[^>]*\ssrc\s*=\s*['"]([^'"{>]*\{(?:[^{}]|\{[^}>]+\})+\})['"][^>]*>|<img[^>]*\sdata-(?:src|original|srcset)\s*=\s*['"]([^'">]+)['"][^>]*>|<img[^>]*\ssrc\s*=\s*"([^">]+)"[^>]*>|<img[^>]*\s(?:data-[^=>]*|src)=\s*['"]([^'">]*)['"][^>]*>/gi;
+const imgPattern = /<img[^>]*\ssrc\s*=\s*['"]([^'"{>]*\{(?:[^{}]|\{[^}>]+\})+\})['"][^>]*>|<img[^>]*\sdata-(?:src|original|srcset)|srcset\s*=\s*['"]([^'">]+)['"][^>]*>|<img[^>]*\ssrc\s*=\s*"([^">]+)"[^>]*>|<img[^>]*\s(?:data-[^=>]*|src)=\s*['"]([^'">]*)['"][^>]*>/gi;
 function formatText(html, otherRegex, indent) {
     return String(html ?? '').replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\\r/g, '\n')
         .replace(/(&nbsp;)+/g, ' ').replace(/(&ensp;|&emsp;)/g, ' ').replace(/(&thinsp;|&zwnj;|&zwj;| |‌|‍)/g, '')
@@ -1029,10 +1029,18 @@ function formatText(html, otherRegex, indent) {
 }
 const formatIntro = html => formatText(html, /<\/?[a-zA-Z]+(?=[ >])[^<>]*>/g, '');
 function formatKeepImg(html, base) {
-    const keep = formatText(html, /<\/?(?!img)[a-zA-Z]+(?=[ >])[^<>]*>/g, '　　');
+    // Mixed text/image chapters also arrive as Markdown or BBCode images; normalise them to the
+    // <img> form below so every spelling lands in the same marker-paragraph path.
+    const mixed = String(html ?? '')
+        .replace(/!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+["'][^"']*["'])?\s*\)/g,
+                 (all, alt, src) => `<img src="${src.replace(/"/g, '&quot;')}" alt="${alt.replace(/"/g, '&quot;')}">`)
+        .replace(/\[img(?:=([^\]]*))?\]([^\[\]]+)\[\/img\]/gi,
+                 (all, alt, src) => `<img src="${src.trim().replace(/"/g, '&quot;')}" alt="${String(alt ?? '').replace(/"/g, '&quot;')}">`);
+    const keep = formatText(mixed, /<\/?(?!img)[a-zA-Z]+(?=[ >])[^<>]*>/g, '　　');
     return keep.replace(imgPattern, (all, g1, g2, g3, g4) => {
         let param = '', src;
         if (g1) { const [u, o] = splitOptions(g1); src = u; if (o != null) param = ',' + o; } else src = g2 ?? g3 ?? g4 ?? '';
+        if (/\ssrcset\s*=/i.test(all) && !/\ssrc\s*=/i.test(all)) src = src.trim().split(/\s+/)[0];
         const alt = /\salt\s*=\s*['"]([^'"]*)['"]/i.exec(all)?.[1] ?? '';
         return `<img src="${absoluteURL(base, src) + param}" alt="${alt.replace(/"/g, '&quot;')}">`;
     });
