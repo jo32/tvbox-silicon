@@ -713,40 +713,44 @@ extension MangaRuntime {
     /// Headers (and a possibly different address) for covers, from the source's onThumbnailLoad. An entry
     /// for every cover the source answered for, "no headers needed" as an empty set; a cover missing
     /// from the answer was not answered for — the ask failed or was cancelled — and must not be
-    /// remembered as an empty success.
-    public func thumbnailRequests(_ key: String, urls: [String]) async -> [String: (url: String, headers: [String: String])] {
+    /// remembered as an empty success. `needsConfig` marks a cover whose config asks for more than an
+    /// address and headers (onResponse, modifyImage, onLoadFailed, a method or a body): it loads
+    /// through `imageConfig` whole, or its callbacks would be silently dropped.
+    public func thumbnailRequests(_ key: String, urls: [String]) async -> [String: (url: String, headers: [String: String], needsConfig: Bool)] {
         var seen = Set<String>()
         let urls = urls.filter { !$0.isEmpty && seen.insert($0).inserted }
         guard !urls.isEmpty else { return [:] }
         // A Python spider's covers load as they come, through its proxy when it made them so.
         if isPython(key) {
-            var out: [String: (url: String, headers: [String: String])] = [:]
-            for url in urls { out[url] = (url, [:]) }
+            var out: [String: (url: String, headers: [String: String], needsConfig: Bool)] = [:]
+            for url in urls { out[url] = (url, [:], false) }
             return out
         }
         if isTachiyomi(key) {
             // One at a time: the plugin worker queues only a couple of interactive calls, and
             // a cover grid asking at once would be turned away as busy.
-            var out: [String: (url: String, headers: [String: String])] = [:]
+            var out: [String: (url: String, headers: [String: String], needsConfig: Bool)] = [:]
             for url in urls {
                 if Task.isCancelled { break }
                 guard let value = try? await TachiyomiHost.request(key: key, params: ["op": "headers", "url": url]) else { continue }
-                out[url] = (url, TachiyomiSource.headers(value))
+                out[url] = (url, TachiyomiSource.headers(value), false)
             }
             return out
         }
         let info: MangaSourceInfo
         do { info = try await self.info(key) } catch { return [:] }
         guard info.hasThumbnailConfig else {
-            var out: [String: (url: String, headers: [String: String])] = [:]
-            for url in urls { out[url] = (url, [:]) }
+            var out: [String: (url: String, headers: [String: String], needsConfig: Bool)] = [:]
+            for url in urls { out[url] = (url, [:], false) }
             return out
         }
         guard let value = try? await raw(key, "__venera.thumbnailHeaders(\(Self.json(urls)))") as? [String: Any] else { return [:] }
-        var out: [String: (url: String, headers: [String: String])] = [:]
+        var out: [String: (url: String, headers: [String: String], needsConfig: Bool)] = [:]
         for (url, item) in value {
             guard let item = item as? [String: Any] else { continue }
-            out[url] = (MangaValue.string(item["url"]) ?? url, (item["headers"] as? [String: Any] ?? [:]).compactMapValues { MangaValue.string($0) })
+            out[url] = (MangaValue.string(item["url"]) ?? url,
+                        (item["headers"] as? [String: Any] ?? [:]).compactMapValues { MangaValue.string($0) },
+                        item["needsConfig"] as? Bool ?? false)
         }
         return out
     }
