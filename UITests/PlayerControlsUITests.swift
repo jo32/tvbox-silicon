@@ -4,7 +4,7 @@ import XCTest
 /// The player's UIKit controls (`PlayerControlsController`): each one takes its touch, and the picture under them still
 /// takes the rest. `-qaPlayURL` is a silent ten-minute video on a local server (Scripts/test-player-ui.sh).
 final class PlayerControlsUITests: XCTestCase {
-    @MainActor private func launch(_ more: [String] = []) -> XCUIApplication {
+    @MainActor private func launch(_ more: [String] = [], playing: Bool = true) -> XCUIApplication {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         // The app itself, built before (Scripts/test-player-ui.sh), not a copy made for the tests.
@@ -12,7 +12,9 @@ final class PlayerControlsUITests: XCTestCase {
         app.launchArguments = ["-qaSection", "downloads", "-qaIsolatedData", "1", "-qaVersion", "999.0", "-updates.announcedVersion", "999.0",
                                "-qaPlayURL", "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")/clip.mp4", "-qaPlaybackProbe", "1", "-danmakuEnabled", "0",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + more
+        if !playing, let link = app.launchArguments.firstIndex(of: "-qaPlayURL") { app.launchArguments.removeSubrange(link...link + 1) }
         app.launch()
+        guard playing else { return app }
         XCTAssertTrue(app.buttons["player.playPause"].waitForExistence(timeout: 60))
         return app
     }
@@ -65,7 +67,7 @@ final class PlayerControlsUITests: XCTestCase {
         XCTAssertGreaterThan(bar.frame.width, app.windows.firstMatch.frame.width * 0.7)
         app.buttons["player.options"].tap()
         wait("the panel hides the controls") { !play.isHittable }
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         wait("the panel closes") { play.isHittable }
         app.buttons["player.close"].tap()
         wait("Back closes the player") { !play.exists }
@@ -77,7 +79,7 @@ final class PlayerControlsUITests: XCTestCase {
         let play = app.buttons["player.playPause"]
         wait("plays") { self.position(app) > 1 }
         wait("the controls leave by themselves", 15) { !play.isHittable }
-        let picture = app.windows.firstMatch
+        let picture = app
         picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
         wait("a tap shows them") { play.isHittable }
         picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
@@ -98,6 +100,33 @@ final class PlayerControlsUITests: XCTestCase {
         XCTAssertGreaterThan(position(app), 50)
         undo.tap()
         wait("Undo goes back to the intro") { self.position(app) < 40 }
+    }
+
+    /// The small player at the top of a watch page, full screen and back (the project's local server's own source).
+    @MainActor func testWatchPage() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        // Classic controls: the test waits for a still screen, and Liquid Glass over a playing video never is.
+        let app = launch(["-player.controlsStyle", "classic", "-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
+        XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
+        // A new install's notice comes over the page.
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        let play = app.buttons["player.playPause"], full = app.buttons["player.fullScreen"]
+        XCTAssertTrue(play.waitForExistence(timeout: 20))
+        XCTAssertTrue(play.isHittable && full.isHittable)
+        XCTAssertLessThan(full.frame.maxY, app.frame.height / 2)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "watch"; shot.lifetime = .keepAlways; add(shot)
+        play.tap()
+        wait("pauses") { play.label == "Play" }
+        play.tap()
+        wait("plays on") { play.label == "Pause" }
+        full.tap()
+        wait("full screen") { app.buttons["player.lock"].exists && app.buttons["player.lock"].isHittable }
+        XCTAssertTrue(play.isHittable)
+        app.buttons["player.close"].tap()
+        wait("back on the page") { full.exists && full.isHittable && full.frame.maxY < app.frame.height / 2 }
+        play.tap()
+        wait("its buttons still work") { play.label == "Play" }
     }
 }
 #endif

@@ -178,6 +178,8 @@ private final class TimeCapsule: UIView {
         let view = UIVisualEffectView(effect: effect)
         view.frame = bounds
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // Once: set again with each new second, the glass on iOS 26 started over and never came to rest while a video played.
+        if #available(iOS 26, *) { view.cornerConfiguration = .capsule() } else { view.clipsToBounds = true }
         insertSubview(view, at: 0)
         surface = view
         setNeedsLayout()
@@ -197,7 +199,8 @@ private final class TimeCapsule: UIView {
             text.append(NSAttributedString(string: "  " + part, attributes: [.foregroundColor: UIColor.white.withAlphaComponent(dimmed)]))
         }
         label.attributedText = text
-        superview?.setNeedsLayout()
+        // The digits are all as wide: most seconds the capsule keeps its size.
+        if sizeThatFits(.zero) != bounds.size { superview?.setNeedsLayout() }
     }
 
     override func sizeThatFits(_ size: CGSize) -> CGSize {
@@ -209,10 +212,7 @@ private final class TimeCapsule: UIView {
         super.layoutSubviews()
         label.frame = bounds.insetBy(dx: inset.width, dy: inset.height)
         layer.cornerRadius = bounds.height / 2
-        if #available(iOS 26, *) { surface?.cornerConfiguration = .capsule() } else {
-            surface?.layer.cornerRadius = bounds.height / 2
-            surface?.clipsToBounds = true
-        }
+        if #unavailable(iOS 26) { surface?.layer.cornerRadius = bounds.height / 2 }
     }
 }
 

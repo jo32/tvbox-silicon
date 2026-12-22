@@ -83,6 +83,7 @@ private final class PlayerSurfaceView: UIView {
         let view = UIVisualEffectView(effect: effect)
         view.frame = bounds
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        if #available(iOS 26, *) { view.cornerConfiguration = .capsule() } else { view.clipsToBounds = true }
         addSubview(view)
         glass = view
         setNeedsLayout()
@@ -91,10 +92,7 @@ private final class PlayerSurfaceView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2
-        if #available(iOS 26, *) { glass?.cornerConfiguration = .capsule() } else {
-            glass?.layer.cornerRadius = bounds.height / 2
-            glass?.clipsToBounds = true
-        }
+        if #unavailable(iOS 26) { glass?.layer.cornerRadius = bounds.height / 2 }
     }
 }
 
