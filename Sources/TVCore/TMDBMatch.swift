@@ -418,8 +418,12 @@ extension TMDBMatch {
     /// The episode number in a source's episode name: after S01E, EP, E or 第, else the first number that isn't a year,
     /// a resolution (1080P, 4K), part of a word (mp4, H264, HDR10) or a frame rate (60FPS). nil when there is none.
     public static func episodeNumber(_ name: String) -> Int? {
+        // The file's own name first: the 01 and 第一季 in "04.mkv【01 第一季】" are its folder's.
+        let drive = SubtitleMatch.driveFile(name)
+        if drive.note != nil { return episodeNumber(drive.file) ?? statedEpisodeNumber(name) }
         let text = withoutSizeTag(name)
         if let stated = stated(in: text) { return stated.value }
+        if text.contains(writtenEpisode) { return nil }
         for match in text.matches(of: digitRun) {
             let digits = text[match.range]
             guard !digits.contains("."), let value = wholeNumber(digits) else { continue }
@@ -460,9 +464,12 @@ extension TMDBMatch {
 
     // Built once: a regex literal is parsed and compiled again each time it runs, and a title page numbers every one of
     // its episodes as it draws (3 s on the main thread for an iPad 6th gen on 1.7.7 (92), hang bc2947d7b767).
-    nonisolated(unsafe) private static let seasonEpisode = /[Ss]\d{1,2}\s*[Ee][Pp]?\s*(\d+)/
-    nonisolated(unsafe) private static let episodeMark = /(?:第|[Ee][Pp]?\s*)(\d+)/
-    nonisolated(unsafe) private static let digitRun = /\d+(?:\.\d+)?/
+    // [0-9], not \d: Swift's \d takes 一 and 十 too, so 第一季 read as an episode mark without a number.
+    nonisolated(unsafe) private static let seasonEpisode = /[Ss][0-9]{1,2}\s*[Ee][Pp]?\s*([0-9]+)/
+    nonisolated(unsafe) private static let episodeMark = /(?:第|[Ee][Pp]?\s*)([0-9]+)/
+    nonisolated(unsafe) private static let digitRun = /[0-9]+(?:\.[0-9]+)?/
+    /// 第三集: another number in the name isn't the episode.
+    nonisolated(unsafe) private static let writtenEpisode = /第[零〇一二两三四五六七八九十百]+[集话話回期]/
 
     /// Only whole runs of one to four digits: a date (20251220期) or a size (1.18) is not an episode.
     private static func wholeNumber(_ digits: Substring) -> Int? { digits.count <= 4 ? Int(digits) : nil }

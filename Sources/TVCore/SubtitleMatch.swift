@@ -43,10 +43,13 @@ public enum SubtitleMatch {
     /// A drive source's episode name as its file and its folder's note: `[4.8GB]04.mkv【01 第一季 全8集】` is `04.mkv` and
     /// `01 第一季 全8集`. The note's number belongs to the folder: read as the episode, every file in it was episode 1 (#8637).
     static func driveFile(_ name: String) -> (file: String, note: String?) {
-        let file = name.replacing(/(?i)^\s*[\[【]\s*\d+(?:\.\d+)?\s*[gmkt]b?\s*[\]】]\s*/, with: "")
-        guard let match = file.firstMatch(of: /(?i)^(.*?\.(?:mkv|mp4|m4v|mov|avi|ts|m2ts|flv|rmvb|webm|wmv))\s*【(.*)$/) else { return (file, nil) }
+        let file = name.replacing(sizeTag, with: "")
+        guard let match = file.firstMatch(of: notedFile) else { return (file, nil) }
         return (String(match.1), String(match.2))
     }
+    // Built once: a title page reads every episode's name as it draws.
+    nonisolated(unsafe) private static let sizeTag = /(?i)^\s*[\[【]\s*\d+(?:\.\d+)?\s*[gmkt]b?\s*[\]】]\s*/
+    nonisolated(unsafe) private static let notedFile = /(?i)^(.*?\.(?:mkv|mp4|m4v|mov|avi|ts|m2ts|flv|rmvb|webm|wmv))\s*【(.*)$/
 
     public struct Episode: Hashable, Sendable {
         public let season: Int, number: Int

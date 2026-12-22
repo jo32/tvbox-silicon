@@ -33,6 +33,15 @@ struct TMDBMatchTests {
         // Nor is a size after the name.
         #expect(TMDBMatch.episodeNumber("2026.1080p中英字幕.mp4 [40G]") == nil)
         #expect(TMDBMatch.episodeNumber("第3集 700MB.mp4") == 3)
+        // A drive file's folder note, and a season written in Chinese, don't hide or replace the file's number.
+        let note = "【01 第一季（2022）全8集 4K】"
+        #expect(TMDBMatch.episodeNumber("[4.8GB]04.mkv" + note) == 4)
+        #expect(TMDBMatch.episodeNumber("[1.5GB]04-4K.mkv" + note) == 4)
+        #expect(TMDBMatch.episodeNumber("[989MB]S01E04.mp4" + note) == 4)
+        #expect(TMDBMatch.episodeNumber("4K.mkv" + note) == nil)
+        #expect(TMDBMatch.episodeNumber("4K.mkv【第3集】") == 3)
+        #expect(TMDBMatch.episodeNumber("第一季 04") == 4)
+        #expect(TMDBMatch.episodeNumber("第三集 预告2") == nil)
     }
 
     // A title with a quality note in brackets reads as a different work than the same title bare, so the poster wall
