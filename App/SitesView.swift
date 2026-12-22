@@ -232,7 +232,11 @@ struct SitesView: View {
                 .defaultFocus($focusedSite, picked)
                 .onAppear {
                     if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(hiddenGroup?.sites.map(\.key) ?? []) }
-                    if pick != nil, let picked { proxy.scrollTo(picked, anchor: .center) }
+                    // A choice among the first few shows without scrolling: centered before the page was laid out, a short
+                    // list opened with its first rows under the search field (#6675).
+                    if pick != nil, let picked, !visibleGroups.flatMap(\.sites).prefix(5).contains(where: { $0.key == picked }) {
+                        proxy.scrollTo(picked, anchor: .center)
+                    }
                 }
                 #if os(iOS)
                 .sensoryFeedback(.selection, trigger: swipes)
