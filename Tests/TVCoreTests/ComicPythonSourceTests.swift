@@ -110,16 +110,32 @@ import Testing
     #expect(!ComicPythonSource.isPython(code: spider, origin: URL(string: "https://example.com/sm.js")))
     #expect(!ComicPythonSource.isPython(code: "class SM extends ComicSource {}", origin: nil))
 
-    // The declared name is kept; the key is a file name, so non-ASCII falls away.
+    // The declared name is kept; the key is a file name, so non-ASCII falls away, but a
+    // digest of the whole name rides along: "SM漫画" cleans to the same "SM" and used to
+    // replace this source silently when it was installed.
     let identity = ComicPythonSource.identity(code: spider, origin: URL(string: "https://example.com/SM__18.py"))
     #expect(identity.name == "SM涩漫")
-    #expect(identity.key == "SM")
+    #expect(identity.key.hasPrefix("SM_"))
+    let other = ComicPythonSource.identity(code: spider.replacingOccurrences(of: "SM涩漫", with: "SM漫画"), origin: nil)
+    #expect(other.key.hasPrefix("SM_"))
+    #expect(other.key != identity.key)
+    // The key follows the name, not the script: a new version of the same spider, from a
+    // renamed file, installs under the same key, so favorites keep pointing at it.
+    let updated = ComicPythonSource.identity(code: spider + "\n# v2", origin: URL(string: "https://example.com/SM__19.py"))
+    #expect(updated.key == identity.key)
 
     // No getName: the file it came from names it, as the sample spider is installed.
     let unnamed = ComicPythonSource.identity(code: "class Spider:\n    def homeContent(self, filter):\n        return {}",
                                              origin: URL(string: "https://example.com/SM__18.py"))
     #expect(unnamed.name == "SM__18")
     #expect(unnamed.key == "SM__18")
+
+    // A name with no ASCII at all keys on a digest of the name, not of the script, so a
+    // new version keeps the key (and its favorites) instead of installing as a new source.
+    let chinese = ComicPythonSource.identity(code: spider.replacingOccurrences(of: "SM涩漫", with: "涩漫"), origin: nil)
+    #expect(chinese.key.hasPrefix("py_"))
+    #expect(chinese.key == ComicPythonSource.identity(code: spider.replacingOccurrences(of: "SM涩漫", with: "涩漫") + "\n# v2", origin: nil).key)
+    #expect(chinese.key != ComicPythonSource.identity(code: spider.replacingOccurrences(of: "SM涩漫", with: "漫画"), origin: nil).key)
 
     // Neither: a digest of the script, stable across reinstalls of the same code.
     let anonymous = ComicPythonSource.identity(code: "class Spider: pass", origin: nil)
