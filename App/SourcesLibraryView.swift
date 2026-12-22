@@ -775,7 +775,7 @@ struct SourcesLibraryView: View {
                                 }
                             }
                         }
-                        .accessibilityIdentifier("sources.collection." + group.id)
+                        .accessibilityIdentifier("sources.collection." + SourceLists.accessibilityID(group.id))
                 case .subscription(let entry):
                     // A Telegram channel's card opens the group its channel is in (#4559).
                     subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))

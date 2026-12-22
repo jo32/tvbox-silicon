@@ -807,7 +807,7 @@ struct SitesView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("sources.group." + group.id)
+        .accessibilityIdentifier("sources.group." + SourceLists.accessibilityID(group.id))
         header
     }
     #endif
