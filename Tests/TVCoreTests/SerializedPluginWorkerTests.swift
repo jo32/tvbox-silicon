@@ -311,3 +311,27 @@ private func eventually(_ predicate: () -> Bool) async throws {
     _ = try await first.value
     _ = try await second.value
 }
+
+/// Opening a source while slow ones hold the slots failed at once with "The plugin runtime is busy".
+@Test func aPageWaitsItsTurnWhileCallersThatAskAgainAreTurnedAway() async throws {
+    let gate = NativeCallGate(); defer { gate.release() }
+    let worker = SerializedPluginWorker(maximumPending: 1, maximumWaiting: 3, interactiveWidth: 1) { _, json in gate.execute(json) }
+    let slow = Task { try await worker.request(resources: "app", json: "blocked") }
+    try await eventually { gate.executed.count == 1 }
+    let row = Task { try await worker.request(resources: "app", json: "row") }
+    try await eventually { worker.scheduling.pending == 1 }
+    await #expect(throws: PluginQueue.Failure.busy) {
+        try await PluginQueue.$asksAgain.withValue(true) { try await worker.request(resources: "app", json: "another row") }
+    }
+    let page = Task { try await worker.request(resources: "app", json: "page") }
+    try await eventually { worker.scheduling.pending == 2 }
+    // Turned away while asking again, the last try waits too.
+    let last = Task { try await PluginQueue.retrying(delays: [0]) { try await worker.request(resources: "app", json: "last") } }
+    try await eventually { worker.scheduling.pending == 3 }
+    await #expect(throws: PluginQueue.Failure.busy) { try await worker.request(resources: "app", json: "too many") }
+    gate.release()
+    #expect(try await slow.value == "blocked")
+    #expect(try await row.value == "row")
+    #expect(try await page.value == "page")
+    #expect(try await last.value == "last")
+}

@@ -18,7 +18,10 @@ public final class BytecodeCompatibility {
     // v20: stack map frames merge a class with its own superclass to that superclass, not Object (Dex2jar).
     // v21: unbounded CountDownLatch waits observe the host request's cancellation and deadline.
     // v22: Tachiyomi (keiyoushi) sources run beside CatVod spiders; OkHttp 5, Kotlin host shim.
-    public static final String VERSION = "host-v22";
+    // v23: byte and short array data takes one to three bytes a value, so a long obfuscated method stays under the
+    // JVM's 65535 bytes. DEX2JAR_VERSION stays: other classes run the same, and LazyDexArchive converts the ones that
+    // were too long again.
+    public static final String VERSION = "host-v23";
     // dex2jar's own output (the vendored com.googlecode classes, the dex2jar dependency, LazyDexArchive's
     // conversion), which LazyDexArchive keeps per class. Bump it, and VERSION, only when that output changes;
     // a change to the rewrite below needs VERSION alone. Tests/TVCoreTests/JavaHostVersionTests checks both.

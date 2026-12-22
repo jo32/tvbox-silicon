@@ -1199,6 +1199,9 @@ class Analyzer {
         this.locals = {}; this.docCache = null; this.jsonCache = null;
     }
     get book() { return this.ruleData instanceof Book ? this.ruleData : null; }
+    // Rhino reads a Java getter as a property: `java.source.getLoginInfoMap()`.
+    get source() { return source; }
+    get tag() { return S.bookSourceName; }
     setContent(content, baseUrl) {
         if (content == null) throw new Error('Content cannot be null');
         if (isNode(content) && (content.type === 'attribute' || content.type === 'text')) content = XPath.asString(content);
@@ -2030,6 +2033,7 @@ const javaClasses = {
     'org.jsoup.Jsoup': { parse: (html) => parseDocument(String(html ?? '')), connect: jsoupConnect, clean: html => String(html ?? '').replace(/<[^>]+>/g, '') },
     'org.jsoup.Connection.Method': { GET: { name: () => 'GET' }, POST: { name: () => 'POST' }, PUT: { name: () => 'PUT' }, HEAD: { name: () => 'HEAD' }, DELETE: { name: () => 'DELETE' } },
     'org.jsoup.nodes.Document': Object, 'org.jsoup.nodes.Element': Object,
+    'org.jsoup.select.Elements': function (...items) { return items.length === 1 && Array.isArray(items[0]) ? Array.from(items[0]) : items.filter(isNode); },
     'com.google.gson.JsonSyntaxException': SyntaxError, 'com.script.ScriptException': Error, 'org.mozilla.javascript.EcmaError': Error,
 };
 // OkHttp and Hutool, which some sources drive directly through JavaImporter.

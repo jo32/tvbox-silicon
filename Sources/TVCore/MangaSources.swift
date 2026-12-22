@@ -446,7 +446,7 @@ public final class MangaSources: @unchecked Sendable {
 
     @discardableResult
     func install(data: Data, entry: MangaRepositoryEntry?, origin: URL?, replacing current: MangaInstalledSource? = nil, profile: URL? = nil) async throws -> MangaInstalledSource {
-        let probed = try await TachiyomiHost.probe(data: data)
+        let probed = try await PluginQueue.retrying { try await TachiyomiHost.probe(data: data) }
         guard let packageName = probed.first?.packageName else {
             throw TVError.unsupported(L10n.text("This Tachiyomi/Mihon extension has no sources Yingxia can run."))
         }

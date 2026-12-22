@@ -284,3 +284,53 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     }
     #expect(key("latest") != key("popular"))
 }
+
+/// #8686: a row removed here came back while another device ran a build that names rows the old way.
+@Test @MainActor func aRemovedWatchNowRowStaysRemovedBesideAnOlderBuild() throws {
+    func old(_ key: String) -> String { "source:" + EpisodeSkipSettings.scope(origin: origin, source: key, video: "") }
+    let cloud = SourceSyncCloud(), phone = SourceSyncDevice(cloud), pad = SourceSyncDevice(cloud), updated = SourceSyncDevice(cloud)
+    defer { phone.clean(); pad.clean(); updated.clean() }
+    let layout = WatchNowLayout(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+    phone.sync.register("watchNowLayout", migrateID: WatchNowLayout.migratedID, current: { CloudSync.ranks(layout.savedKeys) },
+                        apply: { layout.adopt(CloudSync.ordered($0)) })
+    // The other device keeps the rows as an older build does: plain names, no migration.
+    final class Rows { var rows: [String] = [] }
+    let older = Rows()
+    older.rows = [old("a"), old("b")]
+    pad.sync.register("watchNowLayout", current: { CloudSync.ranks(older.rows) }, apply: { older.rows = CloudSync.ordered($0) })
+    var now = Date()
+    func trade() { for device in [pad, phone, pad, phone] { now += 10; device.sync.flush(["sync.watchNowLayout"], now: now) } }
+    trade()
+    #expect(Set(layout.savedKeys) == [WatchNowLayout.row(source("a"), origin: origin), WatchNowLayout.row(source("b"), origin: origin)])
+    layout.remove(WatchNowLayout.row(source("a"), origin: origin))
+    trade()
+    // Moving the row there makes it newer than the removal.
+    older.rows = older.rows.filter { $0 != old("a") } + [old("a")]
+    trade()
+    #expect(layout.savedKeys == [WatchNowLayout.row(source("b"), origin: origin)])
+
+    // With nothing changed, the two builds stop sending their names back and forth.
+    trade()
+    now += 10; pad.sync.flush(["sync.watchNowLayout"], now: now)
+    let sent = cloud.values["sync.watchNowLayout"].flatMap { CloudSync.decode(CloudSyncLedger<Int>.self, from: $0) }
+    now += 10; phone.sync.flush(["sync.watchNowLayout"], now: now)
+    #expect(cloud.values["sync.watchNowLayout"].flatMap { CloudSync.decode(CloudSyncLedger<Int>.self, from: $0) } == sent)
+
+    // The other device updates too: the row leaves it instead of coming back everywhere.
+    let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+    defaults.set(older.rows, forKey: WatchNowLayout.key)
+    let newer = WatchNowLayout(defaults: defaults)
+    let ledger = pad.folder.appending(path: "icloud-sync/watchNowLayout.json")
+    try FileManager.default.createDirectory(at: updated.folder.appending(path: "icloud-sync"), withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: ledger, to: updated.folder.appending(path: "icloud-sync/watchNowLayout.json"))
+    updated.sync.register("watchNowLayout", migrateID: WatchNowLayout.migratedID, current: { CloudSync.ranks(newer.savedKeys) },
+                          apply: { newer.adopt(CloudSync.ordered($0)) })
+    for device in [updated, phone] { now += 10; device.sync.flush(["sync.watchNowLayout"], now: now) }
+    #expect(newer.savedKeys == [WatchNowLayout.row(source("b"), origin: origin)])
+    #expect(layout.savedKeys == newer.savedKeys)
+
+    // Added again, it stays.
+    layout.toggle(source("a"), origin: origin, sections: [])
+    for device in [phone, updated, phone] { now += 10; device.sync.flush(["sync.watchNowLayout"], now: now) }
+    #expect(layout.savedKeys.count == 2 && newer.savedKeys.count == 2)
+}

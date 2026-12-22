@@ -302,7 +302,7 @@ public final class LazyDexArchive {
                     public void accept(DexFileVisitor visitor,int classIndex,int config) { accept(visitor,config); }
                 };
                 try {
-                    if (!valid(raw,name)) {
+                    if (!valid(raw,name) || tooLong(raw,name)) {
                         Files.deleteIfExists(raw);
                         Dex2jar.from(selected).onlyClass(internal).skipDebug(true).computeFrames(true).to(pending);
                         if(!valid(pending,name))throw new java.io.IOException("Conversion produced no class: "+name);
@@ -348,6 +348,28 @@ public final class LazyDexArchive {
     }
     private static String stamp(Path path) throws java.io.IOException {
         return Files.size(path)+":"+Files.getLastModifiedTime(path).toMillis();
+    }
+    /** Whether a method in an earlier host's dex2jar output has more code than the JVM takes. Its jumps and exception
+     *  ranges wrapped around when it was written, so only converting it again, to shorter code, can help. */
+    private static boolean tooLong(Path raw,String name) throws java.io.IOException {
+        org.objectweb.asm.ClassReader reader;
+        try(var jar=new JarFile(raw.toFile());var input=jar.getInputStream(jar.getJarEntry(name.replace('.','/')+".class"))) {
+            reader=new org.objectweb.asm.ClassReader(input.readAllBytes());
+        }
+        char[] text = new char[reader.getMaxStringLength()];
+        int at = reader.header + 6;
+        at += 2 + 2 * reader.readUnsignedShort(at);
+        for (int part = 0; part < 2; part++) { // fields, then methods
+            int members = reader.readUnsignedShort(at); at += 2;
+            while (members-- > 0) {
+                int attributes = reader.readUnsignedShort(at + 6); at += 8;
+                while (attributes-- > 0) {
+                    if (part == 1 && reader.readUTF8(at, text).equals("Code") && reader.readInt(at + 10) > 65535) return true;
+                    at += 6 + reader.readInt(at + 2);
+                }
+            }
+        }
+        return false;
     }
     private static boolean valid(Path path,String name) {
         if(!Files.isRegularFile(path))return false;
