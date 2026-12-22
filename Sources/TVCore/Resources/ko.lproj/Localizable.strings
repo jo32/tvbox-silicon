@@ -42,6 +42,8 @@
 "Mute checks from “%@”?" = "“%@”의 확인 창을 음소거할까요?";
 "Its human check came up again. While muted, its check windows stay hidden and sources on that site may not load." = "이 사이트의 사람 확인 창이 다시 나타났습니다. 음소거하는 동안에는 확인 창을 표시하지 않으며, 이 사이트의 소스를 불러오지 못할 수 있습니다.";
 "Cloudflare Human Check" = "Cloudflare 사람 확인";
+"Show Cloudflare Checks" = "Cloudflare 확인 표시";
+"Opens a window when a source's website asks you to pass Cloudflare's human check. When this is off, no window opens, and sources whose check doesn't pass by itself may not load." = "소스의 웹사이트가 Cloudflare 사람 확인을 요구하면 창을 엽니다. 끄면 창이 열리지 않으며, 확인이 자동으로 통과되지 않는 소스는 불러오지 못할 수 있습니다.";
 "This source's website checks that you're human before it loads. Complete the check below, or close this window to skip it." = "이 소스의 웹사이트는 불러오기 전에 사람인지 확인합니다. 아래 확인을 완료하거나 이 창을 닫아 건너뛰세요.";
 "Why Am I Seeing This?" = "왜 이 창이 나타나나요?";
 "The source's website is protected by Cloudflare, which asks for this check when it doesn't trust your connection: your IP address is shared or flagged (common with some VPNs and proxies), or the site limits visitors from your region. Once you pass, the source loads normally for a while. If the check keeps coming back, try another network or VPN server." = "이 소스의 웹사이트는 Cloudflare로 보호되며, 연결을 신뢰하지 못할 때 이 확인을 요청합니다. IP 주소가 공유되거나 표시된 경우(일부 VPN과 프록시에서 흔함), 또는 사이트가 사용자의 지역에서의 접속을 제한하는 경우입니다. 확인을 통과하면 한동안 소스가 정상적으로 로드됩니다. 확인이 계속 나타나면 다른 네트워크나 VPN 서버를 사용해 보세요.";

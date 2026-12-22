@@ -47,3 +47,10 @@ public struct CloudflareCheckMutes: Sendable {
         mutedUntil[Self.site(host)].map { now < $0 } ?? false
     }
 }
+
+/// Whether Cloudflare check windows may come forward at all: a switch in Settings, on unless the viewer turns it off.
+/// Off, every site's check still gets its chance to pass out of sight, and one that wants the viewer fails there.
+public enum CloudflareCheckWindows {
+    public static let key = "cloudflare.showsChecks"
+    public static var shown: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
