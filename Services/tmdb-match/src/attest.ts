@@ -286,14 +286,15 @@ export async function readToken(secret: string, token: string, now = Date.now())
 // name percent-encoded). Older apps send neither; their User-Agent's first word is still the executable's name.
 export interface Seen { pass: string; device?: string; bundle: string; name: string; ua: string }
 
-export async function classify(headers: Headers, secret: string | undefined, now = Date.now()): Promise<Seen> {
+// `issued` signs new passes (PASS_SECRET); `secret` signed the ones before it (ATTEST_SECRET), which run out in 14 days.
+export async function classify(headers: Headers, secret: string | undefined, now = Date.now(), issued?: string): Promise<Seen> {
   const header = headers.get("x-yingxia-pass")?.trim() ?? "";
   let pass: string, device: string | undefined;
   if (!header) pass = "absent";
   else if (header.startsWith("none:")) pass = `none:${header.slice(5, 40).replace(/[^\w:.-]/g, "")}`;
   else if (!secret) pass = "unchecked";
   else {
-    const read = await readToken(secret, header, now);
+    const read = (issued ? await readToken(issued, header, now) : undefined) ?? await readToken(secret, header, now);
     pass = read === undefined ? "bad" : read === "expired" ? "expired" : `ok:${read.env}:${read.app}`;
     if (typeof read === "object") device = read.key;
   }

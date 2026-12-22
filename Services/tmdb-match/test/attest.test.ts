@@ -135,3 +135,9 @@ test("CBOR reads the shapes Apple sends", () => {
   assert.deepEqual(value.get("a"), [new Uint8Array([1, 2]), "x"]);
   assert.throws(() => cbor(new Uint8Array([0x5f])), AttestError);
 });
+
+test("passes signed with the new secret and with the old one are both good", async () => {
+  const now = Date.parse("2026-12-22T00:00:00Z"), key = { keyId: "AAAA", appId: APP, environment: "production" };
+  const seen = async (signer: string) => (await classify(new Headers({ "x-yingxia-pass": (await makeToken(signer, key, now)).token }), "old", now, "new")).pass;
+  assert.deepEqual([await seen("new"), await seen("old"), await seen("forged")], ["ok:p:com.jo32.yingxia.ios", "ok:p:com.jo32.yingxia.ios", "bad"]);
+});

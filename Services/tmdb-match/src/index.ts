@@ -564,7 +564,7 @@ export default {
     const { pathname } = new URL(request.url);
     // The guard first (src/guard.ts), with the request's App Attest pass; pictures (cover/proxy) without.
     const group = routeGroup(pathname);
-    const seen = group ? await classify(request.headers, env.ATTEST_SECRET) : undefined;
+    const seen = group ? await classify(request.headers, env.ATTEST_SECRET, Date.now(), env.PASS_SECRET) : undefined;
     const refused = await guard(request, env, { worker: "tmdb", route: group, appOnly: true, pass: seen?.pass, device: seen?.device });
     if (refused) return refused;
     // Server pass endpoints (src/attest-routes.ts).

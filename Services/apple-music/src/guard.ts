@@ -21,7 +21,7 @@ export async function guard(request: Request, env: GuardEnv, options: GuardOptio
   try {
     const refusal = await Promise.race([
       (env.GUARD as Guard).check({ ...options, method: request.method, path: new URL(request.url).pathname, agent: headers.get("user-agent"),
-        ip: headers.get("cf-connecting-ip") ?? "", signature: headers.get("x-yingxia-sig"), client: headers.get("x-yingxia-client") }),
+        ip: headers.get("cf-connecting-ip") ?? "", signature: headers.get("x-yingxia-sig"), client: headers.get("x-yingxia-client"), token: headers.get("x-yingxia-pass") }),
       new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), PATIENCE); }),
     ]);
     return refusal ? new Response(refusal.body, { status: refusal.status, headers: refusal.headers }) : undefined;
