@@ -318,3 +318,16 @@ private func document(_ origin: String, sites: [(key: String, api: String)]) thr
     #expect(id.count == 64 && id.allSatisfy(\.isHexDigit))
     #expect(id != SourceLists.accessibilityID(address + "2"))
 }
+
+/// The same sweep's other rows (#8314, #8334): a subscription group's id is its address, so no row may
+/// put group.id or an entry's address into an accessibility identifier unhashed.
+@Test func groupRowIdentifiersHashSubscriptionAddresses() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    for file in ["App/SitesView.swift", "App/SourcesLibraryView.swift", "App/SearchSourcesEditor.swift", "App/SettingsView.swift"] {
+        let text = try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+        for line in text.split(separator: "\n") where line.contains("accessibilityIdentifier") {
+            #expect(!line.contains("+ group.id"), "\(file): \(line)")
+            #expect(!line.contains("+ entry.address"), "\(file): \(line)")
+        }
+    }
+}

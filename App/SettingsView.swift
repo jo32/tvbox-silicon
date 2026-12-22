@@ -4002,7 +4002,7 @@ struct TurnSubscriptionsView: View {
         }
         .formRowButton()
         .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .accessibilityIdentifier("settings.subscription." + entry.address)
+        .accessibilityIdentifier("settings.subscription." + SourceLists.accessibilityID(entry.address))
     }
 
     /// The switch each row shows, done one after another: turning many on asks each to load when it had to wait.

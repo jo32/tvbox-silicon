@@ -356,7 +356,7 @@ struct SearchSourcesEditor: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(current ? [.isSelected, .isButton] : .isButton)
-            .accessibilityIdentifier("search.sources.groups." + group.id)
+            .accessibilityIdentifier("search.sources.groups." + SourceLists.accessibilityID(group.id))
             Menu {
                 Button { scope.updateGroup(group.id) } label: {
                     Label(L10n.text("Update to Current Ticks"), menuIcon: "arrow.clockwise")
@@ -486,7 +486,7 @@ struct SearchSourcesEditor: View {
                     .accessibilityLabel(L10n.text(group.title))
                     .accessibilityValue("\(on)/\(total)")
                     .accessibilityHint(L10n.text(state == .all ? "Deselect All" : "Select All"))
-                    .accessibilityIdentifier("search.sources.group." + group.id)
+                    .accessibilityIdentifier("search.sources.group." + SourceLists.accessibilityID(group.id))
                 Button {
                     withAnimation(.smooth(duration: 0.25)) {
                         if expanded.contains(group.id) { expanded.remove(group.id) } else { expanded.insert(group.id) }
@@ -514,7 +514,7 @@ struct SearchSourcesEditor: View {
                 .accessibilityLabel(L10n.text(group.title))
                 .accessibilityValue("\(on)/\(total)")
                 .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("search.sources.expand." + group.id)
+                .accessibilityIdentifier("search.sources.expand." + SourceLists.accessibilityID(group.id))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
