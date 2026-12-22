@@ -158,3 +158,13 @@ private let bookList = Data("""
     phone.sync.flush()
     #expect(phone.plugins.installed.map(\.pluginId) == ["douyu"])
 }
+
+/// A list added from a file keeps the sources read then: updating it failed every time, its copy not kept (1.8.61).
+@Test func aBookListFromAFileIsNotUpdated() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "lists-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let novels = NovelSources(root: root)
+    try novels.add(ImportedFiles.address("gone-\(UUID().uuidString).json"), data: bookList)
+    #expect(await novels.refreshAll().isEmpty)
+    #expect(novels.all.count == 2)
+}

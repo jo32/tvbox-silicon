@@ -61,6 +61,36 @@ enum TVBack {
 }
 #endif
 
+/// The app-wide error alert.
+private struct StoreErrorAlert: ViewModifier {
+    @Environment(Store.self) private var store
+    #if os(macOS)
+    /// The main window used last. Every window shares the store, so each showed the alert, and closed ones, whose views
+    /// the Mac keeps, came back with it (#8606).
+    @MainActor @Observable final class LastActive {
+        static let shared = LastActive()
+        var window: UUID?
+    }
+    @Environment(\.appearsActive) private var active
+    @State private var id = UUID()
+    private var presents: Bool { LastActive.shared.window == id }
+    #else
+    private var presents: Bool { true }
+    #endif
+
+    func body(content: Content) -> some View {
+        content
+            .alert(L10n.text("Unable to Complete"), isPresented: Binding(get: { presents && store.error != nil }, set: { if !$0, presents { store.error = nil } })) {
+                Button(L10n.text("OK"), role: .cancel) { store.error = nil }
+            } message: { Text(store.error ?? "") }
+            #if os(macOS)
+            .onChange(of: active, initial: true) { _, active in
+                if active || LastActive.shared.window == nil { LastActive.shared.window = id }
+            }
+            #endif
+    }
+}
+
 struct RootView: View {
     @Environment(Store.self) private var store
     @Environment(Updates.self) private var updates
@@ -257,9 +287,7 @@ struct RootView: View {
         #endif
         .updatePresentation(updates, playing: store.playing != nil)
         .announcementPresentation(announcements, blocked: messageWaits)
-        .alert(L10n.text("Unable to Complete"), isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
-            Button(L10n.text("OK"), role: .cancel) { store.error = nil }
-        } message: { Text(store.error ?? "") }
+        .modifier(StoreErrorAlert())
         // A source's first read of a drive sign-in: may its subscription use it?
         .driveAccessDialog()
         #if os(iOS)
@@ -443,7 +471,9 @@ struct RootView: View {
                 // reorders them too, without hiding any (`topBarCustomization` keeps that order, tg 37020). Reorderable
                 // for the sidebar alone left the top bar empty and the handles off on iPadOS 26.
                 .customizationID(item.rawValue)
-                .defaultVisibility(topBar.contains(item) ? .automatic : .hidden, for: .tabBar)
+                // The section on screen too: with it hidden there, the bar showed the sidebar's section, named after the
+                // app, in its place (#8456).
+                .defaultVisibility(topBar.contains(item) || item == store.section ? .automatic : .hidden, for: .tabBar)
                 .customizationBehavior(.reorderable, for: .sidebar, .tabBar)
         }
     }
@@ -540,7 +570,12 @@ struct RootView: View {
                 content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { section in
-                        content(section).tvDefaultControls().blendingTabBar().onAppear { ScreenTrail.inMore(section) }
+                        content(section).tvDefaultControls().blendingTabBar().onAppear {
+                            // Also a section tapped in More's own list, which never went through `openInMore`: with
+                            // Global Search still noted from before, the next search kept that section up (#8549).
+                            moreSection = section
+                            ScreenTrail.inMore(section)
+                        }
                     }
             }
             .environment(\.openRoute, moreStack.opener)
@@ -583,7 +618,9 @@ struct RootView: View {
         if moreShown, store.section != .more {
             store.section = .more
             Task { @MainActor in
-                guard moreSection == section, store.section == .more else { return }
+                guard store.section == .more else { return }
+                // The page being replaced may have appeared in between and noted itself.
+                moreSection = section
                 moreStack.path = NavigationPath([section])
             }
             return

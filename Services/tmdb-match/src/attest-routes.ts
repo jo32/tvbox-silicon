@@ -2,7 +2,7 @@
 //   GET  /v1/attest/challenge → { challenge, attest }   attest=false: not this app's turn yet (ATTEST_PERCENT)
 //   POST /v1/attest           { keyId, attestation, challenge } → { token, expires }   first proof of a new key
 //   POST /v1/attest/assert    { keyId, assertion, challenge }   → { token, expires }   later proofs with that key
-// Every other request's pass is read by src/index.ts and counted with the client signature (src/client-auth.ts).
+// Every other request's pass is read by src/index.ts for the guard (src/guard.ts).
 import { AttestError, checkChallenge, makeChallenge, makeToken, unbase64, verifyAssertion, verifyAttestation } from "./attest.ts";
 
 export interface AttestEnv {
@@ -10,6 +10,8 @@ export interface AttestEnv {
   DETAILS_LIMITER: RateLimit;
   // Signs challenges and tokens (wrangler secret put ATTEST_SECRET). None: the endpoints answer 503, nothing is checked.
   ATTEST_SECRET?: string;
+  // Signs new passes; the guard has it too, so every Worker's passes can be read. None: ATTEST_SECRET signs them.
+  PASS_SECRET?: string;
   // Percent of challenge requests told to attest now (Apple asks for a gradual start). Default 100.
   ATTEST_PERCENT?: string;
 }
@@ -52,7 +54,7 @@ export async function attestRoute(request: Request, env: AttestEnv, ctx: Executi
       await env.DB.prepare("INSERT INTO attest_keys (key_id, public_key, app_id, environment, counter, created, seen) VALUES (?, ?, ?, ?, 0, ?, ?) "
         + "ON CONFLICT (key_id) DO UPDATE SET seen = excluded.seen").bind(key.keyId, key.publicKey, key.appId, key.environment, now, now).run();
       ctx.waitUntil(event(env, kind, `ok:${key.environment}`));
-      return json(await makeToken(secret, key));
+      return json(await makeToken(env.PASS_SECRET ?? secret, key));
     }
     const row = await env.DB.prepare("SELECT public_key, app_id, environment, counter FROM attest_keys WHERE key_id = ?").bind(keyId)
       .first<{ public_key: string; app_id: string; environment: string; counter: number }>();
@@ -63,7 +65,7 @@ export async function attestRoute(request: Request, env: AttestEnv, ctx: Executi
     const counter = await verifyAssertion({ publicKey: row.public_key, appId: row.app_id, counter: row.counter }, unbase64(proof), challenge);
     await env.DB.prepare("UPDATE attest_keys SET counter = ?, seen = ? WHERE key_id = ?").bind(counter, Math.floor(Date.now() / 1000), keyId).run();
     ctx.waitUntil(event(env, kind, `ok:${row.environment}`));
-    return json(await makeToken(secret, { appId: row.app_id, environment: row.environment }));
+    return json(await makeToken(env.PASS_SECRET ?? secret, { keyId, appId: row.app_id, environment: row.environment }));
   } catch (error) {
     const code = error instanceof AttestError ? error.code : "error";
     ctx.waitUntil(event(env, kind, code));

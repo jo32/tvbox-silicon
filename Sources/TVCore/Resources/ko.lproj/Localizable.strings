@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "테스트 JAR을 찾을 수 없습니다.";
 "Imported sources: %lld · Live playlists: %lld" = "가져온 소스: %lld · 라이브 재생목록: %lld";
 "Import failed: %@" = "가져오기 실패: %@";
+"No file was handed over." = "파일이 전달되지 않았습니다.";
 "No Sources Yet" = "아직 소스 없음";
 "Add a TVBox subscription in Settings." = "설정에서 TVBox 구독을 추가하세요.";
 "Find a source" = "소스 찾기";
@@ -1054,7 +1055,7 @@
 "Send" = "보내기";
 "Sending…" = "보내는 중…";
 "View on GitHub" = "GitHub에서 보기";
-"Thanks! Your feedback is issue #%lld." = "감사합니다! 피드백이 이슈 #%lld(으)로 등록되었습니다.";
+"Thanks! Your feedback is issue #%@." = "감사합니다! 피드백이 이슈 #%@(으)로 등록되었습니다.";
 "You've sent a lot of feedback. Please try again later." = "피드백을 너무 많이 보냈습니다. 잠시 후 다시 시도하세요.";
 "You're sending feedback too quickly. Wait a minute and try again." = "피드백을 너무 빨리 보내고 있습니다. 1분 후에 다시 시도하세요.";
 "You can send %lld messages in 24 hours and have sent them all. You can send another after %@." = "24시간 동안 최대 %lld개의 메시지를 보낼 수 있으며 모두 보냈습니다. %@ 이후에 다시 보낼 수 있습니다.";
@@ -1091,7 +1092,7 @@
 "Pictures can be up to %@." = "사진은 최대 %@까지 가능합니다.";
 "Your subscriptions and what you played lately help find the problem. Edit or remove anything you'd rather keep private." = "구독 정보와 최근 재생한 항목은 문제를 찾는 데 도움이 됩니다. 공개하고 싶지 않은 내용은 편집하거나 제거하세요.";
 "Thank You!" = "감사합니다!";
-"Your feedback is now issue #%lld on GitHub." = "피드백이 GitHub의 이슈 #%lld(으)로 등록되었습니다.";
+"Your feedback is now issue #%@ on GitHub." = "피드백이 GitHub의 이슈 #%@(으)로 등록되었습니다.";
 "Send Another" = "하나 더 보내기";
 "Your Feedback" = "내 피드백";
 "Feedback from Pro members is handled first." = "Pro 회원의 피드백은 우선 처리됩니다.";
@@ -1365,6 +1366,7 @@
 "Some lists couldn't load. Try again." = "일부 목록을 불러올 수 없습니다. 다시 시도하세요.";
 "No Titles Available" = "작품 없음";
 "Please try again later." = "잠시 후 다시 시도하세요.";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@에서 요청을 제한하고 있습니다(HTTP 405). 잠시 후 다시 시도하세요.";
 "Search Sources" = "소스 검색";
 "View on TMDB" = "TMDB에서 보기";
 "Search couldn't load. Please try again." = "검색 결과를 불러올 수 없습니다. 다시 시도하세요.";
@@ -2999,6 +3001,7 @@
 "Change the script “%@”?" = "‘%@’ 스크립트를 변경하겠습니까?";
 
 "Press Again to Clear" = "다시 눌러 지우기";
+"Press Again to Remove" = "다시 눌러 제거";
 "Couldn’t play “%@”." = "‘%@’을(를) 재생할 수 없습니다.";
 "Looking in Discover…" = "둘러보기를 살펴보는 중…";
 "Looked in Discover" = "둘러보기를 살펴봄";
@@ -3007,8 +3010,8 @@
 "Couldn’t open “%@”." = "‘%@’을(를) 열 수 없습니다.";
 "All Sources Paused" = "모든 소스 일시 정지됨";
 "All sources are paused after repeated failures, so nothing was searched." = "실패가 반복되어 모든 소스가 일시 정지되었으므로 아무것도 검색하지 않았습니다.";
-"Already sent as issue #%lld." = "이미 이슈 #%lld(으)로 전송되었습니다.";
-"Already sent as issue #%lld on GitHub." = "이미 GitHub에 이슈 #%lld(으)로 전송되었습니다.";
+"Already sent as issue #%@." = "이미 이슈 #%@(으)로 전송되었습니다.";
+"Already sent as issue #%@ on GitHub." = "이미 GitHub에 이슈 #%@(으)로 전송되었습니다.";
 "Already in Up Next" = "이미 ‘다음 재생’에 있음";
 "Added 1 song to Up Next" = "‘다음 재생’에 1곡을 추가함";
 "Added %lld songs to Up Next" = "‘다음 재생’에 %lld곡을 추가함";
@@ -4453,7 +4456,7 @@
 "Show Original" = "원문 보기";
 "Add Details" = "내용 추가";
 "What would you like to add?" = "추가할 내용을 입력하세요";
-"Added to issue #%lld." = "#%lld에 추가했습니다.";
+"Added to issue #%@." = "#%@에 추가했습니다.";
 "Add Pictures" = "사진 추가";
 "Next Song" = "다음 곡";
 "Previous Song" = "이전 곡";
@@ -4777,3 +4780,20 @@
 "Rename “%@” to “%@”?" = "‘%@’의 이름을 ‘%@’(으)로 변경하겠습니까?";
 "Remove %@?" = "%@을(를) 삭제하겠습니까?";
 "Install %@?" = "%@을(를) 설치하겠습니까?";
+"Write a Note" = "한마디 쓰기";
+"Edit Note" = "한마디 편집";
+"Search Podcasts" = "팟캐스트 검색";
+"Books" = "책";
+"Audiobooks" = "오디오북";
+"Their chapters are recordings, which play in the music player." = "챕터가 녹음이라 음악 플레이어에서 재생됩니다.";
+"Asking only the sources in %@" = "%@의 소스에만 묻는 중";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "여기서 고른 소스나 그룹만 이 작품을 검색할 때 쓰입니다. 검색할 소스에서 빠져 있어도 마찬가지입니다.";
+"Groups" = "그룹";
+"Decrease" = "줄이기";
+"Increase" = "늘리기";
+"Select a color to change it. Press and hold one to remove it." = "색상을 선택하면 바꿀 수 있습니다. 길게 누르면 삭제됩니다.";
+"Light Theme" = "라이트 테마";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "피드백은 앱 및 시스템 버전, 기기 모델, 언어와 함께 Yingxia의 GitHub 페이지에 공개 이슈로 게시됩니다. 계정이나 암호는 포함하지 마세요.";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "이 피드백과 함께 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’를 끄세요.";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘진단 로그 첨부’를 끄세요.";
+"Recent Subscriptions" = "최근 사용한 구독";

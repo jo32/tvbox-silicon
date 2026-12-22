@@ -56,11 +56,12 @@ final class GitHubMirrors: @unchecked Sendable {
         return urls + proxies.compactMap { URL(string: "https://\($0)/\(file.absoluteString)") }
     }
 
-    /// GitHub couldn't be reached. Its own answers (a 404, say) are final and never retried elsewhere.
+    /// GitHub couldn't be reached. Its own answers (a 404, say) are final and never retried elsewhere. A "bad URL" is one
+    /// too: URLSession calls a good address that when DNS blocks its host with 0.0.0.0 (the mirrors were never asked).
     static func unreachable(_ error: Error) -> Bool {
         guard let code = (error as? URLError)?.code else { return false }
         return [.timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .networkConnectionLost, .secureConnectionFailed,
-                .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate,
+                .badURL, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate,
                 .serverCertificateNotYetValid].contains(code)
     }
 
@@ -94,6 +95,8 @@ final class GitHubMirrors: @unchecked Sendable {
                 if candidate == file {
                     guard Self.unreachable(error) else { throw error }
                     lock.withLock { gitHubFailed = Date() }
+                    // The address is fine, so "bad URL" is never the reason given: a mirror's own failure is.
+                    if (error as? URLError)?.code == .badURL { continue }
                     gitHub = error
                 }
                 first = first ?? error

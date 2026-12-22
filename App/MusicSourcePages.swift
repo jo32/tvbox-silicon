@@ -232,6 +232,8 @@ struct MusicSourceEmptyState: View {
     var addedCount: Int { get }
     func add(address text: String)
     func add(files: [URL])
+    /// The picker itself failed, or handed over nothing: shown on the sheet, not dropped (#8652's comic fix, for music).
+    func reportImportFailure(_ message: String)
 }
 
 extension MusicLXSourcesModel: MusicSourceAdding {}
@@ -322,7 +324,12 @@ struct MusicSourceAddSheet<Model: MusicSourceAdding>: View {
         // The copying picker, as subscription imports use: in a sideloaded app run inside another one
         // (LiveContainer) the plain picker greys local files out, so an LX script can't be chosen (#7051).
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: fileTypes, allowsMultipleSelection: true) { result in
-            if case .success(let files) = result { model.add(files: files) }
+            switch result {
+            case .success(let files) where !files.isEmpty: model.add(files: files)
+            case .success: model.reportImportFailure(L10n.text("Import failed: %@", L10n.text("No file was handed over.")))
+            case .failure(let error as CocoaError) where error.code == .userCancelled: break
+            case .failure(let error): model.reportImportFailure(L10n.text("Import failed: %@", error.localizedDescription))
+            }
         }
         .onAppear { startCount = model.addedCount; focused = true }
         .onChange(of: model.addedCount) { _, count in if count > startCount { dismiss() } }

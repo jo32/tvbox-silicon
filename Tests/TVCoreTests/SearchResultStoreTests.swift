@@ -175,3 +175,17 @@ private func site(_ key: String) -> Site { Site(key: key, name: key, type: 1, ap
     store.append(run: run, source: "one", page: 2, videos: cards("new", 1))
     #expect(store.videos(run: run, source: "one", from: 2).map(\.id) == ["new-0"])
 }
+
+/// A second copy of the app deleted the file under the first, which then stored no more answers.
+@Test func aNewLaunchLeavesARunningCopysSearches() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("search-old-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let own = ProcessInfo.processInfo.processIdentifier
+    for name in ["SearchResults.sqlite", "SearchResults.sqlite-wal", "SearchResults-11.sqlite", "SearchResults-11.sqlite-wal", "SearchResults-22.sqlite",
+                 "SearchResults-\(own).sqlite", "Lookups.sqlite"] {
+        try Data().write(to: folder.appendingPathComponent(name))
+    }
+    SearchResultStore.removeOld(in: folder) { $0 == 22 || $0 == own }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == ["Lookups.sqlite", "SearchResults-22.sqlite"])
+}

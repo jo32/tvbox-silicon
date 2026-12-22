@@ -121,3 +121,36 @@ private func context(_ episode: String = "1") -> PlaybackHistoryContext {
     #expect(TitlePicture.picture(for: "saved", defaults: defaults)?.fill == .fill)
     #expect(TitlePicture.picture(for: "private", defaults: defaults) == nil)
 }
+
+@Test func incognitoNeitherCreatesNorClearsPerTitleChoices() throws {
+    let defaults = try #require(UserDefaults(suiteName: "choices-\(UUID())"))
+    let mode = try freshIncognito()
+    let chinese = TrackLabel.Option(displayName: "简体中文", language: "zh", title: "简体中文")
+    let english = TrackLabel.Option(displayName: "English", language: "en", title: "English")
+    TitleSpeed.remember(2, for: "saved", defaults: defaults, settings: defaults, incognito: mode)
+    TitleChoice.remember(season: 2, for: "saved", defaults: defaults, incognito: mode)
+    TitleChoice.remember(source: "saved-source", for: "saved", defaults: defaults, incognito: mode)
+    SubtitleChoice.remember(chinese, for: "saved", source: "site", in: defaults, incognito: mode)
+    AudioChoice.remember(english, for: "saved", source: "site", in: defaults, incognito: mode)
+
+    mode.isOn = true
+    // Neither a new title's choices nor a change (or clearing) of the saved title's is written.
+    TitleSpeed.remember(1, for: "saved", defaults: defaults, settings: defaults, incognito: mode)
+    TitleSpeed.remember(2, for: "private", defaults: defaults, settings: defaults, incognito: mode)
+    TitleChoice.remember(season: 3, for: "saved", defaults: defaults, incognito: mode)
+    TitleChoice.remember(source: "private-source", for: "private", defaults: defaults, incognito: mode)
+    SubtitleChoice.remember(english, for: "saved", source: "site", in: defaults, incognito: mode)
+    SubtitleChoice.rememberLanguage(of: english, source: "site", in: defaults, incognito: mode)
+    AudioChoice.remember(chinese, for: "saved", source: "site", in: defaults, incognito: mode)
+    AudioChoice.remember(UngroupedAudio.Choice(id: 3, name: "Italiano", language: "it"),
+                         for: "private", in: defaults, incognito: mode)
+
+    #expect(TitleSpeed.speed(for: "saved", defaults: defaults) == 2)
+    #expect(TitleSpeed.speed(for: "private", defaults: defaults) == nil)
+    #expect(TitleChoice.season(for: "saved", defaults: defaults) == 2)
+    #expect(TitleChoice.source(for: "saved", defaults: defaults) == "saved-source")
+    #expect(TitleChoice.source(for: "private", defaults: defaults) == nil)
+    #expect(SubtitleChoice.language(for: "saved", source: "site", in: defaults)?.language == "zh")
+    #expect(AudioChoice.preference(for: "saved", source: "site", in: defaults)?.language == "en")
+    #expect(AudioChoice.preference(for: "private", in: defaults)?.language == "en")
+}
