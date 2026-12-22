@@ -1073,6 +1073,7 @@
 "What's on your mind?" = "What's on your mind?";
 "Sent with your message" = "Sent with your message";
 "Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model, the language and the included details. Please don't include accounts or passwords." = "Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model, the language and the included details. Please don't include accounts or passwords.";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords.";
 "Included Details" = "Included Details";
 "Include Details" = "Include Details";
 "Add Photos or Videos" = "Add Photos or Videos";
@@ -4119,6 +4120,8 @@
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched.";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send.";
+"Also sent with your feedback: the diagnostic log (only the developer sees it). To leave it out, turn off Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log (only the developer sees it). To leave it out, turn off Attach Diagnostic Log before you send.";
 "Copy Title" = "Copy Title";
 /* Novel reader: Read Aloud (Kokoro voice) */
 "Read Aloud" = "Read Aloud";

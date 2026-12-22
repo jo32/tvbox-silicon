@@ -1073,6 +1073,7 @@
 "What's on your mind?" = "무엇이든 알려 주세요";
 "Sent with your message" = "메시지와 함께 전송되는 정보";
 "Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model, the language and the included details. Please don't include accounts or passwords." = "피드백은 앱 및 시스템 버전, 기기 모델, 언어, 포함된 세부 정보와 함께 Yingxia의 GitHub 페이지에 공개 이슈로 게시됩니다. 계정이나 암호는 포함하지 마세요.";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "피드백은 앱 및 시스템 버전, 기기 모델, 언어와 함께 Yingxia의 GitHub 페이지에 공개 이슈로 게시됩니다. 계정이나 암호는 포함하지 마세요.";
 "Included Details" = "포함된 세부 정보";
 "Include Details" = "세부 정보 포함";
 "Add Photos or Videos" = "사진 또는 비디오 추가";
@@ -4119,6 +4120,8 @@
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "둘러보기의 커버에 해당 작품을 본 사람들의 프로필 사진을 표시합니다. 끄면 커버에서는 숨겨지지만 작품 페이지에서는 계속 볼 수 있습니다.";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음), 그리고 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’와 ‘진단 로그 첨부’를 끄세요.";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "이 피드백과 함께 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’를 끄세요.";
+"Also sent with your feedback: the diagnostic log (only the developer sees it). To leave it out, turn off Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘진단 로그 첨부’를 끄세요.";
 "Copy Title" = "제목 복사";
 /* Novel reader: Read Aloud (Kokoro voice) */
 "Read Aloud" = "소리 내어 읽기";

@@ -1072,6 +1072,7 @@
 "What's on your mind?" = "想说点什么？";
 "Sent with your message" = "随消息一起发送";
 "Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model, the language and the included details. Please don't include accounts or passwords." = "你的反馈会作为公开问题发布在映匣的 GitHub 页面上，并附带 App 与系统版本、设备型号、语言和附带信息。请勿填写账号或密码。";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "你的反馈会作为公开问题发布在映匣的 GitHub 页面上，并附带 App 与系统版本、设备型号和语言。请勿填写账号或密码。";
 "Included Details" = "附带信息";
 "Include Details" = "附带信息";
 "Add Photos or Videos" = "添加照片或视频";
@@ -4125,6 +4126,8 @@
 "Shows the faces of people who watched a title on Discover covers. Turn off to hide them there; a title's own page still lists who watched." = "在发现页的封面上显示看过该作品的人的头像。关闭后封面上不再显示，作品详情页仍可查看观看者。";
 /* What the feedback page sends (#6010) */
 "Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send." = "这条反馈还会一并发送：诊断日志（仅开发者可见），以及“附带信息”中显示的订阅列表和最近播放记录（会出现在公开的 Issue 中）。如果不想发送，请在发送前关闭“附带信息”和“附带诊断日志”。";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "这条反馈还会一并发送：“附带信息”中显示的订阅列表和最近播放记录（会出现在公开的 Issue 中）。如果不想发送，请在发送前关闭“附带信息”。";
+"Also sent with your feedback: the diagnostic log (only the developer sees it). To leave it out, turn off Attach Diagnostic Log before you send." = "这条反馈还会一并发送：诊断日志（仅开发者可见）。如果不想发送，请在发送前关闭“附带诊断日志”。";
 "Copy Title" = "拷贝标题";
 /* Novel reader: Read Aloud (Kokoro voice) */
 "Read Aloud" = "朗读";
