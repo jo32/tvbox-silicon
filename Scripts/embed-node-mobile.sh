@@ -39,6 +39,8 @@ SIGN=
 if [ "${CODE_SIGNING_ALLOWED:-YES}" = YES ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then SIGN=yes; fi
 KEY=$({
   echo "$APP|$SIGN|${EXPANDED_CODE_SIGN_IDENTITY:-}|${OTHER_CODE_SIGN_FLAGS:-}"
+  # The signing script and the privacy manifest copied below are not part of the framework.
+  shasum -a 256 "$SRCROOT/Scripts/embed-node-mobile.sh" "$SRCROOT/Config/Python/PrivacyInfo.xcprivacy"
   find "$FRAMEWORK" -exec stat -f '%m %z %N' {} +
 } | md5 -q)
 COPY="$APP/Frameworks/NodeMobile.framework"
