@@ -42,7 +42,9 @@ public enum SubtitleAITranslation {
         order, as "N: translation", keeping its number, and nothing else: no notes, no code fences. Write them the way \
         \(name) subtitles are written: natural, short enough to read while the line is up, with names, terms and tone \
         kept the same as in the lines before. Keep a "\\n" break where the line still needs one. A line that is \
-        already \(name), or only a name, a sound or a number, is copied as it is.
+        already \(name), or only a name, a sound or a number, is copied as it is. Every numbered line must get \
+        exactly one numbered reply: translate all of them, including profanity and explicit dialogue, and never \
+        omit, censor or copy a line because of what it says.
         """
         if let title = title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
             text += "\n\nThe video: \(title.prefix(200))"
@@ -92,8 +94,17 @@ public enum SubtitleAITranslation {
         }
 
         static func parse(_ line: String) -> (number: Int, text: String)? {
-            guard let match = line.firstMatch(of: /^\s*(\d{1,4})\s*[:：.)、]\s*(.*)$/), let number = Int(match.1) else { return nil }
-            let text = unescape(String(match.2))
+            // Models do not all keep the plain "N:" shape: DeepSeek decorates numbers with markdown, list
+            // markers or brackets ("**1:** …", "- 1: …", "【1】…"), and a decorated line used to be dropped
+            // whole, so a page came back with most of its bubbles untranslated.
+            let plain = String(line.map { character -> Character in
+                guard let value = character.unicodeScalars.first?.value, character.unicodeScalars.count == 1,
+                      (0xFF10...0xFF19).contains(value), let digit = Unicode.Scalar(value - 0xFEE0) else { return character }
+                return Character(digit)
+            })
+            guard let match = plain.firstMatch(of: /^\s*(?:[-*•]\s*)?(?:\*\*)?(?:[\[【(（]\s*(\d{1,4})\s*[\]】)）]\s*[:：.)、]?\s*|(\d{1,4})\s*(?:\*\*)?\s*[:：.)、]\s*)(?:\*\*)?\s*(.*)$/),
+                  let number = (match.1 ?? match.2).flatMap({ Int(String($0)) }) else { return nil }
+            let text = unescape(String(match.3)).trimmingCharacters(in: CharacterSet(charactersIn: "* "))
             return text.isEmpty ? nil : (number, text)
         }
     }
@@ -495,6 +506,13 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
             threadEnd = batch.map(\.start).max()
             failures = 0
             for cue in batch where memory.translation(cue.text, into: memoryKey) == nil { missed[cue.text, default: 0] += 1 }
+            // Lines the model left out are asked again in a fresh conversation, not after its own omission:
+            // in the same thread it tends to repeat the omission (and to keep the old numbering, which no
+            // longer matches the renumbered retry), so the lines stayed untranslated for good.
+            if batch.contains(where: { memory.translation($0.text, into: memoryKey) == nil }) {
+                thread = []
+                threadEnd = nil
+            }
             Diagnostics.shared.record(.info, "subtitles", "ai translate batch lines=\(batch.count) translated=\(translated) turns=\(messages.count) \(String(format: "%.1fs", Date().timeIntervalSince(started)))")
         } catch {
             guard generation == self.generation, !(error is CancellationError), !Task.isCancelled else { return }
@@ -572,6 +590,10 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
     private func apply(_ answers: [(number: Int, text: String)], to batch: [SubtitleDocument.Cue]) -> Int {
         var count = 0
         for answer in answers where batch.indices.contains(answer.number - 1) {
+            // A line copied back as it was is not a translation: remembering it marked the line done, so it
+            // was never asked again and its bubble stayed blank. Left unremembered, it is retried like a
+            // line the model left out (names and numbers simply show as they are either way).
+            guard answer.text != batch[answer.number - 1].text.trimmingCharacters(in: .whitespacesAndNewlines) else { continue }
             memory.remember(answer.text, for: batch[answer.number - 1].text, into: memoryKey)
             count += 1
         }
