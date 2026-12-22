@@ -229,6 +229,16 @@ public struct PlaybackHistoryEntry: Identifiable, Codable, Hashable, Sendable {
         return line.count == 1 && episodes.filter { $0.flag == context.episodeFlag }.count <= 1 ? resumePosition : nil
     }
 
+    /// Where `episode` starts when it is picked while `playing` plays, which was asked to start at `start`: from the
+    /// saved `entry` when that is about `playing`. A line that failed before it showed anything saved nothing, and the
+    /// entry is still the line before it: the next line then starts where the failed one was to start, not at 0 (#8691).
+    public static func resumePosition(for episode: Episode, among episodes: [Episode], after playing: PlaybackHistoryContext,
+                                      startedAt start: Double?, saved entry: PlaybackHistoryEntry?) -> Double? {
+        if let entry, entry.context.episodeID == playing.episodeID { return entry.resumePosition(for: episode, among: episodes) }
+        guard let start, start.isFinite else { return nil }
+        return PlaybackHistoryEntry(context: playing, position: start, duration: 0, updatedAt: .now).resumePosition(for: episode, among: episodes)
+    }
+
     /// What Continue plays on the video's page: the episode watched last, or, once that one is finished, the next
     /// one on its line. Nil when the details no longer list it or a finished episode was the line's last, so
     /// Play starts the line instead.

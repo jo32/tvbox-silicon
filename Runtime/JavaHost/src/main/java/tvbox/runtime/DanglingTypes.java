@@ -27,7 +27,7 @@ public final class DanglingTypes {
     private DanglingTypes(Map<String, Kind> types) { this.types = types; }
 
     public static DanglingTypes of(Path archive) {
-        Set<String> referenced = new HashSet<>(), defined = new HashSet<>(), interfaces = new HashSet<>(), throwables = new HashSet<>();
+        Set<String> referenced = new HashSet<>(), defined = new HashSet<>(), interfaces = new HashSet<>(), throwables = new HashSet<>(), classes = new HashSet<>();
         try {
             if (isZip(archive)) {
                 try (ZipFile zip = new ZipFile(archive.toFile())) {
@@ -35,10 +35,10 @@ public final class DanglingTypes {
                     while (entries.hasMoreElements()) {
                         var entry = entries.nextElement();
                         if (!entry.getName().matches("classes[0-9]*\\.dex")) continue;
-                        try (var input = zip.getInputStream(entry)) { scan(input.readAllBytes(), referenced, defined, interfaces, throwables); }
+                        try (var input = zip.getInputStream(entry)) { scan(input.readAllBytes(), referenced, defined, interfaces, throwables, classes); }
                     }
                 }
-            } else scan(Files.readAllBytes(archive), referenced, defined, interfaces, throwables);
+            } else scan(Files.readAllBytes(archive), referenced, defined, interfaces, throwables, classes);
         } catch (IOException | RuntimeException unreadable) {
             return new DanglingTypes(Map.of());
         }
@@ -48,7 +48,8 @@ public final class DanglingTypes {
             String name = descriptor.substring(1, descriptor.length() - 1).replace('/', '.');
             if (platform(name)) continue;
             // Under the name dex2jar gives references to it ('-' becomes '_'), which is what the JVM asks for.
-            types.put(name.replace('-', '_'), interfaces.contains(descriptor) ? Kind.INTERFACE : throwables.contains(descriptor) ? Kind.THROWABLE : Kind.CLASS);
+            types.put(name.replace('-', '_'), interfaces.contains(descriptor) ? Kind.INTERFACE
+                : throwables.contains(descriptor) ? Kind.THROWABLE : classes.contains(descriptor) ? Kind.CLASS : Kind.INTERFACE);
         }
         return new DanglingTypes(types);
     }
@@ -67,14 +68,18 @@ public final class DanglingTypes {
     /**
      * Referenced and defined types of one DEX file. A type is an interface when a class implements
      * it or code calls it through invoke-interface, and a throwable when code catches it or throws
-     * an instance it created; its own definition is what is missing.
+     * an instance it created; its own definition is what is missing. It must be a class when another one
+     * extends it or code creates it. Any other is an interface, to which the verifier lets every object be
+     * passed, as ART does with a type it can't find: a missing NanoHTTPD's IStatus, for one, is only a parameter.
      */
-    private static void scan(byte[] dex, Set<String> referenced, Set<String> defined, Set<String> interfaces, Set<String> throwables) {
+    private static void scan(byte[] dex, Set<String> referenced, Set<String> defined, Set<String> interfaces, Set<String> throwables,
+                             Set<String> classes) {
         var file = new org.jf.dexlib2.dexbacked.DexBackedDexFile(org.jf.dexlib2.Opcodes.getDefault(), dex);
         for (var type : file.getTypeReferences()) referenced.add(type.getType());
         for (var definition : file.getClasses()) {
             defined.add(definition.getType());
             interfaces.addAll(definition.getInterfaces());
+            if (definition.getSuperclass() != null) classes.add(definition.getSuperclass());
             for (var method : definition.getMethods()) {
                 var code = method.getImplementation();
                 if (code == null) continue;
@@ -84,7 +89,7 @@ public final class DanglingTypes {
                 for (var instruction : code.getInstructions()) {
                     var opcode = instruction.getOpcode();
                     if (opcode == org.jf.dexlib2.Opcode.NEW_INSTANCE && instruction instanceof org.jf.dexlib2.iface.instruction.formats.Instruction21c made
-                        && made.getReference() instanceof org.jf.dexlib2.iface.reference.TypeReference type) created.put(made.getRegisterA(), type.getType());
+                        && made.getReference() instanceof org.jf.dexlib2.iface.reference.TypeReference type) { created.put(made.getRegisterA(), type.getType()); classes.add(type.getType()); }
                     else if (opcode == org.jf.dexlib2.Opcode.THROW && instruction instanceof org.jf.dexlib2.iface.instruction.formats.Instruction11x thrown
                         && created.containsKey(thrown.getRegisterA())) throwables.add(created.get(thrown.getRegisterA()));
                     if ((opcode == org.jf.dexlib2.Opcode.INVOKE_INTERFACE || opcode == org.jf.dexlib2.Opcode.INVOKE_INTERFACE_RANGE)
@@ -97,6 +102,12 @@ public final class DanglingTypes {
     }
 
     public boolean contains(String name) { return types.containsKey(name); }
+
+    /** What `placeholder` makes of a type (its JVM internal name) for TypeRepair; null when it makes none. */
+    ConstructorRepair.Declared declared(String internalName) {
+        Kind kind = types.get(internalName.replace('/', '.'));
+        return kind == null ? null : new ConstructorRepair.Declared(kind == Kind.THROWABLE ? "java/lang/RuntimeException" : "java/lang/Object", Set.of(), kind == Kind.INTERFACE);
+    }
 
     /** An empty interface, a RuntimeException, or a public class with a no-argument constructor. */
     public byte[] placeholder(String name) {

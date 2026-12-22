@@ -12,6 +12,20 @@ struct CloudStreamsTests {
         return (RangeServer.add(name, bytes), bytes)
     }
 
+    /// Three files opened after the one playing used to push it out, and opening it again failed (-1002).
+    @Test func theStreamInUseOutlivesFilesOpenedAfterIt() throws {
+        func open(_ name: String) -> URL {
+            CloudStreams.register(.init(url: URL(string: "https://drive.example/\(name)")!, headers: [:], length: 1000, name: name)) { nil }
+        }
+        let playing = open("playing"), unused = open("unused")
+        for index in 0..<4 {
+            #expect(CloudStreams.length(for: playing) == 1000)
+            _ = open("next\(index)")
+        }
+        #expect(CloudStreams.asset(for: playing) != nil)
+        #expect(CloudStreams.asset(for: unused) == nil)
+    }
+
     /// A zero-byte drive file (an interrupted upload, a save that left a shell) is reported empty,
     /// not crashed on: reading its first chunk built the range 0...-1.
     @Test func aZeroByteFileIsReportedEmptyNotCrashedOn() async {
@@ -269,6 +283,8 @@ struct CloudStreamsTests {
         let url = RangeServer.add(name, Data(count: size), wholeFile: true)
         let stream = CloudByteStream(source: .init(url: url, headers: [:], length: size, name: name), session: RangeServer.session, parallel: 1) { nil }
         await #expect(throws: (any Error).self) { try await stream.read(at: 0, count: 16) }
+        // The cancellation reaches the server just after the read fails, later on a busy computer.
+        for _ in 0..<200 where RangeServer.cancels(name) == 0 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(RangeServer.cancels(name) >= 1)
         await stream.clear()
     }

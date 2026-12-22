@@ -2775,8 +2775,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         resolvingEpisode = episode; episodeError = nil
         // The episode playing, on another line (one too slow to watch, say): it goes on from here, not from the start (#1300).
         PlaybackSession.current?.saveHistory()
-        let resume = channel.historyContext.flatMap { context in playbackHistory.entries.first { $0.id == context.id } }
-            .flatMap { sameTitle && $0.context.episodeID == channel.historyContext?.episodeID ? $0.resumePosition(for: episode, among: video.episodes) : nil }
+        let resume = !sameTitle ? nil : channel.historyContext.flatMap { context in
+            PlaybackHistoryEntry.resumePosition(for: episode, among: video.episodes, after: context, startedAt: channel.resumePosition,
+                                                saved: playbackHistory.entries.first { $0.id == context.id })
+        }
         episodeTask = Task { [weak self] in
             guard let self else { return }
             defer { if self.episodeRequest == request { self.resolvingEpisode = nil; self.episodeTask = nil } }

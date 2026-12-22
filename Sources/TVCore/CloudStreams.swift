@@ -340,6 +340,7 @@ private final class CloudStreamStore: @unchecked Sendable {
     static let shared = CloudStreamStore()
     private let lock = NSLock()
     private var streams: [URL: CloudByteStream] = [:]
+    /// The streams' addresses, the one used longest ago first. Three are kept.
     private var order: [URL] = []
     /// Preview addresses (`CloudStreams.previewAsset`) and the stream address each reads.
     private var previews: [URL: URL] = [:]
@@ -359,7 +360,17 @@ private final class CloudStreamStore: @unchecked Sendable {
         for (old, stream) in retired { CloudResourceLoader.shared.cancel(old); if let stream { Task { await stream.clear() } } }
         return url
     }
-    func stream(_ url: URL) -> CloudByteStream? { lock.withLock { streams[url] ?? previews[url].flatMap { streams[$0] } } }
+    /// The stream at `url`, which counts as used: the player asks for the one it plays all the time. By age alone, three
+    /// files opened after it (episodes cached ahead, songs) took its place, and opening it again after a dropped
+    /// connection failed with "unsupported URL" (-1002).
+    func stream(_ url: URL) -> CloudByteStream? {
+        lock.withLock {
+            let address = previews[url] ?? url
+            guard let stream = streams[address] else { return nil }
+            if order.last != address, let index = order.firstIndex(of: address) { order.append(order.remove(at: index)) }
+            return stream
+        }
+    }
 
     /// A new preview address for the stream at `url`, nil when there is none.
     func preview(of url: URL) -> URL? {

@@ -21,7 +21,8 @@ public final class BytecodeCompatibility {
     // v23: byte and short array data takes one to three bytes a value, so a long obfuscated method stays under the
     // JVM's 65535 bytes. DEX2JAR_VERSION stays: other classes run the same, and LazyDexArchive converts the ones that
     // were too long again.
-    public static final String VERSION = "host-v23";
+    // v24: a value the verifier would refuse is cast where it is used (TypeRepair), so its class loads.
+    public static final String VERSION = "host-v24";
     // dex2jar's own output (the vendored com.googlecode classes, the dex2jar dependency, LazyDexArchive's
     // conversion), which LazyDexArchive keeps per class. Bump it, and VERSION, only when that output changes;
     // a change to the rewrite below needs VERSION alone. Tests/TVCoreTests/JavaHostVersionTests checks both.
@@ -37,7 +38,7 @@ public final class BytecodeCompatibility {
     private record InitialValue(String name, String descriptor, Object value) { }
 
     private static byte[] transform(byte[] bytes, java.util.Map<CallSite, String> bridges, String bridgeOwner) {
-        bytes = ConstructorRepair.repair(bytes);
+        bytes = TypeRepair.repair(ConstructorRepair.repair(bytes));
         ClassReader reader = new ClassReader(bytes);
         ClassWriter writer = new ClassWriter(reader, 0);
         // Dex's invoke-super may name the calling class itself (Pan.init calls `Pan->init` for its super). ART
@@ -69,7 +70,8 @@ public final class BytecodeCompatibility {
         boolean[] initializer = { false };
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
-                super.visit(concreteInterface[0] ? Opcodes.V1_8 : version, access, name, signature, superName, interfaces);
+                // Obfuscators leave `final` on classes others extend (XBPQ$3 of merge/i/a): the JVM refuses those.
+                super.visit(concreteInterface[0] ? Opcodes.V1_8 : version, access & ~Opcodes.ACC_FINAL, name, signature, superName, interfaces);
             }
             // Dex gives any static field an initial value; a class file only primitives, and Strings in String
             // fields. The JVM refuses a class with any other ("Bad string initial value"), so dex2jar's String in
@@ -252,7 +254,7 @@ public final class BytecodeCompatibility {
                             return null;
                         }
                     }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-                    declared.put(reader.getClassName(), new ConstructorRepair.Declared(reader.getSuperName(), constructors));
+                    declared.put(reader.getClassName(), new ConstructorRepair.Declared(reader.getSuperName(), constructors, (reader.getAccess() & Opcodes.ACC_INTERFACE) != 0));
                 }
             }
         }

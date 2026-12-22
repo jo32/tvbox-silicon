@@ -3,6 +3,7 @@
 import { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { parentPort, workerData } from 'node:worker_threads';
@@ -92,6 +93,30 @@ globalThis.ENV = Object.freeze({
 // A bundle's `start(config)` builds a Fastify app on the server `catServerFactory` makes, then lists its
 // sources at GET /config and serves each at POST /spider/<key>/<type>/{init,home,category,detail,play,search}.
 let server, previousPort = 0;
+// Servers a bundle opens itself beside that one, such as the one its drive lines' files play from
+// (http://127.0.0.1:<port>/s/<file>.mkv, #8691), and where each listens. The bundle hands out that port for as long as
+// it runs, so once iOS has taken the sockets they listen again on the same one.
+const ownServers = new Map();
+const listenOn = net.Server.prototype.listen;
+net.Server.prototype.listen = function (...args) {
+    if (!ownServers.has(this)) {
+        ownServers.set(this, null);
+        this.on('listening', () => { const at = this.address(); ownServers.set(this, at?.port ? { port: at.port, host: at.address } : null); });
+        this.on('close', () => ownServers.delete(this));
+    }
+    return listenOn.apply(this, args);
+};
+function relistenOwn(own, at, attempt = 1) {
+    const settled = () => { own.off('error', failed); own.off('listening', settled); };
+    const failed = error => {
+        settled();
+        if (attempt < 5) setTimeout(() => relistenOwn(own, at, attempt + 1), 100 * attempt);
+        else log('CATPAW_RELISTEN', at.port, error.message);
+    };
+    own.once('error', failed);
+    own.once('listening', settled);
+    try { own.close(); listenOn.call(own, at); } catch (error) { failed(error); }
+}
 const requests = new Map();
 const finished = new Map();
 function finishedRequest(id, cancelledBeforeStart = false) {
@@ -163,6 +188,7 @@ parentPort.on('message', message => {
     }
     // iOS took the app's listening sockets back while it was suspended: listen on a new port.
     if (message.relisten) {
+        for (const [own, at] of ownServers) if (own !== server && at && own.listening) relistenOwn(own, at);
         const answer = reply => parentPort.postMessage({ relistened: message.relisten, ...reply });
         if (!server || !previousPort) { answer({ pending: true }); return; }
         const oldPort = previousPort;
