@@ -26,6 +26,8 @@ public struct FeedSubscription: Codable, Hashable, Sendable, Identifiable {
     /// The OPML folder the feed was imported under, as a path ("News / Tech"); nil for a feed
     /// added on its own, or imported before folders were kept, until its list is imported again.
     public var folder: String?
+    /// Whether a script makes this feed (`FeedScript`); nil for an RSS or Atom feed.
+    public var isScript: Bool?
     public var id: URL { address }
     public var isEnabled: Bool { enabled ?? true }
     public var isFailed: Bool { lastFailedAt != nil }
@@ -262,6 +264,33 @@ public final class FeedLibrary: @unchecked Sendable {
             .items.first { $0.id == id }
     }
 
+    /// One article's paragraphs for the reader. A script's feed can list articles without their text: it is asked for
+    /// it the first time one is opened, and the text is kept with the article. When that fails, the summary shows.
+    public func paragraphs(of id: String, in feed: URL, http: HTTPClient = HTTPClient()) async -> [String]? {
+        guard let item = item(id, in: feed) else { return nil }
+        guard item.content == nil, subscription(feed)?.isScript == true else { return item.paragraphs }
+        do {
+            guard let content = try await FeedScript.content(of: id, feed: feed, http: http) else { return item.paragraphs }
+            keep(content, of: id, in: feed)
+            return HTMLText.paragraphs(content)
+        } catch {
+            if !(error is CancellationError), !Task.isCancelled {
+                Diagnostics.shared.failure("feed.article", "host=\(feed.host() ?? "-")", error)
+            }
+            return item.paragraphs
+        }
+    }
+
+    /// Keeps an article's text once it came; lists hold none, so nothing on screen changes.
+    func keep(_ content: String, of id: String, in feed: URL) {
+        fileLock.withLock {
+            var cache = fullCache(feed)
+            guard let index = cache.items.firstIndex(where: { $0.id == id }) else { return }
+            cache.items[index].content = content
+            write(cache, for: feed)
+        }
+    }
+
     public func unreadCount(in feed: URL) -> Int { subscription(feed)?.unread ?? 0 }
     public var unreadCount: Int { subscriptions.reduce(0) { $0 + ($1.unread ?? 0) } }
 
@@ -285,6 +314,7 @@ public final class FeedLibrary: @unchecked Sendable {
             if let site = document.link { next.site = site }
             if let summary = document.summary { next.summary = summary }
             if let image = document.image { next.image = image }
+            next.isScript = document.isScript
             next.updated = Date()
             next.unread = unread
             next.lastError = nil
@@ -412,6 +442,7 @@ public final class FeedLibrary: @unchecked Sendable {
         do {
             let (data, finalURL) = try await http.get(address, headers: ["User-Agent": HTTPClient.subscriptionUserAgent],
                                                       fresh: true, limit: Self.fetchLimit)
+            if let document = try await FeedScript.read(data, origin: finalURL, http: http) { return add(address, document: document) }
             return add(address, document: try FeedParser.parse(data, baseURL: finalURL))
         } catch {
             recordFailure(address, message: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
@@ -468,7 +499,12 @@ public final class FeedLibrary: @unchecked Sendable {
     private static func merged(existing: [FeedDocument.Item], incoming: [FeedDocument.Item]) -> [FeedDocument.Item] {
         var seen = Set<String>()
         var items: [FeedDocument.Item] = []
-        for item in incoming + existing where seen.insert(item.id).inserted { items.append(item) }
+        // An article listed without its text keeps the text it already has (`paragraphs(of:in:http:)`).
+        let texts = Dictionary(existing.compactMap { item in item.content.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        for var item in incoming + existing where seen.insert(item.id).inserted {
+            if item.content == nil { item.content = texts[item.id] }
+            items.append(item)
+        }
         return Array(newestFirst(items).prefix(maxArticlesPerFeed))
     }
 

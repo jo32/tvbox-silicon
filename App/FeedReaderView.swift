@@ -80,7 +80,7 @@ struct FeedReaderView: View {
         .task(id: article.id) {
             let feed = article.feed, id = article.item.id, summary = article.item.summary
             paragraphs = await Task.detached(priority: .userInitiated) {
-                FeedLibrary.shared.item(id, in: feed)?.paragraphs ?? summary.map { [$0] } ?? []
+                await FeedLibrary.shared.paragraphs(of: id, in: feed) ?? summary.map { [$0] } ?? []
             }.value
         }
         .onDisappear { paragraphs = nil }

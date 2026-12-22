@@ -60,11 +60,14 @@ public struct FeedDocument: Codable, Hashable, Sendable {
     public var items: [Item]
     /// Who makes it (`<itunes:author>`, Atom's `<author><name>`): a podcast's host or network (#7406).
     public var author: String?
+    /// Whether a script made it (`FeedScript`), which can give an article's text later; nil for a feed read as XML.
+    public var isScript: Bool?
 
     public init(title: String, link: URL? = nil, summary: String? = nil, image: URL? = nil,
-                updated: Date? = nil, items: [Item] = [], author: String? = nil) {
+                updated: Date? = nil, items: [Item] = [], author: String? = nil, isScript: Bool? = nil) {
         self.title = title; self.link = link; self.summary = summary
         self.image = image; self.updated = updated; self.items = items; self.author = author
+        self.isScript = isScript
     }
 }
 
