@@ -111,6 +111,17 @@ struct HomeView: View {
         // The classic page's Edit Watch Now sits at its foot too; the same top-right entry as the phone page
         // and Discover, so hiding sections never strands the way back (#7378, #7877).
         .toolbar {
+            // Quick search from Watch Now (#2830), as on the phone page: Global Search streams results
+            // in source by source with progress while the rest keep searching.
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    store.sectionBeforeSearch = .home
+                    store.section = .search
+                } label: {
+                    Label(L10n.text("Search"), systemImage: "magnifyingglass")
+                }
+                .accessibilityIdentifier("home.search")
+            }
             ToolbarItem(placement: .primaryAction) {
                 RouteLink { WatchNowEditor() } label: { MenuIcon.editWatchNow.foregroundStyle(.primary) }
                     .accessibilityLabel(L10n.text("Edit Watch Now"))
