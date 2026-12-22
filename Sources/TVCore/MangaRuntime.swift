@@ -507,7 +507,7 @@ extension MangaRuntime {
             return ComicPythonSource.page(value, source: key, requested: number)
         }
         if isTachiyomi(key) {
-            let (info, _) = try await tachiyomiInfo(key)
+            let (info, _) = try await TachiyomiHost.$forSearch.withValue(true) { try await tachiyomiInfo(key) }
             var number = 1
             if case .page(let value) = cursor { number = value }
             let value = try await TachiyomiHost.request(key: key, params: [
