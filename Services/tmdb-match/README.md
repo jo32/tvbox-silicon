@@ -201,67 +201,9 @@ reasons. A build makes at most about 30 outside requests (Workers Free allows 50
 
 Add the table to an existing database with `migrations/0005-calendars.sql`.
 
-## Client check: App Attest pass + build key (count mode)
+## Client check
 
-Renamed forks (Greasy TV, 影栗, XiMPlayer…) ship our app under another name and call our Workers. Two proofs tell the
-real app apart, app side `Sources/TVCore/ServerPass.swift`:
-
-- **App Attest pass** (`X-Yingxia-Pass`, this Worker only): `src/attest.ts` + `src/attest-routes.ts`. Apple certifies a
-  Secure Enclave key for our App ID (WWNM49L69R + our bundle IDs); we answer with a 14-day token. Can't be copied.
-  Outcomes per day in D1 `attest_events` (`app-id:<hash>` = certified for someone else's App ID: a fork).
-- **Build key** (`X-Yingxia-Sig`, every Worker): `src/client-auth.ts`, the same file in error-reports, apple-music,
-  yingxia-accounts and yingxia-sources (test/client-auth-copies.test.ts keeps the app repo's copies equal). Release and
-  device builds sign each request with an Ed25519 key that is in no repo: `~/.config/yingxia/script-keys/api1.key`,
-  embedded by Scripts/generate-script-vault.sh. Public half in each Worker's `CLIENT_KEYS`. Covers what App Attest can't
-  (Macs, devices without a Secure Enclave, our own IPAs re-signed); weaker, since it ships inside our builds.
-
-`CLIENT_AUTH` per Worker: `count` (now: nothing refused) | `enforce` (app-only routes need a valid signature or pass;
-401 "please update" otherwise) | `off`. Before enforcing a Worker, check its counts: browsers (`ua` Mozilla) on
-app-only routes, and the share of `none` from current versions. Old versions without the key break when enforcing.
-
-Counts: Analytics Engine dataset `yingxia_client_auth`, blobs = worker, route, sig (ok/none/bad/stale/unknown-key),
-pass (tmdb only: absent/none:<why>/ok:<p|d>:<bundle>/bad/expired), bundle, name, ua, app|open. Query with the SQL API
-(`POST https://api.cloudflare.com/client/v4/accounts/<account>/analytics_engine/sql`, wrangler's OAuth token works):
-
-```sql
-SELECT blob1 AS worker, blob3 AS sig, blob4 AS pass, blob6 AS name, blob7 AS ua, SUM(_sample_interval) AS requests
-FROM yingxia_client_auth WHERE timestamp > NOW() - INTERVAL '1' DAY
-GROUP BY worker, sig, pass, name, ua ORDER BY requests DESC LIMIT 50
-```
-
-D1 `attest_stats` (soft-mode counts of the first deploy, 12-20) is no longer written.
-
-## Daily limit
-
-`src/daily-limit.ts` caps clients without a valid App Attest pass at `DAILY_LIMIT` requests a day (UTC+8), then answers
-429 `daily-limit` with `Retry-After` until the day turns. A pass for our own App ID (`ok:…`) is never limited. The rest
-are counted in D1 `client_daily` (migration `0010-client-daily.sql`) under one key each:
-
-- `app:<hash>`: a copy re-signed under someone else's App ID (the app reports `none:failed:app-id:<hash>`). One
-  self-signed copy is one person's, so all its devices share the day.
-- `ip:<address>`: anything else (versions before the pass, devices without App Attest, forks, other apps). IPv6 by /64.
-
-The number: 12-21 an attested install made about 90 requests a day here (3.9 per install-hour over 24 h; re-signed
-App IDs: median 67, at most 361), so `DAILY_LIMIT` = 500 ≈ 5×. `DAILY_LIMIT_MODE`: enforce | count | off.
-`DAILY_LIMIT_ALLOW`: keys never limited, comma-separated. The daily cron drops rows older than a week.
-
-A refused request: 429, `Retry-After`, body `{"error": "daily-limit", "code", "retryAfter", "message"}`. One message for
-every code; the response never names the reason:
-
-| code | reason | the request |
-|------|--------|-------------|
-| 42901 | `resigned-app` | re-signed under another App ID (counted by that App ID) |
-| 42902 | `no-pass` | no pass header: a version before the pass, a fork or another app |
-| 42903 | `no-attest` | the app says why it has none: device without App Attest, pass pending, attestation failed |
-| 42904 | `bad-pass` | a forged, expired or unchecked pass |
-
-### Banned clients
-
-`BLOCKED_AGENTS` (src/block.ts) is a Worker secret, not in this repo: User-Agent prefixes (or `*substring`) refused
-before any other check, pictures too, with a bare 404. Set it with `wrangler secret put BLOCKED_AGENTS`.
-
-Who hit it:
-
-```sql
-SELECT key, n FROM client_daily WHERE day = (strftime('%s','now') + 28800) / 86400 ORDER BY n DESC LIMIT 30
-```
+The app proves itself two ways (`Sources/TVCore/ServerPass.swift`): an App Attest pass (`X-Yingxia-Pass`, issued and read
+here: `src/attest.ts`, `src/attest-routes.ts`) and a signature with the build key (`X-Yingxia-Sig`). Every Worker hands
+both to `yingxia-guard`, a private Worker, by service binding (`src/guard.ts`, the same file in each Worker) and sends its
+answer when it refuses. Without the guard, or when it fails, every request goes on.
