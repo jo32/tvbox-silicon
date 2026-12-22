@@ -14,12 +14,16 @@ public enum PluginQueue {
         }
     }
 
+    /// The caller asks again when turned away, so it leaves the queue's room to callers that would show the error.
+    @TaskLocal static var asksAgain = false
+
     public static func isBusy(_ error: Error) -> Bool { error as? Failure == .busy }
 
-    /// Runs `call`, and while the queue turns it away, waits `delays` seconds in turn and calls again.
+    /// Runs `call`, and while the queue turns it away, waits `delays` seconds in turn and calls again. The last call
+    /// waits in the queue like any other.
     public static func retrying<T: Sendable>(delays: [Double] = [1, 2, 4, 8], _ call: @Sendable () async throws -> T) async throws -> T {
         for delay in delays {
-            do { return try await call() } catch where isBusy(error) { try await Task.sleep(for: .seconds(delay)) }
+            do { return try await $asksAgain.withValue(true) { try await call() } } catch where isBusy(error) { try await Task.sleep(for: .seconds(delay)) }
         }
         return try await call()
     }
@@ -61,6 +65,9 @@ final class SerializedPluginWorker: @unchecked Sendable {
     /// startup allowance when Java ignores that deadline.
     private let interactiveTimeout: TimeInterval?
     private let maximumPending: Int
+    /// Interactive calls that may wait when their caller won't ask again (`PluginQueue.asksAgain`): a page opened while
+    /// a few slow sources hold the slots waits its turn instead of failing at once.
+    private let maximumWaiting: Int
     /// Searches at once, read as each call queues or ends, so a changed setting (`SearchWidths`) applies at once.
     private let searchWidth: @Sendable () -> Int
     private var width: Int { max(1, searchWidth()) }
@@ -68,11 +75,12 @@ final class SerializedPluginWorker: @unchecked Sendable {
     private var pending: [Work] = []
     private var running: [Work] = []
 
-    init(timeout: TimeInterval = 900, searchTimeout: TimeInterval? = nil, interactiveTimeout: TimeInterval? = nil, maximumPending: Int = 2, width: @autoclosure @escaping @Sendable () -> Int = 5,
+    init(timeout: TimeInterval = 900, searchTimeout: TimeInterval? = nil, interactiveTimeout: TimeInterval? = nil, maximumPending: Int = 2, maximumWaiting: Int? = nil, width: @autoclosure @escaping @Sendable () -> Int = 5,
          interactiveWidth: Int = 2,
          abandon: (@Sendable (String, String) -> Void)? = nil,
          execute: @escaping @Sendable (String, String) -> Result<String, Error>) {
         self.timeout = timeout; self.searchTimeout = searchTimeout; self.interactiveTimeout = interactiveTimeout; self.maximumPending = maximumPending
+        self.maximumWaiting = max(maximumPending, maximumWaiting ?? 0)
         self.searchWidth = width; self.interactiveWidth = max(1, interactiveWidth)
         self.abandon = abandon; self.execute = execute
     }
@@ -96,7 +104,8 @@ final class SerializedPluginWorker: @unchecked Sendable {
                 }
                 // A search burst may briefly queue a full width.
                 let queued = pending.count(where: { $0.search == search })
-                guard queued < maximumPending + (search ? width : 0) else {
+                let room = search ? maximumPending + width : PluginQueue.asksAgain ? maximumPending : maximumWaiting
+                guard queued < room else {
                     let state = "pending=\(pending.count) running=\(running.count)"
                     lock.unlock()
                     Diagnostics.shared.record(.warning, "jar.queue", "rejected busy search=\(search) \(state)")
