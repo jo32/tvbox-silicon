@@ -1044,6 +1044,7 @@
 "Picture" = "Picture";
 "Sharper Picture" = "Sharper Picture";
 "Smooth Motion (60 fps)" = "Smooth Motion (60 fps)";
+"Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused." = "Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused.";
 "Upscales video smaller than your screen with on-device machine learning." = "Upscales video smaller than your screen with on-device machine learning.";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas.";
 "SDR to HDR" = "SDR to HDR";

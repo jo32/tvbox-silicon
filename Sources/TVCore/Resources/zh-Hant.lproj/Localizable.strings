@@ -1043,6 +1043,7 @@
 "Picture" = "畫面";
 "Sharper Picture" = "畫質增強";
 "Smooth Motion (60 fps)" = "智慧補幀 (60 幀)";
+"Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused." = "低耗電模式已開啟，智慧補幀、畫質增強和 SDR 轉 HDR 已暫停。";
 "Upscales video smaller than your screen with on-device machine learning." = "以裝置上的機器學習放大解析度低於螢幕的影片。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "在畫面之間產生新幀，讓 24–30 幀的影片以 60 幀播放。會更耗電，電影可能看起來像電視劇。";
 "SDR to HDR" = "SDR 轉 HDR";

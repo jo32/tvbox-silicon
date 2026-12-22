@@ -1044,6 +1044,7 @@
 "Picture" = "화면";
 "Sharper Picture" = "선명한 화질";
 "Smooth Motion (60 fps)" = "부드러운 움직임(60fps)";
+"Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused." = "저전력 모드가 켜져 있어 부드러운 움직임, 선명한 화질, SDR을 HDR로 변환이 일시 중지되었습니다.";
 "SDR to HDR" = "SDR을 HDR로 변환";
 "Upscales video smaller than your screen with on-device machine learning." = "기기 내 머신 러닝으로 화면보다 작은 비디오를 업스케일합니다.";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "중간 프레임을 추가하여 24–30fps 비디오를 60fps로 재생합니다. 배터리 사용량이 늘어나며, 영화가 TV 드라마처럼 보일 수 있습니다.";

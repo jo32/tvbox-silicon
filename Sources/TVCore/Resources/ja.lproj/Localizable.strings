@@ -1043,6 +1043,7 @@
 "Picture" = "画質";
 "Sharper Picture" = "高画質化";
 "Smooth Motion (60 fps)" = "なめらか補間 (60fps)";
+"Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused." = "低電力モードがオンのため、なめらか補間、高画質化、SDR を HDR に変換は一時停止しています。";
 "Upscales video smaller than your screen with on-device machine learning." = "画面より小さい動画をデバイス上の機械学習でアップスケールします。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "フレームを補間して 24〜30fps の動画を 60fps で再生します。電池の消費が増え、映画がテレビドラマのように見えることがあります。";
 "SDR to HDR" = "SDR を HDR に変換";
