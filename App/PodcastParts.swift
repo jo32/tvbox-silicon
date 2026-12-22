@@ -7,13 +7,14 @@ import TVCore
 enum PodcastMetrics {
     #if os(tvOS)
     static let tile: CGFloat = 220, rowArt: CGFloat = 76, mark: CGFloat = 56, cardHeight: CGFloat = 300, cardCover: CGFloat = 110
-    static let showCover: CGFloat = 300, button: CGFloat = 66
+    static let showCover: CGFloat = 300, button: CGFloat = 66, cardTitleLines = 3
     #elseif os(macOS)
     static let tile: CGFloat = 150, rowArt: CGFloat = 48, mark: CGFloat = 30, cardHeight: CGFloat = 220, cardCover: CGFloat = 76
-    static let showCover: CGFloat = 200, button: CGFloat = 40, cardWidth: CGFloat = 340
+    static let showCover: CGFloat = 200, button: CGFloat = 40, cardWidth: CGFloat = 340, cardTitleLines = 2
     #else
-    static let tile: CGFloat = 132, rowArt: CGFloat = 52, mark: CGFloat = 34, cardHeight: CGFloat = 224, cardCover: CGFloat = 76
-    static let showCover: CGFloat = 220, button: CGFloat = 50, cardWidth: CGFloat = 400
+    // 236, not 224: cover 76 + title + spacer + pill 34 overran the 192 inside 224 (#8158).
+    static let tile: CGFloat = 132, rowArt: CGFloat = 52, mark: CGFloat = 34, cardHeight: CGFloat = 236, cardCover: CGFloat = 76
+    static let showCover: CGFloat = 220, button: CGFloat = 50, cardWidth: CGFloat = 400, cardTitleLines = 2
     #endif
     static let railSpacing: CGFloat = 14
 }
@@ -211,7 +212,8 @@ struct PodcastUpNextCard: View {
                         }
                     }
                 }
-                Text(episode.title).font(.headline).lineLimit(3).multilineTextAlignment(.leading)
+                // Two lines: three at a larger Dynamic Type size pushed the pill past the card's edge (#8158).
+                Text(episode.title).font(.headline).lineLimit(PodcastMetrics.cardTitleLines).multilineTextAlignment(.leading)
                     .padding(.top, 12)
                 Spacer(minLength: 10)
                 PodcastPlayPill(state: state, duration: episode.duration, current: current, inverted: false)
