@@ -131,6 +131,25 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(context.resumeEpisode(inFreshDetail: [renamed, saved]) == saved)
 }
 
+/// A source renames its episode files ("[1.5GB]1-4K.mp4" becomes "E01.mp3"): the saved name is gone from its
+/// own line, and the episode number, once on that line, is what identifies it (#8588).
+@Test func historyResumesARenamedEpisodeFileByItsNumber() {
+    let context = PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "a",
+        sourceName: "A", videoID: "1", videoName: "Series", episodeID: "0",
+        episodeName: "[1.5GB]1-4K.mp4", episodeFlag: "百度原画#01")
+    let first = Episode(id: "a", name: "E01.mp3", address: "a", flag: "百度原画#01")
+    let second = Episode(id: "b", name: "E02.mp3", address: "b", flag: "百度原画#01")
+    #expect(context.resumeEpisode(inFreshDetail: [second, first]) == first)
+    // The line renumbered among the drive's shares at the same time: still its number, once in the family.
+    let renumbered = Episode(id: "c", name: "E01.mp3", address: "c", flag: "百度原画#02")
+    #expect(context.resumeEpisode(inFreshDetail: [renumbered, second]) == renumbered)
+    // Two episodes of the line with that number, or the number only on another line: never guess.
+    let twin = Episode(id: "d", name: "第1集", address: "d", flag: "百度原画#01")
+    #expect(context.resumeEpisode(inFreshDetail: [first, twin]) == nil)
+    let elsewhere = Episode(id: "e", name: "E01.mp3", address: "e", flag: "夸克原画")
+    #expect(context.resumeEpisode(inFreshDetail: [second, elsewhere]) == nil)
+}
+
 @Test func playerTitleShowsADuplicatedNameOnlyOnce() {
     func context(video: String, episode: String) -> PlaybackHistoryContext {
         PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "source", sourceName: "Movies",

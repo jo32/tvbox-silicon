@@ -120,6 +120,14 @@ import Testing
     for name in ["[5.1GB]S01E08.mkv", "谷YU2026", "5.1GB", "1080P"] {
         #expect(CatalogDanmakuMatcher.episodeNumber(name) == nil)
     }
+    // No marker at all: the number after the size bracket (#8588), bounded so a year, a resolution
+    // and a quality tag after the bracket stay unmatched.
+    for (name, expected) in [("[1.5GB]1-4K.mp4", 1), ("[800MB]12.mkv", 12)] {
+        #expect(CatalogDanmakuMatcher.episodeNumber(name) == expected)
+    }
+    for name in ["[1.5GB]2026-01-01.mp4", "[2GB]2160p.mp4", "[1GB]4K.mp4"] {
+        #expect(CatalogDanmakuMatcher.episodeNumber(name) == nil)
+    }
 }
 
 @Test func catalogAutomaticDanmakuMatchesCurrentEpisodeAndKeepsMissingTracksEmpty() {
