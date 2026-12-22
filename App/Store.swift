@@ -1430,6 +1430,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             notice = L10n.text("%@ could not be refreshed; its last copy stays in use.", entry.title)
         }
     }
+    /// After a CatPawOpen bundle's config center closes: sources downloaded or switched on there are in the bundle's list
+    /// only when it is read again (#8765).
+    func refreshBundle(of site: Site) async {
+        guard site.raw["catPawOpen"] != nil, let entry = subscriptions.first(where: { entry in
+            entry.enabled && documents[entry.address]?.sites.contains { $0.raw["catPawOpen"] != nil && $0.api == site.api } == true
+        }) else { return }
+        await refreshSubscription(entry)
+    }
     func setSubscription(_ entry: SubscriptionEntry, enabled: Bool) async {
         guard let index = subscriptions.firstIndex(where: { $0.address == entry.address }) else { return }
         subscriptions[index].enabled = enabled

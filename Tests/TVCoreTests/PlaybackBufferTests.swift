@@ -13,6 +13,17 @@ import Testing
         #expect(ranges == [5.0..<35, 36.0..<38, 40.0..<60])
     }
 
+    @Test func whatTheAppHoldsAheadCountsAsLoaded() {
+        let ranges = [0.0..<30, 120.0..<160]
+        #expect(PlaybackBuffer.extended(ranges, at: 125, by: 20, duration: 200) == [0.0..<30, 120.0..<180])
+        // Into the next range, and no further than the end.
+        #expect(PlaybackBuffer.extended(ranges, at: 10, by: 100, duration: 200) == [0.0..<160])
+        #expect(PlaybackBuffer.extended(ranges, at: 125, by: 500, duration: 200) == [0.0..<30, 120.0..<200])
+        // Nothing loaded where it plays, or nothing held: as it was.
+        #expect(PlaybackBuffer.extended(ranges, at: 60, by: 20, duration: 200) == ranges)
+        #expect(PlaybackBuffer.extended(ranges, at: 125, by: 0, duration: 200) == ranges)
+    }
+
     @Test func invalidAndOutOfBoundsTimesDoNotReachTheTrack() {
         let ranges = PlaybackBuffer.ranges([(-20, 10), (90, 120), (50, 50), (60, 40), (110, 130),
                                             (.nan, 20), (20, .infinity), (-.infinity, 20)], duration: 100)
