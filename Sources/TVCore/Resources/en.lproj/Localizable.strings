@@ -4791,3 +4791,5 @@
 "Increase" = "Increase";
 "Select a color to change it. Press and hold one to remove it." = "Select a color to change it. Press and hold one to remove it.";
 "Light Theme" = "Light Theme";
+"This folder holds more than %lld folders, so its chapters can't all be listed. Open a subfolder of it instead." = "This folder holds more than %lld folders, so its chapters can't all be listed. Open a subfolder of it instead.";
+"The folder \"%@\" couldn't be read, so its chapters would be missing. Try again." = "The folder \"%@\" couldn't be read, so its chapters would be missing. Try again.";

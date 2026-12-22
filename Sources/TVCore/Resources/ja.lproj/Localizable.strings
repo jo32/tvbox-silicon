@@ -4791,3 +4791,5 @@
 "Increase" = "大きく";
 "Select a color to change it. Press and hold one to remove it." = "色を選ぶと変更できます。長押しで削除します。";
 "Light Theme" = "ライトテーマ";
+"This folder holds more than %lld folders, so its chapters can't all be listed. Open a subfolder of it instead." = "このフォルダには %lld 個を超えるフォルダがあるため、すべての章を表示できません。サブフォルダを開いてください。";
+"The folder \"%@\" couldn't be read, so its chapters would be missing. Try again." = "フォルダ「%@」を読み取れなかったため、その章が欠けてしまいます。もう一度お試しください。";

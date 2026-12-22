@@ -4789,3 +4789,5 @@
 "Increase" = "增大";
 "Select a color to change it. Press and hold one to remove it." = "选择一个颜色可更换它，按住可删除。";
 "Light Theme" = "浅色主题";
+"This folder holds more than %lld folders, so its chapters can't all be listed. Open a subfolder of it instead." = "这个文件夹里有超过 %lld 个文件夹，无法列出全部章节。请改为打开它的子文件夹。";
+"The folder \"%@\" couldn't be read, so its chapters would be missing. Try again." = "文件夹“%@”无法读取，其中的章节会缺失。请重试。";
