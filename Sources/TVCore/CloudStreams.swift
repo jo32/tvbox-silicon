@@ -18,9 +18,13 @@ public enum CloudStreams {
         public let name: String
         /// Headers made afresh for every request, for a server that signs each one with the time (飞牛影视's `Authx`).
         public let freshHeaders: (@Sendable (URL) -> [String: String])?
+        /// Connections the drive serves at once across all its links, when it refuses more with 403 (115 serves
+        /// two). Readers that open many links at once — a comic library's covers — queue behind this.
+        public let maxConnections: Int?
         public init(url: URL, headers: [String: String], length: Int, name: String,
-                    freshHeaders: (@Sendable (URL) -> [String: String])? = nil) {
+                    freshHeaders: (@Sendable (URL) -> [String: String])? = nil, maxConnections: Int? = nil) {
             self.url = url; self.headers = headers; self.length = length; self.name = name; self.freshHeaders = freshHeaders
+            self.maxConnections = maxConnections
         }
     }
 
