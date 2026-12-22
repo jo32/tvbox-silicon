@@ -203,9 +203,14 @@ struct MangaSourcesView: View {
         .onAppear { store.reloadSources() }
         // The copying picker, as every other import uses: in a sideloaded app run inside another one
         // (LiveContainer) the plain picker greys local files out, or Open does nothing (#3608, #3683).
-        .copyingFileImporter(isPresented: $importingFile, allowedContentTypes: [.javaScript, .plainText, .data],
+        .copyingFileImporter(isPresented: $importingFile, allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data],
                              allowsMultipleSelection: true) { result in
-            if case .success(let files) = result, !files.isEmpty { installFiles(files) }
+            switch result {
+            case .success(let files) where !files.isEmpty: installFiles(files)
+            case .success: message = L10n.text("Import failed: %@", L10n.text("No file was handed over."))
+            case .failure(let error as CocoaError) where error.code == .userCancelled: break
+            case .failure(let error): message = L10n.text("Import failed: %@", error.localizedDescription)
+            }
         }
     }
     #endif
@@ -243,16 +248,17 @@ struct MangaSourcesView: View {
         Task {
             defer { working = false }
             var installed = 0
-            var failure: String?
+            var failures: [String] = []
             for file in files {
                 do {
                     let code = try String(contentsOf: file, encoding: .utf8)
-                    try await MangaSources.shared.install(code: code, origin: nil)
+                    try await MangaSources.shared.install(code: code, origin: nil, fileName: file.lastPathComponent)
                     installed += 1
-                } catch { failure = error.mangaMessage }
+                } catch { failures.append("\(file.lastPathComponent): \(error.mangaMessage)") }
             }
             store.reloadSources()
-            message = failure ?? (installed > 0 ? L10n.text("Installed.") : nil)
+            message = failures.isEmpty ? (installed > 0 ? L10n.text("Installed.") : nil)
+                : failures.joined(separator: "\n")
         }
     }
 

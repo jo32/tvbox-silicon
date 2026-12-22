@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "테스트 JAR을 찾을 수 없습니다.";
 "Imported sources: %lld · Live playlists: %lld" = "가져온 소스: %lld · 라이브 재생목록: %lld";
 "Import failed: %@" = "가져오기 실패: %@";
+"No file was handed over." = "파일이 전달되지 않았습니다.";
 "No Sources Yet" = "아직 소스 없음";
 "Add a TVBox subscription in Settings." = "설정에서 TVBox 구독을 추가하세요.";
 "Find a source" = "소스 찾기";

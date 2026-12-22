@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "未找到测试 JAR。";
 "Imported sources: %lld · Live playlists: %lld" = "已导入点播源：%lld 个 · 直播列表：%lld 个";
 "Import failed: %@" = "导入失败：%@";
+"No file was handed over." = "没有收到文件。";
 "No Sources Yet" = "尚未导入点播源";
 "Add a TVBox subscription in Settings." = "在设置中添加 TVBox 订阅。";
 "Find a source" = "查找订阅中的站点";

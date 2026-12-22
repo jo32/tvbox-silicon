@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "テスト JAR が見つかりません。";
 "Imported sources: %lld · Live playlists: %lld" = "読み込んだソース：%lld · ライブ再生リスト：%lld";
 "Import failed: %@" = "読み込み失敗：%@";
+"No file was handed over." = "ファイルが渡されませんでした。";
 "No Sources Yet" = "ソースはまだありません";
 "Add a TVBox subscription in Settings." = "設定で TVBox 配信設定を追加してください。";
 "Find a source" = "ソースを検索";

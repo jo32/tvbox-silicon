@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "The test JAR could not be found.";
 "Imported sources: %lld · Live playlists: %lld" = "Imported sources: %lld · Live playlists: %lld";
 "Import failed: %@" = "Import failed: %@";
+"No file was handed over." = "No file was handed over.";
 "No Sources Yet" = "No Sources Yet";
 "Add a TVBox subscription in Settings." = "Add a TVBox subscription in Settings.";
 "Find a source" = "Find a source";
