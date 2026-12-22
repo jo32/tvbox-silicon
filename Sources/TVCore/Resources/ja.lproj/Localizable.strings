@@ -4838,3 +4838,15 @@
 "Cover Turn" = "カバーめくり";
 "Ripple Turn" = "波紋めくり";
 "Ink Turn" = "水墨めくり";
+"Or choose an Excel workbook (.xlsx), a CSV table or a text file with the list. Each row's first columns are the song and its artist." = "またはリストの入った Excel ワークブック（.xlsx）、CSV 表、テキストファイルを選べます。各行の先頭の列は曲名とアーティストです。";
+"No songs were found in this file. The first columns of each row should be the song and its artist." = "このファイルに曲が見つかりませんでした。各行の先頭の列は曲名とアーティストにしてください。";
+"This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list." = "このファイルを読み取れませんでした。Excel ワークブック（.xlsx）、CSV または TSV 表、テキストリストを選んでください。";
+// Import Playlist: a songs file sent over the local network (#8533).
+"Send a Songs File" = "楽曲ファイルを送信";
+"Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list of songs. Nothing is imported until you confirm it on the screen." = "曲のリストを保存した Excel ワークブック（.xlsx）、CSV または TSV 表、テキストファイルを選んでください。画面で確認するまで、何もインポートされません。";
+"Songs file" = "楽曲ファイル";
+"Choose a file first." = "先にファイルを選んでください。";
+"Send a File from Another Device" = "ほかのデバイスからファイルを送る";
+"Importing %lld songs." = "%lld 曲をインポートしています。";
+"Use This File" = "このファイルを使う";
+"Don't Use" = "使わない";

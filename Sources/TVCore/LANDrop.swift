@@ -31,6 +31,8 @@ public enum LANDrop {
     /// (Copy from iPhone or iPad).
     public enum Purpose: Sendable, Equatable {
         case subscription, backup
+        /// A browser picks a songs file on another device, for Import Playlist (#8533).
+        case songsFile
     }
 
     /// A request body larger than this is refused unread: a form with three addresses is a few kilobytes.
@@ -38,6 +40,9 @@ public enum LANDrop {
     /// A backup sent to `/<code>/backup` may be this large; no other path takes more than `bodyLimit`, so a wrong code
     /// never gets a large body read.
     public static let backupLimit = 32 * 1024 * 1024
+    /// A songs file sent to `/<code>` may be this large; a workbook of ten thousand songs compresses to a few hundred
+    /// kilobytes, so this is generous without inviting abuse.
+    public static let songsFileLimit = 16 * 1024 * 1024
     static let headerLimit = 16 * 1024
     /// One field's text is cut here.
     static let fieldLimit = 8 * 1024
@@ -123,6 +128,58 @@ public enum LANDrop {
         return address.isEmpty ? nil : Submission(address: address, name: field("name"), guide: field("guide"))
     }
 
+    /// A multipart/form-data body, as a browser sends a chosen file: the first part with a filename, as its field
+    /// name, filename and bytes. Filenames with a semicolon or the RFC 5987 `filename*` form aren't read apart — a
+    /// file that unusual simply doesn't arrive, and the picker can rename it.
+    public static func multipart(_ body: Data, contentType: String) -> (field: String, filename: String, data: Data)? {
+        guard contentType.lowercased().hasPrefix("multipart/form-data"),
+              let marker = contentType.range(of: "boundary=", options: .caseInsensitive) else { return nil }
+        var boundary = String(contentType[marker.upperBound...])
+        if let semicolon = boundary.firstIndex(of: ";") { boundary = String(boundary[..<semicolon]) }
+        boundary = boundary.trimmingCharacters(in: .whitespaces)
+        if boundary.count > 2, boundary.hasPrefix("\""), boundary.hasSuffix("\"") { boundary = String(boundary.dropFirst().dropLast()) }
+        guard !boundary.isEmpty else { return nil }
+        let delimiter = Data("--\(boundary)".utf8)
+        var cursor = body.startIndex
+        while let found = body.range(of: delimiter, in: cursor..<body.endIndex) {
+            var position = found.upperBound
+            // After the closing delimiter come two hyphens; anything else starts a part.
+            guard position < body.endIndex, body[position] != UInt8(ascii: "-") else { return nil }
+            guard body[position...].starts(with: Data("\r\n".utf8)) else { return nil }
+            position = body.index(position, offsetBy: 2)
+            guard let headerEnd = body.range(of: Data("\r\n\r\n".utf8), in: position..<body.endIndex),
+                  let next = body.range(of: delimiter, in: headerEnd.upperBound..<body.endIndex) else { return nil }
+            // The content ends at the line break before the next delimiter.
+            let contentEnd = body.index(next.lowerBound, offsetBy: -2)
+            guard contentEnd >= headerEnd.upperBound else { return nil }
+            let headers = String(decoding: body[position..<headerEnd.lowerBound], as: UTF8.self)
+            let content = Data(body[headerEnd.upperBound..<contentEnd])
+            if let part = disposition(headers), let filename = part.filename, !filename.isEmpty {
+                return (part.field, filename, content)
+            }
+            cursor = next.lowerBound
+        }
+        return nil
+    }
+
+    /// The `Content-Disposition` line of one part: its field name, and its filename when it is a file.
+    private static func disposition(_ headers: String) -> (field: String, filename: String?)? {
+        for line in headers.components(separatedBy: "\r\n") {
+            guard line.lowercased().hasPrefix("content-disposition:") else { continue }
+            var field = "", filename: String?
+            for piece in line.dropFirst("content-disposition:".count).components(separatedBy: ";") {
+                let pair = piece.trimmingCharacters(in: .whitespaces).split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+                guard pair.count == 2 else { continue }
+                var value = String(pair[1]).trimmingCharacters(in: .whitespaces)
+                if value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") { value = String(value.dropFirst().dropLast()) }
+                if pair[0] == "name" { field = value }
+                if pair[0] == "filename" { filename = value }
+            }
+            return (field, filename)
+        }
+        return nil
+    }
+
     /// Compares every digit, so the time taken says nothing about how many were right.
     static func matches(_ given: some StringProtocol, _ code: String) -> Bool {
         let given = Array(given.utf8), code = Array(code.utf8)
@@ -196,6 +253,8 @@ public enum LANDrop {
         /// A backup sent from Yingxia on another device, to restore once the viewer chooses how, with its sign-ins sealed
         /// for this screen when it sent any (`SignInTransfer`).
         case backup(BackupDocument, sealed: String?)
+        /// A songs file a browser uploaded for Import Playlist (#8533): its filename and bytes.
+        case file(name: String, data: Data)
         case wrongCode
     }
 
@@ -216,6 +275,7 @@ public enum LANDrop {
             return (.html(404, Page.code(wrong: guess, language: language)), guess ? .wrongCode : nil)
         }
         if purpose == .backup { return respondBackup(to: request, parts: parts, code: code, status: status, language: language) }
+        if purpose == .songsFile { return respondSongsFile(to: request, parts: parts, code: code, status: status, language: language) }
         switch (parts.count, request.method) {
         case (1, "POST"):
             let type = request.headers["content-type"]?.lowercased() ?? ""
@@ -246,6 +306,25 @@ public enum LANDrop {
             guard type.hasPrefix("application/json") else { return (.plain(415), nil) }
             guard let document = try? BackupDocument.decode(request.body) else { return (.plain(400), nil) }
             return (.plain(200), .backup(document, sealed: SignInTransfer.sealed(in: request.body)))
+        default: return (.plain(404), nil)
+        }
+    }
+
+    /// Import Playlist's file drop (#8533): the page is one file picker. What comes is read as a songs file on the
+    /// screen, which confirms it before anything is imported; the browser sees the same status page as a pasted address.
+    static func respondSongsFile(to request: Request, parts: [Substring], code: String, status: Status, language: String) -> (Response, Event?) {
+        switch (parts.count, request.method) {
+        case (1, "GET"), (1, "HEAD"):
+            return (.html(200, Page.songsForm(code: code, language: language)), nil)
+        case (1, "POST"):
+            let type = request.headers["content-type"] ?? ""
+            guard let part = multipart(request.body, contentType: type) else {
+                return (.html(400, Page.songsForm(code: code, error: L10n.text("Choose a file first.", language: language), language: language)), nil)
+            }
+            return (.redirect("/\(code)/status"), .file(name: part.filename, data: part.data))
+        case (2, _) where parts[1] == "status" && request.method != "POST":
+            if status == .idle { return (.redirect("/" + code), nil) }
+            return (.html(200, Page.status(code: code, status: status, language: language)), nil)
         default: return (.plain(404), nil)
         }
     }
@@ -308,6 +387,17 @@ public enum LANDrop {
             <label>\(escape(L10n.text("Subscription or live playlist URL", language: l)))<textarea name="address" rows="3" required \(address)>\(value("address"))</textarea></label>
             <label>\(escape(L10n.text("Name (optional)", language: l)))<input name="name" value="\(value("name"))"></label>
             <label>\(escape(L10n.text("Program guide (EPG) URL (optional)", language: l)))<input name="guide" value="\(value("guide"))" \(address)></label>
+            <button type="submit">\(escape(L10n.text("Send", language: l)))</button></form>
+            """)
+        }
+
+        /// Import Playlist's file drop (#8533): one file picker, no scripts, as every page here.
+        static func songsForm(code: String, error: String? = nil, language l: String) -> String {
+            document(language: l, refresh: false, title: L10n.text("Send a Songs File", language: l), """
+            <p>\(escape(L10n.text("Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list of songs. Nothing is imported until you confirm it on the screen.", language: l)))</p>
+            \(error.map { "<p class=\"error\">\(escape($0))</p>" } ?? "")
+            <form method="post" action="/\(code)" enctype="multipart/form-data" autocomplete="off">
+            <label>\(escape(L10n.text("Songs file", language: l)))<input type="file" name="file" accept=".xlsx,.csv,.tsv,.txt" required></label>
             <button type="submit">\(escape(L10n.text("Send", language: l)))</button></form>
             """)
         }
@@ -387,6 +477,7 @@ public final class LANDropServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "tvbox.lan-drop")
     private let onSubmit: @Sendable (LANDrop.Submission) -> Void
     private let onBackup: (@Sendable (BackupDocument, String?) -> Void)?
+    private let onFile: (@Sendable (String, Data) -> Void)?
     private let onStop: @Sendable (Stop) -> Void
     private var listener: NWListener?
     private var status = LANDrop.Status.idle
@@ -397,7 +488,7 @@ public final class LANDropServer: @unchecked Sendable {
     public init(code: String = LANDrop.newCode(), lifetime: TimeInterval = LANDrop.lifetime,
                 onSubmit: @escaping @Sendable (LANDrop.Submission) -> Void, onStop: @escaping @Sendable (Stop) -> Void) {
         self.code = code; self.lifetime = lifetime; self.onSubmit = onSubmit; self.onStop = onStop
-        purpose = .subscription; onBackup = nil
+        purpose = .subscription; onBackup = nil; onFile = nil
     }
 
     /// A server that takes one backup from Yingxia on another device (Copy from iPhone or iPad); `onBackup` is called on
@@ -405,7 +496,15 @@ public final class LANDropServer: @unchecked Sendable {
     public init(code: String = LANDrop.newCode(), lifetime: TimeInterval = LANDrop.lifetime,
                 onBackup: @escaping @Sendable (BackupDocument, String?) -> Void, onStop: @escaping @Sendable (Stop) -> Void) {
         self.code = code; self.lifetime = lifetime; self.onBackup = onBackup; self.onStop = onStop
-        purpose = .backup; onSubmit = { _ in }
+        purpose = .backup; onSubmit = { _ in }; onFile = nil
+    }
+
+    /// A server that takes songs files for Import Playlist (#8533); `onFile` is called on the server's own queue with
+    /// each upload's filename and bytes.
+    public init(code: String = LANDrop.newCode(), lifetime: TimeInterval = LANDrop.lifetime,
+                onFile: @escaping @Sendable (String, Data) -> Void, onStop: @escaping @Sendable (Stop) -> Void) {
+        self.code = code; self.lifetime = lifetime; self.onFile = onFile; self.onStop = onStop
+        purpose = .songsFile; onSubmit = { _ in }; onBackup = nil
     }
 
     /// Starts listening and returns the port.
@@ -458,7 +557,7 @@ public final class LANDropServer: @unchecked Sendable {
         }
         connection.start(queue: queue)
         // A connection that never finishes its request is dropped; a backup of several megabytes gets longer.
-        queue.asyncAfter(deadline: .now() + (purpose == .backup ? 120 : 15)) { connection.cancel() }
+        queue.asyncAfter(deadline: .now() + (purpose == .subscription ? 15 : 120)) { connection.cancel() }
         receive(connection, buffer: Buffer())
     }
 
@@ -467,7 +566,9 @@ public final class LANDropServer: @unchecked Sendable {
 
     /// The largest body a path may send: only a backup's upload is larger than a form.
     private func limit(_ path: Substring) -> Int {
-        purpose == .backup && path == "/\(code)/backup" ? LANDrop.backupLimit : LANDrop.bodyLimit
+        if purpose == .backup && path == "/\(code)/backup" { return LANDrop.backupLimit }
+        if purpose == .songsFile && path == "/\(code)" { return LANDrop.songsFileLimit }
+        return LANDrop.bodyLimit
     }
 
     private func receive(_ connection: NWConnection, buffer: Buffer) {
@@ -496,6 +597,10 @@ public final class LANDropServer: @unchecked Sendable {
             status = .waiting
             Diagnostics.shared.record(.info, "lan-drop", "received a backup bytes=\(request.body.count) version=\(document.version) signIns=\(sealed != nil)")
             onBackup?(document, sealed)
+        case .file(let name, let data):
+            status = .waiting
+            Diagnostics.shared.record(.info, "lan-drop", "received a songs file bytes=\(data.count)")
+            onFile?(name, data)
         case .wrongCode:
             wrongCodes += 1
             tooMany = wrongCodes >= LANDrop.wrongCodeLimit
