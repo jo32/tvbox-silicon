@@ -493,10 +493,14 @@ struct MangaRepositoryView: View {
 
     private func install(_ entry: MangaRepositoryEntry) {
         busy.insert(entry.id); errors[entry.id] = nil
+        // The profile this install was asked for, as Add by Address captures it (#8333): switching
+        // profile while it downloads must not land the source in the new one.
+        let profile = MangaSources.shared.root
         Task {
             defer { busy.remove(entry.id) }
-            do { try await store.install(entry) }
-            catch { errors[entry.id] = error.mangaMessage }
+            do { try await store.install(entry, profile: profile) }
+            catch is CancellationError {
+            } catch { errors[entry.id] = error.mangaMessage }
         }
     }
 
@@ -504,13 +508,19 @@ struct MangaRepositoryView: View {
     private var missing: [MangaRepositoryEntry] { shown.filter { $0.installable && !isInstalled($0) } }
 
     /// Installs `missing` one after another, so a list of dozens doesn't open dozens of downloads at once.
+    /// The whole run belongs to the profile it was started in (#8333): switching profile part-way stops
+    /// it quietly instead of installing the rest into the new profile.
     private func installAll() {
         let pending = missing
+        let profile = MangaSources.shared.root
         busy.formUnion(pending.map(\.id))
         Task {
+            defer { busy.subtract(pending.map(\.id)) }
             for entry in pending {
                 errors[entry.id] = nil
-                do { try await store.install(entry) } catch { errors[entry.id] = error.mangaMessage }
+                do { try await store.install(entry, profile: profile) }
+                catch is CancellationError { break }
+                catch { errors[entry.id] = error.mangaMessage }
                 busy.remove(entry.id)
             }
         }

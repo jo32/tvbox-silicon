@@ -410,8 +410,8 @@ import TVCore
         try await MangaSources.shared.install(from: address, profile: profile)
         reloadSources()
     }
-    func install(_ entry: MangaRepositoryEntry) async throws {
-        try await MangaSources.shared.install(from: entry.address, entry: entry)
+    func install(_ entry: MangaRepositoryEntry, profile: URL? = nil) async throws {
+        try await MangaSources.shared.install(from: entry.address, entry: entry, profile: profile)
         reloadSources()
     }
     func remove(_ key: String) async {
