@@ -89,5 +89,15 @@ final class PlayerControlsUITests: XCTestCase {
         picture.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
         wait("the controls show again") { play.isHittable }
     }
+
+    /// What lies under the controls and isn't theirs keeps its buttons, with the controls up.
+    @MainActor func testButtonUnderTheControls() {
+        let app = launch(["-qaPlayerControls", "1", "-qaSkipTimes", "60,0"])
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 15))
+        XCTAssertGreaterThan(position(app), 50)
+        undo.tap()
+        wait("Undo goes back to the intro") { self.position(app) < 40 }
+    }
 }
 #endif

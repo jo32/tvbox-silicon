@@ -1,5 +1,6 @@
 #!/bin/bash
 # Touches the iPhone player's UIKit controls in a simulator of its own, made here and deleted after.
+# SIM=<udid> uses that throwaway simulator instead and keeps it; TEST=<name> runs one test, TIMES=<n> repeats it.
 # Usage: Scripts/test-player-ui.sh <TVBox-iOS.app built for the simulator> [runtime, e.g. iOS-26-0] [device type, e.g. iPhone-17]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,8 +13,13 @@ if lsof -tiTCP:$PORT -sTCP:LISTEN >/dev/null; then echo "Port $PORT is in use." 
   -t 600 -c:v libx264 -preset ultrafast -g 10 -pix_fmt yuv420p -c:a aac -movflags +faststart "$OUT/clip.mp4"
 python3 Scripts/qa-server.py --port $PORT --media "$OUT/clip.mp4" > "$OUT/server.log" 2>&1 &
 SERVER=$!
-SIM=$(xcrun simctl create "Player UI test" "com.apple.CoreSimulator.SimDeviceType.$DEVICE" "com.apple.CoreSimulator.SimRuntime.$RUNTIME")
-trap 'kill "$SERVER" 2>/dev/null || true; xcrun simctl shutdown "$SIM" 2>/dev/null || true; xcrun simctl delete "$SIM" 2>/dev/null || true' EXIT
+KEEP="${SIM:-}"
+[ -n "$KEEP" ] || SIM=$(xcrun simctl create "Player UI test" "com.apple.CoreSimulator.SimDeviceType.$DEVICE" "com.apple.CoreSimulator.SimRuntime.$RUNTIME")
+finish() {
+  kill "$SERVER" 2>/dev/null || true
+  [ -n "$KEEP" ] || { xcrun simctl shutdown "$SIM" 2>/dev/null || true; xcrun simctl delete "$SIM" 2>/dev/null || true; }
+}
+trap finish EXIT
 cp UITests/PlayerControlsUITests.swift "$OUT/tests/"
 BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
 cat > "$OUT/project.yml" <<YAML
@@ -46,4 +52,4 @@ xcrun simctl bootstatus "$SIM" -b >/dev/null
 xcrun simctl install "$SIM" "$APP"
 rm -rf "$OUT/result.xcresult"
 xcodebuild -project "$OUT/PlayerUI.xcodeproj" -scheme PlayerUITests -destination "id=$SIM" -derivedDataPath "$OUT/DerivedData" \
-  -resultBundlePath "$OUT/result.xcresult" test 2>&1 | tee "$OUT/test.log" | grep -E "Test Case|error:|\*\* TEST"
+  -resultBundlePath "$OUT/result.xcresult" ${TEST:+-only-testing:PlayerUITests/PlayerControlsUITests/$TEST} ${TIMES:+-test-iterations $TIMES} test 2>&1 | tee "$OUT/test.log" | grep -E "Test Case|error:|\*\* TEST"

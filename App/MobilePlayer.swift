@@ -214,7 +214,12 @@ struct MobilePlayerView: View {
     /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454): coming
     /// back plays on, as the viewer left it.
     @State private var pausedWhenLeft = false
-    @State private var level: (volume: Bool, start: Double, value: Double)?
+    /// Kept out of this view's own state: a slide changes it at every step, and only its label redraws then.
+    @State private var levels = PlayerLevel()
+    private var level: PlayerLevel.Reading? {
+        get { levels.reading }
+        nonmutating set { levels.reading = newValue }
+    }
     @State private var leveling = false
     @State private var levelTask: Task<Void, Never>?
     /// The system's volume slider, on screen only around a slide, which keeps the system's own volume overlay away.
@@ -640,7 +645,7 @@ struct MobilePlayerView: View {
             mountsVolume = true
             systemVolume.set(value)
             session.player.isMuted = false
-            level = (true, current, value)
+            level = .init(volume: true, start: current, value: value)
             hideChrome()
             levelTask?.cancel()
             levelTask = Task {
@@ -898,7 +903,7 @@ struct MobilePlayerView: View {
             if !volume, brightnessBefore == nil { brightnessBefore = screen?.brightness }
             levelTask?.cancel()
             if volume { mountsVolume = true }
-            level = (volume, start, start)
+            level = .init(volume: volume, start: start, value: start)
             leveling = true
             hideChrome()
         case .moved(let moved, let size, let velocity):
@@ -936,34 +941,7 @@ struct MobilePlayerView: View {
         }
     }
 
-    /// The brightness or the volume a slide up or down sets: an upright bar at the edge of the picture, across from the
-    /// side being slid, so the finger doing it doesn't cover it (#7864): the volume (slid on the right) on the left, the
-    /// brightness on the right. Across the middle of the picture it covered what was being watched, and lingered there
-    /// after the slide (#3046, #2843).
-    @ViewBuilder private var levelLabel: some View {
-        if let level {
-            let length: CGFloat = inline ? 64 : 120
-            VStack(spacing: inline ? 8 : 12) {
-                Capsule().fill(.white.opacity(0.3)).frame(width: 6, height: length)
-                    .overlay(alignment: .bottom) { Capsule().fill(.white).frame(width: 6, height: length * level.value) }
-                Image(systemName: level.volume ? (level.value <= 0 ? "speaker.slash.fill" : "speaker.wave.2.fill") : "sun.max.fill")
-                    .frame(width: 26, height: 22)
-            }
-            .font(inline ? .subheadline.weight(.semibold) : .headline)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 8).padding(.top, inline ? 12 : 16).padding(.bottom, inline ? 8 : 12)
-            .playerSurface(.regular, in: Capsule(), backed: true)
-            .environment(\.colorScheme, .dark)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L10n.text(level.volume ? "Volume" : "Brightness"))
-            .accessibilityValue(Text(level.value, format: .percent.precision(.fractionLength(0))))
-            .accessibilityIdentifier("player.level")
-            .padding(level.volume ? .leading : .trailing, inline ? 12 : 24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .leading : .trailing)
-            .allowsHitTesting(false)
-            .transition(.opacity)
-        }
-    }
+    private var levelLabel: some View { PlayerLevelLabel(levels: levels, inline: inline) }
 
     private struct EpisodeFailure: Equatable {
         var name: String
@@ -1338,7 +1316,7 @@ struct MobilePlayerView: View {
                      playOn: leaf(PlayOnButton(channel: channel, session: session, browser: tvBrowser) { receiver in
                          session.pausePlayback()
                          playingOn = receiver
-                     }),
+                     }.simultaneousGesture(TapGesture().onEnded { keepChrome() })),
                      logo: leaf(PlayerTitleLogo(channel: channel, compact: upright)),
                      tags: leaf(PlaybackBadges(session: session, active: chromeVisible) {
                          withAnimation(.smooth(duration: 0.25)) { showsPlaybackInfo.toggle() }
@@ -1449,6 +1427,46 @@ struct MobilePlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
         .playerBleed(!inline)
+    }
+}
+
+/// The brightness or the volume being set.
+@MainActor @Observable final class PlayerLevel {
+    struct Reading: Equatable { var volume: Bool, start: Double, value: Double }
+    var reading: Reading?
+}
+
+/// The brightness or the volume a slide up or down sets: an upright bar at the edge of the picture, across from the
+/// side being slid, so the finger doing it doesn't cover it (#7864): the volume (slid on the right) on the left, the
+/// brightness on the right. Across the middle of the picture it covered what was being watched, and lingered there
+/// after the slide (#3046, #2843).
+private struct PlayerLevelLabel: View {
+    let levels: PlayerLevel
+    let inline: Bool
+
+    var body: some View {
+        if let level = levels.reading {
+            let length: CGFloat = inline ? 64 : 120
+            VStack(spacing: inline ? 8 : 12) {
+                Capsule().fill(.white.opacity(0.3)).frame(width: 6, height: length)
+                    .overlay(alignment: .bottom) { Capsule().fill(.white).frame(width: 6, height: length * level.value) }
+                Image(systemName: level.volume ? (level.value <= 0 ? "speaker.slash.fill" : "speaker.wave.2.fill") : "sun.max.fill")
+                    .frame(width: 26, height: 22)
+            }
+            .font(inline ? .subheadline.weight(.semibold) : .headline)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8).padding(.top, inline ? 12 : 16).padding(.bottom, inline ? 8 : 12)
+            .playerSurface(.regular, in: Capsule(), backed: true)
+            .environment(\.colorScheme, .dark)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.text(level.volume ? "Volume" : "Brightness"))
+            .accessibilityValue(Text(level.value, format: .percent.precision(.fractionLength(0))))
+            .accessibilityIdentifier("player.level")
+            .padding(level.volume ? .leading : .trailing, inline ? 12 : 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: level.volume ? .leading : .trailing)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
     }
 }
 
@@ -2017,7 +2035,8 @@ struct PlayerCircleStyle: ButtonStyle {
 /// SwiftUI mark over the hidden picker drew nothing on iPhones, only the picker's own faint mark (#2466).
 final class AirPlayMarkView: UIView {
     private let picker = AVRoutePickerView()
-    private let mark = UIImageView(image: UIImage(systemName: "airplay.video",
+    // Its name before iOS 18; as "airplay.video" the button was blank on iOS 17.
+    private let mark = UIImageView(image: UIImage(systemName: "airplayvideo",
                                                   withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)))
     /// As `ChromeButtonStyle` in a button group: a faint circle while pressed.
     private let pressed = UIView()

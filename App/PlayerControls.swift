@@ -244,10 +244,8 @@ private final class PlayerButton: UIButton {
         }
     }
 
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        if case .bar(let reach) = look { return bounds.insetBy(dx: -reach, dy: -reach).contains(point) }
-        return super.point(inside: point, with: event)
-    }
+    var reach: CGFloat { if case .bar(let reach) = look { reach } else { 0 } }
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -reach, dy: -reach).contains(point) }
 }
 
 /// Buttons in one capsule. The glass lies behind them, not around: a menu opens from its own button (#4883, #5829).
@@ -304,6 +302,22 @@ private final class PassthroughView: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         return hit === self ? nil : hit
+    }
+}
+
+/// The root of the controls. Before iOS 26 SwiftUI's own host of a UIKit view keeps every touch its view doesn't want, so a
+/// tap on the picture never reached it: such a touch goes to whatever would have it if the controls weren't there.
+private final class ControlsRootView: UIView {
+    private var asking = false
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        guard hit === self else { return hit }
+        if #available(iOS 26, *) { return nil }
+        guard !asking, let host = superview, let under = host.superview, host.isUserInteractionEnabled else { return nil }
+        asking = true
+        host.isUserInteractionEnabled = false
+        defer { host.isUserInteractionEnabled = true; asking = false }
+        return under.hitTest(convert(point, to: under), with: event)
     }
 }
 
@@ -373,7 +387,7 @@ final class PlayerControlsController: UIViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func loadView() {
-        view = PassthroughView()
+        view = ControlsRootView()
         view.backgroundColor = .clear
         view.overrideUserInterfaceStyle = .dark
         chrome.autoresizingMask = [.flexibleWidth, .flexibleHeight]
