@@ -92,9 +92,9 @@ struct SearchSourcesEditor: View {
             case .choices(let lane): SearchWidthTVChoices(lane: lane) { widthPage = .lanes }
             }
         }
-        .padding(.leading, 64)
-        .padding(.trailing, 24)
-        .frame(width: 1240, height: 800)
+        // The whole screen: a 1240 × 800 card in the middle of it left a third of the TV empty and the rows small (owner, 12-22).
+        .padding(.horizontal, Layout.gutter)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .screenBackdrop()
         .onExitCommand {
             switch widthPage {
@@ -114,13 +114,15 @@ struct SearchSourcesEditor: View {
         #endif
     }
 
+    /// The page's name, its note and how many sources it asks across the top; the rule and Simultaneous Searches under it;
+    /// then each group, its sources two to a line.
     private var tvSources: some View {
         let groups = groups
         let all = unique(groups)
-        return SearchTVColumns {
+        return ScrollView {
+          VStack(alignment: .leading, spacing: 48) {
             tvSummary(on: all.count(where: included), total: all.count)
-        } rows: {
-            VStack(alignment: .leading, spacing: 4) {
+            TVSettingsColumns {
                 ForEach(SearchSources.Mode.allCases, id: \.self) { mode in
                     Button { setMode(mode, groups) } label: {
                         TVSettingsRowLabel(title: title(mode), detail: note(mode)) {
@@ -131,34 +133,47 @@ struct SearchSourcesEditor: View {
                     .focused($tvFocus, equals: .rule(mode))
                     .accessibilityAddTraits(scope.mode == mode ? [.isSelected] : [])
                 }
+                // How the search asks them, a step away rather than under every source (#6285).
+                SearchWidthTVEntry { lastLane = nil; widthPage = .lanes }
+                    .focused($tvFocus, equals: .widths)
             }
             ForEach(groups) { group in tvGroup(group) }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .glassRowInsets()
+          .padding(.top, 20).padding(.bottom, 60)
         }
+        .scrollClipDisabled()
+        .tvFocusSection()
         // The first rule, as before Simultaneous Searches joined the left column; its row again on the way back from it.
         .defaultFocus($tvFocus, returnsToWidths ? .widths : .rule(SearchSources.Mode.allCases[0]))
         .onAppear { if returnsToWidths { Task { @MainActor in tvFocus = .widths; returnsToWidths = false } } }
     }
 
     private func tvSummary(on: Int, total: Int) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            SearchTVHeading(symbol: "checklist", title: L10n.text("Sources to Search"),
-                            note: L10n.text("Ticked sources are searched. Hidden sources are never searched."), titleLines: 1)
-            Text(L10n.text("Searching %@ of %@ sources", "\(on)", "\(total)"))
-                .font(.system(size: 26, weight: .semibold)).monospacedDigit()
-                .padding(.top, 14)
-            if scope.isLimited {
-                Button(L10n.text("Search Every Source")) { scope.reset() }
-                    .font(.system(size: 24, weight: .medium))
-                    .glassPill()
-                    .padding(.top, 6)
+        HStack(alignment: .center, spacing: 28) {
+            Image(systemName: "checklist").font(.system(size: 46, weight: .medium)).foregroundStyle(.secondary)
+                .frame(width: 104, height: 104)
+                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L10n.text("Sources to Search")).font(.system(size: 48, weight: .bold)).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Text(L10n.text("Ticked sources are searched. Hidden sources are never searched."))
+                    .font(.system(size: 25)).foregroundStyle(.secondary).lineLimit(2)
             }
-            // How the search asks them, a step away rather than under every source (#6285). The row's text lines up
-            // with the column; its glass reaches into the gutter.
-            SearchWidthTVEntry { lastLane = nil; widthPage = .lanes }
-                .focused($tvFocus, equals: .widths)
-                .padding(.leading, -28)
-                .padding(.top, 30)
+            Spacer(minLength: 40)
+            VStack(alignment: .trailing, spacing: 14) {
+                Text(L10n.text("Searching %@ of %@ sources", "\(on)", "\(total)"))
+                    .font(.system(size: 29, weight: .semibold)).monospacedDigit().lineLimit(1)
+                if scope.isLimited {
+                    Button(L10n.text("Search Every Source")) { scope.reset() }
+                        .font(.system(size: 25, weight: .medium))
+                        .glassPill()
+                }
+            }
+            .fixedSize()
         }
+        .padding(.horizontal, 28)
     }
 
     private func tvGroup(_ group: SourceGroup) -> some View {
@@ -177,7 +192,7 @@ struct SearchSourcesEditor: View {
             }
             .padding(.leading, 28)
             .padding(.bottom, 8)
-            ForEach(group.sites) { site in
+            TVSettingsColumns { ForEach(group.sites) { site in
                 let searched = included(site)
                 let label = SourceLabel(site.name)
                 Button { set([site], !searched) } label: {
@@ -193,7 +208,7 @@ struct SearchSourcesEditor: View {
                 .accessibilityValue(L10n.text(searched ? "On" : "Not Searched"))
                 .accessibilityAddTraits(searched ? [.isSelected] : [])
                 .accessibilityIdentifier("search.sources.row." + site.key)
-            }
+            } }
         }
     }
     #else

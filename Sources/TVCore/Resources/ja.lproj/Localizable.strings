@@ -2999,6 +2999,7 @@
 "Change the script “%@”?" = "スクリプト「%@」を変更しますか？";
 
 "Press Again to Clear" = "もう一度押すと消去";
+"Press Again to Remove" = "もう一度押すと削除";
 "Couldn’t play “%@”." = "「%@」を再生できませんでした。";
 "Looking in Discover…" = "「見つける」を探しています…";
 "Looked in Discover" = "「見つける」を探しました";
@@ -4777,3 +4778,16 @@
 "Rename “%@” to “%@”?" = "「%@」の名前を「%@」に変更しますか？";
 "Remove %@?" = "%@ を削除しますか？";
 "Install %@?" = "%@ をインストールしますか？";
+"Write a Note" = "ひとことを書く";
+"Edit Note" = "ひとことを編集";
+"Search Podcasts" = "ポッドキャストを検索";
+"Books" = "本";
+"Audiobooks" = "オーディオブック";
+"Their chapters are recordings, which play in the music player." = "章は音声で、ミュージックプレーヤーで再生されます。";
+"Asking only the sources in %@" = "「%@」のソースだけに問い合わせ中";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "ここで選んだソースまたはグループだけがこの作品の検索に使われます。「検索するソース」から外れていても使われます。";
+"Groups" = "グループ";
+"Decrease" = "小さく";
+"Increase" = "大きく";
+"Select a color to change it. Press and hold one to remove it." = "色を選ぶと変更できます。長押しで削除します。";
+"Light Theme" = "ライトテーマ";

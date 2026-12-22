@@ -414,6 +414,28 @@ private struct RecommendBackdrop: View {
 }
 
 /// Presses that sink a little, for the page's own buttons.
+#if os(tvOS)
+/// The Recommend page's note on Apple TV: dark glass that lifts and brightens a little when focused, so the white
+/// note stays readable either way.
+private struct RecommendNoteCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Card(configuration: configuration) }
+    private struct Card: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+            configuration.label
+                .padding(22)
+                .glassSurface(focused ? .regular.tint(.white.opacity(0.16)).interactive() : .regular.interactive(), in: shape)
+                .overlay { shape.strokeBorder(.white.opacity(focused ? 0.45 : 0.12), lineWidth: focused ? 2 : 1) }
+                .scaleEffect(configuration.isPressed ? 0.99 : focused ? 1.03 : 1)
+                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 20, y: 12)
+                .animation(.easeOut(duration: 0.18), value: focused)
+        }
+    }
+}
+#endif
+
 private struct RecommendPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -442,6 +464,10 @@ struct RecommendSheet: View {
     /// Counts posts, for the tick's bounce.
     @State private var posted = 0
     @FocusState private var writing: Bool
+    #if os(tvOS)
+    @State private var editingNote = false
+    @State private var draft = ""
+    #endif
 
     private var person: Audience.Person { .me ?? Audience.Person(name: "", avatar: nil) }
     private var link: URL? { saved.map { Audience.shareURL(recommendation: $0.id) } }
@@ -750,28 +776,24 @@ struct RecommendSheet: View {
     // MARK: Apple TV
 
     /// Full screen over the title's art: the title and the note on the left, the card people get on the right. With
-    /// no share sheet on the TV, a posted note shows its link's code to scan with a phone.
+    /// no share sheet on the TV, a posted note shows its link's code to scan with a phone. The note is a glass card
+    /// that opens the keyboard when pressed: a bare text field drew a white platter with the page's white text in it,
+    /// and its ring floated off on its own (owner, 12-22).
     private var page: some View {
         ZStack {
             RecommendBackdrop(image: art.backdrop ?? art.poster)
-            HStack(alignment: .center, spacing: 90) {
-                VStack(alignment: .leading, spacing: 34) {
-                    HStack(alignment: .bottom, spacing: 32) {
-                        poster(width: 170)
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(ContentText.display(item.name)).font(.system(size: 52, weight: .bold, design: .serif)).lineLimit(2)
+            HStack(alignment: .center, spacing: 100) {
+                VStack(alignment: .leading, spacing: 30) {
+                    HStack(alignment: .bottom, spacing: 30) {
+                        poster(width: 150)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(ContentText.display(item.name)).font(.system(size: 48, weight: .bold, design: .serif)).lineLimit(2)
                                 .minimumScaleFactor(0.6)
                             Text(item.cardSubtitle).font(.system(size: 26, weight: .medium)).foregroundStyle(.white.opacity(0.6))
-                            author(size: 52).padding(.top, 10)
+                            author(size: 48).padding(.top, 8)
                         }
                     }
-                    ZStack(alignment: .topTrailing) {
-                        TextField(L10n.text("Why should people watch it?"), text: $note, axis: .vertical)
-                            .font(.system(size: 30, design: .serif)).lineLimit(3...6)
-                            .disabled(loading)
-                            .accessibilityIdentifier("recommend.note")
-                        counter(size: 40).offset(x: 20, y: -56)
-                    }
+                    noteCard
                     if let error {
                         Label(error, systemImage: "exclamationmark.triangle.fill").font(.system(size: 24)).foregroundStyle(.orange)
                     }
@@ -781,47 +803,84 @@ struct RecommendSheet: View {
                                 if busy { ProgressView() } else { Image(systemName: "paperplane.fill") }
                                 Text(recommendTitle)
                             }
-                            .frame(minWidth: 420)
+                            .frame(minWidth: 380)
                         }
-                        .buttonStyle(DiscoverTVActionStyle(height: 86, font: 32))
+                        .buttonStyle(DiscoverTVActionStyle(height: 80, font: 30))
                         .disabled(busy || loading)
                         .accessibilityIdentifier("recommend.post")
                     } else {
-                        doneLine.font(.system(size: 26, weight: .medium))
-                        if let qr = art.qr, let link {
-                            HStack(spacing: 28) {
+                        doneLine.font(.system(size: 25, weight: .medium))
+                        HStack(alignment: .center, spacing: 28) {
+                            if let qr = art.qr, let link {
                                 Image(decorative: qr, scale: 1).resizable().interpolation(.none)
-                                    .frame(width: 180, height: 180).padding(12)
-                                    .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                    .frame(width: 132, height: 132).padding(10)
+                                    .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text(L10n.text("Scan to open")).font(.system(size: 30, weight: .semibold))
+                                    Text(L10n.text("Scan to open")).font(.system(size: 28, weight: .semibold))
                                     Text(verbatim: link.absoluteString.replacingOccurrences(of: "https://", with: ""))
-                                        .font(.system(size: 22, design: .monospaced)).foregroundStyle(.white.opacity(0.6))
+                                        .font(.system(size: 21, design: .monospaced)).foregroundStyle(.white.opacity(0.6))
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                    if let saved {
+                                        Button { Task { await remove(saved) } } label: {
+                                            Label(L10n.text("Remove Recommendation"), systemImage: "trash")
+                                        }
+                                        .buttonStyle(DiscoverTVActionStyle(height: 62, font: 24))
+                                        .disabled(removing)
+                                        .padding(.top, 8)
+                                        .accessibilityIdentifier("recommend.remove")
+                                    }
                                 }
                             }
                         }
-                        if let saved {
-                            Button { Task { await remove(saved) } } label: { Text(L10n.text("Remove Recommendation")) }
-                                .buttonStyle(DiscoverTVActionStyle(height: 70, font: 26))
-                                .disabled(removing)
-                                .accessibilityIdentifier("recommend.remove")
-                        }
                     }
                     Text(L10n.text("Your recommendation shows on your profile, with your name and picture. Anyone with its link can see it."))
-                        .font(.system(size: 22)).foregroundStyle(.white.opacity(0.5))
+                        .font(.system(size: 21)).foregroundStyle(.white.opacity(0.5))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: 860, alignment: .leading)
+                .frame(maxWidth: 820, alignment: .leading)
                 .focusSection()
                 card
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .scaleEffect(1.25)
-                    .frame(width: CardParts.width * 1.25)
+                    .scaleEffect(1.2)
+                    .frame(width: CardParts.width * 1.2)
                     .shadow(color: RecommendLook.glow.opacity(0.35), radius: 60)
                     .accessibilityElement(children: .combine)
             }
-            .padding(.horizontal, 110)
+            .padding(.horizontal, 110).padding(.vertical, 60)
         }
         .ignoresSafeArea()
+        .alert(L10n.text("Why should people watch it?"), isPresented: $editingNote) {
+            TextField(L10n.text("Why should people watch it?"), text: $draft)
+                .textInputAutocapitalization(.sentences)
+            Button(L10n.text("Done")) { note = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit)) }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        }
+    }
+
+    /// The note as a dark glass card in the serif hand of the card people get; pressing it opens the keyboard.
+    private var noteCard: some View {
+        let empty = note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let near = note.count > limit - 40
+        return Button { draft = note; editingNote = true } label: {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(empty ? L10n.text("Why should people watch it?") : note)
+                    .font(.system(size: 32, design: .serif))
+                    .foregroundStyle(empty ? Color.white.opacity(0.45) : Color.white)
+                    .lineLimit(4).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+                HStack {
+                    Label(empty ? L10n.text("Write a Note") : L10n.text("Edit Note"), systemImage: "pencil")
+                        .font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                    Spacer()
+                    Text(verbatim: "\(note.count)/\(limit)").font(.system(size: 22, weight: .medium)).monospacedDigit()
+                        .foregroundStyle(near ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.white.opacity(0.5)))
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+        }
+        .buttonStyle(RecommendNoteCardStyle())
+        .disabled(loading)
+        .accessibilityIdentifier("recommend.note")
     }
     #endif
 

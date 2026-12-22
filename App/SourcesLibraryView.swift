@@ -3255,6 +3255,9 @@ private struct KubaiGlyph: View {
                         .offset(x: -side * CGFloat(frame % Self.columns), y: -side * CGFloat(frame / Self.columns))
                         .frame(width: side, height: side, alignment: .topLeading)
                         .clipped()
+                        // A frame steps, never slides: inside a focus or press animation the strip's offset was
+                        // animated too, so half of one frame and half of the next showed side by side (owner, 12-22).
+                        .transaction { $0.animation = nil }
                         .onChange(of: frame) { _, index in
                             #if os(macOS)
                             if active, index >= Self.held { holding = true; return }
@@ -3266,6 +3269,8 @@ private struct KubaiGlyph: View {
                 Image(name).resizable().interpolation(.high).scaledToFit().frame(width: side, height: side)
             }
         }
+        // The still and the strip swap in place, with no fade or slide of their own.
+        .transaction(value: playing) { $0.animation = nil }
         .onChange(of: active) { _, on in
             if on { play() }
             else if holding { started = Date().addingTimeInterval(-0.5); holding = false }

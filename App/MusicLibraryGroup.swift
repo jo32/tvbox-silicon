@@ -1,7 +1,6 @@
 import SwiftUI
 import TVCore
 
-#if !os(tvOS)
 /// The listener's choice for the My Library group; `.unset` until they fold or open it themselves, so the first-run
 /// default (`startsOpen`) still applies. Stored as a string.
 enum MusicLibraryFold: String {
@@ -68,7 +67,11 @@ struct MusicLibraryItem: Identifiable {
             case .videos: MusicVideosView()
             case .cached: MusicDownloadsView()
             case .server(let id): MusicServerView(serverID: id)
+            #if os(tvOS)
+            case .local: EmptyView()
+            #else
             case .local: MusicLocalView()
+            #endif
             }
         }
     }
@@ -123,14 +126,87 @@ struct MusicLibraryItem: Identifiable {
         for server in own.servers {
             items.append(.init(kind: .server(server.id), title: server.displayName, short: server.displayName, count: nil, detail: server.summary))
         }
+        #if !os(tvOS)
         if own.showsLocal {
             items.append(.init(kind: .local, title: MusicLocalView.title, short: MusicLocalView.title, count: own.scan == nil ? own.localSongs : nil,
                                detail: own.scan.map { L10n.text("Indexing… %lld songs found", $0.found) }))
         }
+        #endif
         return items
     }
 }
 
+#if os(tvOS)
+/// Apple TV's My Library: the iPhone's tiles in one row under the heading, so the places are a swipe apart rather than
+/// a stack of full-width rows to scroll down through (owner, 12-22).
+struct MusicLibraryShelf: View {
+    let items: [MusicLibraryItem]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SectionHeader(title: L10n.text("My Library"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 32) {
+                    ForEach(items) { MusicLibraryTVTile(item: $0) }
+                }
+                .padding(.vertical, 24)
+            }
+            .scrollClipDisabled()
+        }
+        .focusSection()
+    }
+}
+
+/// One place as a tile: the Kubai icon with the count across from it, the name and a second line under them.
+private struct MusicLibraryTVTile: View {
+    let item: MusicLibraryItem
+
+    var body: some View {
+        RouteLink { item.kind.destination } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .top) {
+                    // The TV's rows lead with a white symbol on its colour (Settings' Kubai tiles are not on tvOS).
+                Image(systemName: item.kind.symbol).font(.system(size: 28, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 60, height: 60)
+                    .background(item.kind.tint.gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .accessibilityHidden(true)
+                    Spacer(minLength: 12)
+                    if let count = item.count, count > 0 {
+                        Text(count, format: .number).font(.system(size: 44, weight: .bold)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                }
+                Spacer(minLength: 12)
+                Text(item.title).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(item.detail ?? " ").font(.system(size: 22)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(24)
+            .frame(width: 330, height: 200, alignment: .topLeading)
+        }
+        .buttonStyle(MusicLibraryTVTileStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(item.kind.identifier)
+    }
+}
+
+/// Quiet glass that lifts and brightens when focused, as the Discover page's cards do.
+private struct MusicLibraryTVTileStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Tile(configuration: configuration) }
+    private struct Tile: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+            configuration.label
+                .foregroundStyle(.primary)
+                .glassSurface(focused ? .regular.tint(.white.opacity(0.2)).interactive() : .regular.interactive(), in: shape)
+                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.08 : 1)
+                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 20, y: 14)
+                .animation(.easeOut(duration: 0.18), value: focused)
+        }
+    }
+}
+#else
 /// The Music page's library behind one heading (#7951), so the page opens on music rather than a stack of rows. Folded,
 /// it is the heading over one line of chips, each a quiet Kubai icon, a short name and a count that opens its page;
 /// opened, the chips give way to a grid of tiles, one per place, as Reminders lists its own. Open until the listener has
