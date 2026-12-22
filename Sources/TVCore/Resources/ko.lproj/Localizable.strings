@@ -4799,3 +4799,4 @@
 "Recent Subscriptions" = "최근 사용한 구독";
 "Too many title details were requested from your network today. They load again after %@." = "오늘 이 네트워크에서 작품 정보를 너무 많이 요청했습니다. %@ 이후에 다시 불러올 수 있습니다.";
 "Couldn't load this title's details." = "이 작품의 정보를 불러올 수 없습니다.";
+"The newest %lld show how they're doing. Open an older one to check it." = "최근 %lld개는 처리 상태가 표시됩니다. 이전 피드백은 열면 확인할 수 있습니다.";

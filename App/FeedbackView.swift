@@ -35,7 +35,10 @@ struct FeedbackView: View {
     @State private var error: String?
     @State private var history: [Feedback.Sent] = []
     @State private var statuses: [Int: Feedback.Status] = [:]
-    @State private var checking = false
+    /// The issues being asked about right now.
+    @State private var asking: Set<Int> = []
+    /// Older issues (past `Feedback.checkedAtOpen`) asked about on this visit, when the viewer opened one (#7173).
+    @State private var opened: Set<Int> = []
     @State private var checkFailed = false
     @State private var attachments: [Feedback.Attachment] = []
     @State private var attachLog = true
@@ -144,23 +147,29 @@ struct FeedbackView: View {
                 TVSettingsToggle(title: L10n.text("Include Details"), isOn: $includeDetails)
                 TVSettingsToggle(title: L10n.text("Attach Diagnostic Log"), isOn: $attachLog)
             }
-            if !history.isEmpty {
-                TVSettingsSection(title: L10n.text("Your Feedback"), footer: [detailsNote, latestReply].compactMap { $0 }.joined(separator: "\n\n")) {
-                    ForEach(history) { item in
+            // One section per kind (#7173), each newest first. The chosen issue's section carries its reply and Add Details;
+            // with none chosen, the last section says when replies couldn't be checked.
+            let groups = Feedback.grouped(history)
+            ForEach(groups) { group in
+                let holdsReading = group.items.contains { $0.number == reading }
+                let footed = holdsReading || (reading == nil && group.kind == groups.last?.kind)
+                TVSettingsSection(title: "\(L10n.text("Your Feedback")) · \(group.kind.title) (\(group.items.count))",
+                                  footer: footed ? [detailsNote, latestReply].compactMap { $0 }.joined(separator: "\n\n") : nil) {
+                    ForEach(group.items) { item in
                         let status = statuses[item.number]
                         let unread = (status?.replies.count ?? 0) > item.seen
                         let tag = MemberTag.Kind(tier: status?.tier ?? item.tier)
                         let state = unread ? L10n.text("New Reply") : status?.progress.title
                         TVSettingsAction(title: "#\(item.number) \(item.title)",
                                          value: [tag?.title, state].compactMap { $0 }.joined(separator: " · "),
-                                         busy: checking && status == nil) {
+                                         busy: asking.contains(item.number) && status == nil) {
                             if reading != item.number { detailsDraft = ""; detailsNote = nil }
                             reading = item.number
                             read(item)
                         }
                     }
                     // Add Details to the chosen issue, when it is one this app can add to (#7234).
-                    if let item = history.first(where: { $0.number == reading }), item.key != nil {
+                    if holdsReading, let item = group.items.first(where: { $0.number == reading }), item.key != nil {
                         TVSettingsField(title: L10n.text("Add Details"), text: $detailsDraft, prose: true,
                                         placeholder: L10n.text("What would you like to add?"))
                         TVSettingsAction(title: addingDetails ? L10n.text("Sending…") : L10n.text("Send"), value: "#\(item.number)", busy: addingDetails) {
@@ -174,7 +183,7 @@ struct FeedbackView: View {
         #else
         FeedbackPage(kind: $kind, message: $message, context: $context, includeDetails: $includeDetails, freshContext: freshContext,
                      sending: sending, sent: $sent, duplicate: alreadySent, error: error, send: send, attachments: $attachments, attachLog: $attachLog,
-                     progress: progress, history: history, statuses: statuses, checking: checking, checkFailed: checkFailed, read: read,
+                     progress: progress, history: history, statuses: statuses, checking: !asking.isEmpty, checkFailed: checkFailed, read: read,
                      refresh: { await check() })
         #endif
     }
@@ -191,17 +200,26 @@ struct FeedbackView: View {
     }
     #endif
 
-    /// What was sent from here and how each issue is doing. A failure leaves what was shown before.
+    /// What was sent from here and how the newest are doing, with the older ones opened on this visit
+    /// (`Feedback.toCheck`). A failure leaves what was shown before.
     private func check() async {
         history = Feedback.sent()
-        guard !history.isEmpty else { return }
-        checking = true
-        defer { checking = false }
+        await ask(about: Feedback.toCheck(history, opened: opened))
+    }
+
+    /// Asks how `numbers` are doing and adds the answers to what is shown. False when the server couldn't be asked.
+    @discardableResult private func ask(about numbers: [Int]) async -> Bool {
+        let pending = numbers.filter { !asking.contains($0) }
+        guard !pending.isEmpty else { return true }
+        asking.formUnion(pending)
+        defer { asking.subtract(pending) }
         do {
-            statuses = try await Feedback.statuses(of: history.map(\.number))
+            statuses.merge(try await Feedback.statuses(of: pending)) { _, new in new }
             checkFailed = false
+            return true
         } catch {
             if !Task.isCancelled { checkFailed = true }
+            return false
         }
     }
 
@@ -223,8 +241,22 @@ struct FeedbackView: View {
     }
     #endif
 
-    /// The viewer opened an issue: its replies so far are read.
+    /// The viewer opened an issue: its replies so far are read. One older than those asked about when the
+    /// page opened is asked about now, with the next ones of its kind (#7173), then marked read.
     private func read(_ item: Feedback.Sent) {
+        let numbers = Feedback.toCheck(opening: item.number, in: history, known: Set(statuses.keys).union(opened))
+        guard numbers.isEmpty else {
+            Task {
+                // Remembered only once asked, so a failed try is tried again when the row is opened again.
+                if await ask(about: numbers) { opened.formUnion(numbers) }
+                markRead(item)
+            }
+            return
+        }
+        markRead(item)
+    }
+
+    private func markRead(_ item: Feedback.Sent) {
         guard let count = statuses[item.number]?.replies.count, count != item.seen else { return }
         Feedback.markSeen(item.number, replies: count)
         history = Feedback.sent()
@@ -898,8 +930,9 @@ private struct PickedFile: Transferable {
 }
 #endif
 
-/// Your Feedback: the issues sent from here, newest first, each with how it is doing. Opening one shows
-/// the developer's replies and marks them read; a dot marks an issue with replies not read yet.
+/// Your Feedback: the issues sent from here, by kind (Problems, Suggestions, Other, #7173), each newest
+/// first with how it is doing. A kind's header folds it away. Opening an issue shows the developer's
+/// replies and marks them read; a dot marks an issue, or a folded kind, with replies not read yet.
 private struct FeedbackHistory: View {
     let history: [Feedback.Sent]
     let statuses: [Int: Feedback.Status]
@@ -909,6 +942,8 @@ private struct FeedbackHistory: View {
     let read: (Feedback.Sent) -> Void
     let refresh: () async -> Void
     @State private var open: Int?
+    /// The kinds folded away, for this visit only.
+    @State private var folded: Set<Feedback.Kind> = []
     @Environment(\.openURL) private var openURL
     private static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
@@ -921,24 +956,59 @@ private struct FeedbackHistory: View {
                 if checking { ProgressView().appControlSize(.small) }
             }
             .padding(.horizontal, 4)
-            VStack(spacing: 0) {
-                ForEach(history) { item in
-                    if item.id != history.first?.id { Divider().padding(.leading, compact ? 12 : 14) }
-                    row(item)
+            ForEach(Feedback.grouped(history)) { group in
+                header(group)
+                if !folded.contains(group.kind) {
+                    VStack(spacing: 0) {
+                        ForEach(group.items) { item in
+                            if item.id != group.items.first?.id { Divider().padding(.leading, compact ? 12 : 14) }
+                            row(item)
+                        }
+                    }
+                    #if os(iOS)
+                    .background { SettingsStyle.glassPlate(radius: 14) }
+                    #else
+                    .background { Self.card.fill(FeedbackPage.fill) }
+                    .overlay { Self.card.strokeBorder(Color.primary.opacity(0.08)) }
+                    #endif
                 }
             }
-            #if os(iOS)
-            .background { SettingsStyle.glassPlate(radius: 14) }
-            #else
-            .background { Self.card.fill(FeedbackPage.fill) }
-            .overlay { Self.card.strokeBorder(Color.primary.opacity(0.08)) }
-            #endif
+            if history.count > Feedback.checkedAtOpen {
+                Text(L10n.text("The newest %lld show how they're doing. Open an older one to check it.", Feedback.checkedAtOpen))
+                    .font(compact ? .footnote : .callout).foregroundStyle(.secondary).padding(.horizontal, 4)
+            }
             if failed {
                 Text(L10n.text("Couldn't check for replies. Please try again later."))
                     .font(compact ? .footnote : .callout).foregroundStyle(.secondary).padding(.horizontal, 4)
             }
         }
         .animation(.easeOut(duration: 0.2), value: open)
+        .animation(.easeOut(duration: 0.2), value: folded)
+    }
+
+    /// A kind's name and how many were sent; a tap folds or unfolds it.
+    private func header(_ group: Feedback.Group) -> some View {
+        let isFolded = folded.contains(group.kind)
+        return Button {
+            if isFolded { folded.remove(group.kind) } else { folded.insert(group.kind) }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: group.kind.symbol).foregroundStyle(group.kind.tint)
+                Text(group.kind.title).font(.subheadline.weight(.semibold))
+                Text(verbatim: "\(group.items.count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                // Replies not read yet are hidden in a folded kind: the dot says so.
+                if isFolded, group.unread(statuses) > 0 {
+                    Circle().fill(systemAccent).frame(width: 8, height: 8).accessibilityLabel(L10n.text("New Reply"))
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(isFolded ? 0 : 90))
+            }
+            .padding(.horizontal, 4).padding(.top, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func row(_ item: Feedback.Sent) -> some View {

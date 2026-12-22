@@ -254,9 +254,17 @@ public enum Feedback {
     }
 
     static let sentKey = "feedbackSent"
-    static let sentLimit = 20
+    /// Kept so the viewer can see everything sent from here before writing it again (#7173). Not
+    /// more: the list lives in UserDefaults, which is small on Apple TV.
+    static let sentLimit = 100
     /// How many are asked about at once; the server answers no more in one request.
     public static let checked = 10
+    /// How many of the newest are asked about when Your Feedback opens: two requests, as when only
+    /// 20 were kept. The server takes ten requests a minute from a network, error reports included,
+    /// so older ones are asked about when the viewer opens one (`toCheck(opening:in:known:)`).
+    public static let checkedAtOpen = 20
+    /// The most asked about on opening, the older ones opened on this visit included.
+    static let checkedAtMost = 30
 
     /// Newest first.
     public static func sent(defaults: UserDefaults = .standard) -> [Sent] {
@@ -321,8 +329,46 @@ public enum Feedback {
         public var details: [Reply]? = nil
     }
 
-    /// The issues' statuses by number, asked for `checked` at a time (all `sentLimit` kept, so
-    /// older feedback still shows how it is doing, #8618). Ones that are gone, or no longer
+    /// Your Feedback split by kind (#7173): Problems, Suggestions, then Other, each newest first,
+    /// as the list is kept. Kinds with nothing sent are left out.
+    public struct Group: Equatable, Identifiable, Sendable {
+        public let kind: Kind
+        public let items: [Sent]
+        public var id: Kind { kind }
+        /// How many have replies the viewer hasn't read.
+        public func unread(_ statuses: [Int: Status]) -> Int {
+            items.filter { (statuses[$0.number]?.replies.count ?? 0) > $0.seen }.count
+        }
+    }
+
+    public static func grouped(_ list: [Sent]) -> [Group] {
+        Kind.allCases.compactMap { kind in
+            let items = list.filter { $0.kind == kind }
+            return items.isEmpty ? nil : Group(kind: kind, items: items)
+        }
+    }
+
+    /// What to ask about when the page opens, or after something was sent or added: the newest
+    /// `checkedAtOpen`, then the older ones the viewer opened on this visit, newest first, up to
+    /// `checkedAtMost`.
+    public static func toCheck(_ list: [Sent], opened: Set<Int> = []) -> [Int] {
+        let newest = list.prefix(checkedAtOpen).map(\.number)
+        let older = list.dropFirst(checkedAtOpen).map(\.number).filter { opened.contains($0) }
+        return Array((newest + older).prefix(checkedAtMost))
+    }
+
+    /// Opening one that hasn't been asked about (older than `checkedAtOpen`): it and the next ones
+    /// of its kind that haven't been either, one request's worth, so the rows around it show how
+    /// they are doing too. Nothing when it is already `known` or isn't in the list.
+    public static func toCheck(opening number: Int, in list: [Sent], known: Set<Int>) -> [Int] {
+        guard !known.contains(number), let item = list.first(where: { $0.number == number }) else { return [] }
+        let sameKind = list.filter { $0.kind == item.kind }
+        let after = sameKind.drop(while: { $0.number != number }).dropFirst().map(\.number).filter { !known.contains($0) }
+        return Array(([number] + after).prefix(checked))
+    }
+
+    /// The issues' statuses by number, asked for `checked` at a time (the ones `toCheck` picks, so
+    /// older feedback still shows how it is doing, #8618, #7173). Ones that are gone, or no longer
     /// feedback, are left out. A later batch failing keeps what the earlier ones answered.
     public static func statuses(of numbers: [Int], defaults: UserDefaults = .standard) async throws -> [Int: Status] {
         guard !numbers.isEmpty else { return [:] }

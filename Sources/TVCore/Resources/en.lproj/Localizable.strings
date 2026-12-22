@@ -4799,3 +4799,4 @@
 "Recent Subscriptions" = "Recent Subscriptions";
 "Too many title details were requested from your network today. They load again after %@." = "Too many title details were requested from your network today. They load again after %@.";
 "Couldn't load this title's details." = "Couldn't load this title's details.";
+"The newest %lld show how they're doing. Open an older one to check it." = "The newest %lld show how they're doing. Open an older one to check it.";
