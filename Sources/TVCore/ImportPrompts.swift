@@ -91,6 +91,34 @@ import Observation
     }
 }
 
+/// What a file picker picked, given out once the picker has left the screen, so a question can be shown after it.
+///
+/// iOS closes the picker by itself and may report the files before or after that: files reported after the picker had
+/// closed were dropped, and nothing was imported or shown (1.8.60).
+public struct PickerHandoff<Value> {
+    private var isClosed = false
+    private var waiting: Value?
+
+    public init() {}
+
+    /// A new picker is shown; what an earlier one left behind is gone.
+    public mutating func opened() { isClosed = false; waiting = nil }
+
+    /// The picker reported `value`: returned to be used now when the picker has already closed, else kept until it does.
+    public mutating func picked(_ value: Value) -> Value? {
+        guard !isClosed else { return value }
+        waiting = value
+        return nil
+    }
+
+    /// The picker left the screen: returns what it had picked, if it has reported it.
+    public mutating func closed() -> Value? {
+        isClosed = true
+        defer { waiting = nil }
+        return waiting
+    }
+}
+
 public enum ImportConflictChoice: Sendable { case replace, keepBoth, cancel }
 
 extension ImportedFiles {

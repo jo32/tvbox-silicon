@@ -3686,15 +3686,18 @@ private struct CopyingPickerSheet: ViewModifier {
     let types: [UTType]
     let multiple: Bool
     let completion: (Result<[URL], Error>) -> Void
-    @State private var result: Result<[URL], Error>?
+    @State private var handoff = PickerHandoff<Result<[URL], Error>>()
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: $isPresented, onDismiss: {
-            if let result { self.result = nil; completion(result) }
+            if let result = handoff.closed() { completion(result) }
         }) {
-            CopyingDocumentPicker(types: types, multiple: multiple, isPresented: $isPresented) { result = $0 }
-                .ignoresSafeArea()
+            CopyingDocumentPicker(types: types, multiple: multiple, isPresented: $isPresented) { picked in
+                if let result = handoff.picked(picked) { completion(result) }
+            }
+            .ignoresSafeArea()
         }
+        .onChange(of: isPresented) { _, shown in if shown { handoff.opened() } }
     }
 }
 
