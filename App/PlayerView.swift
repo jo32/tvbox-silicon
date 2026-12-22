@@ -4522,7 +4522,7 @@ struct PlaybackBadges: View {
         if pictures.isEmpty {
             PlaybackTagRow(tags: shown, style: style, incognito: Incognito.shared.isOn)
         } else {
-            PlaybackBadgeRow(badges: pictures, scale: style.size.scale, incognito: Incognito.shared.isOn)
+            PlaybackBadgeRow(badges: pictures, tags: shown, style: style, incognito: Incognito.shared.isOn)
         }
     }
 
@@ -4543,16 +4543,29 @@ struct PlaybackBadges: View {
     }
 }
 
-/// A badge pack's pictures in a row, each about as tall as a tag's capsule, in place of the tags.
+/// A badge pack's pictures in a row, each about as tall as a tag's capsule, in place of the tags. `tags` stand
+/// in when not one picture loads (its host blocked or down): the row stayed blank (#8545).
 struct PlaybackBadgeRow: View {
     let badges: [BadgePack.Badge]
-    var scale = 1.0
+    let tags: [PlaybackInfo.Tag]
+    let style: PlaybackTagStyle
     var incognito = false
+    /// The pictures that didn't load; asked for again the next time the row appears.
+    @State private var missing: Set<URL> = []
 
     var body: some View {
+        if badges.allSatisfy({ missing.contains($0.image) }) {
+            PlaybackTagRow(tags: tags, style: style, incognito: incognito)
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
+        let scale = style.size.scale
         // Each badge on its own small tile, apart from the others (spacing 0: tiles never blend);
         // glass, unless Classic controls, where the tile is just the picture and its shadow.
-        GlassGroup(spacing: 0) {
+        return GlassGroup(spacing: 0) {
             HStack(spacing: Metrics.spacing * scale) {
                 if incognito {
                     Image(systemName: "eye.slash").font(.system(size: Metrics.height * 0.6 * scale, weight: .semibold))
@@ -4560,7 +4573,8 @@ struct PlaybackBadgeRow: View {
                         .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
                 }
                 ForEach(badges, id: \.self) { badge in
-                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale).accessibilityLabel(badge.name)
+                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale) { missing.insert(badge.image) }
+                        .accessibilityLabel(badge.name)
                 }
             }
         }
@@ -4575,6 +4589,7 @@ struct PlaybackBadgeRow: View {
         let url: URL
         let height: CGFloat
         let scale: Double
+        let onMissing: () -> Void
         @State private var trimmed: Trimmed?
         final class Trimmed {
             let image: CGImage, top: CGFloat, bottom: CGFloat
@@ -4602,8 +4617,16 @@ struct PlaybackBadgeRow: View {
                 }
             }
             .task(id: url) {
-                guard trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil,
-                      let picture = await TMDBArtwork.load(url, maxPixels: 384) else { return }
+                guard trimmed == nil, Self.cache.object(forKey: url as NSURL) == nil else { return }
+                // The controls hide after a few seconds, long before a blocked host times out. The download goes on
+                // without this view, so a slow picture is there the next time.
+                let late = Task {
+                    try await Task.sleep(for: .seconds(2))
+                    onMissing()
+                }
+                let picture = await Task { await TMDBArtwork.load(url, maxPixels: 384) }.value
+                late.cancel()
+                guard let picture else { return onMissing() }
                 // Tips reach no further than the tile's padding.
                 let limit = Double(Metrics.tileInset * 0.6 / Metrics.height)
                 let (ink, tips) = await Task.detached(priority: .utility) { () -> (CGImage, (top: Double, bottom: Double)) in
@@ -5195,13 +5218,16 @@ struct PlayerChaptersView: View {
             // The source's own colors and range (HDR too), not a conversion to HD video's.
             AVVideoAllowWideColorKey: true,
         ])
-        item.add(output)
-        defer { item.remove(output) }
+        let place = item.currentTime().seconds
+        item.keepingPlace { item.add(output) }
+        defer { item.keepingPlace { item.remove(output) } }
         // A freshly added output has nothing buffered yet, and item.currentTime() is the playhead, not a time
         // the output can necessarily hand a frame back for — asking for it returns nil intermittently (#4195),
         // especially while playing. Map the current host time onto the item's timeline instead, the way the
         // enhancement renderer and the 27.x compatibility probe do, and only copy when a frame is ready.
         for attempt in 0..<30 {
+            // Back at the start for a moment (`keepingPlace`): not the frame asked for.
+            if place > 1, item.currentTime().seconds < 0.5 { try? await Task.sleep(for: .milliseconds(50)); continue }
             let mapped = output.itemTime(forHostTime: CACurrentMediaTime())
             if mapped.isValid, output.hasNewPixelBuffer(forItemTime: mapped),
                let buffer = output.copyPixelBuffer(forItemTime: mapped, itemTimeForDisplay: nil) { return buffer }

@@ -10,7 +10,7 @@ import DeviceCheck
 /// - The build key (`X-Yingxia-Sig`, every Worker): release and device builds carry an Ed25519 key that is in no repo
 ///   (put in at build time by Scripts/generate-script-vault.sh, id "api1"), and sign each request with it. Builds from
 ///   GitHub don't have it; it covers what App Attest can't (no Secure Enclave, Macs). Worker side:
-///   Services/tmdb-match/src/client-auth.ts (the same file in every Worker).
+///   Services/tmdb-match/src/guard.ts (the same file in every Worker).
 ///
 /// Soft mode for now: requests carry what we have (`X-Yingxia-Pass`: a token, or `none:<why>`, plus
 /// `X-Yingxia-Client`) and the Worker only counts them. Nothing waits for the pass and nothing fails without one:

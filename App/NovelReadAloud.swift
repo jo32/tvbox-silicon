@@ -290,8 +290,13 @@ private actor NovelSpeechMaker {
 }
 
 /// The system's voice for Chinese, written to samples at 24 kHz.
-private enum SystemSpeech {
-    @MainActor private static let synthesizer = AVSpeechSynthesizer()
+enum SystemSpeech {
+    @MainActor private static let endings = Endings()
+    @MainActor private static let synthesizer: AVSpeechSynthesizer = {
+        let synthesizer = AVSpeechSynthesizer()
+        synthesizer.delegate = endings
+        return synthesizer
+    }()
 
     static func audio(_ text: String) async throws -> [Float] {
         let collector = Collector()
@@ -300,11 +305,34 @@ private enum SystemSpeech {
             Task { @MainActor in
                 let utterance = AVSpeechUtterance(string: text)
                 utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+                endings.add(collector, for: utterance)
                 synthesizer.write(utterance) { buffer in collector.take(buffer) }
                 // A voice that never answers (no Chinese voice installed) must not hold reading forever.
                 try? await Task.sleep(for: .seconds(15))
                 collector.finish(error: KokoroError.unavailable)
+                endings.remove(utterance)
             }
+        }
+    }
+
+    /// Ends a sentence when the synthesizer says it is done, which comes after its last sound. An empty buffer was the
+    /// only sign before, and macOS 27 ends with a one-frame buffer instead: every sentence then waited out the 15
+    /// seconds, and reading stopped to prepare after each one (#8110).
+    private final class Endings: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
+        private let lock = NSLock()
+        private var collectors: [ObjectIdentifier: Collector] = [:]
+
+        func add(_ collector: Collector, for utterance: AVSpeechUtterance) {
+            lock.withLock { collectors[ObjectIdentifier(utterance)] = collector }
+        }
+        @discardableResult func remove(_ utterance: AVSpeechUtterance) -> Collector? {
+            lock.withLock { collectors.removeValue(forKey: ObjectIdentifier(utterance)) }
+        }
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+            remove(utterance)?.finish(error: nil)
+        }
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+            remove(utterance)?.finish(error: KokoroError.unavailable)
         }
     }
 

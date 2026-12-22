@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "找不到測試 JAR。";
 "Imported sources: %lld · Live playlists: %lld" = "已匯入隨選來源：%lld 個 · 直播清單：%lld 個";
 "Import failed: %@" = "匯入失敗：%@";
+"No file was handed over." = "沒有收到檔案。";
 "No Sources Yet" = "尚未匯入隨選來源";
 "Add a TVBox subscription in Settings." = "在設定中新增 TVBox 訂閱。";
 "Find a source" = "尋找訂閱中的來源";
@@ -1053,7 +1054,7 @@
 "Send" = "傳送";
 "Sending…" = "正在傳送…";
 "View on GitHub" = "在 GitHub 上檢視";
-"Thanks! Your feedback is issue #%lld." = "謝謝！你的意見已提交為問題 #%lld。";
+"Thanks! Your feedback is issue #%@." = "謝謝！你的意見已提交為問題 #%@。";
 "You've sent a lot of feedback. Please try again later." = "你傳送的意見太多了，請稍後再試。";
 "You're sending feedback too quickly. Wait a minute and try again." = "傳送得太快了，請等一分鐘再試。";
 "You can send %lld messages in 24 hours and have sent them all. You can send another after %@." = "每 24 小時最多可以傳送 %lld 則意見，你已經傳滿了。%@ 之後可以再傳一則。";
@@ -1090,7 +1091,7 @@
 "Pictures can be up to %@." = "圖片最大 %@。";
 "Your subscriptions and what you played lately help find the problem. Edit or remove anything you'd rather keep private." = "你的訂閱和最近播放的內容有助於找出問題。不想公開的內容可以修改或刪除。";
 "Thank You!" = "謝謝你！";
-"Your feedback is now issue #%lld on GitHub." = "你的意見已成為 GitHub 上的問題 #%lld。";
+"Your feedback is now issue #%@ on GitHub." = "你的意見已成為 GitHub 上的問題 #%@。";
 "Send Another" = "再傳一則";
 "Your Feedback" = "我的意見";
 "Feedback from Pro members is handled first." = "Pro 會員的意見會優先處理。";
@@ -1365,6 +1366,7 @@
 "Some lists couldn't load. Try again." = "部分欄目載入失敗，點此重試。";
 "No Titles Available" = "暫無影片";
 "Please try again later." = "請稍後重試。";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@ 正在限流（HTTP 405），請等一會兒再重試。";
 "Search Sources" = "搜尋片源";
 "View on TMDB" = "在 TMDB 檢視";
 "Search couldn't load. Please try again." = "搜尋失敗，請重試。";
@@ -2529,7 +2531,7 @@
 "Enter a code" = "輸入兌換碼";
 "Feedback points" = "意見積分";
 "Feedback points and Pro codes" = "意見積分與 Pro 兌換碼";
-"Feedback you send counts toward points, more for each message the developer adopts, and you can redeem Pro codes. Feedback this device sent in the last 30 days counts too." = "你傳送的意見會累積積分，被開發者採納的意見積分更多，還可以兌換 Pro。這台裝置最近 30 天傳送的意見也會計入。";
+"Feedback you send counts toward points, more for each message the developer adopts, and you can redeem Pro codes. Feedback this device sent in the last 30 days counts too." = "你傳送的意見會累積積分，被開發者採納的意見積分更多，你還可以使用兌換碼開通 Pro。這台裝置最近 30 天傳送的意見也會計入。";
 "Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too." = "你傳送的意見會累積積分，被開發者採納的意見積分更多。這台裝置最近 30 天傳送的意見也會計入。";
 "Lifetime" = "永久";
 "%lld points" = "%lld 積分";
@@ -2999,6 +3001,7 @@
 "Change the script “%@”?" = "修改腳本「%@」？";
 
 "Press Again to Clear" = "再按一次以清除";
+"Press Again to Remove" = "再按一次以移除";
 "Couldn’t play “%@”." = "無法播放「%@」。";
 "Looking in Discover…" = "正在查找「探索」…";
 "Looked in Discover" = "查找了「探索」";
@@ -3007,8 +3010,8 @@
 "Couldn’t open “%@”." = "無法打開「%@」。";
 "All Sources Paused" = "來源已全部暫停";
 "All sources are paused after repeated failures, so nothing was searched." = "所有來源多次失敗後已暫停，所以這次沒有搜尋。";
-"Already sent as issue #%lld." = "這則意見已提交為問題 #%lld。";
-"Already sent as issue #%lld on GitHub." = "這則意見已是 GitHub 上的問題 #%lld。";
+"Already sent as issue #%@." = "這則意見已提交為問題 #%@。";
+"Already sent as issue #%@ on GitHub." = "這則意見已是 GitHub 上的問題 #%@。";
 "Already in Up Next" = "已在待播清單中";
 "Added 1 song to Up Next" = "已將 1 首歌曲加入待播清單";
 "Added %lld songs to Up Next" = "已將 %lld 首歌曲加入待播清單";
@@ -4459,7 +4462,7 @@
 "Show Original" = "顯示原文";
 "Add Details" = "補充說明";
 "What would you like to add?" = "還想補充什麼？";
-"Added to issue #%lld." = "已補充到 #%lld。";
+"Added to issue #%@." = "已補充到 #%@。";
 "Add Pictures" = "新增圖片";
 "Next Song" = "下一首";
 "Previous Song" = "上一首";
@@ -4775,3 +4778,20 @@
 "Rename “%@” to “%@”?" = "將「%@」重新命名為「%@」？";
 "Remove %@?" = "刪除 %@？";
 "Install %@?" = "安裝 %@？";
+"Write a Note" = "寫推薦語";
+"Edit Note" = "編輯推薦語";
+"Search Podcasts" = "搜尋播客";
+"Books" = "書籍";
+"Audiobooks" = "聽書";
+"Their chapters are recordings, which play in the music player." = "這些書源的章節是音訊，在音樂播放器裡播放。";
+"Asking only the sources in %@" = "只問「%@」裡的來源";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "這裡選的來源或分組會是這部作品唯一搜尋的對象，即使它不在「搜尋範圍」裡。";
+"Groups" = "分組";
+"Decrease" = "減小";
+"Increase" = "增大";
+"Select a color to change it. Press and hold one to remove it." = "選擇一個顏色可更換它，按住可刪除。";
+"Light Theme" = "淺色主題";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "你的意見會作為公開問題發佈在映匣的 GitHub 頁面上，並附帶 App 與系統版本、裝置型號和語言。請勿填寫帳號或密碼。";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "這則意見回饋還會一併傳送「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」。";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送診斷日誌（僅開發者可見）。如果不想傳送，請在傳送前關閉「附帶診斷日誌」。";
+"Recent Subscriptions" = "最近使用的訂閱";

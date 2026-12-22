@@ -90,3 +90,28 @@ private let schema = [Database.Migration(1, sql: "CREATE TABLE items(id INTEGER 
     // The freed pages went back: the file shrank too.
     #expect(database.fileBytes < 2 << 20)
 }
+
+/// The system clears Caches, or another copy of the app starts, while the file is open: Apple's SQLite refuses the old
+/// connection from then on ("disk I/O error", extended 6922).
+@Test(.timeLimit(.minutes(1))) func databaseOpensAgainWhenItsFileIsDeletedWhileInUse() async throws {
+    func survives(disposable: Bool) async throws -> Bool {
+        let url = temporaryDatabaseURL()
+        defer { Database.remove(url) }
+        let database = try Database(url: url, disposable: disposable, migrations: schema)
+        try database.write { try $0.execute("INSERT INTO items(name) VALUES (?)", ["old"]) }
+        Database.remove(url)
+        // SQLite hears of the deletion a moment later; a write then either fails for good or lands in a new file.
+        for _ in 0..<40 {
+            let wrote = (try? database.write { try $0.execute("INSERT INTO items(name) VALUES (?)", ["new"]) }) != nil
+            if !wrote { return false }
+            if FileManager.default.fileExists(atPath: url.path) {
+                return try database.read { try $0.query("SELECT name FROM items") { $0.string(0) } } == ["new"]
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return false
+    }
+    #expect(try await survives(disposable: true))
+    // The viewer's own data is never started afresh.
+    #expect(try await !survives(disposable: false))
+}

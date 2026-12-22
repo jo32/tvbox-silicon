@@ -253,11 +253,11 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
     /// Starts `script`, keeps it when it is a music extension (it lists or searches, and gives songs' addresses),
     /// and returns it.
     @discardableResult
-    public func add(script: String, origin: URL?, runtime: MusicExtensionRuntime = .shared) async throws -> MusicExtension {
-        try await install(script: script, origin: origin, runtime: runtime, replacing: nil)
+    public func add(script: String, origin: URL?, fileName: String? = nil, runtime: MusicExtensionRuntime = .shared) async throws -> MusicExtension {
+        try await install(script: script, origin: origin, fileName: fileName, runtime: runtime, replacing: nil)
     }
 
-    private func install(script: String, origin: URL?, runtime: MusicExtensionRuntime, replacing target: MusicExtension?) async throws -> MusicExtension {
+    private func install(script: String, origin: URL?, fileName: String? = nil, runtime: MusicExtensionRuntime, replacing target: MusicExtension?) async throws -> MusicExtension {
         guard !script.isEmpty, script.utf8.count <= Self.scriptLimit else { throw TVError.unsupported(L10n.text("This file is not a music extension.")) }
         // Adding an extension again keeps one entry: the same text only turns it back on; a newer text from the address it
         // came from replaces it in its place.
@@ -267,7 +267,10 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
             return extensions.first { $0.id == previous.id } ?? previous
         }
         let header = MusicExtension.header(script)
-        var item = MusicExtension(id: previous?.id ?? UUID().uuidString, name: header["name"] ?? target?.name ?? L10n.text("Music Extension"),
+        // A picked file has no origin: its name says a `.py` is Python (as an addressed one does) and names it when
+        // the script's header doesn't, instead of every file extension being "Music Extension".
+        let fileStem = fileName.map { ($0 as NSString).deletingPathExtension }.flatMap { $0.isEmpty ? nil : $0 }
+        var item = MusicExtension(id: previous?.id ?? UUID().uuidString, name: header["name"] ?? target?.name ?? fileStem ?? L10n.text("Music Extension"),
                                   summary: header["description"] ?? "", version: header["version"] ?? "", author: header["author"] ?? "",
                                   origin: origin ?? previous?.origin, added: previous?.added ?? Date(),
                                   checksum: PluginChecksum.sha256(Data(script.utf8)))
@@ -278,7 +281,7 @@ public final class MusicExtensionLibrary: @unchecked Sendable {
             item.summary = "musicdl · Python"
             item.functions = ["search", "getSongInfo"]
         } else {
-            guard origin?.pathExtension.lowercased() != "py" else {
+            guard origin?.pathExtension.lowercased() != "py", (fileName as NSString?)?.pathExtension.lowercased() != "py" else {
                 throw TVError.unsupported(L10n.text("This file is not a music extension."))
             }
             item.functions = try await runtime.start(item, script: script)
@@ -701,15 +704,18 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
     /// A music source's own MV for `track`: every enabled extension that defines `getMusicVideo` is asked in
     /// turn — the track's own extension first, with its `ext` — and the first address given wins. Nil when
     /// none provides one, which is no failure: the built-in lookup still runs.
-    public func video(for track: MusicTrack) async -> MusicVideo? {
+    public func video(for track: MusicTrack) async throws -> MusicVideo? {
         let items = library.enabled.filter { $0.has("getMusicVideo") }
         guard !items.isEmpty else { return nil }
         let own = track.ids[.ext].flatMap(MusicExtensionReference.decode)
         let ordered = items.sorted { ($0.id == own?.extensionID ? 0 : 1) < ($1.id == own?.extensionID ? 0 : 1) }
+        var failure: Error?
         for item in ordered {
             let ext = own?.extensionID == item.id ? MusicExtensionItems.json(own?.ext ?? "") : nil
-            if let video = await video(item, ext: ext, track: track) { return video }
+            do { if let video = try await video(item, ext: ext, track: track) { return video } }
+            catch { failure = error }
         }
+        if let failure { throw failure }
         return nil
     }
 
@@ -735,18 +741,17 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
               let item = library.item(reference.extensionID), item.enabled, item.has("getMusicVideo") else { return nil }
         let track = MusicTrack(platform: .ext, songID: listing.id, title: listing.title,
                                artists: listing.artist.isEmpty ? [] : [listing.artist], artwork: listing.artwork)
-        return await video(item, ext: MusicExtensionItems.json(reference.ext), track: track)
+        return try? await video(item, ext: MusicExtensionItems.json(reference.ext), track: track)
     }
 
-    private func video(_ item: MusicExtension, ext: JSONValue?, track: MusicTrack) async -> MusicVideo? {
+    private func video(_ item: MusicExtension, ext: JSONValue?, track: MusicTrack) async throws -> MusicVideo? {
         var song: [String: JSONValue] = ["title": .string(track.title),
                                          "artists": .array(track.artists.map(JSONValue.string)),
                                          "ids": .object(track.ids.reduce(into: [:]) { $0[$1.key.rawValue] = .string($1.value) })]
         if let album = track.album { song["album"] = .string(album) }
         if let duration = track.duration { song["duration"] = .number(duration) }
         let argument = MusicExtensionItems.text(.object(["ext": ext ?? .null, "song": .object(song)]))
-        guard let answer = try? await runtime.call(item, "getMusicVideo", argument, seconds: Self.seconds) else { return nil }
-        return MusicExtensionItems.musicVideo(answer)
+        return MusicExtensionItems.musicVideo(try await runtime.call(item, "getMusicVideo", argument, seconds: Self.seconds))
     }
 
     /// `named` puts the extension's name before each shelf's title, for a page that shows several.

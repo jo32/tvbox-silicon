@@ -25,11 +25,10 @@
   // Feedback becomes an issue here. The token is a secret: wrangler secret put GITHUB_TOKEN.
   // Whether feedback comes from a Pro member (more messages and uploads a day, the `pro` label on the issue). Not on
   // the internet: an RPC entrypoint of the accounts Worker. Deploy that one first.
-  "services": [{ "binding": "ACCOUNTS", "service": "yingxia-accounts", "entrypoint": "ProCheck" }],
-  "vars": { "FILES_URL": "https://download.getmegaportal.com", "FEEDBACK_REPO": "jo32/tvbox-silicon",
-    // src/client-auth.ts: count | enforce | off, and the app signing key's public half.
-    "CLIENT_AUTH": "count", "CLIENT_KEYS": "api1:Oi4Y6jOiIwb8cfGJ/JN6mwAWcAbGIRWX+K001XEryM4=" },
-  "analytics_engine_datasets": [{ "binding": "CLIENT_STATS", "dataset": "yingxia_client_auth" }],
+  "services": [{ "binding": "ACCOUNTS", "service": "yingxia-accounts", "entrypoint": "ProCheck" },
+    // src/guard.ts: a private Worker, asked before every answer.
+    { "binding": "GUARD", "service": "yingxia-guard" }],
+  "vars": { "FILES_URL": "https://download.getmegaportal.com", "FEEDBACK_REPO": "jo32/tvbox-silicon" },
   // Daily: drop reports older than 30 days, and uploads no feedback took within a day. Every 15 minutes: the `pro` label
   // on Pro members' earlier feedback (PRO_LABEL_CRON in src/index.ts).
   "triggers": { "crons": ["17 3 * * *", "*/15 * * * *"] },

@@ -50,15 +50,22 @@ struct FeedbackView: View {
     @State private var detailsNote: String?
     #endif
 
-    static var note: String {
-        L10n.text("Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model, the language and the included details. Please don't include accounts or passwords.")
+    static func note(details: Bool) -> String {
+        details ? L10n.text("Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model, the language and the included details. Please don't include accounts or passwords.")
+            : L10n.text("Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords.")
     }
     static var logNote: String {
         L10n.text("The diagnostic log goes to the developer only, not into the public issue. It helps find what went wrong.")
     }
     /// Said above the Send button: what goes along besides the message, and where to switch it off (#6010).
-    static var attachedNote: String {
-        L10n.text("Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.")
+    /// Names only what is on (#8632); nil with both off.
+    static func attachedNote(details: Bool, log: Bool) -> String? {
+        switch (details, log) {
+        case (true, true): L10n.text("Also sent with your feedback: the diagnostic log (only the developer sees it), and the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details and Attach Diagnostic Log before you send.")
+        case (true, false): L10n.text("Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send.")
+        case (false, true): L10n.text("Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send.")
+        case (false, false): nil
+        }
     }
     static var mediaNote: String {
         L10n.text("Pictures and videos you add appear in the public issue, without where they were taken.")
@@ -72,7 +79,7 @@ struct FeedbackView: View {
     private var empty: Bool { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var thanks: String? {
         sent.map { issue in
-            let line = alreadySent ? L10n.text("Already sent as issue #%lld.", issue.number) : L10n.text("Thanks! Your feedback is issue #%lld.", issue.number)
+            let line = alreadySent ? L10n.text("Already sent as issue #%@.", String(issue.number)) : L10n.text("Thanks! Your feedback is issue #%@.", String(issue.number))
             return MemberTag.Kind(tier: issue.tier).map { line + " " + $0.note } ?? line
         }
     }
@@ -120,7 +127,7 @@ struct FeedbackView: View {
         #if os(tvOS)
         // The note goes under the rows: the hero's subtitle stops at three lines.
         TVSettingsSubpage(symbol: "bubble.left.and.text.bubble.right", title: L10n.text("Send Feedback")) {
-            TVSettingsSection(title: L10n.text("Feedback"), footer: [error ?? thanks, includeDetails || attachLog ? Self.attachedNote : nil, Self.note].compactMap { $0 }.joined(separator: "\n\n")) {
+            TVSettingsSection(title: L10n.text("Feedback"), footer: [error ?? thanks, Self.attachedNote(details: includeDetails, log: attachLog), Self.note(details: includeDetails)].compactMap { $0 }.joined(separator: "\n\n")) {
                 TVSettingsAction(title: L10n.text("Type"), value: kind.title) {
                     let kinds = Feedback.Kind.allCases
                     kind = kinds[((kinds.firstIndex(of: kind) ?? 0) + 1) % kinds.count]
@@ -139,7 +146,7 @@ struct FeedbackView: View {
             }
             if !history.isEmpty {
                 TVSettingsSection(title: L10n.text("Your Feedback"), footer: [detailsNote, latestReply].compactMap { $0 }.joined(separator: "\n\n")) {
-                    ForEach(history.prefix(Feedback.checked)) { item in
+                    ForEach(history) { item in
                         let status = statuses[item.number]
                         let unread = (status?.replies.count ?? 0) > item.seen
                         let tag = MemberTag.Kind(tier: status?.tier ?? item.tier)
@@ -207,7 +214,7 @@ struct FeedbackView: View {
             do {
                 try await Feedback.addDetails(text, to: item)
                 detailsDraft = ""
-                detailsNote = L10n.text("Added to issue #%lld.", item.number)
+                detailsNote = L10n.text("Added to issue #%@.", String(item.number))
                 await check()
             } catch {
                 detailsNote = error.localizedDescription
@@ -415,7 +422,7 @@ private struct FeedbackPage: View {
                     FeedbackKindCard(kind: option, selected: option == kind, compact: compact) { kind = option; editing = true }
                 }
             }
-            if includeDetails || attachLog { attachedBanner }
+            if let note = FeedbackView.attachedNote(details: includeDetails, log: attachLog) { attachedBanner(note) }
             composer
             included
             if let error = error ?? attachError {
@@ -433,8 +440,8 @@ private struct FeedbackPage: View {
     }
 
     /// Above the composer, so it is read before Send: what is attached and how to turn it off (#6010).
-    private var attachedBanner: some View {
-        Label(FeedbackView.attachedNote, systemImage: "info.circle.fill")
+    private func attachedBanner(_ note: String) -> some View {
+        Label(note, systemImage: "info.circle.fill")
             .font(compact ? .footnote : .callout)
             .foregroundStyle(.primary)
             .fixedSize(horizontal: false, vertical: true)
@@ -680,7 +687,7 @@ private struct FeedbackPage: View {
                 }
                 VStack(alignment: .leading, spacing: 8) { app; system; model; lang }
             }
-            Label(FeedbackView.note, systemImage: "globe").font(compact ? .footnote : .callout).foregroundStyle(.secondary)
+            Label(FeedbackView.note(details: includeDetails), systemImage: "globe").font(compact ? .footnote : .callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Label(FeedbackView.mediaNote, systemImage: "photo.on.rectangle").font(compact ? .footnote : .callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -718,7 +725,7 @@ private struct FeedbackPage: View {
                 .shadow(color: .green.opacity(0.45), radius: 18, y: 6)
                 .padding(.bottom, 4)
             Text(L10n.text("Thank You!")).font(.title2.weight(.bold))
-            Text(L10n.text(duplicate ? "Already sent as issue #%lld on GitHub." : "Your feedback is now issue #%lld on GitHub.", issue.number)).font(compact ? .body : .title3).foregroundStyle(.secondary)
+            Text(L10n.text(duplicate ? "Already sent as issue #%@ on GitHub." : "Your feedback is now issue #%@ on GitHub.", String(issue.number))).font(compact ? .body : .title3).foregroundStyle(.secondary)
             if let tag = MemberTag.Kind(tier: issue.tier) {
                 let note = Text(tag.note).font(.subheadline).foregroundStyle(.secondary)
                 // One line when it fits; otherwise the tag over the words, so they don't wrap beside it.
@@ -915,7 +922,7 @@ private struct FeedbackHistory: View {
             }
             .padding(.horizontal, 4)
             VStack(spacing: 0) {
-                ForEach(history.prefix(Feedback.checked)) { item in
+                ForEach(history) { item in
                     if item.id != history.first?.id { Divider().padding(.leading, compact ? 12 : 14) }
                     row(item)
                 }
@@ -1052,7 +1059,7 @@ private struct FeedbackDetailsComposer: View {
                 .buttonStyle(.borderless).font(.callout)
                 .accessibilityIdentifier("feedback.details.add")
                 if added {
-                    Label(L10n.text("Added to issue #%lld.", item.number), systemImage: "checkmark.circle.fill")
+                    Label(L10n.text("Added to issue #%@.", String(item.number)), systemImage: "checkmark.circle.fill")
                         .font(.footnote).foregroundStyle(.green)
                 }
             }

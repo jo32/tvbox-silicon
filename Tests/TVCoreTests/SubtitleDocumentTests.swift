@@ -112,6 +112,10 @@ import Testing
         #expect(SubtitleMatch.episode("庆余年 第12集.mp4") == e(1, 12))
         #expect(SubtitleMatch.episode("[Group] Title - 07 [1080p].mkv") == e(1, 7))
         #expect(SubtitleMatch.episode("EP03.chs.ass") == e(1, 3))
+        // Written in Chinese, which read as episode 0.
+        #expect(SubtitleMatch.episode("第一集") == e(1, 1))
+        #expect(SubtitleMatch.episode("庆余年 第十二集.mp4") == e(1, 12))
+        #expect(SubtitleMatch.episode("十二.mp4") == nil)
         #expect(SubtitleMatch.episode("05.mp4") == e(1, 5))
         #expect(SubtitleMatch.episode("Movie.2019.1080p.DDP5.1.H.264.mkv") == nil)
     }

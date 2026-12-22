@@ -25,6 +25,15 @@ struct LocalFoldersTests {
         #expect(season.map(\.id) == ["/Season 1/S01E01.mkv"])
     }
 
+    @Test func aPickedFileIsNotTakenForAFolder() throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // By the disk, whichever way the address is written.
+        #expect(LocalFolders.isFolder(URL(filePath: root.path)))
+        #expect(LocalFolders.isFolder(URL(filePath: root.path + "/Season 1", directoryHint: .notDirectory)))
+        #expect(!LocalFolders.isFolder(root.appending(path: "E2.mkv")))
+    }
+
     @Test func aPathNeverLeavesItsFolder() {
         let root = URL(filePath: "/Volumes/Films")
         #expect(LocalFolders.clean("../../etc/./passwd") == "/etc/passwd")

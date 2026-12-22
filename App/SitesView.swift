@@ -232,7 +232,11 @@ struct SitesView: View {
                 .defaultFocus($focusedSite, picked)
                 .onAppear {
                     if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(hiddenGroup?.sites.map(\.key) ?? []) }
-                    if pick != nil, let picked { proxy.scrollTo(picked, anchor: .center) }
+                    // A choice among the first few shows without scrolling: centered before the page was laid out, a short
+                    // list opened with its first rows under the search field (#6675).
+                    if pick != nil, let picked, !visibleGroups.flatMap(\.sites).prefix(5).contains(where: { $0.key == picked }) {
+                        proxy.scrollTo(picked, anchor: .center)
+                    }
                 }
                 #if os(iOS)
                 .sensoryFeedback(.selection, trigger: swipes)
@@ -241,7 +245,7 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
-                .sheet(isPresented: $choosingSearched) { SearchSourcesEditor() }
+                .tvFullScreen(isPresented: $choosingSearched) { SearchSourcesEditor() }
                 #if !os(tvOS)
                 .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
                 #endif
@@ -807,7 +811,7 @@ struct SitesView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("sources.group." + group.id)
+        .accessibilityIdentifier("sources.group." + SourceLists.accessibilityID(group.id))
         header
     }
     #endif
@@ -2955,7 +2959,11 @@ struct CategoryFilterBar: View {
             ForEach(filters) { filter in
                 HStack(spacing: 8) {
                     if !filter.name.isEmpty {
-                        Text(filter.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        // A source whose "all" choice is named after the filter itself (玩偶's 全部剧情)
+                        // already says it on the first chip; the row label would read it twice (#8550).
+                        // The frame stays, so the rows' chips keep one left edge.
+                        Text(filter.options.first?.name == filter.name ? "" : filter.name)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                             .lineLimit(1).frame(width: 56, alignment: .leading)
                     }
                     ChipRow(scrollTo: value(filter)) {
@@ -5730,7 +5738,8 @@ extension VideoDetailView {
         var widest = "", widestUnits = 0, widestDetail = ""
         for item in items {
             let title = episodeTitle(item)
-            guard title.count <= 5 else { return nil }
+            // A number of any length is short: 第1000集 turned a long series' small tiles into cards (#8610).
+            guard title.count <= 5 || title.wholeMatch(of: /第\d+[集话話期回]/) != nil else { return nil }
             // The line as text: the separators stand in for the badges' outlines (`EpisodeFileDetail`).
             if let detail = episodeDetails[item.id]?.compact, detail.count > widestDetail.count { widestDetail = detail }
             // Chinese and other wide characters take about twice the room of digits and Latin letters.
@@ -7392,17 +7401,25 @@ struct SeasonsButton: View {
         // `-qaSeasons 1` opens the seasons a moment after the page.
         .task { if UserDefaults.standard.bool(forKey: "qaSeasons") { try? await Task.sleep(for: .seconds(2)); showsSeasons = true } }
         #endif
-        .sheet(isPresented: $showsSeasons) {
-            // Pushed on the page's own stack; with none to push on, inside the sheet.
-            SeasonsSheet(video: video, client: client, appColorScheme: appColorScheme, play: play, open: openRoute.map { openRoute in
-                { found in
-                    showsSeasons = false
-                    openRoute(Route { AnyView(CatalogDestination(video: found.video, client: client)) })
-                }
-            })
-            // Passed on by hand: an iPad app on a Mac lost the store in sheets (#1163).
-            .environment(store)
-        }
+        #if os(tvOS)
+        // Full screen, as the TV presents things: the small sheet's focused row turned white under the page's
+        // white text, so the season's name vanished (owner, 12-22).
+        .fullScreenCover(isPresented: $showsSeasons) { seasons }
+        #else
+        .sheet(isPresented: $showsSeasons) { seasons }
+        #endif
+    }
+
+    private var seasons: some View {
+        // Pushed on the page's own stack; with none to push on, inside the sheet.
+        SeasonsSheet(video: video, client: client, appColorScheme: appColorScheme, play: play, open: openRoute.map { openRoute in
+            { found in
+                showsSeasons = false
+                openRoute(Route { AnyView(CatalogDestination(video: found.video, client: client)) })
+            }
+        })
+        // Passed on by hand: an iPad app on a Mac lost the store in sheets (#1163).
+        .environment(store)
     }
 
     /// The season this title names (第 16 季), or 选季 when it names none.
@@ -7429,6 +7446,10 @@ struct SeasonsSheet: View {
     @State private var attempt = 0
 
     var body: some View {
+        #if os(tvOS)
+        NavigationStack { tvPage }
+            .task(id: attempt) { await search() }
+        #else
         NavigationStack {
             Group {
                 if let found { list(found) }
@@ -7464,7 +7485,75 @@ struct SeasonsSheet: View {
         .frame(minWidth: 380, minHeight: 360)
         #endif
         .task(id: attempt) { await search() }
+        #endif
     }
+
+    #if os(tvOS)
+    /// Apple TV: the title and Done on the left, the seasons as glass rows on the right, as Settings' pages are drawn.
+    private var tvPage: some View {
+        TVSettingsLayout {
+            VStack(spacing: 30) {
+                TVSettingsSymbol(name: "square.stack")
+                VStack(spacing: 10) {
+                    Text(L10n.text("Other Seasons")).font(.system(size: 44, weight: .bold))
+                    Text(SeasonTitles.parse(video.name).core.isEmpty ? video.name : SeasonTitles.parse(video.name).core)
+                        .font(.system(size: 24)).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2)
+                }
+                .accessibilityElement(children: .combine)
+                Button { dismiss() } label: { Label(L10n.text("Done"), systemImage: "checkmark").frame(width: 300) }
+                    .glassPill()
+            }
+            .tvFocusSection()
+        } list: {
+            if let found {
+                if found.count >= 2, let play {
+                    TVSettingsSection {
+                        NavigationLink {
+                            MergedSeasonsView(seasons: found, client: client, play: play, close: { dismiss() })
+                        } label: {
+                            TVSettingsRowLabel(title: L10n.text("All Seasons' Episodes"), chevron: true)
+                        }
+                        .glassRow()
+                    }
+                }
+                TVSettingsSection(footer: found.count < 2 ? L10n.text("No other seasons found on this source.") : nil) {
+                    ForEach(found) { item in tvRow(item) }
+                }
+            } else if let failed {
+                TVSettingsSection(footer: failed) {
+                    TVSettingsAction(title: L10n.text("Try Again")) { self.failed = nil; attempt += 1 }
+                }
+            } else {
+                HStack(spacing: 20) {
+                    ProgressView()
+                    Text(L10n.text("Searching…")).font(.system(size: 28)).foregroundStyle(.secondary)
+                }
+                .padding(.leading, 28)
+            }
+        }
+        .background { Color.black.ignoresSafeArea() }
+        .foregroundStyle(Color.primary)
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder private func tvRow(_ item: SeasonTitles.Found) -> some View {
+        let current = item.video.id == video.id
+        let label = TVSettingsRowLabel(title: L10n.text("Season %@", String(item.season)),
+                                       detail: item.video.remarks.isEmpty ? item.video.name : "\(item.video.name) · \(item.video.remarks)",
+                                       value: current ? "✓" : nil, chevron: !current)
+        Group {
+            if current || open != nil {
+                Button { if current { dismiss() } else { open?(item) } } label: { label }
+            } else if inPlayer, let play {
+                NavigationLink { MergedSeasonsView(seasons: [item], client: client, play: play, close: { dismiss() }) } label: { label }
+            } else {
+                NavigationLink { CatalogDestination(video: item.video, client: client) } label: { label }
+            }
+        }
+        .glassRow()
+        .accessibilityAddTraits(current ? .isSelected : [])
+    }
+    #endif
 
     private func list(_ found: [SeasonTitles.Found]) -> some View {
         List {

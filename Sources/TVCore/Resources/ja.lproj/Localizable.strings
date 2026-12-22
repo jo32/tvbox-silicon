@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "テスト JAR が見つかりません。";
 "Imported sources: %lld · Live playlists: %lld" = "読み込んだソース：%lld · ライブ再生リスト：%lld";
 "Import failed: %@" = "読み込み失敗：%@";
+"No file was handed over." = "ファイルが渡されませんでした。";
 "No Sources Yet" = "ソースはまだありません";
 "Add a TVBox subscription in Settings." = "設定で TVBox 配信設定を追加してください。";
 "Find a source" = "ソースを検索";
@@ -1053,7 +1054,7 @@
 "Send" = "送信";
 "Sending…" = "送信中…";
 "View on GitHub" = "GitHub で見る";
-"Thanks! Your feedback is issue #%lld." = "ご協力ありがとうございます。Issue #%lld として登録されました。";
+"Thanks! Your feedback is issue #%@." = "ご協力ありがとうございます。Issue #%@ として登録されました。";
 "You've sent a lot of feedback. Please try again later." = "フィードバックの送信が多すぎます。しばらくしてからもう一度お試しください。";
 "You're sending feedback too quickly. Wait a minute and try again." = "送信の間隔が短すぎます。1 分ほど待ってからもう一度お試しください。";
 "You can send %lld messages in 24 hours and have sent them all. You can send another after %@." = "フィードバックは 24 時間に %lld 件まで送信でき、すでに上限に達しています。%@ 以降にもう 1 件送信できます。";
@@ -1090,7 +1091,7 @@
 "Pictures can be up to %@." = "写真は %@ までです。";
 "Your subscriptions and what you played lately help find the problem. Edit or remove anything you'd rather keep private." = "購読と最近再生したものは、問題の特定に役立ちます。公開したくない部分は編集または削除してください。";
 "Thank You!" = "ありがとうございます！";
-"Your feedback is now issue #%lld on GitHub." = "フィードバックは GitHub の Issue #%lld になりました。";
+"Your feedback is now issue #%@ on GitHub." = "フィードバックは GitHub の Issue #%@ になりました。";
 "Send Another" = "もう一件送信";
 "Your Feedback" = "送信したフィードバック";
 "Feedback from Pro members is handled first." = "Pro メンバーのフィードバックは優先して対応します。";
@@ -1365,6 +1366,7 @@
 "Some lists couldn't load. Try again." = "一部のリストを読み込めませんでした。再試行してください。";
 "No Titles Available" = "作品がありません";
 "Please try again later." = "しばらくしてから再試行してください。";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@ がリクエストを制限しています（HTTP 405）。しばらく待ってから再試行してください。";
 "Search Sources" = "配信元を検索";
 "View on TMDB" = "TMDB で見る";
 "Search couldn't load. Please try again." = "検索できませんでした。再試行してください。";
@@ -2999,6 +3001,7 @@
 "Change the script “%@”?" = "スクリプト「%@」を変更しますか？";
 
 "Press Again to Clear" = "もう一度押すと消去";
+"Press Again to Remove" = "もう一度押すと削除";
 "Couldn’t play “%@”." = "「%@」を再生できませんでした。";
 "Looking in Discover…" = "「見つける」を探しています…";
 "Looked in Discover" = "「見つける」を探しました";
@@ -3007,8 +3010,8 @@
 "Couldn’t open “%@”." = "「%@」を開けませんでした。";
 "All Sources Paused" = "すべてのソースが一時停止中";
 "All sources are paused after repeated failures, so nothing was searched." = "失敗が続いたため、すべてのソースが一時停止され、何も検索されませんでした。";
-"Already sent as issue #%lld." = "このフィードバックは Issue #%lld として送信済みです。";
-"Already sent as issue #%lld on GitHub." = "このフィードバックは GitHub の Issue #%lld として送信済みです。";
+"Already sent as issue #%@." = "このフィードバックは Issue #%@ として送信済みです。";
+"Already sent as issue #%@ on GitHub." = "このフィードバックは GitHub の Issue #%@ として送信済みです。";
 "Already in Up Next" = "すでに「次に再生」にあります";
 "Added 1 song to Up Next" = "1 曲を「次に再生」に追加しました";
 "Added %lld songs to Up Next" = "%lld 曲を「次に再生」に追加しました";
@@ -4453,7 +4456,7 @@
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";
 "What would you like to add?" = "追加したい内容を入力してください";
-"Added to issue #%lld." = "#%lld に追加しました。";
+"Added to issue #%@." = "#%@ に追加しました。";
 "Add Pictures" = "画像を追加";
 "Next Song" = "次の曲";
 "Previous Song" = "前の曲";
@@ -4777,3 +4780,20 @@
 "Rename “%@” to “%@”?" = "「%@」の名前を「%@」に変更しますか？";
 "Remove %@?" = "%@ を削除しますか？";
 "Install %@?" = "%@ をインストールしますか？";
+"Write a Note" = "ひとことを書く";
+"Edit Note" = "ひとことを編集";
+"Search Podcasts" = "ポッドキャストを検索";
+"Books" = "本";
+"Audiobooks" = "オーディオブック";
+"Their chapters are recordings, which play in the music player." = "章は音声で、ミュージックプレーヤーで再生されます。";
+"Asking only the sources in %@" = "「%@」のソースだけに問い合わせ中";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "ここで選んだソースまたはグループだけがこの作品の検索に使われます。「検索するソース」から外れていても使われます。";
+"Groups" = "グループ";
+"Decrease" = "小さく";
+"Increase" = "大きく";
+"Select a color to change it. Press and hold one to remove it." = "色を選ぶと変更できます。長押しで削除します。";
+"Light Theme" = "ライトテーマ";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "フィードバックは、App とシステムのバージョン、デバイスのモデル、言語とともに、映匣の GitHub ページで公開の Issue として掲載されます。アカウントやパスワードは書かないでください。";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "このフィードバックには、「添付情報」に表示される購読リストと最近の再生履歴も一緒に送信されます（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」をオフにしてください。";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "このフィードバックには、診断ログ（開発者のみが見られます）も一緒に送信されます。送信したくない場合は、送信前に「診断ログを添付」をオフにしてください。";
+"Recent Subscriptions" = "最近使った配信設定";

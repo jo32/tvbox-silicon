@@ -43,6 +43,33 @@ private final class EchoModel: AgentModelClient, @unchecked Sendable {
     func models() async throws -> [AgentModelInfo] { [AgentModelInfo(id: "m", name: "m")] }
 }
 
+/// A model that leaves most of its first batch out (one line translated, one copied back as it was, the rest
+/// omitted, as DeepSeek did on the owner's manga page), then answers a fresh conversation in full.
+private final class OmittingModel: AgentModelClient, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _requests: [[AgentMessage]] = []
+    var requests: [[AgentMessage]] { lock.withLock { _requests } }
+
+    func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec]) -> AsyncThrowingStream<AgentEvent, Error> {
+        stream(model: model, instructions: instructions, messages: messages, tools: tools, cacheKey: nil)
+    }
+
+    func stream(model: String, instructions: String, messages: [AgentMessage], tools: [AgentToolSpec], cacheKey: String?) -> AsyncThrowingStream<AgentEvent, Error> {
+        let first = lock.withLock { _requests.append(messages); return _requests.count == 1 }
+        let lines = (messages.last?.text ?? "").split(separator: "\n").compactMap { SubtitleAITranslation.ReplyReader.parse(String($0)) }
+        return AsyncThrowingStream { continuation in
+            let reply = first
+                ? lines.prefix(1).map { "\($0.number): \($0.text) (ko)" } + lines.dropFirst().prefix(1).map { "\($0.number): \($0.text)" }
+                : lines.map { "\($0.number): \($0.text) (ko)" }
+            continuation.yield(.text(reply.joined(separator: "\n")))
+            continuation.yield(.finished(inputTokens: nil, outputTokens: nil))
+            continuation.finish()
+        }
+    }
+
+    func models() async throws -> [AgentModelInfo] { [AgentModelInfo(id: "m", name: "m")] }
+}
+
 @MainActor private func settle(_ translator: LiveSubtitleTranslator, _ model: EchoModel, requests: Int) async {
     for _ in 0..<300 where model.requests.count < requests || translator.state == .translating {
         try? await Task.sleep(for: .milliseconds(10))
@@ -60,6 +87,11 @@ private final class EchoModel: AgentModelClient, @unchecked Sendable {
         #expect(first.map(\.text) == ["안녕하세요", "두\n줄"])
         #expect(reader.feed("3. 끝").isEmpty)
         #expect(reader.finish().map(\.text) == ["끝"])
+        // Decorated numbers (DeepSeek's markdown and brackets) are lines, not dropped whole.
+        #expect(SubtitleAITranslation.ReplyReader.parse("**2:** 둘")?.text == "둘")
+        #expect(SubtitleAITranslation.ReplyReader.parse("- 3: 셋")?.number == 3)
+        #expect(SubtitleAITranslation.ReplyReader.parse("【4】넷")?.number == 4)
+        #expect(SubtitleAITranslation.ReplyReader.parse("５：다섯")?.number == 5)
         #expect(SubtitleAITranslation.ReplyReader.parse("```") == nil)
         #expect(SubtitleAITranslation.ReplyReader.parse("4:") == nil)
     }
@@ -272,5 +304,25 @@ private final class FakeDevice: SubtitleTranslating, @unchecked Sendable {
         #expect(Engine.resolve(chosen: .onDevice, onDevice: false, assistant: true) == .assistant)
         #expect(SubtitleAITranslation.memoryKey(target: "zh-Hans", onDevice: true) == "zh-Hans.device")
         #expect(SubtitleAITranslation.memoryKey(target: "zh-Hans", onDevice: false) == "zh-Hans")
+    }
+
+    @MainActor @Test func linesTheModelLeftOutAreAskedAgainInAFreshConversation() async {
+        // The owner's page: six bubbles, one translated, the rest omitted or copied back. The copied line
+        // used to count as done and the omitted ones were re-asked after the model's own omission, so the
+        // page stayed at one label; now every line ends up translated, in two requests.
+        let texts = (0..<6).map { "Bubble line \($0) of the page" }
+        let cues = SubtitleAITranslation.cues(texts)
+        let model = OmittingModel()
+        let translator = LiveSubtitleTranslator(target: "ko", title: nil, memory: SubtitleTranslationMemory(directory: nil),
+                                                cues: { _, _ in cues }, connect: { (model, "m") })
+        translator.lookInterval = 0
+        translator.advance(to: 0)
+        for _ in 0..<300 where model.requests.count < 2 || translator.state == .translating {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.requests.count == 2)
+        // The retry is a fresh conversation (one message), not a follow-up to the omission.
+        #expect(model.requests.map(\.count) == [1, 1])
+        #expect(translator.lines(texts) == texts.map { "\($0) (ko)" })
     }
 }

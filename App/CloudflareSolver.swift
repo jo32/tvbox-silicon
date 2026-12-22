@@ -9,13 +9,14 @@ import WebKit
 /// window gives up, and so does a check that hasn't passed after 55 seconds: within the Mac's 60-second source
 /// request, so the window never outlasts the request that opened it. A site whose window the viewer closed twice in a
 /// few minutes is offered a mute (`CloudflareMuteOffer`, #6118); while muted, its checks fail out of sight.
+/// A global search's checks never come forward at all (#8126): they pass out of sight or fail there.
 final class WKCloudflareSolver: CloudflareSolving {
-    func solve(url: URL, userAgent: String) async -> CloudflareClearance? {
+    func solve(url: URL, userAgent: String, present: Bool) async -> CloudflareClearance? {
         let box = CloudflareCheckBox()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 Task { @MainActor in
-                    let check = CloudflareCheck(url: url, userAgent: userAgent) { continuation.resume(returning: $0) }
+                    let check = CloudflareCheck(url: url, userAgent: userAgent, present: present) { continuation.resume(returning: $0) }
                     check.start()
                     // Cancellation can land before the check exists; then it is cancelled as soon as it does,
                     // instead of running out its 55 seconds for a request nobody waits on (#5086).
@@ -63,6 +64,8 @@ private final class CloudflareCheck {
     private let url: URL
     private let host: String
     private let userAgent: String
+    /// Whether the window may come forward. A global search's checks may not (#8126).
+    private let present: Bool
     /// Made in `begin`, so a check waiting its turn holds no web view at all.
     private var webView: WKWebView?
     private var stage: SniffStage?
@@ -70,10 +73,11 @@ private final class CloudflareCheck {
     private var finish: ((CloudflareClearance?) -> Void)?
     private var clock: Task<Void, Never>?
 
-    init(url: URL, userAgent: String, finish: @escaping (CloudflareClearance?) -> Void) {
+    init(url: URL, userAgent: String, present: Bool, finish: @escaping (CloudflareClearance?) -> Void) {
         self.url = url
         host = url.host?.lowercased() ?? ""
         self.userAgent = userAgent
+        self.present = present
         self.finish = finish
     }
 
@@ -123,7 +127,10 @@ private final class CloudflareCheck {
     }
 
     /// Shows the check when it is still on screen; a page that isn't a check by now won't give a clearance.
+    /// A global search's check never shows (#8126): by now it has had its out-of-sight chance, so it fails here
+    /// and that source simply has no answer for this search.
     private func comeForward() async {
+        guard present else { return end(nil) }
         guard let webView else { return }
         let script = "!!(window._cf_chl_opt || document.querySelector('#challenge-form, #challenge-stage, .cf-turnstile, [name=\"cf-turnstile-response\"]'))"
         let checking = (try? await webView.evaluateJavaScript(script)) as? Bool ?? false
