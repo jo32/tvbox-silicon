@@ -701,15 +701,18 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
     /// A music source's own MV for `track`: every enabled extension that defines `getMusicVideo` is asked in
     /// turn — the track's own extension first, with its `ext` — and the first address given wins. Nil when
     /// none provides one, which is no failure: the built-in lookup still runs.
-    public func video(for track: MusicTrack) async -> MusicVideo? {
+    public func video(for track: MusicTrack) async throws -> MusicVideo? {
         let items = library.enabled.filter { $0.has("getMusicVideo") }
         guard !items.isEmpty else { return nil }
         let own = track.ids[.ext].flatMap(MusicExtensionReference.decode)
         let ordered = items.sorted { ($0.id == own?.extensionID ? 0 : 1) < ($1.id == own?.extensionID ? 0 : 1) }
+        var failure: Error?
         for item in ordered {
             let ext = own?.extensionID == item.id ? MusicExtensionItems.json(own?.ext ?? "") : nil
-            if let video = await video(item, ext: ext, track: track) { return video }
+            do { if let video = try await video(item, ext: ext, track: track) { return video } }
+            catch { failure = error }
         }
+        if let failure { throw failure }
         return nil
     }
 
@@ -735,18 +738,17 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
               let item = library.item(reference.extensionID), item.enabled, item.has("getMusicVideo") else { return nil }
         let track = MusicTrack(platform: .ext, songID: listing.id, title: listing.title,
                                artists: listing.artist.isEmpty ? [] : [listing.artist], artwork: listing.artwork)
-        return await video(item, ext: MusicExtensionItems.json(reference.ext), track: track)
+        return try? await video(item, ext: MusicExtensionItems.json(reference.ext), track: track)
     }
 
-    private func video(_ item: MusicExtension, ext: JSONValue?, track: MusicTrack) async -> MusicVideo? {
+    private func video(_ item: MusicExtension, ext: JSONValue?, track: MusicTrack) async throws -> MusicVideo? {
         var song: [String: JSONValue] = ["title": .string(track.title),
                                          "artists": .array(track.artists.map(JSONValue.string)),
                                          "ids": .object(track.ids.reduce(into: [:]) { $0[$1.key.rawValue] = .string($1.value) })]
         if let album = track.album { song["album"] = .string(album) }
         if let duration = track.duration { song["duration"] = .number(duration) }
         let argument = MusicExtensionItems.text(.object(["ext": ext ?? .null, "song": .object(song)]))
-        guard let answer = try? await runtime.call(item, "getMusicVideo", argument, seconds: Self.seconds) else { return nil }
-        return MusicExtensionItems.musicVideo(answer)
+        return MusicExtensionItems.musicVideo(try await runtime.call(item, "getMusicVideo", argument, seconds: Self.seconds))
     }
 
     /// `named` puts the extension's name before each shelf's title, for a page that shows several.
