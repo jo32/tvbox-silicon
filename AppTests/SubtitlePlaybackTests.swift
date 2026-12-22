@@ -288,9 +288,11 @@ private final class FixedSubtitleFrameSource: StyledSubtitleSource {
         XCTAssertTrue(session.secondarySubtitles.lines.isEmpty)
         XCTAssertEqual(session.mediaTracks.selected(in: group), primary)
         session.chooseSecondarySubtitleTrack(secondary.id)
+        // The choice follows to another title (#4168): the same track found again there, never the old file's.
         _ = try await play("reordered", series: UUID().uuidString, in: session)
-        XCTAssertNil(session.secondarySubtitleTrack)
-        XCTAssertTrue(session.secondarySubtitles.lines.isEmpty)
+        let moved = try XCTUnwrap(session.secondarySubtitleTracks.first { $0.name == secondary.name })
+        XCTAssertNotEqual(moved.id, secondary.id)
+        try await wait("the secondary subtitle chosen again in the new file") { session.secondarySubtitleTrack == moved.id }
     }
 
     func testTrackMenuAndPerSeriesChoicesWithRealMatroska() async throws {
