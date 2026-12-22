@@ -1038,9 +1038,6 @@ struct MobilePlayerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .allowsHitTesting(false)
                 .transition(.opacity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityIdentifier("player.swipeSeek")
-                .accessibilityValue("\(Int(clock.scrubbing ?? swipeStart))")
         }
     }
 
@@ -1790,7 +1787,7 @@ struct MobilePlayerView: View {
         } else if session.hasTimeline {
             VStack(spacing: 8) {
                 // Dragging holds the controls up itself (`hold`); a tap gesture here would compete with the scrubber's drag.
-                SeekBar(clock: clock, moving: chromeVisible && !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
+                PlayerSeekBar(clock: clock, visible: chromeVisible && !locked && !panelDocked, playing: !session.paused, hold: { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }, sought: sought,
                         marks: session.chapters.map(\.start), skipMarks: skipMarks, sliding: swipeOnBar,
                         slideStart: swipeOnBar ? swipeStart : nil,
                         previewLength: inline ? SlideScrubBar.compactPreview : 160) { if !buttonsOwnRow { stepButtons } }
@@ -2240,7 +2237,7 @@ struct SeekBar<Accessory: View>: View {
         return CGSize(width: (CGFloat(width) * scale).rounded(), height: (CGFloat(height) * scale).rounded())
     }
 
-    private static func fineLabel(_ fineness: Double) -> String? {
+    static func fineLabel(_ fineness: Double) -> String? {
         switch fineness {
         case 0.5: L10n.text("Half-Speed Scrubbing")
         case 0.25: L10n.text("Quarter-Speed Scrubbing")
@@ -2282,77 +2279,6 @@ struct ProgressBarMark: View {
 
 #if os(iOS)
 
-/// A slide across the picture with the controls hidden (#4272, #4269): a slim bar along the bottom and, above its
-/// handle and kept inside the picture, the frame there (Settings › Playback › Scrub Preview Thumbnails) and the time
-/// in a small capsule, as in Bilibili and SenPlayer. Smaller in a watch page's player (#4280).
-struct SlideScrubBar: View {
-    /// The longer side of the frame in a watch page's player; the full-screen one is the seek bar's 160.
-    static let compactPreview: CGFloat = 112
-    let clock: PlayerClock
-    /// Where the slide began.
-    let start: Double
-    var marks: [Double] = []
-    /// In a watch page's player.
-    let compact: Bool
-    @State private var width: CGFloat = 0
-    @State private var bubble: CGFloat = 0
-
-    var body: some View {
-        let duration = clock.duration
-        let target = min(max(0, clock.scrubbing ?? start), duration)
-        let x = duration > 0 ? width * target / duration : 0
-        let moved = target - start
-        VStack(alignment: .leading, spacing: compact ? 6 : 10) {
-            VStack(spacing: compact ? 4 : 6) {
-                if let preview = clock.preview {
-                    let size = SeekBar<EmptyView>.previewSize(width: preview.width, height: preview.height, length: compact ? Self.compactPreview : 160)
-                    let corner: CGFloat = compact ? 6 : 8
-                    Image(decorative: preview, scale: 1).resizable()
-                        .frame(width: size.width, height: size.height)
-                        .clipShape(RoundedRectangle(cornerRadius: corner))
-                        .overlay(RoundedRectangle(cornerRadius: corner).stroke(.white.opacity(0.8), lineWidth: 1))
-                        .shadow(color: .black.opacity(0.4), radius: 6)
-                        .transition(.opacity)
-                }
-                HStack(spacing: 6) {
-                    Text(SeekBar<EmptyView>.format(target) + " / " + SeekBar<EmptyView>.format(duration))
-                    Text((moved < 0 ? "\u{2212}" : "+") + SeekBar<EmptyView>.format(abs(moved))).foregroundStyle(.white.opacity(0.7))
-                }
-                .font((compact ? Font.caption : .footnote).monospacedDigit().weight(.semibold))
-                .padding(.horizontal, compact ? 8 : 10).padding(.vertical, compact ? 3 : 5)
-                .playerSurface(.regular, in: Capsule(), backed: true)
-            }
-            .fixedSize()
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bubble = $0 }
-            .offset(x: min(max(0, x - bubble / 2), max(0, width - bubble)))
-            // The track from the width layout gives it, as the seek bar's is (#6350): the remembered width
-            // can lag a rotation, and the fill then stops short of the handle's real place.
-            GeometryReader { proxy in
-                let laid = proxy.size.width
-                let handle = duration > 0 ? laid * target / duration : 0
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.3)).frame(height: 3)
-                        .overlay(alignment: .leading) { Capsule().fill(.white).frame(width: max(0, handle)) }
-                    ProgressBarMark.marks(marks, duration: duration, width: laid)
-                    Circle().fill(.white).frame(width: 10, height: 10)
-                        .shadow(color: .black.opacity(0.35), radius: 3)
-                        .offset(x: handle - 5)
-                }
-                .frame(maxWidth: .infinity, minHeight: 10)
-            }
-            .frame(height: 10)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        }
-        .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
-        .animation(.easeOut(duration: 0.12), value: clock.preview != nil)
-    }
-}
-
-#endif
-
-#if os(iOS)
-
 /// The video's name in the full-screen top row (#4859). The row has one line for it between Back and the buttons, so a
 /// long name, often a file name with the episode at its end, was cut at the end while watching. While the controls show,
 /// a name longer than its line moves sideways through that line and back (`TitleScroll`): the start held, the move, the
@@ -2363,69 +2289,105 @@ struct SlideScrubBar: View {
 /// The controls hide 3 s after the last touch, sooner than most rounds take, so the time a round has run is kept while
 /// they hide and goes on when they show again: each tap shows more of the name instead of its start again. A new name,
 /// or a line of another width (the phone turned, the status moving into the row), starts from the beginning. With
-/// Reduce Motion the name stays still, cut at its end as before.
-private struct PlayerTitle: View {
+/// Reduce Motion the name stays still, cut at its end as before. Core Animation moves it: nothing is drawn per frame.
+private struct PlayerTitle: UIViewRepresentable {
     let name: String
     /// The controls show: the name moves only while it can be seen.
     let shown: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.layoutDirection) private var direction
-    /// The line's width, and the whole name's on one line.
-    @State private var room: CGFloat = 0
-    @State private var whole: CGFloat = 0
+
+    func makeUIView(context: Context) -> PlayerTitleView { PlayerTitleView() }
+    func updateUIView(_ view: PlayerTitleView, context: Context) {
+        view.apply(name: name, shown: shown, still: context.environment.accessibilityReduceMotion,
+                   rightToLeft: context.environment.layoutDirection == .rightToLeft)
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: PlayerTitleView, context: Context) -> CGSize? {
+        let whole = uiView.whole
+        return CGSize(width: min(whole.width, max(0, proposal.width ?? whole.width)), height: whole.height)
+    }
+}
+
+private final class PlayerTitleView: UIView {
+    private let label = UILabel()
+    private var shown = false, still = false, rightToLeft = false
+    private var scroll: TitleScroll?
     /// Seconds of rounds run while the controls showed before, and when the present showing started.
-    @State private var played: Double = 0
-    @State private var since: Date?
-    private static let font = Font.headline
+    private var played = 0.0
+    private var since: CFTimeInterval?
+    private(set) var whole = CGSize.zero
 
-    private var scroll: TitleScroll? {
-        reduceMotion ? nil : TitleScroll(titleWidth: Double(whole), shownWidth: Double(room))
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        label.textColor = .white
+        label.lineBreakMode = .byTruncatingTail
+        label.adjustsFontForContentSizeCategory = true
+        label.font = .preferredFont(forTextStyle: .headline)
+        addSubview(label)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: PlayerTitleView, _) in view.measure() }
     }
-    private var moving: Bool { shown && scroll != nil }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    var body: some View {
-        Text(name).font(Self.font).lineLimit(1)
-            .opacity(scroll == nil ? 1 : 0)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
-            .background {
-                // The whole name on one line, measured and never drawn.
-                Text(name).font(Self.font).lineLimit(1).fixedSize().hidden()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
-            }
-            .overlay {
-                if let scroll {
-                    // Ticks only while the controls show; hidden, it keeps the last frame.
-                    TimelineView(.animation(paused: since == nil)) { context in
-                        let moved = CGFloat(scroll.offset(at: elapsed(at: context.date)))
-                        Color.clear.overlay(alignment: .leading) {
-                            Text(name).font(Self.font).lineLimit(1).fixedSize()
-                                .offset(x: direction == .rightToLeft ? moved : -moved)
-                        }
-                        .clipped()
-                    }
-                    // The cut name under it already tells VoiceOver the whole name.
-                    .accessibilityHidden(true)
-                }
-            }
-            .onChange(of: moving, initial: true) { _, isMoving in
-                if isMoving {
-                    since = .now
-                } else if let start = since {
-                    played += Date.now.timeIntervalSince(start)
-                    since = nil
-                }
-            }
-            .onChange(of: scroll) { _, _ in restart() }
-            .onChange(of: name) { _, _ in restart() }
+    func apply(name: String, shown: Bool, still: Bool, rightToLeft: Bool) {
+        self.shown = shown; self.still = still; self.rightToLeft = rightToLeft
+        if name != label.text {
+            label.text = name
+            restart()
+            measure()
+        }
+        update()
     }
 
-    private func elapsed(at date: Date) -> Double {
-        played + (since.map { date.timeIntervalSince($0) } ?? 0)
+    private func measure() {
+        let size = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
+        whole = CGSize(width: ceil(size.width), height: ceil(size.height))
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() { super.layoutSubviews(); update() }
+    override func didMoveToWindow() { super.didMoveToWindow(); update() }
+
+    private func update() {
+        let next = still ? nil : TitleScroll(titleWidth: whole.width, shownWidth: bounds.width)
+        if next != scroll { restart(); scroll = next }
+        // Its whole length while it moves through the line, else cut to the line.
+        let width = scroll == nil ? bounds.width : whole.width
+        label.bounds = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+        label.center = CGPoint(x: rightToLeft ? bounds.width - width / 2 : width / 2, y: bounds.height / 2)
+        guard let scroll, shown, window != nil else { return pause() }
+        guard since == nil else { return }
+        let start = CACurrentMediaTime()
+        since = start
+        let direction: Double = rightToLeft ? 1 : -1, period = scroll.period
+        let move = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        move.values = [0, 0, scroll.distance * direction, scroll.distance * direction, 0]
+        move.keyTimes = [0, TitleScroll.leadIn, TitleScroll.leadIn + scroll.duration, TitleScroll.leadIn + scroll.duration + TitleScroll.hold, period]
+            .map { NSNumber(value: $0 / period) }
+        move.timingFunctions = [.init(name: .linear), .init(name: .linear), .init(name: .linear), .init(name: .easeInEaseOut)]
+        move.duration = period
+        move.repeatCount = .infinity
+        move.beginTime = label.layer.convertTime(start, from: nil) - played
+        // Kept while the app is in the background.
+        move.isRemovedOnCompletion = false
+        label.transform = .identity
+        label.layer.add(move, forKey: "rounds")
+    }
+
+    /// Stops where it is, and goes on from there when the controls show again.
+    private func pause() {
+        if let since { played += CACurrentMediaTime() - since }
+        since = nil
+        label.layer.removeAnimation(forKey: "rounds")
+        let moved = scroll?.offset(at: played) ?? 0
+        label.transform = CGAffineTransform(translationX: rightToLeft ? moved : -moved, y: 0)
     }
 
     private func restart() {
+        since = nil
         played = 0
-        if since != nil { since = .now }
+        label.layer.removeAnimation(forKey: "rounds")
+        label.transform = .identity
     }
 }
 
@@ -3509,7 +3471,7 @@ private final class AVKitParts: @unchecked Sendable {
 #if !os(tvOS)
 
 /// White segments on the seek bar, sized by its current layout so rotation never stretches a remembered width.
-private struct BufferedTrack: Shape {
+struct BufferedTrack: Shape {
     var ranges: [Range<Double>]
     var duration: Double
 
