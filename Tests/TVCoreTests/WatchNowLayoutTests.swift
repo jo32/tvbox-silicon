@@ -79,6 +79,32 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     #expect(MusicVideoFinder.video(urls, vid: "other") == nil)
 }
 
+/// A lookup that failed is asked again; only "this song has no video" is remembered for the hour.
+@Test func musicVideoRemembersOnlyRealAnswers() async throws {
+    final class Script: @unchecked Sendable { var asked = 0; var fails = true; var refuses = false; var sourceFails = false }
+    let script = Script()
+    let finder = MusicVideoFinder(transport: ScriptedTransport { _ in
+        script.asked += 1
+        if script.fails { throw URLError(.timedOut) }
+        return Data((script.refuses ? #"{"req":{"code":2001}}"# : #"{"req":{"code":0,"data":{"body":{"item_song":[]}}}}"#).utf8)
+    }, fromSource: { _ in
+        if script.sourceFails { throw URLError(.notConnectedToInternet) }
+        return nil
+    })
+    let track = MusicTrack(platform: .netease, songID: "186016", title: "晴天", artists: ["周杰伦"], duration: 269)
+    // The network failed, QQ refused the request, the listener's source failed: each time it is asked again.
+    #expect(await finder.video(for: track) == nil && script.asked == 1)
+    script.fails = false; script.refuses = true
+    #expect(await finder.video(for: track) == nil && script.asked == 2)
+    script.refuses = false; script.sourceFails = true
+    #expect(await finder.video(for: track) == nil && script.asked == 3)
+    #expect(await finder.known(track) == nil)
+    // Everyone answered, and there is none.
+    script.sourceFails = false
+    #expect(await finder.video(for: track) == nil && script.asked == 4)
+    #expect(await finder.video(for: track) == nil && script.asked == 4)
+}
+
 @Test @MainActor func watchNowLayoutTravelsInBackups() throws {
     func library() -> BackupLibrary {
         let defaults = UserDefaults(suiteName: "watchNowBackup." + UUID().uuidString)!

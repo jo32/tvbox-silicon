@@ -197,7 +197,8 @@ struct PlaybackTagPreview: View {
             LinearGradient(colors: [Color(red: 0.16, green: 0.22, blue: 0.32), Color(red: 0.05, green: 0.06, blue: 0.09)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             if !badges.isEmpty {
-                PlaybackBadgeRow(badges: badges, scale: style.size.scale)
+                PlaybackBadgeRow(badges: badges, tags: tags, style: style)
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(12)
             } else if tags.isEmpty {
