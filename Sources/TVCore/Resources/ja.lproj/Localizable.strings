@@ -4801,3 +4801,6 @@
 "Couldn't load this title's details." = "この作品の情報を読み込めませんでした。";
 "Badge Background" = "バッジの背景";
 "Turn off Badge Background to show each badge's picture alone, without the glass behind it." = "「バッジの背景」をオフにすると、各バッジは画像だけが表示され、背後のガラスは表示されません。";
+"Ethernet" = "イーサネット";
+"No Connection" = "接続なし";
+"Show Network Type" = "ネットワークの種類を表示";

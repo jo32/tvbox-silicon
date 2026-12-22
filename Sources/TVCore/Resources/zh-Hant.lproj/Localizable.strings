@@ -4799,3 +4799,6 @@
 "Couldn't load this title's details." = "無法載入這部作品的詳情。";
 "Badge Background" = "徽章背景";
 "Turn off Badge Background to show each badge's picture alone, without the glass behind it." = "關閉「徽章背景」後，每個徽章只顯示圖片本身，背後不再有玻璃氣泡。";
+"Ethernet" = "乙太網路";
+"No Connection" = "無網路連線";
+"Show Network Type" = "顯示網路類型";

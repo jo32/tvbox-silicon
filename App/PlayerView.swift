@@ -3806,6 +3806,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
+    @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
@@ -3856,6 +3857,7 @@ private struct DesktopOptionsMenu: View, Equatable {
         Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
         if showsStatus {
             Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
+            Toggle(L10n.text("Show Network Type"), isOn: $showsNetworkType)
             Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
         }
         if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }

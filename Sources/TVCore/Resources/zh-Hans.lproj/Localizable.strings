@@ -4799,3 +4799,6 @@
 "Couldn't load this title's details." = "无法加载这部作品的详情。";
 "Badge Background" = "徽章背景";
 "Turn off Badge Background to show each badge's picture alone, without the glass behind it." = "关闭「徽章背景」后，每个徽章只显示图片本身，背后不再有玻璃气泡。";
+"Ethernet" = "以太网";
+"No Connection" = "无网络连接";
+"Show Network Type" = "显示网络类型";

@@ -69,6 +69,7 @@ struct PlayerPanel: View {
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
     @StoredSetting(PlayerStatusBadge.key) private var showsStatus = true
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
+    @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
@@ -430,6 +431,9 @@ struct PlayerPanel: View {
                 Section {
                     Toggle(isOn: $showsStatus) { Label(L10n.text("Show Time and Battery"), menuIcon: "battery.75percent") }.settingsSwitch()
                     Toggle(isOn: $batteryPercentage) { Label(L10n.text("Battery Percentage"), menuIcon: "percent") }
+                        .settingsSwitch().disabled(!showsStatus)
+                    // Wi-Fi, cellular, a cable or no connection beside the battery (#6793).
+                    Toggle(isOn: $showsNetworkType) { Label(L10n.text("Show Network Type"), menuIcon: "antenna.radiowaves.left.and.right") }
                         .settingsSwitch().disabled(!showsStatus)
                     Toggle(isOn: $alwaysShowsStatus) { Label(L10n.text("Always Show"), menuIcon: "pin") }
                         .settingsSwitch().disabled(!showsStatus)
