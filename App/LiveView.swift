@@ -4,6 +4,9 @@ import TVCore
 struct LiveView: View {
     @Environment(Store.self) private var store
     @State private var query = ""
+    /// Submitting a search, or picking a recent one, puts the keyboard away, as Global Search does: the
+    /// results were left under it (#8731).
+    @FocusState private var searchFocused: Bool
     #if !os(tvOS)
     @State private var editing = false
     #endif
@@ -30,7 +33,7 @@ struct LiveView: View {
                                 let past = SearchHistory.decode(historyData)
                                 RecentSearches(history: past, clear: { historyData = Data() },
                                                remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: past)) }) { item in
-                                    query = item; remember(item)
+                                    query = item; remember(item); searchFocused = false
                                 }
                                 LiveSourceGrid(sources: sources, grouped: true)
                                 #if os(tvOS)
@@ -57,7 +60,10 @@ struct LiveView: View {
                     }.pageContainer()
                 }
                 .catalogSearchable(text: $query, prompt: L10n.text("Search live rooms and channels"))
-                .onSearchSubmit { remember(query) }
+                #if !os(tvOS)
+                .searchFieldFocused($searchFocused)
+                #endif
+                .onSearchSubmit { remember(query); searchFocused = false }
                 // Merge Channels Across Playlists reads the playlists while the viewer picks one.
                 .task { store.refreshLiveLineIndex() }
                 #if os(macOS)
