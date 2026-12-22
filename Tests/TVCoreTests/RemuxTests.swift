@@ -709,12 +709,17 @@ import VideoToolbox
     /// response running on while paused.
     final class FastFileServer: @unchecked Sendable {
         let port: UInt16
+        /// The bytes sent so far, over every connection.
+        var sent: Int64 { counter.value }
         private let listener: NWListener
-        private init(_ listener: NWListener, port: UInt16) { self.listener = listener; self.port = port }
+        private let counter: CloudCounter
+        private init(_ listener: NWListener, port: UInt16, counter: CloudCounter) { self.listener = listener; self.port = port; self.counter = counter }
 
+        /// A request with no range gets the whole file as a 200 that says ranges are fine.
         /// `stallAfter`: each response sends that many bytes and then nothing more, the connection left open, as a drive
         /// that stopped sending does.
         static func start(size: Int64, stallAfter: Int64? = nil) async throws -> FastFileServer {
+            let counter = CloudCounter()
             let listener = try NWListener(using: .tcp)
             let queue = DispatchQueue(label: "fast.file.server")
             let piece = Data(repeating: 0x5A, count: 1 << 20)
@@ -725,11 +730,12 @@ import VideoToolbox
                     let range = text.firstMatch(of: /[Rr]ange: bytes=(\d+)-(\d*)/)
                     let from = range.flatMap { Int64($0.1) } ?? 0
                     let through = range.flatMap { Int64($0.2) }.map { min($0, size - 1) } ?? size - 1
-                    let head = Data(("HTTP/1.1 206 Partial Content\r\nContent-Type: video/mp4\r\nContent-Length: \(through - from + 1)\r\n"
-                        + "Content-Range: bytes \(from)-\(through)/\(size)\r\nConnection: close\r\n\r\n").utf8)
+                    let head = Data(("HTTP/1.1 \(range == nil ? "200 OK" : "206 Partial Content")\r\nContent-Type: video/mp4\r\nContent-Length: \(through - from + 1)\r\n"
+                        + (range == nil ? "Accept-Ranges: bytes" : "Content-Range: bytes \(from)-\(through)/\(size)") + "\r\nConnection: close\r\n\r\n").utf8)
                     let stop = stallAfter.map { through - from + 1 - $0 } ?? 0
                     func send(_ data: Data, left: Int64) {
                         connection.send(content: data, completion: .contentProcessed { error in
+                            if error == nil { counter.add(data.count) }
                             guard error == nil, connection.state == .ready, left > 0 else { connection.cancel(); return }
                             guard left > stop else { return }
                             let count = min(Int64(piece.count), left - stop)
@@ -749,7 +755,7 @@ import VideoToolbox
                 }
                 listener.start(queue: queue)
             }
-            return FastFileServer(listener, port: port)
+            return FastFileServer(listener, port: port, counter: counter)
         }
 
         var url: URL { URL(string: "http://127.0.0.1:\(port)/film.mp4")! }

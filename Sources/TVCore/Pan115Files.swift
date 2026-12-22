@@ -13,11 +13,20 @@ actor Pan115Files {
 
     private let session: URLSession
     private let account: @Sendable () -> String
+    private let wait: @Sendable (Double) async throws -> Void
     /// The saved cookie the jar was built from; signing in again starts a new jar.
     private var signedIn = ""
     private var jar = CookieJar()
+    /// 115 answers HTTP 405 once requests pass about two a second, and keeps answering it for a while, so calls
+    /// queue here one at a time and start at most this far apart. A comic library asks for every card's cover at
+    /// once; without the queue that burst is what the 405 in the library was.
+    static let pace: Double = 0.6
+    private var busy = false
+    private var queue: [CheckedContinuation<Void, Never>] = []
+    private var lastStart: ContinuousClock.Instant?
 
-    init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil) {
+    init(session: URLSession? = nil, account: (@Sendable () -> String)? = nil,
+         wait: (@Sendable (Double) async throws -> Void)? = nil) {
         self.session = session ?? {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.httpShouldSetCookies = false
@@ -25,6 +34,7 @@ actor Pan115Files {
             return URLSession(configuration: configuration)
         }()
         self.account = account ?? { ((try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()).pan115Cookie ?? "" }
+        self.wait = wait ?? { try await Task.sleep(for: .seconds($0)) }
     }
 
     private var name: String { L10n.text("115 Cloud") }
@@ -77,7 +87,7 @@ actor Pan115Files {
         guard let encoded = answer["data"] as? String, let decoded = try? M115.decode(encoded, key: key), let found = Self.download(decoded) else {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
-        return CloudStreams.Source(url: found.url, headers: cdnHeaders, length: found.size, name: name)
+        return CloudStreams.Source(url: found.url, headers: cdnHeaders, length: found.size, name: name, maxConnections: 2)
     }
 
     /// The link in a decoded answer, `{"<file id>": {"file_size": "…", "url": {"url": "…"}}}`. A file 115 won't
@@ -94,7 +104,35 @@ actor Pan115Files {
     /// The CDN wants the account's cookies, with those the link's answer set, and the User-Agent that asked.
     private var cdnHeaders: [String: String] { ["Cookie": jar.header, "User-Agent": Self.userAgent] }
 
+    /// One request at a time, paced (see `pace`); a 405 is asked once more after a pause, since it is 115's
+    /// rate limit answering, not the request being wrong.
     private func call(_ url: URL, form: [String: String]? = nil) async throws -> [String: Any] {
+        if busy {
+            await withCheckedContinuation { queue.append($0) }
+        } else {
+            busy = true
+        }
+        defer {
+            if queue.isEmpty { busy = false } else { queue.removeFirst().resume() }
+        }
+        try Task.checkCancellation()
+        for attempt in 0...1 {
+            if let lastStart {
+                let gap = ContinuousClock.now - lastStart
+                let waitFor = Self.pace - Double(gap.components.seconds) - Double(gap.components.attoseconds) / 1e18
+                if waitFor > 0 { try await wait(waitFor) }
+            }
+            lastStart = .now
+            do {
+                return try await attemptCall(url, form: form)
+            } catch TVError.http(405) {
+                if attempt == 0 { try await wait(3) }
+            }
+        }
+        throw TVError.unsupported(L10n.text("%@ is rate-limiting requests (HTTP 405). Wait a while and try again.", name))
+    }
+
+    private func attemptCall(_ url: URL, form: [String: String]? = nil) async throws -> [String: Any] {
         let saved = account().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !saved.isEmpty else { throw CloudFilesError.signInRequired(name) }
         if saved != signedIn { signedIn = saved; jar = CookieJar(saved) }
@@ -118,6 +156,8 @@ actor Pan115Files {
         Diagnostics.shared.record(.warning, "files", "pan115 \(url.host ?? "")\(url.path) status=\(status) errno=\(code) \(message)")
         // 99 "请重新登录" and 990001 "登录超时，请重新登录。": the sign-in is missing or has expired.
         if status == 401 || code == 99 || code == 990001 || message.contains("登录") { throw CloudFilesError.signInRequired(name) }
+        // 405 is the rate limit, whatever text rides along; `call` pauses and asks once more, then says so.
+        if status == 405 { throw TVError.http(405) }
         if !message.isEmpty { throw TVError.unsupported(L10n.text("%@ says: %@", name, message)) }
         throw TVError.http(status)
     }

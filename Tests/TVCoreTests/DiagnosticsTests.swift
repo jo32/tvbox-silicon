@@ -56,7 +56,8 @@ import Testing
 @Test func scriptSyntaxErrorsStayReadableAfterRedaction() {
     let message = "source=咕咕 code=script_error SyntaxError: unexpected token: '<' at line 1"
     #expect(Diagnostics.redact(message) == message)
-    for secret in ["token: abc123", "x-token=abc123", #""token": "abc123""#, "access token: abc123", "Token= abc123"] {
+    for secret in ["token: abc123", "x-token=abc123", #""token": "abc123""#, "access token: abc123", "Token= abc123",
+                   "openAppId=1, openAppSecret=abc123", "verify() - e189AccessToken=abc123", "session-cookie: abc123"] {
         #expect(!Diagnostics.redact(secret).contains("abc123"))
     }
 }

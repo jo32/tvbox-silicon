@@ -799,9 +799,14 @@ struct NovelReaderView: View {
     }
     private var lineHeight: CGFloat { store.fontSize * store.lineHeight }
     #if os(tvOS)
-    private let chromeFont: CGFloat = 22
+    // The running head and page count, read from the couch: 22 pt light at 60% measured about 4:1 on the brown theme.
+    private let chromeFont: CGFloat = 24
+    private let chromeWeight = Font.Weight.regular
+    private let chromeOpacity = 0.75
     #else
     private let chromeFont: CGFloat = 12
+    private let chromeWeight = Font.Weight.light
+    private let chromeOpacity = 0.6
     #endif
 
     var body: some View {
@@ -810,13 +815,34 @@ struct NovelReaderView: View {
             if model.place != nil || !model.lines.isEmpty {
                 if store.pageTurn == .pages { pager } else { column }
             } else if let failure = model.failure {
+                // Another source is often the way on (one that needs a web browser never loads on the TV).
                 ErrorState(title: L10n.text("Unable to Load"), message: failure, details: "",
-                           retry: { Task { await model.open(model.currentChapter) } }, goBack: { close() }, backTitle: L10n.text("Close"))
+                           retry: { Task { await model.open(model.currentChapter) } },
+                           alternate: (L10n.text("Change Source"), "arrow.left.arrow.right", { showsSources = true }),
+                           goBack: { close() }, backTitle: L10n.text("Close"))
                     .padding()
             } else {
                 ProgressView().appControlSize(.large)
             }
+            #if os(tvOS)
+            // Apple TV: Text's and Theme's options take the right side of the screen and the bar steps away, so the
+            // page shows beside them as they change.
+            if chrome, panel == .text || panel == .theme || panel == .listen {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    switch panel {
+                    case .text: textSidePanel
+                    case .theme: themeSidePanel
+                    default: listenSidePanel
+                    }
+                }
+                .transition(.move(edge: .trailing))
+            } else if chrome {
+                controls.transition(.opacity)
+            }
+            #else
             if chrome { controls.transition(.opacity) }
+            #endif
         }
         .foregroundStyle(colors.text)
         .environment(\.colorScheme, dark ? .dark : .light)
@@ -844,20 +870,35 @@ struct NovelReaderView: View {
         #endif
         #if os(tvOS)
         .onExitCommand {
-            if panel != nil { withAnimation(.smooth) { panel = nil } } else if chrome { close() } else { withAnimation(.smooth) { chrome = true } }
+            // A reader with only an error on it closes: its tools over the error led nowhere.
+            let failedOnly = model.failure != nil && model.place == nil && model.lines.isEmpty
+            if panel != nil { withAnimation(.smooth) { panel = nil } }
+            else if chrome || failedOnly { close() } else { withAnimation(.smooth) { chrome = true } }
         }
+        // Play/Pause pauses reading aloud wherever focus is: on the bar's buttons it reached only the page before.
+        .onPlayPauseCommand { if readAloud.isReading(model) { readAloud.togglePause() } else { withAnimation(.smooth) { chrome.toggle() } } }
         .onChange(of: chrome, initial: true) { _, shown in
             guard shown else { return }
             Task { try? await Task.sleep(for: .milliseconds(80)); controlFocus = "contents" }
         }
+        // Into the side panel when it opens, and back to Text when Back closes it.
+        .onChange(of: panel) { old, new in
+            let side: Set<Panel?> = [.text, .theme, .listen]
+            guard side.contains(new) || side.contains(old) else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(80))
+                controlFocus = side.contains(new) ? "side.first" : old == .text ? "text" : old == .theme ? "theme" : "listen"
+            }
+        }
         #endif
-        .sheet(isPresented: $showContents) {
+        .tvFullScreen(isPresented: $showContents) {
             NovelReaderContents(model: model, colors: colors, dark: dark, showsBookmarks: $contentsShowsBookmarks, close: { showContents = false }) { index, position in
                 showContents = false
                 Task { await model.open(index, position: position) }
             }
         }
-        .sheet(isPresented: $showsSources) {
+        // Apple TV: the whole screen, as its other pages; a sheet there is a small card that squeezed the list.
+        .tvFullScreen(isPresented: $showsSources) {
             NavigationStack {
                 NovelSourcePicker(book: model.book, alternatives: []) { other in switchSource(to: other) }
                     #if !os(tvOS)
@@ -870,7 +911,7 @@ struct NovelReaderView: View {
             .presentationBackground(colors.background)
             #endif
         }
-        .sheet(isPresented: $showDownload) {
+        .tvFullScreen(isPresented: $showDownload) {
             NovelDownloadSheet(model: model,
                                colors: NovelListColors(background: colors.background, text: colors.text, accent: Brand.accent),
                                close: { showDownload = false })
@@ -1119,9 +1160,9 @@ struct NovelReaderView: View {
                 // The running head stays off a chapter's first page, where its title is printed large.
                 if spread > 0 {
                     Text(model.title(of: place.chapter))
-                        .font(.system(size: chromeFont, weight: .light))
+                        .font(.system(size: chromeFont, weight: chromeWeight))
                         .lineLimit(1)
-                        .opacity(chrome ? 0 : 0.6)
+                        .opacity(chrome ? 0 : chromeOpacity)
                         .frame(width: frame.textWidth)
                         .position(x: frame.midX, y: frame.headY)
                 }
@@ -1131,9 +1172,9 @@ struct NovelReaderView: View {
                     if model.fetching != nil { ProgressView().appControlSize(.mini) }
                     Text("\(spread + 1) / \(pages.spreadCount)")
                 }
-                .font(.system(size: chromeFont, weight: .light).monospacedDigit())
+                .font(.system(size: chromeFont, weight: chromeWeight).monospacedDigit())
                 .lineLimit(1)
-                .opacity(chrome ? 0 : 0.6)
+                .opacity(chrome ? 0 : chromeOpacity)
                 .frame(width: frame.textWidth)
                 .position(x: frame.midX, y: frame.footY)
             } else if let failure = model.missing[place.chapter] {
@@ -1518,8 +1559,13 @@ struct NovelReaderView: View {
                 }
                 #endif
                 VStack(spacing: 2) {
+                    #if os(tvOS)
+                    Text(ContentText.display(model.book.name)).font(.system(size: 29, weight: .semibold))
+                    Text(model.currentTitle).font(.system(size: 23)).opacity(0.7)
+                    #else
                     Text(ContentText.display(model.book.name)).font(.footnote.weight(.semibold))
                     Text(model.currentTitle).font(.caption2).opacity(0.6)
+                    #endif
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
@@ -1553,6 +1599,12 @@ struct NovelReaderView: View {
             #else
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 22)
             #endif
+            #if os(tvOS)
+            // A section of its own across the screen: Up from the bar's tabs, which sit below the title between the
+            // buttons, found nothing above them and stayed put, so Bookmark, Download, Reload and Change Source were
+            // out of the remote's reach.
+            .focusSection()
+            #endif
             // The page's own colour fades in behind the bar, so the text never runs under the buttons.
             .background {
                 LinearGradient(stops: [.init(color: colors.background, location: 0), .init(color: colors.background, location: 0.8),
@@ -1570,6 +1622,9 @@ struct NovelReaderView: View {
                     .glassSurface(.regular, in: Capsule()).padding(.bottom, 10)
             }
             bottomPanel
+                #if os(tvOS)
+                .focusSection()
+                #endif
                 .background(alignment: .bottom) {
                     LinearGradient(colors: [colors.background.opacity(0), colors.background.opacity(0.9)], startPoint: .top, endPoint: .bottom)
                         .padding(.top, -60)
@@ -1605,8 +1660,15 @@ struct NovelReaderView: View {
             }
             if panel != nil { Divider().opacity(0.5) }
             chapterRow
+            #if os(tvOS)
+            // Apple TV: the speed only while pages turn by themselves, a row of its own; in the bar it squeezed the
+            // buttons' names out.
+            if model.autoAdvance { NovelReaderSpeedControl() }
+            #endif
             HStack(spacing: tabSpacing) {
+                #if !os(tvOS)
                 NovelReaderSpeedControl()
+                #endif
                 tab("contents", L10n.text("Contents"), "list.bullet", selected: false) { showContents = true }
                 tab("text", L10n.text("Text"), "Aa", selected: panel == .text) { toggle(.text) }
                 tab("theme", L10n.text("Theme"), "paintpalette", selected: panel == .theme) { toggle(.theme) }
@@ -1624,7 +1686,11 @@ struct NovelReaderView: View {
                 .accessibilityIdentifier("novel.reader.readAloud")
             }
         }
+        #if os(tvOS)
+        .padding(.horizontal, 28).padding(.vertical, 20)
+        #else
         .padding(.horizontal, 12).padding(.vertical, 16)
+        #endif
         .frame(maxWidth: panelWidth)
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .padding(.horizontal, 12).padding(.bottom, 6)
@@ -1632,7 +1698,7 @@ struct NovelReaderView: View {
     }
 
     #if os(tvOS)
-    private let panelWidth: CGFloat = 1100
+    private let panelWidth: CGFloat = 1500
     private let tabSpacing: CGFloat = 18
     private let themePanelMaxHeight: CGFloat = 560
     #else
@@ -1835,9 +1901,9 @@ struct NovelReaderView: View {
         // Apple TV: a glass pill with the icon before the word, as the TV app's buttons; focus is the only highlight.
         Button(action: action) {
             HStack(spacing: 12) {
-                if symbol == "Aa" { Text("Aa").font(.system(size: 28, weight: .medium, design: .serif)) }
+                if symbol == "Aa" { Text("Aa").font(.system(size: 28, weight: .medium, design: .serif)).fixedSize() }
                 else { Image(systemName: symbol) }
-                Text(title).lineLimit(1)
+                Text(title).lineLimit(1).fixedSize()
             }
             .font(.callout.weight(.medium))
             .frame(maxWidth: .infinity)
@@ -1864,6 +1930,298 @@ struct NovelReaderView: View {
         .buttonStyle(.plain)
         #endif
     }
+
+    #if os(tvOS)
+    /// Text on Apple TV: the options down the right side as Settings' rows, read from the sofa and reached with the
+    /// remote. Folded into the bar's panel as on the phone, they were more than the screen's height and shrank to a
+    /// size no one could read or move through.
+    private var textSidePanel: some View {
+        let chosen = store.font == .custom && !fonts.hasCustomFont ? NovelFontChoice.system : store.font
+        let offered = NovelFontChoice.allCases.filter { $0 != .custom || fonts.hasCustomFont }
+        let highlight = NovelDialogueHighlight.enabled
+        return sidePanel(L10n.text("Text")) {
+                TVSettingsSection {
+                    sideStepper(L10n.text("Font Size"), value: $store.fontSize, range: NovelStore.fontRange, step: 1, first: true) { "\(Int($0))" }
+                    sideStepper(L10n.text("Line Spacing"), value: $store.lineHeight, range: NovelStore.lineHeightRange, step: 0.05) { String(format: "%.2f", $0) }
+                    sideStepper(L10n.text("Paragraph Spacing"), value: $store.paragraphSpacing, range: NovelStore.paragraphSpacingRange, step: 0.1) {
+                        String(format: "%.1f", $0)
+                    }
+                    sideStepper(L10n.text("Side Margins"), value: $store.margin, range: NovelStore.marginRange, step: marginStep) { "\(Int($0))" }
+                    sideStepper(L10n.text("Top & Bottom"), value: $store.verticalMargin, range: NovelStore.verticalMarginRange, step: marginStep) { "\(Int($0))" }
+                }
+                TVSettingsSection(title: L10n.text("Font")) {
+                    ForEach(offered) { choice in
+                        Button { store.font = choice } label: {
+                            HStack(spacing: 18) {
+                                Text(choice.title).font(choice.font(size: 29)).lineLimit(1)
+                                Spacer(minLength: 24)
+                                if fonts.downloading.contains(choice) { ProgressView() }
+                                if chosen == choice { Image(systemName: "checkmark").font(.system(size: 26, weight: .semibold)) }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        }
+                        .glassRow()
+                        .accessibilityAddTraits(chosen == choice ? .isSelected : [])
+                    }
+                }
+                TVSettingsSection(title: L10n.text("Chinese Script")) {
+                    ForEach([(NovelScript.original, "Original Text"), (.traditional, "Traditional"), (.simplified, "Simplified")], id: \.0) { script, title in
+                        TVSettingsAction(title: L10n.text(title), value: store.script == script ? "✓" : nil) {
+                            store.script = script
+                            model.reconvert()
+                        }
+                        .accessibilityAddTraits(store.script == script ? .isSelected : [])
+                    }
+                }
+                TVSettingsSection(title: L10n.text("Dialogue Highlight"),
+                                  footer: highlight ? L10n.text("Select a color to change it. Press and hold one to remove it.") : nil) {
+                    TVSettingsToggle(title: L10n.text("Dialogue Highlight"), isOn: Binding(
+                        get: { highlight }, set: { NovelDialogueHighlight.enabled = $0; model.reconvert() }))
+                    if highlight { dialogueColorRows }
+                }
+        }
+    }
+
+    /// Theme on Apple TV, as Text: the appearance, the page themes as rows each showing its colours, and the text and
+    /// page colours that can be set apart from the theme.
+    private var themeSidePanel: some View {
+        let pair = activeTheme.colors(dark: dark)
+        return sidePanel(L10n.text("Theme")) {
+            TVSettingsSection(title: L10n.text("Appearance")) {
+                ForEach(NovelAppearance.allCases) { appearance in
+                    TVSettingsAction(title: appearance.title, value: store.appearance == appearance ? "✓" : nil) { store.appearance = appearance }
+                        .focused($controlFocus, equals: appearance == NovelAppearance.allCases.first ? "side.first" : nil)
+                        .accessibilityAddTraits(store.appearance == appearance ? .isSelected : [])
+                }
+            }
+            // In Automatic the first list is the day's light half and a second picks the dark one (#3230).
+            themeRows(store.appearance == .automatic ? L10n.text("Light Theme") : L10n.text("Theme"),
+                      dark: store.appearance == .automatic ? false : dark, selection: store.theme) { store.theme = $0 }
+            if store.appearance == .automatic {
+                themeRows(L10n.text("Dark Theme"), dark: true, selection: store.darkTheme ?? store.theme) { store.darkTheme = $0 }
+            }
+            TVSettingsSection(title: L10n.text("Text Color")) {
+                ForEach(NovelTextColor.allCases) { choice in
+                    colorChoiceRow(choice.title, text: choice.color ?? pair.text, page: colors.background,
+                                   selected: store.textColor == choice) { store.textColor = choice }
+                }
+            }
+            TVSettingsSection(title: L10n.text("Page Color")) {
+                ForEach(NovelPageColor.allCases) { choice in
+                    colorChoiceRow(choice.title, text: colors.text, page: choice.color ?? pair.background,
+                                   selected: store.pageColor == choice) { store.pageColor = choice }
+                }
+            }
+        }
+    }
+
+    private func themeRows(_ title: String, dark: Bool, selection: NovelTheme, set: @escaping (NovelTheme) -> Void) -> some View {
+        TVSettingsSection(title: title) {
+            ForEach(NovelTheme.allCases) { theme in
+                let swatch = theme.colors(dark: dark)
+                colorChoiceRow(theme.title, text: swatch.text, page: swatch.background, selected: selection == theme) { set(theme) }
+            }
+        }
+    }
+
+    /// A choice drawn as "Aa" in its text colour on its page colour, with a tick on the chosen one.
+    private func colorChoiceRow(_ title: String, text: Color, page: Color, selected: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            HStack(spacing: 22) {
+                Text("Aa").font(.system(size: 26, weight: .semibold, design: .serif)).foregroundStyle(text)
+                    .frame(width: 84, height: 52)
+                    .background(page, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.2), lineWidth: 1) }
+                Text(title).font(.system(size: 29, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 24)
+                if selected { Image(systemName: "checkmark").font(.system(size: 26, weight: .semibold)) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        }
+        .glassRow()
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// The right side of the screen for a panel's rows, over the page in its own colour.
+    /// Listen as a side panel too: the player's buttons at the TV's size, then speed, sleep timer and voice as Settings
+    /// rows. In the bar its print was the phone's footnotes and its speeds six small pills.
+    private var listenSidePanel: some View {
+        let reading = NovelReadAloud.shared, kokoro = KokoroModel.shared
+        let active = reading.isReading(model)
+        let playing = active && reading.phase != .paused
+        let rates = NovelReadAloud.rates
+        let rateIndex = rates.firstIndex { abs($0 - reading.rate) < 0.01 } ?? 1
+        let timers: [NovelSleepTimer?] = [nil] + [15, 30, 45, 60, 90].map { .minutes($0) } + [.endOfChapter]
+        let timerIndex = timers.firstIndex(of: reading.sleepTimer) ?? 0
+        return sidePanel(L10n.text("Listen")) {
+            VStack(alignment: .leading, spacing: 40) {
+                HStack(spacing: 14) {
+                    Image(systemName: active && reading.phase == .playing ? "waveform" : "headphones")
+                        .symbolEffect(.variableColor.iterative, isActive: active && reading.phase == .playing)
+                    Text(reading.statusText(active: active)).lineLimit(1)
+                    if active, reading.phase == .starting || reading.phase == .buffering { ProgressView() }
+                }
+                .font(.system(size: 29, weight: .medium))
+                HStack(spacing: 28) {
+                    Button { reading.skip(-1) } label: { Image(systemName: "backward.fill") }
+                        .buttonStyle(NovelRoundButtonStyle()).disabled(!active)
+                        .accessibilityLabel(L10n.text("Previous Sentence"))
+                    Button { if active { reading.togglePause() } else { startReading() } } label: {
+                        Image(systemName: playing ? "pause.fill" : "play.fill").contentTransition(.symbolEffect(.replace))
+                    }
+                    .buttonStyle(NovelRoundButtonStyle(size: 96))
+                    .disabled(reading.waitsForModel)
+                    .focused($controlFocus, equals: "side.first")
+                    .accessibilityLabel(playing ? L10n.text("Pause") : L10n.text("Read Aloud"))
+                    Button { reading.skip(1) } label: { Image(systemName: "forward.fill") }
+                        .buttonStyle(NovelRoundButtonStyle()).disabled(!active)
+                        .accessibilityLabel(L10n.text("Next Sentence"))
+                    if active {
+                        Button { reading.stop() } label: { Image(systemName: "stop.fill") }
+                            .buttonStyle(NovelRoundButtonStyle())
+                            .accessibilityLabel(L10n.text("Stop Reading Aloud"))
+                    }
+                }
+                if let failure = reading.failure {
+                    Text(failure).font(.system(size: 23)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if active, reading.kokoroFailed {
+                    Text(L10n.text("The voice model couldn't run, so the system voice is reading. If memory is short, closing other apps and starting again may help."))
+                        .font(.system(size: 23)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 28)
+            TVSettingsSection {
+                sideStepper(L10n.text("Speed"), value: Binding(get: { Double(rateIndex) }, set: { reading.rate = rates[Int($0)] }),
+                            range: 0...Double(rates.count - 1), step: 1) { NovelReadAloudPanel.rateLabel(rates[Int($0)]) }
+                // One row that steps through the choices: seven rows for a timer outweighed the rest of the panel.
+                TVSettingsAction(title: L10n.text("Sleep Timer"), value: reading.sleepTimer?.title ?? L10n.text("Off")) {
+                    reading.setSleepTimer(timers[(timerIndex + 1) % timers.count])
+                }
+            }
+            if reading.voice.isKokoro, !kokoro.isReady {
+                let progress: Double? = if case .downloading(let done) = kokoro.state { done } else { nil }
+                TVSettingsSection(title: L10n.text("Natural Voice"), footer: {
+                    if case .failed(let message) = kokoro.state { return message }
+                    return L10n.text("Kokoro reads in a natural voice, right on this device. It downloads once (%@).",
+                                     kokoro.downloadSize.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "388 MB")
+                }()) {
+                    if let progress {
+                        TVSettingsAction(title: L10n.text("Downloading…"), value: progress.formatted(.percent.precision(.fractionLength(0))), busy: true) {
+                            kokoro.cancel(); reading.cancelPending()
+                        }
+                    } else {
+                        TVSettingsAction(title: L10n.text("Download Voice")) { kokoro.download() }
+                    }
+                    TVSettingsAction(title: L10n.text("Use System Voice")) { reading.voice = .system }
+                }
+            }
+            TVSettingsSection(title: L10n.text("Voice")) {
+                let voices = (Kokoro.isAvailable ? NovelVoice.kokoroWomen + NovelVoice.kokoroMen + NovelVoice.kokoroEnglish : [])
+                    + [NovelVoice.system] + (NovelAISpeechSettings.stored != nil ? [NovelVoice.ai] : [])
+                ForEach(voices, id: \.self) { voice in
+                    TVSettingsAction(title: voice.title, value: voice == reading.voice ? "✓" : nil) { reading.voice = voice }
+                        .accessibilityAddTraits(voice == reading.voice ? .isSelected : [])
+                }
+            }
+        }
+        .task { await kokoro.loadSize() }
+        .onAppear { reading.showSettings(for: model.book.id) }
+    }
+
+    private func sidePanel<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 44) {
+                Text(title).font(.system(size: 44, weight: .bold)).padding(.leading, 28)
+                    .accessibilityAddTraits(.isHeader)
+                content()
+            }
+            // One colour for every row, as Settings: the page's own text colour on some rows and the system's on the
+            // rest read as two styles.
+            .foregroundStyle(Color.primary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .glassRowInsets()
+            .padding(.vertical, 50)
+        }
+        .scrollClipDisabled()
+        .frame(width: 780)
+        .frame(maxHeight: .infinity)
+        .background {
+            // Opaque: the page's lines showed through a nearly opaque panel and crossed its rows.
+            Rectangle().fill(colors.background)
+                .shadow(color: .black.opacity(0.35), radius: 40)
+                .ignoresSafeArea()
+        }
+        .focusSection()
+        .defaultFocus($controlFocus, "side.first")
+    }
+
+    /// Single colour or gradient, then each colour: Select steps it through the palette, press and hold removes it.
+    @ViewBuilder private var dialogueColorRows: some View {
+        let mode = NovelDialogueHighlight.mode
+        TVSettingsAction(title: L10n.text("Mode"), value: L10n.text(mode == .single ? "Single Color" : "Gradient")) {
+            NovelDialogueHighlight.mode = mode == .single ? .gradient : .single
+            model.reconvert()
+        }
+        let palette = NovelDialogueHighlight.colors
+        ForEach(Array(palette.indices), id: \.self) { index in
+            Button {
+                var colors = NovelDialogueHighlight.colors
+                let options = NovelDialogueHighlight.defaultColors
+                colors[index] = options[((options.firstIndex(of: colors[index]) ?? -1) + 1) % options.count]
+                NovelDialogueHighlight.colors = colors
+                model.reconvert()
+            } label: {
+                TVSettingsRowLabel(title: "\(L10n.text("Color")) \(index + 1)") {
+                    if let rgb = NovelDialogueHighlight.rgb(palette[index]) {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(red: Double(rgb.r), green: Double(rgb.g), blue: Double(rgb.b)))
+                            .frame(width: 96, height: 44)
+                    }
+                }
+            }
+            .glassRow()
+            .contextMenu {
+                if palette.count > 1 {
+                    Button(role: .destructive) {
+                        var colors = NovelDialogueHighlight.colors
+                        colors.remove(at: index)
+                        NovelDialogueHighlight.colors = colors
+                        model.reconvert()
+                    } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
+                }
+            }
+        }
+        if palette.count < NovelDialogueHighlight.maxColors {
+            TVSettingsAction(title: L10n.text("Add Color")) {
+                var colors = NovelDialogueHighlight.colors
+                colors.append(NovelDialogueHighlight.defaultColors[colors.count % NovelDialogueHighlight.defaultColors.count])
+                NovelDialogueHighlight.colors = colors
+                model.reconvert()
+            }
+        }
+    }
+
+    /// A number as a row: its name, then − and + either side of the value; left and right move between them.
+    private func sideStepper(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double, first: Bool = false,
+                             format: @escaping (Double) -> String) -> some View {
+        func set(_ next: Double) { value.wrappedValue = min(range.upperBound, max(range.lowerBound, (next / step).rounded() * step)) }
+        return HStack(spacing: 20) {
+            Text(title).font(.system(size: 29, weight: .medium)).lineLimit(1)
+            Spacer(minLength: 24)
+            Button { set(value.wrappedValue - step) } label: { Image(systemName: "minus") }
+                .buttonStyle(NovelRoundButtonStyle())
+                .accessibilityLabel("\(title), \(L10n.text("Decrease"))")
+            Text(format(value.wrappedValue)).font(.system(size: 31, weight: .semibold).monospacedDigit())
+                .frame(minWidth: 96)
+            Button { set(value.wrappedValue + step) } label: { Image(systemName: "plus") }
+                .buttonStyle(NovelRoundButtonStyle())
+                .focused($controlFocus, equals: first ? "side.first" : nil)
+                .accessibilityLabel("\(title), \(L10n.text("Increase"))")
+        }
+        .padding(.leading, 28).padding(.trailing, 8).padding(.vertical, 6)
+    }
+    #endif
 
     private var textSettings: some View {
         VStack(spacing: 14) {
@@ -2711,19 +3069,25 @@ private struct NovelReaderSpeedControl: View {
 
     var body: some View {
         #if os(tvOS)
-        HStack(spacing: 4) {
+        HStack(spacing: 20) {
+            Image(systemName: "speedometer").font(.system(size: 28))
+            Text(L10n.text("Reading Speed")).font(.system(size: 29, weight: .medium))
+            Spacer(minLength: 24)
             Button { store.autoAdvancePagesPerMinute = max(NovelStore.autoAdvanceRange.lowerBound, store.autoAdvancePagesPerMinute - 1) } label: {
-                Image(systemName: "minus").frame(width: 40, height: 40)
+                Image(systemName: "minus")
             }
+            .buttonStyle(NovelRoundButtonStyle())
             .accessibilityLabel(L10n.text("Decrease Reading Speed"))
             Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
-                .font(.caption.monospacedDigit())
+                .font(.system(size: 29, weight: .semibold).monospacedDigit())
                 .fixedSize()
             Button { store.autoAdvancePagesPerMinute = min(NovelStore.autoAdvanceRange.upperBound, store.autoAdvancePagesPerMinute + 1) } label: {
-                Image(systemName: "plus").frame(width: 40, height: 40)
+                Image(systemName: "plus")
             }
+            .buttonStyle(NovelRoundButtonStyle())
             .accessibilityLabel(L10n.text("Increase Reading Speed"))
         }
+        .padding(.horizontal, 24)
         #else
         // An icon over its name, as the bar's other controls: alone it was the one button there with no label.
         Button { showsSpeed = true } label: {
@@ -2784,9 +3148,10 @@ struct NovelRoundButtonStyle: ButtonStyle {
             #if os(tvOS)
             // Apple TV: bigger, and white with a dark symbol under focus, as the system's round buttons.
             configuration.label
-                .font(.system(size: 28, weight: .semibold))
+                // 72 unless a larger one is asked for (Listen's play button).
+                .font(.system(size: max(72, size) * 0.39, weight: .semibold))
                 .foregroundStyle(focused ? AnyShapeStyle(Color.black) : AnyShapeStyle(.primary))
-                .frame(width: 72, height: 72)
+                .frame(width: max(72, size), height: max(72, size))
                 .glassSurface(focused ? .regular.tint(.white).interactive() : .regular, in: Circle())
                 .scaleEffect(configuration.isPressed ? 1.05 : focused ? 1.15 : 1)
                 .opacity(enabled ? 1 : 0.35)
@@ -2840,7 +3205,11 @@ private struct NovelReaderContents: View {
         NavigationStack {
             contentsBody(horizontalPadding: 16)
                 .background(colors.background.ignoresSafeArea())
+                #if !os(tvOS)
+                // Apple TV draws a stack's title dimmed while focus is below it, grey on the page; the switch under it
+                // already names the list.
                 .navigationTitle(showsBookmarks ? L10n.text("Bookmarks") : L10n.text("Contents"))
+                #endif
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
@@ -2915,6 +3284,38 @@ extension NovelReaderContents {
                 .foregroundStyle(colors.text)
                 .frame(maxHeight: .infinity)
         } else {
+            #if os(tvOS)
+            // Settings-style rows: the list's focus turned the page-coloured text pale on white (owner's QA, 12-22).
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    ForEach(bookmarks) { bookmark in
+                        Button { open(bookmark.chapterIndex, bookmark.position) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 18) {
+                                    Text(bookmark.chapterTitle).font(.system(size: 29, weight: .medium)).lineLimit(1)
+                                    Spacer(minLength: 24)
+                                    Text(bookmark.created, format: .dateTime.month().day()).font(.system(size: 23)).foregroundStyle(.secondary)
+                                }
+                                if !bookmark.excerpt.isEmpty {
+                                    Text(bookmark.excerpt).font(.system(size: 23)).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .glassRow()
+                        .accessibilityIdentifier("novel.reader.bookmark." + bookmark.id.uuidString)
+                        .contextMenu {
+                            Button(role: .destructive) { store.removeBookmark(bookmark.id, from: model.book) } label: {
+                                Label(L10n.text("Remove Bookmark"), menuIcon: "trash")
+                            }
+                        }
+                    }
+                }
+                .glassRowInsets()
+                .padding(.horizontal, 40)
+            }
+            .scrollClipDisabled()
+            #else
             List {
                 ForEach(bookmarks) { bookmark in
                     Button { open(bookmark.chapterIndex, bookmark.position) } label: {
@@ -2950,6 +3351,20 @@ extension NovelReaderContents {
             #if !os(tvOS)
             .scrollContentBackground(.hidden)
             #endif
+            #endif
         }
+    }
+}
+
+extension View {
+    /// A sheet, or on Apple TV a full-screen cover: a tvOS sheet is a card in the middle of the screen, too small for a
+    /// list read across a room.
+    @ViewBuilder func tvFullScreen<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
+                                                  @ViewBuilder content: @escaping () -> Content) -> some View {
+        #if os(tvOS)
+        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: content)
+        #else
+        sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
+        #endif
     }
 }

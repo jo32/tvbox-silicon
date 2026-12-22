@@ -120,6 +120,19 @@ import Testing
     for name in ["[5.1GB]S01E08.mkv", "谷YU2026", "5.1GB", "1080P"] {
         #expect(CatalogDanmakuMatcher.episodeNumber(name) == nil)
     }
+    // No marker at all: the number between the size and the extension or picture size (#8588).
+    for (name, expected) in [("[1.5GB]1-4K.mp4【新LZ】", 1), ("[800MB]12.mkv", 12), ("[1.2GB] 04.mp4", 4), ("[2GB]104.1080p.mkv", 104),
+                             ("[3.8GB]E01.mp3【XINLZ-2】", 1), ("第4集", 4)] {
+        #expect(CatalogDanmakuMatcher.episodeNumber(name) == expected)
+    }
+    // Dates, picture sizes, frame rates, channels and titles are no episodes, nor is a number in another bracket's name.
+    for name in ["[1.5GB]2026-01-01.mp4", "[2GB]2026.10.10-第1期.mkv", "[2.1GB]10.12第1期.mp4", "[1.2GB]10-12.mp4", "[1GB]20261204.mp4",
+                 "[2GB]2160p.mp4", "[2GB]720.mp4", "[1GB]4K.mp4", "[1GB]4 K.mp4", "[1GB]60fps.mp4", "[1GB]60 fps.mp4", "[3GB]5.1声道.mkv",
+                 "[3GB]5.1.mkv", "[9GB]12 Monkeys.mkv", "[字幕组] 86 不存在的战区.mp4",
+                 // As before: a season is never guessed, and a bare file name gives no number.
+                 "S01E04", "[1.2GB]S01E04.mp4", "04.mp4", "20261204.xxx.mp4"] {
+        #expect(CatalogDanmakuMatcher.episodeNumber(name) == nil)
+    }
 }
 
 @Test func catalogAutomaticDanmakuMatchesCurrentEpisodeAndKeepsMissingTracksEmpty() {

@@ -60,7 +60,13 @@ struct NovelReadAloudPanel: View {
         .opacity(0.85)
     }
 
-    private var statusText: String {
+    private var statusText: String { reading.statusText(active: active) }
+}
+
+extension NovelReadAloud {
+    /// The panel's first line: what reading aloud is doing, or about to do.
+    func statusText(active: Bool) -> String {
+        let reading = self
         guard active else { return reading.waitsForModel ? L10n.text("Starts after the download") : L10n.text("Read Aloud") }
         switch reading.phase {
         case .starting, .buffering: return L10n.text("Preparing the voice…")
@@ -72,6 +78,9 @@ struct NovelReadAloudPanel: View {
             return reading.sleepTimer == .endOfChapter ? L10n.text("Stops at the chapter's end") : L10n.text("Reading")
         }
     }
+}
+
+extension NovelReadAloudPanel {
 
     private var transport: some View {
         HStack(spacing: 22) {

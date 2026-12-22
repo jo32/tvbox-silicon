@@ -2,7 +2,7 @@
 // re-signed with someone else's Apple ID. The app makes a key in the Secure Enclave, Apple certifies it for our App
 // ID (team + bundle ID), and we hand back a short signed token the app sends as X-Yingxia-Pass. A fork's build is
 // signed by another team, so Apple certifies it for another App ID and it never gets a token.
-// Soft mode (now): nothing is refused, each request is only counted by what it carried (classify + attest_stats).
+// What a request carried (classify) goes to the guard (src/guard.ts).
 // Apple's steps: https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server
 // Only WebCrypto, so it runs the same in the Worker and under `node --test`.
 
@@ -260,11 +260,13 @@ export async function checkChallenge(secret: string, challenge: string, now = Da
   return age >= -60 && age <= CHALLENGE_SECONDS && (await hmac(secret, parts.slice(0, 3).join("."))) === parts[3];
 }
 
-export interface Pass { app: string; env: "p" | "d"; exp: number }
+// key: the attested key's short hash, so a pass can be told from another device's. Passes made before 12-22 have none.
+export interface Pass { app: string; env: "p" | "d"; exp: number; key?: string }
 
-export async function makeToken(secret: string, key: { appId: string; environment: string }, now = Date.now()): Promise<{ token: string; expires: number }> {
+export async function makeToken(secret: string, key: { keyId: string; appId: string; environment: string }, now = Date.now()): Promise<{ token: string; expires: number }> {
   const expires = Math.floor(now / 1000) + TOKEN_DAYS * 86400;
-  const pass: Pass = { app: key.appId.replace(/^WWNM49L69R\./, ""), env: key.environment === "production" ? "p" : "d", exp: expires };
+  const pass: Pass = { app: key.appId.replace(/^WWNM49L69R\./, ""), env: key.environment === "production" ? "p" : "d", exp: expires,
+    key: hex(await sha256(unbase64(key.keyId))).slice(0, 16) };
   const body = `p1.${base64url(encoder.encode(JSON.stringify(pass)))}`;
   return { token: `${body}.${await hmac(secret, body)}`, expires };
 }
@@ -282,23 +284,25 @@ export async function readToken(secret: string, token: string, now = Date.now())
 
 // The app sends X-Yingxia-Pass (a token, or "none:<why>") and X-Yingxia-Client ("bundle|name|version|platform",
 // name percent-encoded). Older apps send neither; their User-Agent's first word is still the executable's name.
-export interface Seen { pass: string; bundle: string; name: string; ua: string }
+export interface Seen { pass: string; device?: string; bundle: string; name: string; ua: string }
 
-export async function classify(headers: Headers, secret: string | undefined, now = Date.now()): Promise<Seen> {
+// `issued` signs new passes (PASS_SECRET); `secret` signed the ones before it (ATTEST_SECRET), which run out in 14 days.
+export async function classify(headers: Headers, secret: string | undefined, now = Date.now(), issued?: string): Promise<Seen> {
   const header = headers.get("x-yingxia-pass")?.trim() ?? "";
-  let pass: string;
+  let pass: string, device: string | undefined;
   if (!header) pass = "absent";
   else if (header.startsWith("none:")) pass = `none:${header.slice(5, 40).replace(/[^\w:.-]/g, "")}`;
   else if (!secret) pass = "unchecked";
   else {
-    const read = await readToken(secret, header, now);
+    const read = (issued ? await readToken(issued, header, now) : undefined) ?? await readToken(secret, header, now);
     pass = read === undefined ? "bad" : read === "expired" ? "expired" : `ok:${read.env}:${read.app}`;
+    if (typeof read === "object") device = read.key;
   }
   const [bundle = "", name = ""] = (headers.get("x-yingxia-client") ?? "").split("|");
   let decoded = name;
   try { decoded = decodeURIComponent(name); } catch { /* keep as sent */ }
   const ua = (headers.get("user-agent") ?? "").split(" ")[0].slice(0, 40);
-  return { pass, bundle: bundle.slice(0, 60), name: decoded.slice(0, 40), ua };
+  return { pass, ...(device ? { device } : {}), bundle: bundle.slice(0, 60), name: decoded.slice(0, 40), ua };
 }
 
 // The route group a request is counted under; pictures (cover/proxy) aren't counted.

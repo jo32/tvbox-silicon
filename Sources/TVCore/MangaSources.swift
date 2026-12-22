@@ -483,15 +483,21 @@ public final class MangaSources: @unchecked Sendable {
     }
 
     @discardableResult
-    public func install(code: String, origin: URL?, entry: MangaRepositoryEntry? = nil) async throws -> MangaInstalledSource {
-        try await install(code: code, origin: origin, entry: entry, replacing: nil, manual: false)
+    public func install(code: String, origin: URL?, entry: MangaRepositoryEntry? = nil,
+                        fileName: String? = nil) async throws -> MangaInstalledSource {
+        try await install(code: code, origin: origin, entry: entry, replacing: nil, manual: false, fileName: fileName)
     }
 
     private func install(code: String, origin: URL?, entry: MangaRepositoryEntry?,
-                         replacing current: MangaInstalledSource?, manual: Bool, profile: URL? = nil) async throws -> MangaInstalledSource {
+                         replacing current: MangaInstalledSource?, manual: Bool, profile: URL? = nil,
+                         fileName: String? = nil) async throws -> MangaInstalledSource {
         // A Python spider does not describe itself; its name and key are read off the script
         // and where it came from (`ComicPythonSource.identity`), and it is kept as `.py`.
-        let python = ComicPythonSource.isPython(code: code, origin: origin)
+        // A script picked from a file has no origin, so its file name stands in for the
+        // address when telling Python from JavaScript: a bare `class Spider:` that never
+        // imports `base.spider` is only known to be Python by its `.py` name.
+        let named = origin ?? fileName.map { URL(fileURLWithPath: $0) }
+        let python = ComicPythonSource.isPython(code: code, origin: named)
         let described: (key: String, name: String, version: String)
         if let current, current.isTachiyomi || current.isPython != python { throw TVError.invalidConfiguration }
         if python {
@@ -499,9 +505,12 @@ public final class MangaSources: @unchecked Sendable {
                 let reply = try await ComicPythonHost.shared.request(key: current.key, script: code, origin: origin, params: [:])
                 _ = try ComicPythonHost.result(reply)
             }
-            let identity = ComicPythonSource.identity(code: code, origin: origin)
+            let identity = ComicPythonSource.identity(code: code, origin: named)
             let listed = entry?.key.flatMap { $0.isEmpty || $0.contains("/") || $0 == "." || $0 == ".." ? nil : $0 }
-            described = (current?.key ?? listed ?? identity.key,
+            let earlier = lock.withLock {
+                list.first { $0.isPython && $0.name == identity.name && ComicPythonSource.isEarlierKey($0.key, of: identity.name) }?.key
+            }
+            described = (current?.key ?? listed ?? earlier ?? identity.key,
                          entry.flatMap { $0.name.isEmpty ? nil : $0.name } ?? identity.name,
                          entry?.version ?? current?.version ?? "")
         } else {

@@ -315,7 +315,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
         #endif
         let current = (next.upscale || next.smooth || next.hdr) ? player.currentItem : nil
         if current !== item || (current != nil && output == nil) {
-            if let item, let output { item.remove(output) }
+            if let item, let output { item.keepingPlace { item.remove(output) } }
             if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
             jumpObserver = nil
             item = current; output = nil
@@ -326,7 +326,7 @@ private protocol EnhancementEngine: AnyObject, Sendable {
                     kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
                     kCVPixelBufferIOSurfacePropertiesKey as String: [String: String](),
                     kCVPixelBufferMetalCompatibilityKey as String: true])
-                current.add(made)
+                current.keepingPlace { current.add(made) }
                 output = made
                 jumpObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: current, queue: .main) { [weak engine] _ in
                     engine?.discontinuity()
@@ -527,6 +527,38 @@ private protocol EnhancementEngine: AnyObject, Sendable {
     }
 }
 #endif
+
+extension AVPlayerItem {
+    /// Adds or removes a video output without losing the place. AVPlayer rebuilds the item's picture for it, and some
+    /// files (IMDb's trailers) then start over from 0, as long as nothing was sought in them (#6849). The jump comes
+    /// 0.1–0.2 s later: going back to where it was takes one seek, which every other video is spared.
+    @MainActor func keepingPlace(_ change: () -> Void) {
+        let place = currentTime()
+        guard status == .readyToPlay, place.seconds.isFinite, place.seconds > 1 else { return change() }
+        let watch = PlaceWatch()
+        watch.token = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: self, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, watch.token != nil, self.currentTime().seconds < 0.5 else { return }
+                watch.end()
+                Diagnostics.shared.record(.info, "player", "output change went back to the start, returning to \(Int(place.seconds))s")
+                self.seek(to: place, toleranceBefore: .zero, toleranceAfter: .zero, completionHandler: nil)
+            }
+        }
+        change()
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            watch.end()
+        }
+    }
+
+    @MainActor private final class PlaceWatch {
+        var token: NSObjectProtocol?
+        func end() {
+            if let token { NotificationCenter.default.removeObserver(token) }
+            token = nil
+        }
+    }
+}
 
 /// Where the enhanced picture is drawn: the session's layer, sized to the player's own picture.
 struct EnhancedVideoSurface: View {

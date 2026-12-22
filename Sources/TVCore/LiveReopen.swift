@@ -7,7 +7,8 @@ import Foundation
 /// -12312) long into a broadcast. A room that played a while before it stopped asks its platform for a new address
 /// each time (#488). One that fails sooner gets one new address for a contradicting playlist, which an edge server
 /// can send while it starts serving the room, and one for an address refused after the room was playing: Huya also
-/// refuses one a few seconds in (#5758). Otherwise it shows the error, so a room that can't play doesn't loop.
+/// refuses one a few seconds in (#5758). Having played a while, the room gets both of these again: watched for an hour,
+/// it is refused early more than once (#8461). Otherwise it shows the error, so a room that can't play doesn't loop.
 public struct LiveReopen: Sendable {
     /// Playing this long since the room last opened means its address worked: a failure after it is the address
     /// running out, or the connection dropping, rather than a room that can't play.
@@ -15,16 +16,23 @@ public struct LiveReopen: Sendable {
 
     private var contradictionRetried = false
     private var refusalRetried = false
+    /// The room played a while since the viewer opened it.
+    private var hasPlayed = false
 
     public init() {}
 
     /// Whether the room opens again after `failure`, having played for `playedFor` since it last opened (nil: it
     /// never became ready).
     public mutating func shouldReopen(after failure: Error?, playedFor: Duration?) -> Bool {
-        if let playedFor, playedFor >= Self.played { return true }
+        if let playedFor, playedFor >= Self.played {
+            hasPlayed = true
+            contradictionRetried = false; refusalRetried = false
+            return true
+        }
         // Refused after the picture came: the address ran out early. One new address; a room refused again before it
-        // has played a while shows the error. A refusal before the room ever played is not an address running out.
-        if playedFor != nil, !refusalRetried, Self.refused(failure) {
+        // has played a while shows the error. A refusal before the room ever played is not an address running out;
+        // the new address of a room that played can be refused before its picture comes.
+        if playedFor != nil || hasPlayed, !refusalRetried, Self.refused(failure) {
             refusalRetried = true
             return true
         }

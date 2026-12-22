@@ -444,6 +444,9 @@ import TVCore
     }
 
     private static func install(_ args: AgentArguments) async throws -> JSONValue {
+        // The profile the call was made in (#8333): up to 150 installs run in the background while the
+        // viewer is free to switch profile, and the rest must not land in the new one.
+        let profile = MangaSources.shared.root
         let entries = try await toInstall(args)
         var installed: [String] = []
         var failed: [JSONValue] = []
@@ -453,8 +456,10 @@ import TVCore
                 failed.append(.obj(["name": .str(entry.name), "reason": .str("not supported yet")])); continue
             }
             do {
-                try await MangaStore.shared.install(entry)
+                try await MangaStore.shared.install(entry, profile: profile)
                 installed.append(entry.name)
+            } catch is CancellationError {
+                break
             } catch {
                 failed.append(.obj(["name": .str(entry.name), "reason": .str(AgentToolKit.clip(error.localizedDescription, 160))]))
             }

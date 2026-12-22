@@ -80,7 +80,8 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
     }
 
     public static func remember(_ track: TrackLabel.Option?, for scope: String?, source: String? = nil, key: String? = nil,
-                                in defaults: UserDefaults = .standard) {
+                                in defaults: UserDefaults = .standard, incognito: Incognito = .shared) {
+        guard incognito.remembers else { return }
         let key = key ?? Self.key
         keepOldTitleRecord(key: key, in: defaults)
         let choice = track.map { SubtitleChoice(scope: scope ?? "", track: $0) }
@@ -104,8 +105,8 @@ public struct SubtitleChoice: Equatable, Sendable, Codable {
     /// title picks the same language among its own tracks or files. The title's own record stays as it was: a file
     /// shown over the title's tracks turned off must not turn one of them on in its next episode.
     public static func rememberLanguage(of track: TrackLabel.Option, source: String?, key: String? = nil,
-                                        in defaults: UserDefaults = .standard) {
-        guard track.language?.isEmpty == false else { return }
+                                        in defaults: UserDefaults = .standard, incognito: Incognito = .shared) {
+        guard incognito.remembers, track.language?.isEmpty == false else { return }
         let key = key ?? Self.key
         keepOldTitleRecord(key: key, in: defaults)
         let choice = SubtitleChoice(scope: "", track: track)
