@@ -4690,6 +4690,11 @@
 "%lld not checked" = "%lld개 미확인";
 "Hide from Playback History" = "재생 기록에서 숨기기";
 "Show in Playback History" = "재생 기록에 표시";
+"Merge by Film" = "작품별로 합치기";
+"Original List" = "원래 목록";
+"Most recent" = "최근 사용";
+"Resume default" = "기본 이어보기";
+"Shows the furthest progress by default. Tap a source to resume from it." = "기본적으로 가장 앞선 미완료 재생 위치를 표시합니다. 소스를 탭하면 해당 소스에서 이어봅니다.";
 "Sources in History" = "재생 기록의 소스";
 "Detail Description Follows the App's Language" = "상세 페이지 설명을 앱 언어에 맞추기";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "상세 페이지의 작품 설명을 앱 언어에 맞춰 간체자와 번체자 사이에서 변환합니다.";

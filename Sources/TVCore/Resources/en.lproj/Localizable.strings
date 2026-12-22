@@ -4690,6 +4690,11 @@
 "%lld not checked" = "%lld not checked";
 "Hide from Playback History" = "Hide from Playback History";
 "Show in Playback History" = "Show in Playback History";
+"Merge by Film" = "Merge by Film";
+"Original List" = "Original List";
+"Most recent" = "Most recent";
+"Resume default" = "Resume default";
+"Shows the furthest progress by default. Tap a source to resume from it." = "Shows the furthest progress by default. Tap a source to resume from it.";
 "Sources in History" = "Sources in History";
 "Detail Description Follows the App's Language" = "Detail Description Follows the App's Language";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language.";

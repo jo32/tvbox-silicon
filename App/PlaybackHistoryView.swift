@@ -11,6 +11,8 @@ struct PlaybackHistoryView: View {
     @State private var selected = Set<String>()
     @State private var confirmsDelete = false
     @State private var deletionIDs = Set<String>()
+    /// Merge copies of one film watched through different sources into one card (#8581), or show the raw rows.
+    @AppStorage(HistoryMergeByFilm.key) private var mergesByFilm = HistoryMergeByFilm.defaultValue
     private var history: PlaybackHistory { store.playbackHistory }
     private var visibleEntries: [PlaybackHistoryEntry] { store.visibleHistory }
     private var hasEligibleHistory: Bool {
@@ -20,6 +22,8 @@ struct PlaybackHistoryView: View {
         visibleEntries.filter { kind.keeps($0, store: store) }
             .filter { query.isEmpty || $0.context.videoName.localizedCaseInsensitiveContains(query) || $0.context.sourceName.localizedCaseInsensitiveContains(query) }
     }
+    private var mergedGroups: [MergedHistoryGroup] { mergesByFilm ? PlaybackHistoryMerger.groups(entries) : [] }
+    private var displayCount: Int { mergesByFilm ? mergedGroups.count : entries.count }
     /// Whether the history holds both music and videos, so splitting them helps (#6933).
     private var showsKindFilter: Bool {
         let music = visibleEntries.filter { HistoryKind.music.keeps($0, store: store) }.count
@@ -72,18 +76,54 @@ struct PlaybackHistoryView: View {
                 if let error = history.persistenceError {
                     StatusNotice(text: L10n.text("Unable to save playback history: %@", error))
                 }
+                viewModeFilter
                 if showsKindFilter { kindFilter }
                 header
-                LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
-                    ForEach(entries) { entry in
-                        HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
-                                    action: managing ? { tap(entry) } : nil)
+                if mergesByFilm {
+                    LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                        ForEach(mergedGroups) { group in
+                            if group.sourceCount > 1 {
+                                MergedHistoryCard(group: group,
+                                                  selection: managing ? selected.isSuperset(of: group.entries.map(\.id)) : nil,
+                                                  action: managing ? { toggleGroup(group) } : nil)
+                            } else {
+                                HistoryCard(entry: group.preferred, selection: managing ? selected.contains(group.preferred.id) : nil,
+                                            details: true, action: managing ? { tap(group.preferred) } : nil)
+                            }
+                        }
                     }
+                    .tvFocusSection()
+                } else {
+                    LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                        ForEach(entries) { entry in
+                            HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
+                                        action: managing ? { tap(entry) } : nil)
+                        }
+                    }
+                    .tvFocusSection()
                 }
-                .tvFocusSection()
             }
             .pageContainer()
         }
+    }
+
+    /// Merged films, or the original one-row-per-record list (#8581).
+    private var viewModeFilter: some View {
+        ChipRow {
+            GlassGroup(spacing: 8) {
+                HStack(spacing: 8) {
+                    Chip(title: L10n.text("Merge by Film"), selected: mergesByFilm, symbol: "square.stack.3d.up") {
+                        mergesByFilm = true
+                    }
+                    .accessibilityIdentifier("history.view.merged")
+                    Chip(title: L10n.text("Original List"), selected: !mergesByFilm, symbol: "list.bullet") {
+                        mergesByFilm = false
+                    }
+                    .accessibilityIdentifier("history.view.original")
+                }
+            }.padding(.vertical, 4)
+        }
+        .tvFocusSection()
     }
 
     /// All, Videos and Music, so music played from a listening source doesn't bury the videos watched (#6933).
@@ -105,7 +145,7 @@ struct PlaybackHistoryView: View {
     /// managing swaps them for selection actions.
     private var header: some View {
         #if os(tvOS)
-        let title = SectionHeader(title: L10n.text("%lld titles", entries.count))
+        let title = SectionHeader(title: L10n.text("%lld titles", displayCount))
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 12) {
                 title
@@ -120,7 +160,7 @@ struct PlaybackHistoryView: View {
         .tvFocusSection()
         #else
         // A quiet count: the actions are in the bar.
-        Text(L10n.text("%lld titles", entries.count)).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+        Text(L10n.text("%lld titles", displayCount)).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             .monospacedDigit().contentTransition(.numericText())
         #endif
     }
@@ -224,6 +264,12 @@ struct PlaybackHistoryView: View {
     /// Selects or deselects while managing; otherwise the card resumes the title itself.
     private func tap(_ entry: PlaybackHistoryEntry) {
         if selected.contains(entry.id) { selected.remove(entry.id) } else { selected.insert(entry.id) }
+    }
+
+    /// A merged film selects all of its source records together, so deleting it clears every copy (#8581).
+    private func toggleGroup(_ group: MergedHistoryGroup) {
+        let ids = Set(group.entries.map(\.id))
+        if ids.isSubset(of: selected) { selected.subtract(ids) } else { selected.formUnion(ids) }
     }
 }
 

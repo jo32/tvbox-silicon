@@ -4688,6 +4688,11 @@
 "%lld not checked" = "%lld 个未检测";
 "Hide from Playback History" = "从播放历史中隐藏";
 "Show in Playback History" = "在播放历史中显示";
+"Merge by Film" = "按影片合并";
+"Original List" = "原始列表";
+"Most recent" = "最近使用";
+"Resume default" = "默认续播";
+"Shows the furthest progress by default. Tap a source to resume from it." = "默认展示最靠前的未完成进度。点选播放源即可从对应源续播。";
 "Sources in History" = "播放历史中的源";
 "Detail Description Follows the App's Language" = "影片介绍跟随界面语言";
 "A film's description on its detail page is converted between Simplified and Traditional Chinese to match the app's language." = "详情页的影片介绍会在简体和繁体中文之间转换，与 App 的界面语言一致。";
