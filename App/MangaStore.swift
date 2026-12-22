@@ -38,6 +38,11 @@ import TVCore
     var readerMode: MangaReaderMode {
         didSet { UserDefaults.standard.set(readerMode.rawValue, forKey: "manga.readerMode") }
     }
+    /// How a paged screen turns: the slide the reader already had, UIKit's paper curl, or an overlay (#8408). Kept
+    /// across comics and launches; the vertical reader keeps its own scrolling whatever this says.
+    var turnStyle: MangaTurnStyle {
+        didSet { UserDefaults.standard.set(turnStyle.rawValue, forKey: "manga.turnStyle") }
+    }
     var autoAdvancePagesPerMinute = MangaStore.initialAutoAdvancePagesPerMinute {
         didSet { UserDefaults.standard.set(autoAdvancePagesPerMinute, forKey: "manga.autoAdvancePagesPerMinute") }
     }
@@ -116,6 +121,7 @@ import TVCore
         #else
         readerMode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .vertical
         #endif
+        turnStyle = MangaTurnStyle(rawValue: UserDefaults.standard.string(forKey: "manga.turnStyle") ?? "") ?? .slide
         let shelf = shelfStore.load()
         favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
         NotificationCenter.default.addObserver(forName: MangaRuntime.throttleNotification, object: nil, queue: .main) { note in
