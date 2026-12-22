@@ -347,9 +347,9 @@ final class SeekBarView: UIView {
         track.setLoaded(clock.bufferedRanges, marks: state.skipMarks, duration: duration)
         track.setHeld(held)
         let fraction = duration > 0 ? value / duration : 0
-        // From one reading of the clock to the next in one linear move; a seek, a drag or a step too small to see at once.
+        // From one reading of the clock to the next in one linear move; a seek, a drag or a step under one pixel at once.
         let glide = glides && state.playing && !held && clock.scrubbing == nil && value > shownPosition && value - shownPosition < 2.5
-        track.move(to: fraction, glide: glide && track.distance(to: fraction) > 0.2 ? 0.27 : 0)
+        track.move(to: fraction, glide: glide && track.distance(to: fraction) > 1 / max(1, traitCollection.displayScale) ? 0.27 : 0)
         shownPosition = value
         var parts = [SeekBar<EmptyView>.format(value) + " / " + SeekBar<EmptyView>.format(duration)]
         if state.sliding, let start = state.slideStart { parts.append(Self.moved(value - start)) }
