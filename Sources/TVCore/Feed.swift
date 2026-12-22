@@ -62,12 +62,17 @@ public struct FeedDocument: Codable, Hashable, Sendable {
     public var author: String?
     /// Whether a script made it (`FeedScript`), which can give an article's text later; nil for a feed read as XML.
     public var isScript: Bool?
+    /// A script's categories and their filters (TVBox `class` and `filters`), as JSON text (`FeedScript.menu`).
+    public var menu: String?
+    /// How many pages a script's own list has (TVBox `pagecount`); its items here are the first.
+    public var pages: Int?
 
     public init(title: String, link: URL? = nil, summary: String? = nil, image: URL? = nil,
-                updated: Date? = nil, items: [Item] = [], author: String? = nil, isScript: Bool? = nil) {
+                updated: Date? = nil, items: [Item] = [], author: String? = nil, isScript: Bool? = nil,
+                menu: String? = nil, pages: Int? = nil) {
         self.title = title; self.link = link; self.summary = summary
         self.image = image; self.updated = updated; self.items = items; self.author = author
-        self.isScript = isScript
+        self.isScript = isScript; self.menu = menu; self.pages = pages
     }
 }
 

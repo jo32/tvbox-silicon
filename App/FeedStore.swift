@@ -23,6 +23,11 @@ import TVCore
     /// The list on screen, newest first: listing copies (no full text) of the chosen feed's articles, or of the
     /// newest `listLimit` across all of them. Empty until the section first shows.
     private(set) var articles: [FeedArticle] = []
+    /// The most articles the All Feeds list on screen holds: `listLimit`, and as many again each time it is scrolled
+    /// to its end.
+    private(set) var limit = FeedStore.listLimit
+    /// Read state changed since a list was read, by article id, for every list that shows the article.
+    private var readChanges: [String: Bool] = [:]
     /// The list is being read.
     private(set) var loading = false
     /// Feeds being fetched now, so their rows can say so and a second fetch of one is dropped.
@@ -81,12 +86,13 @@ import TVCore
         shownFeed = feed
         shownAmong = among
         shownExcludesOff = excludingOff
+        limit = Self.listLimit
         showing = true
         await loadArticles()
     }
 
     private func loadArticles() async {
-        let feed = shownFeed, among = shownAmong, excludingOff = shownExcludesOff, limit = Self.listLimit
+        let feed = shownFeed, among = shownAmong, excludingOff = shownExcludesOff, limit = limit
         loading = true
         let loaded = await Task.detached(priority: .userInitiated) {
             if let feed { return FeedLibrary.shared.articles(in: feed) }
@@ -102,6 +108,14 @@ import TVCore
         guard feed == shownFeed, among == shownAmong, excludingOff == shownExcludesOff else { return }
         articles = loaded
         loading = false
+    }
+
+    /// Whether All Feeds has more saved articles than it shows.
+    var canShowMore: Bool { shownFeed == nil && articles.count >= limit }
+    func showMore() async {
+        guard canShowMore, !loading else { return }
+        limit += Self.listLimit
+        await loadArticles()
     }
 
     /// A refresh of many feeds posts a change per feed; changes landing together reload once. Read state
@@ -188,25 +202,32 @@ import TVCore
 
     // MARK: Read state and removing
 
+    func isRead(_ article: FeedArticle) -> Bool { readChanges[article.id] ?? article.read }
+
     func setRead(_ read: Bool, article: FeedArticle) {
+        readChanges[article.id] = read
         if let index = articles.firstIndex(where: { $0.id == article.id }) { articles[index].read = read }
         let feed = article.feed, item = article.item.id
         Task.detached(priority: .userInitiated) { FeedLibrary.shared.setRead(read, feed: feed, item: item) }
     }
 
     /// Every article read: one feed's, or the feeds in `among` when `feed` is nil (the ones that are
-    /// on when `among` is nil too, as All Feeds shows them).
-    func markAllRead(in feed: URL?, among: Set<URL>? = nil) {
+    /// on when `among` is nil too, as All Feeds shows them). `listed` are a script's articles on screen that aren't saved.
+    func markAllRead(in feed: URL?, among: Set<URL>? = nil, listed: [FeedArticle] = []) {
         let scoped = among ?? Set(feeds.filter(\.isEnabled).map(\.address))
         for index in articles.indices where feed.map({ articles[index].feed == $0 }) ?? scoped.contains(articles[index].feed) {
             articles[index].read = true
+            readChanges[articles[index].id] = nil
         }
+        for article in listed { readChanges[article.id] = true }
+        let unsaved = Dictionary(grouping: listed, by: \.feed).mapValues { $0.map(\.item.id) }
         let targets = feeds.map(\.address).filter { address in
             if let feed { return address == feed }
             return scoped.contains(address)
         }
         Task.detached(priority: .userInitiated) {
             for address in targets { FeedLibrary.shared.markAllRead(in: address) }
+            for (address, items) in unsaved { FeedLibrary.shared.setRead(true, feed: address, items: items) }
         }
     }
 
@@ -226,4 +247,45 @@ import TVCore
             ImportedFiles.remove(address.absoluteString)
         }
     }
+}
+
+/// A search on the RSS page: the saved articles that match, then what the feeds' scripts find, page by page.
+@MainActor @Observable final class FeedSearch {
+    /// The words searched for; empty while nothing is.
+    private(set) var words = ""
+    private(set) var saved: [FeedArticle] = []
+    private(set) var reading = false
+    let browser = FeedBrowser()
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    var busy: Bool { reading || browser.busy }
+    var articles: [FeedArticle] { saved + browser.articles.filter { !savedIDs.contains($0.id) } }
+    private var savedIDs: Set<String> { Set(saved.map(\.id)) }
+
+    /// Searches `feeds` for `text`: at once, or when typing pauses.
+    func run(_ text: String, in feeds: [FeedSubscription], immediately: Bool) {
+        let next = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard immediately || next != words else { return }
+        task?.cancel()
+        guard !next.isEmpty else {
+            words = ""; saved = []; reading = false
+            browser.reset(to: nil)
+            return
+        }
+        task = Task {
+            if !immediately { try? await Task.sleep(for: .milliseconds(600)) }
+            guard !Task.isCancelled else { return }
+            words = next; saved = []; reading = true
+            browser.reset(to: nil)
+            let addresses = Set(feeds.map(\.address)), limit = FeedStore.listLimit
+            async let scripts: Void = browser.load(.search(next), in: feeds)
+            let found = await Task.detached(priority: .userInitiated) {
+                FeedLibrary.shared.search(next, among: addresses, limit: limit)
+            }.value
+            if !Task.isCancelled { saved = found; reading = false }
+            await scripts
+        }
+    }
+
+    func more() async { await browser.loadMore(excluding: savedIDs) }
 }
