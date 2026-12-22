@@ -218,8 +218,8 @@ private struct MusicNativePlayer: UIViewControllerRepresentable {
         }
         if music.lyrics?.synced == true {
             var timing: [UIMenuElement] = [
-                UIAction(title: L10n.text("Lyrics Earlier"), image: UIImage(systemName: "plus")) { _ in music.adjustLyrics(by: 0.5) },
-                UIAction(title: L10n.text("Lyrics Later"), image: UIImage(systemName: "minus")) { _ in music.adjustLyrics(by: -0.5) },
+                UIAction(title: L10n.text("Lyrics Earlier"), image: UIImage(systemName: "plus")) { _ in music.adjustLyrics(by: 0.1) },
+                UIAction(title: L10n.text("Lyrics Later"), image: UIImage(systemName: "minus")) { _ in music.adjustLyrics(by: -0.1) },
             ]
             if music.lyricsOffset != 0 { timing.append(UIAction(title: L10n.text("Reset")) { _ in music.resetLyricsOffset() }) }
             let state = music.lyricsOffset == 0 ? L10n.text("Lyrics in sync") : String(format: "%+.1f s", music.lyricsOffset)

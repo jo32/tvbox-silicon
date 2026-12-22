@@ -466,7 +466,7 @@ struct MusicLyricsTimingBar: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            step("minus", label: "Lyrics Later", by: -0.5)
+            step("minus", label: "Lyrics Later", by: -0.1)
             VStack(spacing: 1) {
                 Text(L10n.text("Lyrics Timing")).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.6))
                 Text(offset).font(.subheadline.weight(.semibold)).monospacedDigit()
@@ -476,7 +476,7 @@ struct MusicLyricsTimingBar: View {
             .frame(minWidth: 86)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(music.lyricsOffset == 0 ? L10n.text("Lyrics in sync") : offset)
-            step("plus", label: "Lyrics Earlier", by: 0.5)
+            step("plus", label: "Lyrics Earlier", by: 0.1)
             if music.lyricsOffset != 0 {
                 Rectangle().fill(.white.opacity(0.2)).frame(width: 1, height: 22).padding(.horizontal, 2)
                 button("arrow.counterclockwise", label: "Reset") { music.resetLyricsOffset() }

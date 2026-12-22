@@ -216,6 +216,7 @@ typealias MusicTrack = TVCore.MusicTrack
     private var recovery = MusicRecovery()
     private var interruption = MusicInterruption()
     private var interruptionObserver: NSObjectProtocol?
+    private var routeObserver: NSObjectProtocol?
     private var itemObservation: NSKeyValueObservation?
     private var rateObservation: NSKeyValueObservation?
     private var observers: [NSObjectProtocol] = []
@@ -341,6 +342,10 @@ typealias MusicTrack = TVCore.MusicTrack
             let options = AVAudioSession.InterruptionOptions(rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
             MainActor.assumeIsolated { self?.interrupted(began: began, mayResume: options.contains(.shouldResume)) }
         }
+        routeObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: AVAudioSession.sharedInstance(), queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshOutputLatency() }
+        }
+        refreshOutputLatency()
         #endif
     }
 
@@ -382,6 +387,21 @@ typealias MusicTrack = TVCore.MusicTrack
     private(set) var lyricsOffset: Double = 0 {
         didSet { refreshLyricBoundaries() }
     }
+    /// Seconds the current output route delays the sound after the player's clock (Bluetooth
+    /// especially): lyrics are shown that much later, so they land with what is heard instead of
+    /// running ahead of it. Refreshed when the route changes; the viewer's own offset stays for
+    /// lyrics timed off in the file itself.
+    private(set) var outputLatency: Double = 0 {
+        didSet { if outputLatency != oldValue { refreshLyricBoundaries() } }
+    }
+    private func refreshOutputLatency() {
+        #if os(macOS)
+        outputLatency = 0
+        #else
+        let latency = AVAudioSession.sharedInstance().outputLatency
+        outputLatency = latency.isFinite ? min(max(latency, 0), 0.5) : 0
+        #endif
+    }
     private var lyricBoundaryRevision = 0
     @ObservationIgnored private var lyricBoundaryObserver: Any?
     @ObservationIgnored private var lyricBoundaryPlayer: AVPlayer?
@@ -405,7 +425,7 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     /// Read by the active lyric's display frames, independently of the quarter-second progress observer.
-    var lyricsTime: Double { (seekingTo ?? (player.currentItem == nil ? position : currentSeconds)) + lyricsOffset - soundLag }
+    var lyricsTime: Double { (seekingTo ?? (player.currentItem == nil ? position : currentSeconds)) + lyricsOffset - soundLag - outputLatency }
     /// The lyrics the listener picked for this song instead of the ones found by themselves (#3995).
     private(set) var lyricsChoice: MusicLyricsCandidate?
     @ObservationIgnored private let lyricsPreferences = MusicLyricsPreferences()
@@ -432,7 +452,7 @@ typealias MusicTrack = TVCore.MusicTrack
         lyricBoundaryObserver = nil; lyricBoundaryPlayer = nil
         guard let lyrics, lyrics.synced else { return }
         let seconds = Set(lyrics.lines.flatMap { [$0.time, $0.endTime].compactMap { $0 } }
-            .map { $0 - lyricsOffset + soundLag }.filter { $0.isFinite && $0 > 0 }).sorted()
+            .map { $0 - lyricsOffset + soundLag + outputLatency }.filter { $0.isFinite && $0 > 0 }).sorted()
         guard !seconds.isEmpty else { return }
         lyricBoundaryPlayer = player
         lyricBoundaryObserver = player.addBoundaryTimeObserver(forTimes: seconds.map {
@@ -449,7 +469,7 @@ typealias MusicTrack = TVCore.MusicTrack
     func resetLyricsOffset() { setLyricsOffset(0) }
 
     /// Plays from a lyric line, where it is heard with the offset.
-    func seek(toLyric line: MusicLyricLine) { seek(to: max(0, line.time - lyricsOffset)) }
+    func seek(toLyric line: MusicLyricLine) { seek(to: max(0, line.time - lyricsOffset + soundLag + outputLatency)) }
 
     private func setLyricsOffset(_ value: Double) {
         guard let id = track?.id else { lyricsOffset = MusicLyricsPreferences.clamped(value); return }

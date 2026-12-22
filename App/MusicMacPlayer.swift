@@ -403,8 +403,8 @@ struct MusicMacMenu: View {
             if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
             if music.lyrics?.synced == true {
                 Divider()
-                Button(L10n.text("Lyrics Earlier")) { music.adjustLyrics(by: 0.5) }
-                Button(L10n.text("Lyrics Later")) { music.adjustLyrics(by: -0.5) }
+                Button(L10n.text("Lyrics Earlier")) { music.adjustLyrics(by: 0.1) }
+                Button(L10n.text("Lyrics Later")) { music.adjustLyrics(by: -0.1) }
                 if music.lyricsOffset != 0 { Button(L10n.text("Reset")) { music.resetLyricsOffset() } }
             }
             // Other lyrics, when these are wrong or out of time, or none were found (#3995).

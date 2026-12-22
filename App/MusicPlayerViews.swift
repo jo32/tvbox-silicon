@@ -1355,12 +1355,12 @@ struct MusicLyricsTiming: View {
     var body: some View {
         let music = store.music
         HStack(spacing: 12) {
-            Button { music.adjustLyrics(by: -0.5) } label: { Label(L10n.text("Lyrics Later"), systemImage: "minus") }
+            Button { music.adjustLyrics(by: -0.1) } label: { Label(L10n.text("Lyrics Later"), systemImage: "minus") }
                 .controlButton()
             Text(music.lyricsOffset == 0 ? L10n.text("Lyrics in sync") : String(format: "%+.1f s", music.lyricsOffset))
                 .font(.callout.weight(.medium)).monospacedDigit().foregroundStyle(.secondary)
                 .frame(minWidth: 110)
-            Button { music.adjustLyrics(by: 0.5) } label: { Label(L10n.text("Lyrics Earlier"), systemImage: "plus") }
+            Button { music.adjustLyrics(by: 0.1) } label: { Label(L10n.text("Lyrics Earlier"), systemImage: "plus") }
                 .controlButton()
             if music.lyricsOffset != 0 {
                 Button(L10n.text("Reset")) { music.resetLyricsOffset() }.controlButton()
