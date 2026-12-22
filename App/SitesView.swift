@@ -5730,7 +5730,8 @@ extension VideoDetailView {
         var widest = "", widestUnits = 0, widestDetail = ""
         for item in items {
             let title = episodeTitle(item)
-            guard title.count <= 5 else { return nil }
+            // A number of any length is short: 第1000集 turned a long series' small tiles into cards (#8610).
+            guard title.count <= 5 || title.wholeMatch(of: /第\d+[集话話期回]/) != nil else { return nil }
             // The line as text: the separators stand in for the badges' outlines (`EpisodeFileDetail`).
             if let detail = episodeDetails[item.id]?.compact, detail.count > widestDetail.count { widestDetail = detail }
             // Chinese and other wide characters take about twice the room of digits and Latin letters.
