@@ -1199,7 +1199,9 @@ struct NovelReaderView: View {
     /// a bare `Color` with `.clipped()` keeps its layer pinned at the screen's origin while `.offset(x:)` slides the
     /// rest of the page, covering the page underneath (#2713).
     @ViewBuilder private var pageBackground: some View {
-        if let image = store.backgroundImage {
+        if activeTheme.hasPaperTexture, store.backgroundImage == nil, store.pageColor == .theme {
+            colors.background.overlay { NovelPaperTexture(dark: dark) }
+        } else if let image = store.backgroundImage {
             colors.background.overlay {
                 Image(decorative: image, scale: 1).resizable().scaledToFill().opacity(store.backgroundOpacity)
             }
@@ -2659,7 +2661,11 @@ struct NovelReaderView: View {
                     }
                     .foregroundStyle(swatch.text)
                     .frame(maxWidth: .infinity).frame(height: 58)
-                    .background(swatch.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(swatch.background)
+                            .overlay { if theme.hasPaperTexture { NovelPaperTexture(dark: dark) } }
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
                     .overlay {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(selected ? colors.text : colors.text.opacity(0.15), lineWidth: selected ? 2 : 1)
@@ -3366,5 +3372,35 @@ extension View {
         #else
         sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
         #endif
+    }
+}
+
+/// Procedural paper grain for the Paper theme: deterministic speckles and short fibres drawn once in a
+/// Canvas, so no image asset ships and every page turn draws the same sheet.
+struct NovelPaperTexture: View {
+    let dark: Bool
+    var body: some View {
+        Canvas { context, size in
+            var seed: UInt64 = 0x9E3779B97F4A7C15
+            func next() -> Double {
+                seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                return Double(seed >> 33) / Double(1 << 31)
+            }
+            let fleck = dark ? Color.white.opacity(0.05) : Color(red: 0.45, green: 0.36, blue: 0.22).opacity(0.07)
+            let fibre = dark ? Color.white.opacity(0.04) : Color(red: 0.55, green: 0.44, blue: 0.28).opacity(0.06)
+            for _ in 0..<900 {
+                let x = next() * size.width, y = next() * size.height, r = 0.4 + next() * 0.9
+                context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r, height: r)), with: .color(fleck))
+            }
+            for _ in 0..<160 {
+                let x = next() * size.width, y = next() * size.height
+                let angle = next() * Double.pi, length = 4 + next() * 10
+                var path = Path()
+                path.move(to: CGPoint(x: x, y: y))
+                path.addLine(to: CGPoint(x: x + cos(angle) * length, y: y + sin(angle) * length))
+                context.stroke(path, with: .color(fibre), lineWidth: 0.5)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }

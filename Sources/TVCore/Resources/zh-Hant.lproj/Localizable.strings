@@ -2233,6 +2233,7 @@
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "搜尋會詢問所有已開啟的書源。關掉從不回應的書源可以搜得更快。";
 "Searches all %lld switched-on book sources." = "搜尋全部 %lld 個已開啟的書源。";
 "Sepia" = "羊皮紙";
+"Paper" = "紙質";
 "The source listed no chapters for this book." = "書源沒有列出這本書的章節。";
 "The source returned an empty chapter." = "書源傳回了空章節。";
 "The source took too long to answer. Try again, or switch to another source." = "書源回應太慢。請重試，或換一個書源。";
@@ -4795,3 +4796,5 @@
 "Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "這則意見回饋還會一併傳送「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」。";
 "Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送診斷日誌（僅開發者可見）。如果不想傳送，請在傳送前關閉「附帶診斷日誌」。";
 "Recent Subscriptions" = "最近使用的訂閱";
+"Too many title details were requested from your network today. They load again after %@." = "你的網路今天請求影片詳情的次數太多了，%@ 之後恢復載入。";
+"Couldn't load this title's details." = "無法載入這部作品的詳情。";

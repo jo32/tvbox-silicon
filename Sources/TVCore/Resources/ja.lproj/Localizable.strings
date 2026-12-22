@@ -2233,6 +2233,7 @@
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "検索はオンのソースすべてに問い合わせます。応答しないソースをオフにすると速くなります。";
 "Searches all %lld switched-on book sources." = "オンのブックソース %lld 件をすべて検索します。";
 "Sepia" = "セピア";
+"Paper" = "紙";
 "The source listed no chapters for this book." = "ソースにこの本の章がありません。";
 "The source returned an empty chapter." = "ソースが空の章を返しました。";
 "The source took too long to answer. Try again, or switch to another source." = "ソースの応答に時間がかかりすぎました。もう一度試すか、別のソースに切り替えてください。";
@@ -4797,3 +4798,5 @@
 "Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "このフィードバックには、「添付情報」に表示される購読リストと最近の再生履歴も一緒に送信されます（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」をオフにしてください。";
 "Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "このフィードバックには、診断ログ（開発者のみが見られます）も一緒に送信されます。送信したくない場合は、送信前に「診断ログを添付」をオフにしてください。";
 "Recent Subscriptions" = "最近使った配信設定";
+"Too many title details were requested from your network today. They load again after %@." = "今日はこのネットワークからの作品情報の取得回数が上限に達しました。%@以降に再び読み込めます。";
+"Couldn't load this title's details." = "この作品の情報を読み込めませんでした。";

@@ -522,13 +522,14 @@ enum NovelAppearance: String, CaseIterable, Identifiable {
 
 /// The reader's page colours, each with a light and a dark version (the palettes Readest uses).
 enum NovelTheme: String, CaseIterable, Identifiable {
-    case standard, gray, sepia, grass, cherry, sky, solarized, gruvbox, nord, contrast, sunset
+    case standard, gray, sepia, paper, grass, cherry, sky, solarized, gruvbox, nord, contrast, sunset
     var id: String { rawValue }
     var title: String {
         switch self {
         case .standard: L10n.text("Default")
         case .gray: L10n.text("Gray")
         case .sepia: L10n.text("Sepia")
+        case .paper: L10n.text("Paper")
         case .grass: L10n.text("Grass")
         case .cherry: L10n.text("Cherry")
         case .sky: L10n.text("Sky")
@@ -548,6 +549,8 @@ enum NovelTheme: String, CaseIterable, Identifiable {
         case (.gray, true): (0x444444, 0xC6C6C6)
         case (.sepia, false): (0xF1E8D0, 0x5B4636)
         case (.sepia, true): (0x342E25, 0xFFD595)
+        case (.paper, false): (0xF3EAD3, 0x3B2F23)
+        case (.paper, true): (0x2E2820, 0xE8DCC0)
         case (.grass, false): (0xD7DBBD, 0x232C16)
         case (.grass, true): (0x333627, 0xD8DEBA)
         case (.cherry, false): (0xF0D1D5, 0x4E1609)
@@ -566,6 +569,8 @@ enum NovelTheme: String, CaseIterable, Identifiable {
         case (.sunset, true): (0x3C2B25, 0xF6E1D7)
         }
     }
+    /// Paper is the one theme drawn with a grain over its colour, as in the reference the reader asked for.
+    var hasPaperTexture: Bool { self == .paper }
     func colors(dark: Bool) -> (background: Color, text: Color) {
         let hex = hex(dark: dark)
         return (Color(novelHex: hex.background), Color(novelHex: hex.text))

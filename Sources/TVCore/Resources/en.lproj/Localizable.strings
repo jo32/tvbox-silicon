@@ -2236,6 +2236,7 @@
 "Search asks every source that is on. Turn off the ones that never answer to make it faster." = "Search asks every source that is on. Turn off the ones that never answer to make it faster.";
 "Searches all %lld switched-on book sources." = "Searches all %lld switched-on book sources.";
 "Sepia" = "Sepia";
+"Paper" = "Paper";
 "The source listed no chapters for this book." = "The source listed no chapters for this book.";
 "The source returned an empty chapter." = "The source returned an empty chapter.";
 "The source took too long to answer. Try again, or switch to another source." = "The source took too long to answer. Try again, or switch to another source.";
@@ -4797,3 +4798,5 @@
 "Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send.";
 "Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send.";
 "Recent Subscriptions" = "Recent Subscriptions";
+"Too many title details were requested from your network today. They load again after %@." = "Too many title details were requested from your network today. They load again after %@.";
+"Couldn't load this title's details." = "Couldn't load this title's details.";
