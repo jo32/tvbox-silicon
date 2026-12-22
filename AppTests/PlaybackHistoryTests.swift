@@ -20,6 +20,18 @@ final class PlaybackHistoryTests: XCTestCase {
     }
     #endif
 
+    func testHistoryFallbackRecordsProgressPastAHungRestoreSeek() {
+        // Restore asked for 15 s, playback is half an hour in: record the real place.
+        XCTAssertEqual(PlaybackSession.historyFallbackPosition(position: 1800, pendingResume: 15, seekingSegment: false), 1800)
+        // Still at (or before) the restore target: nothing new to record.
+        XCTAssertNil(PlaybackSession.historyFallbackPosition(position: 15, pendingResume: 15, seekingSegment: false))
+        XCTAssertNil(PlaybackSession.historyFallbackPosition(position: 0, pendingResume: 15, seekingSegment: false))
+        // A segment seek in flight is not progress.
+        XCTAssertNil(PlaybackSession.historyFallbackPosition(position: 1800, pendingResume: 15, seekingSegment: true))
+        // No restore outstanding (item failed mid-play): the sampled place stands.
+        XCTAssertEqual(PlaybackSession.historyFallbackPosition(position: 1800, pendingResume: nil, seekingSegment: false), 1800)
+    }
+
     @MainActor private func context(_ episode: String) -> PlaybackHistoryContext {
         PlaybackHistoryContext(origin: URL(string: "https://example.com/qa.json")!, sourceKey: "qa", sourceName: "QA",
                                videoID: "series", videoName: "Series", episodeID: episode,

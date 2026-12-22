@@ -4017,6 +4017,15 @@ import CoreAudio
         failureObserver = nil
         player.pause(); player.removeAllItems(); item = nil
     }
+    /// The sampled position worth recording when the item itself can't be read (not ready, or a restore seek
+    /// still outstanding): only once playback is clearly past where it was asked to resume, so the place it
+    /// opened at is never written back over a newer one. A segment seek in flight is not progress either.
+    static func historyFallbackPosition(position: Double, pendingResume: Double?, seekingSegment: Bool) -> Double? {
+        guard !seekingSegment, position.isFinite, position >= 1,
+              position > (pendingResume ?? 0) + 1 else { return nil }
+        return position
+    }
+
     /// Records where the episode is; `item` is the episode's own, which the queue may already have moved past.
     func saveHistory(completed: Bool = false, item: AVPlayerItem? = nil) {
         let length: Double, time: Double
@@ -4024,12 +4033,19 @@ import CoreAudio
             guard mpv.started else { return }
             length = mpv.duration > 0 ? mpv.duration : .nan
             time = completed && length.isFinite ? length : mpv.position
-        } else {
-            guard let item = item ?? self.item, item.status == .readyToPlay,
-                  pendingResume == nil, !restoringPosition, !seekingSegment else { return }
+        } else if let item = item ?? self.item, item.status == .readyToPlay,
+                  pendingResume == nil, !restoringPosition, !seekingSegment {
             length = item.duration.seconds
             time = completed && length.isFinite ? length : item.currentTime().seconds
-        }
+        } else if item == nil, let fallback = Self.historyFallbackPosition(position: position, pendingResume: pendingResume,
+                                                                             seekingSegment: seekingSegment) {
+            // The restore seek's completion can hang on a poor connection while playback carries on past it:
+            // the guard above then blocks every periodic save, so Continue still shows the old recorded place
+            // (15 s) while the session is half an hour in. The sampled position past the restore target is
+            // real progress; record it so the label and the actual resume agree.
+            length = duration
+            time = fallback
+        } else { return }
         guard time.isFinite, time >= 1 else { return }
         if let playing { recordCachedPlayback?(playing, time, length.isFinite ? length : 0) }
         guard let context = historyContext else { return }
