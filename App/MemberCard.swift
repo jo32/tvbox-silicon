@@ -319,7 +319,7 @@ struct AccountAvatar: View {
         .task(id: url) {
             image = nil
             guard let url, PosterPalette.cachedImage(url) == nil else { return }
-            let loaded = await PosterPalette.image(url)
+            let loaded = await PosterPalette.avatar(url)
             guard !Task.isCancelled else { return }
             image = loaded
         }

@@ -1508,6 +1508,15 @@ enum PosterPalette {
         try? await PosterLoader.shared.load(PosterResource(url: url, headers: headers)).image
     }
 
+    /// A person's picture, from the same cache; nil without asking when its server lately said there is none.
+    static func avatar(_ url: URL) async -> CGImage? {
+        guard !MissingPictures.shared.contains(url) else { return nil }
+        do { return try await PosterLoader.shared.load(PosterResource(url: url)).image } catch {
+            MissingPictures.shared.note(error, for: url)
+            return nil
+        }
+    }
+
     /// The cover at most `pixels` on its longer side, from the same cache: the widgets' thumbnails (App/WidgetPublisher.swift).
     static func image(_ url: URL, headers: [String: String] = [:], pixels: Int) async -> CGImage? {
         try? await PosterLoader.shared.load(PosterResource(url: url, headers: headers), pixels: pixels).image
