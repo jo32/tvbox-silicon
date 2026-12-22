@@ -107,8 +107,8 @@ test("challenges and tokens are signed and expire", async () => {
   assert.ok(!(await checkChallenge(SECRET, challenge, now + 3_600_000)));
   assert.ok(!(await checkChallenge("other", challenge, now)));
 
-  const { token, expires } = await makeToken(SECRET, { appId: APP, environment: "production" }, now);
-  assert.deepEqual(await readToken(SECRET, token, now), { app: "com.jo32.yingxia.ios", env: "p", exp: expires });
+  const { token, expires } = await makeToken(SECRET, { keyId: "AAAA", appId: APP, environment: "production" }, now);
+  assert.deepEqual(await readToken(SECRET, token, now), { app: "com.jo32.yingxia.ios", env: "p", exp: expires, key: "709e80c88487a241" });
   assert.equal(await readToken(SECRET, token, expires * 1000 + 1), "expired");
   assert.equal(await readToken("other", token, now), undefined);
   assert.equal(await readToken(SECRET, token.slice(0, -2) + "xx", now), undefined);
@@ -116,7 +116,7 @@ test("challenges and tokens are signed and expire", async () => {
 
 test("requests are counted by what they carried", async () => {
   const now = Date.UTC(2026, 11, 20);
-  const { token } = await makeToken(SECRET, { appId: APP, environment: "development" }, now);
+  const { token } = await makeToken(SECRET, { keyId: "AAAA", appId: APP, environment: "development" }, now);
   const seen = (headers: Record<string, string>) => classify(new Headers(headers), SECRET, now);
   assert.deepEqual(await seen({ "user-agent": "Yingxia/97 CFNetwork/3860 Darwin/26.0" }), { pass: "absent", bundle: "", name: "", ua: "Yingxia/97" });
   assert.equal((await seen({ "x-yingxia-pass": token })).pass, "ok:d:com.jo32.yingxia.ios");

@@ -2,7 +2,7 @@
 //   GET  /v1/attest/challenge → { challenge, attest }   attest=false: not this app's turn yet (ATTEST_PERCENT)
 //   POST /v1/attest           { keyId, attestation, challenge } → { token, expires }   first proof of a new key
 //   POST /v1/attest/assert    { keyId, assertion, challenge }   → { token, expires }   later proofs with that key
-// Every other request's pass is read by src/index.ts and counted with the client signature (src/client-auth.ts).
+// Every other request's pass is read by src/index.ts for the guard (src/guard.ts).
 import { AttestError, checkChallenge, makeChallenge, makeToken, unbase64, verifyAssertion, verifyAttestation } from "./attest.ts";
 
 export interface AttestEnv {
@@ -63,7 +63,7 @@ export async function attestRoute(request: Request, env: AttestEnv, ctx: Executi
     const counter = await verifyAssertion({ publicKey: row.public_key, appId: row.app_id, counter: row.counter }, unbase64(proof), challenge);
     await env.DB.prepare("UPDATE attest_keys SET counter = ?, seen = ? WHERE key_id = ?").bind(counter, Math.floor(Date.now() / 1000), keyId).run();
     ctx.waitUntil(event(env, kind, `ok:${row.environment}`));
-    return json(await makeToken(secret, { appId: row.app_id, environment: row.environment }));
+    return json(await makeToken(secret, { keyId, appId: row.app_id, environment: row.environment }));
   } catch (error) {
     const code = error instanceof AttestError ? error.code : "error";
     ctx.waitUntil(event(env, kind, code));
