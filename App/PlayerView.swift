@@ -4351,17 +4351,24 @@ extension Store {
         #else
         let leaves = false
         #endif
+        // A video playlist played in order (#6024) goes on to its next entry once this one is done.
+        let playlist = store.videoPlaylists.step(afterEnding: channel.historyContext, hasNextEpisode: next != nil,
+                                                 isPlayable: { store.playsInPlaylist($0) })
         switch PlaybackEnd.decision(hasNextFile: file != nil, hasNextEpisode: next != nil,
-                                    autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves) {
+                                    autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves, playlist: playlist) {
         case .nextFile: if let file { store.playing = file }
         case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
+        case .nextInPlaylist: if case .next(let item) = playlist { store.playPlaylistEntry(item) }
         // Apple TV: the last episode ended, so return to the page the player opened from (the detail page, #8293).
         case .exit: store.playing = nil
         case .stay: break
         }
     }
     // Near the end the next episode is resolved and queued, so it plays on without stopping to load.
-    session.playsOn = { [weak store] in channel.replay == nil && store?.autoPlayNext == true }
+    // Not an episode or file of a playlist played in order (#6024): its next entry follows it, not the title's next episode.
+    session.playsOn = { [weak store] in
+        channel.replay == nil && store?.autoPlayNext == true && store?.videoPlaylists.endsAtItem(channel.historyContext) != true
+    }
     // A short episode's next one is resolved while it plays (#1021), once its own start is out of the way and its
     // length is known.
     Task { [weak store, weak session] in

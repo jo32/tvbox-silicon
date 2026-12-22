@@ -799,6 +799,7 @@ struct FavoritesView: View {
     /// Two posters to a row on a phone, or the usual three (#4469).
     @StoredSetting(FavoritePosterSize.key) private var posterSize = FavoritePosterSize.medium
     @State private var naming: FavoriteFolderNaming?
+    @State private var playlistNaming: VideoPlaylistNaming?
     #endif
     /// The chosen folder while it exists.
     private var folder: FavoriteFolder? {
@@ -806,6 +807,16 @@ struct FavoritesView: View {
         return store.favorites.folder(id: String(filterKind.dropFirst(Self.folderPrefix.count)))
     }
     private static let folderPrefix = "folder:"
+    /// The chosen video playlist (#6024), as `playlist:<id>`, while it exists. An older build reads it as no kind.
+    private var playlist: VideoPlaylist? {
+        guard filterKind.hasPrefix(Self.playlistPrefix) else { return nil }
+        return store.videoPlaylists.playlist(id: String(filterKind.dropFirst(Self.playlistPrefix.count)))
+    }
+    private static let playlistPrefix = "playlist:"
+    /// Nothing to show: no favorites, no Discover movies asked for, and no video playlist.
+    private var isEmpty: Bool {
+        store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty) && store.videoPlaylists.playlists.isEmpty
+    }
     /// The chosen kind while there are favorites of it; else everything, so the page is never empty.
     private var filter: FavoriteKind? {
         FavoriteKind(rawValue: filterKind).flatMap { store.visibleKinds.contains($0) ? $0 : nil }
@@ -839,7 +850,7 @@ struct FavoritesView: View {
     /// when the viewer asks for them they show with everything, and with Films, which is what they are (#6854). They
     /// are in no folder.
     private var movies: [FollowedTitle] {
-        guard showsDiscoverMovies, folder == nil, filter == nil || filter == .video else { return [] }
+        guard showsDiscoverMovies, folder == nil, playlist == nil, filter == nil || filter == .video else { return [] }
         let titles = store.followedTitles.titles
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return titles }
@@ -847,7 +858,7 @@ struct FavoritesView: View {
     }
     var body: some View {
         Group {
-            if store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty) {
+            if isEmpty {
                 EmptyPage(symbol: AppSection.favorites.icon, title: L10n.text("No Favorites Yet"),
                           message: L10n.text("Save a live channel, a video, an episode, a song, or a cloud file with the heart."),
                           action: AppSection.live.title, actionSymbol: AppSection.live.icon, perform: { store.section = .live })
@@ -859,21 +870,27 @@ struct FavoritesView: View {
                         if let error = store.favorites.persistenceError {
                             StatusNotice(text: L10n.text("Unable to save favorites: %@", error))
                         }
+                        if let error = store.videoPlaylists.persistenceError { StatusNotice(text: error) }
                         filterBar
-                        if shelf.isEmpty && movies.isEmpty {
-                            if !query.isEmpty {
-                                EmptyResults.search(query)
-                            } else if folder != nil {
-                                EmptyResults(symbol: "folder", title: L10n.text("No Favorites in This Folder"),
-                                             message: L10n.text("Add favorites to this folder from their menus."))
+                        if let playlist {
+                            // A playlist shows only its own entries, in their order, favorites or not.
+                            VideoPlaylistSection(playlist: playlist, rename: renamePlaylist(playlist)) { filterKind = "" }
+                        } else {
+                            if shelf.isEmpty && movies.isEmpty {
+                                if !query.isEmpty {
+                                    EmptyResults.search(query)
+                                } else if folder != nil {
+                                    EmptyResults(symbol: "folder", title: L10n.text("No Favorites in This Folder"),
+                                                 message: L10n.text("Add favorites to this folder from their menus."))
+                                }
                             }
+                            if shows(.live, in: shelf) { liveSection(shelf) }
+                            if shows(.video, in: shelf) { filmSection(shelf) }
+                            if !movies.isEmpty { movieSection(movies) }
+                            if shows(.episode, in: shelf) { episodeSection(shelf) }
+                            if shows(.music, in: shelf) { musicSection(shelf) }
+                            if shows(.cloud, in: shelf) { cloudSection(shelf) }
                         }
-                        if shows(.live, in: shelf) { liveSection(shelf) }
-                        if shows(.video, in: shelf) { filmSection(shelf) }
-                        if !movies.isEmpty { movieSection(movies) }
-                        if shows(.episode, in: shelf) { episodeSection(shelf) }
-                        if shows(.music, in: shelf) { musicSection(shelf) }
-                        if shows(.cloud, in: shelf) { cloudSection(shelf) }
                     }
                     .pageContainer()
                 }
@@ -884,11 +901,12 @@ struct FavoritesView: View {
         .tabTitle(L10n.text("Favorites"))
         #if !os(tvOS)
         .toolbar {
-            if !store.visibleFavorites.isEmpty {
+            if !isEmpty {
                 ToolbarItem(placement: .primaryAction) { optionsMenu }
             }
         }
         .favoriteFolderNaming($naming) { filterKind = Self.folderPrefix + $0 }
+        .videoPlaylistNaming($playlistNaming) { filterKind = Self.playlistPrefix + $0 }
         #if DEBUG
         // `-qaFavoritesQuery <text>` opens the page with that search typed.
         .onAppear { if let typed = UserDefaults.standard.string(forKey: "qaFavoritesQuery") { query = typed } }
@@ -912,6 +930,8 @@ struct FavoritesView: View {
             Divider()
             Button(L10n.text("New Folder…"), menuIcon: "folder.badge.plus") { naming = .new(nil) }
                 .accessibilityIdentifier("favorites.newFolder")
+            Button(L10n.text("New Video Playlist…"), menuIcon: "text.badge.plus") { playlistNaming = .new }
+                .accessibilityIdentifier("favorites.newVideoPlaylist")
             if let folder {
                 Button(L10n.text("Rename Folder…"), menuIcon: "pencil") { naming = .rename(folder) }
                 Button(L10n.text("Delete Folder"), menuIcon: "trash", role: .destructive) {
@@ -943,7 +963,7 @@ struct FavoritesView: View {
         #if os(tvOS)
         let shown = true
         #else
-        let shown = store.visibleKinds.count > 1 || !folders.isEmpty
+        let shown = store.visibleKinds.count > 1 || !folders.isEmpty || !store.videoPlaylists.playlists.isEmpty
         #endif
         if shown {
             ChipRow {
@@ -955,7 +975,7 @@ struct FavoritesView: View {
                         }
                         .controlButton()
                         #endif
-                        Chip(title: L10n.text("All"), selected: filter == nil && folder == nil) { filterKind = "" }
+                        Chip(title: L10n.text("All"), selected: filter == nil && folder == nil && playlist == nil) { filterKind = "" }
                         if store.visibleKinds.count > 1 {
                             ForEach(store.visibleKinds, id: \.self) { kind in
                                 Chip(title: title(kind), selected: filter == kind) { filterKind = kind.rawValue }
@@ -979,11 +999,27 @@ struct FavoritesView: View {
                             }
                             #endif
                         }
+                        // The viewer's video playlists (#6024), after the folders.
+                        ForEach(store.videoPlaylists.playlists) { item in
+                            Chip(title: item.name, selected: playlist?.id == item.id, symbol: "list.bullet.rectangle") {
+                                filterKind = Self.playlistPrefix + item.id
+                            }
+                            .accessibilityIdentifier("favorites.videoPlaylist.\(item.name)")
+                        }
                     }
                 }.padding(.vertical, 4)
             }
             .tvFocusSection()
         }
+    }
+
+    /// Renaming the playlist, where the page can ask for a name (not Apple TV).
+    private func renamePlaylist(_ playlist: VideoPlaylist) -> (() -> Void)? {
+        #if os(tvOS)
+        return nil
+        #else
+        return { playlistNaming = .rename(playlist) }
+        #endif
     }
 
     private func title(_ kind: FavoriteKind) -> String {
