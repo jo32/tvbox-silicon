@@ -30,7 +30,9 @@ public actor Emby {
 
     /// The Emby or Jellyfin server at `url`, or nil when nothing there answers like one. The address
     /// may be the one the web app opens at (`http://nas:8096/web/index.html#!/home`), or have the
-    /// path a reverse proxy serves the server under (`https://host/emby`).
+    /// path a reverse proxy serves the server under (`https://host/emby`). 极影视 on ZSpace NAS
+    /// exposes the same API on port 8021; its compatible service has been seen with both a root API
+    /// and an `/emby` prefix, so probe both forms before rejecting the address.
     public static func probe(_ url: URL, session: URLSession = .shared) async -> AListServer? {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), let host = url.host(),
               ["http", "https"].contains(parts.scheme?.lowercased() ?? "") else { return nil }
@@ -38,14 +40,24 @@ public actor Emby {
         if let web = segments.firstIndex(where: { $0.lowercased() == "web" }) { segments.removeSubrange(web...) }
         parts.path = segments.map { "/" + $0 }.joined()
         parts.query = nil; parts.fragment = nil; parts.user = nil; parts.password = nil
-        guard let base = parts.string, let endpoint = URL(string: base + "/System/Info/Public") else { return nil }
-        var request = URLRequest(url: endpoint, timeoutInterval: 8)
-        request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await session.data(for: request),
-              let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              info["Id"] is String, info["Version"] is String else { return nil }
-        let name = (info["ServerName"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
-        return AListServer(name: name.isEmpty ? host : name, address: base, kind: .emby)
+        guard let base = parts.string else { return nil }
+        let prefixes = parts.path.isEmpty ? ["", "/emby"] : [""]
+        for prefix in prefixes {
+            let serviceBase = base + prefix
+            for path in ["/System/Info/Public", "/System/Info"] {
+                guard let endpoint = URL(string: serviceBase + path) else { continue }
+                var request = URLRequest(url: endpoint, timeoutInterval: 8)
+                request.setValue(HTTPClient.userAgent, forHTTPHeaderField: "User-Agent")
+                // An address that doesn't answer at all won't on the next path either: the other kinds of server are tried
+                // after this one, and waited for each path's timeout in turn.
+                guard let (data, _) = try? await session.data(for: request) else { return nil }
+                guard let info = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                      info["Id"] is String, info["Version"] is String else { continue }
+                let name = (info["ServerName"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+                return AListServer(name: name.isEmpty ? host : name, address: serviceBase, kind: .emby)
+            }
+        }
+        return nil
     }
 
     /// Checks a server before it is saved: the account signs in, even one turned away a moment ago, and its

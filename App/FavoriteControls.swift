@@ -45,6 +45,8 @@ struct FavoriteMenuButton: View {
         let on = store.favorites.contains(item)
         // On the Favorites page, Pin to Top and the folders first.
         FavoriteShelfMenuItems(item: item)
+        // A title, an episode or a file can go in a video playlist from wherever its menu is (#6024).
+        VideoPlaylistMenuItems(item: item)
         // A menu row is short: the title is already on the card it was opened from.
         Button(L10n.text(on ? "Unlike" : "Like"), systemImage: on ? "heart.slash" : "heart") {
             store.favorites.toggle(item)
@@ -363,6 +365,289 @@ struct FavoriteFolderNamer: ViewModifier {
 extension View {
     func favoriteFolderNaming(_ naming: Binding<FavoriteFolderNaming?>, created: ((String) -> Void)? = nil) -> some View {
         modifier(FavoriteFolderNamer(naming: naming, created: created))
+    }
+}
+#endif
+
+// MARK: Video playlists (#6024, #4690)
+
+extension Store {
+    /// Whether a playlist entry can play now: its source is in the subscription, or its drive in Cloud Files. One that
+    /// can't is passed over when the playlist moves on by itself.
+    func playsInPlaylist(_ item: FavoriteItem) -> Bool {
+        switch item {
+        case .video(let video): catalogClient(for: video) != nil
+        case .episode(let episode): catalogClient(for: episode.video) != nil
+        case .cloud(let file): CloudFiles.drive(key: file.driveKey) != nil
+        case .live, .music: false
+        }
+    }
+
+    /// Plays the playlist in its order from entry `index` (Play All, Play from Here).
+    func playVideoPlaylist(_ id: String, from index: Int = 0) {
+        guard let item = videoPlaylists.start(id, at: index) else { return }
+        playPlaylistEntry(item)
+    }
+
+    /// Plays one entry the way its favorite plays: an episode where it stopped, a Cloud Files file, a whole title from
+    /// where Continue Watching has it, else from its first episode.
+    func playPlaylistEntry(_ item: FavoriteItem) {
+        switch item {
+        case .episode(let episode): play(episode)
+        case .cloud(let file): play(file)
+        case .video(let video): playTitle(video)
+        case .live, .music: break
+        }
+    }
+
+    private func playTitle(_ video: FavoriteVideo) {
+        guard let client = catalogClient(for: video) else { reportMissingFavoriteSource(); return }
+        let scope = EpisodeSkipSettings.scope(origin: video.origin, source: video.sourceKey, video: video.videoID)
+        if let watched = playbackHistory.entries.filter({ $0.context.id == scope }).max(by: { $0.updatedAt < $1.updatedAt }) {
+            resume(watched)
+            return
+        }
+        // Never watched: its first episode, found from its details. The answer is dropped when the viewer has since
+        // played something else or started the playlist again.
+        let token = videoPlaylists.run?.token
+        let before = playing
+        Task { [weak self] in
+            do {
+                let detail = try await client.detail(video.videoID, cached: true)
+                guard let self, self.playing == before, token.map({ self.videoPlaylists.isCurrent($0) }) ?? true else { return }
+                guard let first = detail.episodes.first else {
+                    self.error = L10n.text("This title has no episodes to play.")
+                    return
+                }
+                let context = PlaybackHistoryContext(origin: client.origin, site: client.site, video: detail, episode: first)
+                self.resume(PlaybackHistoryEntry(context: context, position: 0, duration: 0, updatedAt: Date()))
+            } catch {
+                guard let self, !(error is CancellationError), self.playing == before else { return }
+                self.error = L10n.text("Unable to resume playback: %@", error.localizedDescription)
+            }
+        }
+    }
+
+    /// Adds `item` to the playlist, saying why when it can't.
+    func addToVideoPlaylist(_ item: FavoriteItem, _ id: String) {
+        switch videoPlaylists.add(item, to: id) {
+        case .added, .alreadyThere, .unsupported: break
+        case .full: error = L10n.text("This video playlist is full.")
+        case .notSaved: error = videoPlaylists.persistenceError ?? L10n.text("The playlist is too large to save.")
+        }
+    }
+
+    /// A playlist named `Video Playlist`, `Video Playlist 2`…, holding `item`: menus have no room to type a name, and
+    /// the Favorites page renames it.
+    func newVideoPlaylist(with item: FavoriteItem) {
+        guard videoPlaylists.playlists.count < VideoPlaylists.maxPlaylists else {
+            error = L10n.text("You can have up to %d video playlists.", VideoPlaylists.maxPlaylists)
+            return
+        }
+        if videoPlaylists.create(named: "", fallback: L10n.text("Video Playlist"), with: [item]) == nil {
+            error = videoPlaylists.persistenceError ?? L10n.text("The playlist is too large to save.")
+        }
+    }
+}
+
+/// Add to Video Playlist in a title's, an episode's or a Cloud Files file's menu: a toggle per playlist, and a new
+/// playlist holding it. Nothing for a live channel or a song.
+struct VideoPlaylistMenuItems: View {
+    @Environment(Store.self) private var store
+    let item: FavoriteItem
+    var body: some View {
+        if VideoPlaylists.accepts(item) {
+            let lists = store.videoPlaylists
+            #if os(tvOS)
+            // Apple TV's menus don't nest: one row per playlist.
+            ForEach(lists.playlists) { playlist in
+                if lists.contains(item, in: playlist.id) {
+                    Button(L10n.text("Remove from Video Playlist “%@”", playlist.name), menuIcon: "minus.circle") {
+                        lists.remove(item.key, from: playlist.id)
+                    }
+                } else {
+                    Button(L10n.text("Add to Video Playlist “%@”", playlist.name), menuIcon: "text.badge.plus") {
+                        store.addToVideoPlaylist(item, playlist.id)
+                    }
+                }
+            }
+            Button(L10n.text("New Video Playlist"), menuIcon: "plus") { store.newVideoPlaylist(with: item) }
+            #else
+            Menu(L10n.text("Add to Video Playlist"), menuIcon: "text.badge.plus") {
+                ForEach(lists.playlists) { playlist in
+                    Toggle(playlist.name, menuIcon: "list.bullet.rectangle", isOn: Binding(
+                        get: { lists.contains(item, in: playlist.id) },
+                        set: { $0 ? store.addToVideoPlaylist(item, playlist.id) : lists.remove(item.key, from: playlist.id) }))
+                }
+                if !lists.playlists.isEmpty { Divider() }
+                Button(L10n.text("New Video Playlist"), menuIcon: "plus") { store.newVideoPlaylist(with: item) }
+            }
+            .accessibilityIdentifier("videoPlaylists.add")
+            #endif
+        }
+    }
+}
+
+/// A video playlist on the Favorites page: Play All, then its entries in the order they play. Each one plays the
+/// playlist from there; its menu moves it or takes it out.
+struct VideoPlaylistSection: View {
+    @Environment(Store.self) private var store
+    let playlist: VideoPlaylist
+    /// Renames the playlist; nil on Apple TV, which has no text alerts on its pages.
+    var rename: (() -> Void)?
+    let deleted: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
+            HStack(spacing: 12) {
+                SectionHeader(title: playlist.name)
+                Spacer(minLength: 0)
+                if !playlist.items.isEmpty {
+                    Button { store.playVideoPlaylist(playlist.id) } label: {
+                        Label(L10n.text("Play All"), systemImage: "play.fill").lineLimit(1).fixedSize()
+                    }
+                    .controlButton(prominent: true).tint(Brand.accent)
+                    .accessibilityIdentifier("videoPlaylists.playAll")
+                }
+                Menu {
+                    if let rename {
+                        Button(L10n.text("Rename Video Playlist…"), menuIcon: "pencil", action: rename)
+                    }
+                    Button(L10n.text("Delete Video Playlist"), menuIcon: "trash", role: .destructive) {
+                        withAnimation(.smooth) { deleted(); store.videoPlaylists.delete(playlist.id) }
+                    }
+                } label: {
+                    Label(L10n.text("Edit"), systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                }
+                .controlButton()
+                .accessibilityIdentifier("videoPlaylists.edit")
+            }
+            if playlist.items.isEmpty {
+                EmptyResults(symbol: "list.bullet.rectangle", title: L10n.text("No Videos in This Playlist"),
+                             message: L10n.text("Add titles, episodes and Cloud Files videos from their menus. They play in this order."))
+            } else {
+                LazyVStack(alignment: .leading, spacing: Layout.cardSpacing) {
+                    ForEach(Array(playlist.items.enumerated()), id: \.element.key) { index, item in
+                        row(item, at: index)
+                    }
+                }
+            }
+        }
+        .tvFocusSection()
+    }
+
+    private func row(_ item: FavoriteItem, at index: Int) -> some View {
+        let playable = store.playsInPlaylist(item)
+        return Button { store.playVideoPlaylist(playlist.id, from: index) } label: {
+            FileRowLabel(symbol: Self.symbol(item), tint: playable ? Brand.accent : .gray,
+                         title: "\(index + 1). \(item.title)", subtitle: Self.detail(item))
+        }
+        .glassRow()
+        .opacity(playable ? 1 : 0.55)
+        .contextMenu {
+            Button(L10n.text("Play from Here"), menuIcon: "play.fill") { store.playVideoPlaylist(playlist.id, from: index) }
+            if index > 0 {
+                Button(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line") { move(item, to: 0) }
+                Button(L10n.text("Move Up"), menuIcon: "arrow.up") { move(item, by: -1) }
+            }
+            if index < playlist.items.count - 1 {
+                Button(L10n.text("Move Down"), menuIcon: "arrow.down") { move(item, by: 1) }
+            }
+            Button(L10n.text("Remove from Video Playlist"), menuIcon: "minus.circle", role: .destructive) {
+                withAnimation(.smooth) { store.videoPlaylists.remove(item.key, from: playlist.id) }
+            }
+        }
+        .accessibilityIdentifier("videoPlaylists.item.\(index)")
+    }
+
+    private func move(_ item: FavoriteItem, to position: Int) {
+        withAnimation(.smooth) { _ = store.videoPlaylists.move(item.key, in: playlist.id, to: position) }
+    }
+
+    private func move(_ item: FavoriteItem, by offset: Int) {
+        withAnimation(.smooth) { _ = store.videoPlaylists.move(item.key, in: playlist.id, by: offset) }
+    }
+
+    private static func symbol(_ item: FavoriteItem) -> String {
+        switch item {
+        case .video: "film"
+        case .episode: "play.rectangle"
+        case .cloud: "cloud"
+        case .live, .music: "questionmark"
+        }
+    }
+
+    /// What tells the entry apart: an episode's name, the source or drive it plays from.
+    private static func detail(_ item: FavoriteItem) -> String {
+        switch item {
+        case .episode(let episode): [episode.episodeName, episode.video.sourceName].filter { !$0.isEmpty }.joined(separator: " · ")
+        case .video(let video): video.sourceName
+        case .cloud(let file): CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey
+        case .live, .music: ""
+        }
+    }
+}
+
+#if !os(tvOS)
+/// Naming a video playlist: a new, empty one, or one being renamed.
+enum VideoPlaylistNaming: Identifiable {
+    case new
+    case rename(VideoPlaylist)
+    var id: String {
+        switch self {
+        case .new: "new"
+        case .rename(let playlist): "rename." + playlist.id
+        }
+    }
+}
+
+/// The alert that names a new video playlist or renames one. A new playlist is handed to `created`, so the page can
+/// show it.
+struct VideoPlaylistNamer: ViewModifier {
+    @Environment(Store.self) private var store
+    @Binding var naming: VideoPlaylistNaming?
+    var created: ((String) -> Void)? = nil
+    @State private var name = ""
+    func body(content: Content) -> some View {
+        content
+            .alert(title, isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+                TextField(L10n.text("Name"), text: $name)
+                    .onChange(of: name) { _, value in
+                        if value.count > VideoPlaylists.maxNameLength { name = String(value.prefix(VideoPlaylists.maxNameLength)) }
+                    }
+                Button(L10n.text("Cancel"), role: .cancel) {}
+                Button(L10n.text(isNew ? "Create" : "Rename"), action: commit)
+            } message: {
+                if isNew { Text(L10n.text("Add titles, episodes and Cloud Files videos from their menus. They play in this order.")) }
+            }
+            .onChange(of: naming?.id) {
+                if case .rename(let playlist) = naming { name = playlist.name } else { name = "" }
+            }
+    }
+
+    private var isNew: Bool { if case .new = naming { true } else { false } }
+    private var title: String { L10n.text(isNew ? "New Video Playlist" : "Rename Video Playlist") }
+
+    private func commit() {
+        switch naming {
+        case .new:
+            if store.videoPlaylists.playlists.count >= VideoPlaylists.maxPlaylists {
+                store.error = L10n.text("You can have up to %d video playlists.", VideoPlaylists.maxPlaylists)
+            } else if let id = store.videoPlaylists.create(named: name, fallback: L10n.text("Video Playlist")) {
+                created?(id)
+            } else {
+                store.error = store.videoPlaylists.persistenceError ?? L10n.text("The playlist is too large to save.")
+            }
+        case .rename(let playlist): store.videoPlaylists.rename(playlist.id, to: name)
+        case nil: break
+        }
+        naming = nil
+    }
+}
+
+extension View {
+    func videoPlaylistNaming(_ naming: Binding<VideoPlaylistNaming?>, created: ((String) -> Void)? = nil) -> some View {
+        modifier(VideoPlaylistNamer(naming: naming, created: created))
     }
 }
 #endif

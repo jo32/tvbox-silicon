@@ -38,6 +38,11 @@ import TVCore
     var readerMode: MangaReaderMode {
         didSet { UserDefaults.standard.set(readerMode.rawValue, forKey: "manga.readerMode") }
     }
+    /// How a paged screen turns: the slide the reader already had, UIKit's paper curl, or an overlay (#8408). Kept
+    /// across comics and launches; the vertical reader keeps its own scrolling whatever this says.
+    var turnStyle: MangaTurnStyle {
+        didSet { UserDefaults.standard.set(turnStyle.rawValue, forKey: "manga.turnStyle") }
+    }
     var autoAdvancePagesPerMinute = MangaStore.initialAutoAdvancePagesPerMinute {
         didSet { UserDefaults.standard.set(autoAdvancePagesPerMinute, forKey: "manga.autoAdvancePagesPerMinute") }
     }
@@ -116,6 +121,7 @@ import TVCore
         #else
         readerMode = MangaReaderMode(rawValue: UserDefaults.standard.string(forKey: "manga.readerMode") ?? "") ?? .vertical
         #endif
+        turnStyle = MangaTurnStyle(rawValue: UserDefaults.standard.string(forKey: "manga.turnStyle") ?? "") ?? .slide
         let shelf = shelfStore.load()
         favorites = shelf.favorites; history = shelf.history; bookmarks = shelf.bookmarks; readChapters = shelf.read; updates = shelf.updates
         NotificationCenter.default.addObserver(forName: MangaRuntime.throttleNotification, object: nil, queue: .main) { note in
@@ -212,6 +218,9 @@ import TVCore
     func record(_ progress: MangaLibrary.Progress) {
         // Incognito (#3021): where reading stopped isn't kept, and the comic doesn't join Continue Reading.
         guard Incognito.remembers else { return }
+        // A Komga server keeps the page too, so its other readers resume there.
+        MangaRuntime.shared.reportProgress(progress.comic.sourceKey, chapter: progress.chapterID,
+                                           page: progress.page, pageCount: progress.pageCount)
         history.removeAll { $0.id == progress.id }
         history.insert(progress, at: 0)
         if history.count > MangaLibrary.historyLimit {

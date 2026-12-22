@@ -231,7 +231,7 @@ struct PlaybackView: View {
                                  markSkip: { session.markSkip(intro: $0) },
                                  onlineSkips: session.looksUpSkipsOnline, setOnlineSkips: { session.looksUpSkipsOnline = $0 },
                                  chapters: session.chapters,
-                                 exitWhileWaiting: session.showsPicture ? nil : { dismiss() }, backPressed: pressedBack,
+                                 exitWhileWaiting: session.showsPicture ? nil : { dismiss() }, backPressed: pressedBack, zap: channelZap,
                                  episodes: episodeChoices, channels: channelChoices,
                                  lines: session.lines.indices.map { L10n.text("Line %@", "\($0 + 1)") }, line: session.line,
                                  chooseLine: { session.choose(line: $0) }, transportBar: transportBar,
@@ -587,6 +587,16 @@ struct PlaybackView: View {
 
     private func episodeAction(_ step: PlayerStep?) -> EpisodeAction? {
         step.map { EpisodeAction(name: $0.name, busy: $0.busy, channel: $0.channel, play: $0.go) }
+    }
+
+    /// Up and down on the remote while a live channel plays with the picture bare (#5044, #4538): the channel above or
+    /// below in the list it was picked from, the same switch as the Previous and Next Channel buttons (`store.playing`).
+    private var channelZap: (@MainActor (LiveChannelZap.Direction) -> Void)? {
+        guard LiveChannelZap.offered(live: session.isLive, channel: channel, showsPicture: session.showsPicture,
+                                     failed: session.error != nil, lineup: store.lineup(for: channel)) else { return nil }
+        return { [store, channel] direction in
+            if let other = LiveChannelZap.target(from: channel, in: store.lineup(for: channel), going: direction) { store.playing = other }
+        }
     }
 
     /// Finding danmaku by hand from the player's Danmaku menu (#1089). None for live channels: their comments are the room's.
@@ -1598,6 +1608,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
     var exitWhileWaiting: (() -> Void)? = nil
     /// Back with none of AVKit's controls up, which would close the player.
     var backPressed: (@MainActor () -> Void)? = nil
+    /// The remote's up and down clicks while a live channel plays bare (#5044, #4538): the channel above or below in its
+    /// list. Nil while it loads, for a replay or a list of one: the clicks are AVKit's then.
+    var zap: (@MainActor (LiveChannelZap.Direction) -> Void)? = nil
     var episodes: EpisodeChoices? = nil
     var channels: ChannelChoices? = nil
     /// A live channel's lines, for the Lines menu (#679), and the one playing.
@@ -1752,14 +1765,53 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         #endif
         let back = UITapGestureRecognizer()
+        /// Up and down clicks for `NativePlayerView.zap` (#5044). Presses only: a swipe on the touch surface never
+        /// reaches them, so swiping down still opens the info panel.
+        let zapUp = UITapGestureRecognizer(), zapDown = UITapGestureRecognizer()
+        var zap: (@MainActor (LiveChannelZap.Direction) -> Void)?
         override init() {
             super.init()
             back.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
             back.delegate = self
             back.addTarget(self, action: #selector(pressedBack))
+            let zaps: [(UITapGestureRecognizer, UIPress.PressType)] = [(zapUp, .upArrow), (zapDown, .downArrow)]
+            for (recognizer, press) in zaps {
+                recognizer.allowedPressTypes = [NSNumber(value: press.rawValue)]
+                recognizer.allowedTouchTypes = []
+                recognizer.isEnabled = false
+                recognizer.delegate = self
+            }
+            zapUp.addTarget(self, action: #selector(pressedUp))
+            zapDown.addTarget(self, action: #selector(pressedDown))
         }
         @objc private func pressedBack() { exit?() }
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+        @objc private func pressedUp() { zapped(up: true) }
+        @objc private func pressedDown() { zapped(up: false) }
+        private func zapped(up: Bool) {
+            MainActor.assumeIsolated { zap?(LiveChannelZap.Direction(up: up)) }
+        }
+        private func isZap(_ recognizer: UIGestureRecognizer) -> Bool { recognizer === zapUp || recognizer === zapDown }
+        /// Checked at each click, not only when SwiftUI updates the view: the transport bar and the info panel come and
+        /// go without a new body, and a click while they show moves through them as before.
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard isZap(gestureRecognizer) else { return true }
+            return MainActor.assumeIsolated {
+                LiveChannelZap.handles(offered: zap != nil, controlsShown: transportBar?.visible == true,
+                                       presenting: controller?.presentedViewController != nil)
+            }
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            !isZap(gestureRecognizer)
+        }
+        /// AVKit's own up and down press handling waits for a zap click to fail, so a click that switched the channel
+        /// doesn't also bring up the transport bar. Its swipes and other presses are untouched.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            guard isZap(gestureRecognizer), !isZap(other), other !== back else { return false }
+            return MainActor.assumeIsolated {
+                let arrows = [UIPress.PressType.upArrow, .downArrow].map { NSNumber(value: $0.rawValue) }
+                return other.allowedPressTypes.contains { arrows.contains($0) }
+            }
+        }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -1841,6 +1893,8 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         }
         context.coordinator.host = host
         controller.view.addGestureRecognizer(context.coordinator.back)
+        controller.view.addGestureRecognizer(context.coordinator.zapUp)
+        controller.view.addGestureRecognizer(context.coordinator.zapDown)
         #if DEBUG
         // `-qaSync <seconds>` opens Subtitle & Sound Sync that long after the player opens (`SyncPanel.qaPick`).
         if let syncSession, SyncPanel.qaOpenAfter > 0 {
@@ -1887,6 +1941,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.exit = exitWhileWaiting
         context.coordinator.back.isEnabled = exitWhileWaiting != nil
         context.coordinator.backPressed = backPressed
+        context.coordinator.zap = zap
+        context.coordinator.zapUp.isEnabled = zap != nil
+        context.coordinator.zapDown.isEnabled = zap != nil
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
         // Only whether there are comments decides the tabs: a live room's chat adds a comment at a time, and rebuilding
         // every tab for each one reset the panel and lost its focus (#4350). New comments refresh the kept Danmaku tab below.
@@ -3806,6 +3863,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
+    @StoredSetting(ConnectionStatus.key) private var showsNetworkType = false
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
 
     /// The bindings and settings reach the menu by themselves; only these decide what it is built from.
@@ -3856,6 +3914,7 @@ private struct DesktopOptionsMenu: View, Equatable {
         Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
         if showsStatus {
             Toggle(L10n.text("Battery Percentage"), isOn: $batteryPercentage)
+            Toggle(L10n.text("Show Network Type"), isOn: $showsNetworkType)
             Toggle(L10n.text("Always Show"), isOn: $alwaysShowsStatus)
         }
         if VideoEnhancement.canUpscale { PlayerUpscalerMenu() }
@@ -4292,17 +4351,24 @@ extension Store {
         #else
         let leaves = false
         #endif
+        // A video playlist played in order (#6024) goes on to its next entry once this one is done.
+        let playlist = store.videoPlaylists.step(afterEnding: channel.historyContext, hasNextEpisode: next != nil,
+                                                 isPlayable: { store.playsInPlaylist($0) })
         switch PlaybackEnd.decision(hasNextFile: file != nil, hasNextEpisode: next != nil,
-                                    autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves) {
+                                    autoPlayNext: store.autoPlayNext, leavesAtEnd: leaves, playlist: playlist) {
         case .nextFile: if let file { store.playing = file }
         case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
+        case .nextInPlaylist: if case .next(let item) = playlist { store.playPlaylistEntry(item) }
         // Apple TV: the last episode ended, so return to the page the player opened from (the detail page, #8293).
         case .exit: store.playing = nil
         case .stay: break
         }
     }
     // Near the end the next episode is resolved and queued, so it plays on without stopping to load.
-    session.playsOn = { [weak store] in channel.replay == nil && store?.autoPlayNext == true }
+    // Not an episode or file of a playlist played in order (#6024): its next entry follows it, not the title's next episode.
+    session.playsOn = { [weak store] in
+        channel.replay == nil && store?.autoPlayNext == true && store?.videoPlaylists.endsAtItem(channel.historyContext) != true
+    }
     // A short episode's next one is resolved while it plays (#1021), once its own start is out of the way and its
     // length is known.
     Task { [weak store, weak session] in
@@ -4466,6 +4532,8 @@ struct PlaybackBadges: View {
     @StoredSetting(PlaybackTagStyle.lookKey) private var look = PlaybackTagStyle.Look.badges.rawValue
     @StoredSetting(PlaybackTagStyle.sizeKey) private var size = PlaybackTagStyle.Size.standard.rawValue
     @StoredSetting(PlaybackTagStyle.hiddenKey) private var hidden = ""
+    /// Whether each badge sits on its glass tile (#6480); read through `PlaybackTagStyle.badgeBackground`.
+    @StoredSetting(PlaybackTagStyle.badgeBackgroundKey) private var badgeBackground = true
     /// A badge pack's address: its pictures show in place of the tags in the badges look (#6001).
     @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
     @State private var badges: [BadgePack.Badge] = []
@@ -4474,11 +4542,13 @@ struct PlaybackBadges: View {
 
     private var style: PlaybackTagStyle {
         // The look in force (PlaybackTagStyle.look): no saved look keeps the default pack's badges, as before
-        // badges were a look of their own. Reading the two settings redraws the row when either changes.
-        _ = look; _ = badgePack
+        // badges were a look of their own. Reading the settings redraws the row when any of them changes; the
+        // tiles' switch is read as Settings reads it, so a value a switch can't hold keeps the tiles on both.
+        _ = look; _ = badgePack; _ = badgeBackground
         let effective = PlaybackTagStyle.look(stored: UserDefaults.standard.string(forKey: PlaybackTagStyle.lookKey),
                                                badgeAddress: UserDefaults.standard.string(forKey: BadgePack.addressKey))
-        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden))
+        return PlaybackTagStyle(look: effective, size: .init(rawValue: size) ?? .standard, hidden: PlaybackTagStyle.hidden(hidden),
+                                badgeBackground: PlaybackTagStyle.badgeBackground(UserDefaults.standard.object(forKey: PlaybackTagStyle.badgeBackgroundKey)))
     }
 
     var body: some View {
@@ -4544,7 +4614,9 @@ struct PlaybackBadges: View {
 }
 
 /// A badge pack's pictures in a row, each about as tall as a tag's capsule, in place of the tags. `tags` stand
-/// in when not one picture loads (its host blocked or down): the row stayed blank (#8545).
+/// in when not one picture loads (its host blocked or down): the row stayed blank (#8545). Each picture sits on its
+/// own tile while `style.badgeTiles`; with Settings › Video Tag Style › Badge Background off (#6480), the pictures
+/// alone, with the shadow Classic controls give them and the same spacing.
 struct PlaybackBadgeRow: View {
     let badges: [BadgePack.Badge]
     let tags: [PlaybackInfo.Tag]
@@ -4564,7 +4636,7 @@ struct PlaybackBadgeRow: View {
     private var row: some View {
         let scale = style.size.scale
         // Each badge on its own small tile, apart from the others (spacing 0: tiles never blend);
-        // glass, unless Classic controls, where the tile is just the picture and its shadow.
+        // glass, unless Classic controls or the tiles turned off, where the tile is just the picture and its shadow.
         return GlassGroup(spacing: 0) {
             HStack(spacing: Metrics.spacing * scale) {
                 if incognito {
@@ -4573,7 +4645,7 @@ struct PlaybackBadgeRow: View {
                         .accessibilityLabel(AppSection.incognito.title).accessibilityIdentifier("player.incognito")
                 }
                 ForEach(badges, id: \.self) { badge in
-                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale) { missing.insert(badge.image) }
+                    BadgePicture(url: badge.image, height: Metrics.height * scale, scale: scale, tile: style.badgeTiles) { missing.insert(badge.image) }
                         .accessibilityLabel(badge.name)
                 }
             }
@@ -4589,6 +4661,8 @@ struct PlaybackBadgeRow: View {
         let url: URL
         let height: CGFloat
         let scale: Double
+        /// Glass behind the picture (`PlaybackTagStyle.badgeTiles`).
+        let tile: Bool
         let onMissing: () -> Void
         @State private var trimmed: Trimmed?
         final class Trimmed {
@@ -4611,7 +4685,7 @@ struct PlaybackBadgeRow: View {
                         .offset(y: height * (shown.bottom - shown.top) / 2)
                         .frame(height: height)
                         .padding(.horizontal, Metrics.tileInset * scale).padding(.vertical, Metrics.tileInset * 0.6 * scale)
-                        .playerSurface(.regular, in: RoundedRectangle(cornerRadius: Metrics.corner * scale, style: .continuous))
+                        .modifier(BadgeTile(shows: tile, corner: Metrics.corner * scale))
                 } else {
                     Color.clear.frame(width: 0, height: height)
                 }
@@ -4636,6 +4710,21 @@ struct PlaybackBadgeRow: View {
                 let shown = Trimmed(ink, top: tips.top, bottom: tips.bottom)
                 Self.cache.setObject(shown, forKey: url as NSURL)
                 trimmed = shown
+            }
+        }
+    }
+
+    /// The glass tile behind a badge, or, with the tiles off (#6480), no surface at all: the picture keeps its
+    /// padding, so the row is as wide as with tiles and nothing moves when the switch flips, and the shadow
+    /// Classic controls draw under it, so a white badge still reads over a bright frame.
+    private struct BadgeTile: ViewModifier {
+        let shows: Bool
+        let corner: CGFloat
+        @ViewBuilder func body(content: Content) -> some View {
+            if shows {
+                content.playerSurface(.regular, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+            } else {
+                content.shadow(color: .black.opacity(0.55), radius: 3, y: 1)
             }
         }
     }

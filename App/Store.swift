@@ -98,6 +98,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private(set) var favorites: Favorites
     /// The listener's own playlists (#1568).
     private(set) var playlists: MusicPlaylists
+    /// The viewer's own video playlists, played in their order (#6024).
+    private(set) var videoPlaylists: VideoPlaylists
     /// Music › Podcasts (#7406): the shows subscribed to and where listening is in each episode. The app's, not a profile's.
     let podcasts: PodcastLibrary
     /// A playlist's name being asked for, at the root of the window (`musicPlaylistPrompts`, #3551).
@@ -370,7 +372,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// What a cached `visibleHistory` or `visibleFavorites` was worked out from. Both lists share one stamp, so a change
     /// to either's inputs rebuilds both: cheap next to what they cost to work out.
     private struct VisibleStamp: Equatable {
-        let history: Int, favorites: Int, hidden: Int, historyHidden: Int, subscription: Int
+        let history: Int, favorites: Int, hidden: Int, historyHidden: Int, subscription: Int, mergesSources: Bool
     }
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
     /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
@@ -402,17 +404,41 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var visibleHistory: [PlaybackHistoryEntry] {
         let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
-                                 subscription: subscriptionRevision)
+                                 subscription: subscriptionRevision, mergesSources: mergesHistorySources)
         if let cached = visibleHistoryCache, cached.stamp == stamp { return cached.entries }
+        let entries = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources,
+                                                     mergingSources: stamp.mergesSources, opens: historyLineOpens)
+        visibleHistoryCache = (stamp, entries)
+        return entries
+    }
+    /// Whether a history line's source is on this device: a title shows under the address this device's subscription
+    /// has, when it is watched under two (#2064), and a show watched on two sources under the one that's here (#5069).
+    private var historyLineOpens: (PlaybackHistoryContext) -> Bool {
         let present = presentSourceKeys
-        let entries = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources) { context in
-            // A title shows under the address this device's subscription has, when it is watched under two (#2064).
+        return { context in
             guard context.sourceKey != CloudFiles.sourceKey else { return true }
             if context.origin.scheme == "tvbox-offline" { return true }
             return present.contains("\(context.origin.absoluteString)|\(context.sourceKey)")
         }
-        visibleHistoryCache = (stamp, entries)
-        return entries
+    }
+    /// Bumped when Sources in History's merge switch changes, so the lists read from it are drawn again.
+    private(set) var historyMergingRevision = 0
+    /// Playback History shows a show watched on several sources as one line (#5069, #6972), kept per profile.
+    var mergesHistorySources: Bool {
+        get { _ = historyMergingRevision; return HistorySourceMerging.isOn(playbackDefaults) }
+        set {
+            guard newValue != mergesHistorySources else { return }
+            HistorySourceMerging.set(newValue, in: playbackDefaults); historyMergingRevision &+= 1
+        }
+    }
+    /// Removes these history lines, and with each the lines it stood for: the title's copies under other addresses
+    /// (`PlaybackHistory.remove`) and, while shows are merged, the other sources' lines folded into it, so none of them
+    /// shows in its place. `since` keeps the folded lines watched before then, for Clear Recent History.
+    func removeHistory(_ ids: Set<String>, since: Date? = nil) {
+        guard mergesHistorySources else { playbackHistory.remove(ids); return }
+        let lines = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources,
+                                                   opens: historyLineOpens)
+        playbackHistory.remove(PlaybackHistory.foldedCopies(of: ids, in: lines, since: since))
     }
     /// Continue Watching: the visible history but titles marked watched (#3833), which leave it until played again.
     var continueWatching: [PlaybackHistoryEntry] { WatchNowQueue.continueWatching(visibleHistory) }
@@ -423,7 +449,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var visibleFavorites: [FavoriteItem] {
         let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
-                                 subscription: subscriptionRevision)
+                                 subscription: subscriptionRevision, mergesSources: mergesHistorySources)
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
         guard subscription != nil else { return favorites.items }
@@ -548,6 +574,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         favorites = profileFavorites
         MusicOwnModel.install(profileFavorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
+        videoPlaylists = VideoPlaylists(defaults: Self.qaLibraryDefaults(base: defaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         autoPlayNext = library.defaults.object(forKey: "autoPlayNextEpisode") == nil || library.defaults.bool(forKey: "autoPlayNextEpisode")
@@ -715,6 +742,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         favorites = Favorites(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         MusicOwnModel.install(favorites)
         playlists = MusicPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
+        videoPlaylists = VideoPlaylists(defaults: Self.qaLibraryDefaults(base: baseDefaults) ?? library.defaults)
         followedShows = FollowedShows(defaults: library.defaults)
         followedTitles = FollowedTitles(defaults: library.defaults)
         searchModel.order = sourceOrder
@@ -1493,6 +1521,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         SourceHealth.shared.moveOrigin(from: old, to: new)
         playbackHistory.moveOrigin(from: old, to: new)
         favorites.moveOrigin(from: old, to: new)
+        videoPlaylists.moveOrigin(from: old, to: new)
         EpisodeSkipSettings.moveOrigin(from: old, to: new, defaults: playbackDefaults)
         TitleSpeed.moveOrigin(from: old, to: new, defaults: playbackDefaults)
         TitlePicture.moveOrigin(from: old, to: new, defaults: playbackDefaults)
@@ -1928,7 +1957,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "player.bufferAhead": .int,
         "tmdbKeepSourceIntro": .bool, "subtitleSearchSeconds": .double, "watchPage.autoPlay": .bool, "watchPage.startsFullScreen": .bool,
         "watchPage.autoPlaySeries": .bool, "player.fullScreenOrientation": .string, "player.startsMuted": .bool,
-        "downloads.portraitPlayback": .bool, "player.tags.look": .string, "player.tags.size": .string,
+        "downloads.portraitPlayback": .bool, "player.tags.look": .string, "player.tags.size": .string, PlaybackTagStyle.badgeBackgroundKey: .bool,
         // Controls, gestures and player buttons
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool,
@@ -2022,7 +2051,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                       followedTitles: followedTitles, history: playbackHistory, pinned: pinnedSources, hidden: hiddenSources,
                       search: searchSources, hiddenLive: hiddenLiveSources, order: sourceOrder,
                       watchNow: watchNowLayout, folders: sourceFolders, aliases: sourceAliases, pinnedTabs: pinnedTabs, tabLayout: tabLayout,
-                      hiddenHistory: hiddenHistorySources)
+                      hiddenHistory: hiddenHistorySources, videoPlaylists: videoPlaylists)
     }
 
     /// Another profile's library, from what it saved.
@@ -2236,6 +2265,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         }
         // Remember where this search came from so Global Search's edge swipe can go back (#3242).
         if section != .search { sectionBeforeSearch = section }
+        videoSearches += 1
+        section = .search
+    }
+    /// Global Search with its field, for a button on another page; Back returns to `origin` (#2830).
+    func openSearch(from origin: AppSection) {
+        sectionBeforeSearch = origin
         videoSearches += 1
         section = .search
     }

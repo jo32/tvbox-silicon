@@ -985,13 +985,14 @@ private struct NovelReaderSettingsSheet: View {
         NavigationStack {
             Form {
                 #if os(iOS)
-                // The reader curls on iPhone and iPad only, as its own picker already gates; offering Curl on the
-                // Mac was a dead control that looked broken (#8138).
+                // The effect turns need a finger on iPhone and iPad only, as its own picker already gates; offering
+                // Curl on the Mac was a dead control that looked broken (#8138). Both settings read the same choice.
                 if store.pageTurn == .pages {
                     Section(L10n.text("Page Turn")) {
-                        Picker(L10n.text("Page Turn"), selection: $store.curl) {
-                            Text(L10n.text("Slide")).tag(false)
-                            Text(L10n.text("Curl")).tag(true)
+                        Picker(L10n.text("Page Turn"), selection: $store.turnStyle) {
+                            ForEach(NovelTurnStyle.allCases) { style in
+                                Text(style.title).tag(style)
+                            }
                         }
                     }
                 }

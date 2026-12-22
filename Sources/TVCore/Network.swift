@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public struct HTTPClient: Sendable {
@@ -41,6 +42,77 @@ public struct HTTPClient: Sendable {
             return (data, mirrored ? url : response.url ?? url)
         }
     }
+    /// A large file streamed to `destination` in chunks, hashed as it lands, so it is never held
+    /// whole in memory: a comic file added by address runs to hundreds of megabytes. The caller
+    /// owns the file afterwards, and removes it when the download or what follows fails. Returns
+    /// its size, its SHA-256 and where the address landed, after any redirect.
+    public func download(_ url: URL, to destination: URL, fresh: Bool = false,
+                         limit: Int) async throws -> (bytes: Int64, sha256: String, landed: URL) {
+        // An inline or imported file is already whole; it is written out as it came.
+        if let data = try Self.inlineData(url, limit: limit) ?? ImportedFiles.data(at: url) {
+            guard data.count <= limit else {
+                throw TVError.unsupported(L10n.text("The file is larger than %lld MB.", limit / 1_000_000))
+            }
+            try data.write(to: destination, options: .atomic)
+            return (Int64(data.count), PluginChecksum.sha256(data), url)
+        }
+        return try await mirrors.fetch(url, timeout: 600) { [session] address, timeout in
+            let mirrored = address != url
+            let address = HostRedirects.shared.rewrite(address)
+            var request = URLRequest(url: address, timeoutInterval: timeout)
+            request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+            if fresh { request.cachePolicy = .reloadIgnoringLocalCacheData }
+            ServerPass.signIfOurs(&request)
+            do {
+                let landed = try await Self.stream(request, session: session, to: destination, limit: limit)
+                return (landed.bytes, landed.sha256, mirrored ? url : landed.url)
+            } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
+                throw TVError.unsupported(L10n.text("The file is larger than %lld MB.", limit / 1_000_000))
+            }
+        }
+    }
+
+    /// One response written to `destination` chunk by chunk, never past `limit` bytes.
+    private static func stream(_ request: URLRequest, session: URLSession, to destination: URL,
+                               limit: Int) async throws -> (bytes: Int64, sha256: String, url: URL) {
+        try Task.checkCancellation()
+        let (bytes, response) = try await session.httpBytes(for: request)
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw TVError.invalidConfiguration }
+        guard (200..<300).contains(http.statusCode) else { throw TVError.http(http.statusCode) }
+        guard response.expectedContentLength <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+        // A mirror's second attempt starts the file again, not after the first attempt's part.
+        try? FileManager.default.removeItem(at: destination)
+        FileManager.default.createFile(atPath: destination.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: destination)
+        do {
+            let written = try await withTaskCancellationHandler {
+                var hash = SHA256(), total: Int64 = 0, buffer = [UInt8]()
+                buffer.reserveCapacity(BoundedHTTPData.chunk)
+                func flush() throws {
+                    guard !buffer.isEmpty else { return }
+                    guard total + Int64(buffer.count) <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+                    hash.update(data: Data(buffer))
+                    try handle.write(contentsOf: Data(buffer))
+                    total += Int64(buffer.count)
+                    buffer.removeAll(keepingCapacity: true)
+                }
+                for try await byte in bytes {
+                    buffer.append(byte)
+                    if buffer.count == BoundedHTTPData.chunk { try flush() }
+                }
+                try flush()
+                try Task.checkCancellation()
+                return (total, hash.finalize().map { String(format: "%02x", $0) }.joined())
+            } onCancel: { bytes.task.cancel() }
+            try handle.close()
+            return (written.0, written.1, response.url ?? request.url!)
+        } catch {
+            try? handle.close()
+            throw error
+        }
+    }
+
     /// What a `data:` address (RFC 2397) holds, base64 or percent-encoded, without asking URLSession, which refuses
     /// the scheme (#4449). Nil for any other address.
     static func inlineData(_ url: URL, limit: Int) throws -> Data? {

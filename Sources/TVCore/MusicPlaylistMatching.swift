@@ -267,12 +267,25 @@ public actor MusicPlaylistMatcher {
     public var isWorking: Bool { phase == .reading || phase == .matching }
 
     public func start(_ input: String) {
+        // The closure must not hold the session: the page's session ends when the page does (see `task`).
+        let reader = reader
+        start { try await reader.read(input) }
+    }
+
+    /// Songs read from a file the listener picked (#8533): nothing is fetched, matching starts at once. The file's
+    /// name seeds the playlist's.
+    public func start(songs: [MusicImportSong], named name: String) {
+        let playlist = MusicImportedPlaylist(service: .text, name: name, songs: songs, total: songs.count)
+        start { playlist }
+    }
+
+    private func start(read: @escaping @Sendable () async throws -> MusicImportedPlaylist) {
         task?.cancel()
         phase = .reading; playlist = nil; items = []; done = 0; stopped = false
-        task = Task { [weak self, reader, matcher] in
+        task = Task { [weak self, matcher] in
             let songs: [MusicImportSong]
             do {
-                let playlist = try await reader.read(input)
+                let playlist = try await read()
                 guard !Task.isCancelled, let session = self else { return }
                 session.playlist = playlist
                 session.items = playlist.songs.map { Item(song: $0, match: .pending, included: false) }

@@ -2,7 +2,8 @@ import Foundation
 
 /// How the video's tags over the seek bar look (#3935): plain type as MiraPlay draws them, each on a dark capsule,
 /// each on a capsule colored by what it tells, or a badge pack's pictures in their place (#6001); at one of three
-/// sizes; and which of them show. Kept in user defaults, read by the player on every platform.
+/// sizes; which of them show; and whether a badge pack's pictures sit on a glass tile each or alone (#6480).
+/// Kept in user defaults, read by the player on every platform.
 public struct PlaybackTagStyle: Equatable, Sendable {
     public enum Look: String, CaseIterable, Identifiable, Sendable {
         /// White type on the controls' scrim, as before.
@@ -90,13 +91,28 @@ public struct PlaybackTagStyle: Equatable, Sendable {
     public static let sizeKey = "player.tags.size"
     /// The kinds turned off, comma-separated ("bitrate,fileSize"); empty shows them all.
     public static let hiddenKey = "player.tags.hidden"
+    /// Whether each badge of a pack sits on its own glass tile (#6480): on, as before; off, the pictures alone with
+    /// only a shadow to keep them readable over a bright frame. Unset or not a switch's value reads as on.
+    public static let badgeBackgroundKey = "player.tags.badgeBackground"
 
     public var look: Look
     public var size: Size
     public var hidden: Set<Kind>
+    /// The badges look's tiles (`badgeBackgroundKey`); the other looks draw their tags as they always have.
+    public var badgeBackground: Bool
 
-    public init(look: Look = .badges, size: Size = .standard, hidden: Set<Kind> = []) {
-        self.look = look; self.size = size; self.hidden = hidden
+    public init(look: Look = .badges, size: Size = .standard, hidden: Set<Kind> = [], badgeBackground: Bool = true) {
+        self.look = look; self.size = size; self.hidden = hidden; self.badgeBackground = badgeBackground
+    }
+
+    /// Whether a badge's picture is drawn on a tile: only in the badges look, and only while the tiles are on.
+    public var badgeTiles: Bool { look == .badges && badgeBackground }
+
+    /// The saved switch for the badges' tiles: a missing value, or one a switch can't hold (text from a damaged or
+    /// hand-edited backup, say), keeps the tiles the player always drew. The player and Settings both read it here,
+    /// so the page never shows the tiles one way while the player draws them the other.
+    public static func badgeBackground(_ stored: Any?) -> Bool {
+        (stored as? Bool) ?? true
     }
 
     /// The look in force for a saved look and badge-pack address. A look the viewer picked stands, so picking plain,
@@ -113,7 +129,8 @@ public struct PlaybackTagStyle: Equatable, Sendable {
     public static func load(_ defaults: UserDefaults = .standard) -> Self {
         Self(look: look(stored: defaults.string(forKey: lookKey), badgeAddress: defaults.string(forKey: BadgePack.addressKey)),
              size: defaults.string(forKey: sizeKey).flatMap(Size.init) ?? .standard,
-             hidden: hidden(defaults.string(forKey: hiddenKey) ?? ""))
+             hidden: hidden(defaults.string(forKey: hiddenKey) ?? ""),
+             badgeBackground: badgeBackground(defaults.object(forKey: badgeBackgroundKey)))
     }
 
     /// The kinds a saved list names; unknown names are skipped.

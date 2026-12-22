@@ -11,6 +11,8 @@ struct PlaybackHistoryView: View {
     @State private var selected = Set<String>()
     @State private var confirmsDelete = false
     @State private var deletionIDs = Set<String>()
+    /// Clear Recent History's span start: other sources' lines merged into a cleared line stay when watched before it.
+    @State private var deletionSince: Date?
     private var history: PlaybackHistory { store.playbackHistory }
     private var visibleEntries: [PlaybackHistoryEntry] { store.visibleHistory }
     private var hasEligibleHistory: Bool {
@@ -63,7 +65,8 @@ struct PlaybackHistoryView: View {
     }
 
     private func deleteChosen() {
-        history.remove(deletionIDs); selected.subtract(deletionIDs); deletionIDs.removeAll()
+        store.removeHistory(deletionIDs, since: deletionSince); selected.subtract(deletionIDs); deletionIDs.removeAll()
+        deletionSince = nil
     }
 
     private var content: some View {
@@ -141,7 +144,7 @@ struct PlaybackHistoryView: View {
                     recentClearButtons
                     Divider()
                     Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) {
-                        deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true
+                        deletionIDs = Set(visibleEntries.map(\.id)); deletionSince = nil; confirmsDelete = true
                     }
                 } label: { Label(L10n.text("More"), systemImage: "ellipsis") }
                 .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: deleteChosen)
@@ -156,7 +159,7 @@ struct PlaybackHistoryView: View {
             HStack(spacing: 12) {
                 Button(L10n.text(all ? "Deselect All" : "Select all")) { selected = all ? [] : Set(entries.map(\.id)) }
                     .controlButton().accessibilityIdentifier("history.selectAll")
-                Button { deletionIDs = selected; confirmsDelete = true } label: {
+                Button { deletionIDs = selected; deletionSince = nil; confirmsDelete = true } label: {
                     Label(L10n.text("Delete selected (%lld)", selected.count), systemImage: "trash").lineLimit(1).fixedSize()
                 }
                 .controlButton(prominent: true).disabled(selected.isEmpty).accessibilityIdentifier("history.deleteSelected")
@@ -175,7 +178,7 @@ struct PlaybackHistoryView: View {
             if managing {
                 Button(L10n.text(all ? "Deselect All" : "Select all")) { selected = all ? [] : Set(entries.map(\.id)) }
                     .controlButton().accessibilityIdentifier("history.selectAll")
-                Button { deletionIDs = selected; confirmsDelete = true } label: {
+                Button { deletionIDs = selected; deletionSince = nil; confirmsDelete = true } label: {
                     Label(L10n.text("Delete selected (%lld)", selected.count), systemImage: "trash").lineLimit(1).fixedSize()
                 }
                 .controlButton().disabled(selected.isEmpty).accessibilityIdentifier("history.deleteSelected")
@@ -187,7 +190,7 @@ struct PlaybackHistoryView: View {
                     Label(L10n.text("Manage history"), systemImage: "checklist").lineLimit(1).fixedSize()
                 }
                 .controlButton().accessibilityIdentifier("history.manage")
-                Button { deletionIDs = Set(visibleEntries.map(\.id)); confirmsDelete = true } label: {
+                Button { deletionIDs = Set(visibleEntries.map(\.id)); deletionSince = nil; confirmsDelete = true } label: {
                     Label(L10n.text("Clear history"), systemImage: "trash").lineLimit(1).fixedSize()
                 }
                 .controlButton()
@@ -208,7 +211,9 @@ struct PlaybackHistoryView: View {
     @ViewBuilder private var recentClearButtons: some View {
         ForEach(HistoryClearSpan.allCases) { span in
             let ids = Set(recentEntries(within: span.seconds).map(\.id))
-            Button(role: .destructive) { deletionIDs = ids; confirmsDelete = true } label: {
+            Button(role: .destructive) {
+                deletionIDs = ids; deletionSince = Date().addingTimeInterval(-span.seconds); confirmsDelete = true
+            } label: {
                 Label(L10n.text(span.title), menuIcon: "clock.arrow.circlepath")
             }
             .disabled(ids.isEmpty)
@@ -363,7 +368,7 @@ struct HistoryCard: View {
     private var historyRemove: some View {
         ArtworkBadgeButton(symbol: "xmark", label: L10n.text("Remove from history"), destructive: true) {
             guard drag?.active != true else { return }
-            store.playbackHistory.remove(entry.id)
+            store.removeHistory([entry.id])
         }
         .allowsHitTesting(drag?.active != true)
     }
@@ -524,7 +529,7 @@ struct HistoryCard: View {
         }
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         WatchedMenuButtons(context: entry.context, wholeTitle: true)
-        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { store.playbackHistory.remove(entry.id) }
+        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { store.removeHistory([entry.id]) }
     }
 }
 
@@ -659,6 +664,13 @@ struct HistorySourceFilterMenu: View {
     var body: some View {
         if !sources.isEmpty {
             Menu {
+                // One line for a show watched on several sources (#5069, #6972); off lists each source's line.
+                if sources.count > 1 {
+                    Toggle(L10n.text("Merge the Same Title from Other Sources"), menuIcon: "square.stack",
+                           isOn: Binding { store.mergesHistorySources } set: { store.mergesHistorySources = $0 })
+                        .accessibilityIdentifier("history.mergeSources")
+                    Divider()
+                }
                 ForEach(sources) { source in
                     let hidden = store.hiddenHistorySources.contains(source.context)
                     Button { store.hiddenHistorySources.toggle(source.context) } label: {

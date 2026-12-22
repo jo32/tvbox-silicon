@@ -84,6 +84,14 @@ struct WatchNowPhonePage: View {
         .toolbarColorScheme(entries.isEmpty ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
         #endif
         .toolbar {
+            // Quick search from Watch Now (#2830): the capsule's magnifier opens Global Search, whose
+            // results already stream in source by source with progress while the rest keep searching.
+            ToolbarItem(placement: .primaryAction) {
+                Button { store.openSearch(from: .home) } label: { MenuIcon.toolbarImage("magnifyingglass").foregroundStyle(.primary) }
+                    .help(L10n.text("Search"))
+                    .accessibilityLabel(L10n.text("Search"))
+                    .accessibilityIdentifier("home.search")
+            }
             // Edit Watch Now also lives at the foot of the page; up here it is found without scrolling to the
             // end, as on Discover (#3663). Hiding sections left viewers hunting for it at a blank foot (#7378),
             // and the reorder entry read as gone altogether (#7877).
@@ -113,7 +121,7 @@ struct WatchNowPhonePage: View {
 
     /// The same removal as the history page's Clear history: every title the viewer can see, with its cached content.
     private func clearHistory() {
-        store.playbackHistory.remove(Set(store.visibleHistory.map(\.id)))
+        store.removeHistory(Set(store.visibleHistory.map(\.id)))
     }
 
     @ViewBuilder private func rows(jump: @escaping (String) -> Void) -> some View {
@@ -410,7 +418,7 @@ private struct WatchNowPhoneHero: View {
         // Long-press takes a title back out of Up Next (#5312), as a Continue Watching card's menu does.
         .contextMenu {
             Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
-                store.playbackHistory.remove(entry.id)
+                store.removeHistory([entry.id])
             }
         }
     }

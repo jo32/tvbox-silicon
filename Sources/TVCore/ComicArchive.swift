@@ -40,7 +40,7 @@ public struct ComicArchiveEntry: Codable, Hashable, Sendable {
 }
 
 public enum ComicArchiveError: LocalizedError, Equatable, Sendable {
-    case damaged, encrypted, unsupported, notArchive, multiVolume, noImages, noRanges, unreachable, tooLarge, solidRar4
+    case damaged, encrypted, unsupported, notArchive, multiVolume, noImages, noRanges, unreachable, tooLarge, pageTooLarge, solidRar4
 
     public var errorDescription: String? {
         switch self {
@@ -53,6 +53,7 @@ public enum ComicArchiveError: LocalizedError, Equatable, Sendable {
         case .noRanges: L10n.text("The server can't send part of a file, so this archive can't be read from it.")
         case .unreachable: L10n.text("The file couldn't be reached. Check the connection and try again.")
         case .tooLarge: L10n.text("The archive's table of contents is too large.")
+        case .pageTooLarge: L10n.text("The file is larger than %lld MB.", 32)
         case .solidRar4: L10n.text("This is a solid RAR 4 archive, whose compressed pages can't be read here. Repack it as RAR 5, ZIP or CBZ.")
         }
     }
@@ -64,6 +65,8 @@ public enum ComicNames {
     public static let archiveExtensions: Set<String> = ["zip", "cbz", "rar", "cbr", "7z", "cb7"]
 
     public static func isImage(_ name: String) -> Bool { imageExtensions.contains(ext(name)) && !hidden(name) }
+    /// A comic added by itself: an archive, or an EPUB, which in a folder of Cloud Files is as likely a novel.
+    public static func isComicFile(_ name: String) -> Bool { isArchive(name) || (ext(name) == "epub" && !hidden(name)) }
     public static func isArchive(_ name: String) -> Bool { archiveExtensions.contains(ext(name)) && !hidden(name) }
     static func ext(_ name: String) -> String { (name as NSString).pathExtension.lowercased() }
 

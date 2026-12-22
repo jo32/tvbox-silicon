@@ -9,6 +9,23 @@ private struct SearchSourceItem: Identifiable {
     var dot: Color? = nil
     /// Nil for All Sources.
     var site: Site? = nil
+    /// The subscription it came from, when the viewer's sources come from more than one (#7895).
+    var subscription: String? = nil
+}
+
+/// `SubscriptionOwners` for the open profile's subscriptions, kept until they change (not observed: filling it while
+/// drawing must not draw again). The search page reads it every time sources answer, and building it goes through
+/// every subscription (#7868). Switching profiles loads other subscriptions, which merge again and bump the revision.
+@MainActor final class SubscriptionOwnersCache {
+    private var key: (revision: Int, entries: [SubscriptionEntry])?
+    private var value = SubscriptionOwners()
+
+    func owners(_ store: Store) -> SubscriptionOwners {
+        if let key, key.revision == store.subscriptionRevision, key.entries == store.subscriptions { return value }
+        value = SubscriptionOwners(entries: store.subscriptions, documents: store.documents)
+        key = (store.subscriptionRevision, store.subscriptions)
+        return value
+    }
 }
 
 /// The funnel's menu of the sources a search asks (#3307, #3400). An open SwiftUI menu was rebuilt each time a source
@@ -167,6 +184,8 @@ struct GlobalSearchView: View {
     /// The cards last built, and what they were built from: the summary, the chips and the grid all read them, and
     /// grouping every result once per redraw is plenty (#910).
     @State private var cardCache = SearchCardCache()
+    /// Which subscription each source came from (#7895), worked out once per change of the subscriptions.
+    @State private var ownersCache = SubscriptionOwnersCache()
     /// The results' cover shape (#3622): wide covers (one source's, or most results') make the grid landscape.
     @State private var covers = CoverShapes()
     private var coverKey: String { [model.keyword, model.selectedSource ?? "*"].joined(separator: "\u{1}") }
@@ -322,10 +341,11 @@ struct GlobalSearchView: View {
             : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
         // Sources that answered with results come first (#6214), most results first; ties keep the order above, so
         // the viewer's own source order still decides among them. All Sources stays first.
+        let owners = ownersCache.owners(store)
         let items = ordered.map { site in
             SearchSourceItem(id: site.id, name: site.name,
                              count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
-                             dot: store.health(of: site).warning, site: site)
+                             dot: store.health(of: site).warning, site: site, subscription: owners.shown(for: site))
         }
         return [all] + SearchSources.byResultCount(items) { $0.count }
     }
@@ -752,7 +772,8 @@ struct GlobalSearchView: View {
                         LazyHStack(spacing: 8) {
                             ForEach(chipItems) { item in
                                 Chip(title: item.count.map { "\(ContentText.display(item.name)) · \($0)" } ?? ContentText.display(item.name), selected: (model.selectedSource ?? "") == item.id,
-                                     mark: item.id == Bilibili.siteKey, dot: item.dot) {
+                                     mark: item.id == Bilibili.siteKey, dot: item.dot,
+                                     subtitle: item.subscription.map { EpisodeFileInfo.Detail(text: $0) }) {
                                     model.select(item.id.isEmpty ? nil : item.id)
                                 }
                                 .focused($focusedChip, equals: item.id)
@@ -768,7 +789,7 @@ struct GlobalSearchView: View {
                     // worked out once here, not a pass over every answer per chip (#3961).
                     let sites = Dictionary(chipItems.compactMap { item in item.site.map { (item.id, $0) } }) { first, _ in first }
                     let titles = (leave: L10n.text("Don't Search This Source"), choose: L10n.text("Sources to Search"))
-                    SourceStrip(items: chipItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot) }, selection: model.selectedSource ?? "",
+                    SourceStrip(items: chipItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot, detail: $0.subscription) }, selection: model.selectedSource ?? "",
                                 select: { id in model.select(id.isEmpty ? nil : id) },
                                 actions: { id in AnyView(chipActions(sites[id], config, titles: titles)) }, skipsUnchangedChips: true)
                         .holdsSearchUpdates(model, as: "chips")
@@ -1074,7 +1095,7 @@ struct GlobalSearchView: View {
             RouteLink {
                 // A work several sources have opens the list of them; a single copy opens as before.
                 if card.posters.count > 1 {
-                    SearchWorkSourcesView(card: card, config: config).onAppear { rememberQuery() }
+                    SearchWorkSourcesView(card: card, config: config, owners: ownersCache.owners(store)).onAppear { rememberQuery() }
                 } else {
                     CatalogDestination(video: card.best.video, client: CatalogClient(site: card.best.site, origin: config.origin, jarURL: config.spiderURL))
                         .onAppear { rememberQuery() }
@@ -1277,12 +1298,14 @@ struct GlobalSearchView: View {
         #if os(tvOS)
         tvFailureDetails
         #else
-        NavigationStack {
+        let owners = ownersCache.owners(store)
+        return NavigationStack {
             List {
                 ForEach(model.failures) { result in
                     VStack(alignment: .leading, spacing: 6) {
                         let health = store.health(of: result.site)
                         HStack(spacing: 6) { Text(result.site.name).font(.headline); SourceHealthDot(status: health) }
+                        if let owner = owners.shown(for: result.site) { Text(owner).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                         Text(result.error ?? "").font(.caption).foregroundStyle(.secondary)
                         if health == .failing { Text(health.summary).font(.caption).foregroundStyle(Brand.rose) }
                     }
@@ -1291,6 +1314,7 @@ struct GlobalSearchView: View {
                 ForEach(model.paused) { site in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) { Text(site.name).font(.headline); SourceHealthDot(status: .failing) }
+                        if let owner = owners.shown(for: site) { Text(owner).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                         Text(pauseNote(site)).font(.caption).foregroundStyle(Brand.rose)
                     }
                 }
@@ -1326,12 +1350,19 @@ struct GlobalSearchView: View {
     }
 
     #if os(tvOS)
+    /// A failing source's row on Apple TV: whose it is (#7895), then why it is listed.
+    private static func detail(_ owner: String?, _ note: String?) -> String? {
+        let parts = [owner, note].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     /// Unavailable Sources on the TV, laid out like Sources to Search: what happened and the two ways out on the left,
     /// the sources on the right under what went wrong with them, the most common reason first, so forty sources timing
     /// out read as one reason rather than the same line under every name. Every row takes focus: the List's rows were
     /// text only, focus had nowhere to go but the buttons, and the remote couldn't scroll past the first few (tg 36108).
     private var tvFailureDetails: some View {
         let groups = SearchFailureGroup.make(model.failures)
+        let owners = ownersCache.owners(store)
         return SearchTVColumns {
             VStack(alignment: .leading, spacing: 16) {
                 SearchTVHeading(symbol: "exclamationmark.triangle", title: L10n.text("Unavailable Sources"),
@@ -1361,7 +1392,7 @@ struct GlobalSearchView: View {
                 tvFailureGroup(group.reason, count: group.results.count) {
                     ForEach(group.results) { result in
                         let health = store.health(of: result.site)
-                        TVSettingsRowLabel(title: result.site.name, detail: health == .failing ? health.summary : nil) {
+                        TVSettingsRowLabel(title: result.site.name, detail: Self.detail(owners.shown(for: result.site), health == .failing ? health.summary : nil)) {
                             SourceHealthDot(status: health)
                         }
                         .modifier(TVReadOnlyRow())
@@ -1372,7 +1403,7 @@ struct GlobalSearchView: View {
             if !model.paused.isEmpty {
                 tvFailureGroup(L10n.text("Skipped after repeated failures"), count: model.paused.count) {
                     ForEach(model.paused) { site in
-                        TVSettingsRowLabel(title: site.name, detail: pauseNote(site)) { SourceHealthDot(status: .failing) }
+                        TVSettingsRowLabel(title: site.name, detail: Self.detail(owners.shown(for: site), pauseNote(site))) { SourceHealthDot(status: .failing) }
                             .modifier(TVReadOnlyRow())
                     }
                 }
@@ -2262,6 +2293,8 @@ struct SourceStrip: View {
         var dot: Color? = nil
         /// Pinned at the row's front with a long press: the chip leads with a pin.
         var pinned = false
+        /// A small line under the name, such as the subscription a search's source came from (#7895).
+        var detail: String? = nil
     }
     let items: [Item]
     let selection: String
@@ -2310,7 +2343,7 @@ struct SourceStrip: View {
             ForEach(items) { item in
                 // Each at its own size, so the stack asks it for that alone and its text is measured once, not
                 // again for every size a stack tries each time a source answers.
-                SourceChipLabel(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, selected: item.id == selection)
+                SourceChipLabel(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, selected: item.id == selection, detail: item.detail)
                     .equatable()
                     .fixedSize()
             }
@@ -2355,12 +2388,12 @@ private struct StripChip: View, Equatable {
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.item.id == rhs.item.id && lhs.item.name == rhs.item.name && lhs.item.count == rhs.item.count && lhs.item.dot == rhs.item.dot
-            && lhs.item.pinned == rhs.item.pinned
+            && lhs.item.pinned == rhs.item.pinned && lhs.item.detail == rhs.item.detail
             && lhs.selected == rhs.selected && (lhs.actions == nil) == (rhs.actions == nil)
     }
 
     var body: some View {
-        let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, selected: selected) { select(item.id) }
+        let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, detail: item.detail, selected: selected) { select(item.id) }
         if let actions { chip.contextMenu { actions(item.id) } } else { chip }
     }
 }
@@ -2568,6 +2601,7 @@ private struct SourceChip: View {
     var count: Int? = nil
     var dot: Color? = nil
     var pinned = false
+    var detail: String? = nil
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
@@ -2578,7 +2612,7 @@ private struct SourceChip: View {
         let label = SourceLabel(name)
         // The chip under the pointer receives the mouse-up that ends a drag.
         Button { if drag?.active != true { action() } } label: {
-            SourceChipLabel(name: name, count: count, dot: dot, pinned: pinned, selected: selected)
+            SourceChipLabel(name: name, count: count, dot: dot, pinned: pinned, selected: selected, detail: detail)
             .frame(height: SourceStrip.controlSize)
             .glassOrFill(glass ? (selected ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive()) : nil, fill, in: Capsule())
             .contentShape(Capsule())
@@ -2587,9 +2621,9 @@ private struct SourceChip: View {
         .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
         .animation(.smooth(duration: 0.2), value: selected)
-        .accessibilityLabel(label.title)
+        .accessibilityLabel(detail.map { "\(label.title), \($0)" } ?? label.title)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .help(name)
+        .help(detail.map { "\(name) · \($0)" } ?? name)
     }
 
     private var fill: Color {
@@ -2605,10 +2639,25 @@ private struct SourceChipLabel: View, Equatable {
     let dot: Color?
     let pinned: Bool
     let selected: Bool
+    var detail: String? = nil
 
     var body: some View {
+        if let detail {
+            // Two short lines in the chip's own height: the source, and under it whose it is (#7895).
+            VStack(alignment: .leading, spacing: 0) {
+                line
+                Text(detail).font(.system(size: 10)).lineLimit(1).opacity(0.6)
+            }
+            .foregroundStyle(selected ? Brand.onAccent : Color.primary.opacity(0.82))
+            .padding(.horizontal, 12)
+        } else {
+            line.padding(.horizontal, 12)
+        }
+    }
+
+    private var line: some View {
         let label = SourceLabel(name)
-        HStack(spacing: 6) {
+        return HStack(spacing: 6) {
             if pinned { Image(systemName: "pin.fill").font(.system(size: 10)) }
             if name == CloudSources.site(where: \.isBilibili)?.name { BilibiliGlyph(size: 15).foregroundStyle(selected ? Brand.onAccent : BilibiliMark.blue) } else if let symbol = label.symbol { Text(symbol) }
             Text(label.title).lineLimit(1)
@@ -2617,7 +2666,6 @@ private struct SourceChipLabel: View, Equatable {
         }
         .font(.system(size: 13, weight: selected ? .semibold : .medium))
         .foregroundStyle(selected ? Brand.onAccent : Color.primary.opacity(0.82))
-        .padding(.horizontal, 12)
     }
 }
 

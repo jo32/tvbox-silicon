@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 /// Where a comic's bytes are: a file or folder of a drive in Cloud Files, and the archives inside archives on the way
 /// to it. It is the comic's id, its volumes' and its pages', written as short JSON.
@@ -47,6 +48,8 @@ public struct ComicLocation: Codable, Hashable, Sendable {
     func entering(_ path: String) -> ComicLocation { ComicLocation(drive: drive, id: id, name: name, isFolder: false, inner: inner + [path]) }
     /// The archive's or folder's own name.
     var ownName: String { inner.last.map { $0.split(separator: "/").last.map(String.init) ?? $0 } ?? name }
+    /// This location as a comic's id (`ComicFiles.token`).
+    var token: String { ComicFiles.token(self) }
     /// The `tvbox-files:` address of the drive's file.
     var fileURL: URL {
         var address = URLComponents()
@@ -84,9 +87,139 @@ public enum ComicFiles {
         comic(ComicLocation(drive: drive.key, id: id, name: name, isFolder: true, parent: parent), drive: drive)
     }
 
-    private static func comic(_ location: ComicLocation, drive: CloudFilesDrive?) -> MangaComic {
+    private static func comic(_ location: ComicLocation, drive: CloudFilesDrive?, sourceKey: String = sourceKey) -> MangaComic {
         MangaComic(id: token(location), sourceKey: sourceKey, title: location.isFolder ? location.name : ComicNames.title(location.name),
                    subtitle: drive?.name ?? "")
+    }
+
+    /// Where an installed comic file (`kind: "file"`) is: its source key is its drive, so
+    /// its volumes, chapters and pages are this reader's, under its own source.
+    static func fileLocation(_ source: MangaInstalledSource) -> ComicLocation {
+        let ext = (source.key as NSString).pathExtension
+        return ComicLocation(drive: source.key, id: source.key,
+                             name: ext.isEmpty ? source.name : source.name + "." + ext, isFolder: false)
+    }
+
+    /// An installed comic file as its source's one comic, its first page as its cover.
+    static func fileComic(_ source: MangaInstalledSource) async throws -> MangaComic {
+        try await details(token(fileLocation(source)), sourceKey: source.key).comic
+    }
+
+    /// Whether a comic file on this device opens and a page of it decodes, checked on the file
+    /// itself: its table of contents is read fresh (`ComicCache.freshIndex`), under a name no
+    /// cache knows, so neither the kept copy's cached index, its open archive nor its memoised
+    /// volumes and pages can pass a replacement that is damaged, passworded or picture-less.
+    /// A comic whose pictures are all in an archive inside it is checked through that archive.
+    /// The page read is bounded (`verifyPageLimit`, `verifyPixelLimit`) and decoded as a small
+    /// thumbnail, so a text file named `001.jpg` does not pass and a huge page is never held
+    /// whole just to prove the archive opens; a page past the bound is skipped for the next.
+    static func verifyReadable(_ file: URL, name: String) async throws {
+        try await verify(bytes: LocalFileBytes(file), name: name, depth: 0)
+    }
+
+    private static func verify(bytes: any RandomAccessBytes, name: String, depth: Int) async throws {
+        let index = try await ComicCache.freshIndex(bytes)
+        let stamp = UUID().uuidString
+        let location = ComicLocation(drive: "verify." + stamp, id: stamp, name: name, isFolder: false)
+        let archive = OpenComicArchive(location: location, bytes: bytes, index: index)
+        // A solid archive unpacks into the cache to read a page; that copy is this check's alone.
+        defer { try? FileManager.default.removeItem(at: ComicCache.folder("Unpacked", location.key + "|\(bytes.size)")) }
+        let images = index.entries.map(\.path).filter { ComicNames.isImage($0) && !ComicNames.hidden($0) }
+        let ordered = ComicNames.ext(name) == "epub" ? await epubPages(archive, images: images) : ComicNames.sorted(images)
+        guard !ordered.isEmpty else {
+            guard depth < depthLimit else { throw ComicArchiveError.noImages }
+            for entry in index.entries where ComicNames.isArchive(entry.path) && !ComicNames.hidden(entry.path) && !entry.encrypted {
+                let key = "verify." + stamp + "|" + entry.path
+                defer { try? FileManager.default.removeItem(at: ComicCache.folder("Nested", key + "|\(bytes.size)")) }
+                if (try? await verify(bytes: archive.nested(entry.path, key: key), name: entry.name, depth: depth + 1)) != nil { return }
+            }
+            throw ComicArchiveError.noImages
+        }
+        let sizes = Dictionary(index.entries.map { ($0.path, $0.size) }, uniquingKeysWith: { first, _ in first })
+        var failure: Error = ComicArchiveError.noImages, tried = 0
+        for path in ordered {
+            // Past the bound a page is not read at all: the next one may prove the archive.
+            guard let size = sizes[path], size > 0, size <= verifyPageLimit else {
+                failure = (sizes[path] ?? 0) > verifyPageLimit ? ComicArchiveError.pageTooLarge : ComicArchiveError.damaged
+                continue
+            }
+            guard tried < 8 else { break }
+            tried += 1
+            do {
+                let data = try await archive.data(path)
+                guard data.count <= verifyPageLimit, decodesThumbnail(data) else { throw ComicArchiveError.damaged }
+                return
+            } catch { failure = error }
+        }
+        throw failure
+    }
+
+    /// The most a page checked before replacing a kept copy may weigh, and the most pixels it
+    /// may hold: enough for any ordinary scan, far from holding a crafted archive whole.
+    private static let verifyPageLimit: Int64 = 32 << 20
+    private static let verifyPixelLimit: Double = 100_000_000
+
+    /// Whether these bytes are a picture this device can decode, proved by decoding a
+    /// thumbnail of at most 64 pixels: plain text named as a page fails here.
+    private static func decodesThumbnail(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetCount(source) > 0 else { return false }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue ?? 0
+        let height = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? 0
+        guard width > 0, height > 0, width * height <= verifyPixelLimit else { return false }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 64,
+            kCGImageSourceShouldCacheImmediately: true,
+        ] as CFDictionary) != nil
+    }
+
+    /// The cache folders one copy of an installed comic file derives: its cached index, a
+    /// solid or 7-Zip copy unpacked whole, and every archive inside it (its nested copy, its
+    /// own index and unpacking, and so on down). They are keyed by location and size, so a
+    /// replacement of the same size would otherwise be read through the old copy's folders;
+    /// collecting them from a copy before it goes, and from its replacement, names every
+    /// folder either copy could be read through. Reading an inner archive's index may unpack
+    /// it into its nested folder first; that folder is in the list and goes with the rest.
+    static func derivedCacheFolders(_ location: ComicLocation, file: URL) async -> [URL] {
+        guard let bytes = try? LocalFileBytes(file) else { return [] }
+        var folders: [URL] = [], budget = 200
+        func walk(_ location: ComicLocation, _ bytes: any RandomAccessBytes, depth: Int) async {
+            folders.append(ComicCache.folder("Index", location.key + "|\(bytes.size)").appendingPathExtension("json"))
+            folders.append(ComicCache.folder("Unpacked", location.key + "|\(bytes.size)"))
+            guard depth < depthLimit, let index = try? await ComicCache.freshIndex(bytes) else { return }
+            let archive = OpenComicArchive(location: location, bytes: bytes, index: index)
+            for entry in index.entries where ComicNames.isArchive(entry.path) && !ComicNames.hidden(entry.path) && !entry.encrypted {
+                guard budget > 0 else { return }
+                budget -= 1
+                let inner = location.entering(entry.path)
+                folders.append(ComicCache.folder("Nested", inner.key + "|\(bytes.size)"))
+                // A packed one is unpacked by reading it: with no copy of it here, nothing was read from inside it either.
+                guard entry.isStored || FileManager.default.fileExists(atPath: ComicCache.folder("Nested", inner.key + "|\(bytes.size)").path) else { continue }
+                if let nested = try? await archive.nested(entry.path, key: inner.key) {
+                    await walk(inner, nested, depth: depth + 1)
+                }
+            }
+        }
+        await walk(location, bytes, depth: 0)
+        return folders
+    }
+
+    /// Forgets everything read from an installed comic file's old copy, after its replacement:
+    /// the open archive, the memoised volumes and pages, the cached index at either size, and
+    /// the nested and unpacked folders either copy derives (`derivedCacheFolders`), which a
+    /// same-size replacement would otherwise inherit.
+    static func forgetFileCaches(_ source: MangaInstalledSource, sizes: [Int64], folders: [URL] = []) async {
+        let location = fileLocation(source)
+        await ComicArchives.shared.forget(location)
+        await ComicMemo.shared.reset()
+        ComicCache.forgetIndex(location, sizes: sizes)
+        for size in Set(sizes) {
+            try? FileManager.default.removeItem(at: ComicCache.folder("Unpacked", location.key + "|\(size)"))
+        }
+        for folder in folders { try? FileManager.default.removeItem(at: folder) }
     }
 
     /// Where a comic of Cloud Files is; nil for any other comic.
@@ -95,11 +228,11 @@ public enum ComicFiles {
     }
 
     /// The comic's volumes as chapters (none when it is one volume), and its first page as its cover.
-    static func details(_ id: String) async throws -> MangaDetails {
+    static func details(_ id: String, sourceKey: String = sourceKey) async throws -> MangaDetails {
         guard let location = decode(ComicLocation.self, id) else { throw TVError.invalidURL }
         let found = try await volumes(location)
         guard let first = found.first else { throw ComicArchiveError.noImages }
-        var comic = comic(location, drive: CloudFiles.drive(key: location.drive))
+        var comic = comic(location, drive: CloudFiles.drive(key: location.drive), sourceKey: sourceKey)
         comic.id = id
         comic.cover = (try? await pages(first.volume).first) ?? ""
         let chapters = found.count == 1 ? [] : found.map { MangaChapter(id: token($0.volume), title: $0.title) }
@@ -173,6 +306,12 @@ public enum ComicFiles {
     private static func walk(archive location: ComicLocation, path: [String], depth: Int,
                              into found: inout [(volume: ComicVolume, path: [String])]) async throws {
         let archive = try await ComicArchives.shared.archive(location)
+        // An EPUB is one book however its pictures are foldered inside: one volume, its
+        // pages in the book's own order (`epubPages`), not a chapter per folder.
+        if ComicNames.ext(location.ownName) == "epub" {
+            found.append((ComicVolume(location: location, folder: nil), path))
+            return
+        }
         let entries = archive.index.entries.filter { !ComicNames.hidden($0.path) }
         enum Item { case folder(String), archive(ComicArchiveEntry) }
         var items: [(key: String, item: Item)] = []
@@ -257,11 +396,74 @@ public enum ComicFiles {
             let paths = archive.index.entries.map(\.path).filter { path in
                 ComicNames.isImage(path) && !ComicNames.hidden(path) && (volume.folder == nil || directory(path) == volume.folder)
             }
-            pages = ComicNames.sorted(paths).map { token(ComicPage(location: volume.location, entry: $0)) }
+            let ordered = ComicNames.ext(volume.location.ownName) == "epub"
+                ? await epubPages(archive, images: paths) : ComicNames.sorted(paths)
+            pages = ordered.map { token(ComicPage(location: volume.location, entry: $0)) }
         }
         guard !pages.isEmpty else { throw ComicArchiveError.noImages }
         await ComicMemo.shared.keep(pages: pages, for: key)
         return pages
+    }
+
+    /// An EPUB's pictures in reading order: the spine's order, a fixed-layout page's
+    /// picture where the spine names the page, the picture itself where it names one
+    /// directly. Pictures the spine never reaches (a cover kept apart, say) go first when
+    /// they are named as one, else last; a book whose spine can't be read falls back to
+    /// name order, as a ZIP's pages read.
+    static func epubPages(_ archive: OpenComicArchive, images: [String]) async -> [String] {
+        let byPath = Dictionary(images.map { ($0, $0) }, uniquingKeysWith: { first, _ in first })
+        func text(_ path: String) async -> String? {
+            // The book's own pages and contents, never a picture in disguise: bounded, so a
+            // crafted EPUB cannot make the check (or the shelf) hold one entry whole.
+            guard let entry = try? archive.entry(path), entry.size <= 4 << 20,
+                  let data = try? await archive.data(path), data.count <= 4 << 20 else { return nil }
+            return String(decoding: data, as: UTF8.self)
+        }
+        func attribute(_ name: String, in tag: String) -> String? {
+            guard let range = tag.range(of: name + "=\"") ?? tag.range(of: name + "='") else { return nil }
+            let rest = tag[range.upperBound...]
+            guard let end = rest.firstIndex(of: tag[tag.index(before: range.upperBound)]) else { return nil }
+            return String(rest[..<end])
+        }
+        func tags(_ name: String, in xml: String) -> [String] {
+            xml.components(separatedBy: "<" + name).dropFirst().map { String($0.prefix { $0 != ">" }) }
+        }
+        func resolve(_ href: String, from folder: String) -> String {
+            var parts = folder.isEmpty ? [] : folder.split(separator: "/").map(String.init)
+            for part in href.removingPercentEncoding?.split(separator: "/") ?? href.split(separator: "/") {
+                if part == ".." { if !parts.isEmpty { parts.removeLast() } }
+                else if part != "." { parts.append(String(part)) }
+            }
+            return parts.joined(separator: "/")
+        }
+        guard let container = await text("META-INF/container.xml"),
+              let opf = tags("rootfile", in: container).compactMap({ attribute("full-path", in: $0) }).first,
+              let book = await text(opf) else { return ComicNames.sorted(images) }
+        let folder = directory(opf)
+        var items: [String: String] = [:]
+        for item in tags("item", in: book) {
+            if let id = attribute("id", in: item), let href = attribute("href", in: item) {
+                items[id] = resolve(href, from: folder)
+            }
+        }
+        var ordered: [String] = []
+        for reference in tags("itemref", in: book) {
+            guard let id = attribute("idref", in: reference), let path = items[id] else { continue }
+            if byPath[path] != nil {
+                if !ordered.contains(path) { ordered.append(path) }
+            } else if let page = await text(path) {
+                // A spine page naming its picture, as fixed-layout books lay one out.
+                for tag in tags("img", in: page) + tags("image", in: page) {
+                    guard let source = attribute("src", in: tag) ?? attribute("xlink:href", in: tag) ?? attribute("href", in: tag) else { continue }
+                    let picture = resolve(source, from: directory(path))
+                    if byPath[picture] != nil, !ordered.contains(picture) { ordered.append(picture) }
+                }
+            }
+        }
+        guard !ordered.isEmpty else { return ComicNames.sorted(images) }
+        let rest = ComicNames.sorted(images.filter { !ordered.contains($0) })
+        let covers = rest.filter { $0.lowercased().contains("cover") }
+        return covers + ordered + rest.filter { !covers.contains($0) }
     }
 
     /// A page's bytes.
@@ -272,12 +474,20 @@ public enum ComicFiles {
     }
 
     /// Whether a page is read from this device, and so isn't worth keeping in the pictures cache.
-    static func isLocal(_ page: String) -> Bool { decode(ComicPage.self, page)?.location.drive.hasPrefix("local.") ?? false }
+    static func isLocal(_ page: String) -> Bool {
+        let drive = decode(ComicPage.self, page)?.location.drive ?? ""
+        return drive.hasPrefix("local.") || drive.hasPrefix("file.")
+    }
 
     // MARK: Reading the drive
 
     /// A drive's file to read by range: through a block cache from a link or an SMB share, straight from a file here.
     static func bytes(_ location: ComicLocation) async throws -> any RandomAccessBytes {
+        // An installed comic file's kept copy, fetched again from its address when this
+        // device has none (`MangaSources.fetchedFile`).
+        if location.drive.hasPrefix("file.") {
+            return try LocalFileBytes(try await MangaSources.shared.fetchedFile(location.drive))
+        }
         guard let drive = CloudFiles.drive(key: location.drive) else { throw TVError.unsupported(L10n.text("This file's drive is no longer in Cloud Files.")) }
         let url = location.fileURL
         let source = try await CloudFiles.source(url)

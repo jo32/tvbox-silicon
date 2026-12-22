@@ -28,7 +28,7 @@ extension BackupDocument {
         switch part {
         case .profiles: profiles.count
         case .subscriptions: profiles.reduce(0) { $0 + $1.subscriptions.count }
-        case .favorites: profiles.reduce(0) { $0 + $1.favorites.count + $1.musicCollections.count + $1.playlists.count }
+        case .favorites: profiles.reduce(0) { $0 + $1.favorites.count + $1.musicCollections.count + $1.playlists.count + ($1.videoPlaylists?.count ?? 0) }
         case .history: profiles.reduce(0) { $0 + $1.history.count }
         case .followed: profiles.reduce(0) { $0 + $1.followedShows.count + $1.followedTitles.count }
         case .sourceSettings: profiles.reduce(0) { $0 + $1.sourceSettingsCount }
@@ -84,6 +84,7 @@ extension ProfileBackup {
             copy.favorites = favorites; copy.ownSongs = ownSongs; copy.favoritesOrder = favoritesOrder
             copy.favoriteFolders = favoriteFolders; copy.favoritePins = favoritePins
             copy.musicCollections = musicCollections; copy.musicArtists = musicArtists; copy.playlists = playlists
+            copy.videoPlaylists = videoPlaylists
         }
         if picked.contains(.history) { copy.history = history }
         if picked.contains(.followed) { copy.followedShows = followedShows; copy.followedTitles = followedTitles }

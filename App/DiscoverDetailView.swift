@@ -1127,6 +1127,8 @@ private struct DiscoverSeasonPicker: View {
     /// The title's own id, which its season and source are kept under (#4726), and the source kept there.
     private let titleKey: String
     @ObservationIgnored private var rememberedSource: String?
+    /// The subscription being searched, for the sources the first search left out.
+    @ObservationIgnored private var subscribed: Subscription?
     @ObservationIgnored private var wanted: SourceTitleMatch.Wanted
     /// The names the page matches results by (#2744), and TMDB's other names once its details came (#2608): the viewer's
     /// keyword is matched as one more, never instead of them.
@@ -1240,6 +1242,9 @@ private struct DiscoverSeasonPicker: View {
     /// The page is on screen: the first time it searches; later it carries on a search the page left unfinished.
     func start(_ store: Store) {
         guard isCurrent, let config = store.subscription else { return }
+        subscribed = config
+        // `rememberedSource` is a match: its source, then its title there. The source last played is asked even when it is further down than the first sources asked (#4925, #4726).
+        search.keeping = rememberedSource.map { [String($0.prefix { $0 != "\u{1F}" })] } ?? []
         let identity = "\(config.origin)|\(config.importedAt.timeIntervalSince1970)"
         // The viewer's keyword and source for the title (#8141); with neither, the search is the one it always was.
         let current = self.choice
@@ -1275,6 +1280,9 @@ private struct DiscoverSeasonPicker: View {
         search.onResult = { [weak self] in self?.absorb($0) }
         search.onProgress = { [weak self] in self?.settle() }
         if search.keyword.isEmpty {
+            // #4925: on its own the page asks the first 30 sources, 20 seconds each. A source or a group the viewer
+            // chose for this title is asked whole: that choice is already the narrowing.
+            search.limits = asks == nil && groupKeys == nil ? .discover : nil
             // A title is a film or a series. A listening source's album or chapter with the same name is not
             // it, and its episodes open in the music player, so those sources are not asked (#2293). Sources
             // left out of search aren't asked here either (#1552).
@@ -1369,6 +1377,12 @@ private struct DiscoverSeasonPicker: View {
     /// The source last played is chosen as soon as it has the title again (#4726).
     private func settle() {
         let done = pending == 0 && !search.suspended && search.completed >= search.total
+        // None of the first sources has the title: the others are asked without a tap (#4925), rather than the page saying
+        // no source has it. `onProgress` comes once more when the search has stopped.
+        if done, matches.isEmpty, !search.leftOut.isEmpty, let subscribed {
+            if !search.busy { search.askLeftOut(config: subscribed) }
+            return
+        }
         if finished != done { finished = done }
         guard chosen == nil, let best = preferred() else { return }
         if done || best.decisive || best.id == rememberedSource { choose(best); return }
@@ -1522,10 +1536,28 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
 /// Isolated from `DiscoverSourceEpisodes` so each source answering only redraws the progress bar, not the catalog
 /// episodes and season control below it (#2464).
 private struct DiscoverSourceSearchLimit: View {
+    @Environment(Store.self) private var store
     let search: SearchModel
     var body: some View {
         if let message = search.resultLimitMessage {
             Text(message).font(.footnote).foregroundStyle(.secondary)
+        }
+        // #4925: the page asks the first sources only. The others can be asked from here once it is done, or in
+        // Global Search (Search Sources), which asks every source.
+        if !search.leftOut.isEmpty {
+            Text(L10n.text("Only the first %lld of %lld sources are searched here.", search.total, search.total + search.leftOut.count))
+                .font(.footnote).foregroundStyle(.secondary)
+            if !search.busy, let config = store.subscription {
+                Button { search.askLeftOut(config: config) } label: {
+                    Label(L10n.text("Search the Other %lld Sources", search.leftOut.count), systemImage: "magnifyingglass")
+                }
+                #if os(tvOS)
+                .glassPill()
+                #else
+                .controlButton()
+                #endif
+                .accessibilityIdentifier("discover.sources.leftOut")
+            }
         }
     }
 }
@@ -1712,9 +1744,8 @@ private struct DiscoverSourcePicker: View {
 
     /// Under the cards: why some results were left out, or that no source has the title.
     @ViewBuilder private var listFooter: some View {
-        if let message = sources.search.resultLimitMessage {
-            Text(message).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
-        }
+        VStack(alignment: .leading, spacing: 8) { DiscoverSourceSearchLimit(search: sources.search) }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
         if sources.finished && sources.matches.isEmpty {
             VStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.tertiary)
@@ -1744,9 +1775,7 @@ private struct DiscoverSourcePicker: View {
         .accessibilityAddTraits(checked ? .isSelected : [])
             .accessibilityIdentifier("discover.sources.option")
         }
-        if let message = sources.search.resultLimitMessage {
-            Text(message).font(.footnote).foregroundStyle(.secondary)
-        }
+        DiscoverSourceSearchLimit(search: sources.search)
         if !sources.finished {
             HStack(spacing: 10) {
                 ProgressView().appControlSize(.small)

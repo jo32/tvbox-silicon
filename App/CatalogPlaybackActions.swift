@@ -26,6 +26,8 @@ struct CatalogPlaybackActions: View {
                     }
                 }
                 PlayerFavoriteButton(channel: channel)
+                // The title playing, as the Like above saves it (#6024).
+                if let context = channel.historyContext { VideoPlaylistMenuItems(item: context.favoriteItem()) }
             } label: {
                 #if os(macOS)
                 Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium))

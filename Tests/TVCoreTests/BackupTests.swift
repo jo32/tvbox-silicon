@@ -234,6 +234,21 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
         #expect(!first.hiddenHistory.isEmpty)
     }
 
+    @Test func videoPlaylistsComeBackAndAnOlderBackupLeavesThem() throws {
+        let first = library(), second = library()
+        let id = try #require(first.videoPlaylists.create(named: "Later", fallback: "List", with: [video("7"), video("8")]))
+        var document = BackupDocument(device: "iPhone", appVersion: "1")
+        document.profiles = [first.snapshot(.main, subscriptions: [])]
+        let backup = try BackupDocument.decode(document.encoded()).profiles[0]
+        _ = second.restore(backup, subscriptions: [], mode: .merge)
+        #expect(second.videoPlaylists.playlist(id: id)?.items.map(\.key) == [video("7"), video("8")].map(\.key))
+        #expect(VideoPlaylists(defaults: second.defaults).playlists == second.videoPlaylists.playlists)
+        var older = backup
+        older.videoPlaylists = nil
+        _ = second.restore(older, subscriptions: [], mode: .replace)
+        #expect(second.videoPlaylists.playlists.map(\.id) == [id])
+    }
+
     @Test func restoresIntoALibrary() throws {
         let document = try BackupDocument.decode(sample().encoded())
         let backup = document.profiles[0]

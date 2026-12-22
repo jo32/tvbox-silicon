@@ -8,6 +8,10 @@ import UniformTypeIdentifiers
 struct MangaSourcesView: View {
     @State private var store = MangaStore.shared
     @State private var address = ""
+    @State private var komgaName = ""
+    @State private var komgaAddress = ""
+    @State private var komgaAccount = ""
+    @State private var komgaSecret = ""
     @State private var repository = ""
     @State private var working = false
     @State private var importingFile = false
@@ -17,7 +21,7 @@ struct MangaSourcesView: View {
     @State private var filter = ""
     private let failures = RefreshFailures.shared
 
-    private var canUpdate: Bool { store.sources.contains { $0.origin != nil } }
+    private var canUpdate: Bool { store.sources.contains { $0.origin != nil && !$0.isKomga } }
 
     private func updateAll() {
         guard !working else { return }
@@ -54,7 +58,7 @@ struct MangaSourcesView: View {
                     let failure = failures.failure(.comicSource, source.key)
                     RouteLink { MangaSourceSettingsView(key: source.key) } label: {
                         TVSettingsRowLabel(title: source.name, detail: source.version.isEmpty ? nil : source.version,
-                                           value: failure?.reason ?? (MangaSourceData.shared.isSignedIn(source.key) ? L10n.text("Signed In") : nil),
+                                           value: failure?.reason ?? (MangaSources.shared.hasAccount(source) ? L10n.text("Signed In") : nil),
                                            warning: failure != nil, chevron: true)
                     }
                     .glassRow()
@@ -70,12 +74,28 @@ struct MangaSourcesView: View {
             }
             SettingsGroup(title: L10n.text("Add by Address"), footer: message) {
                 // A plain field: an alert or sheet on a pushed page hangs tvOS 27 (#272).
-                TextField(L10n.text("Source address (.js/.py/.jar)"), text: $address)
+                TextField(L10n.text("Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)"), text: $address)
                     .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onSubmit(installAddress)
                     .padding(.horizontal, 12)
                 TVSettingsAction(title: L10n.text("Install"), busy: working, action: installAddress)
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
+            }
+            SettingsGroup(title: L10n.text("Add Komga Server"),
+                          footer: L10n.text("A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only.")) {
+                TextField(L10n.text("Name"), text: $komgaName)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                TextField(L10n.text("Address"), text: $komgaAddress)
+                    .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                TextField(L10n.text("Account"), text: $komgaAccount)
+                    .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                SecureField(L10n.text("Password"), text: $komgaSecret).textContentType(.password)
+                    .padding(.horizontal, 12)
+                TVSettingsAction(title: L10n.text("Add"), busy: working, action: addKomga)
+                    .disabled(komgaAddress.trimmingCharacters(in: .whitespaces).isEmpty || working)
             }
             // The reader on the TV has no menu of its own. Split Wide Pages isn't here: a TV is never a portrait screen.
             SettingsGroup(title: L10n.text("Comic Reader"), footer: L10n.text("Crops the blank paper around each page so the picture fills the screen.")
@@ -122,7 +142,7 @@ struct MangaSourcesView: View {
                                       subtitle: failure?.reason ?? (source.version.isEmpty ? source.key : "\(source.key) · \(source.version)"),
                                       warning: failure != nil)
                             Spacer()
-                            if MangaSourceData.shared.isSignedIn(source.key) {
+                            if MangaSources.shared.hasAccount(source) {
                                 Image(systemName: "person.crop.circle.badge.checkmark").foregroundStyle(.secondary)
                                     .accessibilityLabel(L10n.text("Signed In"))
                             }
@@ -133,7 +153,7 @@ struct MangaSourcesView: View {
                         // A source installed by address (or from a list) can be fetched again from where it
                         // came from; install replaces it in place, keeping its settings and place in the list.
                         // Pasted or imported sources have no origin, so they offer no update.
-                        if source.origin != nil {
+                        if source.origin != nil, !source.isKomga {
                             Button(L10n.text("Update")) { update(source) }
                                 .disabled(working)
                         }
@@ -178,7 +198,7 @@ struct MangaSourcesView: View {
                     }
                     #endif
                 } header: { Text(L10n.text("Install From")) } footer: {
-                    Text(L10n.text("Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own."))
+                    Text(L10n.text("Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own."))
                 }
             }
 
@@ -191,19 +211,45 @@ struct MangaSourcesView: View {
                     .onSubmit(installAddress)
                 SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install"), busy: working, action: installAddress)
                     .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || working)
-                // A script already on the device (sent from a chat app, say) installs from the file itself,
-                // the way music sources do; `.data` too, so a script the picker doesn't type isn't greyed out.
+                // A script or comic file already on the device (sent from a chat app, say) installs from
+                // the file itself, the way music sources do; `.data` too, so a file the picker doesn't
+                // type isn't greyed out.
                 SettingsActionRow(symbol: "doc.badge.plus", title: L10n.text("Add from File…"), busy: working) { importingFile = true }
                     .disabled(working)
                 if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             } header: { Text(L10n.text("Add by Address")) }
+
+            Section {
+                TextField(L10n.text("Name"), text: $komgaName)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                TextField(L10n.text("Address"), text: $komgaAddress)
+                    .textContentType(.URL)
+                    #if os(iOS)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    #endif
+                TextField(L10n.text("Account"), text: $komgaAccount)
+                    .textContentType(.username).autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                SecureField(L10n.text("Password"), text: $komgaSecret).textContentType(.password)
+                SettingsActionRow(symbol: "server.rack", title: L10n.text("Add"), busy: working, action: addKomga)
+                    .disabled(komgaAddress.trimmingCharacters(in: .whitespaces).isEmpty || working)
+            } header: { Text(L10n.text("Add Komga Server")) } footer: {
+                Text(L10n.text("A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only."))
+            }
         }
         .pageSearchable(text: $filter, prompt: L10n.text("Filter comic sources"))
         .screenTitle(L10n.text("Comic Sources"))
         .onAppear { store.reloadSources() }
         // The copying picker, as every other import uses: in a sideloaded app run inside another one
         // (LiveContainer) the plain picker greys local files out, or Open does nothing (#3608, #3683).
-        .copyingFileImporter(isPresented: $importingFile, allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data],
+        .copyingFileImporter(isPresented: $importingFile,
+                             allowedContentTypes: [.javaScript, .pythonScript, .plainText, .data, .zip]
+                                 + ["cbz", "rar", "cbr", "7z", "cb7", "epub"].compactMap { UTType(filenameExtension: $0) },
                              allowsMultipleSelection: true) { result in
             switch result {
             case .success(let files) where !files.isEmpty: installFiles(files)
@@ -241,8 +287,9 @@ struct MangaSourcesView: View {
         }
     }
 
-    /// Installs each picked script file in turn, with no origin — like a pasted one, it has no address to
-    /// update from. A file that doesn't inspect cleanly is reported and the rest still install.
+    /// Installs each picked file in turn, with no origin — like a pasted one, it has no address to
+    /// update from: a script as a source, a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB) as a
+    /// comic of its own. A file that doesn't inspect cleanly is reported and the rest still install.
     private func installFiles(_ files: [URL]) {
         working = true; message = nil
         Task {
@@ -251,14 +298,39 @@ struct MangaSourcesView: View {
             var failures: [String] = []
             for file in files {
                 do {
-                    let code = try String(contentsOf: file, encoding: .utf8)
-                    try await MangaSources.shared.install(code: code, origin: nil, fileName: file.lastPathComponent)
+                    if ComicNames.isComicFile(file.lastPathComponent) {
+                        try await MangaSources.shared.install(fileAt: file, name: file.lastPathComponent)
+                    } else {
+                        let code = try String(contentsOf: file, encoding: .utf8)
+                        try await MangaSources.shared.install(code: code, origin: nil, fileName: file.lastPathComponent)
+                    }
                     installed += 1
                 } catch { failures.append("\(file.lastPathComponent): \(error.mangaMessage)") }
             }
             store.reloadSources()
             message = failures.isEmpty ? (installed > 0 ? L10n.text("Installed.") : nil)
                 : failures.joined(separator: "\n")
+        }
+    }
+
+    /// Adds the Komga server as a comic source; the server is asked for its libraries
+    /// first, so a wrong address or account adds nothing and says why. An address
+    /// without a scheme means HTTPS (`MangaSources.komgaAddress`).
+    private func addKomga() {
+        guard let url = MangaSources.komgaAddress(from: komgaAddress) else {
+            message = L10n.text("Enter a web address that starts with http:// or https://."); return
+        }
+        working = true; message = nil
+        Task {
+            defer { working = false }
+            do {
+                try await MangaSources.shared.addKomga(name: komgaName, address: url,
+                                                      username: komgaAccount.trimmingCharacters(in: .whitespaces),
+                                                      secret: komgaSecret)
+                store.reloadSources()
+                message = L10n.text("Installed.")
+                komgaName = ""; komgaAddress = ""; komgaAccount = ""; komgaSecret = ""
+            } catch { message = error.mangaMessage }
         }
     }
 
@@ -706,7 +778,7 @@ struct MangaSourceSettingsView: View {
     private func loadInfo() async {
         do {
             info = try await MangaRuntime.shared.info(key)
-            signedIn = MangaSourceData.shared.isSignedIn(key)
+            signedIn = MangaSources.shared.installed(key).map { MangaSources.shared.hasAccount($0) } ?? false
             if cookies.count != info?.cookieFields.count { cookies = Array(repeating: "", count: info?.cookieFields.count ?? 0) }
         } catch is CancellationError { return }
         catch { failure = error.mangaMessage }

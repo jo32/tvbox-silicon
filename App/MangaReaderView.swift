@@ -772,6 +772,10 @@ struct MangaVerticalReader: View {
     @State private var store = MangaStore.shared
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
+    #if os(iOS)
+    /// The scroll view behind the column, for the side scrubber (#8586).
+    @State private var scrubber = MangaScrollController()
+    #endif
     /// Pages on screen now, as their rows appear and disappear: a tap turns from the topmost of them.
     /// `model.position` is whichever page appeared last — scrolling down, the bottom one — so turning from
     /// it skipped or repeated pages (#4458).
@@ -815,6 +819,12 @@ struct MangaVerticalReader: View {
             #endif
         }
         .ignoresSafeArea()
+        #if os(iOS)
+        // The scrubber sits outside the pages' pinch zoom, in the quiet right margin (#8586).
+        .overlay(alignment: .trailing) {
+            MangaScrollScrubber(controller: scrubber)
+        }
+        #endif
         }
     }
 
@@ -927,6 +937,9 @@ struct MangaVerticalReader: View {
                     }
                 }
                 .frame(width: width)
+                #if os(iOS)
+                .background { MangaScrollViewFinder(controller: scrubber) }
+                #endif
             }
             .onChange(of: model.target) { _, target in
                 guard let target else { return }
@@ -1022,6 +1035,13 @@ struct MangaPagedReader: View {
     /// then is the one with that page: the page opened stays on screen, rather than the first of a pair it was put in
     /// before the pages' shapes were known.
     @State private var piece: MangaPiece
+    // The remembered paged turn style (#8408) is read from `store` above, so changing it in the reader's
+    // settings menu takes effect on the open page at once. The vertical reader never reads it.
+    #if os(iOS)
+    @State private var curlRequest = MangaCurlRequest()
+    /// A zoomed page pans inside its own scroll view; the curl stands down until it is back at 1×.
+    @State private var zoomed = false
+    #endif
     #if os(tvOS)
     @FocusState private var focused: Bool
     @Environment(\.mangaChromeShown) private var chromeShown
@@ -1070,11 +1090,35 @@ struct MangaPagedReader: View {
             let at = index(piece, screens)
             Group {
                 #if os(iOS)
+                // #8408: the paged reader keeps its slide, and gains a paper curl. Both
+                // turn between the same screens, so the chapter, the spread layout and the reading position are shared.
+                if store.turnStyle == .curl {
+                    MangaCurlPager(place: at,
+                                   key: "\(model.position.chapter)-\(screens.count)-\(pixelWidth)-\(rtl)",
+                                   request: curlRequest, rightToLeft: rtl, paper: .black, count: screens.count,
+                                   zoomed: $zoomed,
+                                   step: { current, forward in
+                                       let next = current + (forward ? 1 : -1)
+                                       return (0...screens.count).contains(next) ? next : nil
+                                   },
+                                   page: { screen in
+                                       AnyView(page(at: screen, screens: screens, pixelWidth: pixelWidth, size: proxy.size))
+                                   },
+                                   moved: { screen in piece = screen < screens.count ? screens[screen][0] : end },
+                                   blocked: { _, forward in
+                                       // A finger reached a chapter that isn't open yet: fetch it, as the slide turn
+                                       // does at the ends, but never let the leaf travel past the last screen.
+                                       if forward, model.hasNext { Task { await model.open(model.position.chapter + 1) } }
+                                       else if !forward, model.hasPrevious { Task { await model.open(model.position.chapter - 1, page: -1) } }
+                                   })
+                    .id(rtl)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                } else {
                 // Only a turn changes `piece`: the TabView sets its selection again as it is built.
                 TabView(selection: Binding(get: { start(piece, screens) }, set: { if $0 != start(piece, screens) { piece = $0 } })) {
                     ForEach(screens, id: \.self) { screen in
                         // The page takes its own taps: a SwiftUI overlay over it would swallow the pinch.
-                        MangaZoomablePage(tapped: { tapped($0, screens) }) { screenView(screen, pixelWidth: pixelWidth) }
+                        MangaZoomablePage(tapped: { tapped($0, screens) }, zoomed: $zoomed) { screenView(screen, pixelWidth: pixelWidth) }
                             .tag(screen[0])
                     }
                     MangaPagedEnd(model: model)
@@ -1088,6 +1132,7 @@ struct MangaPagedReader: View {
                 // Kept instead (#6420 tried), it reloads the page on screen with a half-second crossfade that dims it.
                 // The rebuild costs no blank frame now that a page lays out with its cell (MangaPageScrollView).
                 .id(screens)
+                }
                 #else
                 ZStack {
                     if at < screens.count {
@@ -1196,6 +1241,21 @@ struct MangaPagedReader: View {
         }
     }
 
+    /// One screen by index, for the curl; the end screen keeps its tap zones. The zoom binding is
+    /// shared with the pager so a magnified page pans instead of turning (#8408).
+    #if os(iOS)
+    @ViewBuilder private func page(at screen: Int, screens: [[MangaPiece]], pixelWidth: CGFloat, size: CGSize) -> some View {
+        if screen >= screens.count {
+            MangaPagedEnd(model: model)
+                .overlay { tapZones(size, screens).environment(\.layoutDirection, .leftToRight) }
+        } else {
+            MangaZoomablePage(tapped: { tapped($0, screens) }, zoomed: $zoomed) {
+                screenView(screens[screen], pixelWidth: pixelWidth)
+            }
+        }
+    }
+    #endif
+
     private func turn(_ step: Int, _ screens: [[MangaPiece]]) {
         let next = index(piece, screens) + step
         if next < 0 {
@@ -1203,7 +1263,17 @@ struct MangaPagedReader: View {
             return
         }
         guard next <= screens.count else { return }
-        withAnimation(.smooth(duration: 0.18)) { piece = next < screens.count ? screens[next][0] : end }
+        let target = next < screens.count ? screens[next][0] : end
+        #if os(iOS)
+        switch store.turnStyle {
+        case .slide:
+            withAnimation(.smooth(duration: 0.18)) { piece = target }
+        case .curl:
+            curlRequest = MangaCurlRequest(id: curlRequest.id + 1, forward: step > 0)
+        }
+        #else
+        withAnimation(.smooth(duration: 0.18)) { piece = target }
+        #endif
     }
 
     #if !os(tvOS)
@@ -1243,6 +1313,8 @@ private struct MangaPagedEnd: View {
 struct MangaZoomablePage<Content: View>: UIViewRepresentable {
     /// A single tap, with where it landed across the page: 0 at the left edge, 1 at the right.
     let tapped: (CGFloat) -> Void
+    /// Set while the page is magnified, so the reader's pager can leave that drag to the scroll view (#8408).
+    var zoomed: Binding<Bool>? = nil
     @ViewBuilder let content: Content
 
     func makeCoordinator() -> Coordinator { Coordinator(UIHostingController(rootView: content)) }
@@ -1271,20 +1343,27 @@ struct MangaZoomablePage<Content: View>: UIViewRepresentable {
         tap.cancelsTouchesInView = false
         scroll.addGestureRecognizer(tap)
         context.coordinator.tapped = tapped
+        context.coordinator.zoomed = zoomed
         return scroll
     }
 
     func updateUIView(_ scroll: UIScrollView, context: Context) {
         context.coordinator.host.rootView = content
         context.coordinator.tapped = tapped
+        context.coordinator.zoomed = zoomed
         scroll.setNeedsLayout()
     }
 
     final class Coordinator: NSObject, UIScrollViewDelegate {
         let host: UIHostingController<Content>
         var tapped: (CGFloat) -> Void = { _ in }
+        var zoomed: Binding<Bool>?
         init(_ host: UIHostingController<Content>) { self.host = host }
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { host.view }
+        func scrollViewDidZoom(_ scrollView: UIScrollView) { zoomed?.wrappedValue = scrollView.zoomScale > 1.01 }
+        func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+            zoomed?.wrappedValue = scale > 1.01
+        }
         @objc func singleTapped(_ gesture: UITapGestureRecognizer) {
             guard let scroll = gesture.view as? UIScrollView, scroll.bounds.width > 0 else { return }
             tapped((gesture.location(in: scroll).x - scroll.bounds.minX) / scroll.bounds.width)
@@ -1511,6 +1590,7 @@ private struct MangaReaderChrome: View {
     let visible: Bool
     @Binding var showsChapters: Bool
     let close: () -> Void
+    @State private var store = MangaStore.shared
     #if !os(tvOS)
     @State private var adjustingPage = false
     #else
@@ -1574,6 +1654,19 @@ private struct MangaReaderChrome: View {
                 })) {
                     ForEach(MangaReaderMode.allCases) { Label($0.title, menuIcon: $0.symbol).tag($0) }
                 }
+                #if os(iOS)
+                // #8408: how a paged screen turns. The vertical reader has no leaf to curl, and the TV remote and
+                // Mac trackpad have no drag to follow, so the choice is hidden there.
+                if model.mode.paged {
+                    Picker(L10n.text("Page Turn"), selection: Binding(get: { store.turnStyle }, set: { style in
+                        let position = model.position
+                        store.turnStyle = style
+                        model.target = position
+                    })) {
+                        ForEach(MangaTurnStyle.allCases) { Label($0.title, menuIcon: $0.symbol).tag($0) }
+                    }
+                }
+                #endif
                 Section {
                     Toggle(L10n.text(model.mode.paged ? "Auto Turn Pages" : "Auto Scroll"),
                            menuIcon: model.autoAdvance ? "pause.fill" : "play.fill",

@@ -1,6 +1,9 @@
 import SwiftUI
 import AVKit
 import TVCore
+#if !os(tvOS)
+import Network
+#endif
 #if os(macOS)
 import IOKit.ps
 #endif
@@ -1345,7 +1348,8 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1)
+                PlayerTitle(name: channel.historyContext?.displayName ?? channel.name,
+                            shown: chromeVisible && !locked && !panelDocked)
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
@@ -1491,9 +1495,11 @@ struct MobilePlayerView: View {
 
     private static func speedLabel(_ speed: Float) -> String { PlayerSpeedPicker.label(speed) }
     /// The speed button's menu. Picking a speed ends a kept hold speed: left in place, it came back over the picked speed
-    /// at the next pause/play or episode.
+    /// at the next pause/play or episode. With fine control on it lists the usual speeds and opens the fine speed's
+    /// slider on the panel's speed page (#5363).
     private var speedPicker: some View {
-        PlayerSpeedPicker(session: session) { endBoost(); session.setSpeed($0) }
+        PlayerSpeedPicker(session: session, choose: { endBoost(); session.setSpeed($0) },
+                          offersSlider: true, openSlider: { openPanel(.speed) })
     }
 
     // MARK: Player panel
@@ -2347,6 +2353,82 @@ struct SlideScrubBar: View {
 
 #if os(iOS)
 
+/// The video's name in the full-screen top row (#4859). The row has one line for it between Back and the buttons, so a
+/// long name, often a file name with the episode at its end, was cut at the end while watching. While the controls show,
+/// a name longer than its line moves sideways through that line and back (`TitleScroll`): the start held, the move, the
+/// end held, the way back. It moves inside the line's own frame and is clipped to it, so it never runs under the
+/// buttons' capsule or the time and battery. The cut one-line name stays in the layout, hidden, so the row is measured
+/// and arranged as before, and VoiceOver reads the whole name from it.
+///
+/// The controls hide 3 s after the last touch, sooner than most rounds take, so the time a round has run is kept while
+/// they hide and goes on when they show again: each tap shows more of the name instead of its start again. A new name,
+/// or a line of another width (the phone turned, the status moving into the row), starts from the beginning. With
+/// Reduce Motion the name stays still, cut at its end as before.
+private struct PlayerTitle: View {
+    let name: String
+    /// The controls show: the name moves only while it can be seen.
+    let shown: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
+    /// The line's width, and the whole name's on one line.
+    @State private var room: CGFloat = 0
+    @State private var whole: CGFloat = 0
+    /// Seconds of rounds run while the controls showed before, and when the present showing started.
+    @State private var played: Double = 0
+    @State private var since: Date?
+    private static let font = Font.headline
+
+    private var scroll: TitleScroll? {
+        reduceMotion ? nil : TitleScroll(titleWidth: Double(whole), shownWidth: Double(room))
+    }
+    private var moving: Bool { shown && scroll != nil }
+
+    var body: some View {
+        Text(name).font(Self.font).lineLimit(1)
+            .opacity(scroll == nil ? 1 : 0)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+            .background {
+                // The whole name on one line, measured and never drawn.
+                Text(name).font(Self.font).lineLimit(1).fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
+            }
+            .overlay {
+                if let scroll {
+                    // Ticks only while the controls show; hidden, it keeps the last frame.
+                    TimelineView(.animation(paused: since == nil)) { context in
+                        let moved = CGFloat(scroll.offset(at: elapsed(at: context.date)))
+                        Color.clear.overlay(alignment: .leading) {
+                            Text(name).font(Self.font).lineLimit(1).fixedSize()
+                                .offset(x: direction == .rightToLeft ? moved : -moved)
+                        }
+                        .clipped()
+                    }
+                    // The cut name under it already tells VoiceOver the whole name.
+                    .accessibilityHidden(true)
+                }
+            }
+            .onChange(of: moving, initial: true) { _, isMoving in
+                if isMoving {
+                    since = .now
+                } else if let start = since {
+                    played += Date.now.timeIntervalSince(start)
+                    since = nil
+                }
+            }
+            .onChange(of: scroll) { _, _ in restart() }
+            .onChange(of: name) { _, _ in restart() }
+    }
+
+    private func elapsed(at date: Date) -> Double {
+        played + (since.map { date.timeIntervalSince($0) } ?? 0)
+    }
+
+    private func restart() {
+        played = 0
+        if since != nil { since = .now }
+    }
+}
+
 /// The top row's three parts: Back, the title and the buttons. All in one row while the title keeps `minimumTitle`;
 /// otherwise Back and the buttons share the first row and the title has the next one to itself. On a screen too
 /// narrow even for Back beside the buttons, the buttons take the first row alone and Back goes beside the title.
@@ -2700,6 +2782,7 @@ extension VideoFill {
 /// shows; the simulator, which has none, shows the time alone. The battery is a gauge, and with Battery Percentage
 /// on the number sits inside it, as the status bar shows it (#3359). iOS tells apps the level in steps of 5%, so a
 /// number read 60% beside the system's 62% (#1366); that discrepancy already applied to the percentage option.
+/// With Show Network Type on, the network's kind sits before the battery (#6793).
 struct PlayerStatusBadge: View {
     static let key = "player.showsTimeAndBattery"
     /// Kept on the picture while the controls are hidden (`PlayerStatusCorner`, #3061, #2089); off unless chosen.
@@ -2713,6 +2796,9 @@ struct PlayerStatusBadge: View {
     var grouped = true
     @State private var battery = PlayerBattery()
     @StoredSetting(BatteryPercentage.key) private var showsPercentage = false
+    /// The network's kind beside the battery (#6793), watched only while it shows.
+    @State private var connection = PlayerConnection()
+    @StoredSetting(ConnectionStatus.key) private var showsConnection = false
 
     var body: some View {
         // The time over the battery, as the status bar stacks them (#5842): side by side the pair was wide enough to
@@ -2723,15 +2809,28 @@ struct PlayerStatusBadge: View {
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
             }
-            if let level = battery.level {
-                BatteryGauge(level: level, charging: battery.charging, showsPercentage: showsPercentage)
+            // The network before the battery, as the status bar orders them; on the battery's row, so the pair keeps
+            // its two rows. Without a battery (the simulator, a desktop Mac) it has the row to itself.
+            let network = ConnectionStatus.shown(connection.kind, enabled: showsConnection)
+            if battery.level != nil || network != nil {
+                HStack(spacing: 4) {
+                    if let network, let symbol = network.symbol {
+                        Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
+                            .accessibilityLabel(network.title)
+                    }
+                    if let level = battery.level {
+                        BatteryGauge(level: level, charging: battery.charging, showsPercentage: showsPercentage)
+                    }
+                }
             }
         }
         .font(.system(size: 14, weight: .semibold)).monospacedDigit()
         .lineLimit(1).fixedSize()
         .padding(.leading, grouped ? 14 : 0).padding(.trailing, grouped ? 6 : 0).frame(height: grouped ? 44 : nil)
-        .onAppear { battery.start() }
-        .onDisappear { battery.stop() }
+        .onAppear { battery.start(); if showsConnection { connection.start() } }
+        .onDisappear { battery.stop(); connection.stop() }
+        // Turned on or off from the player's own panel while the readout shows.
+        .onChange(of: showsConnection) { _, on in if on { connection.start() } else { connection.stop() } }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("player.status")
     }
@@ -2793,6 +2892,45 @@ struct PlayerStatusCorner: View {
             .shadow(color: .black.opacity(0.35), radius: 3)
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The network's kind for the status (#6793), from a path monitor of its own that runs only while its readout shows
+/// with the switch on: started on appear, cancelled on disappear or when the switch goes off. The controls' readout
+/// and the corner's (#3061) each have one, as each has its battery. Only the kind is read from a path: no network
+/// name, address or carrier.
+@MainActor @Observable final class PlayerConnection {
+    /// nil until the monitor's first path, and again once stopped.
+    private(set) var kind: ConnectionKind?
+    @ObservationIgnored private var monitor: NWPathMonitor?
+    /// The running monitor's; a path a cancelled monitor had already queued doesn't set the kind.
+    @ObservationIgnored private var run = UUID()
+
+    func start() {
+        guard monitor == nil else { return }
+        let monitor = NWPathMonitor(), run = UUID()
+        self.run = run
+        monitor.pathUpdateHandler = { [weak self] path in
+            let kind = ConnectionKind.kind(satisfied: path.status == .satisfied, wifi: path.usesInterfaceType(.wifi),
+                                           cellular: path.usesInterfaceType(.cellular), wired: path.usesInterfaceType(.wiredEthernet))
+            // Delivered on the main queue, in the order the paths came, so an older one never lands after a newer.
+            MainActor.assumeIsolated { self?.update(kind, run: run) }
+        }
+        monitor.start(queue: .main)
+        self.monitor = monitor
+    }
+
+    private func update(_ kind: ConnectionKind, run: UUID) {
+        guard run == self.run else { return }
+        self.kind = kind
+    }
+
+    func stop() {
+        monitor?.pathUpdateHandler = nil
+        monitor?.cancel()
+        monitor = nil
+        run = UUID()
+        kind = nil
     }
 }
 

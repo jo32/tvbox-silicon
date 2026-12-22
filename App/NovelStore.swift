@@ -71,8 +71,14 @@ import TVCore
     var paragraphSpacing: Double { didSet { UserDefaults.standard.set(paragraphSpacing, forKey: "novel.paragraphSpacing") } }
     /// Space above and below the text, in points, on top of the bands for the title and the page count (#1430).
     var verticalMargin: Double { didSet { UserDefaults.standard.set(verticalMargin, forKey: "novel.verticalMargin") } }
-    /// iPhone and iPad: pages turn with a curl as in Books (仿真翻页, #1437/#1452) instead of sliding.
-    var curl: Bool { didSet { UserDefaults.standard.set(curl, forKey: "novel.curl") } }
+    /// How a page turns: slide, curl, cover, ripple or ink. Saved as `novel.turnStyle`; an older `novel.curl`
+    /// is read once when the new key is unset, so a reader that curled keeps curling.
+    var turnStyle: NovelTurnStyle { didSet { UserDefaults.standard.set(turnStyle.rawValue, forKey: "novel.turnStyle") } }
+    /// The old curl switch, kept as an alias for code and backups that still read it.
+    var curl: Bool {
+        get { turnStyle == .curl }
+        set { turnStyle = newValue ? .curl : .slide }
+    }
     /// A tap in the outer zones turns a page (#3175): in scroll mode the top and bottom 30%, in
     /// pages mode the configured left/right direction mapping. Off, a tap only shows or hides the chrome, so a tap near
     /// the top or bottom never jumps a page by mistake.
@@ -87,6 +93,11 @@ import TVCore
     var textColor: NovelTextColor { didSet { UserDefaults.standard.set(textColor.rawValue, forKey: "novel.textColor") } }
     /// The page colour set apart from the theme (#3231); `.theme` follows the theme.
     var pageColor: NovelPageColor { didSet { UserDefaults.standard.set(pageColor.rawValue, forKey: "novel.pageColor") } }
+    /// Reading-page back gestures, both off by default so existing swipes keep their meaning. A drag that starts
+    /// inside the leading, trailing or bottom edge returns; one that starts in the content still turns the page or
+    /// scrolls. Edge width, travel and axis ratio are shared by both so two gestures cannot claim one drag.
+    var swipeBack: Bool { didSet { UserDefaults.standard.set(swipeBack, forKey: "novel.swipeBack") } }
+    var swipeUpBack: Bool { didSet { UserDefaults.standard.set(swipeUpBack, forKey: "novel.swipeUpBack") } }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false
@@ -143,7 +154,7 @@ import TVCore
     /// Puts the reader's settings back to their defaults without opening a book (#7901). The reader is where
     /// these settings are normally changed, so a saved value that stops books from opening also removes the
     /// way back. Assigning each one writes its default through `didSet`, which clears a bad value such as
-    /// `novel.curl` and keeps the views in step. Books, sources and the bookshelf are left alone.
+    /// `novel.turnStyle` and keeps the views in step. Books, sources and the bookshelf are left alone.
     func resetReaderSettings() {
         let defaults = UserDefaults.standard
         NovelReaderSettings.keys.forEach(defaults.removeObject(forKey:))
@@ -161,13 +172,15 @@ import TVCore
         pageTurn = reader.pageTurn
         paragraphSpacing = reader.paragraphSpacing
         verticalMargin = reader.verticalMargin
-        curl = reader.curl
+        turnStyle = reader.turnStyle
         tapToTurn = reader.tapToTurn
         tapTurnMode = reader.tapTurnMode
         script = reader.script
         backgroundOpacity = reader.backgroundOpacity
         textColor = reader.textColor
         pageColor = reader.pageColor
+        swipeBack = reader.swipeBack
+        swipeUpBack = reader.swipeUpBack
         removeBackground()
     }
 
@@ -189,13 +202,15 @@ import TVCore
         pageTurn = reader.pageTurn
         paragraphSpacing = reader.paragraphSpacing
         verticalMargin = reader.verticalMargin
-        curl = reader.curl
+        turnStyle = reader.turnStyle
         tapToTurn = reader.tapToTurn
         tapTurnMode = reader.tapTurnMode
         script = reader.script
         backgroundOpacity = reader.backgroundOpacity
         textColor = reader.textColor
         pageColor = reader.pageColor
+        swipeBack = reader.swipeBack
+        swipeUpBack = reader.swipeUpBack
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -504,6 +519,20 @@ enum NovelPageTurn: String, CaseIterable, Identifiable {
     case pages, scroll
     var id: String { rawValue }
     var title: String { self == .pages ? L10n.text("Paged") : L10n.text("Scroll") }
+}
+
+extension NovelTurnStyle {
+    /// The modes keep their own names in the reader's Page Turn picker.
+    var title: String {
+        switch self {
+        case .slide: L10n.text("Slide")
+        case .curl: L10n.text("Curl")
+        case .cover: L10n.text("Cover Turn")
+        case .ripple: L10n.text("Ripple Turn")
+        case .ink: L10n.text("Ink Turn")
+        case .instant: L10n.text("None")
+        }
+    }
 }
 
 /// Whether the page follows the system's light or dark appearance or keeps one.
@@ -926,8 +955,9 @@ private struct NovelReaderSettings {
     /// Every reader setting's key: Reset removes these.
     static let keys = ["novel.fontSize", "novel.lineHeight", "novel.autoAdvancePagesPerMinute", "novel.margin", "novel.font",
                        "novel.theme", "novel.alwaysShowStatusBar", "novel.darkTheme", "novel.appearance", "novel.pageTurn",
-                       "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.tapToTurn", "novel.tapTurnMode",
-                       "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor"]
+                       "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.turnStyle", "novel.tapToTurn", "novel.tapTurnMode",
+                       "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
+                       "novel.swipeBack", "novel.swipeUpBack"]
     var fontSize: Double
     var lineHeight: Double
     var autoAdvancePagesPerMinute: Double
@@ -940,13 +970,15 @@ private struct NovelReaderSettings {
     var pageTurn: NovelPageTurn
     var paragraphSpacing: Double
     var verticalMargin: Double
-    var curl: Bool
+    var turnStyle: NovelTurnStyle
     var tapToTurn: Bool
     var tapTurnMode: NovelTapTurnMode
     var script: NovelScript
     var backgroundOpacity: Double
     var textColor: NovelTextColor
     var pageColor: NovelPageColor
+    var swipeBack: Bool
+    var swipeUpBack: Bool
 
     @MainActor init(_ defaults: UserDefaults) {
         let size = defaults.double(forKey: "novel.fontSize")
@@ -966,7 +998,8 @@ private struct NovelReaderSettings {
         let paragraph = defaults.object(forKey: "novel.paragraphSpacing") as? Double ?? NovelTypeStyle.standardParagraphSpacing
         paragraphSpacing = NovelStore.paragraphSpacingRange.contains(paragraph) ? paragraph : NovelTypeStyle.standardParagraphSpacing
         verticalMargin = min(NovelStore.verticalMarginRange.upperBound, max(0, defaults.double(forKey: "novel.verticalMargin")))
-        curl = defaults.bool(forKey: "novel.curl")
+        turnStyle = NovelTurnStyle.restore(defaults.string(forKey: "novel.turnStyle"),
+                                           legacyCurl: defaults.bool(forKey: "novel.curl"))
         tapToTurn = defaults.object(forKey: "novel.tapToTurn") as? Bool ?? true
         tapTurnMode = NovelTapTurnMode(rawValue: defaults.string(forKey: "novel.tapTurnMode") ?? "") ?? .standard
         // Never picked, with Show Source Text in the App's Script on: the app's own script, so a Traditional
@@ -978,5 +1011,8 @@ private struct NovelReaderSettings {
         backgroundOpacity = NovelStore.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
         textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
         pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
+        // Off unless the viewer turns them on: an existing swipe must keep turning pages or scrolling.
+        swipeBack = defaults.object(forKey: "novel.swipeBack") as? Bool ?? false
+        swipeUpBack = defaults.object(forKey: "novel.swipeUpBack") as? Bool ?? false
     }
 }
