@@ -72,7 +72,7 @@ struct FeedbackView: View {
     private var empty: Bool { message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var thanks: String? {
         sent.map { issue in
-            let line = alreadySent ? L10n.text("Already sent as issue #%lld.", issue.number) : L10n.text("Thanks! Your feedback is issue #%lld.", issue.number)
+            let line = alreadySent ? L10n.text("Already sent as issue #%@.", String(issue.number)) : L10n.text("Thanks! Your feedback is issue #%@.", String(issue.number))
             return MemberTag.Kind(tier: issue.tier).map { line + " " + $0.note } ?? line
         }
     }
@@ -207,7 +207,7 @@ struct FeedbackView: View {
             do {
                 try await Feedback.addDetails(text, to: item)
                 detailsDraft = ""
-                detailsNote = L10n.text("Added to issue #%lld.", item.number)
+                detailsNote = L10n.text("Added to issue #%@.", String(item.number))
                 await check()
             } catch {
                 detailsNote = error.localizedDescription
@@ -718,7 +718,7 @@ private struct FeedbackPage: View {
                 .shadow(color: .green.opacity(0.45), radius: 18, y: 6)
                 .padding(.bottom, 4)
             Text(L10n.text("Thank You!")).font(.title2.weight(.bold))
-            Text(L10n.text(duplicate ? "Already sent as issue #%lld on GitHub." : "Your feedback is now issue #%lld on GitHub.", issue.number)).font(compact ? .body : .title3).foregroundStyle(.secondary)
+            Text(L10n.text(duplicate ? "Already sent as issue #%@ on GitHub." : "Your feedback is now issue #%@ on GitHub.", String(issue.number))).font(compact ? .body : .title3).foregroundStyle(.secondary)
             if let tag = MemberTag.Kind(tier: issue.tier) {
                 let note = Text(tag.note).font(.subheadline).foregroundStyle(.secondary)
                 // One line when it fits; otherwise the tag over the words, so they don't wrap beside it.
@@ -1052,7 +1052,7 @@ private struct FeedbackDetailsComposer: View {
                 .buttonStyle(.borderless).font(.callout)
                 .accessibilityIdentifier("feedback.details.add")
                 if added {
-                    Label(L10n.text("Added to issue #%lld.", item.number), systemImage: "checkmark.circle.fill")
+                    Label(L10n.text("Added to issue #%@.", String(item.number)), systemImage: "checkmark.circle.fill")
                         .font(.footnote).foregroundStyle(.green)
                 }
             }

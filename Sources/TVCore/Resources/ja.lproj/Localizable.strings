@@ -1053,7 +1053,7 @@
 "Send" = "送信";
 "Sending…" = "送信中…";
 "View on GitHub" = "GitHub で見る";
-"Thanks! Your feedback is issue #%lld." = "ご協力ありがとうございます。Issue #%lld として登録されました。";
+"Thanks! Your feedback is issue #%@." = "ご協力ありがとうございます。Issue #%@ として登録されました。";
 "You've sent a lot of feedback. Please try again later." = "フィードバックの送信が多すぎます。しばらくしてからもう一度お試しください。";
 "You're sending feedback too quickly. Wait a minute and try again." = "送信の間隔が短すぎます。1 分ほど待ってからもう一度お試しください。";
 "You can send %lld messages in 24 hours and have sent them all. You can send another after %@." = "フィードバックは 24 時間に %lld 件まで送信でき、すでに上限に達しています。%@ 以降にもう 1 件送信できます。";
@@ -1090,7 +1090,7 @@
 "Pictures can be up to %@." = "写真は %@ までです。";
 "Your subscriptions and what you played lately help find the problem. Edit or remove anything you'd rather keep private." = "購読と最近再生したものは、問題の特定に役立ちます。公開したくない部分は編集または削除してください。";
 "Thank You!" = "ありがとうございます！";
-"Your feedback is now issue #%lld on GitHub." = "フィードバックは GitHub の Issue #%lld になりました。";
+"Your feedback is now issue #%@ on GitHub." = "フィードバックは GitHub の Issue #%@ になりました。";
 "Send Another" = "もう一件送信";
 "Your Feedback" = "送信したフィードバック";
 "Feedback from Pro members is handled first." = "Pro メンバーのフィードバックは優先して対応します。";
@@ -3008,8 +3008,8 @@
 "Couldn’t open “%@”." = "「%@」を開けませんでした。";
 "All Sources Paused" = "すべてのソースが一時停止中";
 "All sources are paused after repeated failures, so nothing was searched." = "失敗が続いたため、すべてのソースが一時停止され、何も検索されませんでした。";
-"Already sent as issue #%lld." = "このフィードバックは Issue #%lld として送信済みです。";
-"Already sent as issue #%lld on GitHub." = "このフィードバックは GitHub の Issue #%lld として送信済みです。";
+"Already sent as issue #%@." = "このフィードバックは Issue #%@ として送信済みです。";
+"Already sent as issue #%@ on GitHub." = "このフィードバックは GitHub の Issue #%@ として送信済みです。";
 "Already in Up Next" = "すでに「次に再生」にあります";
 "Added 1 song to Up Next" = "1 曲を「次に再生」に追加しました";
 "Added %lld songs to Up Next" = "%lld 曲を「次に再生」に追加しました";
@@ -4454,7 +4454,7 @@
 "Show Original" = "原文を表示";
 "Add Details" = "詳細を追加";
 "What would you like to add?" = "追加したい内容を入力してください";
-"Added to issue #%lld." = "#%lld に追加しました。";
+"Added to issue #%@." = "#%@ に追加しました。";
 "Add Pictures" = "画像を追加";
 "Next Song" = "次の曲";
 "Previous Song" = "前の曲";

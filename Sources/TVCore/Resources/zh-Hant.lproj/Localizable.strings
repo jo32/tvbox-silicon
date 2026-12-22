@@ -1053,7 +1053,7 @@
 "Send" = "傳送";
 "Sending…" = "正在傳送…";
 "View on GitHub" = "在 GitHub 上檢視";
-"Thanks! Your feedback is issue #%lld." = "謝謝！你的意見已提交為問題 #%lld。";
+"Thanks! Your feedback is issue #%@." = "謝謝！你的意見已提交為問題 #%@。";
 "You've sent a lot of feedback. Please try again later." = "你傳送的意見太多了，請稍後再試。";
 "You're sending feedback too quickly. Wait a minute and try again." = "傳送得太快了，請等一分鐘再試。";
 "You can send %lld messages in 24 hours and have sent them all. You can send another after %@." = "每 24 小時最多可以傳送 %lld 則意見，你已經傳滿了。%@ 之後可以再傳一則。";
@@ -1090,7 +1090,7 @@
 "Pictures can be up to %@." = "圖片最大 %@。";
 "Your subscriptions and what you played lately help find the problem. Edit or remove anything you'd rather keep private." = "你的訂閱和最近播放的內容有助於找出問題。不想公開的內容可以修改或刪除。";
 "Thank You!" = "謝謝你！";
-"Your feedback is now issue #%lld on GitHub." = "你的意見已成為 GitHub 上的問題 #%lld。";
+"Your feedback is now issue #%@ on GitHub." = "你的意見已成為 GitHub 上的問題 #%@。";
 "Send Another" = "再傳一則";
 "Your Feedback" = "我的意見";
 "Feedback from Pro members is handled first." = "Pro 會員的意見會優先處理。";
@@ -3008,8 +3008,8 @@
 "Couldn’t open “%@”." = "無法打開「%@」。";
 "All Sources Paused" = "來源已全部暫停";
 "All sources are paused after repeated failures, so nothing was searched." = "所有來源多次失敗後已暫停，所以這次沒有搜尋。";
-"Already sent as issue #%lld." = "這則意見已提交為問題 #%lld。";
-"Already sent as issue #%lld on GitHub." = "這則意見已是 GitHub 上的問題 #%lld。";
+"Already sent as issue #%@." = "這則意見已提交為問題 #%@。";
+"Already sent as issue #%@ on GitHub." = "這則意見已是 GitHub 上的問題 #%@。";
 "Already in Up Next" = "已在待播清單中";
 "Added 1 song to Up Next" = "已將 1 首歌曲加入待播清單";
 "Added %lld songs to Up Next" = "已將 %lld 首歌曲加入待播清單";
@@ -4460,7 +4460,7 @@
 "Show Original" = "顯示原文";
 "Add Details" = "補充說明";
 "What would you like to add?" = "還想補充什麼？";
-"Added to issue #%lld." = "已補充到 #%lld。";
+"Added to issue #%@." = "已補充到 #%@。";
 "Add Pictures" = "新增圖片";
 "Next Song" = "下一首";
 "Previous Song" = "上一首";
