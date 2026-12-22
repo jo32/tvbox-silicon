@@ -169,3 +169,36 @@ private let novelSignInTestsPrepared: Void = {
                                                    "bookSourceName": "豆", "exploreUrl": script]))
     #expect(try await NovelRuntime.shared.exploreKinds(source).map(\.title) == ["true", "豆", "豆", "一 二2"])
 }
+
+/// A source whose Browse script keeps a selector's choice in `infoMap` and saves it (夜读集, 起点中文): `save` was missing, so
+/// nothing of it was listed, and a selector never shown had no choice to list.
+@Test func browseScriptsReadTheirSelectorsDefaultsAndSave() async throws {
+    prepareNovelSignInTests()
+    let explore = """
+    @js:
+    const all = { '小说': ['最新::/new', '热门::/hot'], '漫画': ['日更::/day'] };
+    const list = [{ title: 'sel', type: 'select', chars: Object.keys(all), default: '小说' }];
+    try { all[String(infoMap['sel'])].forEach(x => { const [title, url] = x.split('::'); list.push({ title, url }); }); } catch (e) { }
+    infoMap.save();
+    JSON.stringify(list)
+    """
+    let key = "https://browse-\(UUID().uuidString.prefix(8)).example"
+    let source = try #require(NovelSource(object: ["bookSourceUrl": key, "bookSourceName": "Browse test", "exploreUrl": explore]))
+    let kinds = try await NovelRuntime.shared.exploreKinds(source)
+    #expect(kinds.map(\.title) == ["sel", "最新", "热门"])
+}
+
+/// The headers login() kept, and the source's own, answer Java's Map calls as in Legado (米国度, 书耽).
+@Test func keptSignInHeadersAnswerMapCalls() async throws {
+    prepareNovelSignInTests()
+    let key = "https://headers-\(UUID().uuidString.prefix(8)).example"
+    let source = try #require(NovelSource(object: ["bookSourceUrl": key, "bookSourceName": "Header test", "loginUi": "[]", "loginUrl": "function login() { }",
+                                                   "header": #"{"X-App":"1"}"#]))
+    let action = """
+    java.toast(String(source.getLoginHeaderMap()));
+    source.putLoginHeader(JSON.stringify({ token: 'abc' }));
+    const all = source.getHeaderMap(); all.putAll(source.getHeaderMap(true));
+    java.toast([source.getLoginHeaderMap().get('token'), all.get('X-App'), all.get('token')].join());
+    """
+    #expect(try await NovelRuntime.shared.signInAction(source, values: [:], action: action).said == ["null", "abc,1,abc"])
+}
