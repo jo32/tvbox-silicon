@@ -3735,7 +3735,6 @@
 "Reveal" = "出现方式";
 "Matching Pattern" = "跟随图案";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "视频准备期间显示在播放器中，随后视频透过圆点出现。";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "视频出现的方式。“跟随图案”使用每个图案下标注的方式。";
 "Ripple" = "涟漪";
 "Breath" = "呼吸";
 "Double Helix" = "双螺旋";
@@ -4861,3 +4860,4 @@
 "Use This File" = "使用此文件";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 条会显示处理进度，较早的打开后再查看。";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "视频出现的方式。“跟随图案”使用每个图案下标注的方式；“关”则不做出现效果，直接显示画面。";

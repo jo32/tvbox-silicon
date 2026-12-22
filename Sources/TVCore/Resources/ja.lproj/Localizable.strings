@@ -3729,7 +3729,6 @@
 "Reveal" = "表示のしかた";
 "Matching Pattern" = "パターンに合わせる";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "動画の準備中にプレーヤーに表示され、そのあと動画がドットの中から現れます。";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "動画の現れ方です。「パターンに合わせる」では、各パターンの下に書かれたものを使います。";
 "Ripple" = "波紋";
 "Breath" = "呼吸";
 "Double Helix" = "二重らせん";
@@ -4863,3 +4862,4 @@
 "Use This File" = "このファイルを使う";
 "Don't Use" = "使わない";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新の %lld 件は対応状況を表示します。それより前のものは開くと確認できます。";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "動画の現れ方です。「パターンに合わせる」では、各パターンの下に書かれたものを使います。「オフ」では演出なしで、すぐに映像を表示します。";

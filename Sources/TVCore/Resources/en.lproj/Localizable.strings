@@ -3729,7 +3729,6 @@
 "Reveal" = "Reveal";
 "Matching Pattern" = "Matching Pattern";
 "Shown in the player while a video gets ready. The video then comes in through the dots." = "Shown in the player while a video gets ready. The video then comes in through the dots.";
-"How the video comes in. Matching Pattern uses the one named under each pattern." = "How the video comes in. Matching Pattern uses the one named under each pattern.";
 "Ripple" = "Ripple";
 "Breath" = "Breath";
 "Double Helix" = "Double Helix";
@@ -4863,3 +4862,4 @@
 "Use This File" = "Use This File";
 "Don't Use" = "Don't Use";
 "The newest %lld show how they're doing. Open an older one to check it." = "The newest %lld show how they're doing. Open an older one to check it.";
+"How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal." = "How the video comes in. Matching Pattern uses the one named under each pattern. Off shows the video at once, with no reveal.";
