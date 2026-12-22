@@ -84,6 +84,17 @@ struct WatchNowPhonePage: View {
         .toolbarColorScheme(entries.isEmpty ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
         #endif
         .toolbar {
+            // Quick search from Watch Now (#2830): the capsule's magnifier opens Global Search, whose
+            // results already stream in source by source with progress while the rest keep searching.
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    store.sectionBeforeSearch = .home
+                    store.section = .search
+                } label: {
+                    Label(L10n.text("Search"), systemImage: "magnifyingglass")
+                }
+                .accessibilityIdentifier("home.search")
+            }
             // Edit Watch Now also lives at the foot of the page; up here it is found without scrolling to the
             // end, as on Discover (#3663). Hiding sections left viewers hunting for it at a blank foot (#7378),
             // and the reorder entry read as gone altogether (#7877).
