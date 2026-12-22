@@ -66,17 +66,15 @@ actor DiscoverPainter {
     }
 
     private func render(_ url: URL, headers: [String: String], soft: Bool, shortFootWhenWide: Bool) async -> DiscoverPaint? {
-        var request = URLRequest(url: url)
-        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        guard let (data, response) = try? await MetadataProxy.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
+        guard let file = try? await PosterFile.load(url, headers: headers),
+              let source = CGImageSourceCreateWithData(file.data as CFData, nil),
               let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: 1600,
                 kCGImageSourceShouldCacheImmediately: true,
               ] as CFDictionary) else { return nil }
+        file.keep()
         let rgb = palette(decoded)
         // A video site's thumbnail carries its own lettering to its edges; blurred and faded at the foot, the
         // lettering smeared into a dirty band over the colour. It goes to the hero untouched, to be shown whole.

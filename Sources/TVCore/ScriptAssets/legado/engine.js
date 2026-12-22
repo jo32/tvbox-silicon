@@ -325,15 +325,17 @@ let source = null;   // the source as scripts see it
 function makeSource(json) {
     const key = String(json.bookSourceUrl ?? '');
     return Object.assign(Object.create({
+        // Rhino reads a Java getter as a property too: `source.key + '/search'`.
+        key, tag: json.bookSourceName ?? key,
         getKey() { return key; }, getTag() { return json.bookSourceName ?? key; },
         put(k, v) { store.set('v', k, v); return v; }, get(k) { return store.get('v', k); },
         getVariable() { return store.get('sourceVariable', 'v'); }, putVariable(v) { if (v == null) store.remove('sourceVariable', 'v'); else store.set('sourceVariable', 'v', v); },
         setVariable(v) { this.putVariable(v); },
         getLoginInfo() { return store.get('login', 'info') || null; }, getLoginInfoMap() { return mapView(lenientJSON(store.get('login', 'info'))); },
         putLoginInfo(info) { store.set('login', 'info', info); return true; }, removeLoginInfo() { store.remove('login', 'info'); },
-        getLoginHeader() { return store.get('login', 'header') || null; }, getLoginHeaderMap() { return lenientJSON(store.get('login', 'header')) ?? null; },
+        getLoginHeader() { return store.get('login', 'header') || null; }, getLoginHeaderMap() { const kept = lenientJSON(store.get('login', 'header')); return kept && typeof kept === 'object' ? mapView(kept) : null; },
         putLoginHeader(header) { store.set('login', 'header', header); }, removeLoginHeader() { store.remove('login', 'header'); },
-        getHeaderMap(hasLoginHeader = false) { return headerMap(hasLoginHeader); },
+        getHeaderMap(hasLoginHeader = false) { return mapView(headerMap(hasLoginHeader)); },
         evalJS(js) { return new Analyzer({}).evalJS(String(js), null); },
         refreshExplore() { exploreKindsKept = null; }, refreshJSLib() { }, getConcurrentRate() { return json.concurrentRate ?? null; },
         getDisplayNameGroup() { return json.bookSourceName ?? ''; },
@@ -347,6 +349,7 @@ function mapView(value) {
         getOrDefault(k, d) { return String(k) in map ? map[String(k)] : d; }, containsKey(k) { return String(k) in map; },
         remove(k) { const old = map[String(k)] ?? null; delete map[String(k)]; return old; }, keySet() { return Object.keys(map); },
         values() { return Object.values(map); }, size() { return Object.keys(map).length; }, isEmpty() { return !Object.keys(map).length; },
+        putAll(other) { for (const [k, v] of Object.entries(other instanceof JavaMap ? other.toJSON() : other ?? {})) map[k] = v; },
     };
     for (const [k, fn] of Object.entries(methods)) Object.defineProperty(map, k, { value: fn, enumerable: false, configurable: true, writable: true });
     return map;
@@ -404,6 +407,8 @@ class Book extends RuleData {
         this.durChapterIndex = 0; this.durChapterTitle = ''; this.totalChapterNum = 0; this.type = 8; this.customIntro = null; this.customCoverUrl = null; this.infoHtml = null; this.tocHtml = null;
     }
     getRealAuthor() { return this.author; }
+    // Legado's "reverse the table of contents" for this book, which some sources turn on from a word in the search.
+    getReverseToc() { return this.getVariable('reverseToc') === 'true'; } setReverseToc(on) { this.putVariable('reverseToc', on ? 'true' : null); }
     getUnreadChapterNum() { return 0; }
     getDisplayCover() { return this.coverUrl; }
     getDisplayIntro() { return this.intro; }
@@ -1798,7 +1803,7 @@ function chapterList(book) {
     if (!reverse) all.reverse();
     const seen = new Set(), unique = [];
     for (const c of all) { if (seen.has(c.url)) continue; seen.add(c.url); unique.push(c); }
-    unique.reverse();
+    if (!book.getReverseToc()) unique.reverse();
     unique.forEach((c, i) => { c.index = i; });
     if (rule.formatJs && String(rule.formatJs).trim()) {
         const an = new Analyzer({ ruleData: book });
@@ -1903,9 +1908,21 @@ function exploreKinds() {
         const js = /^@js:/i.test(text) ? text.slice(4) : text.slice(4, text.lastIndexOf('<'));
         const an = new Analyzer({});
         an.baseUrl = S.bookSourceUrl;
-        an.locals = { infoMap: {} };
-        const v = an.evalJS(js, null);
-        text = typeof v === 'string' ? v.trim() : v == null ? '' : safeJSON(v);
+        // What the page's selectors and text fields hold. `save()` keeps it in Legado; here each run starts from the defaults.
+        const infoMap = mapView(null);
+        Object.defineProperty(infoMap, 'save', { value() { } });
+        an.locals = { infoMap };
+        const run = () => { const v = an.evalJS(js, null); return typeof v === 'string' ? v.trim() : v == null ? '' : safeJSON(v); };
+        text = run();
+        // Legado's page fills in a selector's default as it shows it, and the script lists that choice's kinds from then on.
+        let filled = false;
+        const controls = text.startsWith('[') ? lenientJSON(text) : null;
+        for (const k of Array.isArray(controls) ? controls : []) {
+            if (!k || (k.type !== 'select' && k.type !== 'toggle') || k.title == null || infoMap.get(k.title)) continue;
+            const value = k.default ?? k.chars?.[0];
+            if (value != null) { infoMap.put(k.title, String(value)); filled = true; }
+        }
+        if (filled) text = run();
     }
     const kinds = [];
     const list = text.trim().startsWith('[') ? lenientJSON(text) : null;

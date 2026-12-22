@@ -30,10 +30,14 @@ public actor NovelRuntime {
         /// The loaded source's key and revision.
         var key = "", revision = ""
         var used = Date()
+        /// Reading calls under way in it (read and written on the actor), and whether it closes once they are done.
+        var calls = 0, retired = false
         init(script: ScriptSession) { self.script = script }
     }
     private var reading: [String: Session] = [:]
     private var readingBusy: [String: Task<Session, Error>] = [:]
+    /// The source whose sign-in waits for its page.
+    private var signingIn: String?
     private var idle: [Session] = []
     private var pooled = 0
     private var waiting: [(id: UUID, continuation: CheckedContinuation<Session?, Error>)] = []
@@ -87,19 +91,26 @@ public actor NovelRuntime {
 
     /// Keeps the form's values as the source's login info and runs its login script.
     public func signIn(_ source: NovelSource, values: [String: String]) async throws -> NovelSignInOutcome {
-        try decode(NovelSignInOutcome.self, try await readingCall(source, "login", [values], budget: 60))
+        try await signInStep(source, "login", [values])
     }
 
     /// A form button's script, with the form's values.
     public func signInAction(_ source: NovelSource, values: [String: String], action: String) async throws -> NovelSignInOutcome {
-        try decode(NovelSignInOutcome.self, try await readingCall(source, "loginAction", [values, action], budget: 60))
+        try await signInStep(source, "loginAction", [values, action])
     }
 
     /// The cookies a sign-in on the source's website left (`name=value; …`), for its requests from now on. A script that
     /// opened the page and waits for it then goes on: what that came to.
     @discardableResult
     public func keepSignInCookies(_ source: NovelSource, page: String, cookies: String) async throws -> NovelSignInOutcome {
-        try decode(NovelSignInOutcome.self, try await readingCall(source, "keepCookies", [page, cookies], budget: 60))
+        try await signInStep(source, "keepCookies", [page, cookies])
+    }
+
+    /// A script that opened a page waits for it in its runtime: that one stays while the viewer signs in there.
+    private func signInStep(_ source: NovelSource, _ function: String, _ arguments: [Any]) async throws -> NovelSignInOutcome {
+        let outcome = try decode(NovelSignInOutcome.self, try await readingCall(source, function, arguments, budget: 60))
+        if outcome.browser != nil { signingIn = source.key } else if signingIn == source.key { signingIn = nil }
+        return outcome
     }
 
     public func signOut(_ source: NovelSource) async throws {
@@ -192,9 +203,9 @@ public actor NovelRuntime {
     // MARK: Reading runtimes
 
     private func readingSession(_ source: NovelSource) async throws -> Session {
-        if let session = reading[source.key], session.revision == source.revision { session.used = Date(); return session }
-        if let task = readingBusy[source.key] { return try await task.value }
-        reading.removeValue(forKey: source.key)?.script.close()
+        if let session = reading[source.key], session.revision == source.revision { session.used = Date(); session.calls += 1; return session }
+        if let task = readingBusy[source.key] { let session = try await task.value; session.calls += 1; return session }
+        retire(reading.removeValue(forKey: source.key))
         let task = Task { () throws -> Session in
             let session = try await Self.boot(label: "novel \(source.name)")
             do { try await Self.load(source, into: session) } catch { session.script.close(); throw error }
@@ -203,16 +214,39 @@ public actor NovelRuntime {
         readingBusy[source.key] = task
         defer { readingBusy[source.key] = nil }
         let session = try await task.value
+        session.calls += 1
         reading[source.key] = session
-        if reading.count > Self.keptSessions, let oldest = reading.min(by: { $0.value.used < $1.value.used })?.key, oldest != source.key {
+        trimReading()
+        return session
+    }
+
+    /// Closes a runtime no longer kept, once the calls in it are done.
+    private func retire(_ session: Session?) {
+        guard let session else { return }
+        session.retired = true
+        if session.calls == 0 { session.script.close() }
+    }
+
+    /// Keeps `keptSessions` runtimes, never closing one that is working: with more sources than that asked at once (the
+    /// Bookshelf's check for new chapters), the oldest answered "The script operation stopped" in the middle of its call.
+    private func trimReading() {
+        while reading.count > Self.keptSessions,
+              let oldest = reading.filter({ $0.value.calls == 0 && $0.key != signingIn }).min(by: { $0.value.used < $1.value.used })?.key {
             reading.removeValue(forKey: oldest)?.script.close()
         }
-        return session
+    }
+
+    private func finishedReading(_ session: Session) {
+        session.calls -= 1
+        session.used = Date()
+        if session.retired, session.calls == 0 { session.script.close() }
+        trimReading()
     }
 
     private func readingCall(_ source: NovelSource, _ function: String, _ arguments: [Any], budget: Double) async throws -> Any? {
         let encoded = arguments.map { Self.json($0) }
         let session = try await readingSession(source)
+        defer { finishedReading(session) }
         do { return try await Self.call(session, source: source, function, encoded, budget: budget) } catch {
             if Self.isStuck(error), reading[source.key] === session { reading.removeValue(forKey: source.key)?.script.close() }
             throw error
