@@ -96,11 +96,21 @@ import Testing
     @Test func mapsPagesAndHeaders() throws {
         let value = try json("""
         {"pages":[{"url":"/p/1","imageUrl":"https://example.com/1.jpg"},
-                  {"url":"/p/2","imageUrl":""}]}
+                  {"url":"/p/2","imageUrl":"https://example.com/2.jpg"}]}
         """)
-        #expect(TachiyomiSource.pages(value) == ["https://example.com/1.jpg"])
+        #expect(try TachiyomiSource.pages(value) == ["https://example.com/1.jpg", "https://example.com/2.jpg"])
         let headers = TachiyomiSource.headers(try json("{\"headers\":{\"Referer\":\"https://example.com/\"}}"))
         #expect(headers == ["Referer": "https://example.com/"])
+    }
+
+    @Test func unresolvedPageFailsInsteadOfDropping() throws {
+        // A page with no imageUrl yet must not be dropped silently: the shortened list would
+        // shift later page numbers and be kept as the chapter's pages.
+        let value = try json("""
+        {"pages":[{"url":"/p/1","imageUrl":"https://example.com/1.jpg"},
+                  {"url":"/p/2","imageUrl":""}]}
+        """)
+        #expect(throws: (any Error).self) { try TachiyomiSource.pages(value) }
     }
 
     @Test func rejectsInfoWithoutPackage() throws {
