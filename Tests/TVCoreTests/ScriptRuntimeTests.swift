@@ -177,6 +177,30 @@ export default {
     }
 }
 
+/// A call stopped inside `Array.find` freed the element it looked at twice (252ee80c4fd0): the string was gone from under
+/// the scripts that name it, and the app crashed when the runtime closed, as after a cancelled novel search.
+@Test func aCallStoppedInsideFindLeavesTheRuntimeSound() async throws {
+    let source = #"""
+    const names = ['bookName', 'bookAuthor', 'chapterUrl'];
+    const read = book => book.bookName + book.bookAuthor + book.chapterUrl;
+    globalThis.look = skip => { while (skip-- > 0); for (;;) names.find(name => name === 'none'); };
+    export default { async home() { return names.join() + read({ bookName: 1, bookAuthor: 2, chapterUrl: 3 }); } };
+    """#
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("script-find-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let session = try await ScriptSession.start(api: "https://scripts.example/find.js", key: "test", ext: "",
+                                                profile: folder.appendingPathComponent("profile"), label: "test", source: source)
+    // The engine looks for a stop every so many steps: each call starts one step later, so some stop inside `find`.
+    for skip in 0..<4 {
+        let stopped = await session.evaluate("look(\(skip))", within: 0.004)
+        #expect(stopped["error"] != nil)
+    }
+    #expect(try await session.call([:])["result"]?.string == "bookName,bookAuthor,chapterUrl6")
+    session.close()
+    // The runtime is freed on the session's own thread: wait for it, so a crash there fails this test.
+    try await Task.sleep(for: .milliseconds(300))
+}
+
 /// The viewer's cookies (Source Variables › Cookies) come with a call's `drives`: the prelude sends them to their site in
 /// place of the request's own cookie of that name, keeps the request's others, and `ENV` doesn't show them.
 @Test func viewersCookiesGoWithRequestsToTheirSite() async throws {
