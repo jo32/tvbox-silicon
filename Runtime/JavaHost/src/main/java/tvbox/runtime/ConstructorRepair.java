@@ -98,21 +98,36 @@ public final class ConstructorRepair {
         return new Scan(found[0], constructors);
     }
 
-    /** A plugin class as declared in its archive: superclass and non-private constructors. */
-    public record Declared(String superName, Set<String> constructors) { }
+    /** A plugin class as declared in its archive: superclass, non-private constructors, whether it is an interface. */
+    public record Declared(String superName, Set<String> constructors, boolean isInterface) { }
 
     /** Looks up plugin classes (internal names) without loading them; null when unknown. */
-    public interface Hierarchy { Declared find(String name); }
+    public interface Hierarchy {
+        Declared find(String name);
+        /** The placeholder the plugin's loader makes for a class its archive names but lacks; null when it makes none. */
+        default Declared missing(String name) { return null; }
+    }
 
     private static final ThreadLocal<Hierarchy> hierarchy = new ThreadLocal<>();
 
     /** Runs a conversion step with the plugin's own class hierarchy available. */
     public static <T> T with(Hierarchy lookup, java.util.concurrent.Callable<T> body) throws Exception {
         Hierarchy previous = hierarchy.get();
-        Hierarchy combined = previous == null ? lookup : name -> { Declared found = lookup.find(name); return found != null ? found : previous.find(name); };
+        Hierarchy combined = previous == null ? lookup : new Hierarchy() {
+            @Override public Declared find(String name) { Declared found = lookup.find(name); return found != null ? found : previous.find(name); }
+            @Override public Declared missing(String name) { Declared found = lookup.missing(name); return found != null ? found : previous.missing(name); }
+        };
         hierarchy.set(combined);
         try { return body.call(); }
         finally { if (previous == null) hierarchy.remove(); else hierarchy.set(previous); }
+    }
+
+    /** The plugin class `name` of the conversion under way, or the placeholder for it; null when there is neither. */
+    static Declared declared(String name) {
+        Hierarchy lookup = hierarchy.get();
+        if (lookup == null) return null;
+        Declared found = lookup.find(name);
+        return found != null ? found : lookup.missing(name);
     }
 
     private static final Map<String, List<String>> hostConstructors = new ConcurrentHashMap<>();

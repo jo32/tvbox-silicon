@@ -13,7 +13,7 @@ import Testing
     let manager = FileManager.default
     let vendored = try #require(manager.enumerator(atPath: java.appending(path: "com/googlecode").path))
     let dex2jar = ["tvbox/runtime/LazyDexArchive.java"] + vendored.compactMap { $0 as? String }.filter { $0.hasSuffix(".java") }.map { "com/googlecode/" + $0 }
-    let all = dex2jar + ["tvbox/runtime/BytecodeCompatibility.java", "tvbox/runtime/ConstructorRepair.java"]
+    let all = dex2jar + ["tvbox/runtime/BytecodeCompatibility.java", "tvbox/runtime/ConstructorRepair.java", "tvbox/runtime/TypeRepair.java", "tvbox/runtime/DanglingTypes.java"]
     let pom = try String(contentsOf: root.appending(path: "Runtime/JavaHost/pom.xml"), encoding: .utf8)
     func hash(_ inputs: [String]) throws -> String {
         var text = ""
