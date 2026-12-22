@@ -3692,6 +3692,11 @@ struct VideoDetailView: View {
     @State private var selectedFlag: String?
     /// 倒序: the episode lists show the last episode first. Remembered for every video.
     @AppStorage("episodesReversed") private var reversesEpisodes = false
+    /// 选集封面: the episodes as picture tiles even when TMDB has no still for them, the source's own cover
+    /// standing in, else the episode number on a plate. Off, a source TMDB doesn't know keeps its small cards.
+    @AppStorage("episodesShowCovers") private var showsEpisodeCovers = false
+    /// The video whose cover stands in on those tiles: the card the page opened from, else its details.
+    private var episodeCoverPoster: Video { video.poster != nil ? video : detail ?? video }
     /// Play takes over focus from the loading placeholder; otherwise nothing is focused once details load.
     @FocusState private var playFocused: Bool
     #if os(tvOS)
@@ -4786,7 +4791,7 @@ struct VideoDetailView: View {
                         #else
                         Text(L10n.text("Episodes")).font(.headline)
                         Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                        if items.count > 1 { episodeOrderButton }
+                        if items.count > 1 { episodeOrderButton; episodeCoverButton }
                         #endif
                         if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
                             SeasonsButton(video: video, client: client, play: playSeasonEpisode)
@@ -4848,6 +4853,22 @@ struct VideoDetailView: View {
         .accessibilityAddTraits(reversesEpisodes ? .isSelected : [])
         .accessibilityIdentifier("episodes.reverse")
     }
+
+    /// The small button beside 倒序 that turns the episode lists into picture tiles (选集封面), for a source
+    /// TMDB has no stills for: its own cover on every tile, the episode's number over it.
+    private var episodeCoverButton: some View {
+        Button { showsEpisodeCovers.toggle() } label: {
+            Image(systemName: showsEpisodeCovers ? "photo.fill" : "photo")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(showsEpisodeCovers ? Brand.accent : Color.secondary)
+                .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text("Episode Covers"))
+        .accessibilityLabel(L10n.text("Episode Covers"))
+        .accessibilityAddTraits(showsEpisodeCovers ? .isSelected : [])
+        .accessibilityIdentifier("episodes.covers")
+    }
     #endif
 
     /// What the pickers show for an episode: its short label when its line has them, else its name without the size tag.
@@ -4878,7 +4899,7 @@ struct VideoDetailView: View {
         // without pictures the small chips read better than empty tiles. While TMDB is still looking, tiles with the
         // episode numbers, so its stills fade into the same tiles instead of chips turning into tiles.
         let stills = tmdb.episodes(items)
-        let showsStills = items.count > 1 && (!tmdb.episodeTiles(items).isEmpty || (tmdbPending && items.count <= 60))
+        let showsStills = items.count > 1 && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending && items.count <= 60))
         let columns = showsStills ? [GridItem(.adaptive(minimum: TMDBMetrics.episodeTile), spacing: TMDBMetrics.spacing, alignment: .top)]
             : longNames ? rowColumns : [GridItem(.adaptive(minimum: episodeMin), spacing: 8)]
         // The episode playing, else the one watched last, so it reads as the current one in the grid (#2572).
@@ -4896,7 +4917,11 @@ struct VideoDetailView: View {
                     if showsStills {
                         Button { startRequest { await play(episode) } } label: {
                             TMDBEpisodeTile(name: episodeTitle(episode), info: stills[episode.id], detail: episodeDetails[episode.id],
-                                            current: episode.id == currentID, loading: loadingEpisode == episode.id, width: nil, backdrops: tmdb.episodeBackdrops,
+                                            current: episode.id == currentID, loading: loadingEpisode == episode.id, width: nil,
+                                            backdrops: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
+                                                ? [episodeCoverPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
+                                            backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
+                                                ? episodeCoverPoster.posterHeaders : [:],
                                             watch: marks.state(episode.id))
                         }
                         .tmdbCardButton()
@@ -5582,7 +5607,10 @@ extension VideoDetailView {
     @ViewBuilder private func episodesHeading(_ items: [Episode]) -> some View {
         Text(L10n.text("Episodes")).font(episodesFont).lineLimit(1).layoutPriority(1)
         Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
-        if items.count > 1 { episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
+        if items.count > 1 {
+            episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
+            episodeCoverButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
+        }
     }
 
     /// Change Source on Discover's title page (else the only line's name), and the seasons.
@@ -5632,7 +5660,7 @@ extension VideoDetailView {
     /// The row itself, edge to edge. On the Mac, whose mouse wheel doesn't scroll sideways, a `ScrollStrip` with arrows.
     @ViewBuilder private func episodeRow(_ items: [Episode], tile: CGFloat?, stills: [Episode.ID: TMDBMatch.EpisodeInfo]) -> some View {
         let marks = watchMarks(items)
-        let cards = LazyHStack(alignment: .top, spacing: stills.isEmpty ? 8 : 12) {
+        let cards = LazyHStack(alignment: .top, spacing: stills.isEmpty && !showsEpisodeCovers ? 8 : 12) {
             ForEach(shownOrder(items)) { watchEpisodeCard($0, tile: tile, info: stills[$0.id], watch: marks.state($0.id)) }
         }
             .scrollTargetLayout()
@@ -5740,9 +5768,10 @@ extension VideoDetailView {
     }
 
     /// TMDB's episodes for picture tiles (`TMDBLookup.episodeTiles`); otherwise none, and the episodes keep their small
-    /// cards.
+    /// cards. With 选集封面 on, every episode TMDB lined up counts, still or not (`episodes`, as on Discover's
+    /// title page): the tiles stand on the source's cover where TMDB has no picture.
     private func watchStills(_ items: [Episode]) -> [Episode.ID: TMDBMatch.EpisodeInfo] {
-        embed == nil ? tmdb.episodeTiles(items) : tmdb.episodes(items)
+        embed == nil && !showsEpisodeCovers ? tmdb.episodeTiles(items) : tmdb.episodes(items)
     }
 
     /// The width of the small tiles when every name is short (第1集, 01, 4K国语), or nil for two-line cards. The tiles
@@ -5798,9 +5827,14 @@ extension VideoDetailView {
                 EpisodePickerCard(name: episodeTitle(episode), source: episode.name, label: episodeLabels[episode.id], info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
                                   downloaded: saved?.status == .completed, watch: watch, backdrops: tmdb.episodeBackdrops,
                                   poster: pickerPoster.poster, posterHeaders: pickerPoster.posterHeaders)
-            } else if let info {
+            } else if info != nil || showsEpisodeCovers {
                 TMDBEpisodeTile(name: episodeTitle(episode), info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
-                                width: fill ? nil : 168, backdrops: tmdb.episodeBackdrops, showsOverview: embed != nil, watch: watch)
+                                width: fill ? nil : 168,
+                                backdrops: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
+                                    ? [pickerPoster.poster].compactMap { $0 } : tmdb.episodeBackdrops,
+                                backdropHeaders: tmdb.episodeBackdrops.isEmpty && showsEpisodeCovers
+                                    ? pickerPoster.posterHeaders : [:],
+                                showsOverview: embed != nil, watch: watch)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
             } else {
             HStack(spacing: 6) {
@@ -5879,11 +5913,11 @@ extension VideoDetailView {
         // uneven rows, and TMDB's stills sat beside plain cards. Lines of short names (第1集, 01) with no stills keep their
         // small tiles, which fit a long series on a screen.
         #if os(iOS)
-        let cards = !stills.isEmpty || tile == nil
+        let cards = showsEpisodeCovers || !stills.isEmpty || tile == nil
         #else
         let cards = false
         #endif
-        let pictures = cards || !stills.isEmpty
+        let pictures = cards || !stills.isEmpty || showsEpisodeCovers
         let marks = watchMarks(items)
         return NavigationStack {
             ScrollView {
@@ -5912,9 +5946,9 @@ extension VideoDetailView {
             #endif
             .toolbar {
                 #if os(iOS)
-                ToolbarItem(placement: .topBarLeading) { episodeOrderButton }
+                ToolbarItem(placement: .topBarLeading) { HStack(spacing: 4) { episodeOrderButton; episodeCoverButton } }
                 #else
-                ToolbarItem(placement: .automatic) { episodeOrderButton }
+                ToolbarItem(placement: .automatic) { HStack(spacing: 4) { episodeOrderButton; episodeCoverButton } }
                 #endif
                 ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { showsAllEpisodes = false } }
             }

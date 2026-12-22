@@ -355,6 +355,7 @@
 "Library" = "보관함";
 "Episodes" = "회차";
 "Reverse Order" = "역순";
+"Episode Covers" = "회차 커버";
 "Download Offline" = "오프라인 다운로드";
 "Offline: %lld" = "오프라인: %lld";
 "Save Chapters for Offline Reading" = "오프라인으로 읽을 챕터 저장";
