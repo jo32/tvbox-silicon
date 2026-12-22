@@ -4863,3 +4863,5 @@
 "Use This File" = "Use This File";
 "Don't Use" = "Don't Use";
 "The newest %lld show how they're doing. Open an older one to check it." = "The newest %lld show how they're doing. Open an older one to check it.";
+"Pause When Locked" = "Pause When Locked";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";

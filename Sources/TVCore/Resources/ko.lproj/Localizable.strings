@@ -4863,3 +4863,5 @@
 "Use This File" = "이 파일 사용";
 "Don't Use" = "사용 안 함";
 "The newest %lld show how they're doing. Open an older one to check it." = "최근 %lld개는 처리 상태가 표시됩니다. 이전 피드백은 열면 확인할 수 있습니다.";
+"Pause When Locked" = "잠그면 일시 정지";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "‘잠그면 일시 정지’를 켜면 기기를 잠글 때 비디오가 일시 정지됩니다. ‘백그라운드에서 소리 재생’이나 ‘PIP’가 켜져 있어도 마찬가지입니다. 기기에 암호가 설정되어 있어야 하며, 화면이 꺼진 뒤 몇 초 걸릴 수 있습니다.";
