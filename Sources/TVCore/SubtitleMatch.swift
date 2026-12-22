@@ -28,14 +28,18 @@ public enum SubtitleMatch {
     /// A season-less name counts as season 1.
     public static func episode(_ name: String) -> Episode? {
         let text = stripExtension(driveFile(name).file)
-        if let match = text.firstMatch(of: /(?i)s(\d{1,2})[ ._-]?e(\d{1,4})/) { return Episode(Int(match.1), Int(match.2)) }
-        if let match = text.firstMatch(of: /(?i)(?:^|[^0-9a-z])(\d{1,2})x(\d{2,3})(?![0-9])/) { return Episode(Int(match.1), Int(match.2)) }
-        if let match = text.firstMatch(of: /(?i)(?:^|[^0-9a-z])(?:ep|e)[ ._-]?(\d{1,4})(?![0-9])/) { return Episode(1, Int(match.1)) }
-        if let match = text.firstMatch(of: /第\s*(\d{1,4})\s*[集话話回]/) { return Episode(1, Int(match.1)) }
-        if let match = text.wholeMatch(of: /\s*(\d{1,3})\s*/) { return Episode(1, Int(match.1)) }
+        if let match = text.firstMatch(of: /(?i)s([0-9]{1,2})[ ._-]?e([0-9]{1,4})/) { return Episode(Int(match.1), Int(match.2)) }
+        if let match = text.firstMatch(of: /(?i)(?:^|[^0-9a-z])([0-9]{1,2})x([0-9]{2,3})(?![0-9])/) { return Episode(Int(match.1), Int(match.2)) }
+        if let match = text.firstMatch(of: /(?i)(?:^|[^0-9a-z])(?:ep|e)[ ._-]?([0-9]{1,4})(?![0-9])/) { return Episode(1, Int(match.1)) }
+        if let match = text.firstMatch(of: /第\s*([0-9]{1,4})\s*[集话話回]/) { return Episode(1, Int(match.1)) }
+        // 第十二集, which was episode 0: \d takes 十二, Int doesn't.
+        if let match = text.firstMatch(of: /第[零〇一二两三四五六七八九十百]+[集话話回]/) {
+            return CatalogDanmakuMatcher.episodeNumber(String(match.output)).map { Episode(1, $0) }
+        }
+        if let match = text.wholeMatch(of: /\s*([0-9]{1,3})\s*/) { return Episode(1, Int(match.1)) }
         // A two- or three-digit number in brackets or between separators (anime releases), never a codec, a year or a
         // resolution; one digit alone is too often a sound format's (5.1).
-        if let match = text.firstMatch(of: /(?:^|[\[\s._\-【])(\d{2,3})(?:v\d)?(?:[\]\s._\-】]|$)/), let number = Int(match.1),
+        if let match = text.firstMatch(of: /(?:^|[\[\s._\-【])([0-9]{2,3})(?:v[0-9])?(?:[\]\s._\-】]|$)/), let number = Int(match.1),
            ![264, 265, 480, 576, 720].contains(number), !text.contains("\(number)p") { return Episode(1, number) }
         return nil
     }
