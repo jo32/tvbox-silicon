@@ -1348,7 +1348,8 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                Text(channel.historyContext?.displayName ?? channel.name).font(.headline).lineLimit(1)
+                PlayerTitle(name: channel.historyContext?.displayName ?? channel.name,
+                            shown: chromeVisible && !locked && !panelDocked)
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
@@ -2349,6 +2350,82 @@ struct SlideScrubBar: View {
 #endif
 
 #if os(iOS)
+
+/// The video's name in the full-screen top row (#4859). The row has one line for it between Back and the buttons, so a
+/// long name, often a file name with the episode at its end, was cut at the end while watching. While the controls show,
+/// a name longer than its line moves sideways through that line and back (`TitleScroll`): the start held, the move, the
+/// end held, the way back. It moves inside the line's own frame and is clipped to it, so it never runs under the
+/// buttons' capsule or the time and battery. The cut one-line name stays in the layout, hidden, so the row is measured
+/// and arranged as before, and VoiceOver reads the whole name from it.
+///
+/// The controls hide 3 s after the last touch, sooner than most rounds take, so the time a round has run is kept while
+/// they hide and goes on when they show again: each tap shows more of the name instead of its start again. A new name,
+/// or a line of another width (the phone turned, the status moving into the row), starts from the beginning. With
+/// Reduce Motion the name stays still, cut at its end as before.
+private struct PlayerTitle: View {
+    let name: String
+    /// The controls show: the name moves only while it can be seen.
+    let shown: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
+    /// The line's width, and the whole name's on one line.
+    @State private var room: CGFloat = 0
+    @State private var whole: CGFloat = 0
+    /// Seconds of rounds run while the controls showed before, and when the present showing started.
+    @State private var played: Double = 0
+    @State private var since: Date?
+    private static let font = Font.headline
+
+    private var scroll: TitleScroll? {
+        reduceMotion ? nil : TitleScroll(titleWidth: Double(whole), shownWidth: Double(room))
+    }
+    private var moving: Bool { shown && scroll != nil }
+
+    var body: some View {
+        Text(name).font(Self.font).lineLimit(1)
+            .opacity(scroll == nil ? 1 : 0)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+            .background {
+                // The whole name on one line, measured and never drawn.
+                Text(name).font(Self.font).lineLimit(1).fixedSize().hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { whole = $0 }
+            }
+            .overlay {
+                if let scroll {
+                    // Ticks only while the controls show; hidden, it keeps the last frame.
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: since == nil)) { context in
+                        let moved = CGFloat(scroll.offset(at: elapsed(at: context.date)))
+                        Color.clear.overlay(alignment: .leading) {
+                            Text(name).font(Self.font).lineLimit(1).fixedSize()
+                                .offset(x: direction == .rightToLeft ? moved : -moved)
+                        }
+                        .clipped()
+                    }
+                    // The cut name under it already tells VoiceOver the whole name.
+                    .accessibilityHidden(true)
+                }
+            }
+            .onChange(of: moving, initial: true) { _, isMoving in
+                if isMoving {
+                    since = .now
+                } else if let start = since {
+                    played += Date.now.timeIntervalSince(start)
+                    since = nil
+                }
+            }
+            .onChange(of: scroll) { _, _ in restart() }
+            .onChange(of: name) { _, _ in restart() }
+    }
+
+    private func elapsed(at date: Date) -> Double {
+        played + (since.map { date.timeIntervalSince($0) } ?? 0)
+    }
+
+    private func restart() {
+        played = 0
+        if since != nil { since = .now }
+    }
+}
 
 /// The top row's three parts: Back, the title and the buttons. All in one row while the title keeps `minimumTitle`;
 /// otherwise Back and the buttons share the first row and the title has the next one to itself. On a screen too
