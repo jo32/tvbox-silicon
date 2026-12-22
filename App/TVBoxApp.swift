@@ -69,6 +69,9 @@ import TVCore
                 .modifier(ThemeTint())
                 #endif
                 .task { Diagnostics.shared.record(.info, "app", "Application scene opened") }
+                // Keeps the clock in step with the edge and applies its per-client flags (App/ServerClock.swift).
+                .edgeCurtain()
+                .task { EdgeClock.shared.start() }
                 #if os(macOS)
                 // History is written in the background; quitting waits for the last position to reach the disk.
                 .onAppear { [store] in PlaybackHistoryLifecycle.saveOnTermination { store.playbackHistory } }
