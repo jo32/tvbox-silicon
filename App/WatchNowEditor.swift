@@ -28,6 +28,8 @@ extension View {
 /// and hold on Apple TV).
 struct WatchNowLayoutGroups: View {
     @Environment(Store.self) private var store
+    /// The source whose categories are being picked for a custom row (#4900).
+    @State private var categorySite: Site?
 
     var body: some View {
         let layout = store.watchNowLayout
@@ -35,15 +37,18 @@ struct WatchNowLayoutGroups: View {
         let sites = config.map { store.watchNowSites($0) } ?? [:]
         // Rows whose source isn't in the subscription now are kept, unseen, after the rest.
         let all = layout.rows(sections: HomeSection.rowIDs)
-        let rows = all.filter { HomeSection(rawValue: $0) != nil || sites[$0] != nil }
-        let unseen = all.filter { HomeSection(rawValue: $0) == nil && sites[$0] == nil }
+        let site: (String) -> Site? = { id in
+            sites[id] ?? WatchNowLayout.parseCustom(id).flatMap { sites[$0.sourceRow] }
+        }
+        let rows = all.filter { HomeSection(rawValue: $0) != nil || site($0) != nil }
+        let unseen = all.filter { HomeSection(rawValue: $0) == nil && site($0) == nil }
         let save: ([String]) -> Void = { layout.reorder($0 + unseen) }
         SettingsGroup(footer: L10n.text("Up Next fills the top of Watch Now with what you were watching last.")) {
             HomeSectionToggle(section: .upNext)
         }
         SettingsGroup(title: L10n.text("Rows"), footer: footer) {
             ForEach(rows, id: \.self) { id in
-                WatchNowLayoutRow(id: id, site: sites[id], rows: rows, save: save)
+                WatchNowLayoutRow(id: id, site: site(id), rows: rows, save: save)
                     #if os(iOS)
                     .deleteDisabled(HomeSection(rawValue: id) != nil)
                     #endif
@@ -64,7 +69,28 @@ struct WatchNowLayoutGroups: View {
                        pickTitle: L10n.text("Add a Source's Row"))
                 }
                 .accessibilityIdentifier("watchNow.edit.addSource")
+                SettingsLinkRow(symbol: "rectangle.stack.fill", tint: .indigo, title: L10n.text("Add a Category Row")) {
+                    #if os(tvOS)
+                    SettingsPage(title: L10n.text("Add a Category Row"), symbol: "rectangle.stack.fill") {
+                        SettingsGroup {
+                            ForEach(store.recommendationSites(config)) { site in
+                                TVSettingsLink(title: site.name) { WatchNowCategoryPicker(site: site, config: config) }
+                            }
+                        }
+                    }
+                    #else
+                    SitesView(pick: { categorySite = $0 },
+                              pickable: store.recommendationSites(config),
+                              pickTitle: L10n.text("Add a Category Row"))
+                    #endif
+                }
+                .accessibilityIdentifier("watchNow.edit.addCategory")
             }
+            #if !os(tvOS)
+            .sheet(item: $categorySite) { site in
+                NavigationStack { WatchNowCategoryPicker(site: site, config: config) }
+            }
+            #endif
         }
     }
 
@@ -102,6 +128,8 @@ private struct WatchNowLayoutRow: View {
                 #else
                 HomeSectionToggle(section: section)
                 #endif
+            } else if let custom = WatchNowLayout.parseCustom(id), let site {
+                customRow(custom, site)
             } else if let site {
                 source(site)
             }
@@ -132,13 +160,37 @@ private struct WatchNowLayoutRow: View {
         #endif
     }
 
+    @ViewBuilder private func customRow(_ custom: WatchNowLayout.CustomRow, _ site: Site) -> some View {
+        #if os(tvOS)
+        TVSettingsAction(title: custom.title, value: site.name) {}
+            .accessibilityIdentifier("watchNow.edit.custom." + site.key)
+        #else
+        HStack(spacing: 10) {
+            FormLabel(symbol: "rectangle.stack.fill", tint: .indigo,
+                      title: custom.title, subtitle: site.name)
+            Spacer(minLength: 8)
+            #if os(macOS)
+            arrows
+            #endif
+            if !editing {
+                Button { save(rows.filter { $0 != id }) } label: {
+                    Image(systemName: "minus.circle.fill").font(.title3).foregroundStyle(.red)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(L10n.text("Remove from Watch Now"))
+            }
+        }
+        .accessibilityIdentifier("watchNow.edit.custom." + site.key)
+        #endif
+    }
+
     @ViewBuilder private var menu: some View {
         let index = rows.firstIndex(of: id) ?? 0
         Button { save(RowOrder.step(rows, id, by: -1)) } label: { Label(L10n.text("Move Up"), menuIcon: "arrow.up") }
             .disabled(index == 0)
         Button { save(RowOrder.step(rows, id, by: 1)) } label: { Label(L10n.text("Move Down"), menuIcon: "arrow.down") }
             .disabled(index == rows.count - 1)
-        if site != nil {
+        if site != nil || WatchNowLayout.isCustom(id) {
             Button(role: .destructive) { save(rows.filter { $0 != id }) } label: {
                 Label(L10n.text("Remove from Watch Now"), menuIcon: "rectangle.stack.badge.minus")
             }
@@ -157,4 +209,72 @@ private struct WatchNowLayoutRow: View {
         .buttonStyle(.borderless)
     }
     #endif
+}
+
+/// Picking a source's categories as Watch Now rows (#4900): each tap adds that category under its own name, in the
+/// order tapped, and the check shows the ones already there. The sheet stays open for the next one.
+private struct WatchNowCategoryPicker: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let site: Site
+    let config: Subscription
+    @State private var categories: [TVCore.Category]?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            SettingsPage(title: site.name, symbol: "rectangle.stack.fill", glassCards: true) {
+                SettingsGroup(footer: L10n.text("Each category becomes a row of Watch Now under its own name. Rows can be reordered or removed in Edit Watch Now.")) {
+                    if let categories {
+                        if categories.isEmpty {
+                            Text(L10n.text("This source has no categories to add.")).foregroundStyle(.secondary)
+                        }
+                        ForEach(categories) { category in
+                            let row = WatchNowLayout.customRow(site, origin: config.origin, kind: .category,
+                                                               value: category.id, title: category.name)
+                            let added = store.watchNowLayout.containsCustom(row)
+                            let toggle = {
+                                if added { store.watchNowLayout.remove(row) }
+                                else { store.watchNowLayout.addCustom([row], sections: HomeSection.rowIDs) }
+                            }
+                            #if os(tvOS)
+                            TVSettingsAction(title: category.name, value: added ? "✓" : nil, action: toggle)
+                                .accessibilityAddTraits(added ? .isSelected : [])
+                            #else
+                            Button(action: toggle) {
+                                HStack(spacing: 10) {
+                                    FormLabel(symbol: "rectangle.stack.fill", tint: .indigo, title: category.name)
+                                        .foregroundStyle(.primary)
+                                    Spacer(minLength: 8)
+                                    if added { Image(systemName: "checkmark").foregroundStyle(.green) }
+                                }
+                            }
+                            .accessibilityIdentifier("watchNow.edit.category." + category.id)
+                            #endif
+                        }
+                    } else if failed {
+                        Text(L10n.text("This source's categories could not be loaded.")).foregroundStyle(.secondary)
+                        SettingsActionRow(symbol: "arrow.clockwise", title: L10n.text("Retry")) { Task { await load() } }
+                    } else {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12)
+                    }
+                }
+            }
+            #if !os(tvOS)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                }
+            }
+            #endif
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        failed = false
+        let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
+        do { categories = try await client.recommendationPage().categories }
+        catch { failed = true }
+    }
 }

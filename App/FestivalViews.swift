@@ -42,14 +42,16 @@ struct FestivalBanner: View {
     private func card(_ frame: FestivalFrame) -> some View {
         let m = metrics
         // The ornaments' side of the card.
-        let room = m.height * (large ? 0.95 : 0.8)
+        let poster = festival.scene?.background(upright: false)?.poster
+        let room = poster == nil ? m.height * (large ? 0.95 : 0.8) : m.padding
         return HStack(spacing: m.padding * 0.75) {
             GlyphTile(symbol: festival.style.icons[0], tint: .primary, size: m.icon, bold: true)
                 .transformEnvironment(\.iconActive) { $0 = $0 || waving }
             VStack(alignment: .leading, spacing: 4) {
-                FestivalMetalText(text: festival.title.text(), size: m.title, style: festival.style, light: frame.light)
+                FestivalTitle(festival: festival, size: m.title, light: frame.light, alignment: .leading)
                 if let subtitle = festival.subtitle?.text(), !subtitle.isEmpty {
-                    Text(subtitle).font(.system(size: m.subtitle, weight: .medium)).foregroundStyle(.white.opacity(0.88))
+                    Text(subtitle).font(.system(size: m.subtitle, weight: .medium))
+                        .foregroundStyle(Color(festival: festival.colors?.secondaryText) ?? .white.opacity(0.88))
                         .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
@@ -61,7 +63,15 @@ struct FestivalBanner: View {
         // The top's snow or garland needs a little more room than the foot.
         .padding(.top, m.padding).padding(.bottom, m.padding * 0.75)
         .frame(maxWidth: .infinity, minHeight: m.height, alignment: .leading)
-        .background { FestivalScenery(style: festival.style, frame: frame, ornaments: large ? 4 : 3, room: room) }
+        .background {
+            if let poster {
+                // The holiday's own background, still, darker behind the greeting.
+                FestivalImage(url: poster, contentMode: .fill)
+                    .overlay { LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .leading, endPoint: .trailing) }
+            } else {
+                FestivalScenery(style: festival.style, frame: frame, ornaments: large ? 4 : 3, room: room)
+            }
+        }
     }
 }
 
@@ -162,7 +172,7 @@ struct FestivalPage: View {
     let festival: FestivalFeed.Festival
     @State private var festivals = Festivals.shared
     @State private var motion: FestivalMotion
-    @State private var player = FestivalHeroPlayer()
+    @State private var player = FestivalClipPlayer()
     @State private var scroll = FestivalScroll()
     @State private var selection = 0
     @State private var onScreen = false
@@ -175,11 +185,13 @@ struct FestivalPage: View {
 
     init(festival: FestivalFeed.Festival) {
         self.festival = festival
-        _motion = State(initialValue: FestivalMotion(style: festival.style))
+        _motion = State(initialValue: FestivalMotion(style: festival.weatherStyle ?? festival.style))
     }
 
     private var heroes: [FestivalFeed.Hero] { festival.heroes ?? [] }
     private var animates: Bool { !reduceMotion && !scenePhase.hidesApp }
+    /// The page's clips play: it's on screen and the app in front.
+    private var playing: Bool { onScreen && scenePhase == .active }
 
     var body: some View {
         GeometryReader { proxy in
@@ -188,12 +200,21 @@ struct FestivalPage: View {
             let hero = heroes.indices.contains(selection) ? heroes[selection] : nil
             ZStack(alignment: .top) {
                 FestivalHeroBackdrop(festival: festival, hero: hero, player: player, motion: motion, scroll: scroll,
-                                     size: CGSize(width: width, height: heroHeight), active: onScreen && scenePhase == .active, animates: animates)
-                FestivalWeather(style: festival.style, motion: motion, layers: 0...1, animates: animates)
+                                     size: CGSize(width: width, height: heroHeight), active: playing, animates: animates,
+                                     scenery: !festival.hasOwnBackground)
+                if let weather = festival.weatherStyle {
+                    FestivalWeather(style: weather, motion: motion, layers: 0...1, animates: animates)
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 30) {
                         FestivalHeroPager(festival: festival, heroes: heroes, selection: $selection, player: player, motion: motion)
                             .frame(width: width, height: heroHeight)
+                            // The holiday's ornaments hang in over the hero and scroll away with it.
+                            .overlay(alignment: .top) {
+                                if let overlay = festival.scene?.overlay(upright: proxy.size.height > width) {
+                                    FestivalOverlay(media: overlay, width: width, maxHeight: heroHeight, playing: playing, animates: animates)
+                                }
+                            }
                             .tvFocusSection()
                         FestivalRows(festival: festival)
                     }
@@ -215,9 +236,14 @@ struct FestivalPage: View {
             // The clip for the hero's shape: an upright one on a phone held upright.
             .task(id: hero?.video(upright: heroHeight > width)) { await player.load(hero?.video(upright: heroHeight > width)) }
         }
-        .background { ThemeCanvas(palette: ColorTheme(festival.style).palette, dark: true).ignoresSafeArea() }
-        .overlay { FestivalWeather(style: festival.style, motion: motion, layers: 2...2, animates: animates) }
-        .foregroundStyle(.white)
+        .background {
+            FestivalBackground(festival: festival, scroll: scroll, playing: playing, animates: animates)
+        }
+        .overlay {
+            if let weather = festival.weatherStyle { FestivalWeather(style: weather, motion: motion, layers: 2...2, animates: animates) }
+        }
+        .foregroundStyle(Color(festival: festival.colors?.text) ?? .white)
+        .tint(Color(festival: festival.colors?.accent))
         .environment(\.colorScheme, .dark)
         .navigationTitle("")
         #if os(tvOS)

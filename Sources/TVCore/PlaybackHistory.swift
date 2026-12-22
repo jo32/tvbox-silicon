@@ -109,6 +109,15 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         return renumbered.count == 1 ? renumbered.first : nil
     }
 
+    /// Only Continue Watching has a fresh, complete list to tell a renamed line from a partial result.
+    public func resumeEpisode(inFreshDetail episodes: [Episode]) -> Episode? {
+        if let match = episode(in: episodes) { return match }
+        guard !episodeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !episodes.contains(where: { $0.flag == episodeFlag }) else { return nil }
+        let named = episodes.filter { $0.name == episodeName }
+        return named.count == 1 ? named.first : nil
+    }
+
     /// A line's name without the share number a drive aggregator adds when a drive has more than one share
     /// ("百度原画#02" → "百度原画", "夸克极速#1" → "夸克极速"). Other names stay as they are.
     static func lineFamily(_ flag: String) -> Substring {

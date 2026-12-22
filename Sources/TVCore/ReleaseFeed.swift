@@ -117,6 +117,34 @@ public struct ReleaseFeed: Codable, Sendable, Equatable {
         }
     }
 
+    /// How many earlier releases Settings lists under What's New in Earlier Versions (#8200). The feed keeps every
+    /// release's notes and grows each week, so the page stops at the latest few rather than laying out all of them.
+    public static let historyLimit = 10
+
+    /// Earlier releases' notes for What's New in Earlier Versions: releases older than `current` that `platform` got
+    /// and that have features for it, newest first, at most `limit`. The current release keeps its own row, and the
+    /// releases after it are updates, so neither is listed.
+    public func history(before current: String, platform: String = ReleaseFeed.platform, limit: Int = ReleaseFeed.historyLimit) -> [Release] {
+        let now = AppVersion(current)
+        return Array(newestFirst.lazy.filter { release in
+            AppVersion(release.version) < now && Self.hasNotes(release, for: platform)
+        }.prefix(max(limit, 0)))
+    }
+
+    /// For a TestFlight build: the same by build number, since every TestFlight build is called 1.7.7.
+    /// Releases without a build number can't be placed, so they are left out.
+    public func testFlightHistory(before build: Int, platform: String = ReleaseFeed.platform, limit: Int = ReleaseFeed.historyLimit) -> [Release] {
+        Array(newestFirst.lazy.filter { release in
+            release.build.map { $0 < build } == true && Self.hasNotes(release, for: platform)
+        }.prefix(max(limit, 0)))
+    }
+
+    /// Whether `platform` got `release` (it has a link there; the Mac link covers Intel Macs too) and it has features
+    /// for that platform.
+    private static func hasNotes(_ release: Release, for platform: String) -> Bool {
+        release.links[platform] != nil && !release.features(for: platform).isEmpty
+    }
+
     /// Entries from `newer` replace same-version entries here; the rest are kept.
     public func merged(with newer: ReleaseFeed) -> ReleaseFeed {
         let replaced = Set(newer.releases.map { AppVersion($0.version) })

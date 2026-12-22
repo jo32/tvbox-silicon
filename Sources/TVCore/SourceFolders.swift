@@ -8,13 +8,17 @@ import Observation
 public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var name: String
-    /// Groups are listed in the order they were made, on every device.
+    /// Groups the viewer has not arranged are listed in the order they were made, on every device.
     public var created: Date
     /// Its sources, in the order they were moved in. Keys are subscription-qualified like `PinnedSources`.
     public var keys: [String]
+    /// Where the viewer put it among the groups (#7545); lower comes first. Nil until the viewer first moves a group,
+    /// and for a group made since, which then follows the arranged ones. Optional, so groups saved before it decode
+    /// unchanged and a group never moved saves the same JSON as before.
+    public var position: Double?
 
-    public init(id: String = UUID().uuidString, name: String, created: Date = Date(), keys: [String] = []) {
-        self.id = id; self.name = name; self.created = created; self.keys = keys
+    public init(id: String = UUID().uuidString, name: String, created: Date = Date(), keys: [String] = [], position: Double? = nil) {
+        self.id = id; self.name = name; self.created = created; self.keys = keys; self.position = position
     }
 }
 
@@ -156,9 +160,57 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
         Dictionary(folders.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// The groups merged with other devices', in the order they were made.
+    /// Moves the group `id` along the list by `offset` (#7545): -1 is one earlier, 1 one later, `-Int.max` to the top and
+    /// `Int.max` to the bottom. Once every group has a place, only the moved group's changes, so two devices moving
+    /// different groups at once both keep their move when iCloud merges each group's newest change; a group made
+    /// since, or a gap too narrow to split, gives every group a place again, in the order shown.
+    public func move(_ id: String, by offset: Int) {
+        guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        let count = folders.count
+        let target = min(max(index + min(max(offset, -count), count), 0), count - 1)
+        guard target != index else { return }
+        var next = folders
+        var moved = next.remove(at: index)
+        moved.position = Self.position(at: target, among: next)
+        next.insert(moved, at: target)
+        if moved.position == nil {
+            for place in next.indices { next[place].position = Double(place) }
+        }
+        commit(Self.arranged(next))
+    }
+
+    /// A place between the groups either side of `index` in `others`, or nil when one of them has none yet or the two
+    /// are too close to split.
+    nonisolated static func position(at index: Int, among others: [SourceFolder]) -> Double? {
+        guard others.allSatisfy({ $0.position != nil }) else { return nil }
+        let before = index > 0 ? others[index - 1].position : nil
+        let after = index < others.count ? others[index].position : nil
+        switch (before, after) {
+        case let (low?, high?):
+            let middle = low + (high - low) / 2
+            return middle > low && middle < high ? middle : nil
+        case let (low?, nil): return low + 1
+        case let (nil, high?): return high - 1
+        case (nil, nil): return nil
+        }
+    }
+
+    /// The order groups are listed in: the ones the viewer placed, by place, then the rest in the order they were
+    /// made. Two groups at one place, as two devices' moves can leave them, keep the order they were made in.
+    public nonisolated static func arranged(_ folders: [SourceFolder]) -> [SourceFolder] {
+        folders.sorted { first, second in
+            switch (first.position, second.position) {
+            case let (one?, two?) where one != two: one < two
+            case (_?, nil): true
+            case (nil, _?): false
+            default: (first.created, first.id) < (second.created, second.id)
+            }
+        }
+    }
+
+    /// The groups merged with other devices', in the viewer's order (`arranged`).
     public func adopt(_ folders: [SourceFolder]) {
-        let next = folders.sorted { ($0.created, $0.id) < ($1.created, $1.id) }
+        let next = Self.arranged(folders)
         guard next != self.folders else { return }
         self.folders = next
         save()
@@ -167,7 +219,9 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
 
     /// `local` with a backup's groups added (#3670): a group on both, by id or else by name, gains the backup's sources
     /// after its own and keeps this device's name; any other backup group is added, even one with no sources (a group
-    /// is the viewer's own tag and stays until deleted). A source already in a group here stays there.
+    /// is the viewer's own tag and stays until deleted). A source already in a group here stays there. Groups here keep
+    /// their places; added ones follow them in the order they were made, unless this device has no groups yet, when the
+    /// backup's own order is kept (#7545).
     public nonisolated static func merged(_ local: [SourceFolder], _ backup: [SourceFolder]) -> [SourceFolder] {
         var next = local
         var filed = Set(local.flatMap(\.keys))
@@ -178,10 +232,11 @@ public struct SourceFolder: Codable, Equatable, Sendable, Identifiable {
             } else {
                 var added = group
                 added.keys = keys
+                if !local.isEmpty { added.position = nil }
                 next.append(added)
             }
         }
-        return next.sorted { ($0.created, $0.id) < ($1.created, $1.id) }
+        return arranged(next)
     }
 
     /// A name no group has yet: `base`, else `base 2`, `base 3`…

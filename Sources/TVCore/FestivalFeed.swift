@@ -23,6 +23,12 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         public var subtitle: LocalizedText?
         /// Clips at the top of the holiday's page (the app's mascot celebrating), played muted one after another.
         public var heroes: [Hero]?
+        /// The page's own look: a clip behind it and an animation over its top. Without it the page has the style's scene.
+        public var scene: Scene?
+        /// The greeting as artwork, in place of `title`'s text (which stays for VoiceOver and older builds).
+        public var titleImage: TitleImage?
+        /// The page's colours; each one left out keeps the app's.
+        public var colors: Colors?
         /// Films and shows for the holiday, as TMDB titles: they open on Discover's page, which finds them on the
         /// viewer's sources.
         public var picks: [Pick]?
@@ -69,6 +75,104 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
 
         /// The clip for a picture `upright` (taller than wide) or not.
         public func video(upright: Bool) -> URL { upright ? portraitVideo ?? video : video }
+    }
+
+    /// The holiday's own look for its page. Every part is optional: what's missing falls back to the style's drawn scene.
+    public struct Scene: Codable, Sendable, Equatable {
+        /// Loops behind the whole page, filling the screen (16:9); the rows scroll over it.
+        public var background: Media?
+        /// The same for phones held upright (9:16); without it they show the middle of `background`.
+        public var backgroundPortrait: Media?
+        /// Loops over the page's top (ornaments hanging in), transparent around them: as wide as the page, at the clip's
+        /// own shape, scrolling away with the hero.
+        public var overlay: Media?
+        public var overlayPortrait: Media?
+        /// What drifts over the page: `snow`, `glitter`, `embers` or `none`. Without it, the style's own.
+        public var weather: String?
+
+        public init(background: Media? = nil, backgroundPortrait: Media? = nil, overlay: Media? = nil, overlayPortrait: Media? = nil,
+                    weather: String? = nil) {
+            self.background = background; self.backgroundPortrait = backgroundPortrait
+            self.overlay = overlay; self.overlayPortrait = overlayPortrait; self.weather = weather
+        }
+
+        public func background(upright: Bool) -> Media? { upright ? backgroundPortrait ?? background : background }
+        public func overlay(upright: Bool) -> Media? { upright ? overlayPortrait ?? overlay : overlay }
+    }
+
+    /// A looping clip on our own site and its still.
+    public struct Media: Codable, Sendable, Equatable {
+        /// What the app plays: MP4 or MOV, H.264 or HEVC; HEVC with alpha for an overlay (Apple's players don't play WebM).
+        public var video: URL?
+        /// The same clip as WebM (VP9, with alpha for an overlay) for the website and other players; the app doesn't read it.
+        public var webm: URL?
+        /// The clip's first frame (JPEG, or PNG with transparency for an overlay): shown until the clip plays, with Reduce
+        /// Motion, and on Watch Now's card.
+        public var poster: URL?
+        /// The clip's size in pixels, for its shape.
+        public var width: Int?
+        public var height: Int?
+
+        public init(video: URL? = nil, webm: URL? = nil, poster: URL? = nil, width: Int? = nil, height: Int? = nil) {
+            self.video = video; self.webm = webm; self.poster = poster; self.width = width; self.height = height
+        }
+
+        /// Width over height, when both are given.
+        public var aspect: Double? {
+            guard let width, let height, width > 0, height > 0 else { return nil }
+            return Double(width) / Double(height)
+        }
+    }
+
+    /// The greeting as a picture (a transparent PNG), one for every language or one for each.
+    public struct TitleImage: Codable, Sendable, Equatable {
+        /// An address, or addresses by language as texts are (`{"en": ..., "zh-Hans": ...}`).
+        public var url: LocalizedText
+        public var width: Int?
+        public var height: Int?
+
+        public init(url: LocalizedText, width: Int? = nil, height: Int? = nil) { self.url = url; self.width = width; self.height = height }
+
+        /// The picture for the app's language (or `language`), else the English one.
+        public func address(language: String? = nil) -> URL? { URL(string: url.text(language: language)) }
+
+        public var aspect: Double? {
+            guard let width, let height, width > 0, height > 0 else { return nil }
+            return Double(width) / Double(height)
+        }
+    }
+
+    /// The page's colours as `#RRGGBB` or `#RRGGBBAA`.
+    public struct Colors: Codable, Sendable, Equatable {
+        /// Buttons and highlights: Play All, Add, focus.
+        public var accent: String?
+        /// Under the background clip while it loads, and the veil over it that deepens as the rows scroll up.
+        public var background: String?
+        public var text: String?
+        /// Lines under titles: the greeting's subtitle.
+        public var secondaryText: String?
+        /// The greeting's text in this colour instead of metal, when there's no `titleImage`.
+        public var title: String?
+        /// The glow around the greeting.
+        public var titleGlow: String?
+
+        public init(accent: String? = nil, background: String? = nil, text: String? = nil, secondaryText: String? = nil,
+                    title: String? = nil, titleGlow: String? = nil) {
+            self.accent = accent; self.background = background; self.text = text; self.secondaryText = secondaryText
+            self.title = title; self.titleGlow = titleGlow
+        }
+
+        /// Every colour given, for checking the feed.
+        public var all: [String] { [accent, background, text, secondaryText, title, titleGlow].compactMap { $0 } }
+
+        /// `#RRGGBB` or `#RRGGBBAA` as red, green, blue and opacity, 0...1; nil for anything else.
+        public static func rgba(_ hex: String) -> (red: Double, green: Double, blue: Double, alpha: Double)? {
+            let digits = hex.trimmingCharacters(in: .whitespaces)
+            guard digits.hasPrefix("#"), digits.count == 7 || digits.count == 9,
+                  digits.dropFirst().allSatisfy(\.isHexDigit), let value = UInt64(digits.dropFirst(), radix: 16) else { return nil }
+            let full = digits.count == 7 ? value << 8 | 0xFF : value
+            return (Double(full >> 24 & 0xFF) / 255, Double(full >> 16 & 0xFF) / 255, Double(full >> 8 & 0xFF) / 255, Double(full & 0xFF) / 255)
+        }
     }
 
     public struct Pick: Codable, Sendable, Equatable, Identifiable {
