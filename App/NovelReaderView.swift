@@ -10,7 +10,7 @@ import UIKit
 import AppKit
 #endif
 
-/// One imported illustration in the scroll reader. The chapter's pictures are decoded off the main thread before
+/// One illustration in the scroll reader. The chapter's pictures are decoded off the main thread before
 /// it shows (`NovelIllustrations.prepare`); one let go since is decoded again off the main thread. A missing or
 /// broken picture leaves a small caption instead of failing the chapter.
 struct NovelChapterImage: View {
@@ -39,8 +39,9 @@ struct NovelChapterImage: View {
         }
         .task(id: image.file) {
             guard cgImage == nil else { return }
-            let book = book, file = image.file
-            cgImage = await Task.detached(priority: .userInitiated) { NovelIllustrations.decode(book, file: file) }.value
+            let book = book, image = image
+            await NovelIllustrations.fetch(book, image)
+            cgImage = await Task.detached(priority: .userInitiated) { NovelIllustrations.decode(book, file: image.file) }.value
         }
     }
 }
@@ -718,6 +719,8 @@ struct NovelReaderView: View {
     @State private var pressStarted = false
     @State private var chrome = true
     @State private var panel: Panel?
+    /// The reader's size, used only to locate the trailing and bottom edges for back gestures.
+    @State private var readerSize: CGSize = .zero
     @State private var showContents = false
     @State private var showsSources = false
     @State private var showDownload = false
@@ -738,6 +741,11 @@ struct NovelReaderView: View {
     #if os(iOS)
     /// Taps and keys turning the curled page.
     @State private var curlRequest = NovelCurlRequest()
+    /// A cover, ripple or ink turn played over the current page: 0 at rest, 1 once the next page is shown.
+    @State private var effectProgress: Double = 0
+    @State private var effectForward = true
+    /// Where the ripple or ink starts: the tap or the drag that asked for the turn.
+    @State private var effectOrigin: CGPoint?
     /// The picture being picked for the background (#1265).
     @State private var pickedPhoto: PhotosPickerItem?
     #elseif os(macOS)
@@ -845,6 +853,13 @@ struct NovelReaderView: View {
             #endif
         }
         .foregroundStyle(colors.text)
+        #if os(iOS)
+        // Back gestures observe drags alongside the page's own gestures, so swipes still turn pages and vertical
+        // drags still scroll. A back fires only for a drag starting in an edge and travelling along that edge's
+        // axis. Both are off by default; the edge bounds need the reader's measured size.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { readerSize = $0 }
+        .simultaneousGesture(backGesture(in: readerSize), including: store.swipeBack || store.swipeUpBack ? .all : .subviews)
+        #endif
         .environment(\.colorScheme, dark ? .dark : .light)
         .task(id: "\(model.autoAdvance)-\(store.autoAdvancePagesPerMinute)-\(store.pageTurn)") {
             await readAutomatically()
@@ -1026,10 +1041,10 @@ struct NovelReaderView: View {
             ZStack(alignment: .topLeading) {
                 if let place = model.place {
                     #if os(iOS)
-                    if store.curl {
-                        curlPager(place, frame: frame, key: key)
-                    } else {
-                        slidingPages(place, frame: frame, key: key, width: geometry.size.width)
+                    switch store.turnStyle {
+                    case .curl: curlPager(place, frame: frame, key: key)
+                    case .slide, .instant: slidingPages(place, frame: frame, key: key, width: geometry.size.width)
+                    case .cover, .ripple, .ink: effectPages(place, frame: frame, key: key, size: geometry.size)
                     }
                     #else
                     slidingPages(place, frame: frame, key: key, width: geometry.size.width)
@@ -1041,7 +1056,7 @@ struct NovelReaderView: View {
             .contentShape(Rectangle())
             #if os(iOS)
             // With the curl, UIKit's page curl takes the finger.
-            .gesture(swipe(width: geometry.size.width), including: store.curl ? .subviews : .all)
+            .gesture(swipe(width: geometry.size.width), including: store.turnStyle.usesUIKitPager ? .subviews : .all)
             #endif
             #if !os(tvOS)
             .onTapGesture { location in tap(location, size: geometry.size) }
@@ -1093,11 +1108,51 @@ struct NovelReaderView: View {
     }
 
     #if os(iOS)
+    /// Cover, ripple and ink: the current page stays put while the next one is revealed with the mode's effect.
+    /// The neighbour comes from the same `model.step` as a slide turn, so the book's ends and a chapter that
+    /// hasn't arrived still stop a turn where they always did. Nothing is drawn again when the turn ends:
+    /// `turn(forward:)` moves the model to that page and resets the progress without an animation.
+    @ViewBuilder private func effectPages(_ place: NovelPlace, frame: NovelPageFrame, key: NovelPageKey, size: CGSize) -> some View {
+        let style = store.turnStyle
+        let timing = style.timing
+        let progress = min(1, max(0, effectProgress))
+        let target = model.step(from: place, forward: effectForward, key: key)
+        ZStack(alignment: .topLeading) {
+            page(place, frame: frame, key: key)
+                .blur(radius: style == .ink ? timing.inkBlur * progress : 0)
+                .opacity(style == .ink ? 1 - progress * 0.35 : 1)
+            // There at rest too, wholly masked: a page inserted as the turn starts gets the turn's end at once, and a tap
+            // showed it with no ripple or ink (as the slide's, #3685).
+            if let target {
+                page(target, frame: frame, key: key)
+                    .modifier(NovelTurnReveal(style: style, progress: progress, forward: effectForward,
+                                              origin: effectOrigin, size: size, timing: timing))
+            }
+        }
+        .overlay {
+            if style == .ripple {
+                NovelRippleRings(progress: progress, origin: effectOrigin, size: size, timing: timing)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// A drag that already brought the effect part of the way plays only the rest of the mode's duration.
+    private func effectAnimation(_ timing: NovelTurnTiming, from progress: Double = 0) -> Animation {
+        let remaining = timing.duration * max(0.15, 1 - min(1, max(0, progress)))
+        switch timing.curve {
+        case .easeOut: return .easeOut(duration: remaining)
+        case .easeInOut: return .easeInOut(duration: remaining)
+        case .smooth: return .smooth(duration: remaining)
+        }
+    }
+
     private func curlPager(_ place: NovelPlace, frame: NovelPageFrame, key: NovelPageKey) -> some View {
         // Hosted pages don't inherit the reader's environment: they get its text colour and appearance here.
         let colors = colors, dark = dark
         return NovelCurlPager(place: place, key: key, request: curlRequest, paper: colors.background,
                               step: { model.step(from: $0, forward: $1, key: key) },
+                              guardsEdges: store.swipeBack,
                               page: { AnyView(page($0, frame: frame, key: key).foregroundStyle(colors.text).environment(\.colorScheme, dark ? .dark : .light)) },
                               moved: { model.move(to: $0) },
                               blocked: { place, forward in Task { _ = await model.fetchNeighbour(of: place, forward: forward) } })
@@ -1215,27 +1270,85 @@ struct NovelReaderView: View {
 
     #if os(iOS)
     private func swipe(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14)
+        // One set of gesture numbers for every mode, so the effects answer the same drag as the slide.
+        let timing = store.turnStyle.timing
+        return DragGesture(minimumDistance: timing.minimumDistance)
             .onChanged { value in
                 guard !turning, let place = model.place, let key = pageKey else { return }
+                // Only a drag that already qualifies as a back yields the page turn. A reverse swipe from the
+                // same edge still turns the page, and a short edge drag still gives the normal page preview.
+                if backGestureClaims(value) {
+                    if drag != 0 || effectProgress != 0 { withAnimation(.smooth(duration: 0.2)) { drag = 0; effectProgress = 0 } }
+                    return
+                }
+                // With no animation the page doesn't follow the finger either (#8191).
+                if store.turnStyle == .instant { return }
                 let dx = value.translation.width
                 // Past the book's ends, or before the next chapter arrives, the page only gives a little.
                 let open = model.step(from: place, forward: dx < 0, key: key) != nil
-                drag = open ? dx : dx * 0.25
+                if store.turnStyle.usesEffect, open {
+                    // The effect follows the finger: it is drawn from the touch up to the committed turn.
+                    effectOrigin = value.startLocation
+                    effectForward = dx < 0
+                    effectProgress = min(0.85, abs(dx) / width)
+                } else {
+                    drag = open ? dx : dx * 0.25
+                }
             }
             .onEnded { value in
                 guard !turning else { return }
+                if backGestureClaims(value) { return }
                 let travel = value.predictedEndTranslation.width
-                if travel < -width * 0.3 { turn(forward: true) }
-                else if travel > width * 0.3 { turn(forward: false) }
-                else { withAnimation(.smooth(duration: 0.25)) { drag = 0 } }
+                effectOrigin = value.startLocation
+                if travel < -width * timing.commitFraction { turn(forward: true) }
+                else if travel > width * timing.commitFraction { turn(forward: false) }
+                else { withAnimation(.smooth(duration: 0.25)) { drag = 0; effectProgress = 0 } }
             }
+    }
+    #endif
+
+    // MARK: Back gestures
+
+    /// Observes drags alongside the page's own gestures. A back fires only when the drag *starts* inside an edge
+    /// and travels far enough along that edge's axis, so no two gestures claim the same drag. Both are off by default.
+    #if !os(tvOS)
+    private func backGesture(in size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: NovelBackGesture.edgeWidth)
+            .onEnded { value in
+                guard store.swipeBack || store.swipeUpBack,
+                      panel == nil, !showContents, !showsSources, !showDownload else { return }
+                let start = value.startLocation, travel = value.translation
+                if store.swipeBack, NovelBackGesture.inLeadingEdge(start), NovelBackGesture.isSwipeBack(travel) {
+                    close()
+                } else if store.swipeBack, NovelBackGesture.inTrailingEdge(start, in: size),
+                          NovelBackGesture.isSwipeBackFromTrailing(travel) {
+                    close()
+                } else if store.swipeUpBack, NovelBackGesture.inBottomEdge(start, in: size),
+                          NovelBackGesture.isSwipeUpBack(travel) {
+                    close()
+                }
+            }
+    }
+
+    /// Whether a horizontal page-turn drag belongs to the side back gesture instead. Checking both the edge and
+    /// the direction lets a reverse swipe from the same edge keep turning a page.
+    private func backGestureClaims(_ value: DragGesture.Value) -> Bool {
+        guard store.swipeBack, panel == nil, !showContents, !showsSources, !showDownload else { return false }
+        if NovelBackGesture.inLeadingEdge(value.startLocation), NovelBackGesture.isSwipeBack(value.translation) {
+            return true
+        }
+        return NovelBackGesture.inTrailingEdge(value.startLocation, in: readerSize)
+            && NovelBackGesture.isSwipeBackFromTrailing(value.translation)
     }
     #endif
 
     // MARK: Turning
 
     private func tap(_ location: CGPoint, size: CGSize) {
+        #if os(iOS)
+        // A ripple or ink turn spreads from the tap that asked for it.
+        effectOrigin = location
+        #endif
         if panel != nil { withAnimation(.smooth) { panel = nil }; return }
         if chrome { withAnimation(.smooth) { chrome = false }; return }
         // A tap in the outer zones turns a page only while Tap to Turn is on (#3175): with it off,
@@ -1267,12 +1380,28 @@ struct NovelReaderView: View {
         }
         guard !turning, let place = model.place, let key = pageKey else { return }
         guard let target = model.step(from: place, forward: forward, key: key) else {
-            withAnimation(.smooth(duration: 0.25)) { drag = 0 }
+            withAnimation(.smooth(duration: 0.25)) {
+                drag = 0
+                #if os(iOS)
+                effectProgress = 0
+                #endif
+            }
             Task { if await model.fetchNeighbour(of: place, forward: forward), model.place == place { turn(forward: forward) } }
             return
         }
         #if os(iOS)
         if store.curl { curlRequest = NovelCurlRequest(id: curlRequest.id + 1, forward: forward); return }
+        if store.turnStyle == .instant { drag = 0; model.move(to: target); return }
+        if store.turnStyle.usesEffect {
+            turning = true
+            // The page turned to waits on the side of the last turn; the other side's is put there first.
+            let waits = effectForward == forward
+            effectForward = forward
+            if waits { playEffect(to: target) } else {
+                Task { try? await Task.sleep(for: .milliseconds(20)); playEffect(to: target) }
+            }
+            return
+        }
         #endif
         turning = true
         withAnimation(.smooth(duration: 0.3)) {
@@ -1287,6 +1416,23 @@ struct NovelReaderView: View {
             turning = false
         }
     }
+
+    #if os(iOS)
+    private func playEffect(to target: NovelPlace) {
+        // A drag has already brought the effect part of the way; a tap starts it at rest.
+        withAnimation(effectAnimation(store.turnStyle.timing, from: effectProgress)) {
+            effectProgress = 1
+        } completion: {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                model.move(to: target)
+                effectProgress = 0
+            }
+            turning = false
+        }
+    }
+    #endif
 
     private func step(_ forward: Bool) {
         let current = model.currentChapter
@@ -2251,13 +2397,32 @@ struct NovelReaderView: View {
                 Text(L10n.text("Simplified")).tag(NovelScript.simplified)
             }
             #if os(iOS)
-            // #1437, #1452: pages curl over as in Books, or slide.
+            // #1437, #1452: pages curl over as in Books, or slide. The five modes share one saved choice;
+            // a menu keeps all of them readable where two segments used to sit.
             if store.pageTurn == .pages {
-                pickerRow(L10n.text("Page Turn"), selection: $store.curl) {
-                    Text(L10n.text("Slide")).tag(false)
-                    Text(L10n.text("Curl")).tag(true)
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Page Turn"))
+                    Picker(L10n.text("Page Turn"), selection: $store.turnStyle) {
+                        ForEach(NovelTurnStyle.allCases) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
                 }
             }
+            #endif
+            #if os(iOS)
+            // #6860, #1765: leave the book with a swipe from the screen's edge. Off until chosen: the same edges turn pages.
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle(L10n.text("Swipe from Side Edges to Go Back"), isOn: $store.swipeBack)
+                Toggle(L10n.text("Swipe Up from Bottom Edge to Go Back"), isOn: $store.swipeUpBack)
+                if store.swipeBack || store.swipeUpBack {
+                    Text(L10n.text("Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls."))
+                        .opacity(0.75).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .font(.caption)
             #endif
             // #3175: taps in the outer zones turn a page; off, a tap only shows the chrome, so a
             // tap near the top or bottom never jumps a page by mistake. Apple TV has no tap zones: the remote turns pages.

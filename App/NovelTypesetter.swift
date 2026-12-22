@@ -547,7 +547,7 @@ private struct NovelColumnCanvas: UIViewRepresentable {
 #endif
 
 
-/// Imported EPUB pictures (#6931), decoded off the main thread and kept downsampled in a bounded cache, so the
+/// Chapter pictures — an imported EPUB's (#6931) or a source's illustrations (#3584) — decoded off the main thread and kept downsampled in a bounded cache, so the
 /// readers only look them up: the paged layout, the iPhone's rows and the scroll view never decode on the main thread.
 enum NovelIllustrations {
     private final class Box: @unchecked Sendable {
@@ -595,12 +595,37 @@ enum NovelIllustrations {
         }
     }
 
-    /// Decodes a chapter's pictures off the main thread before it is laid out.
+    /// Decodes a chapter's pictures off the main thread before it is laid out. A source illustration
+    /// (#3584) is downloaded into the book's folder first, four at a time, so the chapter lays out with
+    /// its pictures and reads offline afterwards; one that fails leaves its caption, not a failed chapter.
     static func prepare(_ book: NovelBook, _ content: NovelContent) async {
-        guard NovelLibrary.isLocal(book), let images = content.images, !images.isEmpty else { return }
+        guard let images = content.images, !images.isEmpty else { return }
+        await withTaskGroup(of: Void.self) { group in
+            var pending = images.makeIterator()
+            func next(_ group: inout TaskGroup<Void>) {
+                guard let image = pending.next() else { return }
+                group.addTask { await fetch(book, image) }
+            }
+            for _ in 0..<4 { next(&group) }
+            while await group.next() != nil { next(&group) }
+        }
         await Task.detached(priority: .userInitiated) {
             for image in images { _ = decode(book, file: image.file) }
         }.value
+    }
+
+    /// Downloads one source illustration if its bytes aren't in the book's folder yet. Web addresses
+    /// only, a bounded size, and the headers the source asked for; anything else is left to its caption.
+    static func fetch(_ book: NovelBook, _ image: NovelContentImage) async {
+        guard NovelLibrary.imageData(book, file: image.file) == nil,
+              let address = image.url, let url = URL(string: address),
+              url.scheme == "https" || url.scheme == "http" else { return }
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        for (name, value) in image.headers ?? [:] { request.setValue(value, forHTTPHeaderField: name) }
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false,
+              !data.isEmpty, data.count <= 20 * 1024 * 1024 else { return }
+        NovelLibrary.saveImageData(book, file: image.file, data: data)
     }
 
     /// The pictures named, decoded off the main thread and held by the caller, whatever the cache keeps of them.
