@@ -24,19 +24,22 @@ public enum TitleChoice {
     }
 
     /// A number below one is a special, not a season, and names nothing to open.
-    public static func remember(season: Int, for title: String, defaults: UserDefaults = .standard, now: Date = Date()) {
+    public static func remember(season: Int, for title: String, defaults: UserDefaults = .standard, now: Date = Date(),
+                                incognito: Incognito = .shared) {
         guard season > 0 else { return }
-        update(title, defaults, now) { $0.season = season }
+        update(title, defaults, now, incognito) { $0.season = season }
     }
 
-    public static func remember(source: String, for title: String, defaults: UserDefaults = .standard, now: Date = Date()) {
+    public static func remember(source: String, for title: String, defaults: UserDefaults = .standard, now: Date = Date(),
+                                incognito: Incognito = .shared) {
         guard !source.isEmpty else { return }
-        update(title, defaults, now) { $0.source = source }
+        update(title, defaults, now, incognito) { $0.source = source }
     }
 
     /// One title's entry changed, its date brought up to now; the oldest goes once there are too many.
-    private static func update(_ title: String, _ defaults: UserDefaults, _ now: Date, _ change: (inout Entry) -> Void) {
-        guard !title.isEmpty else { return }
+    private static func update(_ title: String, _ defaults: UserDefaults, _ now: Date, _ incognito: Incognito,
+                               _ change: (inout Entry) -> Void) {
+        guard incognito.remembers, !title.isEmpty else { return }
         var entries = load(defaults)
         var entry = entries[title] ?? Entry(season: nil, source: nil, opened: now)
         change(&entry)
