@@ -496,6 +496,13 @@ struct RootView: View {
         }, set: { [store] in store.section = $0 })
     }
 
+    #if os(iOS)
+    /// iPadOS 18.0 stops the app when the sidebar's tabs are inside a section: "supplied item identifiers are not
+    /// unique", naming every tab (2 of the 3 iPads on 18.0.1 with build 98, the first with the section; none on 18.1 or
+    /// later). There the tabs stay at the top level, as before, without the sidebar's drags.
+    private static let sidebarTakesSection = if #available(iOS 18.1, *) { true } else { false }
+    #endif
+
     @ViewBuilder private var tabView: some View {
         if #available(iOS 18, tvOS 26, *) {
             #if os(iOS)
@@ -503,7 +510,7 @@ struct RootView: View {
             #endif
             TabView(selection: tabSelection) {
                 #if os(iOS)
-                if phoneTabs {
+                if phoneTabs || !Self.sidebarTakesSection {
                     sectionTabs(topBar: topBar)
                 } else {
                     // iPadOS reorders a sidebar's tabs only inside a section: at the top level its Edit ("Drag to customize
