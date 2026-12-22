@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "The test JAR could not be found.";
 "Imported sources: %lld · Live playlists: %lld" = "Imported sources: %lld · Live playlists: %lld";
 "Import failed: %@" = "Import failed: %@";
+"No file was handed over." = "No file was handed over.";
 "No Sources Yet" = "No Sources Yet";
 "Add a TVBox subscription in Settings." = "Add a TVBox subscription in Settings.";
 "Find a source" = "Find a source";
@@ -1368,6 +1369,7 @@
 "Some lists couldn't load. Try again." = "Some lists couldn't load. Try again.";
 "No Titles Available" = "No Titles Available";
 "Please try again later." = "Please try again later.";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@ is rate-limiting requests (HTTP 405). Wait a while and try again.";
 "Search Sources" = "Search Sources";
 "View on TMDB" = "View on TMDB";
 "Search couldn't load. Please try again." = "Search couldn't load. Please try again.";
@@ -4791,3 +4793,7 @@
 "Increase" = "Increase";
 "Select a color to change it. Press and hold one to remove it." = "Select a color to change it. Press and hold one to remove it.";
 "Light Theme" = "Light Theme";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords.";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send.";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send.";
+"Recent Subscriptions" = "Recent Subscriptions";

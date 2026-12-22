@@ -5218,13 +5218,16 @@ struct PlayerChaptersView: View {
             // The source's own colors and range (HDR too), not a conversion to HD video's.
             AVVideoAllowWideColorKey: true,
         ])
-        item.add(output)
-        defer { item.remove(output) }
+        let place = item.currentTime().seconds
+        item.keepingPlace { item.add(output) }
+        defer { item.keepingPlace { item.remove(output) } }
         // A freshly added output has nothing buffered yet, and item.currentTime() is the playhead, not a time
         // the output can necessarily hand a frame back for — asking for it returns nil intermittently (#4195),
         // especially while playing. Map the current host time onto the item's timeline instead, the way the
         // enhancement renderer and the 27.x compatibility probe do, and only copy when a frame is ready.
         for attempt in 0..<30 {
+            // Back at the start for a moment (`keepingPlace`): not the frame asked for.
+            if place > 1, item.currentTime().seconds < 0.5 { try? await Task.sleep(for: .milliseconds(50)); continue }
             let mapped = output.itemTime(forHostTime: CACurrentMediaTime())
             if mapped.isValid, output.hasNewPixelBuffer(forItemTime: mapped),
                let buffer = output.copyPixelBuffer(forItemTime: mapped, itemTimeForDisplay: nil) { return buffer }

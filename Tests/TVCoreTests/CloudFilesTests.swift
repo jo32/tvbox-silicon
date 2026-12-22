@@ -305,6 +305,19 @@ import Testing
             _ = try await client.probe(URL(string: "https://dav.test/selfsigned/Movies%20Library")!, username: "me", password: "pw")
             Issue.record("an untrusted certificate went unreported")
         } catch { #expect(error.localizedDescription.contains("dav.test") && error.localizedDescription.contains("http://")) }
+        // A share already saved (check/list) says the same, not a generic SSL error.
+        for root in ["/selfsigned"] {
+            do {
+                _ = try await client.probe(URL(string: "https://dav.test" + root)!, username: "me", password: "pw")
+                Issue.record("an untrusted certificate went unreported in probe")
+            } catch { #expect(error.localizedDescription.contains("dav.test") && error.localizedDescription.contains("http://")) }
+            let saved = AListServer(name: "NAS", address: "https://dav.test", root: root, username: "me", password: "pw", kind: .webdav)
+            do {
+                try await client.check(saved)
+                Issue.record("an untrusted certificate went unreported for a saved share")
+            } catch { #expect(error.localizedDescription.contains("dav.test") && error.localizedDescription.contains("http://")) }
+            await #expect(throws: TVError.self) { try await client.list(saved, path: root) }
+        }
     }
 
     /// #3505: a share whose http:// address redirects to https:// (as some hosted ones do) turned the right account

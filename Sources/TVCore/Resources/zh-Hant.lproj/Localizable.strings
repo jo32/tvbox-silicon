@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "找不到測試 JAR。";
 "Imported sources: %lld · Live playlists: %lld" = "已匯入隨選來源：%lld 個 · 直播清單：%lld 個";
 "Import failed: %@" = "匯入失敗：%@";
+"No file was handed over." = "沒有收到檔案。";
 "No Sources Yet" = "尚未匯入隨選來源";
 "Add a TVBox subscription in Settings." = "在設定中新增 TVBox 訂閱。";
 "Find a source" = "尋找訂閱中的來源";
@@ -1365,6 +1366,7 @@
 "Some lists couldn't load. Try again." = "部分欄目載入失敗，點此重試。";
 "No Titles Available" = "暫無影片";
 "Please try again later." = "請稍後重試。";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@ 正在限流（HTTP 405），請等一會兒再重試。";
 "Search Sources" = "搜尋片源";
 "View on TMDB" = "在 TMDB 檢視";
 "Search couldn't load. Please try again." = "搜尋失敗，請重試。";
@@ -4789,3 +4791,7 @@
 "Increase" = "增大";
 "Select a color to change it. Press and hold one to remove it." = "選擇一個顏色可更換它，按住可刪除。";
 "Light Theme" = "淺色主題";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "你的意見會作為公開問題發佈在映匣的 GitHub 頁面上，並附帶 App 與系統版本、裝置型號和語言。請勿填寫帳號或密碼。";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "這則意見回饋還會一併傳送「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」。";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送診斷日誌（僅開發者可見）。如果不想傳送，請在傳送前關閉「附帶診斷日誌」。";
+"Recent Subscriptions" = "最近使用的訂閱";

@@ -232,7 +232,11 @@ struct SitesView: View {
                 .defaultFocus($focusedSite, picked)
                 .onAppear {
                     if pick != nil, hiddenWhenOpened == nil { hiddenWhenOpened = Set(hiddenGroup?.sites.map(\.key) ?? []) }
-                    if pick != nil, let picked { proxy.scrollTo(picked, anchor: .center) }
+                    // A choice among the first few shows without scrolling: centered before the page was laid out, a short
+                    // list opened with its first rows under the search field (#6675).
+                    if pick != nil, let picked, !visibleGroups.flatMap(\.sites).prefix(5).contains(where: { $0.key == picked }) {
+                        proxy.scrollTo(picked, anchor: .center)
+                    }
                 }
                 #if os(iOS)
                 .sensoryFeedback(.selection, trigger: swipes)
@@ -2955,7 +2959,11 @@ struct CategoryFilterBar: View {
             ForEach(filters) { filter in
                 HStack(spacing: 8) {
                     if !filter.name.isEmpty {
-                        Text(filter.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                        // A source whose "all" choice is named after the filter itself (玩偶's 全部剧情)
+                        // already says it on the first chip; the row label would read it twice (#8550).
+                        // The frame stays, so the rows' chips keep one left edge.
+                        Text(filter.options.first?.name == filter.name ? "" : filter.name)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                             .lineLimit(1).frame(width: 56, alignment: .leading)
                     }
                     ChipRow(scrollTo: value(filter)) {

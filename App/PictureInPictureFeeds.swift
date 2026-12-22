@@ -292,7 +292,7 @@ import UIKit
 
     /// Takes the frames of `item` (nil: none).
     private func follow(_ item: AVPlayerItem?) {
-        if let old = self.item, let output { old.remove(output) }
+        if let old = self.item, let output { old.keepingPlace { old.remove(output) } }
         self.item = item
         output = nil
         painter.setOutput(nil)
@@ -302,7 +302,7 @@ import UIKit
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
             kCVPixelBufferIOSurfacePropertiesKey as String: [String: String](),
         ])
-        item.add(made)
+        item.keepingPlace { item.add(made) }
         output = made
         // The layer's clock is the item's: frames carry the item's time, pause and seek with it, and the window's time
         // bar reads it. One clock for the feed, pointed at each item in turn.

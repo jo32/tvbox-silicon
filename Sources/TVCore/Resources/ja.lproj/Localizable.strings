@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "テスト JAR が見つかりません。";
 "Imported sources: %lld · Live playlists: %lld" = "読み込んだソース：%lld · ライブ再生リスト：%lld";
 "Import failed: %@" = "読み込み失敗：%@";
+"No file was handed over." = "ファイルが渡されませんでした。";
 "No Sources Yet" = "ソースはまだありません";
 "Add a TVBox subscription in Settings." = "設定で TVBox 配信設定を追加してください。";
 "Find a source" = "ソースを検索";
@@ -1365,6 +1366,7 @@
 "Some lists couldn't load. Try again." = "一部のリストを読み込めませんでした。再試行してください。";
 "No Titles Available" = "作品がありません";
 "Please try again later." = "しばらくしてから再試行してください。";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@ がリクエストを制限しています（HTTP 405）。しばらく待ってから再試行してください。";
 "Search Sources" = "配信元を検索";
 "View on TMDB" = "TMDB で見る";
 "Search couldn't load. Please try again." = "検索できませんでした。再試行してください。";
@@ -4791,3 +4793,7 @@
 "Increase" = "大きく";
 "Select a color to change it. Press and hold one to remove it." = "色を選ぶと変更できます。長押しで削除します。";
 "Light Theme" = "ライトテーマ";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "フィードバックは、App とシステムのバージョン、デバイスのモデル、言語とともに、映匣の GitHub ページで公開の Issue として掲載されます。アカウントやパスワードは書かないでください。";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "このフィードバックには、「添付情報」に表示される購読リストと最近の再生履歴も一緒に送信されます（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」をオフにしてください。";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "このフィードバックには、診断ログ（開発者のみが見られます）も一緒に送信されます。送信したくない場合は、送信前に「診断ログを添付」をオフにしてください。";
+"Recent Subscriptions" = "最近使った配信設定";

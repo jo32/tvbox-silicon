@@ -632,6 +632,7 @@ extension MangaRuntime {
 
     private func pagesAfresh(_ key: String, comic: String, chapter: String?, id: String, flight: MangaFlightKey, flightID: UUID) async throws -> [String] {
         let images: [String]
+        var complete = true
         if isPython(key) {
             // The chapter carries its play line; a one-shot comic plays by its own id.
             let parts = chapter.map(ComicPythonSource.chapterParts) ?? (flag: "", value: comic)
@@ -642,14 +643,28 @@ extension MangaRuntime {
             let parts = TachiyomiSource.identityParts(chapter ?? comic)
             var params = ["op": "pages", "chapterUrl": parts.url]
             if !parts.memo.isEmpty { params["chapterMemo"] = parts.memo }
-            images = TachiyomiSource.pages(try await TachiyomiHost.request(key: key, params: params))
+            var answer = TachiyomiSource.pages(try await TachiyomiHost.request(key: key, params: params))
+            // Asked once more for the pages it left out. Whatever is still missing doesn't keep the rest from being
+            // read, but the short list isn't kept: opening the chapter again asks for all of it.
+            if answer.unresolved > 0 {
+                if let again = try? await TachiyomiHost.request(key: key, params: params) {
+                    let second = TachiyomiSource.pages(again)
+                    if second.images.count > answer.images.count { answer = second }
+                }
+                try Task.checkCancellation()
+            }
+            if answer.unresolved > 0 {
+                complete = false
+                Diagnostics.shared.record(.warning, "manga", "tachiyomi pages unresolved=\(answer.unresolved) of=\(answer.unresolved + answer.images.count)")
+            }
+            images = answer.images
         } else {
             // Long enough for a site's waits: 拷贝漫画's script sleeps 40 s per "too many requests".
             let value = try await call(key, "comic.loadEp", [comic, chapter ?? NSNull()], seconds: 180) as? [String: Any]
             images = MangaValue.strings(value?["images"])
         }
         guard !images.isEmpty else { throw TVError.unsupported(L10n.text("This chapter has no pages.")) }
-        if mayPublish(key, flight), pagesFlights.isCurrent(flight, flightID), !Self.carriesPythonProxy([comic, chapter ?? ""] + images) {
+        if complete, mayPublish(key, flight), pagesFlights.isCurrent(flight, flightID), !Self.carriesPythonProxy([comic, chapter ?? ""] + images) {
             if pageLists.count > 40 { pageLists = pageLists.filter { Date().timeIntervalSince($0.value.date) < 30 * 60 } }
             pageLists[id] = (Date(), flight.revision, images)
         }
