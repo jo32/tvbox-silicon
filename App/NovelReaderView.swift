@@ -738,6 +738,11 @@ struct NovelReaderView: View {
     #if os(iOS)
     /// Taps and keys turning the curled page.
     @State private var curlRequest = NovelCurlRequest()
+    /// A cover, ripple or ink turn played over the current page: 0 at rest, 1 once the next page is shown.
+    @State private var effectProgress: Double = 0
+    @State private var effectForward = true
+    /// Where the ripple or ink starts: the tap or the drag that asked for the turn.
+    @State private var effectOrigin: CGPoint?
     /// The picture being picked for the background (#1265).
     @State private var pickedPhoto: PhotosPickerItem?
     #elseif os(macOS)
@@ -1026,10 +1031,10 @@ struct NovelReaderView: View {
             ZStack(alignment: .topLeading) {
                 if let place = model.place {
                     #if os(iOS)
-                    if store.curl {
-                        curlPager(place, frame: frame, key: key)
-                    } else {
-                        slidingPages(place, frame: frame, key: key, width: geometry.size.width)
+                    switch store.turnStyle {
+                    case .curl: curlPager(place, frame: frame, key: key)
+                    case .slide: slidingPages(place, frame: frame, key: key, width: geometry.size.width)
+                    case .cover, .ripple, .ink: effectPages(place, frame: frame, key: key, size: geometry.size)
                     }
                     #else
                     slidingPages(place, frame: frame, key: key, width: geometry.size.width)
@@ -1041,7 +1046,7 @@ struct NovelReaderView: View {
             .contentShape(Rectangle())
             #if os(iOS)
             // With the curl, UIKit's page curl takes the finger.
-            .gesture(swipe(width: geometry.size.width), including: store.curl ? .subviews : .all)
+            .gesture(swipe(width: geometry.size.width), including: store.turnStyle.usesUIKitPager ? .subviews : .all)
             #endif
             #if !os(tvOS)
             .onTapGesture { location in tap(location, size: geometry.size) }
@@ -1093,6 +1098,43 @@ struct NovelReaderView: View {
     }
 
     #if os(iOS)
+    /// Cover, ripple and ink: the current page stays put while the next one is revealed with the mode's effect.
+    /// The neighbour comes from the same `model.step` as a slide turn, so the book's ends and a chapter that
+    /// hasn't arrived still stop a turn where they always did. Nothing is drawn again when the turn ends:
+    /// `turn(forward:)` moves the model to that page and resets the progress without an animation.
+    @ViewBuilder private func effectPages(_ place: NovelPlace, frame: NovelPageFrame, key: NovelPageKey, size: CGSize) -> some View {
+        let style = store.turnStyle
+        let timing = style.timing
+        let progress = min(1, max(0, effectProgress))
+        let target = model.step(from: place, forward: effectForward, key: key)
+        ZStack(alignment: .topLeading) {
+            page(place, frame: frame, key: key)
+                .blur(radius: style == .ink ? timing.inkBlur * progress : 0)
+                .opacity(style == .ink ? 1 - progress * 0.35 : 1)
+            if let target, progress > 0 {
+                page(target, frame: frame, key: key)
+                    .modifier(NovelTurnReveal(style: style, progress: progress, forward: effectForward,
+                                              origin: effectOrigin, size: size, timing: timing))
+            }
+        }
+        .overlay {
+            if style == .ripple, progress > 0, progress < 1 {
+                NovelRippleRings(progress: progress, origin: effectOrigin, size: size, timing: timing)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// A drag that already brought the effect part of the way plays only the rest of the mode's duration.
+    private func effectAnimation(_ timing: NovelTurnTiming, from progress: Double = 0) -> Animation {
+        let remaining = timing.duration * max(0.15, 1 - min(1, max(0, progress)))
+        switch timing.curve {
+        case .easeOut: return .easeOut(duration: remaining)
+        case .easeInOut: return .easeInOut(duration: remaining)
+        case .smooth: return .smooth(duration: remaining)
+        }
+    }
+
     private func curlPager(_ place: NovelPlace, frame: NovelPageFrame, key: NovelPageKey) -> some View {
         // Hosted pages don't inherit the reader's environment: they get its text colour and appearance here.
         let colors = colors, dark = dark
@@ -1215,20 +1257,30 @@ struct NovelReaderView: View {
 
     #if os(iOS)
     private func swipe(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 14)
+        // One set of gesture numbers for every mode, so the effects answer the same drag as the slide.
+        let timing = store.turnStyle.timing
+        return DragGesture(minimumDistance: timing.minimumDistance)
             .onChanged { value in
                 guard !turning, let place = model.place, let key = pageKey else { return }
                 let dx = value.translation.width
                 // Past the book's ends, or before the next chapter arrives, the page only gives a little.
                 let open = model.step(from: place, forward: dx < 0, key: key) != nil
-                drag = open ? dx : dx * 0.25
+                if store.turnStyle.usesEffect, open {
+                    // The effect follows the finger: it is drawn from the touch up to the committed turn.
+                    effectOrigin = value.startLocation
+                    effectForward = dx < 0
+                    effectProgress = min(0.85, abs(dx) / width)
+                } else {
+                    drag = open ? dx : dx * 0.25
+                }
             }
             .onEnded { value in
                 guard !turning else { return }
                 let travel = value.predictedEndTranslation.width
-                if travel < -width * 0.3 { turn(forward: true) }
-                else if travel > width * 0.3 { turn(forward: false) }
-                else { withAnimation(.smooth(duration: 0.25)) { drag = 0 } }
+                effectOrigin = value.startLocation
+                if travel < -width * timing.commitFraction { turn(forward: true) }
+                else if travel > width * timing.commitFraction { turn(forward: false) }
+                else { withAnimation(.smooth(duration: 0.25)) { drag = 0; effectProgress = 0 } }
             }
     }
     #endif
@@ -1236,6 +1288,10 @@ struct NovelReaderView: View {
     // MARK: Turning
 
     private func tap(_ location: CGPoint, size: CGSize) {
+        #if os(iOS)
+        // A ripple or ink turn spreads from the tap that asked for it.
+        effectOrigin = location
+        #endif
         if panel != nil { withAnimation(.smooth) { panel = nil }; return }
         if chrome { withAnimation(.smooth) { chrome = false }; return }
         // A tap in the outer zones turns a page only while Tap to Turn is on (#3175): with it off,
@@ -1273,6 +1329,23 @@ struct NovelReaderView: View {
         }
         #if os(iOS)
         if store.curl { curlRequest = NovelCurlRequest(id: curlRequest.id + 1, forward: forward); return }
+        if store.turnStyle.usesEffect {
+            turning = true
+            effectForward = forward
+            // A drag has already brought the effect part of the way; a tap starts it at rest.
+            withAnimation(effectAnimation(store.turnStyle.timing, from: effectProgress)) {
+                effectProgress = 1
+            } completion: {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    model.move(to: target)
+                    effectProgress = 0
+                }
+                turning = false
+            }
+            return
+        }
         #endif
         turning = true
         withAnimation(.smooth(duration: 0.3)) {
@@ -2251,11 +2324,18 @@ struct NovelReaderView: View {
                 Text(L10n.text("Simplified")).tag(NovelScript.simplified)
             }
             #if os(iOS)
-            // #1437, #1452: pages curl over as in Books, or slide.
+            // #1437, #1452: pages curl over as in Books, or slide. The five modes share one saved choice;
+            // a menu keeps all of them readable where two segments used to sit.
             if store.pageTurn == .pages {
-                pickerRow(L10n.text("Page Turn"), selection: $store.curl) {
-                    Text(L10n.text("Slide")).tag(false)
-                    Text(L10n.text("Curl")).tag(true)
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Page Turn"))
+                    Picker(L10n.text("Page Turn"), selection: $store.turnStyle) {
+                        ForEach(NovelTurnStyle.allCases) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
                 }
             }
             #endif
