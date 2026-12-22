@@ -295,7 +295,9 @@ struct SourcesLibraryView: View {
         // The system's picker, in place: the folder or file is read where it is, never copied.
         .fileImporter(isPresented: $picks, allowedContentTypes: picksFolder ? [.folder] : [.audiovisualContent, .data]) { result in
             switch result {
-            case .success(let url) where picksFolder:
+            // By what was picked, not what was asked for: this page can start afresh under the picker, and a file taken
+            // for a folder was kept as one that never opened.
+            case .success(let url) where LocalFolders.isFolder(url):
                 do { try LocalFolders.add(url); localError = nil } catch {
                     Diagnostics.shared.failure("files", "add local folder", error)
                     localError = error.localizedDescription
