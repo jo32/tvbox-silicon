@@ -4,38 +4,29 @@ import TVCore
 import UIKit
 #endif
 
-/// Shows `content` only while the search field is in use (#5030). The state is read here, in a view inside the
-/// page: a view that applies `.searchable` itself never sees `isSearching` turn on. The Mac's field lives in the
-/// window's toolbar and reports no searching, so there the row stays, as a source's page does.
-private struct WhileSearching<Content: View>: View {
-    @ViewBuilder let content: Content
-    #if !os(macOS)
-    @Environment(\.isSearching) private var isSearching
-    #endif
-    var body: some View {
-        #if os(macOS)
-        content
-        #else
-        if isSearching { content }
-        #endif
-    }
-}
-
-/// The Music page's search field. On Apple TV it belongs to the search page alone (#8701): the home page
-/// carries no search field, so arriving there puts focus on the shelves instead of opening the keyboard
-/// (and the phone's keyboard notice) before anything is asked for.
+/// The Music page's search field. On the Mac it is in the window's toolbar; elsewhere it belongs to the search page
+/// alone (#8701): over the shelves it took a row on iPhone, and on Apple TV it opened the keyboard (and the phone's
+/// keyboard notice) before anything was asked for.
 private struct MusicSearchField: ViewModifier {
     @Binding var query: String
     let isSearchPage: Bool
+    #if os(iOS)
+    @State private var presented = false
+    #endif
+    private var prompt: String { L10n.text("Song, artist, album or playlist") }
     func body(content: Content) -> some View {
-        #if os(tvOS)
+        #if os(iOS)
         if isSearchPage {
-            content.catalogSearchable(text: $query, prompt: L10n.text("Song, artist, album or playlist"))
+            content.searchable(text: $query, isPresented: $presented, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(prompt))
+                // Opened to type; opened on the last search, its results are what is wanted.
+                .task { if query.isEmpty { presented = true } }
         } else {
             content
         }
+        #elseif os(tvOS)
+        if isSearchPage { content.catalogSearchable(text: $query, prompt: prompt) } else { content }
         #else
-        content.catalogSearchable(text: $query, prompt: L10n.text("Song, artist, album or playlist"))
+        content.catalogSearchable(text: $query, prompt: prompt)
         #endif
     }
 }
@@ -44,9 +35,18 @@ private struct MusicSearchField: ViewModifier {
 /// found. With no search, the page offers to continue where listening stopped, then shelves of
 /// charts, playlists and new albums as Discover has for video, then what played recently.
 struct MusicView: View {
-    /// Apple TV's search page, pushed from the home page's Search entry (#8701); the home page itself
-    /// (the default) shows the shelves with no search field. Other platforms never push it.
+    /// The search page, opened by the Music page's Search button (#8701); the page itself (the default) shows the
+    /// shelves with no search field. The Mac never opens it: its field is in the toolbar and results replace the shelves.
     var isSearchPage = false
+    private var searchesHere: Bool {
+        #if os(macOS)
+        true
+        #else
+        isSearchPage
+        #endif
+    }
+    /// The shelves, even after a search on the search page: coming back from it lands on music, not on its results.
+    private var showsHome: Bool { searchesHere ? store.musicSearch.query.isEmpty && !isSearchPage : true }
     @Environment(Store.self) private var store
     @State private var query = ""
     /// The query Return was pressed for: its direct hit plays once the search knows it. Typing
@@ -72,6 +72,7 @@ struct MusicView: View {
     /// `-qaMusicOpen 1` opens the first album or playlist found, for screenshots.
     @State private var qaOpened: MusicCollection?
     @State private var qaImportPage: String?
+    @State private var qaSearch = false
     /// `-qaMusicDownload <n>` downloads the first n songs found, once; `-qaMusicDownloads 1` opens
     /// Downloaded Songs.
     @State private var qaDownloaded = false
@@ -94,15 +95,15 @@ struct MusicView: View {
     }
 
     /// The searches this profile ran, one tap each: a song found yesterday is found again without
-    /// typing it (#1362). Shown while the field is empty and in use, above the page's own shelves.
+    /// typing it (#1362). Shown while the field is empty: on the search page, and on the Mac above the shelves.
     @ViewBuilder private var recentSearches: some View {
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, store.musicSearch.query.isEmpty {
-            WhileSearching { RecentSearches(history: history, clear: { historyData = Data() },
-                                            remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) }) { item in
+            RecentSearches(history: history, clear: { historyData = Data() },
+                           remove: { historyData = SearchHistory.encode(SearchHistory.removing($0, from: history)) }) { item in
                 query = item
                 remember(item)
                 store.musicSearch.search(item, kind: Self.searchKind, immediately: true)
-            } }
+            }
         }
     }
 
@@ -127,21 +128,14 @@ struct MusicView: View {
                 #endif
                 // A playlist link pasted or typed into the search field (on Apple TV, often from an iPhone's
                 // keyboard) offers to import it.
-                #if os(tvOS)
-                if isSearchPage {
+                if searchesHere {
                     MusicImportSuggestion(text: query).padding(.bottom, 12)
                     recentSearches
+                    #if !os(macOS)
                     if !search.query.isEmpty { kinds(search) }
+                    #endif
                     if !search.query.isEmpty { filters(search) }
                 }
-                #else
-                MusicImportSuggestion(text: query).padding(.bottom, 12)
-                recentSearches
-                #if !os(macOS)
-                if !search.query.isEmpty { kinds(search) }
-                #endif
-                if !search.query.isEmpty { filters(search) }
-                #endif
                 content(search)
             }
             .glassRowInsets()
@@ -194,6 +188,7 @@ struct MusicView: View {
             MusicDownloadsView()
             #endif
         }
+        .navigationDestination(isPresented: $qaSearch) { MusicView(isSearchPage: true) }
         .navigationDestination(isPresented: $qaHomePicker) { MusicHomeSourcePicker() }
         .navigationDestination(item: $qaHomeSource) { MusicSourcePage(source: $0) }
         .navigationDestination(isPresented: $qaOwnPage) {
@@ -263,7 +258,7 @@ struct MusicView: View {
         // (#3156, #6937): a long song list is then one tap from the search field again. Not on tvOS, where a button
         // appearing in the corner would take the remote's focus while scrolling.
         .overlay(alignment: .bottomTrailing) {
-            if scrolled, !search.query.isEmpty {
+            if scrolled, !showsHome {
                 Button { withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) } } label: {
                     Image(systemName: "arrow.up").font(.headline.weight(.semibold))
                         .frame(width: 44, height: 44)
@@ -283,13 +278,9 @@ struct MusicView: View {
         #endif
         // The shelves load the first time the page shows with nothing searched, not at launch.
         .task(id: "\(search.query.isEmpty)|\(home.id)|\(store.musicHomes.revision)") {
-            #if os(tvOS)
-            if !isSearchPage || search.query.isEmpty { await store.musicHomes.model(home).load() }
-            #else
-            if search.query.isEmpty { await store.musicHomes.model(home).load() }
-            #endif
+            if showsHome { await store.musicHomes.model(home).load() }
         }
-        .tabTitle(L10n.text("Music"))
+        .tabTitle(L10n.text(isSearchPage ? "Search" : "Music"))
         #if os(macOS)
         // The sidebar already names the page; a title over the shelves only covers the artwork (owner, 12-20).
         .toolbar(removing: .title)
@@ -299,11 +290,22 @@ struct MusicView: View {
             // Player Style is a row of Music Settings, not a button here too: one way in (#5218).
             // primaryAction, as Discover's: the Assistant's sparkles (AssistantEntry) then come first.
             ToolbarItemGroup(placement: .primaryAction) {
+                #if os(macOS)
                 RouteLink { MusicPlaylistImportView() } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(MusicPlaylistImportView.title)
                     .help(MusicPlaylistImportView.title)
-                Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
-                    .accessibilityLabel(L10n.text("Music Settings"))
+                #else
+                // Search in the capsule's middle (#8701); Import Playlist keeps its entry on the My Playlists page.
+                if !isSearchPage {
+                    RouteLink { MusicView(isSearchPage: true) } label: { Image(systemName: "magnifyingglass") }
+                        .accessibilityLabel(L10n.text("Search"))
+                        .accessibilityIdentifier("music.search")
+                }
+                #endif
+                if !isSearchPage {
+                    Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
+                        .accessibilityLabel(L10n.text("Music Settings"))
+                }
             }
         }
         #endif
@@ -313,11 +315,7 @@ struct MusicView: View {
         .sheet(isPresented: $showsSettings) { MusicSettingsView() }
         #endif
         .task {
-            #if os(tvOS)
-            if isSearchPage, query.isEmpty, !search.query.isEmpty { query = search.query }
-            #else
-            if query.isEmpty, !search.query.isEmpty { query = search.query }
-            #endif
+            if searchesHere, query.isEmpty, !search.query.isEmpty { query = search.query }
             if let kind = Self.searchKind, search.kind != kind { search.search(search.query, kind: kind) }
             #if DEBUG
             // `-qaMusicDecade 2000 -qaMusicGenre pop -qaMusicLanguage mandarin` turns search filters on first.
@@ -327,7 +325,8 @@ struct MusicView: View {
                 language: UserDefaults.standard.string(forKey: "qaMusicLanguage").flatMap(MusicLanguage.init(rawValue:)))
             if !qaFilter.isEmpty { search.setFilter(qaFilter) }
             // `-qaSection music -qaQuery <text> [-qaMusicKind albums] [-qaMusicPlay 1]` searches, and plays the direct hit.
-            if query.isEmpty, let text = UserDefaults.standard.string(forKey: "qaQuery") {
+            if !searchesHere, !qaSearch, UserDefaults.standard.string(forKey: "qaQuery") != nil { qaSearch = true }
+            if searchesHere, query.isEmpty, let text = UserDefaults.standard.string(forKey: "qaQuery") {
                 if UserDefaults.standard.bool(forKey: "qaMusicPlay") { autoPlayQuery = text }
                 query = text
                 search.search(text, kind: UserDefaults.standard.string(forKey: "qaMusicKind").flatMap(MusicSearchKind.init(rawValue:)), immediately: true)
@@ -395,15 +394,10 @@ struct MusicView: View {
     }
 
     @ViewBuilder private func content(_ search: MusicSearchModel) -> some View {
-        #if os(tvOS)
-        // The home page is the shelves even after a search on the search page: coming back from it
-        // lands on music, not on the old results under a keyboard that is no longer there.
-        let showsHome = search.query.isEmpty || !isSearchPage
-        #else
-        let showsHome = search.query.isEmpty
-        #endif
         if showsHome {
             MusicHome(source: home) { showsSettings = true }
+        } else if search.query.isEmpty {
+            EmptyView()
         } else if search.results.isEmpty && search.collections.isEmpty && search.busy {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 80)
         } else if search.failed {
@@ -563,10 +557,13 @@ private struct MusicHome: View {
             RouteLink { MusicView(isSearchPage: true) } label: { Label(L10n.text("Search"), systemImage: "magnifyingglass") }
                 .glassPill()
                 .accessibilityIdentifier("music.search")
-            Button(action: openSettings) { Label(L10n.text("Music Settings"), systemImage: "slider.horizontal.3") }
-                .glassPill()
-                .accessibilityIdentifier("music.settings")
-            if MusicPlayerSkin.offered.count > 1 { MusicPlayerStyleButton().menuStyle(.button).glassPill() }
+            // The empty page below has its own Music Settings button (#1024).
+            if !empty {
+                Button(action: openSettings) { Label(L10n.text("Music Settings"), systemImage: "slider.horizontal.3") }
+                    .glassPill()
+                    .accessibilityIdentifier("music.settings")
+                if MusicPlayerSkin.offered.count > 1 { MusicPlayerStyleButton().menuStyle(.button).glassPill() }
+            }
             RouteLink { MusicPlaylistImportView() } label: { Label(MusicPlaylistImportView.title, systemImage: "square.and.arrow.down") }
                 .glassPill()
                 .accessibilityIdentifier("music.import")
