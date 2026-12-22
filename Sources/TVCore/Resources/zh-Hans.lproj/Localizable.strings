@@ -2532,7 +2532,7 @@
 "Enter a code" = "输入兑换码";
 "Feedback points" = "反馈积分";
 "Feedback points and Pro codes" = "反馈积分和 Pro 兑换码";
-"Feedback you send counts toward points, more for each message the developer adopts, and you can redeem Pro codes. Feedback this device sent in the last 30 days counts too." = "你发送的反馈会累计积分，被开发者采纳的反馈积分更多，还可以兑换 Pro。这台设备最近 30 天发送的反馈也会计入。";
+"Feedback you send counts toward points, more for each message the developer adopts, and you can redeem Pro codes. Feedback this device sent in the last 30 days counts too." = "你发送的反馈会累计积分，被开发者采纳的反馈积分更多，你还可以使用兑换码开通 Pro。这台设备最近 30 天发送的反馈也会计入。";
 "Feedback you send counts toward points, more for each message the developer adopts. Feedback this device sent in the last 30 days counts too." = "你发送的反馈会累计积分，被开发者采纳的反馈积分更多。这台设备最近 30 天发送的反馈也会计入。";
 "Lifetime" = "永久";
 "%lld points" = "%lld 积分";
