@@ -1720,6 +1720,10 @@
 "Chapter %@" = "%@화";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(.js), TVBox Python 스파이더(.py) 또는 Tachiyomi/Mihon 확장(.jar)입니다. 각 소스는 하나의 웹사이트를 읽으며, 콘텐츠는 해당 웹사이트에 속합니다.";
 "Source address (.js/.py/.jar)" = "소스 주소(.js/.py/.jar)";
+"This comic file is no longer on this device. Add it again from its file or address." = "이 만화 파일이 이 기기에 더 이상 없습니다. 파일이나 주소에서 다시 추가하세요.";
+"This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB)." = "만화 파일(ZIP, CBZ, RAR, CBR, 7z, CB7, EPUB)이 아닙니다.";
+"Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)" = "소스 또는 만화 파일 주소(.js/.py/.jar/.zip/.cbz/.epub)";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own." = "만화 소스는 Venera 스크립트(.js), TVBox Python 스파이더(.py), Tachiyomi/Mihon 확장(.jar) 또는 만화 파일 하나(.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub)입니다. 스크립트는 웹사이트를 읽으며, 그 내용은 웹사이트의 것입니다.";
 "Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon 확장은 Yingxia의 플러그인 런타임에서 실행되며, 안의 각 소스가 개별 항목으로 설치됩니다. JAR 빌드가 없는 확장은 설치할 수 없습니다.";
 "This Tachiyomi/Mihon extension has no sources Yingxia can run." = "이 Tachiyomi/Mihon 확장에는 Yingxia가 실행할 수 있는 소스가 없습니다.";
 "This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "Tachiyomi/Mihon 확장 패키지(APK)입니다. Yingxia는 확장의 JAR 빌드를 설치합니다. 저장소를 추가해 거기서 설치하거나 JAR 주소를 붙여넣으세요.";

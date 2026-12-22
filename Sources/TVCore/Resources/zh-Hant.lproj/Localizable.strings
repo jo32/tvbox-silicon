@@ -1720,6 +1720,10 @@
 "Chapter %@" = "第 %@ 話";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "漫畫源是 Venera 腳本（.js）、TVBox Python 蜘蛛（.py）或 Tachiyomi/Mihon 擴充功能（.jar），每個源讀取一個網站，內容歸該網站所有。";
 "Source address (.js/.py/.jar)" = "漫畫源網址（.js/.py/.jar）";
+"This comic file is no longer on this device. Add it again from its file or address." = "這個漫畫檔案已不在此裝置上。請從檔案或地址重新加入。";
+"This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB)." = "這不是漫畫檔案（ZIP、CBZ、RAR、CBR、7z、CB7 或 EPUB）。";
+"Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)" = "來源或漫畫檔案地址（.js/.py/.jar/.zip/.cbz/.epub）";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own." = "漫畫來源是 Venera 腳本（.js）、TVBox Python 蜘蛛（.py）、Tachiyomi/Mihon 擴充（.jar），或單個漫畫檔案（.zip、.cbz、.rar、.cbr、.7z、.cb7、.epub）。腳本讀取網站；網站內容歸其所有。";
 "Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon 擴充功能在映匣的外掛執行環境中運行，擴充功能裡的每個源都會單獨安裝。沒有 JAR 建置的擴充功能無法安裝。";
 "This Tachiyomi/Mihon extension has no sources Yingxia can run." = "這個 Tachiyomi/Mihon 擴充功能裡沒有映匣能運行的源。";
 "This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "這是 Tachiyomi/Mihon 擴充功能包（APK）。映匣安裝的是擴充功能的 JAR 建置；請加入它的倉庫並從那裡安裝，或貼上 JAR 位址。";

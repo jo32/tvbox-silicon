@@ -1723,6 +1723,10 @@
 "Chapter %@" = "Chapter %@";
 "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own." = "Comic sources are Venera scripts (.js), TVBox Python spiders (.py) or Tachiyomi/Mihon extensions (.jar). Each one reads a website; the website's content is its own.";
 "Source address (.js/.py/.jar)" = "Source address (.js/.py/.jar)";
+"This comic file is no longer on this device. Add it again from its file or address." = "This comic file is no longer on this device. Add it again from its file or address.";
+"This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB)." = "This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB).";
+"Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)" = "Source or comic file address (.js/.py/.jar/.zip/.cbz/.epub)";
+"Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own." = "Comic sources are Venera scripts (.js), TVBox Python spiders (.py), Tachiyomi/Mihon extensions (.jar) or one comic file (.zip, .cbz, .rar, .cbr, .7z, .cb7, .epub). A script reads a website; the website's content is its own.";
 "Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed." = "Tachiyomi/Mihon extensions run in Yingxia's plugin runtime; each source inside one installs as its own entry. An extension with no JAR build cannot be installed.";
 "This Tachiyomi/Mihon extension has no sources Yingxia can run." = "This Tachiyomi/Mihon extension has no sources Yingxia can run.";
 "This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address." = "This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address.";
