@@ -388,7 +388,10 @@ struct MusicPlaylistImportView: View {
                                 #else
                                 .font(.callout.monospaced().weight(.semibold))
                                 #endif
-                                .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                #if !os(tvOS)
+                                .textSelection(.enabled)
+                                #endif
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Text(L10n.text("Scan the code with your phone's camera, or open the address in a browser on a device on the same network."))
                             .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
