@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.60",
+          "buildVersion": "99",
+          "date": "2026-12-22",
+          "localizedDescription": "• 助手可以管理漫画、小说和音乐源\n• 所有源按计划更新，并说明哪些失败\n• 全新换源面板，作品可自定搜索\n• “现在观看”可加分类栏目，历史记录随你掌控\n• 字幕优先级、隐藏极速线路，播放中直接选季\n• 检测直播源，记住能播的线路\n• 网盘漫画库与新章节角标\n• 按网络设置音质、歌词模糊与播客新集提醒\n• 小说：更易唤出菜单，阅读进度不再倒退\n• 播放及其他修复\n\n• The Assistant Manages Comic, Book and Music Sources\n• Every Source Updates on Schedule, and Says What Failed\n• A New Change Source and Your Own Title Search\n• Category Rows on Watch Now, and History Your Way\n• Subtitle Priority, Hide Fast Lines and Seasons in the Player\n• Check Live Sources and Remembered Lines\n• Cloud Comic Libraries and New-Chapter Badges\n• Audio Quality per Network, Lyrics Blur and Podcast Alerts\n• Novels: An Easier Menu and a Reading Place That Stays\n• Playback and Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.60/Yingxia-1.8.60-ios.ipa",
+          "size": 259445364,
+          "sha256": "fe8e97f8e451f28bacf790d620559f810032136c19d944771072e2eeed0c5911",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.59",
           "buildVersion": "98",
           "date": "2026-12-21",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.56/Yingxia-1.8.56-ios.ipa",
           "size": 250201118,
           "sha256": "f459d8e5569e732cd3229f69573d9c556f4ce6c0214cb86bea66d11f20e6ba7e",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.55",
-          "buildVersion": "94",
-          "date": "2026-12-18",
-          "localizedDescription": "• 把设置一键搬到 Apple TV\n• 用拼音查找点播源\n• 收藏：搜索、排序、置顶和收藏夹\n• Emby 和 Jellyfin 媒体库\n• “网盘文件”支持阿里云盘和迅雷\n• 已看剧集标记和按画质排序\n• 预缓冲和网速显示\n• 直播：合并频道和检测线路\n• 翻译内嵌字幕和简介\n• 歌手页面和歌曲缓存\n• 书架和朗读\n• 离线缓存和快捷指令\n• 其他修复\n\n• Copy Your Setup to Apple TV\n• Find Sources by Pinyin\n• Favorites: Search, Sort, Pins and Folders\n• Emby and Jellyfin Libraries\n• Aliyun Drive and Xunlei in Cloud Files\n• Watched Episodes and Sort by Quality\n• Buffer Ahead and Network Speed\n• Live TV: Merge Channels and Check Lines\n• Translate Built-in Subtitles and Synopses\n• Artist Pages and Song Cache\n• Bookshelf and Read Aloud\n• Offline Cache and Shortcuts\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.55/Yingxia-1.8.55-ios.ipa",
-          "size": 249832869,
-          "sha256": "d546e34a69671771d9d2c9a7dfa07a4739c63f2eb956c6f8428898779f77b4ae",
           "minOSVersion": "17.0"
         }
       ],
