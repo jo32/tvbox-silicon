@@ -108,7 +108,19 @@ public struct Profile: Codable, Hashable, Identifiable, Sendable {
         EpisodeSkipSettings.keep(in: nil, for: defaults(for: profile))
         defaults(for: profile).removePersistentDomain(forName: suitePrefix + profile.id)
         suites[profile.id] = nil
-        if let folder = folder(for: profile) { try? FileManager.default.removeItem(at: folder) }
+        if let folder = folder(for: profile) {
+            // The profile's Komga accounts live in the Keychain, not its folder, so
+            // they are taken out by name before the folder naming them goes.
+            let manga = folder.appending(path: "Manga", directoryHint: .isDirectory)
+            for source in MangaSources.savedSources(in: manga) where source.isKomga {
+                if let address = source.origin {
+                    KomgaAccounts.remove(KomgaSource.credentialKey(scope: profile.id, address: address))
+                }
+            }
+            // Kept cover headers naming that profile go too, pending ones included.
+            Task { await MangaImages.shared.forgetThumbnailRequests() }
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 
     /// Whether a profile other than `profile` lists this subscription address: an imported file's copy is shared by

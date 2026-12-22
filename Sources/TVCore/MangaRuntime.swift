@@ -127,6 +127,19 @@ public actor MangaRuntime {
 
     private func isTachiyomi(_ key: String) -> Bool { sources.installed(key)?.isTachiyomi == true }
 
+    nonisolated private func isKomga(_ key: String) -> Bool { MangaSources.shared.installed(key)?.isKomga == true }
+
+    /// A Komga source's description, with its libraries as categories when the server
+    /// answers; a server that doesn't still describes itself, and its explore page
+    /// carries the failure instead of the settings page failing to load.
+    private func komgaInfo(_ key: String) async throws -> MangaSourceInfo {
+        guard let installed = MangaSources.shared.installed(key) else {
+            throw TVError.unsupported(L10n.text("This comic source is no longer installed."))
+        }
+        let libraries = (try? await KomgaSource.libraries(try KomgaSource.server(for: key))) ?? []
+        return KomgaSource.sourceInfo(installed, libraries: libraries)
+    }
+
     /// A Tachiyomi source's mapped `info`, asking the extension once per archive revision.
     /// Settings the viewer saved are written back, in case the extension's own preferences
     /// (kept in its profile) were lost with a cache purge.
@@ -191,6 +204,7 @@ public actor MangaRuntime {
     public func info(_ key: String) async throws -> MangaSourceInfo {
         if isPython(key) { return try await pythonHome(key).info }
         if isTachiyomi(key) { return try await tachiyomiInfo(key).sourceInfo }
+        if isKomga(key) { return try await komgaInfo(key) }
         return try await session(key).info
     }
 
@@ -274,6 +288,14 @@ public actor MangaRuntime {
         await forgetKept(key)
     }
 
+    /// Drops what Komga servers answered, when another profile opens: its account is
+    /// its own, so the last profile's series and pages are not this one's to read.
+    public func forgetKomga() {
+        pageLists = pageLists.filter { !$0.key.hasPrefix("komga-") }
+        detailsKept = detailsKept.filter { !$0.key.hasPrefix("komga-") }
+        exploreKept = exploreKept.filter { !$0.key.hasPrefix("komga-") }
+    }
+
     func session(_ key: String) async throws -> Session {
         guard let installed = sources.installed(key) else { throw TVError.unsupported(L10n.text("This comic source is no longer installed.")) }
         // A Python spider has no QuickJS session; the typed calls above answer for it, and
@@ -285,6 +307,10 @@ public actor MangaRuntime {
         // A Tachiyomi source runs in the JVM, never as a script: its archive read as code
         // would only fail as gibberish.
         guard !installed.isTachiyomi else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
+        // A Komga source is a server, not a script: the typed calls answer for it.
+        guard !installed.isKomga else {
+            throw TVError.unsupported(L10n.text("This comic source does not offer that."))
+        }
         if let session = sessions[key], session.revision == installed.revision { shelf.touch(key); return session }
         if let task = starting[key] { return try await task.value }
         sessions.removeValue(forKey: key)?.script.close()
@@ -370,7 +396,7 @@ public actor MangaRuntime {
 
     /// Calls the source's function at `path` with JSON-able arguments.
     public func call(_ key: String, _ path: String, _ arguments: [Any?], seconds: Double = 60) async throws -> Any? {
-        guard !isTachiyomi(key) else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
+        guard !isTachiyomi(key), !isKomga(key) else { throw TVError.unsupported(L10n.text("This comic source does not offer that.")) }
         shelf.hold(key)
         defer { letGo(key) }
         let session = try await session(key)
@@ -447,6 +473,12 @@ extension MangaRuntime {
             let value = try await TachiyomiHost.request(key: key, params: ["op": "explore", "kind": kinds[index], "page": "\(number)"])
             return ([], TachiyomiSource.page(value, source: key, requested: number))
         }
+        if isKomga(key) {
+            guard index == 0 else { return ([], MangaPage(comics: [], next: nil)) }
+            var number = 1
+            if case .page(let value) = cursor { number = value }
+            return ([], try await KomgaSource.series(try KomgaSource.server(for: key), source: key, page: number))
+        }
         let info = try await info(key)
         guard info.explore.indices.contains(index) else { return ([], MangaPage(comics: [], next: nil)) }
         let page = info.explore[index]
@@ -515,6 +547,12 @@ extension MangaRuntime {
                 "filters": TachiyomiSource.filterStates(info, picks: options)])
             return TachiyomiSource.page(value, source: key, requested: number)
         }
+        if isKomga(key) {
+            var number = 1
+            if case .page(let value) = cursor { number = value }
+            return try await KomgaSource.series(try KomgaSource.server(for: key), source: key,
+                                                search: keyword, page: number)
+        }
         let info = try await info(key)
         guard info.canSearch else { return MangaPage(comics: [], next: nil) }
         return try await list(key, info.searchPaged ? "search.load" : "search.loadNext", cursor: cursor, paged: info.searchPaged) { [keyword, options.map { value -> Any in value ?? NSNull() }] + $0 }
@@ -548,6 +586,13 @@ extension MangaRuntime {
                 "filters": TachiyomiSource.filterStates(info, picks: options.map(Optional.some))])
             return TachiyomiSource.page(value, source: key, requested: number)
         }
+        if isKomga(key) {
+            // A category is one of the server's libraries, named by its id.
+            var number = 1
+            if case .page(let value) = cursor { number = value }
+            return try await KomgaSource.series(try KomgaSource.server(for: key), source: key,
+                                                library: param, page: number)
+        }
         return try await list(key, "categoryComics.load", cursor: cursor, paged: true) { [name, param ?? NSNull(), options] + $0 }
     }
 
@@ -563,6 +608,7 @@ extension MangaRuntime {
         // A Python spider has no ranking; its info offers none, so this is not reached for one.
         if isPython(key) { return MangaPage(comics: [], next: nil) }
         if isTachiyomi(key) { return MangaPage(comics: [], next: nil) }
+        if isKomga(key) { return MangaPage(comics: [], next: nil) }
         return try await list(key, "categoryComics.ranking.load", cursor: cursor, paged: true) { [option] + $0 }
     }
 
@@ -597,6 +643,8 @@ extension MangaRuntime {
         let details: MangaDetails
         if isPython(key) {
             details = try ComicPythonSource.details(try await pythonRequest(key, params: ["ids": id]), id: id, source: key)
+        } else if isKomga(key) {
+            details = try await KomgaSource.details(try KomgaSource.server(for: key), id: id, source: key)
         } else if isTachiyomi(key) {
             let parts = TachiyomiSource.identityParts(id)
             var params = ["op": "details", "id": id, "url": parts.url]
@@ -638,6 +686,10 @@ extension MangaRuntime {
             let parts = chapter.map(ComicPythonSource.chapterParts) ?? (flag: "", value: comic)
             let value = try await pythonRequest(key, params: ["flag": parts.flag, "play": parts.value])
             images = ComicPythonSource.pics(value)
+        } else if isKomga(key) {
+            // A chapter is a book; a one-shot series' only book is its chapter too.
+            guard let chapter else { throw TVError.unsupported(L10n.text("This chapter has no pages.")) }
+            images = try await KomgaSource.pages(try KomgaSource.server(for: key), book: chapter)
         } else if isTachiyomi(key) {
             // A one-shot comic reads its own address as the chapter.
             let parts = TachiyomiSource.identityParts(chapter ?? comic)
@@ -682,15 +734,22 @@ extension MangaRuntime {
         pagesFlights.invalidate(request: id)
     }
 
+    /// Where reading stopped, for a source that keeps it on its server (Komga): the
+    /// reader's page is reported back, once per page. Other sources keep nothing here.
+    nonisolated public func reportProgress(_ key: String, chapter: String?, page: Int, pageCount: Int) {
+        guard isKomga(key), let chapter, !chapter.isEmpty else { return }
+        Task { await KomgaProgress.shared.report(source: key, book: chapter, page: page, pageCount: pageCount) }
+    }
+
     public func signIn(_ key: String, account: String, password: String) async throws {
-        guard !isTachiyomi(key) else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
+        guard !isTachiyomi(key), !isKomga(key) else { throw TVError.unsupported(L10n.text("This comic source does not offer that.")) }
         _ = try await call(key, "account.login", [account, password])
         sourceData.set(key, "account", [account, password])
         await forgetKept(key)
     }
 
     public func signIn(_ key: String, cookies: [String]) async throws {
-        guard !isTachiyomi(key) else { throw TVError.unsupported("A Tachiyomi source does not run as a script.") }
+        guard !isTachiyomi(key), !isKomga(key) else { throw TVError.unsupported(L10n.text("This comic source does not offer that.")) }
         let valid = try await call(key, "account.loginWithCookies.validate", [cookies]) as? Bool ?? false
         guard valid else { throw TVError.unsupported(L10n.text("The source did not accept these cookies.")) }
         sourceData.set(key, "account", "ok")
@@ -698,14 +757,14 @@ extension MangaRuntime {
     }
 
     public func signOut(_ key: String) async {
-        guard !isTachiyomi(key) else { return }
+        guard !isTachiyomi(key), !isKomga(key) else { return }
         _ = try? await call(key, "account.logout", [])
         sourceData.set(key, "account", nil)
         await forgetKept(key)
     }
 
     public func runSettingCallback(_ key: String, setting: String) async throws {
-        guard !isTachiyomi(key) else { return }
+        guard !isTachiyomi(key), !isKomga(key) else { return }
         _ = try await call(key, "settings.\(setting).callback", [])
         await forgetKept(key)
     }
@@ -720,6 +779,18 @@ extension MangaRuntime {
         var seen = Set<String>()
         let urls = urls.filter { !$0.isEmpty && seen.insert($0).inserted }
         guard !urls.isEmpty else { return [:] }
+        if isKomga(key) {
+            // Covers sit behind the server's account, as its pages do — but the account
+            // goes only to the server's own origin, so a cover address anywhere else
+            // is answered with no headers and loads (or not) on its own. Every cover
+            // is answered for, so an empty set is a kept answer, not a failed ask.
+            guard let server = try? KomgaSource.server(for: key) else { return [:] }
+            var out: [String: (url: String, headers: [String: String], needsConfig: Bool)] = [:]
+            for url in urls {
+                out[url] = (url, URL(string: url).map { server.headers(for: $0) } ?? [:], false)
+            }
+            return out
+        }
         // A Python spider's covers load as they come, through its proxy when it made them so.
         if isPython(key) {
             var out: [String: (url: String, headers: [String: String], needsConfig: Bool)] = [:]
@@ -775,6 +846,17 @@ extension MangaRuntime {
             return ImageConfig(id: 0, request: MangaHTTP.Request(url: target), onResponse: false,
                                modifyImage: false, onLoadFailed: false)
         }
+        if isKomga(key) {
+            guard let target = URL(string: url) else {
+                throw TVError.unsupported(L10n.text("The page address is invalid."))
+            }
+            var request = MangaHTTP.Request(url: target)
+            // The account only on the server's own origin; a page address anywhere
+            // else loads without it. Cookies stay out of it either way.
+            request.headers = try KomgaSource.server(for: key).headers(for: target)
+            request.isolatedCookies = true
+            return ImageConfig(id: 0, request: request, onResponse: false, modifyImage: false, onLoadFailed: false)
+        }
         if isTachiyomi(key) {
             guard let target = URL(string: url) ?? url.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)) else {
                 throw TVError.unsupported(L10n.text("The page address is invalid."))
@@ -801,13 +883,13 @@ extension MangaRuntime {
     }
 
     func transformResponse(_ key: String, config: Int, data: Data) async throws -> Data {
-        guard !isTachiyomi(key) else { return data }
+        guard !isTachiyomi(key), !isKomga(key) else { return data }
         let value = try await raw(key, "__venera.onResponse(\(config), \(Self.json(data.base64EncodedString())))", seconds: 60)
         return Data(base64Encoded: MangaValue.string(value) ?? "") ?? data
     }
 
     func retryRequest(_ key: String, config: Int) async -> MangaHTTP.Request? {
-        guard !isTachiyomi(key) else { return nil }
+        guard !isTachiyomi(key), !isKomga(key) else { return nil }
         guard let value = try? await raw(key, "__venera.onLoadFailed(\(config))") as? [String: Any],
               let address = MangaValue.string(value["url"]), let url = URL(string: address) else { return nil }
         var request = MangaHTTP.Request(url: url)
@@ -817,7 +899,7 @@ extension MangaRuntime {
 
     /// Runs the config's modifyImage script on the decoded page.
     func modify(_ key: String, config: Int, image: CGImage) async throws -> CGImage {
-        guard !isTachiyomi(key) else { return image }
+        guard !isTachiyomi(key), !isKomga(key) else { return image }
         shelf.hold(key)
         defer { letGo(key) }
         return try await modify(in: session(key), config: config, image: image)
@@ -847,7 +929,7 @@ extension MangaRuntime {
     /// Lets go of what `imageConfig` held. A runtime that closed since (reset) took its configs with it: none starts
     /// just to release one.
     func release(_ key: String, config: Int) async {
-        guard !isTachiyomi(key) else { return }
+        guard !isTachiyomi(key), !isKomga(key) else { return }
         defer { letGo(key) }
         guard let session = sessions[key] else { return }
         _ = try? await Self.call(session.script, "__venera.release(\(config))", seconds: 5)
