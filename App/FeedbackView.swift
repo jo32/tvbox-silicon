@@ -146,7 +146,7 @@ struct FeedbackView: View {
             }
             if !history.isEmpty {
                 TVSettingsSection(title: L10n.text("Your Feedback"), footer: [detailsNote, latestReply].compactMap { $0 }.joined(separator: "\n\n")) {
-                    ForEach(history.prefix(Feedback.checked)) { item in
+                    ForEach(history) { item in
                         let status = statuses[item.number]
                         let unread = (status?.replies.count ?? 0) > item.seen
                         let tag = MemberTag.Kind(tier: status?.tier ?? item.tier)
@@ -922,7 +922,7 @@ private struct FeedbackHistory: View {
             }
             .padding(.horizontal, 4)
             VStack(spacing: 0) {
-                ForEach(history.prefix(Feedback.checked)) { item in
+                ForEach(history) { item in
                     if item.id != history.first?.id { Divider().padding(.leading, compact ? 12 : 14) }
                     row(item)
                 }
