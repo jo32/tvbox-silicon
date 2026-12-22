@@ -125,8 +125,8 @@ actor Pan115Files {
             lastStart = .now
             do {
                 return try await attemptCall(url, form: form)
-            } catch TVError.http(405) where attempt == 0 {
-                try await wait(3)
+            } catch TVError.http(405) {
+                if attempt == 0 { try await wait(3) }
             }
         }
         throw TVError.unsupported(L10n.text("%@ is rate-limiting requests (HTTP 405). Wait a while and try again.", name))

@@ -137,6 +137,10 @@ import Testing
     #expect(chinese.key == ComicPythonSource.identity(code: spider.replacingOccurrences(of: "SM涩漫", with: "涩漫") + "\n# v2", origin: nil).key)
     #expect(chinese.key != ComicPythonSource.identity(code: spider.replacingOccurrences(of: "SM涩漫", with: "漫画"), origin: nil).key)
 
+    // Installed before names carried a digest: a new version goes on under the key it has.
+    #expect(ComicPythonSource.isEarlierKey("SM", of: "SM涩漫") && ComicPythonSource.isEarlierKey("py_0123456789abcdef", of: "涩漫"))
+    #expect(!ComicPythonSource.isEarlierKey("Other", of: "SM涩漫"))
+
     // Neither: a digest of the script, stable across reinstalls of the same code.
     let anonymous = ComicPythonSource.identity(code: "class Spider: pass", origin: nil)
     #expect(anonymous.key.hasPrefix("py_"))

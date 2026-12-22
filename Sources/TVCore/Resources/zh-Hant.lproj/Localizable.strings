@@ -4791,5 +4791,7 @@
 "Increase" = "增大";
 "Select a color to change it. Press and hold one to remove it." = "選擇一個顏色可更換它，按住可刪除。";
 "Light Theme" = "淺色主題";
-"This folder holds more than %lld folders, so its chapters can't all be listed. Open a subfolder of it instead." = "這個資料夾裡有超過 %lld 個資料夾，無法列出全部章節。請改為開啟它的子資料夾。";
-"The folder \"%@\" couldn't be read, so its chapters would be missing. Try again." = "資料夾「%@」無法讀取，其中的章節會缺失。請重試。";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "你的意見會作為公開問題發佈在映匣的 GitHub 頁面上，並附帶 App 與系統版本、裝置型號和語言。請勿填寫帳號或密碼。";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "這則意見回饋還會一併傳送「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」。";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送診斷日誌（僅開發者可見）。如果不想傳送，請在傳送前關閉「附帶診斷日誌」。";
+"Recent Subscriptions" = "最近使用的訂閱";

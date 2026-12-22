@@ -75,6 +75,16 @@ import Testing
         #expect(Pan115Stub.calls.count == 2 && waits.all == [3])
     }
 
+    @Test func aListingStillRefusedSaysItIsTheRateLimit() async throws {
+        Pan115Stub.reset()
+        let drive = Pan115Files(session: Pan115Stub.session, account: { "UID=limited; CID=c; SEID=s" }, wait: { _ in })
+        do {
+            _ = try await drive.list("0")
+            Issue.record("a listing refused twice went through")
+        } catch { #expect(error.localizedDescription.contains("405") && error.localizedDescription.contains(L10n.text("115 Cloud"))) }
+        #expect(Pan115Stub.calls.count == 2)
+    }
+
     @Test func concurrentListingsArePacedApart() async throws {
         Pan115Stub.reset()
         let waits = Waits()
@@ -147,7 +157,7 @@ final class Pan115Stub: URLProtocol, @unchecked Sendable {
         let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
         let answer: [String: Any]
         var status = 200
-        if cookie.hasPrefix("UID=busy"), Self.calls.count == 1 {
+        if cookie.hasPrefix("UID=limited") || cookie.hasPrefix("UID=busy") && Self.calls.count == 1 {
             // The rate limit: no JSON worth reading, just the status.
             status = 405
             answer = [:]

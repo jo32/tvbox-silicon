@@ -581,7 +581,8 @@ struct SourcesLibraryView: View {
 
     private func shelfHeader(off: Int, seeAll: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Text(L10n.text("Subscriptions")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
+            // The shelf goes by what was used last, not by the order set in See All (#8627).
+            Text(L10n.text(store.subscriptions.isEmpty ? "Subscriptions" : "Recent Subscriptions")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if off > 0 {
                 // The subscriptions the viewer switched off, gathered to turn back on (#6443).

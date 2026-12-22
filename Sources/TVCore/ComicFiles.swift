@@ -70,7 +70,7 @@ public enum ComicFiles {
     /// Folders looked into for volumes when a folder opens, at most, and how deep. The folder count is bounded so
     /// opening a whole library as one comic can't list without end, but high enough for a long series whose chapters
     /// are folders: at 80, every chapter past the 79th silently never existed.
-    static let folderLimit = 2000, depthLimit = 4
+    static let folderLimit = 1000, depthLimit = 4
 
     // MARK: Comics
 
@@ -147,9 +147,11 @@ public enum ComicFiles {
     static func volumes(_ location: ComicLocation) async throws -> [(volume: ComicVolume, title: String)] {
         if let kept = await ComicMemo.shared.volumes(location.key) { return kept }
         var found: [(volume: ComicVolume, path: [String])] = []
+        var complete = true
         if location.isFolder && location.inner.isEmpty {
             var budget = folderLimit
-            try await walk(folder: location, path: [], depth: 0, budget: &budget, into: &found)
+            try await walk(folder: location, path: [], depth: 0, budget: &budget, complete: &complete, into: &found)
+            if !complete { Diagnostics.shared.record(.warning, "comics", "folder read in part: volumes=\(found.count)") }
         } else {
             try await walk(archive: location, path: [], depth: 0, into: &found)
         }
@@ -162,7 +164,7 @@ public enum ComicFiles {
             let parts = Array(item.path.dropFirst(cut))
             return (volume: item.volume, title: parts.isEmpty ? rootTitle : parts.joined(separator: " / "))
         }
-        await ComicMemo.shared.keep(volumes: titled, for: location.key)
+        if complete { await ComicMemo.shared.keep(volumes: titled, for: location.key) }
         return titled
     }
 
@@ -197,7 +199,7 @@ public enum ComicFiles {
     }
 
     /// A drive folder's volumes: its own pictures, then its subfolders' and archives' in name order.
-    private static func walk(folder location: ComicLocation, path: [String], depth: Int, budget: inout Int,
+    private static func walk(folder location: ComicLocation, path: [String], depth: Int, budget: inout Int, complete: inout Bool,
                              into found: inout [(volume: ComicVolume, path: [String])]) async throws {
         guard let drive = CloudFiles.drive(key: location.drive) else { throw TVError.unsupported(L10n.text("This file's drive is no longer in Cloud Files.")) }
         budget -= 1
@@ -207,18 +209,16 @@ public enum ComicFiles {
         }
         for file in files {
             if file.isFolder, depth + 1 < depthLimit {
-                // Past the limit, or a subfolder that won't list, the chapters would be silently incomplete, and the
-                // partial list would then be kept for ten minutes as if whole. Fail visibly instead: nothing is
-                // kept, and opening the comic again retries.
-                guard budget > 0 else {
-                    throw TVError.unsupported(L10n.text("This folder holds more than %lld folders, so its chapters can't all be listed. Open a subfolder of it instead.", folderLimit))
-                }
+                // Past the limit, or a subfolder that won't list: what can be read is shown, but the list isn't kept
+                // as if it were whole, so opening the comic again looks for the rest.
+                guard budget > 0 else { complete = false; continue }
                 let inner = ComicLocation(drive: location.drive, id: file.id, name: file.name, isFolder: true)
                 do {
-                    try await walk(folder: inner, path: path + [file.name], depth: depth + 1, budget: &budget, into: &found)
+                    try await walk(folder: inner, path: path + [file.name], depth: depth + 1, budget: &budget, complete: &complete, into: &found)
                 } catch {
-                    if error is CancellationError || error is TVError { throw error }
-                    throw TVError.unsupported(L10n.text("The folder \"%@\" couldn't be read, so its chapters would be missing. Try again.", file.name))
+                    try Task.checkCancellation()
+                    complete = false
+                    Diagnostics.shared.record(.warning, "comics", "subfolder skipped: \(error.localizedDescription)")
                 }
             } else if !file.isFolder, ComicNames.isArchive(file.name) {
                 let archive = ComicLocation(drive: location.drive, id: file.id, name: file.name, isFolder: false)

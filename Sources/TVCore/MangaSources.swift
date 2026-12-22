@@ -507,7 +507,10 @@ public final class MangaSources: @unchecked Sendable {
             }
             let identity = ComicPythonSource.identity(code: code, origin: named)
             let listed = entry?.key.flatMap { $0.isEmpty || $0.contains("/") || $0 == "." || $0 == ".." ? nil : $0 }
-            described = (current?.key ?? listed ?? identity.key,
+            let earlier = lock.withLock {
+                list.first { $0.isPython && $0.name == identity.name && ComicPythonSource.isEarlierKey($0.key, of: identity.name) }?.key
+            }
+            described = (current?.key ?? listed ?? earlier ?? identity.key,
                          entry.flatMap { $0.name.isEmpty ? nil : $0.name } ?? identity.name,
                          entry?.version ?? current?.version ?? "")
         } else {

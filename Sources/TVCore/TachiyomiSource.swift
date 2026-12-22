@@ -237,18 +237,12 @@ enum TachiyomiSource {
     }
 
     /// A chapter's page image addresses. A page the source has not resolved yet answers its
-    /// page address in `url` and no `imageUrl`; that address is not an image. Dropping such a
-    /// page silently would shift every later page number (and the reading progress kept by
-    /// page), and the shortened list would then be kept for 30 minutes, so an unresolved page
-    /// fails the chapter instead: the reader shows why, and a retry asks the source again.
-    static func pages(_ value: [String: Any]) throws -> [String] {
+    /// page address in `url` and no `imageUrl`; that address is not an image, so it is left out, and
+    /// counted in `unresolved`: the pages after it move up, so such a list is never kept (`MangaRuntime.pages`).
+    static func pages(_ value: [String: Any]) -> (images: [String], unresolved: Int) {
         let pages = value["pages"] as? [[String: Any]] ?? []
-        let images = pages.map { MangaValue.string($0["imageUrl"]) ?? "" }
-        let unresolved = images.filter(\.isEmpty).count
-        guard unresolved == 0 else {
-            throw TVError.unsupported(L10n.text("The source left %lld of %lld pages unresolved. Try again.", Int64(unresolved), Int64(pages.count)))
-        }
-        return images
+        let images = pages.compactMap { page in MangaValue.string(page["imageUrl"]).flatMap { $0.isEmpty ? nil : $0 } }
+        return (images, pages.count - images.count)
     }
 
     /// The headers the source asks for an image address.

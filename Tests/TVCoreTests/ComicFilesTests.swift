@@ -268,7 +268,7 @@ struct ComicFilesTests {
 
     /// A folder comic whose chapters are subfolders: past the old 80-folder budget every later chapter silently
     /// never existed, and a subfolder that wouldn't list was silently dropped from the chapters.
-    @Test func aFolderComicKeepsChaptersPastEightyAndReportsUnreadableOnes() async throws {
+    @Test func aFolderComicKeepsChaptersPastEightyAndRetriesUnreadableOnes() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "comic-folder-" + UUID().uuidString)
         for number in 1...120 {
             let chapter = root.appending(path: "第\(number)话")
@@ -284,10 +284,13 @@ struct ComicFilesTests {
         let location = ComicLocation(drive: "local." + folder.id, id: "/", name: root.lastPathComponent, isFolder: true)
         let volumes = try await ComicFiles.volumes(location)
         #expect(volumes.count == 120 && volumes.first?.title == "第1话" && volumes.last?.title == "第120话")
-        // An unreadable chapter folder fails the listing visibly instead of vanishing from it. The kept list is
-        // dropped first, as it is when the ten minutes pass.
+        // An unreadable chapter folder leaves the others readable, and the short list isn't kept: once the folder reads
+        // again, so does its chapter.
         await ComicMemo.shared.reset()
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: root.appending(path: "第2话").path)
-        await #expect(throws: TVError.self) { try await ComicFiles.volumes(location) }
+        let second = root.appending(path: "第2话").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: second)
+        #expect(try await ComicFiles.volumes(location).count == 119)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: second)
+        #expect(try await ComicFiles.volumes(location).count == 120)
     }
 }

@@ -44,12 +44,10 @@ public actor WebDAV {
         return status == 207 ? server : nil
     }
 
-    /// Certificate failures, including -1200 (`secureConnectionFailed`), which is all some
-    /// self-signed or otherwise untrusted setups surface as. Every entry point names these the
-    /// same way, not only `probe`: a saved share whose certificate stops being trusted otherwise
-    /// fails listing with a generic SSL error that points nowhere.
+    /// Every entry point names these the same way, not only `probe`: a saved share whose certificate stops being trusted
+    /// otherwise fails listing with a generic SSL error that points nowhere. -1200 (`secureConnectionFailed`) isn't one:
+    /// a dropped or intercepted connection gives it too, with a perfectly good certificate.
     private static let certificateFailures: Set<URLError.Code> = [
-        .secureConnectionFailed,
         .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate, .serverCertificateNotYetValid,
     ]
 

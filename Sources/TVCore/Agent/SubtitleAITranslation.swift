@@ -590,10 +590,11 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
     private func apply(_ answers: [(number: Int, text: String)], to batch: [SubtitleDocument.Cue]) -> Int {
         var count = 0
         for answer in answers where batch.indices.contains(answer.number - 1) {
-            // A line copied back as it was is not a translation: remembering it marked the line done, so it
-            // was never asked again and its bubble stayed blank. Left unremembered, it is retried like a
-            // line the model left out (names and numbers simply show as they are either way).
-            guard answer.text != batch[answer.number - 1].text.trimmingCharacters(in: .whitespacesAndNewlines) else { continue }
+            // A line copied back as it was is asked again once, like one the model left out. A short one is taken as it
+            // is: a name, a sound or a number, which the instructions say to copy, and which nearly every batch has.
+            let original = batch[answer.number - 1].text
+            guard answer.text != original.trimmingCharacters(in: .whitespacesAndNewlines) || answer.text.count <= 12
+                    || missed[original, default: 0] > 0 else { continue }
             memory.remember(answer.text, for: batch[answer.number - 1].text, into: memoryKey)
             count += 1
         }

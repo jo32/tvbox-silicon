@@ -196,7 +196,7 @@ public actor WebDAVBackupClient {
             Diagnostics.shared.record(.warning, "backup", "webdav request failed code=\(error.code.rawValue)")
             switch error.code {
             case .userAuthenticationRequired, .userCancelledAuthentication: throw WebDAVBackupError.unauthorized
-            case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate, .serverCertificateNotYetValid:
+            case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate, .serverCertificateNotYetValid:
                 throw WebDAVBackupError.untrusted(host)
             case .cancelled: throw CancellationError()
             default: throw WebDAVBackupError.unreachable(host)

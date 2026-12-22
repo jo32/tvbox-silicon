@@ -46,6 +46,13 @@ enum ComicPythonSource {
         return (prefix + "_" + digest, named)
     }
 
+    /// Whether `key` is the one a spider named `name` was installed under before a lossy name carried its digest: a new
+    /// version of an installed source goes on under it, so its favorites keep pointing at it.
+    static func isEarlierKey(_ key: String, of name: String) -> Bool {
+        let cleaned = String(name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_" })
+        return cleaned.isEmpty ? key.hasPrefix("py_") : key == cleaned
+    }
+
     /// The string literal a spider's `getName` returns, when it returns one outright.
     private static func declaredName(_ code: String) -> String? {
         guard let start = code.range(of: "def getName") else { return nil }

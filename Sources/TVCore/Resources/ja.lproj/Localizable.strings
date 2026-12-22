@@ -4793,5 +4793,7 @@
 "Increase" = "大きく";
 "Select a color to change it. Press and hold one to remove it." = "色を選ぶと変更できます。長押しで削除します。";
 "Light Theme" = "ライトテーマ";
-"This folder holds more than %lld folders, so its chapters can't all be listed. Open a subfolder of it instead." = "このフォルダには %lld 個を超えるフォルダがあるため、すべての章を表示できません。サブフォルダを開いてください。";
-"The folder \"%@\" couldn't be read, so its chapters would be missing. Try again." = "フォルダ「%@」を読み取れなかったため、その章が欠けてしまいます。もう一度お試しください。";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "フィードバックは、App とシステムのバージョン、デバイスのモデル、言語とともに、映匣の GitHub ページで公開の Issue として掲載されます。アカウントやパスワードは書かないでください。";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "このフィードバックには、「添付情報」に表示される購読リストと最近の再生履歴も一緒に送信されます（公開される Issue に載ります）。送信したくない場合は、送信前に「添付情報」をオフにしてください。";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "このフィードバックには、診断ログ（開発者のみが見られます）も一緒に送信されます。送信したくない場合は、送信前に「診断ログを添付」をオフにしてください。";
+"Recent Subscriptions" = "最近使った配信設定";

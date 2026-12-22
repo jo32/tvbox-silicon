@@ -4793,5 +4793,7 @@
 "Increase" = "늘리기";
 "Select a color to change it. Press and hold one to remove it." = "색상을 선택하면 바꿀 수 있습니다. 길게 누르면 삭제됩니다.";
 "Light Theme" = "라이트 테마";
-"This folder holds more than %lld folders, so its chapters can't all be listed. Open a subfolder of it instead." = "이 폴더에는 폴더가 %lld개를 넘어 모든 회차를 나열할 수 없습니다. 대신 하위 폴더를 여세요.";
-"The folder \"%@\" couldn't be read, so its chapters would be missing. Try again." = "폴더 “%@”을(를) 읽을 수 없어 해당 회차가 누락됩니다. 다시 시도하세요.";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "피드백은 앱 및 시스템 버전, 기기 모델, 언어와 함께 Yingxia의 GitHub 페이지에 공개 이슈로 게시됩니다. 계정이나 암호는 포함하지 마세요.";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "이 피드백과 함께 ‘포함된 세부 정보’에 표시되는 구독 목록과 최근 재생 기록(공개 이슈에 나타남)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘포함된 세부 정보’를 끄세요.";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "이 피드백과 함께 진단 로그(개발자만 볼 수 있음)도 전송됩니다. 보내고 싶지 않다면 보내기 전에 ‘진단 로그 첨부’를 끄세요.";
+"Recent Subscriptions" = "최근 사용한 구독";
