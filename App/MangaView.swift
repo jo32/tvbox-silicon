@@ -642,7 +642,9 @@ struct MangaCategoryComicsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.headerSpacing) {
                 if let info {
-                    MangaOptionRows(options: info.categoryOptions, info: info, values: $values)
+                    // Only the options this category shows (`showWhen`/`notShowWhen`): the
+                    // rows and the values handed to `load` stay position for position.
+                    MangaOptionRows(options: info.visibleCategoryOptions(for: category), info: info, values: $values)
                     MangaComicGrid(load: { cursor in
                         try await MangaRuntime.shared.category(source, name: category, param: param, options: values, cursor: cursor)
                     }, id: ([source, category, param.map { "1" + $0 } ?? "0"] + values).map { "\($0.count):\($0)" }.joined(separator: "|"))
@@ -664,7 +666,7 @@ struct MangaCategoryComicsView: View {
         do { info = try await MangaRuntime.shared.info(source) }
         catch is CancellationError { return }
         catch { failure = error.mangaMessage }
-        if values.isEmpty, let info { values = MangaOptionRows.defaults(info.categoryOptions) }
+        if values.isEmpty, let info { values = MangaOptionRows.defaults(info.visibleCategoryOptions(for: category)) }
     }
 }
 

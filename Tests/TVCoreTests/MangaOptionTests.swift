@@ -21,3 +21,24 @@ import Testing
     #expect(MangaSourceInfo.Option.decodeMulti("[\"a\",\"b\"]") == ["a", "b"])
     #expect(MangaSourceInfo.Option.decodeMulti("not json") == [])
 }
+
+/// A category option may name the categories it belongs to (`showWhen`) or stays away
+/// from (`notShowWhen`): Venera drops the rest before showing rows and before handing
+/// `load` its options, so the visible list keeps script order with no gaps for a
+/// source reading values by position.
+@Test func mangaCategoryOptionVisibility() throws {
+    let info = try MangaSourceInfo(["key": "showwhentest", "name": "ShowWhen Test",
+                                    "categoryComics": ["optionList": [
+                                        ["label": "sort", "options": ["new-New", "hot-Hot"]],
+                                        ["label": "onlyA", "options": ["x-X"], "showWhen": ["A", "B"]],
+                                        ["label": "notA", "options": ["y-Y"], "notShowWhen": ["A"]],
+                                        ["label": "never", "options": ["z-Z"], "showWhen": [String]()],
+                                        ["label": "both", "options": ["w-W"], "showWhen": ["A"], "notShowWhen": ["A"]],
+                                    ]]])
+    #expect(info.categoryOptions.count == 5)
+    #expect(info.visibleCategoryOptions(for: "A").map(\.label) == ["sort", "onlyA"])
+    #expect(info.visibleCategoryOptions(for: "B").map(\.label) == ["sort", "onlyA", "notA"])
+    #expect(info.visibleCategoryOptions(for: "C").map(\.label) == ["sort", "notA"])
+    // The values `load` receives line up with the visible rows, position for position.
+    #expect(info.visibleCategoryOptions(for: "A").map(\.defaultOptionValue) == ["new", "x"])
+}

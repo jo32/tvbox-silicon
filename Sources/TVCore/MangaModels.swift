@@ -170,7 +170,20 @@ public struct MangaSourceInfo: Sendable {
         public var defaultValue: String?
         /// A multi-select's default picks, when the script gives them as a list or a JSON string.
         public var defaultValues: [String] = []
+        /// Category names this option is limited to (`showWhen`), or kept away from
+        /// (`notShowWhen`), as Venera's category page reads them. Nil when the script
+        /// declares neither; an empty `showWhen` shows for no category, as in Venera.
+        public var showWhen: [String]? = nil
+        public var notShowWhen: [String]? = nil
         public var isMultiSelect: Bool { type == "multi-select" }
+        /// Whether this option belongs on `category`'s page. Venera drops the ones that
+        /// do not before showing the rows and before handing `load` its options array,
+        /// so a source reading that array by position sees only the visible options.
+        public func shows(forCategory category: String) -> Bool {
+            if notShowWhen?.contains(category) == true { return false }
+            if let showWhen { return showWhen.contains(category) }
+            return true
+        }
         /// The value `load` receives before the viewer changes anything: a select's default (or first
         /// choice), or a multi-select's default picks as the JSON array string Venera passes.
         public var defaultOptionValue: String {
@@ -228,6 +241,12 @@ public struct MangaSourceInfo: Sendable {
     public var translation: [String: String]
 
     public func text(_ key: String) -> String { translation[key] ?? key }
+
+    /// The category options that belong on `category`'s page, in script order: the rows
+    /// to show and, position for position, the values `load` receives.
+    public func visibleCategoryOptions(for category: String) -> [Option] {
+        categoryOptions.filter { $0.shows(forCategory: category) }
+    }
 
     /// Built directly, for a source that is not a Venera script (`ComicPythonSource`, `TachiyomiSource`).
     init(name: String, key: String, version: String, explore: [ExplorePage] = [], categoryTitle: String? = nil,
@@ -297,8 +316,15 @@ public struct MangaSourceInfo: Sendable {
         (value as? [[String: Any]] ?? []).map { item in
             Option(type: MangaValue.string(item["type"]) ?? "select", label: MangaValue.string(item["label"]) ?? "",
                    choices: MangaValue.strings(item["options"]).map(choice), defaultValue: MangaValue.string(item["default"]),
-                   defaultValues: Self.defaultValues(item["default"]))
+                   defaultValues: Self.defaultValues(item["default"]),
+                   showWhen: Self.categoryList(item["showWhen"]), notShowWhen: Self.categoryList(item["notShowWhen"]))
         }.filter { !$0.choices.isEmpty }
+    }
+    /// A `showWhen`/`notShowWhen` category list, keeping "not declared" (nil) apart from
+    /// an empty list: Venera shows an empty `showWhen` for no category at all.
+    private static func categoryList(_ value: Any?) -> [String]? {
+        guard let value, !(value is NSNull) else { return nil }
+        return MangaValue.strings(value)
     }
     /// A multi-select default as scripts write it: a list of values, one value, or a JSON array string.
     private static func defaultValues(_ value: Any?) -> [String] {
