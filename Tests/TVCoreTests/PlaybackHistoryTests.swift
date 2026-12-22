@@ -299,6 +299,25 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(entry.resumePosition(for: twice[0], among: line + twice) == nil)
 }
 
+/// A drive line stopped at 761 s, the next line failed before it showed anything, and the third started at 0 (#8691).
+@Test func aLineThatNeverPlayedPassesItsStartOnToTheNextLine() {
+    let episodes = ["line", "other", "third"].flatMap { flag in
+        (1...2).map { Episode(id: "\(flag)-\($0)", name: "Episode \($0)", address: "\(flag)\($0)", flag: flag) }
+    }
+    func context(_ episode: Episode) -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "source", sourceName: "Movies",
+                               videoID: "series", videoName: "Series", episodeID: episode.id, episodeName: episode.name, episodeFlag: episode.flag)
+    }
+    let saved = PlaybackHistoryEntry(context: context(episodes[1]), position: 761, duration: 2742, updatedAt: .now)
+    func start(_ episode: Episode, after playing: Episode, startedAt: Double?) -> Double? {
+        PlaybackHistoryEntry.resumePosition(for: episode, among: episodes, after: context(playing), startedAt: startedAt, saved: saved)
+    }
+    #expect(start(episodes[3], after: episodes[1], startedAt: 620) == 761, "the position saved while it played counts")
+    #expect(start(episodes[5], after: episodes[3], startedAt: 761) == 761)
+    #expect(start(episodes[4], after: episodes[3], startedAt: 761) == nil, "another episode starts at 0")
+    #expect(start(episodes[5], after: episodes[3], startedAt: nil) == nil)
+}
+
 @Test func aMissingEpisodeIsNamedWithWhereItStopped() {
     let site = Site(key: "source", name: "Source", type: 1, api: "https://a.example/api", raw: [:])
     let video = Video(id: "v", name: "龙飞凤舞", year: "2014", episodes: [Episode(id: "0-12", name: "第012集", address: "a", flag: "line"),

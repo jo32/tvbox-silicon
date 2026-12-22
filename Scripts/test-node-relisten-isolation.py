@@ -51,6 +51,13 @@ exports.start = async () => {
   if (fs.existsSync(marker('exit-relisten'))) {
     parentPort.on('message', message => { if (message.relisten) process.exit(0); });
   }
+  if (fs.existsSync(marker('own-server'))) {
+    // Beside it, a server of the bundle's own that its play links name. The system takes the socket under Node.
+    const files = require('node:http').createServer((req, res) => res.end('file ' + ++calls));
+    await new Promise(resolve => files.listen(0, '127.0.0.1', resolve));
+    fs.writeFileSync(marker('own-port'), String(files.address().port));
+    fs.watch(marker('own-server'), () => files._handle?.close());
+  }
   if (fs.existsSync(marker('after-server'))) {
     await new Promise(resolve => setTimeout(resolve, 1800));
   }
@@ -159,6 +166,25 @@ class RelistenIsolationTests(unittest.TestCase):
         self.assertNotEqual(info['vod_name'], old_port)
         self.assertEqual(self.send({'relocate': 'http://127.0.0.1:%s/media' % old_port}),
                          {'result': 'http://127.0.0.1:%s/media' % info['vod_name']})
+
+    def test_a_server_the_bundle_opened_itself_listens_again_on_its_port(self):
+        source = self.bundle('files', 'own-server')
+        first = self.call(source)
+        link = 'http://127.0.0.1:%s/s/1.mkv' % (source / 'own-port').read_text()
+
+        def answer():
+            try:
+                with urllib.request.urlopen(link, timeout=1) as response:
+                    return response.read().decode()
+            except OSError:
+                return None
+        self.assertEqual(answer(), 'file 2')
+        for count in ('3', '5'):
+            (source / 'own-server').write_text(count)
+            self.wait(lambda: answer() is None)
+            self.wake()
+            self.wait(lambda: (answer() or '').startswith('file '))
+            self.assertEqual(self.call(source)['thread'], first['thread'])
 
     def test_repeated_recovery_keeps_live_state_and_current_port_mapping(self):
         source = self.bundle('repeated')
