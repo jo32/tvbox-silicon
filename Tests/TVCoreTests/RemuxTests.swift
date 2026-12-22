@@ -527,9 +527,10 @@ import VideoToolbox
     /// Dolby Vision 5 in an MKV that left out its configuration (one written from a transport stream, as these are, or by
     /// tools that don't know Dolby Vision) was copied as plain HEVC, and AVPlayer showed Dolby's IPT colours as YCbCr:
     /// green and purple. The fixtures are x265's 128x72 profile 5 picture, 3 frames at 59.94 fps, Dolby's metadata in
-    /// each: `-bare` with its colours unspecified, as Dolby's own files have them, `-ipt` naming IPT-C2, as x265 writes.
+    /// each: `-bare` with its colours unspecified, as Dolby's own files have them, `-ipt` naming IPT-C2, as x265 writes,
+    /// `-pq` tagged PQ and BT.2020 instead, as a remux that dropped the configuration and named HDR10 colours leaves it.
     @Test func dolbyVisionWithoutItsConfigurationKeepsItsColours() async throws {
-        for name in ["remux-dv5-bare.mkv", "remux-dv5-ipt.mkv"] {
+        for name in ["remux-dv5-bare.mkv", "remux-dv5-ipt.mkv", "remux-dv5-pq.mkv"] {
             let url = try await Remux.open(try Remux.fileSource(fixture(name)), subtitles: [], headers: [:], session: .shared, device: .init())
             defer { Remux.stop(url) }
             let master = String(decoding: try await fetch(url), as: UTF8.self)
