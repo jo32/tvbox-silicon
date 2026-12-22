@@ -1,9 +1,10 @@
 // One CatPawOpen bundle, in a worker thread of its own (main.mjs starts it). The worker has its own V8 heap with a
 // limit: a bundle that runs out of memory ends only this thread, where in the host's own isolate it aborted the app.
+import childProcess, { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { parentPort, workerData } from 'node:worker_threads';
 import { Readable } from 'node:stream';
 import { inspect } from 'node:util';
@@ -44,6 +45,24 @@ Readable.from = function (iterable, options) {
     }
     return originalReadableFrom.call(this, iterable, options);
 };
+// An app can't start processes on iOS or tvOS (Node calls both 'ios'). On tvOS libuv refuses before it sets up the process
+// handle, and Node then closes that handle, which aborts the whole app (uv_close, core.c:234) as soon as a bundle tries
+// (#8220). So Node never gets that far: the bundle sees the error it would get from a refused start.
+if (process.platform === 'ios') {
+    ChildProcess.prototype.spawn = ({ file }) => {
+        throw Object.assign(new Error(`spawn ${file} ENOSYS`), { errno: -78, code: 'ENOSYS', syscall: `spawn ${file}`, path: file });
+    };
+    // The synchronous starters never reach that prototype: they go straight to Node's internal binding, so a bundle
+    // probing with one of them would still abort the app on tvOS. Replace those exports too; syncing the builtin ESM
+    // exports makes a bundle's `import { spawnSync } from 'node:child_process'` see the replacement as well, where
+    // it would otherwise keep the original function.
+    for (const name of ['spawnSync', 'execSync', 'execFileSync']) {
+        childProcess[name] = file => {
+            throw Object.assign(new Error(`${name} ${file} ENOSYS`), { errno: -78, code: 'ENOSYS', syscall: `${name} ${file}`, path: file });
+        };
+    }
+    syncBuiltinESMExports();
+}
 
 // drpy-node's `ENV`: the app's drive sign-ins by key (Sources/TVCore/DriveAccess.swift; keep these keys in step), only
 // those the source's subscription may read, which each call brings in its `x-yingxia-drives` header. A key read without
