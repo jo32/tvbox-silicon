@@ -210,7 +210,7 @@ public actor LocalJarHost {
 /// The serial queue owns the process's input and lifetime; atomic response files avoid pipe buffering/deadlock.
 final class LocalJarProcess: @unchecked Sendable {
     private let process = Process()
-    private let input = Pipe()
+    private let input = Pipe.toPluginHost()
     private let queue = DispatchQueue(label: "tvbox.jar-session")
     private let job: URL
     private let output = Pipe()
@@ -273,12 +273,12 @@ final class LocalJarProcess: @unchecked Sendable {
             if data.isEmpty { handle.readabilityHandler = nil }
         }
         process.terminationHandler = { process in
-            PluginChildren.ended(process.processIdentifier)
+            PluginChildren.shared.ended(process.processIdentifier)
             Diagnostics.shared.record(process.terminationStatus == 0 ? .info : .warning, "jar.process", "\(context) exited status=\(process.terminationStatus) reason=\(process.terminationReason.rawValue)")
         }
         do { try process.run() }
         catch { output.fileHandleForReading.readabilityHandler = nil; throw error }
-        PluginChildren.started(process)
+        PluginChildren.shared.started(process)
         Diagnostics.shared.record(.info, "jar.process", "\(context) started pid=\(process.processIdentifier)")
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 60, repeating: 60)
@@ -350,7 +350,8 @@ final class LocalJarProcess: @unchecked Sendable {
         let given = drives.flatMap { try? JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) } ?? [String: Any]()
         let command: [String: Any] = ["id": id, "params": params, "drives": given]
         var data = try JSONSerialization.data(withJSONObject: command); data.append(0x0A)
-        try input.fileHandleForWriting.write(contentsOf: data)
+        do { try input.fileHandleForWriting.write(contentsOf: data) }
+        catch { throw TVError.unsupported(L10n.text("The plugin stopped unexpectedly. Retry this source.")) }
         return job.appendingPathComponent("responses/" + id + ".json")
     }
 
