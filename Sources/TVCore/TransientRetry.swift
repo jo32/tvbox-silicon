@@ -19,6 +19,7 @@ public enum TransientRetry {
 
     /// Whether `error`, or the error under it, is worth trying again later as it is.
     public static func isTransient(_ error: Error) -> Bool {
+        if (error as? TMDBMatch.Failure)?.resetsAt != nil { return false } // used up for today, not busy
         if let status = status(error) { return transientStatuses.contains(status) }
         if let code = urlCode(error) { return transientURLCodes.contains(code) }
         return false
