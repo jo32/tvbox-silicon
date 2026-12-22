@@ -642,7 +642,7 @@ extension MangaRuntime {
             let parts = TachiyomiSource.identityParts(chapter ?? comic)
             var params = ["op": "pages", "chapterUrl": parts.url]
             if !parts.memo.isEmpty { params["chapterMemo"] = parts.memo }
-            images = TachiyomiSource.pages(try await TachiyomiHost.request(key: key, params: params))
+            images = try TachiyomiSource.pages(try await TachiyomiHost.request(key: key, params: params))
         } else {
             // Long enough for a site's waits: 拷贝漫画's script sleeps 40 s per "too many requests".
             let value = try await call(key, "comic.loadEp", [comic, chapter ?? NSNull()], seconds: 180) as? [String: Any]
