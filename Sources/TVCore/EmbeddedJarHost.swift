@@ -242,14 +242,40 @@ public actor EmbeddedJarHost {
         }
     }
 
+    /// The archives `store` already read back and checked in this run, by their file's path. A request for any source of
+    /// an archive stores it again, and each time read the whole file back and hashed it a second time. Once the file has
+    /// matched, it is trusted for as long as it is still there with the same size and modification date: the file is named
+    /// by its content's digest and only ever written whole, atomically, so any other change shows in one of the two.
+    private final class VerifiedArchives: @unchecked Sendable {
+        private let lock = NSLock()
+        private var seen: [String: Date] = [:]
+        private func modified(_ jar: URL, size: Int) -> Date? {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: jar.path),
+                  (attributes[.size] as? NSNumber)?.intValue == size else { return nil }
+            return attributes[.modificationDate] as? Date
+        }
+        func contains(_ jar: URL, size: Int) -> Bool {
+            guard let date = modified(jar, size: size) else { return false }
+            return lock.withLock { seen[jar.path] == date }
+        }
+        func note(_ jar: URL, size: Int) {
+            guard let date = modified(jar, size: size) else { return }
+            lock.withLock { seen[jar.path] = date }
+        }
+    }
+    private static let verifiedArchives = VerifiedArchives()
+
     /// Keeps a downloaded archive as Jars/<SHA-256>.jar, where the host reads it.
-    static func store(_ data: Data) throws -> (digest: String, file: URL) {
+    static func store(_ data: Data, in root: URL = storageRoot) throws -> (digest: String, file: URL) {
         let digest = PluginChecksum.sha256(data)
-        let archives = storageRoot.appendingPathComponent("Jars", isDirectory: true)
+        let archives = root.appendingPathComponent("Jars", isDirectory: true)
         try FileManager.default.createDirectory(at: archives, withIntermediateDirectories: true)
         let jar = archives.appendingPathComponent(digest + ".jar")
-        if (try? Data(contentsOf: jar)).map(PluginChecksum.sha256) != digest {
-            try data.write(to: jar, options: .atomic)
+        if !verifiedArchives.contains(jar, size: data.count) {
+            if (try? Data(contentsOf: jar)).map(PluginChecksum.sha256) != digest {
+                try data.write(to: jar, options: .atomic)
+            }
+            verifiedArchives.note(jar, size: data.count)
         }
         return (digest, jar)
     }
