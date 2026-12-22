@@ -10,7 +10,7 @@ import UIKit
 import AppKit
 #endif
 
-/// One imported illustration in the scroll reader. The chapter's pictures are decoded off the main thread before
+/// One illustration in the scroll reader. The chapter's pictures are decoded off the main thread before
 /// it shows (`NovelIllustrations.prepare`); one let go since is decoded again off the main thread. A missing or
 /// broken picture leaves a small caption instead of failing the chapter.
 struct NovelChapterImage: View {
@@ -39,8 +39,9 @@ struct NovelChapterImage: View {
         }
         .task(id: image.file) {
             guard cgImage == nil else { return }
-            let book = book, file = image.file
-            cgImage = await Task.detached(priority: .userInitiated) { NovelIllustrations.decode(book, file: file) }.value
+            let book = book, image = image
+            await NovelIllustrations.fetch(book, image)
+            cgImage = await Task.detached(priority: .userInitiated) { NovelIllustrations.decode(book, file: image.file) }.value
         }
     }
 }

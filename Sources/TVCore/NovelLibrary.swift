@@ -665,7 +665,7 @@ public actor NovelBooks {
         return filled
     }
 
-    private static func folder(_ book: NovelBook) -> URL {
+    static func folder(_ book: NovelBook) -> URL {
         if NovelLibrary.isLocal(book) { return Self.localFolder(book) }
         return NovelLibrary.cache.appendingPathComponent(PluginChecksum.sha256(Data(book.id.utf8)), isDirectory: true)
     }
@@ -892,12 +892,21 @@ public actor NovelBooks {
 }
 
 extension NovelLibrary {
-    /// Reads one imported illustration back for the reader. Only files inside this book's own `Images` folder
-    /// are accepted, so a crafted content file can't point outside the local copy.
+    /// Reads one illustration back for the reader: an imported book's own, or a source illustration already
+    /// downloaded into the book's cache folder (#3584). Only files inside this book's own `Images` folder
+    /// are accepted, so a crafted content file can't point outside the book's folder.
     public static func imageData(_ book: NovelBook, file: String) -> Data? {
-        guard isLocal(book), !file.isEmpty,
-              (file as NSString).lastPathComponent == file, !file.hasPrefix(".") else { return nil }
-        let url = NovelBooks.localFolder(book).appendingPathComponent("Images").appendingPathComponent(file)
+        guard !file.isEmpty, (file as NSString).lastPathComponent == file, !file.hasPrefix(".") else { return nil }
+        let url = NovelBooks.folder(book).appendingPathComponent("Images").appendingPathComponent(file)
         return try? Data(contentsOf: url)
+    }
+
+    /// Keeps a downloaded source illustration beside the chapter text, so it reads offline afterwards.
+    public static func saveImageData(_ book: NovelBook, file: String, data: Data) {
+        guard !isLocal(book), !file.isEmpty,
+              (file as NSString).lastPathComponent == file, !file.hasPrefix(".") else { return }
+        let folder = NovelBooks.folder(book).appendingPathComponent("Images", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: folder.appendingPathComponent(file), options: .atomic)
     }
 }
