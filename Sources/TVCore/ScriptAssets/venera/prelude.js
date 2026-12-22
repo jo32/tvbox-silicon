@@ -316,11 +316,21 @@ globalThis.__venera = {
                 onLoadFailed: typeof config.onLoadFailed === 'function' } };
         } catch (error) { return failure(error); }
     },
+    // Covers on a list: the address and headers to load each with. A config that asks for more than
+    // that — onResponse, modifyImage, onLoadFailed, a method or a body — is flagged `needsConfig`:
+    // its functions cannot ride along here, so Swift asks again through imageConfig when that cover
+    // actually loads and runs the whole config, the way a page does. Dropping them silently left
+    // encrypted or scrambled covers blank.
     async thumbnailHeaders(urls) {
         const out = {};
         for (const url of urls) {
             const answer = await this.imageConfig('thumbnail', url);
-            if (answer.value) { out[url] = { url: answer.value.url, headers: answer.value.headers }; configs.delete(answer.value.id); }
+            if (answer.value) {
+                const value = answer.value;
+                out[url] = { url: value.url, headers: value.headers,
+                    needsConfig: !!(value.onResponse || value.modifyImage || value.onLoadFailed || value.method !== 'GET' || value.body) };
+                configs.delete(value.id);
+            }
         }
         return { value: out };
     },

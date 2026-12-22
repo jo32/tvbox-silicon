@@ -116,7 +116,7 @@ public actor MangaImages {
     public static let shared = MangaImages()
     public enum Kind: Sendable { case page, cover }
 
-    typealias Thumbnail = (url: String, headers: [String: String])
+    typealias Thumbnail = (url: String, headers: [String: String], needsConfig: Bool)
     private let headers: @Sendable (String, [String]) async -> [String: Thumbnail]
     private let lane: MangaSearchLane
 
@@ -127,7 +127,7 @@ public actor MangaImages {
     }
 
     private let work = MangaImageWork()
-    private var thumbnailRequests: [String: (url: String, headers: [String: String])] = [:]
+    private var thumbnailRequests: [String: Thumbnail] = [:]
     private var prepareChains: [String: (UUID, Task<Bool, Never>)] = [:]
     /// Batches a list has promised to prepare for a source, so a visible cover can wait for its batch
     /// instead of fetching (and caching a placeholder) before the source rewrites its address.
@@ -198,11 +198,11 @@ public actor MangaImages {
         }
         return urls.contains { url in
             guard let thumbnail = thumbnailRequests[source + "\n" + url] else { return false }
-            return !thumbnail.headers.isEmpty || thumbnail.url != url
+            return !thumbnail.headers.isEmpty || thumbnail.url != url || thumbnail.needsConfig
         }
     }
 
-    private static func thumbnailCost(_ key: String, _ value: (url: String, headers: [String: String])) -> Int {
+    private static func thumbnailCost(_ key: String, _ value: Thumbnail) -> Int {
         value.headers.reduce(key.utf8.count + value.url.utf8.count + 128) { $0 + $1.key.utf8.count + $1.value.utf8.count + 64 }
     }
 
@@ -271,7 +271,7 @@ public actor MangaImages {
     }
 
     private func fetch(_ request: MangaImageRequest, source: String, url: String, kind: Kind, comic: String?, chapter: String?, keeps: Bool,
-                       thumbnail: (url: String, headers: [String: String])?) async throws -> Data {
+                       thumbnail: Thumbnail?) async throws -> Data {
         try await work.data(key: request.key, page: request.page) {
             let file = Self.file(request.key)
             if let data = Self.cachedData(request) { return data }
@@ -288,14 +288,22 @@ public actor MangaImages {
     }
 
     private static func download(source: String, url: String, kind: Kind, comic: String?, chapter: String?,
-                                 thumbnail: (url: String, headers: [String: String])?, maximumBytes: Int) async throws -> Data {
+                                 thumbnail: Thumbnail?, maximumBytes: Int) async throws -> Data {
         let runtime = MangaRuntime.shared
-        // Only a page asks the source how to load it: a cover never needs its runtime started.
+        // Only a page asks the source how to load it: a cover never needs its runtime started,
+        // unless its onThumbnailLoad config carries callbacks (below).
         let info = kind == .page ? try? await runtime.info(source) : nil
         var config: MangaRuntime.ImageConfig?
         var request: MangaHTTP.Request
         if kind == .page, info?.hasImageConfig == true {
             config = try await runtime.imageConfig(source, kind: "image", url: url, comic: comic, chapter: chapter)
+            request = config!.request
+        } else if kind == .cover, thumbnail?.needsConfig == true {
+            // The prepared address and headers are not the whole config: onResponse may decrypt
+            // the bytes, modifyImage unscramble them, onLoadFailed retry elsewhere. Ask again and
+            // run it whole, exactly as a page does, instead of fetching the raw bytes and
+            // silently leaving the cover blank. A cover without callbacks keeps the fast path.
+            config = try await runtime.imageConfig(source, kind: "thumbnail", url: url, comic: nil, chapter: nil)
             request = config!.request
         } else if let thumbnail, let target = URL(string: thumbnail.url) {
             request = MangaHTTP.Request(url: target, headers: thumbnail.headers)
