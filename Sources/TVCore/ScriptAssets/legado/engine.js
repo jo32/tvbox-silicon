@@ -325,6 +325,8 @@ let source = null;   // the source as scripts see it
 function makeSource(json) {
     const key = String(json.bookSourceUrl ?? '');
     return Object.assign(Object.create({
+        // Rhino reads a Java getter as a property too: `source.key + '/search'`.
+        key, tag: json.bookSourceName ?? key,
         getKey() { return key; }, getTag() { return json.bookSourceName ?? key; },
         put(k, v) { store.set('v', k, v); return v; }, get(k) { return store.get('v', k); },
         getVariable() { return store.get('sourceVariable', 'v'); }, putVariable(v) { if (v == null) store.remove('sourceVariable', 'v'); else store.set('sourceVariable', 'v', v); },
@@ -405,6 +407,8 @@ class Book extends RuleData {
         this.durChapterIndex = 0; this.durChapterTitle = ''; this.totalChapterNum = 0; this.type = 8; this.customIntro = null; this.customCoverUrl = null; this.infoHtml = null; this.tocHtml = null;
     }
     getRealAuthor() { return this.author; }
+    // Legado's "reverse the table of contents" for this book, which some sources turn on from a word in the search.
+    getReverseToc() { return this.getVariable('reverseToc') === 'true'; } setReverseToc(on) { this.putVariable('reverseToc', on ? 'true' : null); }
     getUnreadChapterNum() { return 0; }
     getDisplayCover() { return this.coverUrl; }
     getDisplayIntro() { return this.intro; }
@@ -1799,7 +1803,7 @@ function chapterList(book) {
     if (!reverse) all.reverse();
     const seen = new Set(), unique = [];
     for (const c of all) { if (seen.has(c.url)) continue; seen.add(c.url); unique.push(c); }
-    unique.reverse();
+    if (!book.getReverseToc()) unique.reverse();
     unique.forEach((c, i) => { c.index = i; });
     if (rule.formatJs && String(rule.formatJs).trim()) {
         const an = new Analyzer({ ruleData: book });

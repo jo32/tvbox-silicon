@@ -198,7 +198,29 @@ private let novelSignInTestsPrepared: Void = {
     java.toast(String(source.getLoginHeaderMap()));
     source.putLoginHeader(JSON.stringify({ token: 'abc' }));
     const all = source.getHeaderMap(); all.putAll(source.getHeaderMap(true));
-    java.toast([source.getLoginHeaderMap().get('token'), all.get('X-App'), all.get('token')].join());
+    java.toast([source.getLoginHeaderMap().get('token'), all.get('X-App'), all.get('token'), source.key === source.getKey(), source.tag].join());
     """
-    #expect(try await NovelRuntime.shared.signInAction(source, values: [:], action: action).said == ["null", "abc,1,abc"])
+    #expect(try await NovelRuntime.shared.signInAction(source, values: [:], action: action).said == ["null", "abc,1,abc,true,Header test"])
+}
+
+/// More sources at work at once than runtimes are kept for: each finishes its call, and a sign-in waiting for its page
+/// is still there after them.
+@Test func manySourcesReadAtOnceAllAnswer() async throws {
+    prepareNovelSignInTests()
+    let runtime = NovelRuntime()
+    let page = "https://page-\(UUID().uuidString.prefix(8)).example"
+    let waiting = try #require(NovelSource(object: ["bookSourceUrl": page, "bookSourceName": "Waiting", "loginUi": "[]", "loginUrl": "function login() { }"]))
+    let opened = try await runtime.signInAction(waiting, values: [:], action: "java.startBrowser('\(page)', 'Sign in'); globalThis.kept = 'still here'")
+    #expect(opened.browser == page)
+    let action = "const end = Date.now() + 150; while (Date.now() < end) { } java.toast(source.tag)"
+    try await withThrowingTaskGroup(of: Bool.self) { group in
+        for n in 0..<12 {
+            let key = "https://many-\(UUID().uuidString.prefix(8)).example"
+            let source = try #require(NovelSource(object: ["bookSourceUrl": key, "bookSourceName": "Many \(n)", "loginUi": "[]",
+                                                           "loginUrl": "function login() { }"]))
+            group.addTask { try await runtime.signInAction(source, values: [:], action: action).said == ["Many \(n)"] }
+        }
+        for try await answered in group { #expect(answered) }
+    }
+    #expect(try await runtime.signInAction(waiting, values: [:], action: "java.toast(String(globalThis.kept))").said == ["still here"])
 }
