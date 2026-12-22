@@ -284,7 +284,22 @@ public enum TMDBMatch {
     public struct Failure: LocalizedError, Equatable {
         public let code: String
         public let message: String
+        /// Today's requests are used up (the Worker's 429 "daily-limit"): when they start over. Asking again before then
+        /// doesn't help.
+        public let resetsAt: Date?
         public var errorDescription: String? { message }
+
+        public init(code: String, message: String, resetsAt: Date? = nil) {
+            self.code = code; self.message = message; self.resetsAt = resetsAt
+        }
+
+        /// A refused request, from its status and body.
+        static func http(_ status: Int, body: Data, now: Date = Date()) -> Failure {
+            struct Limit: Decodable { let error: String; let retryAfter: Double }
+            let limit = status == 429 ? try? JSONDecoder().decode(Limit.self, from: body) : nil
+            let resetsAt = limit.flatMap { $0.error == "daily-limit" ? now.addingTimeInterval($0.retryAfter) : nil }
+            return Failure(code: "http", message: "HTTP \(status)", resetsAt: resetsAt)
+        }
         /// The status of an `http` failure ("HTTP 503"), so a busy server can be told from a missing title.
         public var status: Int? { code == "http" ? Int(message.dropFirst("HTTP ".count)) : nil }
     }
@@ -348,7 +363,7 @@ public enum TMDBMatch {
     private static func get<T: Decodable>(_ type: T.Type, _ url: URL, session: URLSession) async throws -> T {
         let (data, response) = try await session.data(for: ServerPass.signed(URLRequest(url: url)))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else { throw Failure(code: "http", message: "HTTP \(status)") }
+        guard status == 200 else { throw Failure.http(status, body: data) }
         return try JSONDecoder().decode(T.self, from: data)
     }
 

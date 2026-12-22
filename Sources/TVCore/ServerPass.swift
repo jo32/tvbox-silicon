@@ -25,6 +25,23 @@ public enum ServerPass {
     nonisolated static let stateKey = "serverPass.state"
     nonisolated static let retryKey = "serverPass.retryAfter"
     nonisolated static let failuresKey = "serverPass.failures"
+    nonisolated static let buildKey = "serverPass.build"
+
+    /// A Mac can answer "unsupported" just after the app was replaced by an update, and support it later: ask again in
+    /// an hour there. Elsewhere the answer is the device's and stays.
+    #if os(macOS)
+    nonisolated static let unsupportedWait: TimeInterval = 3_600
+    #else
+    nonisolated static let unsupportedWait: TimeInterval = 7 * 86_400
+    #endif
+
+    /// The first request of a new build asks again at once: the last build's answer may not hold for this one.
+    nonisolated static func startOver(build: String, in defaults: UserDefaults) {
+        guard defaults.string(forKey: buildKey) != build else { return }
+        defaults.set(build, forKey: buildKey)
+        defaults.removeObject(forKey: retryKey)
+        defaults.removeObject(forKey: failuresKey)
+    }
 
     /// `request` with the pass headers added.
     public static func signed(_ request: URLRequest) -> URLRequest {
@@ -118,6 +135,7 @@ actor Renewal {
     func run() async {
         let defaults = UserDefaults.standard
         let now = Date().timeIntervalSince1970
+        if let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String { ServerPass.startOver(build: build, in: defaults) }
         guard !running, defaults.double(forKey: ServerPass.retryKey) <= now else { return }
         running = true
         defer { running = false }
@@ -145,7 +163,7 @@ actor Renewal {
     private func attempt() async -> Outcome {
         #if canImport(DeviceCheck) && !targetEnvironment(simulator)
         let service = DCAppAttestService.shared
-        guard service.isSupported else { return .later("unsupported", 7 * 86_400) }
+        guard service.isSupported else { return .later("unsupported", ServerPass.unsupportedWait) }
         let base = TMDBMatch.base
         let challenge: ServerPass.Challenge
         do {
@@ -192,7 +210,7 @@ actor Renewal {
             return .failed("attest")
         }
         #else
-        return .later("unsupported", 7 * 86_400)
+        return .later("unsupported", ServerPass.unsupportedWait)
         #endif
     }
 
