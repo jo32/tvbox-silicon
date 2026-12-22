@@ -772,6 +772,13 @@ struct MangaVerticalReader: View {
     @State private var store = MangaStore.shared
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
+    #if os(iOS)
+    /// What the side scrubber needs: the column's height and where the scroll view is now (#8586).
+    @State private var scrollHeight: CGFloat = 0
+    @State private var scrollOffset: CGFloat = 0
+    @State private var scrollActivity = 0
+    @State private var scrubber = MangaScrollController()
+    #endif
     /// Pages on screen now, as their rows appear and disappear: a tap turns from the topmost of them.
     /// `model.position` is whichever page appeared last — scrolling down, the bottom one — so turning from
     /// it skipped or repeated pages (#4458).
@@ -815,8 +822,29 @@ struct MangaVerticalReader: View {
             #endif
         }
         .ignoresSafeArea()
+        #if os(iOS)
+        // The scrubber sits outside the pages' pinch zoom, in the quiet right margin (#8586).
+        .overlay(alignment: .trailing) {
+            MangaScrollScrubber(progress: scrollProgress(viewport: outer.size.height),
+                                contentHeight: scrollHeight, viewportHeight: outer.size.height,
+                                activity: scrollActivity,
+                                onScrub: { fraction, animated in
+                                    scrubber.scroll(to: fraction, contentHeight: scrollHeight,
+                                                    viewport: outer.size.height, animated: animated)
+                                },
+                                onTop: { scrubber.scroll(to: 0, contentHeight: scrollHeight,
+                                                         viewport: outer.size.height, animated: true) })
+        }
+        #endif
         }
     }
+
+    #if os(iOS)
+    private func scrollProgress(viewport: CGFloat) -> Double {
+        MangaScrubberGeometry.progress(offset: Double(scrollOffset), content: Double(scrollHeight),
+                                       viewport: Double(viewport))
+    }
+    #endif
 
     /// A tap in the vertical reader's top third goes up a page, the bottom third down a page, and the middle
     /// shows the controls (#4097). The paged reader already turns on side taps; the vertical one only scrolled.
@@ -927,7 +955,22 @@ struct MangaVerticalReader: View {
                     }
                 }
                 .frame(width: width)
+                #if os(iOS)
+                // The column's own height is the scrubber's content size; the finder gives it the
+                // UIScrollView behind SwiftUI's ScrollView, so a drag can follow the scroll exactly.
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: MangaScrollHeightKey.self, value: geo.size.height)
+                })
+                .background(MangaScrollViewFinder { scrubber.attach($0) })
+                #endif
             }
+            #if os(iOS)
+            .onPreferenceChange(MangaScrollHeightKey.self) { scrollHeight = $0 }
+            .onScroll { offset in
+                scrollOffset = offset.y
+                scrollActivity += 1
+            }
+            #endif
             .onChange(of: model.target) { _, target in
                 guard let target else { return }
                 // A target a tap didn't ask for (the slider, a chapter jump) spends the tap's.
