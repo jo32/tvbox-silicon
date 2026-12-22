@@ -130,3 +130,23 @@ private enum Choice: Equatable, Sendable { case replace, keepBoth, cancel }
     #expect(await queue.ask("late.json", presenter: page) == .cancel)
     #expect(queue.count == 0)
 }
+
+/// iOS reports the picked files before or after the picker closes; both must reach the import, once.
+@Test func pickedFilesArriveWhicheverComesFirst() {
+    var handoff = PickerHandoff<String>()
+    handoff.opened()
+    #expect(handoff.picked("a") == nil)
+    #expect(handoff.closed() == "a")
+
+    handoff.opened()
+    #expect(handoff.closed() == nil)
+    #expect(handoff.picked("b") == "b")
+
+    // A cancelled picker leaves nothing for the next one.
+    handoff.opened()
+    #expect(handoff.closed() == nil)
+    handoff.opened()
+    #expect(handoff.picked("c") == nil)
+    #expect(handoff.closed() == "c")
+    #expect(handoff.closed() == nil)
+}

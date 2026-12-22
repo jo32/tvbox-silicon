@@ -19,13 +19,13 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "1.8.60",
-          "buildVersion": "99",
+          "version": "1.8.61",
+          "buildVersion": "100",
           "date": "2026-12-22",
           "localizedDescription": "• 助手可以管理漫画、小说和音乐源\n• 所有源按计划更新，并说明哪些失败\n• 全新换源面板，作品可自定搜索\n• “现在观看”可加分类栏目，历史记录随你掌控\n• 字幕优先级、隐藏极速线路，播放中直接选季\n• 检测直播源，记住能播的线路\n• 网盘漫画库与新章节角标\n• 按网络设置音质、歌词模糊与播客新集提醒\n• 小说：更易唤出菜单，阅读进度不再倒退\n• 播放及其他修复\n\n• The Assistant Manages Comic, Book and Music Sources\n• Every Source Updates on Schedule, and Says What Failed\n• A New Change Source and Your Own Title Search\n• Category Rows on Watch Now, and History Your Way\n• Subtitle Priority, Hide Fast Lines and Seasons in the Player\n• Check Live Sources and Remembered Lines\n• Cloud Comic Libraries and New-Chapter Badges\n• Audio Quality per Network, Lyrics Blur and Podcast Alerts\n• Novels: An Easier Menu and a Reading Place That Stays\n• Playback and Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.60/Yingxia-1.8.60-ios.ipa",
-          "size": 259445364,
-          "sha256": "fe8e97f8e451f28bacf790d620559f810032136c19d944771072e2eeed0c5911",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.61/Yingxia-1.8.61-ios.ipa",
+          "size": 259463961,
+          "sha256": "7d4b34cda87f5719f4d2feaf425fc52d5553e747ad4a30729ee6afac5bebed0d",
           "minOSVersion": "17.0"
         },
         {
