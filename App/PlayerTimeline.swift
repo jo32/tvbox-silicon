@@ -256,52 +256,7 @@ private final class ScrubFrame: UIView {
 
 // MARK: Seek bar
 
-/// The seek bar with the time over its start and, in SwiftUI, the episode buttons over its end.
-struct PlayerSeekBar<Accessory: View>: View {
-    static var height: CGFloat { SeekBar<EmptyView>.height }
-    let clock: PlayerClock
-    /// The controls show: hidden, the bar follows nothing.
-    let visible: Bool
-    let playing: Bool
-    let hold: (Bool) -> Void
-    let sought: () -> Void
-    var marks: [Double] = []
-    var skipMarks: [Double] = []
-    var sliding = false
-    var slideStart: Double?
-    var previewLength: CGFloat = 160
-    @ViewBuilder let accessory: () -> Accessory
-    @State private var dragging = false
-    @Environment(\.classicPlayerControls) private var classic
-
-    var body: some View {
-        SeekBarHost(clock: clock, state: SeekBarView.State(visible: visible, playing: playing, marks: marks, skipMarks: skipMarks, sliding: sliding,
-                                                           slideStart: slideStart, previewLength: previewLength, classic: classic),
-                    hold: { dragging = $0; hold($0) }, sought: sought)
-            .frame(height: Self.height)
-            // Gone while scrubbing, when the time grows with the scrubbing speed's label and the finger is there to scrub.
-            .overlay(alignment: .topTrailing) {
-                if !dragging && !sliding { accessory().frame(height: SeekBar<EmptyView>.timeRow).transition(.opacity) }
-            }
-            .animation(.easeOut(duration: 0.15), value: !dragging && !sliding)
-    }
-}
-
-private struct SeekBarHost: UIViewRepresentable {
-    let clock: PlayerClock
-    let state: SeekBarView.State
-    let hold: (Bool) -> Void
-    let sought: () -> Void
-
-    func makeUIView(context: Context) -> SeekBarView { SeekBarView(clock: clock) }
-    func updateUIView(_ view: SeekBarView, context: Context) {
-        view.hold = hold
-        view.sought = sought
-        view.apply(state)
-    }
-    static func dismantleUIView(_ view: SeekBarView, coordinator: ()) { view.stop() }
-}
-
+/// The seek bar with the time over its start; the buttons over its end are the controls' own (`PlayerControlsController`).
 final class SeekBarView: UIView {
     struct State: Equatable {
         var visible = false, playing = false
@@ -358,8 +313,11 @@ final class SeekBarView: UIView {
     func stop() {
         watching = false
         watch.stop()
-        // Taken away mid-drag (the next episode began): the video goes to where the finger was, as when it lifts.
-        if drag != nil { finish(tapped: false) }
+        guard drag != nil else { return }
+        drag = nil
+        fineness = 1
+        clock.cancelScrub()
+        hold(false)
     }
 
     override func didMoveToWindow() {
