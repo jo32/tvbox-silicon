@@ -118,7 +118,14 @@ struct MusicView: View {
         }
         .scrolledDown(past: 120, into: $scrolled)
         .screenBackdrop()
+        #if os(iOS)
+        // The search field lives in the toolbar capsule (Assistant / Search / Music Settings), not as a
+        // full-width row over the shelves: search is an entry, not home content (#8701). Tapping the
+        // magnifier expands the same field, with recent searches and results as before.
+        .pageSearchable(text: $query, placement: .toolbar, prompt: L10n.text("Song, artist, album or playlist"))
+        #else
         .catalogSearchable(text: $query, prompt: L10n.text("Song, artist, album or playlist"))
+        #endif
         #if os(macOS)
         .searchBackButton(!search.query.isEmpty) { query = ""; search.clear() }
         #endif
@@ -264,9 +271,13 @@ struct MusicView: View {
             // Player Style is a row of Music Settings, not a button here too: one way in (#5218).
             // primaryAction, as Discover's: the Assistant's sparkles (AssistantEntry) then come first.
             ToolbarItemGroup(placement: .primaryAction) {
+                #if os(macOS)
+                // On iPhone and iPad the capsule's middle place is Search (above); Import Playlist keeps
+                // its entry on the My Playlists page. The Mac's toolbar keeps it here.
                 RouteLink { MusicPlaylistImportView() } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(MusicPlaylistImportView.title)
                     .help(MusicPlaylistImportView.title)
+                #endif
                 Button { showsSettings = true } label: { Image(systemName: "slider.horizontal.3") }
                     .accessibilityLabel(L10n.text("Music Settings"))
             }
