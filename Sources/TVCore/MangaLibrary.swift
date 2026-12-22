@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
@@ -115,8 +116,22 @@ public actor MangaImages {
     public static let shared = MangaImages()
     public enum Kind: Sendable { case page, cover }
 
+    typealias Thumbnail = (url: String, headers: [String: String])
+    private let headers: @Sendable (String, [String]) async -> [String: Thumbnail]
+    private let lane: MangaSearchLane
+
+    init(lane: MangaSearchLane = .shared,
+         headers: @escaping @Sendable (String, [String]) async -> [String: Thumbnail] = { await MangaRuntime.shared.thumbnailRequests($0, urls: $1) }) {
+        self.lane = lane
+        self.headers = headers
+    }
+
     private let work = MangaImageWork()
     private var thumbnailRequests: [String: (url: String, headers: [String: String])] = [:]
+    private var prepareChains: [String: (UUID, Task<Bool, Never>)] = [:]
+    /// Batches a list has promised to prepare for a source, so a visible cover can wait for its batch
+    /// instead of fetching (and caching a placeholder) before the source rewrites its address.
+    private let preparations = MangaCoverPreparations()
     private var thumbnailOrder: [String] = []
     private var thumbnailBytes = 0
     /// The reading cache: one file per image, named by its key's hash, indexed by size and last use (`MangaImageIndex`).
@@ -125,25 +140,65 @@ public actor MangaImages {
     private static func name(_ key: String) -> String { PluginChecksum.sha256(Data(key.utf8)) }
     private static func file(_ key: String) -> URL { folder.appendingPathComponent(name(key)) }
 
-    /// Covers on a list: asks the source for their request headers in one call.
-    public func prepareCovers(source: String, urls: [String]) async {
-        let missing = urls.filter { thumbnailRequests[source + "\n" + $0] == nil && !$0.isEmpty }
-        guard !missing.isEmpty else { return }
-        let answers = await MangaRuntime.shared.thumbnailRequests(source, urls: missing)
-        for url in missing {
-            let key = source + "\n" + url, value = answers[url] ?? (url, [:])
-            if let previous = thumbnailRequests.removeValue(forKey: key) {
-                thumbnailBytes -= Self.thumbnailCost(key, previous)
-                thumbnailOrder.removeAll { $0 == key }
+    /// A list is about to show a source's covers and will prepare their headers as one batch: promised
+    /// synchronously, before the titles publish, so a cover that appears at once waits for that batch
+    /// (see `data`) rather than racing it. The caller finishes the promise when its batch ends, however
+    /// it ends, or the covers waiting on it would wait for good.
+    public nonisolated func expectCoverPreparation(source: String, urls: [String]) -> UUID { preparations.begin(source, urls: urls) }
+    public nonisolated func finishCoverPreparation(source: String, token: UUID) { preparations.finish(source, token) }
+
+    /// Covers on a list: asks the source for their request headers in one call. One prepare per source at a
+    /// time: a cover asking for its own URL waits for the batch already running instead of asking the
+    /// source twice at once. True when a requested cover now has headers (or another address) to load
+    /// with. Cancelling the caller cancels its place in the chain: a search replaced by another does not
+    /// leave its batches asking sources nobody is looking at any more.
+    @discardableResult
+    public func prepareCovers(source: String, urls: [String], generation: Int = 0,
+                              width: Int = SearchWidths.width(.javascript)) async -> Bool {
+        let previous = prepareChains[source]?.1
+        let token = UUID()
+        let task = Task {
+            _ = await previous?.value
+            guard await lane.acquire(generation: generation, width: width) else { return false }
+            let prepared = await performPrepareCovers(source: source, urls: urls)
+            await lane.release()
+            return prepared
+        }
+        prepareChains[source] = (token, task)
+        let useful = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        if prepareChains[source]?.0 == token { prepareChains[source] = nil }
+        return useful
+    }
+
+    private func performPrepareCovers(source: String, urls: [String]) async -> Bool {
+        var seen = Set<String>()
+        let missing = urls.filter { !$0.isEmpty && thumbnailRequests[source + "\n" + $0] == nil && seen.insert($0).inserted }
+        if !missing.isEmpty, !Task.isCancelled {
+            let answers = await headers(source, missing)
+            guard !Task.isCancelled else { return false }
+            // Only a cover the source answered for is remembered, an answered "no headers needed"
+            // included. One it did not answer for (the ask failed, or was cancelled) stays unknown, so
+            // the next list asks again instead of trusting an empty success for good.
+            for url in missing {
+                guard let value = answers[url], URL(string: value.url) != nil else { continue }
+                let key = source + "\n" + url
+                if let previous = thumbnailRequests.removeValue(forKey: key) {
+                    thumbnailBytes -= Self.thumbnailCost(key, previous)
+                    thumbnailOrder.removeAll { $0 == key }
+                }
+                let cost = Self.thumbnailCost(key, value)
+                guard cost <= 2 << 20 else { continue }
+                while thumbnailOrder.count >= 512 || thumbnailBytes > (2 << 20) - cost {
+                    guard !thumbnailOrder.isEmpty else { break }
+                    let oldest = thumbnailOrder.removeFirst()
+                    if let removed = thumbnailRequests.removeValue(forKey: oldest) { thumbnailBytes -= Self.thumbnailCost(oldest, removed) }
+                }
+                thumbnailRequests[key] = value; thumbnailOrder.append(key); thumbnailBytes += cost
             }
-            let cost = Self.thumbnailCost(key, value)
-            guard cost <= 2 << 20 else { continue }
-            while thumbnailOrder.count >= 512 || thumbnailBytes > (2 << 20) - cost {
-                guard !thumbnailOrder.isEmpty else { break }
-                let oldest = thumbnailOrder.removeFirst()
-                if let removed = thumbnailRequests.removeValue(forKey: oldest) { thumbnailBytes -= Self.thumbnailCost(oldest, removed) }
-            }
-            thumbnailRequests[key] = value; thumbnailOrder.append(key); thumbnailBytes += cost
+        }
+        return urls.contains { url in
+            guard let thumbnail = thumbnailRequests[source + "\n" + url] else { return false }
+            return !thumbnail.headers.isEmpty || thumbnail.url != url
         }
     }
 
@@ -176,6 +231,10 @@ public actor MangaImages {
     }
 
     /// `keeps` false: not written to the reading cache (a page fetched to be cached for offline reading is kept there).
+    /// A visible cover's first uncached request waits for its source's header
+    /// preparation — the batch its list promised, or its own ask when no list did (favorites, history) —
+    /// so it is never fetched, and never cached as a placeholder, before the source rewrites its address.
+    /// A cover already cached, on disk or from a download, never waits.
     public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true) async throws -> Data {
         try Task.checkCancellation()
         if let saved = Self.saved(source: source, url: url, kind: kind, comic: comic, chapter: chapter) { return saved }
@@ -186,7 +245,10 @@ public actor MangaImages {
             return try await work.data(key: request.key, page: request.page) { try await ComicFiles.data(url) }
         }
         if let cached = Self.cachedData(request) { try Task.checkCancellation(); return cached }
-        let thumbnail = kind == .cover ? thumbnailRequests[source + "\n" + url] : nil
+        var thumbnail: Thumbnail?
+        if kind == .cover, !ComicFiles.handles(source) {
+            thumbnail = try await coverRequest(source: source, url: url)
+        }
         do {
             return try await fetch(request, source: source, url: url, kind: kind, comic: comic, chapter: chapter, keeps: keeps, thumbnail: thumbnail)
         } catch {
@@ -194,6 +256,18 @@ public actor MangaImages {
             if kind == .page { MangaImageFailures.shared.fetchFailed(source: source, url: url, error: error) }
             throw error
         }
+    }
+
+    /// A failed rewrite must never fetch a placeholder into either cover cache.
+    func coverRequest(source: String, url: String) async throws -> Thumbnail {
+        let key = source + "\n" + url
+        if let thumbnail = thumbnailRequests[key] { return thumbnail }
+        let promised = await preparations.wait(source, url: url)
+        try Task.checkCancellation()
+        if !promised { await prepareCovers(source: source, urls: [url]) }
+        try Task.checkCancellation()
+        guard let thumbnail = thumbnailRequests[key] else { throw URLError(.badServerResponse) }
+        return thumbnail
     }
 
     private func fetch(_ request: MangaImageRequest, source: String, url: String, kind: Kind, comic: String?, chapter: String?, keeps: Bool,
@@ -290,5 +364,231 @@ public actor MangaImages {
             kCGImageSourceThumbnailMaxPixelSize: min(maximum, 16000),
             kCGImageSourceShouldCacheImmediately: true,
         ] as CFDictionary)
+    }
+}
+
+/// The cover-header batches lists have promised, by source: a visible cover waits here for its list's
+/// batch before its first uncached request. Synchronous to promise and to finish, because the promise
+/// must be in place before the titles publish and the covers appear; only the waiting is async.
+private final class MangaCoverPreparations: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: [String: [UUID: Set<String>]] = [:]
+    private var waiters: [String: [UUID: (url: String, continuation: CheckedContinuation<Bool, Never>)]] = [:]
+
+    func begin(_ source: String, urls: [String]) -> UUID {
+        let token = UUID()
+        lock.lock(); pending[source, default: [:]][token] = Set(urls); lock.unlock()
+        return token
+    }
+
+    func finish(_ source: String, _ token: UUID) {
+        lock.lock()
+        pending[source]?.removeValue(forKey: token)
+        if pending[source]?.isEmpty != false { pending[source] = nil }
+        let promised = Set((pending[source] ?? [:]).values.flatMap { $0 })
+        var resumed: [CheckedContinuation<Bool, Never>] = []
+        for (id, waiter) in waiters[source] ?? [:] where !promised.contains(waiter.url) {
+            waiters[source]?.removeValue(forKey: id)
+            resumed.append(waiter.continuation)
+        }
+        if waiters[source]?.isEmpty != false { waiters[source] = nil }
+        lock.unlock()
+        for waiter in resumed { waiter.resume(returning: true) }
+    }
+
+    /// True when a batch covering this cover was promised (and has now ended, however it ended); false
+    /// when none was, so the cover asks for its own headers instead. A cancelled waiter stops waiting:
+    /// the cover it belonged to is gone, and its caller checks cancellation next.
+    func wait(_ source: String, url: String) async -> Bool {
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                lock.lock()
+                let promised = (pending[source] ?? [:]).values.contains { $0.contains(url) }
+                if !promised {
+                    lock.unlock(); continuation.resume(returning: false)
+                } else if Task.isCancelled {
+                    lock.unlock(); continuation.resume(returning: true)
+                } else {
+                    waiters[source, default: [:]][id] = (url, continuation); lock.unlock()
+                }
+            }
+        } onCancel: {
+            lock.lock()
+            let waiter = waiters[source]?.removeValue(forKey: id)
+            lock.unlock()
+            waiter?.continuation.resume(returning: true)
+        }
+    }
+}
+
+/// The all-sources comic search's width, shared by every generation of it. A new word used to either run
+/// beside the old word's full lane (twice the runtimes the width exists to bound, #8116) or wait for the
+/// slowest old source to drain; instead both generations queue here for the same places, the latest
+/// generation first, so each place an old source frees serves the new word at once. Cancelling while
+/// queued removes the ask before it starts; an ask already running keeps its place until it answers or
+/// honours cancellation, which is what bounds the total.
+public actor MangaSearchLane {
+    public static let shared = MangaSearchLane()
+
+    private struct Waiter {
+        let id: UUID
+        let generation: Int
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+    private var capacity = 1
+    private var highestGeneration = Int.min
+    private var running = 0
+    private var waiters: [Waiter] = []
+    var waiting: Int { waiters.count }
+
+    /// Takes a place, waiting behind any newer generation already queued. False when cancelled while
+    /// waiting (or before starting), in which case no place was taken and none is owed back.
+    public func acquire(generation: Int, width: Int) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        // The latest generation's width is the lane's: an older ask arriving late must not widen or
+        // narrow the lane back to the setting its own search started under. An idle lane forgets the
+        // count, so a fresh page (its generation starts over) still picks up a changed width setting.
+        if running == 0, waiters.isEmpty { highestGeneration = Int.min }
+        if generation >= highestGeneration {
+            highestGeneration = generation
+            capacity = max(1, width)
+        }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                waiters.append(Waiter(id: id, generation: generation, continuation: continuation))
+                promote()
+            }
+        } onCancel: {
+            Task { await self.cancel(id) }
+        }
+    }
+
+    public func release() {
+        running -= 1
+        promote()
+    }
+
+    private func cancel(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(returning: false)
+        promote()
+    }
+
+    /// Fills every free place from the queue, latest generation first and first-come within it.
+    private func promote() {
+        while running < capacity, !waiters.isEmpty {
+            var index = 0
+            for candidate in waiters.indices where waiters[candidate].generation > waiters[index].generation {
+                index = candidate
+            }
+            let waiter = waiters.remove(at: index)
+            running += 1
+            waiter.continuation.resume(returning: true)
+        }
+    }
+}
+
+/// Keep a whole Explore page or none of it. A cursor only makes sense alongside the
+/// grid and shelves it came with. The most recent request owns each page until it ends.
+@MainActor @Observable
+public final class MangaGridKept {
+    public static let shared = MangaGridKept()
+    public struct State {
+        public let comics: [MangaComic]
+        public let next: MangaCursor?
+        public let finished: Bool
+        public let shelves: [MangaShelf]
+        fileprivate var storedAt = Date()
+        fileprivate var items: Int { comics.count + shelves.reduce(0) { $0 + $1.comics.count } }
+
+        public init(comics: [MangaComic] = [], next: MangaCursor? = nil, finished: Bool = true, shelves: [MangaShelf]) {
+            self.comics = comics
+            self.next = next
+            self.finished = finished
+            self.shelves = shelves
+        }
+    }
+
+    private static let itemBudget = 2_000
+    private static let entryBudget = 24
+    private static let ttl: TimeInterval = 10 * 60
+    private var entries: [String: State] = [:]
+    @ObservationIgnored private var order: [String] = []
+    @ObservationIgnored private var latest: [String: UUID] = [:]
+    private var generations: [String: Int] = [:]
+    public private(set) var profileGeneration = 0
+
+    public func generation(_ source: String) -> Int { generations[source, default: 0] }
+
+    public func invalidate(_ source: String) {
+        generations[source, default: 0] += 1
+        for id in order where id.hasPrefix(source + "|") { drop(id) }
+        latest = latest.filter { !$0.key.hasPrefix(source + "|") }
+    }
+
+    public func invalidate() {
+        profileGeneration += 1
+        entries.removeAll()
+        order.removeAll()
+        latest.removeAll()
+    }
+
+    public func begin(_ id: String, request: UUID) { latest[id] = request }
+    public func current(_ id: String, request: UUID) -> Bool { latest[id] == request }
+    public func end(_ id: String, request: UUID) {
+        if current(id, request: request) { latest[id] = nil }
+    }
+
+    public func state(for id: String) -> State? {
+        guard let state = entries[id], !expired(state) else { return nil }
+        return state
+    }
+
+    private func expired(_ entry: State) -> Bool { Date().timeIntervalSince(entry.storedAt) >= Self.ttl }
+
+    private func drop(_ id: String) {
+        entries[id] = nil
+        order.removeAll { $0 == id }
+    }
+
+    public func keep(_ entry: State, for id: String, request: UUID) {
+        guard current(id, request: request) else { return }
+        guard !Self.carriesProxy(entry.comics), !Self.carriesProxy(entry.next),
+              !entry.shelves.contains(where: Self.carriesProxy) else { drop(id); return }
+        // Over the whole budget on its own: not retained, rather than evicting everything
+        // else for one page (the page on screen keeps its own state either way).
+        guard entry.items <= Self.itemBudget else { drop(id); return }
+        var entry = entry
+        entry.storedAt = Date()
+        entries[id] = entry
+        order.removeAll { $0 == id }
+        order.append(id)
+        // Prune expired, then evict whole entries oldest first until both budgets hold.
+        for key in order where entries[key].map(expired) == true { drop(key) }
+        while order.count > Self.entryBudget || order.reduce(0, { $0 + (entries[$1]?.items ?? 0) }) > Self.itemBudget {
+            drop(order[0])
+        }
+    }
+
+    /// A loopback proxy address in a comic's id or cover, or in the cursor that pages on.
+    private static func carriesProxy(_ shelf: MangaShelf) -> Bool {
+        if carriesProxy(shelf.comics) { return true }
+        switch shelf.viewMore {
+        case .category(let name, let param): return carriesProxy(name) || carriesProxy(param ?? "")
+        case .search(let keyword): return carriesProxy(keyword)
+        case nil: return false
+        }
+    }
+    private static func carriesProxy(_ comics: [MangaComic]) -> Bool {
+        comics.contains { carriesProxy($0.id) || carriesProxy($0.cover) }
+    }
+    private static func carriesProxy(_ cursor: MangaCursor?) -> Bool {
+        if case .token(let token) = cursor { return carriesProxy(token) }
+        return false
+    }
+    private static func carriesProxy(_ url: String) -> Bool {
+        url.contains("/py-proxy") || url.contains("://127.0.0.1") || url.contains("://localhost") || url.contains("://[::1]")
     }
 }

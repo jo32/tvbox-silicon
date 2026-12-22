@@ -254,6 +254,7 @@ public final class MangaSources: @unchecked Sendable {
     /// by address arrives through iCloud sync as its name and address only. A file added
     /// from this device has no address, so its copy is the only one.
     func fetchedFile(_ key: String) async throws -> URL {
+        let profile = root
         let kept = file(key, kind: "file")
         if FileManager.default.fileExists(atPath: kept.path) { return kept }
         guard let origin = installed(key)?.origin else {
@@ -272,6 +273,7 @@ public final class MangaSources: @unchecked Sendable {
             stale = await ComicFiles.derivedCacheFolders(ComicFiles.fileLocation(source), file: staged)
         }
         try lock.withLock {
+            if profile != root { throw CancellationError() }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             if !FileManager.default.fileExists(atPath: kept.path) {
                 try FileManager.default.moveItem(at: staged, to: kept)
@@ -297,14 +299,20 @@ public final class MangaSources: @unchecked Sendable {
     /// Adds a repository, or renames the one already there when `name` gives another; added again
     /// without a name, it keeps the name the viewer gave it, as a book source list does (#3501, #1099).
     public func addRepository(_ url: URL, name: String? = nil) {
+        _ = addRepository(url, name: name, profile: root)
+    }
+
+    func addRepository(_ url: URL, name: String? = nil, profile: URL) -> Bool {
         lock.withLock {
+            guard profile == root else { return false }
             if let index = repositoryList.firstIndex(where: { $0.address == url }) {
-                guard let cleaned = Self.cleaned(name), repositoryList[index].name != cleaned else { return }
+                guard let cleaned = Self.cleaned(name), repositoryList[index].name != cleaned else { return true }
                 repositoryList[index].name = cleaned
             } else {
                 repositoryList.append(MangaRepository(address: url, name: Self.cleaned(name)))
             }
             save()
+            return true
         }
     }
     public func removeRepository(_ url: URL) {
@@ -440,14 +448,16 @@ public final class MangaSources: @unchecked Sendable {
     /// repository's JAR can. A source list's entry names a Python spider, which does not describe
     /// itself: its key, name and version are the entry's, so the list recognises it installed and updated.
     @discardableResult
-    public func install(from address: URL, entry: MangaRepositoryEntry? = nil) async throws -> MangaInstalledSource {
+    public func install(from address: URL, entry: MangaRepositoryEntry? = nil, profile: URL? = nil) async throws -> MangaInstalledSource {
         let current = entry?.key.flatMap { address.pathExtension.lowercased() == "jar" ? installedExtension($0) : installed($0) }
-        return try await install(from: address, entry: entry, replacing: current)
+        return try await install(from: address, entry: entry, replacing: current, profile: profile ?? root)
     }
 
     @discardableResult
     private func install(from address: URL, entry: MangaRepositoryEntry? = nil, replacing current: MangaInstalledSource?,
-                         manual: Bool = false, http: HTTPClient = HTTPClient()) async throws -> MangaInstalledSource {
+                         manual: Bool = false, http: HTTPClient = HTTPClient(), profile: URL? = nil) async throws -> MangaInstalledSource {
+        let profile = profile ?? root
+        guard profile == root else { throw CancellationError() }
         if address.pathExtension.lowercased() == "apk" {
             throw TVError.unsupported(L10n.text("This is a Tachiyomi/Mihon extension package (APK). Yingxia installs the JAR build of an extension; add its repository and install from there, or paste the JAR address."))
         }
@@ -472,7 +482,7 @@ public final class MangaSources: @unchecked Sendable {
             consumed = true
             return try await install(staged: staged, name: landed.lastPathComponent.removingPercentEncoding ?? landed.lastPathComponent,
                                      origin: address, replacing: current,
-                                     revision: downloaded.sha256, bytes: downloaded.bytes)
+                                     revision: downloaded.sha256, bytes: downloaded.bytes, profile: profile)
         }
         // Anything else is a script, a list or an extension archive, read whole as before;
         // an address that promised a comic file and landed elsewhere is held to a script's size.
@@ -484,15 +494,15 @@ public final class MangaSources: @unchecked Sendable {
         // a Venera `index.json`) is not one source: add it as a list, where its sources are
         // chosen, instead of failing to read the index as a script.
         if entry == nil, current == nil, let count = Self.listedCount(data) {
-            addRepository(address)
+            guard addRepository(address, profile: profile) else { throw CancellationError() }
             throw TVError.unsupported(L10n.text("This address is a comic source list (%lld sources), not one source. It was added under Install From — choose the sources to install there.", count))
         }
         if let current, entry == nil, PluginChecksum.sha256(data) == current.revision { return current }
         if address.pathExtension.lowercased() == "jar" {
-            return try await install(data: data, entry: entry, origin: address, replacing: current)
+            return try await install(data: data, entry: entry, origin: address, replacing: current, profile: profile)
         }
         try PluginDownloads.refuseWebPageScript(data)
-        return try await install(code: String(decoding: data, as: UTF8.self), origin: address, entry: entry, replacing: current, manual: manual)
+        return try await install(code: String(decoding: data, as: UTF8.self), origin: address, entry: entry, replacing: current, manual: manual, profile: profile)
     }
 
     /// Installs a Tachiyomi/Mihon extension archive already downloaded, as a repository entry
@@ -504,7 +514,7 @@ public final class MangaSources: @unchecked Sendable {
     }
 
     @discardableResult
-    func install(data: Data, entry: MangaRepositoryEntry?, origin: URL?, replacing current: MangaInstalledSource? = nil) async throws -> MangaInstalledSource {
+    func install(data: Data, entry: MangaRepositoryEntry?, origin: URL?, replacing current: MangaInstalledSource? = nil, profile: URL? = nil) async throws -> MangaInstalledSource {
         let probed = try await TachiyomiHost.probe(data: data)
         guard let packageName = probed.first?.packageName else {
             throw TVError.unsupported(L10n.text("This Tachiyomi/Mihon extension has no sources Yingxia can run."))
@@ -521,6 +531,7 @@ public final class MangaSources: @unchecked Sendable {
         var stale: [String] = []
         try lock.withLock {
             try Task.checkCancellation()
+            if let profile, profile != root { throw CancellationError() }
             if let current, !list.contains(current) { throw CancellationError() }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try data.write(to: folder.appendingPathComponent(packageName + ".jar"), options: .atomic)
@@ -552,11 +563,12 @@ public final class MangaSources: @unchecked Sendable {
         guard ComicNames.isArchive(name) else {
             throw TVError.unsupported(L10n.text("This is not a comic file (ZIP, CBZ, RAR, CBR, 7z, CB7 or EPUB)."))
         }
+        let profile = root
         let staged = try stagingFile()
         do {
             let copied = try Self.copyChunked(file, to: staged)
             return try await install(staged: staged, name: name, origin: nil, replacing: nil,
-                                     revision: copied.sha256, bytes: copied.bytes)
+                                     revision: copied.sha256, bytes: copied.bytes, profile: profile)
         } catch {
             try? FileManager.default.removeItem(at: staged)
             throw error
@@ -599,7 +611,7 @@ public final class MangaSources: @unchecked Sendable {
     /// is removed and the old copy, and the list, are exactly as they were.
     @discardableResult
     func install(staged: URL, name: String, origin: URL?, replacing current: MangaInstalledSource?,
-                 revision: String, bytes: Int64) async throws -> MangaInstalledSource {
+                 revision: String, bytes: Int64, profile: URL? = nil) async throws -> MangaInstalledSource {
         let ext = (name as NSString).pathExtension.lowercased()
         guard ComicNames.archiveExtensions.contains(ext) else {
             try? FileManager.default.removeItem(at: staged)
@@ -630,6 +642,7 @@ public final class MangaSources: @unchecked Sendable {
             }
             try lock.withLock {
                 try Task.checkCancellation()
+                if let profile, profile != root { throw CancellationError() }
                 if let current, !list.contains(current) { throw CancellationError() }
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 if FileManager.default.fileExists(atPath: kept.path) {
@@ -660,7 +673,7 @@ public final class MangaSources: @unchecked Sendable {
     }
 
     private func install(code: String, origin: URL?, entry: MangaRepositoryEntry?,
-                         replacing current: MangaInstalledSource?, manual: Bool) async throws -> MangaInstalledSource {
+                         replacing current: MangaInstalledSource?, manual: Bool, profile: URL? = nil) async throws -> MangaInstalledSource {
         // A Python spider does not describe itself; its name and key are read off the script
         // and where it came from (`ComicPythonSource.identity`), and it is kept as `.py`.
         let python = ComicPythonSource.isPython(code: code, origin: origin)
@@ -694,6 +707,7 @@ public final class MangaSources: @unchecked Sendable {
                                           kind: python ? "py" : nil)
         try lock.withLock {
             try Task.checkCancellation()
+            if let profile, profile != root { throw CancellationError() }
             if let current, !list.contains(current) { throw CancellationError() }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data(code.utf8).write(to: file(key, kind: python ? "py" : nil), options: .atomic)
