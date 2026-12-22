@@ -29,37 +29,75 @@ public struct DohProvider: Hashable, Sendable {
 public final class HostRedirects: @unchecked Sendable {
     public static let shared = HostRedirects()
     private let lock = NSLock()
-    private var current: [HostRedirect] = []
+    private let compiler = DispatchQueue(label: "HostRedirects.compile", qos: .utility)
+    private var current = Rules([])
     public init() {}
 
-    /// The merged subscription changed; its redirects are the ones in force from now on.
-    public func update(_ redirects: [HostRedirect]) { lock.withLock { current = redirects } }
-
-    /// `url` with its host redirected, when the current subscription's table names it.
-    public func rewrite(_ url: URL) -> URL { Self.rewrite(url, using: lock.withLock { current }) }
-
-    /// The alias for `host`: an exact entry wins; otherwise the first entry the host contains, or
-    /// fully matches as a regular expression — the order TVBox players (FongMi's `OkDns`) use.
-    public static func target(for host: String, in redirects: [HostRedirect]) -> String? {
-        let host = host.lowercased()
-        if let exact = redirects.first(where: { $0.pattern == host }) { return exact.target }
-        for redirect in redirects {
-            if host.contains(redirect.pattern) { return redirect.target }
-            if let expression = try? NSRegularExpression(pattern: redirect.pattern),
-               let match = expression.firstMatch(in: host, range: NSRange(host.startIndex..., in: host)),
-               match.range.location == 0, match.range.length == host.utf16.count { return redirect.target }
+    /// Install changes immediately: a request made during warm-up uses the same ordered one-shot matcher.
+    /// Rebuilding the subscription (for example, renaming a source) often leaves the redirects unchanged.
+    public func update(_ redirects: [HostRedirect]) {
+        let next = Rules(redirects)
+        let changed = lock.withLock {
+            guard current.redirects != redirects else { return false }
+            current = next
+            return true
         }
-        return nil
+        guard changed, !redirects.isEmpty else { return }
+        // Skip queued work for replaced subscriptions. A slow compilation can never publish over a later update.
+        compiler.async { [weak self, weak next] in
+            guard let self, let next else { return }
+            let compiled = Rules(next.redirects, precompile: true)
+            self.lock.withLock {
+                if self.current === next { self.current = compiled }
+            }
+        }
     }
 
-    /// `url` with its host replaced by the alias the table gives it; `url` itself when no entry
-    /// applies. Only the host changes: scheme, port, path and query stay as they were, so signed
-    /// addresses keep their signatures.
+    /// `url` with its host redirected, when the current subscription's table names it.
+    public func rewrite(_ url: URL) -> URL {
+        let rules = lock.withLock { current }
+        return rules.rewrite(url)
+    }
+
+    /// An exact entry wins; otherwise the first substring or whole-host regex match wins.
+    public static func target(for host: String, in redirects: [HostRedirect]) -> String? {
+        Rules(redirects).target(for: host)
+    }
+
+    /// Replace only the host, preserving the scheme, port, path and signed query.
     public static func rewrite(_ url: URL, using redirects: [HostRedirect]) -> URL {
-        guard !redirects.isEmpty, let host = url.host(), !host.isEmpty,
-              let target = target(for: host, in: redirects),
-              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
-        components.host = target
-        return components.url ?? url
+        Rules(redirects).rewrite(url)
+    }
+
+    private final class Rules: Sendable {
+        let redirects: [HostRedirect]
+        // One-shot lookups compile only the patterns they reach. The shared table also caches invalid patterns.
+        let expressions: [NSRegularExpression?]?
+
+        init(_ redirects: [HostRedirect], precompile: Bool = false) {
+            self.redirects = redirects
+            expressions = precompile ? redirects.map { try? NSRegularExpression(pattern: $0.pattern) } : nil
+        }
+
+        func target(for host: String) -> String? {
+            let host = host.lowercased()
+            if let exact = redirects.first(where: { $0.pattern == host }) { return exact.target }
+            let range = NSRange(host.startIndex..., in: host)
+            for (index, rule) in redirects.enumerated() {
+                if host.contains(rule.pattern) { return rule.target }
+                let expression: NSRegularExpression?
+                if let expressions { expression = expressions[index] }
+                else { expression = try? NSRegularExpression(pattern: rule.pattern) }
+                if expression?.firstMatch(in: host, range: range)?.range == range { return rule.target }
+            }
+            return nil
+        }
+
+        func rewrite(_ url: URL) -> URL {
+            guard !redirects.isEmpty, let host = url.host(), !host.isEmpty, let target = target(for: host),
+                  var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+            components.host = target
+            return components.url ?? url
+        }
     }
 }

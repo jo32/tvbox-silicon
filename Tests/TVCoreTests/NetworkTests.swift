@@ -610,3 +610,61 @@ private final class SearchActivityProtocol: URLProtocol, @unchecked Sendable {
     #expect(model.waitingSources.isEmpty && model.activeSources.isEmpty)
     await task?.value
 }
+
+@Test func instanceHostRedirectsUseTheLatestCompiledRules() {
+    let redirects = HostRedirects()
+    let url = URL(string: "https://cache7.example:8443/live.m3u8?token=a=b")!
+    redirects.update([HostRedirect(pattern: #"cache\d+\.example"#, target: "first.example")])
+    #expect(redirects.rewrite(url).absoluteString == "https://first.example:8443/live.m3u8?token=a=b")
+    redirects.update([HostRedirect(pattern: #"cache\d+\.example"#, target: "second.example")])
+    #expect(redirects.rewrite(url).absoluteString == "https://second.example:8443/live.m3u8?token=a=b")
+    let ordered = [HostRedirect(pattern: "cache", target: "broad.example"),
+                   HostRedirect(pattern: "cache7.example", target: "exact.example")]
+    redirects.update(ordered)
+    #expect(redirects.rewrite(url).host() == "exact.example")
+    #expect(redirects.rewrite(url) == HostRedirects.rewrite(url, using: ordered))
+    redirects.update([])
+    #expect(redirects.rewrite(url) == url)
+}
+
+@Test func redirectsStayCurrentDuringRepeatedUpdatesAndConcurrentReads() async {
+    let redirects = HostRedirects()
+    let url = URL(string: "https://cache7.example:8443/live?part=1")!
+    let first = [HostRedirect(pattern: #"cache\d+\.example"#, target: "first.example")]
+    let second = [HostRedirect(pattern: "[", target: "invalid.example"),
+                  HostRedirect(pattern: "7.example", target: "second.example")]
+    redirects.update(first)
+    await withTaskGroup(of: Bool.self) { group in
+        for _ in 0..<32 {
+            group.addTask {
+                let host = redirects.rewrite(url).host()
+                return host == "first.example" || host == "second.example"
+            }
+            redirects.update(second)
+            redirects.update(second)
+            #expect(redirects.rewrite(url).host() == "second.example")
+            redirects.update(first)
+            #expect(redirects.rewrite(url).host() == "first.example")
+        }
+        for await valid in group { #expect(valid) }
+    }
+    redirects.update([])
+    #expect(redirects.rewrite(url) == url)
+}
+
+@Test func hostRedirectsSkipInvalidRegexAndClearRules() {
+    let redirects = HostRedirects()
+    let url = URL(string: "https://cache7.example/live.m3u8")!
+    let invalid = HostRedirect(pattern: "[", target: "invalid.example")
+    redirects.update([invalid, HostRedirect(pattern: #"cache\d+\.example"#, target: "valid.example")])
+    #expect(redirects.rewrite(url).host() == "valid.example")
+    #expect(HostRedirects.target(for: "cache7.example", in: [invalid]) == nil)
+    #expect(
+        HostRedirects.target(
+            for: "cache7.example",
+            in: [invalid, HostRedirect(pattern: "cache7.example", target: "exact.example")]
+        ) == "exact.example"
+    )
+    redirects.update([])
+    #expect(redirects.rewrite(url) == url)
+}

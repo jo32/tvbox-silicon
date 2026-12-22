@@ -175,10 +175,11 @@ public actor CastRelay {
         return clean.contains(".") ? clean : (clean.isEmpty ? "media" : clean) + ".mp4"
     }
 
+    private static let uriPattern = try! NSRegularExpression(pattern: "URI=\"([^\"]*)\"")
+
     /// Rewrites each URI in an HLS playlist with `register`, which is told whether the address is itself a playlist
     /// (a variant or a rendition) rather than a segment, key or init section.
     static func rewrite(_ text: String, base: URL, register: (URL, Bool) throws -> String) rethrows -> String {
-        let pattern = try! NSRegularExpression(pattern: "URI=\"([^\"]*)\"")
         var variantNext = false
         var lines: [String] = []
         for raw in text.components(separatedBy: "\n") {
@@ -187,9 +188,11 @@ public actor CastRelay {
             if trimmed.isEmpty { lines.append(line); continue }
             if trimmed.hasPrefix("#") {
                 variantNext = trimmed.hasPrefix("#EXT-X-STREAM-INF")
+                // Most tags (especially EXTINF for every segment) have no address to rewrite.
+                guard line.contains("URI=\"") else { lines.append(line); continue }
                 let isPlaylist = trimmed.hasPrefix("#EXT-X-MEDIA") || trimmed.hasPrefix("#EXT-X-I-FRAME-STREAM-INF")
                 var rewritten = line
-                for match in pattern.matches(in: line, range: NSRange(line.startIndex..., in: line)).reversed() {
+                for match in uriPattern.matches(in: line, range: NSRange(line.startIndex..., in: line)).reversed() {
                     guard let range = Range(match.range(at: 1), in: line), let url = URL(string: String(line[range]), relativeTo: base)?.absoluteURL,
                           url.scheme == "http" || url.scheme == "https",
                           let target = Range(match.range(at: 1), in: rewritten) else { continue }

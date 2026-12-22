@@ -574,13 +574,13 @@ final class ScriptBridge: @unchecked Sendable {
     /// A request with the handler's cookies for its address (an allowed music extension's, `MusicExtensionHost`) in
     /// place of the request's own of the same name, as the TVBox prelude's `withSiteCookies` sends a source's. Unchanged
     /// for every other script, and for a request with `cookies: false`.
-    private func withHostCookies(_ argument: String) -> String {
+    private func withHostCookies(_ argument: String) throws -> [String: JSONValue] {
+        var options = try ScriptHTTP.decodeOptions(argument)
         guard let handler, handler.addsCookies,
-              var options = try? JSONDecoder().decode([String: JSONValue].self, from: Data(argument.utf8)),
-              let address = options["url"]?.string, let url = try? WebAddress.resolve(address) else { return argument }
-        if case .bool(false)? = options["cookies"] { return argument }
+              let address = options["url"]?.string, let url = try? WebAddress.resolve(address) else { return options }
+        if case .bool(false)? = options["cookies"] { return options }
         let mine = handler.cookies(for: url)
-        guard !mine.isEmpty else { return argument }
+        guard !mine.isEmpty else { return options }
         var headers = options["headers"]?.object ?? [:]
         let names = Set(mine.map(\.name))
         let field = headers.keys.first { $0.lowercased() == "cookie" }
@@ -590,8 +590,7 @@ final class ScriptBridge: @unchecked Sendable {
         if let field { headers.removeValue(forKey: field) }
         headers["Cookie"] = .string((own + mine.map { "\($0.name)=\($0.value)" }).joined(separator: "; "))
         options["headers"] = .object(headers)
-        guard let data = try? JSONEncoder().encode(options) else { return argument }
-        return String(decoding: data, as: UTF8.self)
+        return options
     }
 
     /// Module sources: bundled assets, or downloads kept for five minutes and reused when offline (`ScriptModuleCache`).
@@ -612,7 +611,8 @@ final class ScriptBridge: @unchecked Sendable {
         // A development server's modules (`yingxia serve`) are always loaded afresh.
         let developing = URL(string: address).map { DeveloperServer.shared.reports($0) } ?? false
         if !developing, let cached = ScriptModuleCache.source(file, within: ScriptModuleCache.fresh) { return cached }
-        let answer = try JSONDecoder().decode([String: JSONValue].self, from: Data(try ScriptHTTP.perform(String(decoding: JSONSerialization.data(withJSONObject: ["url": address, "timeout": 20000]), as: UTF8.self), scope: request).utf8))
+        let response = try ScriptHTTP.perform(["url": .string(address), "timeout": .number(20_000)], scope: request)
+        let answer = try JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8))
         if let code = answer["code"]?.int, (200..<300).contains(code), let source = answer["content"]?.string, !source.isEmpty {
             ScriptModuleCache.save(source, to: file)
             return source
@@ -836,14 +836,12 @@ enum ScriptHTTP {
         return state.lock.withLock { state.winner ?? state.last ?? (nil, nil, URLError(.unknown)) }
     }
 
-    static func perform(_ json: String, scope: ScriptRequestScope? = nil) throws -> String {
-        let options = try JSONDecoder().decode([String: JSONValue].self, from: Data(json.utf8))
-        let (prepared, stopsRedirects) = try prepare(options)
-        let request: URLRequest = {
-            var value = prepared
-            if let scope { value.timeoutInterval = min(value.timeoutInterval, max(0.05, scope.deadline.timeIntervalSinceNow)) }
-            return value
-        }()
+    static func decodeOptions(_ json: String) throws -> [String: JSONValue] {
+        try JSONDecoder().decode([String: JSONValue].self, from: Data(json.utf8))
+    }
+
+    static func perform(_ options: [String: JSONValue], scope: ScriptRequestScope? = nil) throws -> String {
+        let (request, stopsRedirects) = try prepare(options, scope: scope)
         let jar = options["jar"]?.string.flatMap { $0.isEmpty || $0.count > 80 ? nil : Jars.shared.jar($0) }
         let racers = jar == nil ? min(4, max(1, options["racers"]?.int ?? 1)) : 1
         let result: Reply
@@ -883,13 +881,11 @@ enum ScriptHTTP {
     /// Starts a request without waiting for it (`httpStart`): `finish` gets the same answer `perform` returns.
     /// Returns how to cancel it.
     static func start(_ json: String, scope: ScriptRequestScope? = nil, finish: @escaping @Sendable (String) -> Void) throws -> () -> Void {
-        let options = try JSONDecoder().decode([String: JSONValue].self, from: Data(json.utf8))
-        let (prepared, stopsRedirects) = try prepare(options)
-        let request: URLRequest = {
-            var value = prepared
-            if let scope { value.timeoutInterval = min(value.timeoutInterval, max(0.05, scope.deadline.timeIntervalSinceNow)) }
-            return value
-        }()
+        try start(decodeOptions(json), scope: scope, finish: finish)
+    }
+
+    static func start(_ options: [String: JSONValue], scope: ScriptRequestScope? = nil, finish: @escaping @Sendable (String) -> Void) throws -> () -> Void {
+        let (request, stopsRedirects) = try prepare(options, scope: scope)
         let id = try scope?.begin()
         let task = (stopsRedirects ? stopping : following).dataTask(with: request) { data, response, error in
             defer { if let id { scope?.finish(id) } }
@@ -900,7 +896,7 @@ enum ScriptHTTP {
         return { task.cancel() }
     }
 
-    private static func prepare(_ options: [String: JSONValue]) throws -> (URLRequest, stopsRedirects: Bool) {
+    private static func prepare(_ options: [String: JSONValue], scope: ScriptRequestScope?) throws -> (URLRequest, stopsRedirects: Bool) {
         guard let address = options["url"]?.string, let url = try? WebAddress.resolve(address) else { throw ScriptHostError("Only HTTP and HTTPS script requests are supported") }
         var request = URLRequest(url: url, timeoutInterval: min(30, max(1, Double(options["timeout"]?.int ?? 20000) / 1000)))
         let method = (options["method"]?.string ?? "GET").uppercased()
@@ -916,6 +912,7 @@ enum ScriptHTTP {
         // `cookies: false`: only the request's own Cookie header goes, and nothing the answer sets is kept.
         if case .bool(false)? = options["cookies"] { request.httpShouldHandleCookies = false }
         let stopsRedirects = options["redirect"].map { if case .bool(false) = $0 { return true } else { return false } } == true
+        if let scope { request.timeoutInterval = min(request.timeoutInterval, max(0.05, scope.deadline.timeIntervalSinceNow)) }
         return (request, stopsRedirects)
     }
 

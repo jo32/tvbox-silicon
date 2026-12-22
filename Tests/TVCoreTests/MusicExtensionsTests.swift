@@ -351,8 +351,9 @@ async function getSongs(ext) {
   const own = await $fetch.get(base + 'own', { headers: { cookie: 'keep=1; MUSIC_U=script' } })
   const plain = req(base + 'plain').content
   const other = await $fetch.get('http://localhost:' + base.split(':')[2] + 'other')
+  const noViewer = req(base + 'optout', { cookies: false, headers: { cookie: 'keep=1; MUSIC_U=script' } }).content
   return jsonify({ atLoad, env: ENV.get('netease'), scoped: ENV.get('scoped'), tier: ENV.get('yingxia_tier'),
-                   own: own.data, plain, other: other.data })
+                   own: own.data, plain, other: other.data, noViewer })
 }
 """#
 
@@ -427,6 +428,7 @@ private func songs(_ runtime: MusicExtensionRuntime, _ item: MusicExtension, _ s
     #expect(got["env"]?.string == "shared-value" && got["atLoad"]?.string == "shared-value")
     #expect(got["scoped"]?.string == "" && got["tier"]?.string == "")
     #expect(got["own"]?.string == "keep=1; MUSIC_U=viewer")
+    #expect(got["noViewer"]?.string == "keep=1; MUSIC_U=script")
     #expect(got["plain"]?.string?.contains("MUSIC_U=viewer") == true)
     #expect(got["plain"]?.string?.contains("sub-only") == false && got["plain"]?.string?.contains("elsewhere") == false)
     // localhost is another site than 127.0.0.1.
