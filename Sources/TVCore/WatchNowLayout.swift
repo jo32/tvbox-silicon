@@ -93,8 +93,16 @@ public enum RowOrder {
     }
 
     /// A source's row, as saved: subscription-qualified like a pin, so it survives imports.
-    public static func row(_ site: Site, origin: URL) -> String {
+    public nonisolated static func row(_ site: Site, origin: URL) -> String {
         sourceRow(origin: site.origin(or: origin).absoluteString, key: site.sourceKey)
+    }
+
+    /// The sources `rows` show, by their source row. Only sources with a key some row names have theirs worked out: doing
+    /// it for every source of a large subscription, on every draw of the page, held the app for seconds.
+    public nonisolated static func sites(for rows: [String], among sites: @autoclosure () -> [Site], origin: URL) -> [String: Site] {
+        let keys = Set(rows.compactMap { isSource($0) ? sourceParts($0)?[1] : parseCustom($0)?.sourceKey })
+        guard !keys.isEmpty else { return [:] }
+        return Dictionary(sites().filter { keys.contains($0.sourceKey) }.map { (row($0, origin: origin), $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     private nonisolated static func subscriptionID(_ address: String) -> String {
@@ -130,7 +138,7 @@ public enum RowOrder {
         guard let custom = parseCustom(row) else { return row }
         return customPrefix + String(decoding: try! JSONEncoder().encode([custom.origin, custom.sourceKey, custom.kind.rawValue, custom.value]), as: UTF8.self)
     }
-    public static func isSource(_ row: String) -> Bool { row.hasPrefix(sourcePrefix) }
+    public nonisolated static func isSource(_ row: String) -> Bool { row.hasPrefix(sourcePrefix) }
 
     /// A row the viewer named: one source's category, or one source searched for a word, under a title of its own.
     /// Many titled rows bound to one source make a home page of the viewer's own (#4900); kept in the same saved
