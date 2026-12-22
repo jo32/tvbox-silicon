@@ -1133,6 +1133,7 @@ struct FormSettingsView: View {
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
+    @StoredSetting(PlaybackEndReturn.key) private var returnsToPageAtEnd = PlaybackEndReturn.standard
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
     #if os(macOS)
     /// Hold ⌘Q to Quit (#6078): off unless turned on.
@@ -1455,6 +1456,14 @@ struct FormSettingsView: View {
                 .disabled(!autoPlays)
                 .accessibilityIdentifier("settings.watchAutoPlaySeries")
                 .settingsAnchor(.playbackRow("autoPlaySeries"))
+                // The last episode or a film ended: the player window closes, as Apple TV's player does (#1827, #8293).
+                Toggle(isOn: $returnsToPageAtEnd) {
+                    FormLabel(symbol: "arrow.uturn.backward.circle.fill", tint: .teal, title: L10n.text("Return to Video Page at End"),
+                              subtitle: PlaybackEndReturn.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.returnsToPageAtEnd")
+                .settingsAnchor(.playbackRow("returnsAtEnd"))
                 // Live TV opens on the channel watched last (#3985).
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
@@ -2565,6 +2574,8 @@ private extension FormSettingsView {
             keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
         add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
             keywords: ["full", "screen", "全屏", "启动"])
+        add(.playbackRow("returnsAtEnd"), title: L10n.text("Return to Video Page at End"), section: secPlayback,
+            subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
             keywords: ["live", "channel", "last", "resume", "直播", "频道", "上次", "自动播放"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
@@ -2685,6 +2696,8 @@ private extension FormSettingsView {
             keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
         add(.playbackRow("autoPlaySeries"), title: L10n.text("Play Series Automatically"), section: secPlayback,
             keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
+        add(.playbackRow("returnsAtEnd"), title: L10n.text("Return to Video Page at End"), section: secPlayback,
+            subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."), keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
@@ -2894,6 +2907,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(PlaybackEndReturn.key) private var returnsToPageAtEnd = PlaybackEndReturn.standard
     @StoredSetting(DownloadPortraitPlayback.key) private var portraitOfflinePlayback = false
     @StoredSetting(FullScreenOrientation.key) private var fullScreenOrientation = FullScreenOrientation.standard.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -3048,6 +3062,15 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.bufferAhead")
                 .settingsAnchor(.playbackRow("bufferAhead"))
+            }
+            // The last episode or a film ended: back to the video's page, as Apple TV does (#1827, #8293).
+            SettingsGroup(footer: PlaybackEndReturn.note) {
+                Toggle(isOn: $returnsToPageAtEnd) {
+                    FormLabel(symbol: "arrow.uturn.backward.circle.fill", tint: .teal, title: L10n.text("Return to Video Page at End"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.returnsToPageAtEnd")
+                .settingsAnchor(.playbackRow("returnsAtEnd"))
             }
             // The iPhone's video page, with the player at its top (#885, #1065); iPad's player opens full screen.
             if UIDevice.current.userInterfaceIdiom == .phone {

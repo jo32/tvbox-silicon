@@ -4344,13 +4344,18 @@ extension Store {
         guard channel.replay == nil, let store, store.autoPlayNext else { return }
         let file = store.nextFile(after: channel)
         let next = store.nextEpisode(after: channel)
+        // Apple TV always returns to the detail page at the end (#8293); iPhone, iPad and the Mac with Return to Video
+        // Page at End on (#1827).
         #if os(tvOS)
-        let leaves = session?.isLive == false && store.playing == channel && store.catalog(for: channel).map { catalog in
+        let returns = true
+        #else
+        let returns = PlaybackEndReturn.isOn()
+        #endif
+        let episodeOfPage = store.catalog(for: channel).map { catalog in
             channel.historyContext?.episode(in: catalog.playlist.episodes) != nil
         } == true
-        #else
-        let leaves = false
-        #endif
+        let leaves = PlaybackEndReturn.leaves(returnsAtEnd: returns, live: session?.isLive, stillPlaying: store.playing == channel,
+                                              episodeOfPage: episodeOfPage)
         // A video playlist played in order (#6024) goes on to its next entry once this one is done.
         let playlist = store.videoPlaylists.step(afterEnding: channel.historyContext, hasNextEpisode: next != nil,
                                                  isPlayable: { store.playsInPlaylist($0) })
@@ -4359,7 +4364,8 @@ extension Store {
         case .nextFile: if let file { store.playing = file }
         case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
         case .nextInPlaylist: if case .next(let item) = playlist { store.playPlaylistEntry(item) }
-        // Apple TV: the last episode ended, so return to the page the player opened from (the detail page, #8293).
+        // The last episode ended, so return to the page the player opened from (the detail page): Apple TV (#8293), or
+        // another player with Return to Video Page at End on (#1827). An iPhone watch page shows its cover again.
         case .exit: store.playing = nil
         case .stay: break
         }
