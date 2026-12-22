@@ -44064,6 +44064,7 @@ static JSValue js_array_find(JSContext *ctx, JSValueConst this_val,
             }
         }
         JS_FreeValue(ctx, val);
+        val = JS_UNDEFINED; /* Yingxia: an interrupt at the next step frees it again (upstream #1826) */
         JS_FreeValue(ctx, index_val);
     }
     JS_FreeValue(ctx, obj);
