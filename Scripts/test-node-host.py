@@ -95,7 +95,9 @@ const cp = require('child_process');
 exports.start = async () => {
   const named = await import('node:child_process');
   const ways = { spawn: () => cp.spawn('true'), exec: () => cp.exec('true'), execFile: () => cp.execFile('true'),
-                 fork: () => cp.fork('none.js'), named: () => named.spawn('true') };
+                 fork: () => cp.fork('none.js'), named: () => named.spawn('true'),
+                 spawnSync: () => cp.spawnSync('true'), execSync: () => cp.execSync('true'),
+                 execFileSync: () => cp.execFileSync('true'), namedSync: () => named.spawnSync('true') };
   const server = globalThis.catServerFactory(async (req, res) => {
     for await (const ignored of req) {}
     if (req.url.endsWith('/init')) { res.end('{}'); return; }
@@ -203,7 +205,8 @@ exports.start = async () => {
             envelope = call(job / 'starts' / 'index.js', '/spider/starts/3')
             assert 'error' not in envelope, envelope
             started = {way['vod_id']: way['vod_name'] for way in json.loads(envelope['result'])['list']}
-            assert started == dict.fromkeys(('spawn', 'exec', 'execFile', 'fork', 'named'), 'ENOSYS'), started
+            assert started == dict.fromkeys(('spawn', 'exec', 'execFile', 'fork', 'named',
+                                              'spawnSync', 'execSync', 'execFileSync', 'namedSync'), 'ENOSYS'), started
             for count in ('1', '2'):
                 envelope = call(job / 'noisy' / 'index.js', '/spider/noisy/3')
                 assert 'error' not in envelope, envelope
