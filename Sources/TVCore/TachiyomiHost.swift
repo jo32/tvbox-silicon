@@ -8,6 +8,10 @@ import Foundation
 /// (all values strings) and answers a JSON object as the envelope's result string; the mapping
 /// onto the comic models is `TachiyomiSource`'s.
 enum TachiyomiHost {
+    /// A search over every comic source asks each one for its `info` first. Those calls run beside the searches: on the
+    /// lane of what the viewer is waiting for, two at a time, all but a few sources were turned away as "busy".
+    @TaskLocal static var forSearch = false
+
     /// One call to an installed source. Its archive is read from the sources folder, downloaded
     /// again first when this device has none (`MangaSources.fetchedData`).
     static func request(key: String, params: [String: String]) async throws -> [String: Any] {
@@ -50,7 +54,10 @@ enum TachiyomiHost {
         ]
         let started = ContinuousClock.now
         do {
-            let result = try await EmbeddedJarHost.shared.request(input: input, search: params["op"] == "search")
+            let op = params["op"] ?? "", search = op == "search" || forSearch
+            let result = if search || op == "info" || op == "headers" {
+                try await PluginQueue.retrying { try await EmbeddedJarHost.shared.request(input: input, search: search) }
+            } else { try await EmbeddedJarHost.shared.request(input: input, search: false) }
             guard let value = (try? JSONSerialization.jsonObject(with: Data(result.utf8))) as? [String: Any] else {
                 throw TVError.unsupported(L10n.text("The comic source returned nothing."))
             }

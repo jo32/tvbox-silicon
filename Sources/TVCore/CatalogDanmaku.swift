@@ -330,11 +330,13 @@ public enum CatalogDanmakuMatcher {
         guard !isExtra(name) else { return nil }
         let candidates = episodes.filter { !isExtra($0.title) && (source == .automatic || $0.provider == source) }
         if let number = explicitEpisodeNumber(name) {
-            let explicit = candidates.filter { explicitEpisodeNumber($0.title) == number }
+            // A variety show's other cuts of an episode share its number too (#8726): never one's comments on another.
+            let cut = episodeCut(name)
+            let explicit = candidates.filter { explicitEpisodeNumber($0.title) == number && episodeCut($0.title) == cut }
             // A split episode's parts share its number: the part the name gives picks one ("第1期上", #1532).
             let part = episodeQualifier(name)
             let parts = explicit.count > 1 ? explicit.filter { episodeQualifier($0.title) == part } : explicit
-            if !explicit.isEmpty { return parts.count == 1 ? parts.first : nil }
+            if !explicit.isEmpty || !cut.isEmpty { return parts.count == 1 ? parts.first : nil }
             let metadata = candidates.filter {
                 explicitEpisodeNumber($0.title) == nil && $0.episodeNumber == number && isUnnamedMain($0.title, seriesTitle: seriesTitle)
             }
@@ -356,6 +358,14 @@ public enum CatalogDanmakuMatcher {
             ("3", #"[(（\[【]\s*下\s*[)）\]】]|下[集篇部]|[后後][篇编編半]|(?<=[期集话話回])\s*下(?![载載])|(?i)\bpart\s*(2|b|two|ii)\b"#),
         ]
         return parts.first { title.range(of: $0.pattern, options: .regularExpression) != nil }?.part ?? ""
+    }
+
+    /// Another cut of a variety show's episode ("第1期纯享版", "第1期加更"), whose comments fit no other cut, or "" for the
+    /// episode itself. A series' "第30集（加更）" is episode 30 released early, not another cut.
+    static func episodeCut(_ title: String) -> String {
+        guard title.range(of: "第\\s*[0-9零〇一二两三四五六七八九十百]+\\s*[集话話回]", options: .regularExpression) == nil else { return "" }
+        return [("纯享", ["纯享", "純享"]), ("加更", ["加更"]), ("未播", ["未播"]), ("衍生", ["衍生"])]
+            .first { $0.1.contains(where: title.contains) }?.0 ?? ""
     }
 
     static func isExtra(_ title: String) -> Bool {

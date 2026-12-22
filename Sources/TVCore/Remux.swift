@@ -447,6 +447,10 @@ final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
                     lock.withLock { url = moved }
                     continue
                 }
+                if refused, case let moved = await CatPawOpen.recoverProxy(address), moved != address {
+                    lock.withLock { url = moved }
+                    continue
+                }
                 // Suspension can take the port of a source or its precached copy. Resolve the episode again
                 // just as for an expired link, so the next range starts where the buffered bytes ended (#8375).
                 if refused || TransientRetry.isExpired(error), let renewal,

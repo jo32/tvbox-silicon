@@ -31,7 +31,8 @@ public enum CatPawDanmaku {
 
     static func comments(for context: PlaybackHistoryContext, source: String, http: DanmakuHTTP,
                          ask: @Sendable ([String: String]) async throws -> [String: JSONValue]) async -> AutomaticDanmakuResult? {
-        let params = ["catDanmaku": "1", "name": context.videoName, "episode": context.episodeName]
+        guard let episode = episode(context.episodeName) else { return nil }
+        let params = ["catDanmaku": "1", "name": context.videoName, "episode": episode]
         var answer: [String: JSONValue] = [:]
         // The bundle sends its address about a second after the play; the host says when one may still come.
         for attempt in 0..<8 {
@@ -55,6 +56,14 @@ public enum CatPawDanmaku {
             Diagnostics.shared.record(.info, "danmaku.catpaw", "\(context.sourceKey) none: \(error)")
             return nil
         }
+    }
+
+    /// The episode as a bundle's danmu_api tells it apart (#8726), or nil for one it has no comments of. It reads a part
+    /// only from "第1期下" ("第1集(下)" is episode 1 to it), and leaves a show's other cuts and extras out of its lists,
+    /// answering "第1期纯享" with the episode itself, whose comments don't fit.
+    static func episode(_ name: String) -> String? {
+        guard CatalogDanmakuMatcher.episodeCut(name).isEmpty, !CatalogDanmakuMatcher.isExtra(name) else { return nil }
+        return name.replacingOccurrences(of: #"^第(\d+)集\(([上中下])\)$"#, with: "第$1期$2", options: .regularExpression)
     }
 
     static func isLoopback(_ url: URL) -> Bool {

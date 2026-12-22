@@ -13,6 +13,8 @@ public struct DanmakuQuery: Sendable, Equatable {
     public var episode: Int?
     /// The part of a split episode as `CatalogDanmakuMatcher.episodeQualifier` names it ("1" 上, "2" 中, "3" 下), or "".
     public var part: String
+    /// Another cut of the episode as `CatalogDanmakuMatcher.episodeCut` names it ("纯享", "加更"), or "".
+    public var cut: String
     /// A film: its one episode is the catalog's only one.
     public var isMovie: Bool
     public var year: String?
@@ -48,6 +50,7 @@ public struct DanmakuQuery: Sendable, Equatable {
         season = named.season ?? (useHint ? hinted?.season : nil) ?? parsed.season ?? hint?.season
         episode = parsed.episode
         part = parsed.episode == nil ? "" : parsed.part
+        cut = parsed.episode == nil ? "" : CatalogDanmakuMatcher.episodeCut(context.episodeName)
         // A file without an episode number is a film unless TMDB knows it is a series; a named main feature (正片) is
         // read as before.
         isMovie = parsed.episode == nil && parsed.season == nil
@@ -67,6 +70,7 @@ public struct DanmakuQuery: Sendable, Equatable {
     /// The episode's name as the services are asked for it, or nil when nothing surer than the name itself was read.
     public var episodeName: String? {
         if let episode {
+            if !cut.isEmpty { return "第\(episode)期" + (["1": "上", "2": "中", "3": "下"][part] ?? "") + cut }
             let suffix = ["1": "(上)", "2": "(中)", "3": "(下)"][part] ?? ""
             return "第\(episode)集" + suffix
         }
