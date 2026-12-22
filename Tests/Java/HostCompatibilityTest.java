@@ -21,6 +21,11 @@ public class HostCompatibilityTest {
     }
 
     private static void androidDrawingWorks() throws Exception {
+        // csp_Kugou builds its buttons in init and failed on the missing class.
+        var ripple = new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33000000), new android.graphics.drawable.ColorDrawable(0xff12abef), null);
+        check(ripple.getNumberOfLayers() == 1 && ripple.tvboxColor(new int[0]) == 0xff12abef, "A ripple hides its content");
+        check(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(-1), null, null).getNumberOfLayers() == 0, "A ripple needs content");
+
         // Wex's 配置中心 draws its tile icons with Canvas and its QR codes with setPixels, then sends them as PNG data: URLs (#360).
         var bitmap = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888);
         var canvas = new android.graphics.Canvas(bitmap);
