@@ -58,21 +58,25 @@ public enum TitleSearchOverride {
     public struct Choice: Codable, Equatable, Sendable {
         public var keyword: String?
         public var source: Source?
+        /// One of the viewer's own source groups (`SourceFolder.id`), whose sources are the ones asked (owner, 12-22).
+        /// Never set together with `source`.
+        public var group: String?
         public var updated: Date
 
-        public init(keyword: String? = nil, source: Source? = nil, updated: Date = Date()) {
-            self.keyword = keyword; self.source = source; self.updated = updated
+        public init(keyword: String? = nil, source: Source? = nil, group: String? = nil, updated: Date = Date()) {
+            self.keyword = keyword; self.source = group == nil ? source : nil; self.group = group; self.updated = updated
         }
 
-        public var isEmpty: Bool { keyword == nil && source == nil }
+        public var isEmpty: Bool { keyword == nil && source == nil && group == nil }
 
-        enum CodingKeys: String, CodingKey { case keyword, source, updated }
+        enum CodingKeys: String, CodingKey { case keyword, source, group, updated }
 
         /// Every field optional, so a later version's entry, or one missing a field, still reads.
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             keyword = try? container.decodeIfPresent(String.self, forKey: .keyword)
             source = try? container.decodeIfPresent(Source.self, forKey: .source)
+            group = try? container.decodeIfPresent(String.self, forKey: .group)
             updated = (try? container.decodeIfPresent(Date.self, forKey: .updated)) ?? .distantPast
         }
     }
@@ -102,7 +106,8 @@ public enum TitleSearchOverride {
     /// Keeps what the viewer set for the title, or removes it when both parts are empty. False, and nothing changed,
     /// when the keyword is refused, the source can't be kept or the title has no id.
     @discardableResult
-    public static func set(keyword text: String, source: Source?, for title: String, defaults: UserDefaults, now: Date = Date()) -> Bool {
+    public static func set(keyword text: String, source: Source?, group: String? = nil, for title: String, defaults: UserDefaults,
+                           now: Date = Date()) -> Bool {
         guard !title.isEmpty, title.count <= maxIDLength else { return false }
         let word: String?
         switch Self.keyword(text) {
@@ -111,8 +116,9 @@ public enum TitleSearchOverride {
         case .keyword(let value): word = value
         }
         if let source, !source.isValid { return false }
+        if let group, !Self.isValidGroup(group) { return false }
         var choices = load(defaults)
-        let choice = Choice(keyword: word, source: source, updated: now)
+        let choice = Choice(keyword: word, source: source, group: group, updated: now)
         if choice.isEmpty {
             guard choices[title] != nil else { return true }
             choices[title] = nil
@@ -152,6 +158,16 @@ public enum TitleSearchOverride {
         return sites.first { source.matches($0, origin: origin) }
     }
 
+    static func isValidGroup(_ id: String) -> Bool { !id.isEmpty && id.count <= maxIDLength }
+
+    /// The sources of the group chosen for the title, among `sites`: nil when no group is chosen, empty when the group
+    /// is gone or none of its sources is left.
+    public static func groupSites(_ choice: Choice?, in sites: [Site], folders: [SourceFolder], origin: URL) -> [Site]? {
+        guard let id = choice?.group else { return nil }
+        let keys = Set(folders.first { $0.id == id }?.keys ?? [])
+        return sites.filter { keys.contains(SourceFolders.key($0, origin: origin)) }
+    }
+
     /// Whether the viewer chose a source that is no longer among `sites`.
     public static func sourceMissing(_ choice: Choice?, in sites: [Site], origin: URL) -> Bool {
         choice?.source != nil && onlySite(choice, in: sites, origin: origin) == nil
@@ -167,6 +183,8 @@ public enum TitleSearchOverride {
             guard var choice = entry.choice, !title.isEmpty, title.count <= maxIDLength else { continue }
             if let word = choice.keyword, Self.keyword(word) != .keyword(word) { choice.keyword = nil }
             if let source = choice.source, !source.isValid { choice.source = nil }
+            if let group = choice.group, !isValidGroup(group) { choice.group = nil }
+            if choice.group != nil { choice.source = nil }
             if !choice.isEmpty { choices[title] = choice }
         }
         return choices

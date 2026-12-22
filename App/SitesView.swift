@@ -241,7 +241,7 @@ struct SitesView: View {
                 .sheet(isPresented: $arranging) { SourceOrderEditor(sites: sites, automatic: store.automaticSites(config)) }
                 .navigationDestination(item: $openedSubscription) { $0.build() }
                 .sheet(isPresented: $choosingHidden) { HiddenSourcesEditor() }
-                .sheet(isPresented: $choosingSearched) { SearchSourcesEditor() }
+                .tvFullScreen(isPresented: $choosingSearched) { SearchSourcesEditor() }
                 #if !os(tvOS)
                 .sheet(item: $addingToFolder) { SourceFolderPicker(folder: $0) }
                 #endif
@@ -7392,17 +7392,25 @@ struct SeasonsButton: View {
         // `-qaSeasons 1` opens the seasons a moment after the page.
         .task { if UserDefaults.standard.bool(forKey: "qaSeasons") { try? await Task.sleep(for: .seconds(2)); showsSeasons = true } }
         #endif
-        .sheet(isPresented: $showsSeasons) {
-            // Pushed on the page's own stack; with none to push on, inside the sheet.
-            SeasonsSheet(video: video, client: client, appColorScheme: appColorScheme, play: play, open: openRoute.map { openRoute in
-                { found in
-                    showsSeasons = false
-                    openRoute(Route { AnyView(CatalogDestination(video: found.video, client: client)) })
-                }
-            })
-            // Passed on by hand: an iPad app on a Mac lost the store in sheets (#1163).
-            .environment(store)
-        }
+        #if os(tvOS)
+        // Full screen, as the TV presents things: the small sheet's focused row turned white under the page's
+        // white text, so the season's name vanished (owner, 12-22).
+        .fullScreenCover(isPresented: $showsSeasons) { seasons }
+        #else
+        .sheet(isPresented: $showsSeasons) { seasons }
+        #endif
+    }
+
+    private var seasons: some View {
+        // Pushed on the page's own stack; with none to push on, inside the sheet.
+        SeasonsSheet(video: video, client: client, appColorScheme: appColorScheme, play: play, open: openRoute.map { openRoute in
+            { found in
+                showsSeasons = false
+                openRoute(Route { AnyView(CatalogDestination(video: found.video, client: client)) })
+            }
+        })
+        // Passed on by hand: an iPad app on a Mac lost the store in sheets (#1163).
+        .environment(store)
     }
 
     /// The season this title names (第 16 季), or 选季 when it names none.
@@ -7429,6 +7437,10 @@ struct SeasonsSheet: View {
     @State private var attempt = 0
 
     var body: some View {
+        #if os(tvOS)
+        NavigationStack { tvPage }
+            .task(id: attempt) { await search() }
+        #else
         NavigationStack {
             Group {
                 if let found { list(found) }
@@ -7464,7 +7476,75 @@ struct SeasonsSheet: View {
         .frame(minWidth: 380, minHeight: 360)
         #endif
         .task(id: attempt) { await search() }
+        #endif
     }
+
+    #if os(tvOS)
+    /// Apple TV: the title and Done on the left, the seasons as glass rows on the right, as Settings' pages are drawn.
+    private var tvPage: some View {
+        TVSettingsLayout {
+            VStack(spacing: 30) {
+                TVSettingsSymbol(name: "square.stack")
+                VStack(spacing: 10) {
+                    Text(L10n.text("Other Seasons")).font(.system(size: 44, weight: .bold))
+                    Text(SeasonTitles.parse(video.name).core.isEmpty ? video.name : SeasonTitles.parse(video.name).core)
+                        .font(.system(size: 24)).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2)
+                }
+                .accessibilityElement(children: .combine)
+                Button { dismiss() } label: { Label(L10n.text("Done"), systemImage: "checkmark").frame(width: 300) }
+                    .glassPill()
+            }
+            .tvFocusSection()
+        } list: {
+            if let found {
+                if found.count >= 2, let play {
+                    TVSettingsSection {
+                        NavigationLink {
+                            MergedSeasonsView(seasons: found, client: client, play: play, close: { dismiss() })
+                        } label: {
+                            TVSettingsRowLabel(title: L10n.text("All Seasons' Episodes"), chevron: true)
+                        }
+                        .glassRow()
+                    }
+                }
+                TVSettingsSection(footer: found.count < 2 ? L10n.text("No other seasons found on this source.") : nil) {
+                    ForEach(found) { item in tvRow(item) }
+                }
+            } else if let failed {
+                TVSettingsSection(footer: failed) {
+                    TVSettingsAction(title: L10n.text("Try Again")) { self.failed = nil; attempt += 1 }
+                }
+            } else {
+                HStack(spacing: 20) {
+                    ProgressView()
+                    Text(L10n.text("Searching…")).font(.system(size: 28)).foregroundStyle(.secondary)
+                }
+                .padding(.leading, 28)
+            }
+        }
+        .background { Color.black.ignoresSafeArea() }
+        .foregroundStyle(Color.primary)
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder private func tvRow(_ item: SeasonTitles.Found) -> some View {
+        let current = item.video.id == video.id
+        let label = TVSettingsRowLabel(title: L10n.text("Season %@", String(item.season)),
+                                       detail: item.video.remarks.isEmpty ? item.video.name : "\(item.video.name) · \(item.video.remarks)",
+                                       value: current ? "✓" : nil, chevron: !current)
+        Group {
+            if current || open != nil {
+                Button { if current { dismiss() } else { open?(item) } } label: { label }
+            } else if inPlayer, let play {
+                NavigationLink { MergedSeasonsView(seasons: [item], client: client, play: play, close: { dismiss() }) } label: { label }
+            } else {
+                NavigationLink { CatalogDestination(video: item.video, client: client) } label: { label }
+            }
+        }
+        .glassRow()
+        .accessibilityAddTraits(current ? .isSelected : [])
+    }
+    #endif
 
     private func list(_ found: [SeasonTitles.Found]) -> some View {
         List {

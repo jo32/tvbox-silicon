@@ -359,7 +359,7 @@ struct GlobalSearchView: View {
             .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
             // Turning exact on filters this keyword again, even if its other results were revealed (#7032).
             .onChange(of: exactTitles) { _, exact in if exact { othersShownFor = nil } }
-            .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
+            .tvFullScreen(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear { if let config = store.subscription { model.resumeSuspended(config: config) } }
             // The keyboard's screen covers the page without leaving it, so a running search goes on under it.
             .onDisappear { if !entering { endVisible = false; model.suspend() } }
@@ -419,7 +419,7 @@ struct GlobalSearchView: View {
             .onChange(of: editingSearchSources) { _, open in if open { scopeRevisionAtOpen = store.searchSources.revision } }
             // Turning exact on filters this keyword again, even if its other results were revealed (#7032).
             .onChange(of: exactTitles) { _, exact in if exact { othersShownFor = nil } }
-            .sheet(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
+            .tvFullScreen(isPresented: $editingSearchSources, onDismiss: resubmitIfScopeChanged) { SearchSourcesEditor() }
             .onAppear {
                 // Not on iPhone and iPad: the keyboard would cover the tab bar, and a tab's root page has no back
                 // button, so there would be no way to leave without searching.

@@ -614,6 +614,7 @@ struct MangaReaderView: View {
         .task { await MangaQA.translate(model) }
         #endif
         .environment(\.mangaToggleChrome, MangaChromeToggle { withAnimation(.smooth(duration: 0.2)) { chrome.toggle() } })
+        .environment(\.mangaChromeShown, chrome)
     }
 
     @ViewBuilder private var pages: some View {
@@ -630,7 +631,11 @@ struct MangaReaderView: View {
 }
 
 struct MangaChromeToggle { let toggle: () -> Void; func callAsFunction() { toggle() } }
-extension EnvironmentValues { @Entry var mangaToggleChrome: MangaChromeToggle? = nil }
+extension EnvironmentValues {
+    @Entry var mangaToggleChrome: MangaChromeToggle? = nil
+    /// The controls are up: on Apple TV the remote moves among them rather than turning pages.
+    @Entry var mangaChromeShown = false
+}
 
 // MARK: - One page
 
@@ -1019,6 +1024,7 @@ struct MangaPagedReader: View {
     @State private var piece: MangaPiece
     #if os(tvOS)
     @FocusState private var focused: Bool
+    @Environment(\.mangaChromeShown) private var chromeShown
     #endif
 
     init(model: MangaReaderModel) {
@@ -1102,8 +1108,11 @@ struct MangaPagedReader: View {
                 .onKeyPress(.rightArrow) { turn(rtl ? -1 : 1, screens); return .handled }
                 .onKeyPress(.space) { turn(1, screens); return .handled }
                 #else
-                .focusable().focused($focused)
-                .onAppear { focused = true }
+                // Only while the controls are hidden: with them up the remote moves among their buttons, as in the novel
+                // reader. The page kept focus before, so every press turned a page and the buttons could never be reached.
+                .focusable(!chromeShown).focused($focused)
+                .onAppear { focused = !chromeShown }
+                .onChange(of: chromeShown) { _, shown in if !shown { focused = true } }
                 .onMoveCommand { direction in
                     // Left is the previous page and Right the next in every reading mode, as on any TV list: pages fade
                     // here rather than slide, and a remote's Left going forward in right-to-left comics read as backwards.
@@ -1504,6 +1513,8 @@ private struct MangaReaderChrome: View {
     let close: () -> Void
     #if !os(tvOS)
     @State private var adjustingPage = false
+    #else
+    @FocusState private var playFocused: Bool
     #endif
 
     var body: some View {
@@ -1513,6 +1524,14 @@ private struct MangaReaderChrome: View {
             bottom
         }
         .opacity(visible ? 1 : 0)
+        #if os(tvOS)
+        // Hidden controls take no focus, so a press while reading turns the page; shown, they start at Play.
+        .disabled(!visible)
+        .onChange(of: visible, initial: true) { _, shown in
+            guard shown else { return }
+            Task { try? await Task.sleep(for: .milliseconds(80)); playFocused = true }
+        }
+        #endif
         // 淡出時不關 hit testing：opacity 0 本來就不接收觸控，但在 iOS 17 上把整塊視圖設為不接收觸控
         // 會關掉從其中按鈕開啟的選單，所以首次點右上方 icon 看似沒反應（播放器 #1449 的同一個問題）。
         .animation(.smooth(duration: 0.2), value: visible)
@@ -1618,11 +1637,9 @@ private struct MangaReaderChrome: View {
         let page = min(model.position.page + 1, count)
         let track: CGFloat = 420
         return HStack(spacing: 24) {
-            Button { model.autoAdvance.toggle() } label: {
-                Image(systemName: model.autoAdvance ? "pause.fill" : "play.fill")
-                    .font(.system(size: 24, weight: .semibold)).frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
+            Button { model.autoAdvance.toggle() } label: { Image(systemName: model.autoAdvance ? "pause.fill" : "play.fill") }
+            .buttonStyle(NovelRoundButtonStyle())
+            .focused($playFocused)
             .accessibilityLabel(L10n.text(model.autoAdvance ? "Pause Automatic Reading" : "Start Automatic Reading"))
             MangaReaderSpeedControl()
             // Fills from the left in every reading mode, as progress bars do on the TV: filled from the right for
@@ -1632,7 +1649,9 @@ private struct MangaReaderChrome: View {
                 .overlay(alignment: .leading) {
                     Capsule().fill(.white).frame(width: max(track * CGFloat(page) / CGFloat(count), 8), height: 8)
                 }
-            Text("\(page) / \(count)").font(.system(size: 26, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+            // A fixed slot as wide as the longest count, so the bar doesn't move as the pages go by.
+            Text("\(page) / \(count)").font(.system(size: 29, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
+                .frame(minWidth: CGFloat(String(count).count * 2 + 3) * 17, alignment: .trailing)
         }
         .padding(.horizontal, 32).padding(.vertical, 18)
         .glassSurface(MangaReaderChrome.glass, in: Capsule())
@@ -1710,18 +1729,16 @@ private struct MangaReaderSpeedControl: View {
 
     var body: some View {
         #if os(tvOS)
-        HStack(spacing: 8) {
-            Button { store.autoAdvancePagesPerMinute = max(2, store.autoAdvancePagesPerMinute - 1) } label: {
-                Image(systemName: "minus").frame(width: 44, height: 44)
-            }
-            .accessibilityLabel(L10n.text("Decrease Reading Speed"))
+        HStack(spacing: 16) {
+            Button { store.autoAdvancePagesPerMinute = max(2, store.autoAdvancePagesPerMinute - 1) } label: { Image(systemName: "minus") }
+                .buttonStyle(NovelRoundButtonStyle())
+                .accessibilityLabel(L10n.text("Decrease Reading Speed"))
             Text(L10n.text("%lld pages per minute", Int64(store.autoAdvancePagesPerMinute)))
-                .font(.system(size: 18, weight: .semibold, design: .rounded).monospacedDigit())
+                .font(.system(size: 26, weight: .semibold).monospacedDigit()).foregroundStyle(.white)
                 .fixedSize()
-            Button { store.autoAdvancePagesPerMinute = min(20, store.autoAdvancePagesPerMinute + 1) } label: {
-                Image(systemName: "plus").frame(width: 44, height: 44)
-            }
-            .accessibilityLabel(L10n.text("Increase Reading Speed"))
+            Button { store.autoAdvancePagesPerMinute = min(20, store.autoAdvancePagesPerMinute + 1) } label: { Image(systemName: "plus") }
+                .buttonStyle(NovelRoundButtonStyle())
+                .accessibilityLabel(L10n.text("Increase Reading Speed"))
         }
         #else
         Button { showsSpeed = true } label: {
