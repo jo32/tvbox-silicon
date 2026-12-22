@@ -1652,7 +1652,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         var presentation = PicturePresentation()
         var inPictureInPicture = false
         /// The info panel's Danmaku tab, kept so new comments only refresh its list (#4350).
-        var danmakuList: UIHostingController<AnyView>?; var danmakuListed = -1
+        var danmakuList: UIHostingController<AnyView>?; var danmakuListed = ""
         var exit: (() -> Void)?
         var subtitles: SubtitleCues?
         weak var enhancer: VideoEnhancer?
@@ -1947,7 +1947,11 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
         // Only whether there are comments decides the tabs: a live room's chat adds a comment at a time, and rebuilding
         // every tab for each one reset the panel and lost its focus (#4350). New comments refresh the kept Danmaku tab below.
-        let listed = "\(revision):\(!comments.isEmpty):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? ""):\(findDanmaku != nil && !live)"
+        // Nor does the comments' timing (`revision` ends with it): each press of the Find Danmaku tab's timing buttons
+        // rebuilt the tabs and put the remote back on the first one.
+        let track = revision.split(separator: ":").first ?? ""
+        let danmakuListed = "\(revision):\(comments.count)"
+        let listed = "\(track):\(!comments.isEmpty):\(chapters.map(\.start)):\(episodes?.key ?? ""):\(channels?.key ?? ""):\(findDanmaku != nil && !live)"
         if context.coordinator.listed != listed {
             context.coordinator.listed = listed
             context.coordinator.danmakuList = nil
@@ -1986,23 +1990,24 @@ private struct NativePlayerView: UIViewControllerRepresentable {
                 list.title = L10n.text("Danmaku")
                 list.preferredContentSize = CGSize(width: 0, height: 480)
                 tabs.append(list)
-                context.coordinator.danmakuList = list; context.coordinator.danmakuListed = comments.count
+                context.coordinator.danmakuList = list; context.coordinator.danmakuListed = danmakuListed
             }
             if let findDanmaku, !live {
                 // Finding danmaku by hand used to open as a fullscreen modal over the player, which covered the video and,
                 // on the way back, reloaded the source (#2819, #3243). As a tab in the info panel it sits beside the video
-                // instead, and playback is never interrupted. Its Done button is a no-op here (nothing was presented), the
-                // remote's back press leaves the panel; the search itself works the same.
+                // instead, and playback is never interrupted; the remote's back press leaves the panel.
                 let finder = UIHostingController(rootView: findDanmaku())
                 finder.title = L10n.text("Find Danmaku")
-                finder.preferredContentSize = CGSize(width: 0, height: 480)
+                // A strip like the Episodes tab's, sized the same way.
+                finder.sizingOptions = .preferredContentSize
+                finder.safeAreaRegions = []
                 tabs.append(finder)
             }
             controller.customInfoViewControllers = tabs
-        } else if let list = context.coordinator.danmakuList, context.coordinator.danmakuListed != comments.count {
-            // Same tabs, more comments: a new root view of the same type keeps the list's state and focus.
+        } else if let list = context.coordinator.danmakuList, context.coordinator.danmakuListed != danmakuListed {
+            // Same tabs, more comments or other times: a new root view of the same type keeps the list's state and focus.
             list.rootView = AnyView(DanmakuListView(player: player, comments: comments).frame(maxHeight: 480))
-            context.coordinator.danmakuListed = comments.count
+            context.coordinator.danmakuListed = danmakuListed
         }
         let binding = $showsDanmaku
         // AVKit's bar takes about ten buttons in all, its own Subtitles and Audio ones among them, and a ninth custom
@@ -2256,7 +2261,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             controller.view.removeGestureRecognizer(coordinator.back)
             coordinator.listed = ""
             coordinator.danmakuList = nil
-            coordinator.danmakuListed = -1
+            coordinator.danmakuListed = ""
         }
         #endif
     }

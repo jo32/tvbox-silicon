@@ -1090,16 +1090,13 @@ private struct QADanmakuSettings: View {
     }
 }
 
-/// `-qaPage danmaku-panel`: the same view at the size of the TV player's Find Danmaku tab (full width, 480 pt high),
-/// where the focused row's plate was cut off at its sides (12-03).
+/// `-qaPage danmaku-panel`: the same view where the TV player's Find Danmaku tab has it, at the foot of the screen.
 private struct QADanmakuPanel: View {
     @State private var model = CatalogDanmakuModel()
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            CatalogDanmakuSettingsView(model: model, channelName: "仙逆 · 第01集").frame(height: 480)
-                // The info panel gives its tabs no screen margins.
-                .ignoresSafeArea(edges: .horizontal)
+            CatalogDanmakuSettingsView(model: model, channelName: "仙逆 · 第01集")
         }
         .background(Color.black.ignoresSafeArea())
     }
