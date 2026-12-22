@@ -370,7 +370,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// What a cached `visibleHistory` or `visibleFavorites` was worked out from. Both lists share one stamp, so a change
     /// to either's inputs rebuilds both: cheap next to what they cost to work out.
     private struct VisibleStamp: Equatable {
-        let history: Int, favorites: Int, hidden: Int, historyHidden: Int, subscription: Int
+        let history: Int, favorites: Int, hidden: Int, historyHidden: Int, subscription: Int, mergesSources: Bool
     }
     @ObservationIgnored private var cloudDrivesObserver: NSObjectProtocol?
     /// AList, WebDAV and Emby servers changed here: iCloud sync uploads them (#2884).
@@ -402,17 +402,41 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var visibleHistory: [PlaybackHistoryEntry] {
         let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
-                                 subscription: subscriptionRevision)
+                                 subscription: subscriptionRevision, mergesSources: mergesHistorySources)
         if let cached = visibleHistoryCache, cached.stamp == stamp { return cached.entries }
+        let entries = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources,
+                                                     mergingSources: stamp.mergesSources, opens: historyLineOpens)
+        visibleHistoryCache = (stamp, entries)
+        return entries
+    }
+    /// Whether a history line's source is on this device: a title shows under the address this device's subscription
+    /// has, when it is watched under two (#2064), and a show watched on two sources under the one that's here (#5069).
+    private var historyLineOpens: (PlaybackHistoryContext) -> Bool {
         let present = presentSourceKeys
-        let entries = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources) { context in
-            // A title shows under the address this device's subscription has, when it is watched under two (#2064).
+        return { context in
             guard context.sourceKey != CloudFiles.sourceKey else { return true }
             if context.origin.scheme == "tvbox-offline" { return true }
             return present.contains("\(context.origin.absoluteString)|\(context.sourceKey)")
         }
-        visibleHistoryCache = (stamp, entries)
-        return entries
+    }
+    /// Bumped when Sources in History's merge switch changes, so the lists read from it are drawn again.
+    private(set) var historyMergingRevision = 0
+    /// Playback History shows a show watched on several sources as one line (#5069, #6972), kept per profile.
+    var mergesHistorySources: Bool {
+        get { _ = historyMergingRevision; return HistorySourceMerging.isOn(playbackDefaults) }
+        set {
+            guard newValue != mergesHistorySources else { return }
+            HistorySourceMerging.set(newValue, in: playbackDefaults); historyMergingRevision &+= 1
+        }
+    }
+    /// Removes these history lines, and with each the lines it stood for: the title's copies under other addresses
+    /// (`PlaybackHistory.remove`) and, while shows are merged, the other sources' lines folded into it, so none of them
+    /// shows in its place. `since` keeps the folded lines watched before then, for Clear Recent History.
+    func removeHistory(_ ids: Set<String>, since: Date? = nil) {
+        guard mergesHistorySources else { playbackHistory.remove(ids); return }
+        let lines = playbackHistory.visibleEntries(hiding: hiddenSources, excludingHistory: hiddenHistorySources,
+                                                   opens: historyLineOpens)
+        playbackHistory.remove(PlaybackHistory.foldedCopies(of: ids, in: lines, since: since))
     }
     /// Continue Watching: the visible history but titles marked watched (#3833), which leave it until played again.
     var continueWatching: [PlaybackHistoryEntry] { WatchNowQueue.continueWatching(visibleHistory) }
@@ -423,7 +447,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var visibleFavorites: [FavoriteItem] {
         let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
-                                 subscription: subscriptionRevision)
+                                 subscription: subscriptionRevision, mergesSources: mergesHistorySources)
         if let cached = visibleFavoritesCache, cached.stamp == stamp { return cached.items }
         // Before a subscription has loaded nothing can be checked: hiding every favorite then flashed "No Favorites Yet".
         guard subscription != nil else { return favorites.items }

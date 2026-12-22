@@ -28,7 +28,7 @@ import TVCore
                         guard let entry = historyEntry(id, store) else { throw AgentToolError("No history entry has the id `\(id)`.") }
                         return entry
                     }
-                    store.playbackHistory.remove(Set(entries.map(\.id)))
+                    store.removeHistory(Set(entries.map(\.id)))
                     return .obj(["removed": .list(entries.map { .str($0.context.videoName) })])
                 },
 
@@ -50,7 +50,7 @@ import TVCore
                     }
                     let entries = recent(store, span)
                     guard !entries.isEmpty else { return .obj(["removed": .list([]), "note": .str("Nothing was watched in that time.")]) }
-                    store.playbackHistory.remove(Set(entries.map(\.id)))
+                    store.removeHistory(Set(entries.map(\.id)), since: Date().addingTimeInterval(-span.seconds))
                     return .obj(["removed": .list(entries.map { .str($0.context.videoName) })])
                 },
 

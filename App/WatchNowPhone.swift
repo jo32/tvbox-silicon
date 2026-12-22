@@ -113,7 +113,7 @@ struct WatchNowPhonePage: View {
 
     /// The same removal as the history page's Clear history: every title the viewer can see, with its cached content.
     private func clearHistory() {
-        store.playbackHistory.remove(Set(store.visibleHistory.map(\.id)))
+        store.removeHistory(Set(store.visibleHistory.map(\.id)))
     }
 
     @ViewBuilder private func rows(jump: @escaping (String) -> Void) -> some View {
@@ -410,7 +410,7 @@ private struct WatchNowPhoneHero: View {
         // Long-press takes a title back out of Up Next (#5312), as a Continue Watching card's menu does.
         .contextMenu {
             Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
-                store.playbackHistory.remove(entry.id)
+                store.removeHistory([entry.id])
             }
         }
     }
