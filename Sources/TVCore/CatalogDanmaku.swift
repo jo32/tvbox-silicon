@@ -474,11 +474,10 @@ public enum CatalogDanmakuMatcher {
                         // unsupported (a season number would risk matching the wrong episode). The bounds
                         // keep sizes, years and source tags ("5.1GB", "2026", "谷YU2026") from matching.
                         #"(?<![a-z0-9])(?:ep(?:isode)?[. ]?|e)([0-9]{1,4})(?![0-9])"#,
-                        // The same file with no marker at all, its number after the size bracket:
-                        // "[1.5GB]1-4K.mp4" (#8588). Three digits at most and a separator after them, so a
-                        // year ("[1.5GB]2026-…"), a resolution ("[2GB]2160p") and a quality tag
-                        // ("[1GB]4K.mp4") stay unmatched.
-                        #"^\[[^\]]*\]\s*([0-9]{1,3})(?=[-_. ])"#] {
+                        // The same file with no marker at all: "[1.5GB]1-4K.mp4" (#8588). Only a number with nothing
+                        // but the file's extension or picture size after it. Others may be no episode: a date (10.12第1期),
+                        // a title (12 Monkeys), channels (5.1), a picture size (720) or a frame rate (60 fps).
+                        #"^\[[0-9.]+ ?[kmgt]i?b?\] ?(?!(?:480|540|576|720)\.)([0-9]{1,3})(?:\.(?:mp4|mkv|mp3|m2ts|ts|mov|avi|flv|wmv|rmvb|m4v|webm|iso|strm)|[-_. ]+(?:[48]k|(?:480|720|1080|2160)[pi]))(?![a-z0-9])"#] {
             if let expression = try? NSRegularExpression(pattern: pattern),
                let match = expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)),
                let range = Range(match.range(at: 1), in: value), let number = Int(value[range]), number > 0 { return number }

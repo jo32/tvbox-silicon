@@ -142,12 +142,29 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(context.resumeEpisode(inFreshDetail: [second, first]) == first)
     // The line renumbered among the drive's shares at the same time: still its number, once in the family.
     let renumbered = Episode(id: "c", name: "E01.mp3", address: "c", flag: "百度原画#02")
-    #expect(context.resumeEpisode(inFreshDetail: [renumbered, second]) == renumbered)
+    #expect(context.resumeEpisode(inFreshDetail: [renumbered]) == renumbered)
+    // Two shares with that number, or the saved line still there without it: never guess.
+    let third = Episode(id: "f", name: "E01.mp4", address: "f", flag: "百度原画#03")
+    #expect(context.resumeEpisode(inFreshDetail: [renumbered, third]) == nil)
+    #expect(context.resumeEpisode(inFreshDetail: [renumbered, second]) == nil)
     // Two episodes of the line with that number, or the number only on another line: never guess.
     let twin = Episode(id: "d", name: "第1集", address: "d", flag: "百度原画#01")
     #expect(context.resumeEpisode(inFreshDetail: [first, twin]) == nil)
     let elsewhere = Episode(id: "e", name: "E01.mp3", address: "e", flag: "夸克原画")
     #expect(context.resumeEpisode(inFreshDetail: [second, elsewhere]) == nil)
+    #expect(context.resumeEpisode(inFreshDetail: [elsewhere]) == nil)
+}
+
+/// #8588 as reported: saved on the drive's second share, which is gone; its one line left has other files, beside
+/// another drive's lines with the same episodes.
+@Test func historyResumesTheReportedRenamedEpisode() {
+    let context = PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "a",
+        sourceName: "A", videoID: "1", videoName: "Series", episodeID: "0",
+        episodeName: "[1.5GB]1-4K.mp4【新LZ】", episodeFlag: "夸克原画#02")
+    let listed = ["夸克原画", "百度原画", "百度原画(无限)"].flatMap { flag in
+        (1...14).map { Episode(id: "\(flag)\($0)", name: String(format: "[3.8GB]E%02d.mp3【XINLZ-2】", $0), address: "\($0)", flag: flag) }
+    }
+    #expect(context.resumeEpisode(inFreshDetail: listed) == listed.first)
 }
 
 @Test func playerTitleShowsADuplicatedNameOnlyOnce() {
