@@ -196,7 +196,7 @@ private struct MusicLyricsBlurRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(L10n.text("Lyrics Blur"))
+                FormLabel(symbol: "music.note", tint: .pink, title: L10n.text("Lyrics Blur"))
                 Spacer()
                 Text(Self.title(strength)).monospacedDigit().foregroundStyle(.secondary)
             }

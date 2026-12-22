@@ -10,6 +10,7 @@ import TVCore
     static let shared = MangaStore()
 
     private(set) var sources: [MangaInstalledSource] = MangaSources.shared.installed
+    private(set) var cloudLibraries = CloudComicLibraries()
     private(set) var repositories: [URL] = MangaSources.shared.repositories
     /// Where the open profile keeps its comics; the main profile's until the store opens another (`open`).
     @ObservationIgnored private(set) var storage = MangaProfileStorage.main
@@ -20,6 +21,7 @@ import TVCore
     @ObservationIgnored private var shelfStore = MangaShelfStore(database: MangaProfileStorage.main.database, legacyRoot: MangaProfileStorage.main.root)
     /// Bumps when another profile opens, so a check for new chapters begun in the last one doesn't save into this one.
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var updateTask: Task<Void, Never>?
     private(set) var favorites: [MangaLibrary.Favorite] = []
     private(set) var history: [MangaLibrary.Progress] = []
     /// New chapters of the favorites (#1105).
@@ -141,7 +143,11 @@ import TVCore
         guard next != storage else { return }
         storage = next
         profileDefaults = defaults
+        cloudLibraries = CloudComicLibraries(defaults: defaults)
+        updateTask?.cancel()
+        updateTask = nil
         generation += 1
+        MangaGridKept.shared.invalidate()
         checkingUpdates = false
         notice = nil
         shelfStore = MangaShelfStore(database: next.database, legacyRoot: next.root)
@@ -382,16 +388,13 @@ import TVCore
         let start = all.isEmpty ? 0 : (updates.nextCheck ?? 0) % all.count
         let comics = force ? all : (0..<min(40, all.count)).map { all[(start + $0) % all.count] }
         let started = generation
-        Task(priority: .utility) {
-            var answered = 0
-            for comic in comics {
-                guard let details = try? await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: true) else { continue }
-                // Another profile opened meanwhile: what was found is the last one's, which its next check finds again.
-                guard generation == started else { return }
-                answered += 1
-                updates.found(details.chapters.count, for: comic.identity)
+        updateTask = Task(priority: .utility) {
+            let answered = await MangaUpdates.check(comics, current: { generation == started }) { comic in
+                try await MangaRuntime.shared.onlineDetails(comic.sourceKey, id: comic.id, fresh: true).chapters.count
+            } found: { comic, count in
+                updates.found(count, for: comic.identity)
             }
-            guard generation == started else { return }
+            guard !Task.isCancelled, generation == started else { return }
             // A round where nothing answered (offline, sources down) is not a check: recording it
             // suppressed the retry for six hours.
             if answered > 0 {
@@ -406,8 +409,8 @@ import TVCore
 
     // MARK: Sources
 
-    func install(_ address: URL) async throws {
-        try await MangaSources.shared.install(from: address)
+    func install(_ address: URL, profile: URL? = nil) async throws {
+        try await MangaSources.shared.install(from: address, profile: profile)
         reloadSources()
     }
     func install(_ entry: MangaRepositoryEntry) async throws {
@@ -495,6 +498,9 @@ struct MangaCover: View {
             image = nil; failed = false
             guard !url.isEmpty else { failed = true; return }
             do {
+                // Titles show before cover headers are ready, but this cover's first uncached request
+                // waits for its source's preparation, so no placeholder is fetched or cached ahead of
+                // the address the source rewrites it to.
                 let data = try await MangaImages.shared.data(source: source, url: url, kind: .cover)
                 let decoded = await Task.detached(priority: .userInitiated) { MangaImages.bitmap(data, width: 480) }.value
                 guard !Task.isCancelled else { return }
@@ -607,7 +613,7 @@ struct MangaShelfRow<Content: View>: View {
         #if os(tvOS)
         // Watch Now's rail: its heading, covers that lift, and See All waiting at the start of the row.
         WatchNowTVRail(title: title, seeAll: route.map { WatchNowTVSeeAll(height: WatchNowTVCover.height, route: $0) }, gutter: gutter) {
-            ForEach(comics, id: \.identity) { comic in
+            ForEach(comics, id: \.listID) { comic in
                 link(comic)
                     .frame(width: MangaLayout.cardWidth)
             }
@@ -623,7 +629,7 @@ struct MangaShelfRow<Content: View>: View {
     private var row: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: Layout.cardSpacing) {
-                ForEach(comics, id: \.identity) { comic in
+                ForEach(comics, id: \.listID) { comic in
                     link(comic)
                         .frame(width: MangaLayout.cardWidth)
                 }
@@ -669,7 +675,7 @@ struct MangaShelfPage: View {
         ScrollView {
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(shown, id: \.identity) { MangaComicLink(comic: $0) }
+                ForEach(shown, id: \.listID) { MangaComicLink(comic: $0) }
             }
             .padding(Layout.gutter)
             .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
@@ -682,8 +688,26 @@ struct MangaShelfPage: View {
 
 /// An endless grid of comics: a search, a category, a ranking or an explore list, a page at a time.
 struct MangaComicGrid: View {
-    let load: (MangaCursor?) async throws -> MangaPage
-    var id: String
+    private let load: (MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage)
+    let id: String
+    private let kept: MangaGridKept?
+    private let mixedShelves: Binding<[MangaShelf]>?
+
+    init(load: @escaping (MangaCursor?) async throws -> MangaPage, id: String, kept: MangaGridKept? = nil) {
+        self.load = { ([], try await load($0)) }
+        self.id = id
+        self.kept = kept
+        mixedShelves = nil
+    }
+
+    init(mixed: @escaping (MangaCursor?) async throws -> (shelves: [MangaShelf], page: MangaPage),
+         id: String, shelves: Binding<[MangaShelf]>, kept: MangaGridKept) {
+        load = mixed
+        self.id = id
+        self.kept = kept
+        mixedShelves = shelves
+    }
+
     @State private var comics: [MangaComic] = []
     @State private var next: MangaCursor?
     @State private var finished = false
@@ -693,6 +717,9 @@ struct MangaComicGrid: View {
     /// have the new list's load refused by the `loading` guard, and the old load's cancellation then
     /// landed on the new list as a failure.
     @State private var generation = 0
+    /// The cover-header batches behind the pages shown, cancelled when the list is replaced: their
+    /// covers are gone, and asking the source for them would only queue ahead of the new list's.
+    @State private var prepareTasks: [UUID: Task<Void, Never>] = [:]
     @State private var loadingGeneration: Int?
     /// The list the grid holds: coming back from a comic runs the task again, and resetting then emptied the list
     /// and loaded page 1, so the page jumped back to the top (#4276).
@@ -701,9 +728,9 @@ struct MangaComicGrid: View {
     var body: some View {
         VStack(spacing: 0) {
             LazyVGrid(columns: MangaLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
-                ForEach(comics, id: \.identity) { comic in
+                ForEach(comics, id: \.listID) { comic in
                     MangaComicLink(comic: comic)
-                        .onAppear { if comic.identity == comics.last?.identity { Task { await more() } } }
+                        .onAppear { if comic.listID == comics.last?.listID { Task { await more() } } }
                 }
             }
             .padding(.horizontal, Layout.gutter)
@@ -713,7 +740,20 @@ struct MangaComicGrid: View {
         .task(id: id) {
             if loadedID == id, !comics.isEmpty || finished { return }
             loadedID = id
+            // Restored whole — comics, cursor and finished together — so paging continues
+            // from where it left off instead of restarting at the first page.
+            if let kept, let state = kept.state(for: id), !state.comics.isEmpty || state.finished {
+                mixedShelves?.wrappedValue = state.shelves
+                comics = state.comics; next = state.next; finished = state.finished
+                return
+            }
             await reset()
+        }
+        .onDisappear {
+            // A Load More task can outlive this grid and start another cover batch.
+            generation += 1
+            loading = false
+            cancelPreparations()
         }
     }
 
@@ -732,36 +772,61 @@ struct MangaComicGrid: View {
         }
     }
 
+    private func cancelPreparations() {
+        for task in prepareTasks.values { task.cancel() }
+        prepareTasks.removeAll()
+    }
+
     private func reset() async {
         generation += 1
+        cancelPreparations()
         comics = []; next = nil; finished = false; failure = nil
         await more()
     }
 
     private func more() async {
         let gen = generation
-        guard loadingGeneration != gen, !finished else { return }
+        guard loadingGeneration != gen, !finished, loadedID == id else { return }
+        let request = UUID()
+        kept?.begin(id, request: request)
+        func current() -> Bool {
+            gen == generation && !Task.isCancelled && loadedID == id && kept?.current(id, request: request) != false
+        }
         loadingGeneration = gen
         loading = true; failure = nil
         defer {
+            kept?.end(id, request: request)
             if loadingGeneration == gen { loadingGeneration = nil }
             if gen == generation { loading = false }
         }
         do {
-            let page = try await load(comics.isEmpty ? nil : next)
-            guard gen == generation else { return }
-            let known = Set(comics.map(\.identity))
-            let fresh = page.comics.filter { !known.contains($0.identity) }
-            if let first = fresh.first { await MangaImages.shared.prepareCovers(source: first.sourceKey, urls: fresh.map(\.cover)) }
-            guard gen == generation else { return }
+            let first = comics.isEmpty
+            let (shelves, page) = try await load(first ? nil : next)
+            guard current() else { return }
+            var known = Set(comics.map(\.listID))
+            let fresh = page.comics.filter { known.insert($0.listID).inserted }
+            for (key, items) in Dictionary(grouping: fresh + (first ? shelves.flatMap(\.comics) : []), by: \.sourceKey) {
+                let urls = items.map(\.cover)
+                let token = MangaImages.shared.expectCoverPreparation(source: key, urls: urls)
+                prepareTasks[token] = Task {
+                    defer {
+                        MangaImages.shared.finishCoverPreparation(source: key, token: token)
+                        prepareTasks[token] = nil
+                    }
+                    await MangaImages.shared.prepareCovers(source: key, urls: urls)
+                }
+            }
+            if first { mixedShelves?.wrappedValue = shelves }
             comics += fresh
             next = page.next
             // A page of nothing new ends paging too: some sources answer every page past the last with the same
             // comics and a cursor, and following it would load forever.
             finished = page.next == nil || fresh.isEmpty
+            kept?.keep(.init(comics: comics, next: next, finished: finished, shelves: mixedShelves?.wrappedValue ?? []),
+                       for: id, request: request)
         } catch is CancellationError {
         } catch {
-            guard gen == generation, !Task.isCancelled else { return }
+            guard current() else { return }
             failure = error.mangaMessage
         }
     }

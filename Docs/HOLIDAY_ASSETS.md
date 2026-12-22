@@ -119,6 +119,9 @@ Rules:
 
 - Write full `https://yingxia.getmegaportal.com/...` URLs, not `...`.
 - `weather` is `snow`, `glitter`, `embers` or `none`.
+- `appTheme` is the holiday's look on the app's other pages (colours, still ornaments, the snowfall over Watch Now), not
+  its own page: `"appTheme": { "platforms": ["ios", "tvos"], "ornaments": true, "snowfall": true }`. `platforms` takes
+  `ios`, `tvos` and `macos`; `[]` turns it off everywhere. Leave it as the owner set it unless asked.
 - Keep `style`, `title` and `subtitle` as they are: older app builds and VoiceOver use them.
 - Every part is optional. Leave out a part you don't have rather than pointing at a missing file.
 - `width` and `height` must match the real pixel size: the app uses them for the shape.

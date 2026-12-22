@@ -374,7 +374,9 @@ struct NovelPageKey: Equatable {
     }
 
     /// Moves between the page and scroll layouts, keeping the place.
-    func switchLayout(to turn: NovelPageTurn) {
+    func switchLayout(from previous: NovelPageTurn, to turn: NovelPageTurn) {
+        // Flush a turn inside the save interval before establishing the new layout's baseline.
+        save(force: true, layout: previous)
         switch turn {
         case .pages:
             let chapter = scrollChapter
@@ -458,7 +460,8 @@ struct NovelPageKey: Equatable {
         save()
     }
 
-    func save(force: Bool = false, opening: Double? = nil, relayout: Bool = false) {
+    func save(force: Bool = false, opening: Double? = nil, relayout: Bool = false, layout: NovelPageTurn? = nil) {
+        let pagesLayout = (layout ?? NovelStore.shared.pageTurn) == .pages
         guard force || Date().timeIntervalSince(saved) > 2 else { return }
         if pagesLayout {
             guard let place, chapters.indices.contains(place.chapter), let content = contents[place.chapter] else { return }
@@ -877,7 +880,7 @@ struct NovelReaderView: View {
             .presentationBackground(colors.background)
             #endif
         }
-        .onChange(of: store.pageTurn) { _, turn in model.switchLayout(to: turn) }
+        .onChange(of: store.pageTurn) { old, turn in model.switchLayout(from: old, to: turn) }
         // Read Aloud: the page follows the sentence being read, and turns in the middle of one that runs over it.
         .onChange(of: readAloud.current) { old, new in follow(from: old, to: new) }
         .task(id: "\(String(describing: readAloud.current))-\(readAloud.phase == .playing)-\(readAloud.rate)") { await turnWithinSentence() }
@@ -1196,7 +1199,7 @@ struct NovelReaderView: View {
         if chrome { withAnimation(.smooth) { chrome = false }; return }
         // A tap in the outer zones turns a page only while Tap to Turn is on (#3175): with it off,
         // a tap near the top or bottom only shows the chrome, so it never jumps a page by mistake.
-        if !store.tapToTurn {
+        if !store.tapToTurn || NovelTapTurnHitTest.wakesMenu(location: location, size: size) {
             withAnimation(.smooth(duration: 0.2)) { chrome = true }
             return
         }
@@ -1204,12 +1207,14 @@ struct NovelReaderView: View {
             switch NovelTapTurnHitTest.pagedDirection(location: location, size: size, mode: store.tapTurnMode) {
             case .previous: turn(forward: false)
             case .next: turn(forward: true)
-            case nil: withAnimation(.smooth(duration: 0.2)) { chrome = true }
+            case nil: break
             }
         } else {
-            if location.y < size.height * 0.3 { turn(forward: false) }
-            else if location.y > size.height * 0.7 { turn(forward: true) }
-            else { withAnimation(.smooth(duration: 0.2)) { chrome = true } }
+            switch NovelTapTurnHitTest.scrollDirection(location: location, size: size) {
+            case .previous: turn(forward: false)
+            case .next: turn(forward: true)
+            case nil: break
+            }
         }
     }
 
@@ -1518,7 +1523,7 @@ struct NovelReaderView: View {
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
-                let marked = model.bookmark(among: store.bookmarks(model.book), key: pageKey)
+                let marked = model.bookmark(among: store.bookmarks(model.book, in: model.chapters), key: pageKey)
                 Button { toggleBookmark(marked) } label: { Image(systemName: marked == nil ? "bookmark" : "bookmark.fill") }
                     .buttonStyle(NovelRoundButtonStyle(size: 40))
                     .disabled(model.here == nil)
@@ -2809,7 +2814,7 @@ private struct NovelReaderContents: View {
     let open: (Int, Double) -> Void
     @State private var store = NovelStore.shared
 
-    private var bookmarks: [NovelBookmark] { store.bookmarks(model.book) }
+    private var bookmarks: [NovelBookmark] { store.bookmarks(model.book, in: model.chapters) }
 
     var body: some View {
         #if os(macOS)

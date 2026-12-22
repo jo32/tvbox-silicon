@@ -117,6 +117,7 @@ import CoreAudio
     private(set) var skipOffer: PlaybackSkip?
     private var skippedSource = Set<PlaybackSkip>()
     /// Offers a source's Skip Intro / Outro button for a short window instead of the whole credits stretch (#8293).
+    @ObservationIgnored private var offerExpiry: Task<Void, Never>?
     private var skipOfferWindow = PlaybackSkipOfferWindow()
     @ObservationIgnored var skipMatchKey: ((Channel) -> String?)?
     @ObservationIgnored private var skipLookup: Task<Void, Never>?
@@ -266,6 +267,17 @@ import CoreAudio
         #if os(tvOS)
         // Only the TV button expires. Automatic skipping still uses the active marker (#8293).
         let offered = skipOfferWindow.offer(in: markers, at: time).flatMap { skippedSource.contains($0) ? nil : $0 }
+        // Paused playback may have no more samples before the deadline.
+        if offered != skipOffer {
+            offerExpiry?.cancel()
+            if let offered, let deadline = skipOfferWindow.deadline {
+                offerExpiry = Task { [weak self] in
+                    try? await Task.sleep(until: deadline, clock: .continuous)
+                    guard !Task.isCancelled, self?.skipOfferWindow.deadline == deadline, self?.skipOffer == offered else { return }
+                    self?.skipOffer = nil
+                }
+            }
+        }
         #else
         let offered = current
         #endif
@@ -395,6 +407,13 @@ import CoreAudio
         applySkipSettings(settings)
     }
 
+    private func restartSkipPass() {
+        skipPass = EpisodeSkipPass()
+        skipOfferWindow.reset()
+        skippedSource.removeAll()
+        skipOffer = nil
+    }
+
     /// Both samplers drive the same pass. AetherEngine and mpv have their own clock and seek directly (#8275).
     private func updateSkipping(time: Double, duration length: Double, playing: Bool) {
         guard skipScope != nil, !editingSkip, !seekingSegment, pendingResume == nil, !restoringPosition else { return }
@@ -459,19 +478,21 @@ import CoreAudio
         if ready { revealPictureIfReady() }
     }
     private func revealPictureIfReady() {
-        guard !showsPicture, let item, player.currentItem === item else { return }
+        guard let item, player.currentItem === item else { return }
         let hasFrameRate = item.tracks.contains { $0.assetTrack?.mediaType == .video && $0.isEnabled && $0.currentVideoFrameRate > 0 }
         guard pictureReadiness.shouldReveal(itemReady: item.status == .readyToPlay,
                                             pendingResume: pendingResume != nil || restoringPosition,
                                             checkingPicture: checkingPicture,
                                             repackagingSegments: repackagingSegments,
                                             hasVideoFrameRate: hasFrameRate) else { return }
+        noteLivePlay(.picture)
         showPicture(delay: 0, frame: true)
     }
     /// `frame`: a frame of the picture is ready; false when the player shows while only its sound plays.
     private func showPicture(delay: TimeInterval, frame: Bool = false) {
         guard !showsPicture else { return }
         showsPicture = true
+        if !frame { confirmRadioIfPlaying() }
         noticeDriveCopy()
         releaseSound()
         countPlay(.started)
@@ -493,6 +514,13 @@ import CoreAudio
     private var itemListsPicture: Bool {
         guard let item = player.currentItem else { return false }
         return listsPicture == ObjectIdentifier(item) || item.tracks.contains { $0.assetTrack?.mediaType == .video }
+    }
+    /// Missing track metadata alone is not evidence of a radio stream.
+    @ObservationIgnored private var radioConfirmed = false
+    private func confirmRadioIfPlaying() {
+        guard radioConfirmed, let item, player.currentItem === item, !itemListsPicture,
+              item.tracks.contains(where: { $0.isEnabled && $0.assetTrack?.mediaType == .audio }) else { return }
+        noteLivePlay(.picture)
     }
     private func holdSound() {
         guard !soundHeld, !showsPicture, !player.isMuted else { return }
@@ -2439,6 +2467,14 @@ import CoreAudio
     private var startsFromLivePlaylist = false
     /// The live channel whose lines `lines` are, for remembering the line the viewer chooses (`LiveLineMemory`).
     private var lineScope: String?
+    /// `lines` are a replay's (catch-up): they open in the playlist's order, never by measured speed (#8326 review).
+    @ObservationIgnored private var linesOfReplay = false
+    /// The line playing was picked by the viewer (`choose(line:)`), not opened by itself or reached by a fallback: a
+    /// lock keeps that owner, so an automatic line is automatic again once unlocked (#8326 review).
+    @ObservationIgnored private var lineChosenByHand = false
+    /// Whether the line that opened has really started playing, before it is remembered automatically (#8326 review).
+    private var lineMemoryRevision = 0
+    @ObservationIgnored private var livePlayCheck = LiveLineMemory.PlayCheck()
     func start(_ channel: Channel, livePlaylist: Bool = false) {
         Self.current = self
         // The queue has already moved on to this episode by itself; never swallow an explicit restart after an error.
@@ -2454,7 +2490,13 @@ import CoreAudio
         // FLV line can buffer without a picture while a later HLS line plays. Kept by the channel, not by a line, as
         // merged lines from other playlists carry their own source; a replay starts on its first line.
         lineScope = channel.replay == nil ? LiveLineMemory.scope(sourceID: channel.sourceID, group: channel.group, name: channel.name) : nil
-        let start = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: lines, defaults: skipDefaults) } ?? 0
+        // The line chosen by hand or remembered from the last play (#7325, #8326); else the fastest line already
+        // measured (Check Lines, the response times), without asking anything new. A replay takes no part in that
+        // choice: the speeds were measured on the live addresses, so it starts on its first line.
+        linesOfReplay = channel.replay != nil; lineChosenByHand = false
+        let remembered = lineScope.flatMap { LiveLineMemory.startIndex(for: $0, lines: lines, defaults: skipDefaults) }
+        let start = LiveLineRanking.startIndex(remembered: remembered, lines: lines, replay: linesOfReplay,
+                                               speed: { ChannelProbe.shared.cachedSpeed($0) })
         line = start; triedLines = [start]; slowLines = []
         // The remembered line, else the channel itself, unless Check Lines hid its first line.
         open(lines.indices.contains(start) ? lines[start] : all.first ?? channel)
@@ -2464,9 +2506,9 @@ import CoreAudio
     func choose(line index: Int) {
         guard lines.indices.contains(index), index != line else { return }
         Diagnostics.shared.record(.info, "player", "line \(index + 1)/\(lines.count) chosen")
-        line = index; triedLines = [index]; slowLines = []
+        line = index; triedLines = [index]; slowLines = []; lineChosenByHand = true
         // Remember an explicit choice for next time (#7325); automatic fallbacks stay as they were.
-        if let lineScope { LiveLineMemory.remember(index, of: lines, scope: lineScope, defaults: skipDefaults) }
+        if let lineScope { LiveLineMemory.remember(index, of: lines, scope: lineScope, defaults: skipDefaults); lineMemoryRevision += 1 }
         open(lines[index])
     }
 
@@ -2477,10 +2519,15 @@ import CoreAudio
         guard lines.count > 1 else { return false }
         if let readyAt = lineReadyAt, readyAt.duration(to: .now) > .seconds(60) { triedLines = [line]; slowLines = [] }
         let others = (1..<lines.count).map { (line + $0) % lines.count }
-        guard let next = others.first(where: { !triedLines.contains($0) }) ?? others.first(where: slowLines.contains) else { return false }
+        let untried = others.filter { !triedLines.contains($0) }
+        let candidates = untried.isEmpty ? others.filter { slowLines.contains($0) } : untried
+        // Among the lines left, try the fastest one already measured, keeping the playlist's order for lines with
+        // the same or no measurement (#8326); a replay keeps the playlist's order.
+        guard let next = LiveLineRanking.fallbackOrder(candidates, lines: lines, replay: linesOfReplay,
+                                                       speed: { ChannelProbe.shared.cachedSpeed($0) }).first else { return false }
         Diagnostics.shared.record(.warning, "player", "line \(line + 1)/\(lines.count) \(failure.map(Self.describe) ?? reason ?? "not ready"); trying line \(next + 1)")
         let failed = line
-        line = next; triedLines.insert(next); slowLines.remove(next)
+        line = next; triedLines.insert(next); slowLines.remove(next); lineChosenByHand = false
         // The same play goes on, on another line: one attempt, not one per line.
         let carried = attempt?.outcome == nil ? attempt : nil; attempt = nil
         open(lines[next])
@@ -2488,6 +2535,52 @@ import CoreAudio
         retrying(via: "line")
         note(L10n.text("Line %@ didn't play. Trying line %@.", "\(failed + 1)", "\(next + 1)"))
         return true
+    }
+
+    /// Remembers the line that actually started playing for this live channel (#8326): next time it starts on the
+    /// line that worked instead of trying from the first. Only once the play is confirmed (`noteLivePlay`): an item
+    /// that is ready but never shows a frame is not a line that worked. A manual choice or a locked line is never
+    /// replaced (`LiveLineMemory.remember`); a replay has no live scope and is left alone, and in Incognito nothing is saved.
+    private func rememberLiveLine() {
+        guard let lineScope, lines.count > 1, lines.indices.contains(line) else { return }
+        LiveLineMemory.remember(line, of: lines, scope: lineScope, source: .automatic, defaults: skipDefaults)
+        lineMemoryRevision += 1
+    }
+
+    /// What the player reports for the line playing (`LiveLineMemory.PlayCheck`): the line is remembered the first time
+    /// AVPlayer plays with its picture shown, or mpv or AetherEngine draws its first frame, never on readiness alone.
+    private func noteLivePlay(_ event: LiveLineMemory.PlayCheck.Event) {
+        guard lineScope != nil, lines.count > 1 else { return }
+        if livePlayCheck.note(event, line: line, attempt: generation) { rememberLiveLine() }
+    }
+
+    /// What is remembered for the live channel playing (#8326): read from the open profile's defaults, where the line
+    /// itself is kept, and nil for a replay or a channel with one line.
+    func rememberedLine() -> LiveLineMemory.Remembered? {
+        _ = lineMemoryRevision
+        guard let lineScope, lines.count > 1 else { return nil }
+        return LiveLineMemory.remembered(for: lineScope, defaults: skipDefaults)
+    }
+
+    /// Locks the line playing now, or unlocks the remembered one, in the open profile's defaults (#8326).
+    func setLineLocked(_ locked: Bool) {
+        guard let lineScope, lines.count > 1 else { return }
+        // The lock keeps who chose the line: one the viewer picked is manual, one that opened by itself or a fallback
+        // reached stays automatic, so unlocking it lets the next line that plays be remembered again.
+        if locked {
+            LiveLineMemory.lock(line, of: lines, scope: lineScope, source: lineChosenByHand ? .manual : .automatic,
+                                defaults: skipDefaults)
+        } else {
+            LiveLineMemory.setLocked(false, for: lineScope, defaults: skipDefaults)
+        }
+        lineMemoryRevision += 1
+    }
+
+    /// Forgets the line remembered for the live channel playing, in the open profile's defaults (#8326).
+    func forgetRememberedLine() {
+        guard let lineScope else { return }
+        LiveLineMemory.clear(lineScope, defaults: skipDefaults)
+        lineMemoryRevision += 1
     }
 
     /// One look at a line that isn't ready yet (`LineWait`), with what the sampler last read: false once the watch is
@@ -3042,8 +3135,13 @@ import CoreAudio
         // treated as radio, such a stream's sound played over the waiting screen (#5172). Only a stream
         // known to list no picture is exempt.
         if checkingSegmentsActive { Task { [weak self] in
-            guard await HLSPicture.listed(upstream, headers: channel.headers) != false,
-                  let self, self.generation == active, self.item === item else { return }
+            let listed = await HLSPicture.listed(upstream, headers: channel.headers)
+            guard let self, self.generation == active, self.item === item else { return }
+            if listed == false {
+                self.radioConfirmed = true
+                self.confirmRadioIfPlaying()
+                return
+            }
             self.listsPicture = ObjectIdentifier(item)
             if self.checkingSegmentsActive, !self.showsPicture, self.player.timeControlStatus == .playing { self.holdSound() }
         } }
@@ -3421,6 +3519,9 @@ import CoreAudio
     /// Follows the episode's item (ready, failed, ended), the player's state, and the transfer, for this playback.
     private func watch(_ item: AVPlayerItem, channel: Channel, url: URL, generation activeGeneration: UUID) {
         clearTimeline()
+        livePlayCheck = .init()
+        pictureReadiness.reset()
+        radioConfirmed = false
         self.item = item
         audioChoices = []; audioChoice = nil; observedAudioTracks = []; ungroupedUnplayable = []; liveReadyAt = nil; stuckPlayback.reset()
         mediaTracks.follow(item)
@@ -3455,6 +3556,7 @@ import CoreAudio
                     }
                     if self.isLive { self.liveReadyAt = .now }
                     self.lineReadyAt = .now; self.lineWatch?.cancel(); self.lineWatch = nil
+                    self.noteLivePlay(.itemReady)
                     self.noteRungRecovered(url)
                     self.syncAudioTracks(item, generation: activeGeneration, force: true)
                     Task { [weak self] in
@@ -3596,7 +3698,7 @@ import CoreAudio
                 if self.upcoming != nil { return }
                 self.saveHistory(completed: true); self.scrobble(.ended)
                 if self.looping {
-                    self.skipPass = EpisodeSkipPass()
+                    self.restartSkipPass()
                     self.player.seek(to: .zero); self.player.play()
                 } else { self.onPlaybackEnded?() }
             }
@@ -3607,6 +3709,8 @@ import CoreAudio
             let playing = player.timeControlStatus == .playing
             Task { @MainActor [weak self] in
                 guard let self, self.generation == activeGeneration, self.item === item, self.player.currentItem === item else { return }
+                self.noteLivePlay(playing ? .playing : .notPlaying)
+                if playing { self.confirmRadioIfPlaying() }
                 if playing || waiting { self.replayReopenPaused = false }
                 if playing, !self.sleepFade.isActive, self.sleepFadeRevision != nil { self.cancelSleepFade() }
                 self.buffering = waiting
@@ -5457,6 +5561,8 @@ extension PlaybackSession {
         playback.onFirstFrame = { [weak self] in
             guard let self, self.generation == active else { return }
             self.loading = false; self.buffering = false
+            // The line playing counts as working only now, with its first frame on screen (#8326 review).
+            self.noteLivePlay(.engineFirstFrame)
             guard !self.showsPicture else { return }
             self.showsPicture = true
             self.noticeDriveCopy()
@@ -5485,7 +5591,7 @@ extension PlaybackSession {
             self.saveHistory(completed: true)
             if SleepTimer.shared.endsWithItem { _ = SleepTimer.shared.itemEnded(); return }
             if self.sleepFadeRevision != nil { return }
-            if self.looping { playback.seek(to: 0); playback.play() } else { self.onPlaybackEnded?() }
+            if self.looping { self.restartSkipPass(); playback.seek(to: 0); playback.play() } else { self.onPlaybackEnded?() }
         }
         playback.onFailure = { [weak self] message in
             guard let self, self.generation == active else { return }

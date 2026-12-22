@@ -1,6 +1,25 @@
 import SwiftUI
 import TVCore
 
+/// A picked file whose name is already used by a file in the app (#1682): the viewer chooses to replace that copy or
+/// to keep both, the new one stored under a free name.
+struct ImportConflict: Equatable, Sendable {
+    /// The clashing files' stored names, in the order they were picked.
+    let names: [String]
+    /// The free name each clashing copy takes when both copies are kept.
+    let keptNames: [String]
+    /// The subscription already using the first clashing file, named as its row shows it; nil when no subscription does.
+    let existingTitle: String?
+    /// The clashing files picked with a subscription that refers to them by name, which Keep Both can't rename
+    /// (`ImportedFiles.Plan.siblingConflicts`). Keep Both is only offered when there are none.
+    let siblingNames: [String]
+    var canKeepBoth: Bool { siblingNames.isEmpty }
+}
+
+/// What importing picked files came to. Cancelled is told apart from failed and from imported, so a page that closes
+/// after a successful import stays open when the viewer cancelled the picker or the question about a clashing name.
+enum FileImportOutcome: Sendable { case imported, failed, cancelled }
+
 @MainActor @Observable final class Store {
     let searchModel = SearchModel()
     /// Song search and the music player; both outlive the Music page, so a song keeps playing elsewhere in the app.
@@ -24,6 +43,7 @@ import TVCore
     private(set) var playbackDefaults: UserDefaults
     private(set) var pinnedSources: PinnedSources
     /// Watch Now's row order and the sources whose home rows it shows (#3808).
+    private(set) var watchNowHomes = WatchNowHomes()
     private(set) var watchNowLayout: WatchNowLayout
     /// Category chips pinned to the front of their rows, per source, playlist or platform.
     private(set) var pinnedTabs: PinnedTabs
@@ -87,11 +107,27 @@ import TVCore
     /// The movies favorited from Discover (#2782).
     private(set) var followedTitles: FollowedTitles
     var importing = false
+    /// Subscriptions the viewer asked to check whose check found failed or unchecked sources or live playlists
+    /// (#3216), each waiting for the viewer to choose what to import, in the order their links were added, kept to the
+    /// page and the profile that asked. None is dropped while its page is open and its profile stays open.
+    let reviews = SubscriptionImportCheck.ReviewSession<PendingImport>()
+    /// The pre-import check running now (#3216). Cancelled when its page closes (through the page's task) or the
+    /// profile changes; a cancelled check holds and imports nothing.
+    @ObservationIgnored private var importCheck: Task<SubscriptionImportCheck.Report, Never>?
+    /// How many times another profile was opened since launch (#3216). With the profile's id it says which opening of
+    /// a profile an import was asked in, so switching away and back while an import waits still stops it.
+    @ObservationIgnored private var profileGeneration = 0
+    /// The profile an import asked for now belongs to (#3216); pages read it when the viewer taps Add.
+    var importOrigin: SubscriptionImportCheck.Origin { .init(profileID: profile.id, generation: profileGeneration) }
     @ObservationIgnored private var sourceRefresh: Task<Void, Never>?
     var error: String?
     /// Why the last subscription import failed. It shows under the address field, not in the app-wide alert: on
     /// iPhone and iPad that alert closed the Add Subscription sheet over it and took the viewer out of the form (#357).
     var importError: String?
+    /// The questions about picked files whose names are already used, while `importSubscriptionFiles` waits for their
+    /// answers (#1682). Each one is shown by the page that picked the files (`ImportConflictDialog`), one at a time; a
+    /// question whose page goes away is answered Cancel.
+    let importConflicts = PromptQueue<ImportConflict, ImportConflictChoice>(fallback: .cancel)
     var notice: String?
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
@@ -207,6 +243,7 @@ import TVCore
     /// The progress percentages the player's menu offers.
     static let precacheProgressOptions = [50, 70, 90]
     /// The episode whose beginning was last fetched ahead, when, and how far the one playing had got then.
+    @ObservationIgnored private var precacheTask: Task<Void, Never>?
     @ObservationIgnored private var precacheFor: (episode: Episode, at: Date, position: Double, early: Bool)?
     private var episodeRequest = UUID()
     private var episodeTask: Task<Void, Never>?
@@ -305,7 +342,7 @@ import TVCore
         // #6091), and while the shelf still holds books even if every list was deleted.
         if !extrasUnlocked, MangaStore.shared.repositories.isEmpty, MangaStore.shared.sources.isEmpty,
            MangaStore.shared.favorites.isEmpty, MangaStore.shared.history.isEmpty,
-           CloudComicLibraries.shared.libraries.isEmpty { hidden.append(.manga) }
+           MangaStore.shared.cloudLibraries.libraries.isEmpty { hidden.append(.manga) }
         if !extrasUnlocked, NovelStore.shared.lists.isEmpty, NovelStore.shared.shelf.isEmpty { hidden.append(.novels) }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
         hidden.append(.rss)
@@ -633,6 +670,11 @@ import TVCore
     /// profile it belongs to; RootView is rebuilt for the new profile, so no page of the last one stays on screen.
     func openProfile(_ target: Profile) {
         guard target.id != profile.id, switchesProfiles else { return }
+        importConflicts.dismissAll()
+        // An import stops with the profile it was asked in, and what its check held waits for no other (#3216).
+        profileGeneration += 1
+        importCheck?.cancel(); importCheck = nil
+        if let pending = reviews.queue.current { reviews.dropHeldImports(for: pending.presenter) }
         sourceCheck.stop()
         sourceRefresh?.cancel()
         RefreshFailures.shared.reset()
@@ -641,6 +683,7 @@ import TVCore
         playing = nil
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
+        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil
         liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
@@ -657,6 +700,8 @@ import TVCore
         bindDownloadRemoval()
         sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
+        watchNowLayout.categoryRows.close()
+        watchNowHomes = WatchNowHomes()
         watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
@@ -987,7 +1032,16 @@ import TVCore
     /// typed name does, and stays empty for a file.
     /// `group`: a group of the viewer's own (`SourceFolders`) that every source a subscription brings goes into, as if
     /// each were moved there from its menu. Chosen in Add a Source; ignored for what is not a subscription of sources.
-    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil) async {
+    /// `checkFor`: the page whose viewer asked to check the sources and live playlists first (Check Before Importing,
+    /// #3216). A subscription where something failed or could not be checked is held for their pick on that page
+    /// (`heldImports`) and nothing of it is imported yet; without it, or with every item verified, the subscription
+    /// goes in whole. Cancelling the caller's task (the page closed) or opening another profile stops the check, and
+    /// then nothing of the subscription is held or imported.
+    /// `origin`: the profile open when the viewer tapped Add (`importOrigin`), bound before anything waits. An import
+    /// that no longer belongs to it, because the page closed or another profile opened (even one switched back) while
+    /// the address downloaded or the check ran, saves and holds nothing, whatever the address turned out to be.
+    func importSubscription(address: String? = nil, name: String? = nil, group: String? = nil, checkFor presenter: UUID? = nil,
+                            origin asked: SubscriptionImportCheck.Origin? = nil) async {
         guard !importing else {
             // A refresh, restore or another import is running: say so instead of dropping the import
             // silently, which read as "Confirm does nothing" while the sheet dismissed as if it had
@@ -995,8 +1049,17 @@ import TVCore
             importError = L10n.text("Another import or refresh is running. Try again when it finishes.")
             return
         }
+        // Bound before the first wait (#3216). A page whose profile is no longer open adds nothing.
+        let origin = asked ?? importOrigin
+        guard origin == importOrigin, !Task.isCancelled else { return }
         importing = true; importError = nil; notice = nil
         defer { importing = false }
+        importError = await importTarget(address: address, name: name, group: group, checkFor: presenter)
+    }
+
+    /// The caller owns the import slot until every file has committed or rolled back.
+    private func importTarget(address: String?, name: String? = nil, group: String?, checkFor presenter: UUID? = nil) async -> String? {
+        let origin = importOrigin
         var typed = (address ?? subscriptionAddress).trimmingCharacters(in: .whitespacesAndNewlines)
         // Legado's one-tap import links (legado://import/bookSource?src=…) carry the list's address.
         if let link = URL(string: typed), let inner = NovelSources.importAddress(link) { typed = inner.absoluteString }
@@ -1006,30 +1069,60 @@ import TVCore
             // whose feed refuses this network still comes in, its episodes from the directory.
             if let appleID = PodcastDirectory.appleID(in: typed) {
                 guard let listed = try await PodcastDirectory.feed(appleID: appleID, http: http) else {
-                    importError = L10n.text("This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.")
-                    return
+                    return L10n.text("This show has no public feed in Apple Podcasts, so it can't be added. Shows that play only in Apple Podcasts, such as subscriber-only shows, can't be followed in other apps.")
                 }
+                guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                 let known = podcasts.isSubscribed(listed.feed)
                 let fetched = try await podcasts.refresh(listed.feed, appleID: appleID, http: http)
+                guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                 podcasts.subscribe(fetched.show, episodes: fetched.episodes)
                 notice = known ? L10n.text("You already subscribe to the podcast “%@”.", fetched.show.title)
                     : L10n.text("Subscribed to the podcast “%@”. Listen in Music › Podcasts.", fetched.show.title)
                 if address == nil { subscriptionAddress = ""; subscriptionName = "" }
-                return
+                return nil
             }
             let url = try WebAddress.resolve(typed: typed)
-            switch try await http.subscriptionImport(url, fresh: true) {
+            let staging = presenter == nil ? nil : ImportScript()
+            guard let fetched = try await SubscriptionImportCheck.owned(by: origin, current: { importOrigin }, {
+                try await http.subscriptionImport(url, fresh: true, staging: staging)
+            }) else { throw CancellationError() }
+            switch fetched {
             case .subscription(let value):
                 let title = (address == nil ? subscriptionName : (name ?? "")).trimmingCharacters(in: .whitespacesAndNewlines)
-                let entry = SubscriptionEntry(address: url.absoluteString, name: title)
-                if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
-                    subscriptions[index].enabled = true
-                    if !title.isEmpty { subscriptions[index].name = title }
-                } else { subscriptions.append(entry) }
-                keep(value, for: entry)
-                if let group { sourceFolders.move(value.sites, origin: value.origin, to: group) }
-                if persistsChanges { defaults.set(url.absoluteString, forKey: "subscriptionAddress") }
-                notice = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
+                // Only when the viewer asked for it, check the sources and live playlists first (#3216). With anything
+                // failed or not checked, the subscription waits for their pick in the review sheet of the page that
+                // asked; nothing is left out on their behalf.
+                var selected = value
+                if let presenter, let staging {
+                    // No check starts for a page that closed or a profile that changed (also guarded just above).
+                    guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
+                    let timeout = Duration.seconds(SourceCheckDeadline.current)
+                    let run = Task {
+                        await staging.probe {
+                            await SubscriptionImportCheck.inspect(
+                                value, siteProbe: SubscriptionImportCheck.siteProbe(value, timeout: timeout),
+                                liveProbe: SubscriptionImportCheck.liveProbe())
+                        }
+                    }
+                    importCheck = run
+                    let checked = await SubscriptionImportCheck.owned(by: origin, current: { importOrigin }, {
+                        await withTaskCancellationHandler { await run.value } onCancel: { run.cancel() }
+                    })
+                    if importCheck == run { importCheck = nil }
+                    // The page closed or the profile changed while the check ran: nothing of it is held or imported.
+                    guard let report = checked, !run.isCancelled else { throw CancellationError() }
+                    if report.needsReview {
+                        let pending = PendingImport(value: value, report: report, title: title, address: url.absoluteString,
+                                                    group: group, presenter: presenter, origin: origin)
+                        let choice = await reviews.review(pending)
+                        guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
+                        guard let picked = SubscriptionImportCheck.selected(value, report: report, choice: choice) else { return nil }
+                        selected = picked
+                    }
+                    await staging.accept()
+                    guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
+                }
+                keepImported(selected, title: title, url: url, group: group)
             case .directory(let entries):
                 let added = entries.filter { entry in !subscriptions.contains { $0.address == entry.address } }
                 subscriptions += added
@@ -1053,6 +1146,7 @@ import TVCore
                 // An LX Music source plays music, so it joins Music's own sources (#1177). A file's copy has no address
                 // to fetch it again from.
                 let added = Set(LXSourceLibrary.shared.sources.map(\.id))
+                guard !Task.isCancelled, origin == importOrigin else { throw CancellationError() }
                 let source = try await LXSourceLibrary.shared.add(script: script, origin: ImportedFiles.isImported(url.absoluteString) ? nil : url)
                 notice = added.contains(source.id) ? L10n.text("“%@” is already added.", source.info.name)
                     : L10n.text("Added the LX Music source “%@”. Music plays songs through it; manage it in Sources › Music.", source.info.name)
@@ -1096,26 +1190,50 @@ import TVCore
             if address == nil { subscriptionAddress = ""; subscriptionName = "" }
             saveSubscriptionList()
             rebuildSubscription()
+            return nil
         } catch {
             // A picked file's copy: its kind, which the error alone doesn't tell.
             let file = ImportedFiles.shape(of: typed).map { " " + $0 } ?? ""
             Diagnostics.shared.failure("subscription", "import host=\((try? WebAddress.resolve(typed: typed))?.host() ?? "-")\(file)", error)
-            importError = L10n.text("Import failed: %@", error.localizedDescription)
+            return L10n.text("Import failed: %@", error.localizedDescription)
         }
     }
     /// Adds a subscription, or one spider script, from a file the viewer picked. The file is copied
     /// into the app (see `ImportedFiles`) and then added like an address.
-    func importSubscriptionFile(_ file: URL) async { await importSubscriptionFiles([file]) }
+    @discardableResult
+    func importSubscriptionFile(_ file: URL, presenter: UUID) async -> FileImportOutcome {
+        await importSubscriptionFiles([file], presenter: presenter)
+    }
+
+    /// Keeps an imported subscription (#3216): adds or turns on its entry, files it into `group`, remembers its address
+    /// and says how many sources and live playlists came in.
+    private func keepImported(_ value: Subscription, title: String, url: URL, group: String?) {
+        let entry = SubscriptionEntry(address: url.absoluteString, name: title)
+        if let index = subscriptions.firstIndex(where: { $0.address == entry.address }) {
+            subscriptions[index].enabled = true
+            if !title.isEmpty { subscriptions[index].name = title }
+        } else { subscriptions.append(entry) }
+        keep(value, for: entry)
+        if let group { sourceFolders.move(value.sites, origin: value.origin, to: group) }
+        if persistsChanges { defaults.set(url.absoluteString, forKey: "subscriptionAddress") }
+        notice = L10n.text("Imported sources: %lld · Live playlists: %lld", value.sites.count, value.lives.count)
+    }
+
+    /// The held subscription `presenter`'s review shows now, if any (#3216).
+    func pendingImport(for presenter: UUID) -> PendingImport? { reviews.queue.current(for: presenter) }
 
     /// The file picker's answer. When the picker could not hand the files over, it says why instead of doing nothing
     /// (#3683: the picked script was ticked, Open closed the picker, and nothing was added or shown).
-    func importSubscriptionFiles(_ result: Result<[URL], Error>, group: String? = nil) async {
+    /// `presenter` is the page that picked the files, which shows any question about a clashing name.
+    @discardableResult
+    func importSubscriptionFiles(_ result: Result<[URL], Error>, group: String? = nil, presenter: UUID) async -> FileImportOutcome {
         switch result {
-        case .success(let files): await importSubscriptionFiles(files, group: group)
-        case .failure(let error as CocoaError) where error.code == .userCancelled: break
+        case .success(let files): return await importSubscriptionFiles(files, group: group, presenter: presenter)
+        case .failure(let error as CocoaError) where error.code == .userCancelled: return .cancelled
         case .failure(let error):
             Diagnostics.shared.failure("subscription", "file picker", error)
             importError = L10n.text("Import failed: %@", error.localizedDescription)
+            return .failed
         }
     }
 
@@ -1124,16 +1242,28 @@ import TVCore
     /// `ImportedFiles`, and the old single-file picker never copied it. The first picked file that is not a script
     /// is imported as the subscription; scripts picked alongside one are supporting files, not spiders of their own.
     /// Scripts picked on their own each import as a spider, one after another (#4408: only the first one was added);
-    /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind.
-    func importSubscriptionFiles(_ files: [URL], group: String? = nil) async {
-        guard !files.isEmpty else { return }
-        // A local novel picked here (TXT / EPUB / PDF) goes to the Novels shelf, not through subscription
-        // parsing, which only answered "the data isn't in the right format". A TXT live playlist is not a
-        // novel: it keeps the subscription path, told apart by the same sniff the parser uses.
-        var books: [URL] = [], rest: [URL] = []
-        for file in files {
-            if Self.isLocalBook(file) { books.append(file) } else { rest.append(file) }
+    /// one that fails names its file and the rest still go in. Files that add nothing leave no copy behind, and a copy
+    /// they replaced comes back (#1682). Returns cancelled when the viewer cancels the question about a clashing name.
+    @discardableResult
+    func importSubscriptionFiles(_ files: [URL], group: String? = nil, presenter: UUID) async -> FileImportOutcome {
+        guard !files.isEmpty else { return .cancelled }
+        guard let pick = await ImportedFiles.resolve(files, ask: { plan in
+            await askImportConflict(plan, presenter: presenter)
+        }) else { return .cancelled }
+        let (books, rest, plan, choice) = pick
+        // Keep Both would rename a file the subscription refers to by name: refused before anything is written (the
+        // question doesn't offer it then, so this only guards the answer).
+        if choice == .keepBoth, plan.hasConflicts, !plan.canKeepBoth {
+            importError = L10n.text("Import failed: %@", L10n.text("Keep Both can't rename files that a subscription picked with them uses by name: %@.", plan.siblingConflicts.joined(separator: ", ")))
+            return .failed
         }
+        guard !Task.isCancelled else { return .cancelled }
+        guard !importing else {
+            importError = L10n.text("Another import or refresh is running. Try again when it finishes.")
+            return .failed
+        }
+        importing = true; importError = nil; notice = nil
+        defer { importing = false }
         var bookFailure: String?, bookNotice: String?
         if !books.isEmpty {
             let results = await NovelStore.shared.importLocalBooks(urls: books)
@@ -1144,11 +1274,17 @@ import TVCore
                 bookFailure = failed.map { "\($0.fileName): \($0.error ?? "")" }.joined(separator: "\n")
             }
         }
-        guard !rest.isEmpty else { importError = bookFailure; return }
+        guard !rest.isEmpty else { importError = bookFailure; return bookFailure == nil ? .imported : .failed }
+        guard !Task.isCancelled else { return .cancelled }
+        // Everything this import writes, so a failed import puts back the copies it replaced (#1682).
+        let batch = ImportedFiles.Batch()
+        defer { batch.finish() }
         var copied: [URL] = []
-        for file in rest {
+        for (index, file) in rest.enumerated() {
+            let planned = plan.items[index]
+            let name = choice == .keepBoth ? planned.keptName : planned.name
             let scoped = file.startAccessingSecurityScopedResource()
-            let result = Result { try ImportedFiles.add(file) }
+            let result = Result { try batch.add(file, as: name) }
             if scoped { file.stopAccessingSecurityScopedResource() }
             guard case .success(let url) = result else {
                 if case .failure(let error) = result {
@@ -1156,43 +1292,43 @@ import TVCore
                     importError = [bookFailure, L10n.text("Import failed: %@", error.localizedDescription)]
                         .compactMap { $0 }.joined(separator: "\n")
                 }
-                for url in copied { removeImportedFile(url.absoluteString) }
-                return
+                do { try batch.restoreAll() }
+                catch { importError = [importError, error.localizedDescription].compactMap { $0 }.joined(separator: "\n") }
+                return .failed
             }
-            copied.append(url)
+            if !copied.contains(url) { copied.append(url) }
         }
         let targets = ImportedFiles.subscriptions(among: copied)
-        var failure: String?
+        var failures = [bookFailure].compactMap { $0 }
         var added = 0
         for imported in targets {
-            let address = imported.absoluteString, known = subscriptions.contains { $0.address == address }
-            await importSubscription(address: address, group: group)
-            if let error = importError {
-                failure = targets.count > 1 ? "\(imported.lastPathComponent): \(error)" : error
-            } else {
-                added += 1
-            }
-            if !known, !subscriptions.contains(where: { $0.address == address }) {
-                // A subscription that didn't go in takes the scripts picked with it along; a lone script only itself.
-                for url in targets.count == 1 ? copied : [imported] { removeImportedFile(url.absoluteString) }
-            }
+            let failure = Task.isCancelled ? CancellationError().localizedDescription
+                : await importTarget(address: imported.absoluteString, group: group)
+            if let failure {
+                failures.append(targets.count > 1 ? "\(imported.lastPathComponent): \(failure)" : failure)
+                do { try batch.restore(targets.count == 1 ? copied : [imported]) }
+                catch { failures.append(error.localizedDescription) }
+            } else { added += 1 }
         }
-        importError = [bookFailure, failure].compactMap { $0 }.joined(separator: "\n")
+        importError = failures.joined(separator: "\n")
         if importError?.isEmpty == true { importError = nil }
         // Each spider is one source; the last import's notice only counted its own.
         if targets.count > 1, added > 0 { notice = L10n.text("Imported sources: %lld · Live playlists: %lld", added, 0) }
         else if notice == nil { notice = bookNotice }
+        return importError == nil ? .imported : .failed
     }
-    /// A picked file that is a local novel rather than a subscription: EPUB and PDF always, TXT unless
-    /// its head reads as a live playlist (the parser's own sniff, on a prefix so a long novel is not
-    /// decoded whole just to route it).
-    private static func isLocalBook(_ file: URL) -> Bool {
-        guard let format = NovelLocalBook.Format.from(name: file.lastPathComponent) else { return false }
-        guard format == .txt else { return true }
-        let scoped = file.startAccessingSecurityScopedResource()
-        defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: file, options: .mappedIfSafe) else { return false }
-        return !Subscription.isLivePlaylist(Data(data.prefix(262_144)), origin: file)
+
+    /// Asks the page `presenter` whether the clashing picked files replace the copies already in the app or are kept
+    /// beside them, after any question asked before it, and waits for the answer (`importConflicts`).
+    private func askImportConflict(_ plan: ImportedFiles.Plan, presenter: UUID) async -> ImportConflictChoice {
+        let names = plan.conflictingNames
+        var existing: String?
+        if names.count == 1 {
+            let address = ImportedFiles.address(named: names[0]).absoluteString
+            existing = subscriptions.first { $0.address == address }?.title
+        }
+        let conflict = ImportConflict(names: names, keptNames: plan.keptNames, existingTitle: existing, siblingNames: plan.siblingConflicts)
+        return await importConflicts.ask(conflict, presenter: presenter)
     }
     /// Sources can be updated even in a profile without video subscriptions.
     var hasRefreshableSources: Bool {
@@ -1626,7 +1762,7 @@ import TVCore
                           Task { await self?.restoreSubscriptionWhenIdle() }
                       })
         sync.register("pinnedSources", current: { CloudSync.ranks(pinned.savedKeys) }, apply: { pinned.adopt(CloudSync.ordered($0)) })
-        sync.register("watchNowLayout", current: { CloudSync.ranks(watchNow.savedKeys) }, apply: { watchNow.adopt(CloudSync.ordered($0)) })
+        sync.register("watchNowLayout", migrateID: WatchNowLayout.migratedID, current: { CloudSync.ranks(watchNow.savedKeys) }, apply: { watchNow.adopt(CloudSync.ordered($0)) })
         sync.register("pinnedTabs", current: { CloudSync.ranks(tabs.savedKeys) }, apply: { tabs.adopt(CloudSync.ordered($0)) })
         sync.register("tabOrder", current: { CloudSync.ranks(layout.savedOrderKeys) }, apply: { layout.adoptOrder(CloudSync.ordered($0)) })
         sync.register("hiddenTabs", current: { Dictionary(layout.savedHiddenKeys.map { ($0, true) }, uniquingKeysWith: { first, _ in first }) },
@@ -2395,7 +2531,7 @@ import TVCore
     func precacheNextAhead(after channel: Channel, position: Double, duration: Double, skip: EpisodeSkipSettings, bytesPerSecond: Double? = nil) {
         guard precacheNext, playing == channel, duration > 0, position.isFinite else { return }
         let full = autoPlayNext && StreamPrecache.shouldWarmNext(position: position, duration: duration, skip: skip, progressPercent: precacheProgress)
-        let early = !full && duration <= Self.nextAheadLength && !MusicNetworkPath.shared.expensive
+        let early = !full && duration <= Self.nextAheadLength && MusicNetworkPath.shared.allowsEarlyPrecache
         guard full || early,
               let catalog = catalog(for: channel), let next = nextEpisode(after: channel) else { return }
         // Once per episode, renewed with its resolution while the episode plays on. A paused player asks nothing:
@@ -2404,9 +2540,14 @@ import TVCore
         if let precacheFor, precacheFor.episode == next, early || !precacheFor.early,
            Date().timeIntervalSince(precacheFor.at) < Self.nextAheadLifetime || position < precacheFor.position + 60 { return }
         if nextAheadTask?.episode == next { return }   // already resolving; it is fetched on a later tick
+        // Let the early copy finish before asking for more. A playlist needs no second fetch.
+        let previous = precacheTask
+        if precacheFor?.episode != next { previous?.cancel() }
         precacheFor = (next, Date(), position, early)
-        Task { [weak self] in
-            guard let self else { return }
+        precacheTask = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled, playing == channel, precacheNext,
+                  !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
             do {
                 let resolved: Channel
                 if let ahead = nextAhead, ahead.episode == next, Date().timeIntervalSince(ahead.at) < Self.nextAheadLifetime {
@@ -2417,7 +2558,7 @@ import TVCore
                     // Held for the queue and Next, which asked the source only near the end before.
                     if nextAhead?.episode != next { nextAhead = (next, resolved, Date()) }
                 }
-                guard precacheNext else { return }
+                guard precacheNext, !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
                 await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
                                                 megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond)
                                                                  : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond))
@@ -2598,7 +2739,8 @@ import TVCore
                 let resolved = try await catalog.client.resolvePlayback(plan, choice: choice)
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 // The next episode resolved ahead is in the quality before: it is resolved again, in this one.
-                self.nextAheadTask?.task.cancel(); self.nextAheadTask = nil; self.nextAhead = nil; self.precacheFor = nil
+                self.nextAheadTask?.task.cancel(); self.nextAheadTask = nil; self.nextAhead = nil
+                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil
                 let fresh = self.catalogChannel(resolved, video: catalog.video, episode: episode, client: catalog.client, resumePosition: resume)
                 self.playing = fresh
                 // Kept for the source once its picture shows: a source can hand over an address that then doesn't play,
@@ -3090,4 +3232,17 @@ struct PlaybackCatalog {
 struct SyncedSubscription: Codable, Equatable, Sendable {
     var entry: SubscriptionEntry
     var rank: Int
+}
+
+/// A subscription whose pre-import check found failed or unchecked items (#3216), held for the viewer to choose what
+/// to import, on the page that asked (`presenter`) and only for the opening of the profile it was asked in (`origin`).
+struct PendingImport: SubscriptionImportCheck.Held, Sendable {
+    let id = UUID()
+    let value: Subscription
+    let report: SubscriptionImportCheck.Report
+    let title: String
+    let address: String
+    let group: String?
+    let presenter: UUID
+    let origin: SubscriptionImportCheck.Origin
 }

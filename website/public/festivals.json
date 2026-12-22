@@ -3,6 +3,7 @@
     {
       "id": "2026-christmas",
       "style": "christmas",
+      "appTheme": { "platforms": ["ios", "tvos"], "ornaments": true, "snowfall": true },
       "title": {
         "en": "Merry Christmas",
         "zh-Hans": "圣诞快乐",
@@ -12,10 +13,80 @@
       },
       "subtitle": {
         "en": "Cozy films, Christmas songs and holiday TV, picked by Yingxia",
-        "zh-Hans": "影匣为你挑选的温暖圣诞电影、圣诞歌和节日直播",
-        "zh-Hant": "影匣為你挑選的溫暖聖誕電影、聖誕歌和節日直播",
-        "ja": "影匣が選んだ、あたたかいクリスマス映画とクリスマスソング",
-        "ko": "잉샤가 고른 따뜻한 크리스마스 영화와 캐롤"
+        "zh-Hans": "映匣为你挑选的温暖圣诞电影、圣诞歌和节日直播",
+        "zh-Hant": "映匣為你挑選的溫暖聖誕電影、聖誕歌和節日直播",
+        "ja": "映匣が選んだ、あたたかいクリスマス映画とクリスマスソング",
+        "ko": "Yingxia가 고른 따뜻한 크리스마스 영화와 캐롤"
+      },
+      "telegramInvite": {
+        "title": {
+          "en": "Join Yingxia’s Telegram group",
+          "zh-Hans": "加入映匣 Telegram 群",
+          "zh-Hant": "加入映匣 Telegram 群組",
+          "ja": "映匣のTelegramグループへ",
+          "ko": "Yingxia Telegram 그룹에 초대해요"
+        },
+        "message": {
+          "en": "Enter the Christmas draw for a chance to win a gift!",
+          "zh-Hans": "参与圣诞抽奖，有机会赢取礼物！",
+          "zh-Hant": "參加聖誕抽獎，就有機會贏得禮物！",
+          "ja": "クリスマス抽選会でプレゼントが当たるチャンス！",
+          "ko": "크리스마스 추첨에 참여하면 선물을 받을 기회가 있어요!"
+        },
+        "action": {
+          "en": "Join group",
+          "zh-Hans": "进群抽奖",
+          "zh-Hant": "入群抽獎",
+          "ja": "グループに参加",
+          "ko": "그룹 참여"
+        }
+      },
+      "titleImage": {
+        "url": {
+          "en": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-en.png",
+          "zh-Hans": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-zh-hans.png",
+          "zh-Hant": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-zh-hant.png",
+          "ja": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-ja.png",
+          "ko": "https://yingxia.getmegaportal.com/festival/2026-christmas/greeting-ko.png"
+        },
+        "width": 1200,
+        "height": 400
+      },
+      "colors": {
+        "accent": "#FFCD61",
+        "background": "#801423",
+        "text": "#FFF6E4",
+        "secondaryText": "#FFF1D6",
+        "title": "#FFF0CB",
+        "titleGlow": "#00000000"
+      },
+      "scene": {
+        "background": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/scarlet-wide.png",
+          "width": 2560,
+          "height": 1440
+        },
+        "backgroundPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/scarlet-tall.png",
+          "width": 1440,
+          "height": 3120
+        },
+        "overlay": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/parade-wide.png",
+          "width": 2560,
+          "height": 852
+        },
+        "overlayMac": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/parade-mac.png",
+          "width": 2560,
+          "height": 988
+        },
+        "overlayPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2026-christmas/parade-tall.png",
+          "width": 1440,
+          "height": 1536
+        },
+        "weather": "none"
       },
       "picks": [
         {
@@ -322,12 +393,13 @@
           "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/2c/22/42/2c224295-e7da-4b7b-82e2-841f659ba4a0/17UM1IM15005.rgb.jpg/600x600bb.jpg"
         }
       ],
-      "start": "2026-12-20T00:00:00+08:00",
-      "end": "2026-12-27T00:00:00+08:00"
+      "start": "2026-12-23T00:00:00+08:00",
+      "end": "2026-12-25T12:00:00+08:00"
     },
     {
       "id": "2027-new-year",
       "style": "newYear",
+      "appTheme": { "platforms": ["ios", "tvos"], "ornaments": true, "snowfall": true },
       "title": {
         "en": "Happy New Year",
         "zh-Hans": "新年快乐",
@@ -341,6 +413,53 @@
         "zh-Hant": "跨年夜經典與賀歲喜劇，陪你迎接 2027",
         "ja": "大晦日の名作と賀歳コメディで 2027 年を迎えよう",
         "ko": "송년 명작과 중국 신년 코미디로 2027년을 맞이하세요"
+      },
+      "titleImage": {
+        "url": {
+          "en": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-en.png",
+          "zh-Hans": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-zh-hans.png",
+          "zh-Hant": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-zh-hant.png",
+          "ja": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-ja.png",
+          "ko": "https://yingxia.getmegaportal.com/festival/2027-new-year/greeting-ko.png"
+        },
+        "width": 1200,
+        "height": 400
+      },
+      "colors": {
+        "accent": "#FFD07C",
+        "background": "#B61C5E",
+        "text": "#FFF9EE",
+        "secondaryText": "#FFFAF7",
+        "title": "#FFF0CB",
+        "titleGlow": "#00000000"
+      },
+      "scene": {
+        "background": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/sky-wide.png",
+          "width": 2560,
+          "height": 1440
+        },
+        "backgroundPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/sky-tall.png",
+          "width": 1440,
+          "height": 3120
+        },
+        "overlay": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/times-wide.png",
+          "width": 2560,
+          "height": 852
+        },
+        "overlayMac": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/times-mac.png",
+          "width": 2560,
+          "height": 988
+        },
+        "overlayPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-new-year/times-tall.png",
+          "width": 1440,
+          "height": 1536
+        },
+        "weather": "none"
       },
       "picks": [
         {
@@ -584,6 +703,7 @@
     {
       "id": "2027-spring-festival",
       "style": "springFestival",
+      "appTheme": { "platforms": ["ios", "tvos"], "ornaments": true, "snowfall": true },
       "title": {
         "en": "Happy Spring Festival",
         "zh-Hans": "春节快乐",
@@ -593,10 +713,57 @@
       },
       "subtitle": {
         "en": "Lunar New Year blockbusters for the whole family",
-        "zh-Hans": "阔家欢的春节档大片",
+        "zh-Hans": "阖家欢的春节档大片",
         "zh-Hant": "闔家歡的春節檔大片",
         "ja": "家族で楽しむ春節の大作",
         "ko": "온 가족이 함께 보는 춘절 블록버스터"
+      },
+      "titleImage": {
+        "url": {
+          "en": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-en.png",
+          "zh-Hans": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-zh-hans.png",
+          "zh-Hant": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-zh-hant.png",
+          "ja": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-ja.png",
+          "ko": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/greeting-ko.png"
+        },
+        "width": 1200,
+        "height": 400
+      },
+      "colors": {
+        "accent": "#FFCD64",
+        "background": "#941822",
+        "text": "#FFF8EC",
+        "secondaryText": "#FFF1D8",
+        "title": "#FFF0CB",
+        "titleGlow": "#00000000"
+      },
+      "scene": {
+        "background": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/sky-wide.png",
+          "width": 2560,
+          "height": 1440
+        },
+        "backgroundPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/sky-tall.png",
+          "width": 1440,
+          "height": 3120
+        },
+        "overlay": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/dragon-wide.png",
+          "width": 2560,
+          "height": 852
+        },
+        "overlayMac": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/dragon-mac.png",
+          "width": 2560,
+          "height": 988
+        },
+        "overlayPortrait": {
+          "poster": "https://yingxia.getmegaportal.com/festival/2027-spring-festival/dragon-tall.png",
+          "width": 1440,
+          "height": 1536
+        },
+        "weather": "none"
       },
       "picks": [
         {

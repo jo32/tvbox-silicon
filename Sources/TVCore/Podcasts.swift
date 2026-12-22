@@ -387,6 +387,9 @@ public final class PodcastStore: @unchecked Sendable {
         }
     }
 
+    /// Whether the library is kept on the device; false for isolated QA data, which lives in memory only.
+    public var isSaved: Bool { store != nil }
+
     public func show(_ feed: URL) -> PodcastShow? { shows.first { $0.feed == feed } }
     public func isSubscribed(_ feed: URL) -> Bool { show(feed) != nil }
 
@@ -492,7 +495,7 @@ public final class PodcastStore: @unchecked Sendable {
     /// fetched or read, the episodes come from the directory instead (`PodcastDirectory.show(appleID:)`); they carry the
     /// feed's own episode keys, so places and played marks stay when the feed works again.
     @discardableResult
-    public func refresh(_ feed: URL, appleID: Int? = nil, http: HTTPClient = HTTPClient()) async throws -> (show: PodcastShow, episodes: [PodcastEpisode]) {
+    public func refresh(_ feed: URL, appleID: Int? = nil, http: HTTPClient = HTTPClient(), retainEpisodes: Bool = true) async throws -> (show: PodcastShow, episodes: [PodcastEpisode]) {
         let key = feed.absoluteString
         let appleID = appleID ?? show(feed)?.appleID
         refreshing.insert(key)
@@ -514,6 +517,7 @@ public final class PodcastStore: @unchecked Sendable {
                 }
                 Diagnostics.shared.record(.info, "podcasts", "feed unreadable host=\(feed.host() ?? "-") (\(error)); \(parsed.episodes.count) episodes from the directory")
             }
+            try Task.checkCancellation()
             parsed.show.appleID = appleID
             failures[key] = nil
             fetchedAt[key] = Date()
@@ -524,7 +528,7 @@ public final class PodcastStore: @unchecked Sendable {
             let learned = shows[index].appleID != show.appleID
             shows[index] = show
             sortShows()
-            episodes[key] = parsed.episodes
+            if retainEpisodes || episodes[key] != nil { episodes[key] = parsed.episodes }
             store?.save(shows: shows)
             store?.save(episodes: parsed.episodes, feed: feed)
             mergeRecent(parsed.episodes)
@@ -532,10 +536,20 @@ public final class PodcastStore: @unchecked Sendable {
             if learned { onShowsChange?() }
             return (show, parsed.episodes)
         } catch {
+            if Task.isCancelled { throw CancellationError() }
             failures[key] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             Diagnostics.shared.record(.info, "podcasts", "refresh failed host=\(feed.host() ?? "-"): \(error)")
             throw error
         }
+    }
+
+    /// Alert checks leave unopened shows on disk, including when reusing a recent fetch.
+    public func alertEpisodes(_ feed: URL) async -> [PodcastEpisode] {
+        guard !Task.isCancelled, Incognito.remembers, show(feed)?.isEnabled == true else { return [] }
+        if isStale(feed) { return (try? await refresh(feed, retainEpisodes: false).episodes) ?? [] }
+        if let loaded = episodes[feed.absoluteString] { return loaded }
+        guard let store else { return [] }
+        return await Task.detached { (try? store.episodes(feed: feed)) ?? [] }.value
     }
 
     /// Fetches the subscriptions not fetched in the last `refreshInterval` (all of them when `force`), four at a time.

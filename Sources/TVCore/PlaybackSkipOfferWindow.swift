@@ -8,8 +8,7 @@ import Foundation
 public struct PlaybackSkipOfferWindow: Sendable {
     /// Seconds a Skip Intro / Outro offer stays once it shows.
     public static let duration: Double = 15
-    /// When each stretch was first offered, keyed by the stretch itself (its start, end and kind).
-    private var offeredAt: [PlaybackSkip: Double] = [:]
+    public private(set) var deadline: ContinuousClock.Instant?
     /// Stretches whose window has passed: they are not offered again while this play-through lasts.
     private var finished: Set<PlaybackSkip> = []
     private var offered: PlaybackSkip?
@@ -19,14 +18,13 @@ public struct PlaybackSkipOfferWindow: Sendable {
     /// The stretch to offer at `time`: the one playing (`PlaybackSkip.current`), for at most `duration` seconds from
     /// the first time it was offered. Nil before it starts, during its last second, and once the window has passed;
     /// nil for a time that is not finite.
-    public mutating func offer(in skips: [PlaybackSkip], at time: Double) -> PlaybackSkip? {
-        guard time.isFinite else { offered = nil; return nil }
-        let current = PlaybackSkip.current(skips, at: time)
-        if let offered, offered != current { finished.insert(offered) }
+    public mutating func offer(in skips: [PlaybackSkip], at time: Double, now: ContinuousClock.Instant = .now) -> PlaybackSkip? {
+        let current = time.isFinite ? PlaybackSkip.current(skips, at: time) : nil
+        if let offered, offered != current { finished.insert(offered); deadline = nil }
         guard let current, !finished.contains(current) else { offered = nil; return nil }
-        let since = offeredAt[current] ?? time
-        offeredAt[current] = since
-        guard time - since < Self.duration else {
+        if deadline == nil { deadline = now + .seconds(Self.duration) }
+        guard let deadline, now < deadline else {
+            self.deadline = nil
             finished.insert(current)
             offered = nil
             return nil
@@ -37,7 +35,7 @@ public struct PlaybackSkipOfferWindow: Sendable {
 
     /// Forgets every window, as another episode or a new play-through does.
     public mutating func reset() {
-        offeredAt.removeAll()
+        deadline = nil
         finished.removeAll()
         offered = nil
     }

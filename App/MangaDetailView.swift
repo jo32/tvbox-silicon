@@ -108,6 +108,7 @@ struct MangaDetailView: View {
             #else
             let loaded = try await MangaRuntime.shared.details(comic.sourceKey, id: comic.id, fresh: fresh)
             #endif
+            try Task.checkCancellation()
             details = loaded
             if let shown {
                 let added = loaded.chapters.count - shown
@@ -138,7 +139,8 @@ struct MangaDetailView: View {
             #endif
             if UserDefaults.standard.bool(forKey: "qaMangaRead"), reading == nil { read(at: max(0, UserDefaults.standard.integer(forKey: "qaMangaChapter")), page: UserDefaults.standard.integer(forKey: "qaMangaStartPage")) }
             #endif
-        } catch {
+        } catch is CancellationError { return }
+        catch {
             // A refresh that fails keeps the chapter list already shown and says so, instead of replacing it
             // with the error page (#7169).
             if details == nil { failure = error.mangaMessage } else { store.notice = error.mangaMessage }
@@ -192,7 +194,8 @@ struct MangaDetailView: View {
                 return
             }
             openRoute?(Route { AnyView(MangaDetailView(comic: match)) })
-        } catch {
+        } catch is CancellationError { return }
+        catch {
             store.notice = error.mangaMessage
         }
     }

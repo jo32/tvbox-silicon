@@ -265,35 +265,25 @@ struct PlayerUpscalerMenu: View {
     }
 }
 
-/// Upscales comic pages, one at a time (a page's feature maps take a few hundred MB, and the GPU does one at a time
-/// anyway). A page waits for its models to download, shown as it is meanwhile.
+/// The worker owns the lazy engine and Core Image context. Its synchronous GPU work
+/// leaves the queue free to handle cancellations and promote the page on screen.
 actor MangaPageEnhancer {
-    static let shared = MangaPageEnhancer()
-    private lazy var context = CIContext()
-    private var engine: AIUpscaleEngine?
-    /// Runs by picture: a page turned to while it is being upscaled ahead waits for that run rather than starting another.
-    private var running: [ObjectIdentifier: Task<CGImage?, Never>] = [:]
-
-    /// `image` upscaled to the `width` the reader decodes pages at (the screen and room to zoom) with the reader's choice, or nil when it needs none, isn't
-    /// chosen, or can't be done (the model download failed; too big a page).
-    func enhance(_ image: CGImage, width: CGFloat, tag: String) async -> CGImage? {
-        let id = ObjectIdentifier(image)
-        if let run = running[id] { return await run.value }
-        let run = Task { await self.run(image, width: width, tag: tag) }
-        running[id] = run
-        let result = await run.value
-        running[id] = nil
-        return result
+    private static let worker = MangaPageEnhancer()
+    static let shared = MangaEnhancementQueue(currentTag: { MangaPageUpscaling.cacheTag }) { image, width, tag, stage in
+        await worker.run(image, width: width, tag: tag, stage: stage)
     }
 
-    private func run(_ image: CGImage, width: CGFloat, tag: String) async -> CGImage? {
+    private lazy var context = CIContext()
+    private var engine: AIUpscaleEngine?
+
+    private func run(_ image: CGImage, width: CGFloat, tag: String, stage: MangaEnhancementQueue.Stage) async -> MangaEnhancementQueue.Output? {
         guard tag == MangaPageUpscaling.cacheTag, width > 0, image.width * image.height <= 3_000_000 else { return nil }
         // Smoothing first, so an upscaler sharpens the softened blocks instead of their hard edges. It runs
         // whether or not upscaling does, and on pages already screen-sized that upscaling would skip.
-        let page = MangaMosaicSmoothing.isOn ? smoothed(image) ?? image : image
+        let page = stage == .original && MangaMosaicSmoothing.isOn ? smoothed(image) ?? image : image
         guard let upscaler = MangaPageUpscaling.current.upscaler,
               CGFloat(page.width) < width * 0.85 else {
-            return page === image ? nil : page
+            return page === image ? nil : (page, .smoothed)
         }
         let ids = upscaler.chosenModels(for: .pages)
         do {
@@ -312,14 +302,14 @@ actor MangaPageEnhancer {
             }
             guard Self.looksAlike(result, page) else {
                 Diagnostics.shared.record(.warning, "manga", "page upscaling with \(ids.joined(separator: "+")) gave a different picture, page kept as it is")
-                return page === image ? nil : page
+                return page === image ? nil : (page, .smoothed)
             }
             let shown = Self.scaled(result, toWidth: min(width, CGFloat(result.width)))
             Diagnostics.shared.record(.debug, "manga", "upscaled page \(page.width)x\(page.height) to \(result.width)x\(result.height) with \(ids.joined(separator: "+")) in \((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds])))")
-            return shown
+            return shown.map { ($0, .upscaled) }
         } catch {
             Diagnostics.shared.record(.warning, "manga", "page upscaling failed: \(Diagnostics.describe(error))")
-            return page === image ? nil : page
+            return page === image ? nil : (page, .smoothed)
         }
     }
 

@@ -109,7 +109,7 @@ enum ComicPythonSource {
             categoryOptions: options, hasCategoryComics: !categories.isEmpty, canSearch: true)
         return Home(info: info, filterKeys: keptKeys, categories: categories,
                     comics: comics(value["list"], source: key),
-                    message: Diagnostics.redact(MangaValue.string(value["msg"]) ?? ""))
+                    message: Diagnostics.redact(MangaValue.string(value["comicFailure"] ?? value["msg"]) ?? ""))
     }
 
     /// The `extend` dict for a category call: the reader's positional picks under their

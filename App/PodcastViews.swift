@@ -83,6 +83,10 @@ struct PodcastsView: View {
     /// directory's episodes when the feed can't be read.
     @State private var openedHint: PodcastDirectory.Result?
     @State private var opening = false
+    #if !os(tvOS)
+    /// New-episode alerts for the subscriptions (#8219): off until the listener turns them on in this page's menu.
+    @AppStorage(PodcastNotifications.alertsEnabledKey) private var alerts = false
+    #endif
 
     static var title: String { L10n.text("Podcasts") }
     /// Up Next holds this many cards: one per show.
@@ -121,6 +125,26 @@ struct PodcastsView: View {
             ToolbarItem {
                 Button { Task { await library.refreshAll(force: true) } } label: { Image(systemName: "arrow.clockwise") }
                     .help(L10n.text("Refresh")).disabled(!library.refreshing.isEmpty)
+            }
+        }
+        #endif
+        #if !os(tvOS)
+        .toolbar {
+            if !library.shows.isEmpty {
+                ToolbarItem(placement: .automatic) {
+                    Menu {
+                        Toggle(isOn: Binding(get: { alerts }, set: { on in
+                            alerts = on
+                            PodcastNotifications.setEnabled(on, store: store)
+                        })) {
+                            Label(L10n.text("New Episode Alerts"), menuIcon: "bell")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel(L10n.text("New Episode Alerts"))
+                    .accessibilityIdentifier("podcasts.alerts")
+                }
             }
         }
         #endif

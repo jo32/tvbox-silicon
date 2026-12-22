@@ -231,6 +231,12 @@ final class LocalJarProcess: @unchecked Sendable {
               let date = attributes[.modificationDate] as? Date else { return false }
         return Date().timeIntervalSince(date) < 300
     }
+    /// The host's proxy is answering a request right now (`proxy-serving`, written by `host.py` while a
+    /// request is under way): retiring the process would cut that answer and kill the port its covers
+    /// and pages were handed out on.
+    var isServingProxy: Bool {
+        FileManager.default.fileExists(atPath: job.appendingPathComponent("proxy-serving").path)
+    }
 
     init(host: URL, job: URL, request: URL, cacheRoot: URL, profile: URL, context: String, timeout: TimeInterval = 60, runtime: SourceRuntime = .jar, accounts: Bool = true, concurrent: Bool = false) throws {
         self.job = job; self.context = context; self.timeout = timeout; self.concurrent = concurrent
@@ -277,7 +283,7 @@ final class LocalJarProcess: @unchecked Sendable {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 60, repeating: 60)
         timer.setEventHandler { [weak self] in
-            guard let self, !self.hasRecentMediaActivity, Date().timeIntervalSince(self.lastUse) > 300 else { return }
+            guard let self, !self.isServingProxy, !self.hasRecentMediaActivity, Date().timeIntervalSince(self.lastUse) > 300 else { return }
             self.shutdown()
         }
         self.timer = timer; timer.resume()

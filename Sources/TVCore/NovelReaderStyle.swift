@@ -23,15 +23,27 @@ public enum NovelTapTurnDirection: Equatable, Sendable {
 }
 
 public enum NovelTapTurnHitTest {
-    /// Paged reading: the outer 30% on each side turns; the middle opens the chrome.
+    /// Only the centre wakes the controls. The unused parts of each strip stay quiet.
+    public static func wakesMenu(location: CGPoint, size: CGSize) -> Bool {
+        guard size.width > 0, size.height > 0 else { return false }
+        return (0.33...0.67).contains(location.x / size.width) && (0.33...0.67).contains(location.y / size.height)
+    }
+
     public static func pagedDirection(location: CGPoint, size: CGSize, mode: NovelTapTurnMode) -> NovelTapTurnDirection? {
-        guard size.width > 0 else { return nil }
+        guard size.width > 0, size.height > 0 else { return nil }
         if location.x < size.width * 0.3 {
             return mode == .standard ? .previous : .next
         }
         if location.x > size.width * 0.7 {
             return mode == .standard ? .next : .previous
         }
+        return nil
+    }
+
+    public static func scrollDirection(location: CGPoint, size: CGSize) -> NovelTapTurnDirection? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        if location.y < size.height * 0.3 { return .previous }
+        if location.y > size.height * 0.7 { return .next }
         return nil
     }
 }

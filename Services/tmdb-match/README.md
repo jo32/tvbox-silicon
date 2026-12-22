@@ -245,8 +245,8 @@ The number: 12-21 an attested install made about 90 requests a day here (3.9 per
 App IDs: median 67, at most 361), so `DAILY_LIMIT` = 500 ≈ 5×. `DAILY_LIMIT_MODE`: enforce | count | off.
 `DAILY_LIMIT_ALLOW`: keys never limited, comma-separated. The daily cron drops rows older than a week.
 
-A refused request: 429, `Retry-After`, header `X-Yingxia-Limit: <code> <reason>`, body
-`{"error": "daily-limit", "code", "reason", "limit", "retryAfter", "message"}` (message in English + Chinese):
+A refused request: 429, `Retry-After`, body `{"error": "daily-limit", "code", "retryAfter", "message"}`. One message for
+every code; the response never names the reason:
 
 | code | reason | the request |
 |------|--------|-------------|
@@ -254,6 +254,11 @@ A refused request: 429, `Retry-After`, header `X-Yingxia-Limit: <code> <reason>`
 | 42902 | `no-pass` | no pass header: a version before the pass, a fork or another app |
 | 42903 | `no-attest` | the app says why it has none: device without App Attest, pass pending, attestation failed |
 | 42904 | `bad-pass` | a forged, expired or unchecked pass |
+
+### Banned clients
+
+`BLOCKED_AGENTS` (src/block.ts) is a Worker secret, not in this repo: User-Agent prefixes (or `*substring`) refused
+before any other check, pictures too, with a bare 404. Set it with `wrangler secret put BLOCKED_AGENTS`.
 
 Who hit it:
 

@@ -188,6 +188,13 @@ struct DiscoverDetailView: View {
         .onChange(of: details?.otherNames) { _, names in
             if let names { sources?.addNames(names) }
         }
+        .onChange(of: Incognito.shared.sessionID) { _, _ in
+            let started = sources != nil
+            stopSources()
+            sources = nil
+            startSources(manual: started)
+        }
+        .onChange(of: store.hiddenSources.revision) { _, _ in startSources() }
         .onChange(of: store.subscription?.importedAt) { _, _ in startSources() }
         // A video playing over the page (the player covers it without the page going away) pauses the search for the
         // title's other sources until it closes: their plugins ran flat out under the video and warmed the phone (#1428).
@@ -594,8 +601,8 @@ struct DiscoverDetailView: View {
         }
         let work = followItem
         guard !work.name.isEmpty else { return }
-        let model = sources ?? DiscoverSources.of(work, name: doubanSearchName)
-        if sources == nil { sources = model }
+        let model = DiscoverSources.of(work, name: doubanSearchName)
+        if sources !== model { sources?.stop(); sources = model }
         model.start(store)
         // The details may already be in (a page reopened): match on TMDB's other names too (#2608).
         if let names = details?.otherNames { model.addNames(names) }
@@ -1061,18 +1068,39 @@ private struct DiscoverSeasonPicker: View {
 /// results, history and tab stay as they were. The best match's episodes show on the page, the other matches under
 /// Change Source. One per title for the session, so coming back to a title doesn't search again.
 @MainActor @Observable final class DiscoverSources {
-    let search = SearchModel()
+    let search: SearchModel
+    private let context: TitleSearchOverride.Context
+    private static var current: TitleSearchOverride.Context { .init(profile: Profiles.shared.currentID) }
+    var isCurrent: Bool { context == Self.current }
     /// The results that are the title, best first (`SourceTitleMatch.ranked`).
     private(set) var matches: [SourceTitleMatch.Candidate] = []
     /// The one whose episodes show: the best match, or the one chosen under Change Source.
     private(set) var chosen: SourceTitleMatch.Candidate?
     /// Every source asked has answered.
     private(set) var finished = false
-    @ObservationIgnored private let keyword: String
+    /// The name the title is searched by when the viewer set no keyword for it (#8141).
+    @ObservationIgnored private let name: String
     /// The title's own id, which its season and source are kept under (#4726), and the source kept there.
     private let titleKey: String
     @ObservationIgnored private var rememberedSource: String?
     @ObservationIgnored private var wanted: SourceTitleMatch.Wanted
+    /// The names the page matches results by (#2744), and TMDB's other names once its details came (#2608): the viewer's
+    /// keyword is matched as one more, never instead of them.
+    @ObservationIgnored private let ownNames: [String]
+    @ObservationIgnored private var otherNames: [String] = []
+    @ObservationIgnored private let year: Int?
+    @ObservationIgnored private let numberedSeasons: Bool
+    /// The keyword and source the running search asks with, so a change to either searches again.
+    @ObservationIgnored private var searchedWith: String?
+    /// A private reset (nil choice) also overrides the saved value for this session.
+    @ObservationIgnored private var unsaved: TitleSearchOverride.Choice?
+    @ObservationIgnored private var editedPrivately = false
+    /// The viewer's keyword, while the search asks by it; nil when the title's own name is asked.
+    private(set) var keyword: String?
+    /// The one source the viewer chose to ask, while it is the only one asked.
+    private(set) var onlySource: Site?
+    /// The viewer chose a source that is no longer among the sources, so the search is paused.
+    private(set) var chosenSourceGone = false
     @ObservationIgnored private var found: [SourceTitleMatch.Candidate] = []
     /// The Watch Now row's order, by source key: the best match comes from the source highest in it.
     @ObservationIgnored private var order: [String: Int] = [:]
@@ -1082,6 +1110,19 @@ private struct DiscoverSeasonPicker: View {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var grace: Task<Void, Never>?
 
+    private static var cacheContext: TitleSearchOverride.Context?
+    static func discardStaleSearches() {
+        guard cacheContext != current else { return }
+        for model in kept.values {
+            model.stop()
+            model.search.reset()
+            model.unsaved = nil
+        }
+        kept.removeAll()
+        recent.removeAll()
+        cacheContext = current
+    }
+
     private static var kept: [String: DiscoverSources] = [:]
     private static var recent: [String] = []
 
@@ -1089,6 +1130,7 @@ private struct DiscoverSeasonPicker: View {
     /// `name` is the Douban name the page opened from, when it had one (#2744): the search and the match ask for the
     /// title by it, and TMDB's names are matched too.
     static func of(_ item: TMDBCatalog.Item, name: String? = nil) -> DiscoverSources {
+        discardStaleSearches()
         // The name is part of the key: the same title opened from a Douban card and from a TMDB one searches for it
         // by different names, and neither entry's search should answer for the other.
         let name = name?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1104,25 +1146,76 @@ private struct DiscoverSeasonPicker: View {
     }
 
     private init(_ item: TMDBCatalog.Item, name: String?) {
+        context = Self.current
+        self.search = context.searchModel()
         let search = name ?? item.name
-        keyword = search
+        self.name = search
         titleKey = item.key
         rememberedSource = TitleChoice.source(for: item.key)
         // Douban's name first, TMDB's kept: a source may list the title under either (#2744).
-        wanted = SourceTitleMatch.Wanted(names: [search, item.name, item.originalName], year: item.year, numberedSeasons: item.mediaType == .tv)
+        ownNames = [search, item.name, item.originalName]
+        year = item.year
+        numberedSeasons = item.mediaType == .tv
+        wanted = SourceTitleMatch.Wanted(names: ownNames, year: year, numberedSeasons: numberedSeasons)
+    }
+
+    /// The sources the page may ask: the shown ones that take a search, without the listening sources it never asks (#2293).
+    static func askable(_ store: Store, _ config: Subscription) -> [Site] {
+        store.automaticSites(config).filter { $0.searchable && !AudioSources.isCandidate($0, origin: config.origin) }
+    }
+
+    /// What the viewer set for this title in the open profile: this session's while Incognito kept it unsaved.
+    var choice: TitleSearchOverride.Choice? {
+        guard isCurrent else { return nil }
+        if editedPrivately { return unsaved }
+        return TitleSearchOverride.choice(for: titleKey, defaults: Profiles.shared.currentDefaults)
+    }
+
+    /// The viewer set a keyword or a source for the title, or cleared them: kept in the open profile, or only while
+    /// Incognito is on, and the title is searched again with them. False when the keyword is refused.
+    @discardableResult func set(keyword text: String, source: TitleSearchOverride.Source?, _ store: Store) -> Bool {
+        let checked = TitleSearchOverride.keyword(text)
+        guard isCurrent, checked != .invalid, source?.isValid != false else { return false }
+        if Incognito.shared.remembers {
+            guard TitleSearchOverride.set(keyword: text, source: source, for: titleKey, defaults: Profiles.shared.currentDefaults) else { return false }
+            unsaved = nil
+        } else {
+            var word: String?
+            if case .keyword(let value) = checked { word = value }
+            let entry = TitleSearchOverride.Choice(keyword: word, source: source)
+            editedPrivately = true
+            unsaved = entry.isEmpty ? nil : entry
+        }
+        restart(store)
+        return true
     }
 
     /// The page is on screen: the first time it searches; later it carries on a search the page left unfinished.
     func start(_ store: Store) {
-        guard let config = store.subscription else { return }
+        guard isCurrent, let config = store.subscription else { return }
         let identity = "\(config.origin)|\(config.importedAt.timeIntervalSince1970)"
-        if subscription != identity {
+        // The viewer's keyword and source for the title (#8141); with neither, the search is the one it always was.
+        let current = self.choice
+        let sites = Self.askable(store, config)
+        let only = TitleSearchOverride.onlySite(current, in: sites, origin: config.origin)
+        let query = TitleSearchOverride.searchKeyword(name, choice: current)
+        let asks = current?.source
+        let signature = query + "\u{1F}" + (asks.map { $0.origin + "\u{1F}" + $0.key } ?? "")
+        let unavailable = asks != nil && only == nil
+        if subscription != identity || searchedWith != signature || chosenSourceGone != unavailable {
             subscription = identity
+            searchedWith = signature
             generation += 1; pending = 0
             grace?.cancel(); grace = nil
             found = []; matches = []; chosen = nil; finished = false
+            wanted = SourceTitleMatch.Wanted(names: TitleSearchOverride.names(ownNames + otherNames, choice: current),
+                                             year: year, numberedSeasons: numberedSeasons)
             search.reset()
         }
+        if keyword != current?.keyword { keyword = current?.keyword }
+        if onlySource != only { onlySource = only }
+        chosenSourceGone = unavailable
+        guard !unavailable else { finished = true; return }
         order = Dictionary(store.recommendationSites(config).enumerated().map { ($1.key, $0) }) { first, _ in first }
         search.order = store.sourceOrder
         search.onResult = { [weak self] in self?.absorb($0) }
@@ -1131,8 +1224,13 @@ private struct DiscoverSeasonPicker: View {
             // A title is a film or a series. A listening source's album or chapter with the same name is not
             // it, and its episodes open in the music player, so those sources are not asked (#2293). Sources
             // left out of search aren't asked here either (#1552).
-            search.search(keyword, config: config) { [store] site in
-                store.leftOutOfSearch(site, origin: config.origin) || AudioSources.isCandidate(site, origin: config.origin)
+            if let asks {
+                // The one source the viewer chose for this title: asked even when Sources to Search leaves it out.
+                search.search(query, config: config) { site in !asks.matches(site, origin: config.origin) }
+            } else {
+                search.search(query, config: config) { [store] site in
+                    store.leftOutOfSearch(site, origin: config.origin) || AudioSources.isCandidate(site, origin: config.origin)
+                }
             }
             // Answered from the model's own cache, the results are in already.
             for result in search.results { absorb(result) }
@@ -1161,7 +1259,7 @@ private struct DiscoverSeasonPicker: View {
         chosen = candidate
         // The source the page played from is the one it opens on next time (#4726).
         rememberedSource = candidate.id
-        TitleChoice.remember(source: candidate.id, for: titleKey)
+        if isCurrent, context.session == nil { TitleChoice.remember(source: candidate.id, for: titleKey) }
     }
 
     /// The chosen match's details failed to load, or loaded with no episodes: drop it and let `settle()` pick
@@ -1182,6 +1280,7 @@ private struct DiscoverSeasonPicker: View {
     func addNames(_ names: [String]) {
         guard let widened = wanted.widened(with: names) else { return }
         wanted = widened
+        otherNames += names
         generation += 1
         pending = 0
         grace?.cancel(); grace = nil
@@ -1243,6 +1342,8 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
     let seasonControl: (Int) -> AnyView?
     @ViewBuilder let catalogEpisodes: (Int?) -> CatalogEpisodes
     @State private var changing = false
+    /// The keyword and source this title is searched by (#8141).
+    @State private var editingSearch = false
     #if !os(tvOS)
     @State private var editingRange = false
     #endif
@@ -1273,28 +1374,41 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                     VStack(alignment: .leading, spacing: 12) {
                         heading
                         DiscoverSourceSearchLimit(search: sources.search)
+                        DiscoverTitleSearchNote(sources: sources)
                         if sources.finished {
-                            Text(L10n.text(selectedSeason == nil ? "None of your sources has this title." : "None of your sources has this season."))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                            HStack(spacing: 10) {
-                                Button {
-                                    if sources.matches.isEmpty { store.searchVideos(searchName) } else { changing = true }
-                                } label: {
-                                    Label(L10n.text(sources.matches.isEmpty ? "Search Sources" : "Change Source"), systemImage: "magnifyingglass")
-                                }
-                                #if os(tvOS)
-                                .glassPill()
-                                #else
-                                .controlButton()
-                                #endif
-                                .accessibilityIdentifier("discover.sources.search")
-                                #if !os(tvOS)
-                                // The sources left out of the search may be the ones that have it (owner, 12-20).
-                                Button { editingRange = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
+                            if !sources.chosenSourceGone {
+                                Text(L10n.text(selectedSeason == nil ? "None of your sources has this title." : "None of your sources has this season."))
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                HStack(spacing: 10) {
+                                    Button {
+                                        if sources.matches.isEmpty { store.searchVideos(searchName) } else { changing = true }
+                                    } label: {
+                                        Label(L10n.text(sources.matches.isEmpty ? "Search Sources" : "Change Source"), systemImage: "magnifyingglass")
+                                    }
+                                    #if os(tvOS)
+                                    .glassPill()
+                                    #else
                                     .controlButton()
-                                    .accessibilityIdentifier("discover.sources.range")
-                                #endif
+                                    #endif
+                                    .accessibilityIdentifier("discover.sources.search")
+                                    #if !os(tvOS)
+                                    // The sources left out of the search may be the ones that have it (owner, 12-20).
+                                    Button { editingRange = true } label: { Label(L10n.text("Sources to Search"), menuIcon: "checklist") }
+                                        .controlButton()
+                                        .accessibilityIdentifier("discover.sources.range")
+                                    #endif
+                                }
                             }
+                            // A source may list the title under another name, or only one source may have it (#8141).
+                            Button { editingSearch = true } label: {
+                                Label(L10n.text("Search Keyword & Source…"), menuIcon: "slider.horizontal.3")
+                            }
+                            #if os(tvOS)
+                            .glassPill()
+                            #else
+                            .controlButton()
+                            #endif
+                            .accessibilityIdentifier("discover.sources.titleSearch")
                         } else {
                             DiscoverSourceSearchProgress(search: sources.search)
                                 .accessibilityIdentifier("discover.sources.searching")
@@ -1308,7 +1422,9 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
         .fullScreenCover(isPresented: $changing) { picker.task { sources.start(store) } }
+        .fullScreenCover(isPresented: $editingSearch) { titleSearch }
         #else
+        .sheet(isPresented: $editingSearch) { titleSearch.modifier(AppColorScheme(scheme: appColorScheme)) }
         .sheet(isPresented: $changing) {
             // Passed on by hand: an iPad app on a Mac lost the store in sheets (#1163).
             // The page draws in its art's look (white text, dark scheme) and the sheet inherits both, while its
@@ -1320,8 +1436,12 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
         #endif
     }
 
+    private var titleSearch: some View {
+        DiscoverTitleSearchSheet(sources: sources, defaultName: searchName).environment(store)
+    }
+
     private var picker: some View {
-        DiscoverSourcePicker(sources: sources, selected: currentMatch) { match in
+        DiscoverSourcePicker(sources: sources, selected: currentMatch, searchName: searchName) { match in
             sources.choose(match)
             selectedSeason = Self.season(of: match)
         }
@@ -1382,10 +1502,13 @@ private struct DiscoverSourceSearchProgress: View {
 private struct DiscoverSourcePicker: View {
     let sources: DiscoverSources
     let selected: SourceTitleMatch.Candidate?
+    /// The name the title is searched by when no keyword is set for it (#8141).
+    let searchName: String
     let choose: (SourceTitleMatch.Candidate) -> Void
     @Environment(\.dismiss) private var dismiss
-    #if !os(tvOS)
     @Environment(Store.self) private var store
+    @State private var editingSearch = false
+    #if !os(tvOS)
     @State private var editingRange = false
     #endif
 
@@ -1399,6 +1522,12 @@ private struct DiscoverSourcePicker: View {
                         Spacer()
                         Button(L10n.text("Done")) { dismiss() }.glassPill()
                     }
+                    Button { editingSearch = true } label: {
+                        Label(L10n.text("Search Keyword & Source…"), menuIcon: "slider.horizontal.3")
+                    }
+                    .glassPill()
+                    .accessibilityIdentifier("discover.sources.titleSearch")
+                    DiscoverTitleSearchNote(sources: sources)
                     LazyVStack(spacing: 14) { options }
                 }
                 .padding(.horizontal, DiscoverLayout.gutter).padding(.vertical, 48)
@@ -1411,56 +1540,121 @@ private struct DiscoverSourcePicker: View {
         }
         .background { Color.black.ignoresSafeArea() }
         .preferredColorScheme(.dark)
+        .fullScreenCover(isPresented: $editingSearch) { titleSearch }
         #else
-        NavigationStack {
+        VStack(spacing: 0) {
+            header
+            Divider().opacity(0.6)
             ScrollViewReader { proxy in
-                List {
-                    // Which sources are asked, changed in place: closing it asks them again (owner, 12-20).
-                    Section { rangeRow }
-                    Section { options }
-                }
-                    .task {
-                        if let selected, sources.matches.contains(where: { $0.id == selected.id }) {
-                            proxy.scrollTo(selected.id, anchor: .center)
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(sources.matches) { match in
+                            DiscoverSourceRow(match: match, checked: match.id == selected?.id) { choose(match); dismiss() }
+                                .id(match.id)
                         }
+                        listFooter
                     }
+                    .padding(.horizontal, 16).padding(.vertical, 14)
+                }
+                .task {
+                    if let selected, sources.matches.contains(where: { $0.id == selected.id }) {
+                        proxy.scrollTo(selected.id, anchor: .center)
+                    }
+                }
             }
-            .navigationTitle(L10n.text("Change Source"))
-            #if os(iOS)
-            .listStyle(.insetGrouped)
-            .navigationBarTitleDisplayMode(.inline)
-            #else
-            .listStyle(.inset)
-            #endif
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } } }
         }
         .foregroundStyle(.primary)
-        .tint(.accentColor)
         #if os(iOS)
         .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
         .presentationBackground(Color(uiColor: .systemGroupedBackground))
         #else
-        .frame(minWidth: 460, minHeight: 420)
+        .frame(minWidth: 520, idealWidth: 600, minHeight: 480, idealHeight: 580)
         #endif
+        // Which sources are asked, changed in place: closing it asks them again (owner, 12-20).
         .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
+        .sheet(isPresented: $editingSearch) { titleSearch }
         #endif
     }
 
+    private var titleSearch: some View {
+        DiscoverTitleSearchSheet(sources: sources, defaultName: searchName).environment(store)
+    }
+
     #if !os(tvOS)
-    /// Sources to Search, with whether every source is asked or only some.
-    private var rangeRow: some View {
-        Button { editingRange = true } label: {
-            HStack(spacing: 10) {
-                Label(L10n.text("Sources to Search"), menuIcon: "checklist")
+    /// The sheet's head: its title over the title being looked for, Done, what is searched and how far the search has got.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.text("Change Source")).font(.title2.weight(.bold)).lineLimit(1)
+                    Text(searchName).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Spacer(minLength: 8)
-                Text(store.searchSources.isLimited ? L10n.text("Limited") : L10n.text("All Sources"))
-                    .foregroundStyle(.secondary).lineLimit(1)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Button(L10n.text("Done")) { dismiss() }
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("discover.sources.done")
             }
-            .contentShape(.rect)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    // Sources to Search, with whether every source is asked or only some.
+                    chip(L10n.text("Sources to Search"), symbol: "checklist",
+                         value: store.searchSources.isLimited ? L10n.text("Limited") : L10n.text("All Sources")) { editingRange = true }
+                        .accessibilityIdentifier("discover.sources.range")
+                    // The keyword and source this title is searched by (#8141).
+                    chip(L10n.text("Search Keyword & Source…"), symbol: "slider.horizontal.3") { editingSearch = true }
+                        .accessibilityIdentifier("discover.sources.titleSearch")
+                }
+            }
+            .scrollIndicators(.hidden)
+            VStack(alignment: .leading, spacing: 6) {
+                DiscoverTitleSearchNote(sources: sources)
+                if !sources.finished {
+                    ProgressView(value: Double(sources.search.completed), total: Double(max(1, sources.search.total)))
+                        .progressViewStyle(.linear).tint(.secondary)
+                    Text(L10n.text("Searched %lld of %lld sources", sources.search.completed, sources.search.total))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        #if os(iOS)
+        .padding(.top, 24)
+        #else
+        .padding(.top, 20)
+        #endif
+        .padding(.bottom, 14)
+    }
+
+    /// A setting of the search as a capsule: its icon, its name, what it's set to.
+    private func chip(_ title: String, symbol: String, value: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Label(title, menuIcon: symbol).labelStyle(.titleAndIcon).lineLimit(1)
+                if let value { Text(value).foregroundStyle(.secondary).lineLimit(1) }
+                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
+            }
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Color.primary.opacity(0.07), in: Capsule())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("discover.sources.range")
+    }
+
+    /// Under the cards: why some results were left out, or that no source has the title.
+    @ViewBuilder private var listFooter: some View {
+        if let message = sources.search.resultLimitMessage {
+            Text(message).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+        }
+        if sources.finished && sources.matches.isEmpty {
+            VStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.title2).foregroundStyle(.tertiary)
+                Text(L10n.text("None of your sources has this title.")).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 48)
+        }
     }
     #endif
 
@@ -1477,7 +1671,10 @@ private struct DiscoverSourcePicker: View {
             .buttonStyle(.plain)
             #endif
             .id(match.id)
-            .accessibilityAddTraits(checked ? .isSelected : [])
+            #if os(tvOS)
+        .glassRow()
+        #endif
+        .accessibilityAddTraits(checked ? .isSelected : [])
             .accessibilityIdentifier("discover.sources.option")
         }
         if let message = sources.search.resultLimitMessage {
@@ -1494,6 +1691,75 @@ private struct DiscoverSourcePicker: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// One copy of the title under Change Source, as a card: the source's initial (or its emoji) on a grey tile, its name
+/// with its taglines ("4K") as tags, and the copy's own name and remarks under it. The one showing is outlined and checked.
+private struct DiscoverSourceRow: View {
+    let match: SourceTitleMatch.Candidate
+    let checked: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let label = SourceLabel(match.site.name)
+        let name = label.parts.first ?? label.title
+        let tags = Array(label.parts.dropFirst().prefix(2))
+        let remarks = match.video.remarks.isEmpty ? match.video.year ?? "" : match.video.remarks
+        let detail = [match.video.name, remarks].filter { !$0.isEmpty }.joined(separator: " · ")
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Text(label.symbol ?? String(name.prefix(1)).uppercased())
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Self.tint(name))
+                    .frame(width: 34, height: 34)
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(name).font(.body.weight(.semibold)).lineLimit(1)
+                        ForEach(tags.indices, id: \.self) { index in
+                            Text(tags[index]).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color.primary.opacity(0.08), in: Capsule())
+                        }
+                    }
+                    if !detail.isEmpty {
+                        Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                if checked {
+                    Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.primary)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(fill, in: shape)
+            .overlay { if checked { shape.strokeBorder(Color.primary.opacity(0.35), lineWidth: 1.5) } }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(checked ? .isSelected : [])
+        .accessibilityIdentifier("discover.sources.option")
+    }
+
+    private var fill: Color {
+        #if os(iOS)
+        Color(uiColor: .secondarySystemGroupedBackground)
+        #else
+        Color.primary.opacity(checked ? 0.08 : hovering ? 0.07 : 0.04)
+        #endif
+    }
+
+    /// A colour of its own for each source's initial, the same every launch (String's hash changes between launches).
+    private static func tint(_ name: String) -> Color {
+        let seed = name.unicodeScalars.reduce(UInt32(5381)) { ($0 &<< 5) &+ $0 &+ $1.value }
+        return Color(hue: Double(seed % 360) / 360, saturation: 0.55, brightness: 0.8)
+    }
+}
+#endif
 
 #if !os(tvOS)
 /// The Search Range editor over the title's page or its Change Source list. Closed with the range changed, the title's
@@ -2024,3 +2290,162 @@ struct DiscoverTVActionStyle: ButtonStyle {
     }
 }
 #endif
+
+// MARK: The title's own search keyword and source (#8141)
+
+
+/// The keyword and the source Discover's title page looks its title up by (#8141): some sources list a work under
+/// another name than TMDB's or Douban's, and some titles are only worth asking one source for. Saved for the title in
+/// the open profile; while Incognito is on, used for that session only. Reset goes back to the title's own
+/// name and every source.
+private struct DiscoverTitleSearchSheet: View {
+    let sources: DiscoverSources
+    /// The name the page searches by when no keyword is set.
+    let defaultName: String
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var keyword = ""
+    @State private var source: TitleSearchOverride.Source?
+    @State private var filter = ""
+    @State private var loaded = false
+    @State private var rejected = false
+
+    private var checked: TitleSearchOverride.Keyword { TitleSearchOverride.keyword(keyword) }
+    private var askable: [Site] { store.subscription.map { DiscoverSources.askable(store, $0) } ?? [] }
+    /// The sources listed, narrowed by the filter; the chosen one stays listed so it can be seen checked.
+    private var listed: [Site] {
+        let words = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, let origin = store.subscription?.origin else { return askable }
+        return askable.filter { site in
+            SourceLabel(site.name).text.localizedCaseInsensitiveContains(words) || source?.matches(site, origin: origin) == true
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(defaultName, text: $keyword)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("discover.titleSearch.keyword")
+                } header: {
+                    Text(L10n.text("Search Keyword"))
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if checked == .invalid {
+                            Text(L10n.text("Up to %lld characters, on one line.", TitleSearchOverride.maxKeywordLength))
+                                .foregroundStyle(.red)
+                        } else {
+                            Text(L10n.text("Leave it blank to search by the title's name, %@.", defaultName))
+                        }
+                        if Incognito.shared.isOn {
+                            Text(L10n.text("This choice lasts only until you leave Incognito."))
+                        }
+                    }
+                }
+                Section {
+                    if askable.count > 8 {
+                        TextField(L10n.text("Filter Sources"), text: $filter)
+                            .autocorrectionDisabled()
+                            .accessibilityIdentifier("discover.titleSearch.filter")
+                    }
+                    row(L10n.text("All Sources"), checked: source == nil) { source = nil }
+                    if let origin = store.subscription?.origin {
+                        ForEach(Array(listed.enumerated()), id: \.offset) { _, site in
+                            row(SourceLabel(site.name).text, checked: source?.matches(site, origin: origin) == true) {
+                                source = TitleSearchOverride.Source(site, origin: origin)
+                            }
+                        }
+                    }
+                } header: {
+                    Text(L10n.text("Sources to Ask"))
+                } footer: {
+                    Text(L10n.text("A source chosen here is the only one asked for this title, even when Sources to Search leaves it out."))
+                }
+                Section {
+                    if rejected {
+                        Text(L10n.text("This source can’t be saved. Choose another source or reset to default.")).foregroundStyle(.red)
+                    }
+                    Button(role: .destructive) { keyword = ""; source = nil; rejected = false } label: {
+                        Label(L10n.text("Reset to Default"), menuIcon: "arrow.counterclockwise")
+                    }
+                        #if os(tvOS)
+                        .glassRow()
+                        #endif
+                        .disabled(checked == .cleared && source == nil)
+                        .accessibilityIdentifier("discover.titleSearch.reset")
+                    #if os(tvOS)
+                    Button(action: save) { Label(L10n.text("Save"), menuIcon: "checkmark") }
+                        .glassRow().disabled(checked == .invalid)
+                    Button { dismiss() } label: { Label(L10n.text("Cancel"), menuIcon: "xmark") }.glassRow()
+                    #endif
+                }
+            }
+            .navigationTitle(L10n.text("Search This Title"))
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            #if !os(tvOS)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Save"), action: save).disabled(checked == .invalid)
+                        .accessibilityIdentifier("discover.titleSearch.save")
+                }
+            }
+            #endif
+        }
+        #if os(macOS)
+        // A fixed size, as Sources to Search's: with only a minimum the Mac sized the sheet to every source in the list,
+        // taller than the window, so its foot was cut off and the list couldn't scroll.
+        .frame(width: 520, height: 640)
+        #endif
+        .onChange(of: Incognito.shared.sessionID) { _, _ in dismiss() }
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            let saved = sources.choice
+            keyword = saved?.keyword ?? ""
+            source = saved?.source
+        }
+    }
+
+    private func row(_ title: String, checked: Bool, choose: @escaping () -> Void) -> some View {
+        Button(action: choose) {
+            HStack {
+                Label(title, menuIcon: "server.rack").foregroundStyle(.primary).lineLimit(1)
+                Spacer(minLength: 8)
+                if checked { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+            }
+            .contentShape(.rect)
+        }
+        #if os(tvOS)
+        .glassRow()
+        #endif
+        .accessibilityAddTraits(checked ? .isSelected : [])
+        .accessibilityIdentifier("discover.titleSearch.source")
+    }
+
+    private func save() {
+        guard sources.isCurrent else { dismiss(); return }
+        guard sources.set(keyword: keyword, source: source, store) else { rejected = true; return }
+        dismiss()
+    }
+}
+
+/// What the viewer set for the title, under the page's source search: the keyword asked by, the one source asked, or that
+/// the source chosen is gone and the search paused.
+private struct DiscoverTitleSearchNote: View {
+    let sources: DiscoverSources
+    var body: some View {
+        if !sources.chosenSourceGone, let keyword = sources.keyword {
+            Text(L10n.text("Searching by “%@”", keyword)).font(.footnote).foregroundStyle(.secondary)
+        }
+        if let site = sources.onlySource {
+            Text(L10n.text("Asking only %@", SourceLabel(site.name).text)).font(.footnote).foregroundStyle(.secondary)
+        } else if sources.chosenSourceGone {
+            Text(L10n.text("The selected source is unavailable. Choose another source or reset to default to search again."))
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}

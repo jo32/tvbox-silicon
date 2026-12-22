@@ -48,6 +48,32 @@ struct ChannelProbeTests {
         #expect(server.requests.count == 2)
     }
 
+    /// The player reads the same answers without awaiting the actor (#8326), on the probe's own clock, and an answer
+    /// older than the lifetime is dropped once another comes in, not kept for the life of the app.
+    @Test func expiredAnswersAreDroppedAndTheSyncReadUsesTheSameClock() async {
+        let clock = Clock(), server = Server()
+        let probe = ChannelProbe(lifetime: 300, now: { clock.now }, fetch: server.answer)
+        let other = URL(string: "https://iptv.example/live/2.m3u8")!
+        _ = await probe.probe(address)
+        #expect(probe.cachedSpeed(address) == .fast)
+        clock.advance(299)
+        #expect(probe.cachedSpeed(address) != nil)
+        clock.advance(2)
+        // Stale on the probe's clock, for the player as for the playlist.
+        #expect(probe.cachedSpeed(address) == nil)
+        #expect(await probe.cached(address) == nil)
+        #expect(probe.answers.count == 1)
+        // The next answer drops the stale one: one address is kept, not two.
+        _ = await probe.probe(other)
+        #expect(probe.answers.count == 1)
+        #expect(probe.cachedSpeed(other) != nil)
+        // Fresh answers stay side by side.
+        clock.advance(10)
+        _ = await probe.probe(address)
+        #expect(probe.answers.count == 2)
+        #expect(server.requests.count == 3)
+    }
+
     @Test func anErrorStatusIsNoResponse() async {
         let probe = ChannelProbe(fetch: Server(status: 404).answer)
         #expect(await probe.probe(address) == .failed)

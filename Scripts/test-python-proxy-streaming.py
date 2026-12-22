@@ -29,6 +29,34 @@ import requests
 MOVIE = bytes(range(256)) * (16 * 1024)  # 4 MB
 
 
+class PoolTests(unittest.TestCase):
+    def test_last_busy_release_trims_overflow(self):
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            stack.callback(host._slots.clear)
+            closed = []
+            proxies = []
+            for key in range(9):
+                slot = host._slots[key] = host._Slot()
+                session = slot.session = host.Session.__new__(host.Session)
+                session.cache_lock = threading.Lock()
+                session.cache = stack.enter_context(tempfile.TemporaryDirectory())
+                session.close = lambda key=key: closed.append(key)
+                proxy = session.proxying()
+                proxy.__enter__()
+                proxies.append(proxy)
+            host._recheck_cap()
+            self.assertEqual(len(host._slots), 9)
+            proxies.pop().__exit__(None, None, None)
+            self.assertEqual(closed, [8])
+            self.assertEqual(len(host._slots), 8)
+            host._slots[9] = host._Slot()  # failed startup, no session
+            host._recheck_cap()
+            self.assertNotIn(9, host._slots)
+            for proxy in proxies:
+                proxy.__exit__(None, None, None)
+
+
 class ProxyTests(unittest.TestCase):
     def setUp(self):
         self.gets = 0

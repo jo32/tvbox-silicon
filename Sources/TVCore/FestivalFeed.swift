@@ -14,6 +14,12 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         case christmas, newYear, springFestival
     }
 
+    public struct TelegramInvite: Codable, Sendable, Equatable {
+        public var title: LocalizedText
+        public var message: LocalizedText
+        public var action: LocalizedText
+    }
+
     public struct Festival: Codable, Sendable, Equatable, Identifiable, FeedAudience {
         /// Never reuse one: hiding the picks and turning the holiday's theme off are remembered by it.
         public var id: String
@@ -29,6 +35,10 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         public var titleImage: TitleImage?
         /// The page's colours; each one left out keeps the app's.
         public var colors: Colors?
+        /// An invitation above the holiday's picks. The app supplies the group's address.
+        public var telegramInvite: TelegramInvite?
+        /// The holiday's look on the rest of the app, away from its own page. Without it the app's defaults apply.
+        public var appTheme: AppTheme?
         /// Films and shows for the holiday, as TMDB titles: they open on Discover's page, which finds them on the
         /// viewer's sources.
         public var picks: [Pick]?
@@ -55,6 +65,28 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
             self.subscriptions = subscriptions; self.platforms = platforms; self.channels = channels
             self.start = start; self.end = end
         }
+    }
+
+    /// The holiday's look on the app's other pages: its colour theme with ornaments over page backgrounds, and a snowfall
+    /// (confetti, sparks) over Watch Now once a launch. The Holidays page keeps its own look either way, and Settings ›
+    /// Color Theme › Holiday Themes still lets each viewer switch it on or off.
+    public struct AppTheme: Codable, Sendable, Equatable {
+        /// Where it is on unless the viewer changed Holiday Themes: `ios` (iPhone and iPad), `tvos`, `macos`. An empty
+        /// list means nowhere. Without it: everywhere but the Mac.
+        public var platforms: [String]?
+        /// The still flakes, sparkles or diamonds over page backgrounds (default true).
+        public var ornaments: Bool?
+        /// The fall over Watch Now once a launch (default true).
+        public var snowfall: Bool?
+
+        public init(platforms: [String]? = nil, ornaments: Bool? = nil, snowfall: Bool? = nil) {
+            self.platforms = platforms; self.ornaments = ornaments; self.snowfall = snowfall
+        }
+
+        /// Whether `platform` wears it by default, or nil when the feed leaves that to the app.
+        public func worn(on platform: String) -> Bool? { platforms.map { $0.contains(platform) } }
+
+        public static let platformNames: Set<String> = ["ios", "tvos", "macos"]
     }
 
     /// A clip at the top of the holiday's page, as Discover's hero shows a trailer: an MP4 (H.264 or HEVC) on our own
@@ -87,13 +119,15 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         /// own shape, scrolling away with the hero.
         public var overlay: Media?
         public var overlayPortrait: Media?
+        /// A landscape composition with extra headroom for the Mac's taller cover.
+        public var overlayMac: Media?
         /// What drifts over the page: `snow`, `glitter`, `embers` or `none`. Without it, the style's own.
         public var weather: String?
 
         public init(background: Media? = nil, backgroundPortrait: Media? = nil, overlay: Media? = nil, overlayPortrait: Media? = nil,
-                    weather: String? = nil) {
+                    overlayMac: Media? = nil, weather: String? = nil) {
             self.background = background; self.backgroundPortrait = backgroundPortrait
-            self.overlay = overlay; self.overlayPortrait = overlayPortrait; self.weather = weather
+            self.overlay = overlay; self.overlayPortrait = overlayPortrait; self.overlayMac = overlayMac; self.weather = weather
         }
 
         public func background(upright: Bool) -> Media? { upright ? backgroundPortrait ?? background : background }

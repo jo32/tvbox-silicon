@@ -22,6 +22,8 @@ struct PrivateScriptMakerView: View {
     @Environment(Store.self) private var store
     #endif
     @State private var choosing = false
+    /// The page this is to `ImportConflictDialog`: a question about a picked file's name shows here only (#1682).
+    @State private var conflictPresenter = UUID()
     @State private var made: Made?
     @State private var failure: String?
     @State private var saved: String?
@@ -74,6 +76,8 @@ struct PrivateScriptMakerView: View {
             }
         }
         #endif
+        // Adding the made script can land on a file of the same name (#1682).
+        .importConflictDialog(presenter: conflictPresenter)
         .onDisappear { discard() }
         #if DEBUG
         // `-qaSealScript <path>` seals that file as if it were picked; `-qaSealScriptAdd 1` then adds the result as Add
@@ -82,7 +86,7 @@ struct PrivateScriptMakerView: View {
             guard made == nil, let path = UserDefaults.standard.string(forKey: "qaSealScript") else { return }
             seal(URL(fileURLWithPath: path))
             if let made, UserDefaults.standard.bool(forKey: "qaSealScriptAdd") {
-                await store.importSubscriptionFiles([made.file])
+                await store.importSubscriptionFiles([made.file], presenter: conflictPresenter)
                 saved = store.importError ?? store.notice
             }
         }

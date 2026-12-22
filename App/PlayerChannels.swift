@@ -107,6 +107,7 @@ struct PlayerChannelsSheet: View {
                             }
                             .contentMargins(.horizontal, 16, for: .scrollContent).scrollClipDisabled()
                             .padding(.horizontal, -16)
+                            lineMemoryControls(playing)
                         }
                     }
                     if groups.count > 1 {
@@ -139,6 +140,35 @@ struct PlayerChannelsSheet: View {
                 try? await Task.sleep(for: .milliseconds(350))
                 if !Task.isCancelled { settled = true }
             }
+        }
+    }
+
+    /// Lock the line playing now, or forget the remembered line (#8326): a locked line is not replaced by an
+    /// automatic memory, and forgetting brings back the playlist's own order (or the fastest measured line). The
+    /// session reads and writes them in the open profile's defaults, with the same channel as it remembers lines by.
+    @ViewBuilder
+    private func lineMemoryControls(_ playing: Channel) -> some View {
+        if playing.replay == nil, session.lines.count > 1 {
+            let remembered = session.rememberedLine()
+            HStack(spacing: 14) {
+                Button {
+                    session.setLineLocked(remembered?.locked != true)
+                } label: {
+                    Label(remembered?.locked == true ? L10n.text("Unlock Line") : L10n.text("Lock Line"),
+                          menuIcon: "lock.fill")
+                }
+                .accessibilityIdentifier("player.lines.lock")
+                if remembered != nil {
+                    Button {
+                        session.forgetRememberedLine()
+                    } label: {
+                        Label(L10n.text("Forget Remembered Line"), menuIcon: "arrow.counterclockwise")
+                    }
+                    .accessibilityIdentifier("player.lines.forget")
+                }
+            }
+            .font(.footnote)
+            .buttonStyle(.borderless)
         }
     }
 

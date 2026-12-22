@@ -75,6 +75,12 @@ public enum TopShelfLink: Hashable, Sendable {
     /// A favorite video's page (`FavoriteItem.key`).
     case favorite(id: String, profile: String?)
 
+    /// A poster may outlive a change to the sources shown in history.
+    public func watchEntry<Entry: Identifiable>(in visibleHistory: [Entry]) -> Entry? where Entry.ID == String {
+        guard case .watch(let id, _) = self else { return nil }
+        return visibleHistory.first { $0.id == id }
+    }
+
     public static let scheme = "yingxia"
     public static let host = "widget"
 

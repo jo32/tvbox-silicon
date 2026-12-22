@@ -632,7 +632,7 @@ public struct MusicResolver: Sendable {
         // The sources not asked, or cancelled once one played, in the play order: recovery moves to them.
         let untried = sorted(Array(running.values) + queue).filter { !asked.contains($0.id) }
         if let winner {
-            return selection(current, winner, degraded: preference.wantsLossless && !winner.probe.format.isLossless, attempts: attempts, untried: untried)
+            return selection(current, winner, preference: preference, attempts: attempts, untried: untried)
         }
         for candidate in untried {
             attempts.append(MusicAttempt(candidate: candidate, outcome: .skipped(found.isEmpty ? .timeout : .cancelled), seconds: 0))
@@ -651,7 +651,7 @@ public struct MusicResolver: Sendable {
             if !channelsListed { throw MusicProviderError.noChannels }
             throw Self.summary(failures, budgetSpent: !untried.isEmpty)
         }
-        return selection(current, best, degraded: preference.wantsLossless && !best.probe.format.isLossless, attempts: attempts, untried: untried)
+        return selection(current, best, preference: preference, attempts: attempts, untried: untried)
     }
 
     /// Whether a catalog the track isn't known in has a channel ready to ask (not cooling down, requests left).
@@ -704,14 +704,15 @@ public struct MusicResolver: Sendable {
             if preference == .losslessOnly, !probe.format.isLossless { throw MusicProviderError.notLossless }
             let attempt = MusicAttempt(candidate: candidate, outcome: .playable(probe), seconds: seconds)
             return MusicPlaybackSelection(track: track, candidate: candidate, stream: stream, probe: probe,
-                                          degraded: preference.wantsLossless && !probe.format.isLossless, attempts: [attempt], untried: [])
+                                          degraded: preference.wantsLossless && !probe.format.isLossless, attempts: [attempt], untried: [], preference: preference)
         case .failure(let error): throw error
         }
     }
 
-    private func selection(_ track: MusicTrack, _ found: Found, degraded: Bool, attempts: [MusicAttempt], untried: [MusicCandidate]) -> MusicPlaybackSelection {
+    private func selection(_ track: MusicTrack, _ found: Found, preference: MusicQualityPreference, attempts: [MusicAttempt], untried: [MusicCandidate]) -> MusicPlaybackSelection {
         MusicPlaybackSelection(track: track, candidate: found.candidate, stream: found.stream, probe: found.probe,
-                               degraded: degraded, attempts: attempts, untried: untried)
+                               degraded: preference.wantsLossless && !found.probe.format.isLossless, attempts: attempts,
+                               untried: untried, preference: preference)
     }
 
     /// Complete first, then the kind of audio asked for, then the best within it, then what answered first.
