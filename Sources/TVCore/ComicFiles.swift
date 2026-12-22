@@ -67,8 +67,10 @@ public struct ComicLocation: Codable, Hashable, Sendable {
 public enum ComicFiles {
     public static let sourceKey = "builtin.comicfiles"
     public static func handles(_ source: String) -> Bool { source == sourceKey }
-    /// Folders looked into for volumes when a folder opens, at most, and how deep.
-    static let folderLimit = 80, depthLimit = 4
+    /// Folders looked into for volumes when a folder opens, at most, and how deep. The folder count is bounded so
+    /// opening a whole library as one comic can't list without end, but high enough for a long series whose chapters
+    /// are folders: at 80, every chapter past the 79th silently never existed.
+    static let folderLimit = 2000, depthLimit = 4
 
     // MARK: Comics
 
@@ -204,9 +206,20 @@ public enum ComicFiles {
             found.append((ComicVolume(location: location, folder: nil), path))
         }
         for file in files {
-            if file.isFolder, depth + 1 < depthLimit, budget > 0 {
+            if file.isFolder, depth + 1 < depthLimit {
+                // Past the limit, or a subfolder that won't list, the chapters would be silently incomplete, and the
+                // partial list would then be kept for ten minutes as if whole. Fail visibly instead: nothing is
+                // kept, and opening the comic again retries.
+                guard budget > 0 else {
+                    throw TVError.unsupported(L10n.text("This folder holds more than %lld folders, so its chapters can't all be listed. Open a subfolder of it instead.", folderLimit))
+                }
                 let inner = ComicLocation(drive: location.drive, id: file.id, name: file.name, isFolder: true)
-                try? await walk(folder: inner, path: path + [file.name], depth: depth + 1, budget: &budget, into: &found)
+                do {
+                    try await walk(folder: inner, path: path + [file.name], depth: depth + 1, budget: &budget, into: &found)
+                } catch {
+                    if error is CancellationError || error is TVError { throw error }
+                    throw TVError.unsupported(L10n.text("The folder \"%@\" couldn't be read, so its chapters would be missing. Try again.", file.name))
+                }
             } else if !file.isFolder, ComicNames.isArchive(file.name) {
                 let archive = ComicLocation(drive: location.drive, id: file.id, name: file.name, isFolder: false)
                 found.append((ComicVolume(location: archive, folder: nil), path + [ComicNames.title(file.name)]))
