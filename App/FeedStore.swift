@@ -220,6 +220,10 @@ import TVCore
         articles.removeAll { $0.feed == feed.address }
         feeds.removeAll { $0.address == feed.address }
         let address = feed.address
-        Task.detached(priority: .userInitiated) { FeedLibrary.shared.remove(address) }
+        Task.detached(priority: .userInitiated) {
+            FeedLibrary.shared.remove(address)
+            // A feed script picked from Files: the app's copy goes with its feed.
+            ImportedFiles.remove(address.absoluteString)
+        }
     }
 }

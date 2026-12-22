@@ -289,15 +289,22 @@ public struct NovelExploreGroup: Hashable, Sendable {
 }
 
 /// An image a chapter refers to. Imported books keep the bytes in the book's own folder and the reader draws
-/// the picture between paragraphs; source books never set this, so nothing changes for them.
+/// the picture between paragraphs. A source book's illustration (#3584) carries its address instead: it is
+/// downloaded into the same folder under `file` the first time the chapter is read, so it reads offline after.
 public struct NovelContentImage: Codable, Hashable, Sendable {
     /// File name inside the book's `Images` folder.
     public var file: String
     /// Original archive path, kept for diagnostics and stable re-imports.
     public var source: String
     public var alt: String
-    public init(file: String, source: String = "", alt: String = "") {
-        self.file = file; self.source = source; self.alt = alt
+    /// A source illustration's address, when the bytes aren't in the book yet. Optional so chapters saved
+    /// before this field existed still decode.
+    public var url: String?
+    /// Headers the address wants (a referer, usually), from the source's image options.
+    public var headers: [String: String]?
+    public init(file: String, source: String = "", alt: String = "", url: String? = nil,
+                headers: [String: String]? = nil) {
+        self.file = file; self.source = source; self.alt = alt; self.url = url; self.headers = headers
     }
 }
 
@@ -305,7 +312,7 @@ public struct NovelContentImage: Codable, Hashable, Sendable {
 public struct NovelContent: Codable, Hashable, Sendable {
     public var title: String
     public var paragraphs: [String]
-    /// EPUB illustrations, indexed by the marker left in `paragraphs`. Optional so chapters saved before this
+    /// Illustrations, indexed by the marker left in `paragraphs`. Optional so chapters saved before this
     /// field existed still decode: `images` is nil and the reader sees only the text, as before.
     public var images: [NovelContentImage]?
 

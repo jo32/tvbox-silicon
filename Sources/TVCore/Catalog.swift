@@ -470,6 +470,10 @@ public struct CatalogClient: Sendable {
         try await EmbeddedJarHost.shared.warm(site: site, jarURL: plugin, http: http, configurationOrigin: origin)
     }
 
+    /// A feed script's answer (`FeedScript`), from the runtime a video source's would come from. It isn't one of the
+    /// viewer's video sources, so nothing is recorded about its health.
+    func scriptAnswer(_ params: [String: String]) async throws -> [String: JSONValue] { try await perform(params) }
+
     /// A Python or JavaScript source reads drive sign-ins through `ENV`, and gets only those its subscription was
     /// allowed (`DriveAccess`). When it read one the viewer hasn't answered for, the viewer is asked; once allowed,
     /// the call runs again with the sign-in, once.

@@ -71,7 +71,7 @@ struct FeedView: View {
                 // Reachable only after the last feed is removed here: with none subscribed Sources
                 // has no RSS row, as it has no Manga or Novels without a source list.
                 EmptyResults(symbol: "dot.radiowaves.up.forward", title: L10n.text("No RSS Feeds Yet"),
-                             message: L10n.text("Paste an RSS or Atom feed address, or an OPML list, in Add a Source."),
+                             message: L10n.text("Paste an RSS or Atom feed address, an OPML list, or a feed script (JavaScript or Python), in Add a Source."),
                              action: L10n.text("Add a Source"), actionSymbol: "plus", fills: true) { openAdd() }
             } else {
                 ScrollView {

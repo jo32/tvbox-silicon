@@ -4195,7 +4195,8 @@
 "RSS" = "RSS";
 "All Feeds" = "모든 피드";
 "No RSS Feeds Yet" = "아직 RSS 피드가 없습니다";
-"Paste an RSS or Atom feed address, or an OPML list, in Add a Source." = "‘소스 추가’에 RSS 또는 Atom 피드 주소나 OPML 목록을 붙여넣으세요.";
+"Paste an RSS or Atom feed address, an OPML list, or a feed script (JavaScript or Python), in Add a Source." = "‘소스 추가’에 RSS 또는 Atom 피드 주소, OPML 목록 또는 피드 스크립트(JavaScript 또는 Python)를 붙여넣으세요.";
+"This feed script returned no articles." = "이 피드 스크립트가 글을 반환하지 않았습니다.";
 "No Articles Yet" = "아직 기사가 없습니다";
 "Articles from your feeds appear here after they refresh." = "피드를 새로 고치면 기사가 여기에 표시됩니다.";
 "Mark All as Read" = "모두 읽음으로 표시";
