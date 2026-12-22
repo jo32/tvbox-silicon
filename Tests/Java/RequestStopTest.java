@@ -21,6 +21,11 @@ public final class RequestStopTest {
         return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
+    static final class SlowClass {
+        static final String ready;
+        static { android.os.SystemClock.sleep(600); ready = "ready"; }
+    }
+
     public static void main(String[] args) throws Exception {
         // A long sleep ends soon after the app gives up on the request.
         AtomicLong stop = new AtomicLong();
@@ -33,6 +38,16 @@ public final class RequestStopTest {
         check(thrown instanceof HttpDiagnostics.RequestStopped, "Abandoned sleep did not stop: " + thrown);
         check(waited < 1500, "Abandoned sleep took " + waited + " ms to stop");
         HttpDiagnostics.endRequest();
+
+        // A class that waits in its static initializer keeps working after the request that loaded it stopped.
+        HttpDiagnostics.beginRequest(false, new AtomicLong(System.currentTimeMillis() + 50), null);
+        try {
+            check(SlowClass.ready.equals("ready"), "a stopped request left its class half made");
+            thrown = null;
+            try { android.os.SystemClock.sleep(20); } catch (Throwable error) { thrown = error; }
+            check(thrown instanceof HttpDiagnostics.RequestStopped, "The request went on after the class was ready: " + thrown);
+        } finally { HttpDiagnostics.endRequest(); }
+        check(SlowClass.ready.equals("ready"), "the class is lost to later requests");
 
         // Outside a request, sleeping is just sleeping.
         android.os.SystemClock.sleep(20);
