@@ -2619,6 +2619,19 @@ struct SiteView: View {
                         .accessibilityIdentifier("source.alias." + site.key)
                     #endif
                     if site.isTelegram { TelegramPromosButton(site: site) }
+                    #if os(iOS)
+                    // Swipe through this list's titles like a short-video feed, from the first one shown.
+                    // Not an index source (its titles are searched for) and not a drive folder (its files
+                    // are not titles): those keep their own pages.
+                    if !isIndex, !site.isCloudFiles, browser.videos.count > 1 {
+                        Button {
+                            store.startShortsFeed(browser.videos.map {
+                                .video(FavoriteVideo(origin: origin, site: site, video: $0))
+                            })
+                        } label: { Label(L10n.text("Shorts Feed"), menuIcon: "rectangle.stack") }
+                            .accessibilityIdentifier("site.shortsFeed")
+                    }
+                    #endif
                 }
                 .environment(store)
             }

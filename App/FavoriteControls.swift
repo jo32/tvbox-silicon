@@ -389,6 +389,65 @@ extension Store {
         playPlaylistEntry(item)
     }
 
+    // MARK: Short-video feed
+
+    /// Starts swiping through `items` (the titles of the list being browsed) from `index`, playing that title
+    /// the way its favorite plays. The feed is the viewer's explicit choice: outside it, the player's slides
+    /// keep setting brightness and volume as they do now.
+    func startShortsFeed(_ items: [FavoriteItem], from index: Int = 0) {
+        guard let feed = ShortsFeed(items: items, startingAt: index) else { return }
+        shortsFeed = feed
+        playPlaylistEntry(feed.current)
+        prefetchShortsFeedNext()
+    }
+
+    /// Whether `channel` is the feed's current title, so the player's middle slide swipes the feed.
+    func inShortsFeed(_ channel: Channel) -> Bool {
+        shortsFeed?.plays(channel.historyContext) == true
+    }
+
+    /// The feed title a swipe from `channel` would go to, named for the player's label, or nil outside the
+    /// feed and at either end.
+    func shortsFeedNeighbor(back: Bool, from channel: Channel) -> String? {
+        guard inShortsFeed(channel), let item = shortsFeed?.neighbor(back: back) else { return nil }
+        return Self.feedTitle(item)
+    }
+
+    /// Swipes the feed from `channel` to its neighboring title. Returns whether it moved.
+    @discardableResult
+    func stepShortsFeed(back: Bool, from channel: Channel) -> Bool {
+        guard inShortsFeed(channel), var feed = shortsFeed, let item = feed.step(back: back) else { return false }
+        shortsFeed = feed
+        playPlaylistEntry(item)
+        prefetchShortsFeedNext()
+        return true
+    }
+
+    /// Playback of the feed's current title ended: the next title plays, whatever episodes the ended one had
+    /// left — a feed moves on. False when this is not the feed playing, or it was the last title.
+    func advanceShortsFeed(after channel: Channel) -> Bool {
+        stepShortsFeed(back: false, from: channel)
+    }
+
+    /// The next title's details are asked for while this one plays, so swiping to it (or its end arriving)
+    /// starts from a warm cache instead of the source. Its first seconds precache through the same path a
+    /// short episode's next one does once it is the title playing.
+    private func prefetchShortsFeedNext() {
+        guard let feed = shortsFeed, let next = feed.neighbor(back: false),
+              case .video(let video) = next, let client = catalogClient(for: video) else { return }
+        Task { _ = try? await client.detail(video.videoID, cached: true) }
+    }
+
+    private static func feedTitle(_ item: FavoriteItem) -> String {
+        switch item {
+        case .video(let video): video.videoName
+        case .episode(let episode): episode.video.videoName
+        case .cloud(let file): file.fileName
+        case .live(let channel): channel.name
+        case .music(let track): track.title
+        }
+    }
+
     /// Plays one entry the way its favorite plays: an episode where it stopped, a Cloud Files file, a whole title from
     /// where Continue Watching has it, else from its first episode.
     func playPlaylistEntry(_ item: FavoriteItem) {

@@ -115,6 +115,8 @@ struct MobilePlayerView: View {
     @State private var showsSync = false
     @State private var syncStart: SyncKind?
     @State private var showsEpisodes = false
+    /// The feed title's detail page, over the player.
+    @State private var showsFeedDetail = false
     /// Change Source's list of the other sources (#3981).
     @State private var showsSources = false
     @State private var showsChannels = false
@@ -234,8 +236,24 @@ struct MobilePlayerView: View {
     @State private var episodeFailure: EpisodeFailure?
     @State private var episodeFailureTask: Task<Void, Never>?
     @State private var askedEpisode = ""
+    /// A vertical slide across the middle of an upright full-screen picture while a short-video feed is
+    /// playing: how far it has moved and how fast, judged when the finger lifts.
+    @State private var feedSlide: (moved: CGFloat, velocity: CGFloat)?
+    /// The title a feed slide just asked for, named over the picture for a moment.
+    @State private var feedSlideName: String?
+    @State private var feedSlideTask: Task<Void, Never>?
 
     private var presentation: PicturePresentation { PicturePresentation(fill: videoFill, aspect: pictureAspect) }
+
+    /// Short-video feed swiping, only inside a feed the viewer entered on purpose: full screen and upright,
+    /// a slide up or down across the middle of the picture goes to the next or previous title. Outside a
+    /// feed the middle slide keeps setting brightness and volume, as it does now; the sides keep theirs
+    /// either way, sideways still seeks, and a zoomed picture still moves.
+    private var feedSwipes: Bool {
+        !inline && !session.isLive && !pip.active && playingOn == nil && zoom == nil
+            && pictureArea.height > pictureArea.width
+            && store.inShortsFeed(channel)
+    }
 
     private var playbackView: some View {
         let picture = zoom == nil ? presentation : PicturePresentation(fill: .fit, aspect: pictureAspect)
@@ -317,7 +335,7 @@ struct MobilePlayerView: View {
             if playingOn != nil { Color.black.playerBleed(!inline) }
             // A tap on the picture shows or hides the controls; a tap on a control keeps them up (see `rows`).
             // Two taps on a side skip, touching and holding plays faster, and sliding sideways seeks.
-            PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels, moves: zoom != nil, pinch: pinched)
+            PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels, feed: feedSwipes, moves: zoom != nil, pinch: pinched)
             .playerBleed(!inline)
             // A zoom is for one shape of the player: turned, or resized in Split View, it goes back to the Picture Size.
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -346,6 +364,7 @@ struct MobilePlayerView: View {
             swipeLabel
             levelLabel
             episodeFailureLabel
+            feedSlideLabel
             FrameSaverNotice(saver: frames, top: inline ? (chromeVisible ? 58 : 10) : chromeVisible ? 112 : 24)
                 .animation(.easeOut(duration: 0.2), value: chromeVisible)
             if let playingOn {
@@ -536,6 +555,12 @@ struct MobilePlayerView: View {
                                        action: keyboardAction))
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
+        .sheet(isPresented: $showsFeedDetail) {
+            if let catalog = store.catalog(for: channel) {
+                NavigationStack { CatalogDestination(video: catalog.video, client: catalog.client) }
+                    .environment(store)
+            }
+        }
         .playerSourcesSheet(isPresented: $showsSources, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
@@ -872,6 +897,10 @@ struct MobilePlayerView: View {
             self.zoom = zoom.clamped(picture: zoomPictureSize, in: pictureArea)
         case .ended where moveStart != nil:
             moveStart = nil
+        case .began(.feed):
+            cancelPendingTap()
+            feedSlide = (0, 0)
+            hideChrome()
         case .began(.seek):
             cancelPendingTap()
             guard showsTransport, seekable, clock.duration > 0, !pip.active else { return }
@@ -899,7 +928,9 @@ struct MobilePlayerView: View {
             leveling = true
             hideChrome()
         case .moved(let moved, let size, let velocity):
-            if let swipeStart {
+            if feedSlide != nil {
+                feedSlide = (moved.height, velocity.height)
+            } else if let swipeStart {
                 // Step by step from where the scrub is, each step at its own speed's span: the whole swipe measured
                 // with the current speed jumped back toward the start as a fast flick slowed down (#2580).
                 let span = PictureSeek.span(for: velocity.width), step = moved.width - swipeMoved
@@ -912,6 +943,22 @@ struct MobilePlayerView: View {
                 if level.volume { systemVolume.set(level.value) } else { screen?.brightness = CGFloat(level.value); PlayerBrightness.choose(level.value) }
             }
         case .ended:
+            if let slide = feedSlide {
+                feedSlide = nil
+                // A clear slide, or a flick: up for the next title, down for the one before.
+                let back: Bool? = slide.moved < -60 || slide.velocity < -500 ? false
+                    : slide.moved > 60 || slide.velocity > 500 ? true : nil
+                if let back, let name = store.shortsFeedNeighbor(back: back, from: channel) {
+                    feedSlideTask?.cancel()
+                    withAnimation(.easeOut(duration: 0.2)) { feedSlideName = name }
+                    feedSlideTask = Task {
+                        try? await Task.sleep(for: .seconds(1.2))
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.easeOut(duration: 0.3)) { feedSlideName = nil }
+                    }
+                    store.stepShortsFeed(back: back, from: channel)
+                }
+            }
             if swipeStart != nil {
                 swipeStart = nil
                 clock.endScrub()
@@ -979,6 +1026,22 @@ struct MobilePlayerView: View {
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.3)) { episodeFailure = nil }
+        }
+    }
+
+    /// The title a feed slide asked for, named in the middle of the picture while it starts.
+    @ViewBuilder private var feedSlideLabel: some View {
+        if let feedSlideName {
+            Text(feedSlideName)
+                .font(.headline.weight(.semibold)).lineLimit(1)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .playerSurface(.regular, in: Capsule(), backed: true)
+                .environment(\.colorScheme, .dark)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .accessibilityIdentifier("player.feedSlide")
         }
     }
 
@@ -1602,7 +1665,7 @@ struct MobilePlayerView: View {
         let speeds = !session.isLive && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
         let danmaku = !inline && showsDanmakuButton
         let subtitles = !inline && showsSubtitlesButton
-        let lists = next != nil || episodes || channels || guide || backToLive
+        let lists = next != nil || episodes || channels || guide || backToLive || store.inShortsFeed(channel)
         let settings = danmaku || subtitles || speeds || rotates
         // Upright, a live channel's or a replay's list buttons keep only their symbols, or the row ran past the screen
         // (#4170).
@@ -1617,6 +1680,19 @@ struct MobilePlayerView: View {
                                 .buttonStyle(PlayerCircleStyle(size: 36))
                                 .disabled(next.busy)
                                 .accessibilityLabel(next.title(back: false))
+                        }
+                        if store.inShortsFeed(channel), store.catalog(for: channel) != nil {
+                            Button { showsFeedDetail = true } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "info.circle")
+                                    Text(L10n.text("Details"))
+                                }
+                                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 12).frame(height: 36)
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("player.feedDetail")
                         }
                         if episodes {
                             PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes) {
@@ -2588,7 +2664,7 @@ private struct PictureGestures: UIViewRepresentable {
     enum Hold { case began, moved(CGSize), ended }
     /// Sideways seeks; up or down sets the brightness on the left half and the volume on the right. On a zoomed
     /// picture, any slide moves it (#4378).
-    enum Slide { case seek, brightness, volume, move }
+    enum Slide { case seek, brightness, volume, move, feed }
     /// Two fingers: where they began (in a view `in` big), the scale since then and where they are now, the end.
     enum Pinch { case began(at: CGPoint, in: CGSize), changed(scale: CGFloat, at: CGPoint), ended(scale: CGFloat) }
     enum Swipe { case began(Slide), moved(CGSize, in: CGSize, velocity: CGSize), ended }
@@ -2598,6 +2674,8 @@ private struct PictureGestures: UIViewRepresentable {
     let swipe: (Swipe) -> Void
     /// Whether slides up or down set the brightness and the volume.
     var levels = true
+    /// A slide up or down across the middle swipes a short-video feed instead of setting a level.
+    var feed = false
     /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
     var moves = false
     /// Pinched out or in, as in YouTube: fill the screen or fit the picture, or zoom it past Fill (#4378).
@@ -2676,7 +2754,13 @@ private struct PictureGestures: UIViewRepresentable {
             let velocity = pan.velocity(in: view)
             if abs(velocity.x) > abs(velocity.y) { slide = .seek; return true }
             let location = pan.location(in: view)
-            guard parent?.levels == true, PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
+            guard PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
+            // The middle third swipes the feed when one is playing; the sides keep their levels.
+            if parent?.feed == true, location.x > view.bounds.width / 3, location.x < view.bounds.width * 2 / 3 {
+                slide = .feed
+                return true
+            }
+            guard parent?.levels == true else { return false }
             slide = location.x < view.bounds.width / 2 ? .brightness : .volume
             return true
         }

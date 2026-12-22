@@ -152,6 +152,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The channels the live channel playing was picked from, in order (its playlist, or the favorites): the player's
     /// Previous and Next Channel and its channel list go through them (#1010).
     var liveLineup: LiveLineup?
+    /// The short-video feed being swiped through, while it is (`ShortsFeed`): the titles of the list it was
+    /// started from, in order. Not saved; playing anything outside it leaves it behind.
+    var shortsFeed: ShortsFeed?
     /// The program guide of the playlist `liveLineup` is (#802).
     private(set) var liveGuide: LiveGuide?
     /// Plays a live channel picked from `lineup`, with its playlist's guide.

@@ -4341,7 +4341,11 @@ extension Store {
         || UserDefaults.standard.bool(forKey: DanmakuPreference.key)
     if !resuming { session.start(channel, livePlaylist: store.liveLineup?.position(of: channel) != nil) }
     session.onPlaybackEnded = { [weak store, weak session] in
-        guard channel.replay == nil, let store, store.autoPlayNext else { return }
+        guard channel.replay == nil, let store else { return }
+        // A short-video feed moves on to its next title when this one ends, episodes left or not: entering
+        // the feed was the viewer's choice, so it does not wait for Auto-play Next.
+        if store.advanceShortsFeed(after: channel) { return }
+        guard store.autoPlayNext else { return }
         let file = store.nextFile(after: channel)
         let next = store.nextEpisode(after: channel)
         #if os(tvOS)
