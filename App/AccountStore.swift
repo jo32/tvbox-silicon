@@ -23,6 +23,9 @@ import TVCore
     private(set) var busy = false
     private var refreshed: Date?
     private var sandboxAppTransaction: Bool?
+    /// Replaced by each new avatar request, sign-in or sign-out, including signing back into the same account.
+    @ObservationIgnored private var avatarOperationID = UUID()
+    @ObservationIgnored private var avatarTask: Task<Void, Never>?
 
     private static let cacheKey = "account.cached"
     private static let ownsKeychainKey = "account.ownsKeychain"
@@ -101,6 +104,7 @@ import TVCore
     var isCoreLifetime: Bool { (coreUntil?.timeIntervalSince1970 ?? 0) >= 253_402_300_799 }
 
     private func keep(_ account: Account?) {
+        if account == nil || account?.id != self.account?.id { invalidateAvatarChange() }
         self.account = account
         publishMember()
         if let account, let data = try? JSONEncoder().encode(account) {
@@ -111,6 +115,7 @@ import TVCore
     }
 
     private func finish(_ signIn: AccountService.SignIn) {
+        invalidateAvatarChange()
         if let token = signIn.token { AccountKeychain.save(token) }
         keep(signIn.account)
         Task { await markActiveDay() }
@@ -319,13 +324,59 @@ import TVCore
 
     // MARK: Audiences (yingxia-accounts src/social.ts)
 
-    /// The picture picked on the member card goes to the server too, so others see it in titles' audiences.
-    func uploadAvatar(_ jpeg: Data) async throws {
-        keep(try await withSession(busy: false) { try await AccountService.uploadAvatar(jpeg, token: $0) })
+    enum AvatarChange: Sendable {
+        case image(@Sendable () async throws -> Data?)
+        case remove
     }
 
-    func removeAvatar() async throws {
-        keep(try await withSession(busy: false) { try await AccountService.removeAvatar(token: $0) })
+    private func invalidateAvatarChange() {
+        avatarOperationID = UUID()
+        avatarTask?.cancel()
+        avatarTask = nil
+    }
+
+    /// All windows share this operation, starting before the picker hands over potentially large image bytes.
+    func changeAvatar(_ change: AvatarChange, onError: @escaping @MainActor (Error) -> Void) {
+        guard let accountID = account?.id else { return }
+        invalidateAvatarChange()
+        let operationID = avatarOperationID, profileID = Profiles.shared.currentID
+        avatarTask = Task {
+            defer { if avatarOperationID == operationID { avatarTask = nil } }
+            @MainActor func current() -> Bool {
+                !Task.isCancelled && self.avatarOperationID == operationID && self.account?.id == accountID
+                    && Profiles.shared.currentID == profileID
+            }
+            guard current() else { return }
+            let image: Data?
+            switch change {
+            case .image(let read):
+                // A failed pick or local save leaves the current picture alone, without a server error alert.
+                let worker = Task.detached(priority: .userInitiated) { () -> Data? in
+                    guard !Task.isCancelled, let data = try? await read(), !Task.isCancelled else { return nil }
+                    return ProfileAvatar.prepare(data)
+                }
+                let jpeg = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+                guard let jpeg, current(), (try? ProfileAvatar.save(jpeg, profileID: profileID)) != nil else { return }
+                image = jpeg
+            case .remove:
+                ProfileAvatar.remove(profileID: profileID)
+                image = nil
+            }
+            // Only a rejection from the server signs the user out, matching withSession(busy: false).
+            guard current(), profileID == Profile.mainID else { return }
+            guard let token = AccountKeychain.token() else { return onError(AccountService.Failure.signedOut) }
+            do {
+                let updated: Account
+                if let image { updated = try await AccountService.uploadAvatar(image, token: token) }
+                else { updated = try await AccountService.removeAvatar(token: token) }
+                guard current(), updated.id == accountID else { return }
+                keep(updated)
+            } catch {
+                guard current(), !(error is CancellationError) else { return }
+                if let failure = error as? AccountService.Failure, case .signedOut = failure { signedOutLocally() }
+                onError(error)
+            }
+        }
     }
 
     /// Settings › Account's switch: share what you watch in titles' audiences; off also removes what was shared.
@@ -379,11 +430,13 @@ import TVCore
     }
 
     func signOut() async {
+        invalidateAvatarChange()
         if let token = AccountKeychain.token() { await AccountService.signOut(token: token) }
         signedOutLocally()
     }
 
     func delete() async throws {
+        invalidateAvatarChange()
         guard let token = AccountKeychain.token() else { return signedOutLocally() }
         busy = true
         defer { busy = false }

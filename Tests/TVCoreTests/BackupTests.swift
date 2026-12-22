@@ -391,6 +391,17 @@ private final class Nutstore409Protocol: URLProtocol, @unchecked Sendable {
                                                    SubscriptionList.Item(name: "", address: "https://a.example/s.json")])
     }
 
+    @Test func subscriptionDraftsRespectCancellationAndMatchSynchronousParsing() async throws {
+        let text = String(repeating: "# comment\nBox https://a.example/feed\n", count: 100) + "b.example/list"
+        let parsed = try await SubscriptionList.parseDraft(text)
+        #expect(parsed == SubscriptionList.parse(text))
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await SubscriptionList.parseDraft(text)
+        }
+        await #expect(throws: CancellationError.self) { _ = try await cancelled.value }
+    }
+
     @Test func fileNames() throws {
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         let name = BackupFileName.remote(date: date, device: "Jo的 iPhone (2)")

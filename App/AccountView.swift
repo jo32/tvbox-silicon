@@ -119,26 +119,22 @@ struct AccountView: View {
         } message: {
             Text(L10n.text("Your feedback points and Pro time are deleted with it, and can't be brought back."))
         }
-        .task {
-            let id = Profiles.shared.current.id
-            avatar = await Task.detached(priority: .userInitiated) { ProfileAvatar.load(profileID: id) }.value
-        }
+        .modifier(ProfileAvatarLoader(image: $avatar))
         #if os(iOS)
         .photosPicker(isPresented: $choosingPhoto, selection: $pickedPhoto, matching: .images)
         .onChange(of: pickedPhoto) { _, item in
             guard let item else { return }
-            Task {
-                setAvatar(try? await item.loadTransferable(type: Data.self))
-                pickedPhoto = nil
-            }
+            pickedPhoto = nil
+            accounts.changeAvatar(.image { try await item.loadTransferable(type: Data.self) }, onError: show)
         }
         #elseif os(macOS)
         .fileImporter(isPresented: $choosingPhoto, allowedContentTypes: [.image]) { result in
             guard case .success(let url) = result else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            let data = try? Data(contentsOf: url)
-            if scoped { url.stopAccessingSecurityScopedResource() }
-            setAvatar(data)
+            accounts.changeAvatar(.image {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                return try Data(contentsOf: url, options: .mappedIfSafe)
+            }, onError: show)
         }
         #endif
         #endif
@@ -163,21 +159,6 @@ struct AccountView: View {
         notice = nil
         error = failure.localizedDescription
     }
-
-    #if !os(tvOS)
-    private func setAvatar(_ data: Data?) {
-        guard let data, let jpeg = ProfileAvatar.prepare(data) else { return }
-        let id = Profiles.shared.current.id
-        guard (try? ProfileAvatar.save(jpeg, profileID: id)) != nil else { return }
-        Task { avatar = await Task.detached(priority: .userInitiated) { ProfileAvatar.load(profileID: id) }.value }
-        // Saved for others too: their audiences show it (yingxia-accounts src/social.ts). The main profile's only,
-        // as the account is the main profile's.
-        guard Profiles.shared.current.isMain else { return }
-        Task {
-            do { try await accounts.uploadAvatar(jpeg) } catch { show(error) }
-        }
-    }
-    #endif
 
     // MARK: Signed out
 
@@ -352,14 +333,7 @@ struct AccountView: View {
         #if os(tvOS)
         nil
         #else
-        MemberCard.AvatarActions(choose: { choosingPhoto = true },
-                                 remove: avatar == nil ? nil : {
-                                     ProfileAvatar.remove(profileID: Profiles.shared.current.id)
-                                     avatar = nil
-                                     if Profiles.shared.current.isMain {
-                                         Task { do { try await accounts.removeAvatar() } catch { show(error) } }
-                                     }
-                                 })
+        MemberCard.AvatarActions(choose: { choosingPhoto = true }, remove: avatar == nil ? nil : { accounts.changeAvatar(.remove, onError: show) })
         #endif
     }
 
@@ -1003,6 +977,27 @@ private struct SignInButton: View {
 }
 #endif
 
+#if !os(tvOS)
+/// Reload every visible copy after a change. A slow read cannot undo a newer picture or a removal.
+private struct ProfileAvatarLoader: ViewModifier {
+    @Binding var image: CGImage?
+    @State private var revision = 0
+
+    func body(content: Content) -> some View {
+        let id = Profiles.shared.currentID, version = revision
+        content
+            .onReceive(NotificationCenter.default.publisher(for: ProfileAvatar.changed)) { notification in
+                if notification.object as? String == id { revision &+= 1 }
+            }
+            .task(id: "\(id):\(version)") {
+                let loaded = await Task.detached(priority: .userInitiated) { ProfileAvatar.load(profileID: id) }.value
+                guard !Task.isCancelled, Profiles.shared.currentID == id, version == revision else { return }
+                image = loaded
+            }
+    }
+}
+#endif
+
 /// The row on Settings that opens the Account page: the name when signed in, otherwise what signing in is for.
 #if os(iOS)
 /// The top of Settings on iPhone and iPad: who is signed in, large, like the account card in the Settings app. Signed out,
@@ -1029,20 +1024,9 @@ struct AccountHeaderRow: View {
             .padding(.vertical, 8)
         }
         .accessibilityIdentifier("settings.account")
-        .task {
-            await loadCustomAvatar()
-            await accounts.refresh()
-        }
-        // Set or taken away on the Account page (a long press on the card's picture).
-        .onReceive(NotificationCenter.default.publisher(for: ProfileAvatar.changed)) { _ in
-            Task { await loadCustomAvatar() }
-        }
+        .modifier(ProfileAvatarLoader(image: $customAvatar))
+        .task { await accounts.refresh() }
         .task { await accounts.checkAppTransaction() }
-    }
-
-    private func loadCustomAvatar() async {
-        let id = Profiles.shared.current.id
-        customAvatar = await Task.detached(priority: .userInitiated) { ProfileAvatar.load(profileID: id) }.value
     }
 
     /// The viewer's own picture when they set one (#4038); else the signed-in person's Telegram picture or

@@ -36,6 +36,13 @@ enum BackupNote {
     }
 }
 
+#if !os(tvOS)
+private struct BackupImportRequest: Sendable {
+    let id: UUID
+    let url: URL
+}
+#endif
+
 struct BackupSettingsView: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
@@ -45,6 +52,7 @@ struct BackupSettingsView: View {
     @State private var exporting = false
     @State private var preparing = false
     @State private var importing = false
+    @State private var importRequest: BackupImportRequest?
     @State private var fileMessage: String?
     #endif
 
@@ -92,6 +100,11 @@ struct BackupSettingsView: View {
         // copy, which LiveContainer needs too (see `copyingFileImporter`).
         .copyingFileImporter(isPresented: $importing, allowedContentTypes: [.json, .data]) { result in open(result) }
         .task { if QABackup.action == "export" { export() } }
+        .task(id: importRequest?.id) {
+            guard let request = importRequest else { return }
+            await importBackup(request)
+        }
+        .onDisappear { importRequest = nil }
         #endif
     }
 
@@ -169,12 +182,34 @@ struct BackupSettingsView: View {
             fileMessage = L10n.text("Import failed: %@", error.localizedDescription)
             return
         }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        importRequest = BackupImportRequest(id: UUID(), url: url)
+    }
+
+    @MainActor private func importBackup(_ request: BackupImportRequest) async {
+        defer { if importRequest?.id == request.id { importRequest = nil } }
+
+        let worker = Task.detached(priority: .userInitiated) { () throws -> BackupDocument in
+            let scoped = request.url.startAccessingSecurityScopedResource()
+            defer { if scoped { request.url.stopAccessingSecurityScopedResource() } }
+            try Task.checkCancellation()
+            let data = try Data(contentsOf: request.url, options: .mappedIfSafe)
+            try Task.checkCancellation()
+            let document = try BackupDocument.decode(data)
+            try Task.checkCancellation()
+            return document
+        }
         do {
-            let document = try BackupDocument.decode(Data(contentsOf: url))
+            let document = try await withTaskCancellationHandler(
+                operation: { try await worker.value },
+                onCancel: { worker.cancel() }
+            )
+            try Task.checkCancellation()
+            guard importRequest?.id == request.id else { return }
             openRoute?(Route { AnyView(RestoreBackupView(source: .file(document))) })
+        } catch is CancellationError {
+            // Leaving the page or choosing another file cancels without showing an import error.
         } catch {
+            guard !Task.isCancelled, importRequest?.id == request.id else { return }
             Diagnostics.shared.failure("backup", "import file", error)
             fileMessage = (error as? BackupError)?.localizedDescription ?? L10n.text("Couldn't read the file: %@", error.localizedDescription)
         }
@@ -561,15 +596,16 @@ struct SubscriptionListExportView: View {
 struct SubscriptionListImportView: View {
     @Environment(Store.self) private var store
     @State private var text = ""
+    @State private var items: [SubscriptionList.Item] = []
+    @State private var importRequest: BackupImportRequest?
     @State private var choosesFile = false
-    @State private var progress: Int?
+    @State private var progress: (current: Int, total: Int)?
     @State private var result: String?
 
     var body: some View {
-        let items = SubscriptionList.parse(text)
         SettingsPage(title: L10n.text("Import Subscription List"), glassCards: true) {
             SettingsGroup(footer: L10n.text("Paste addresses, one per line; a name before an address, as in name,address, names it.")) {
-                TextEditor(text: $text)
+                TextEditor(text: Binding(get: { text }, set: setText))
                     .font(.system(.footnote, design: .monospaced))
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -588,32 +624,80 @@ struct SubscriptionListImportView: View {
                         FormLabel(symbol: "plus.circle.fill", tint: .green,
                                   title: items.isEmpty ? L10n.text("Add Subscriptions") : L10n.text("Add Subscriptions (%lld)", items.count))
                         Spacer()
-                        if let progress { Text("\(progress + 1) / \(items.count)").foregroundStyle(.secondary); ProgressView().appControlSize(.small) }
+                        if let progress { Text("\(progress.current) / \(progress.total)").foregroundStyle(.secondary); ProgressView().appControlSize(.small) }
                     }
                     .contentShape(Rectangle())
                 }
-                .formRowButton().disabled(items.isEmpty || progress != nil || store.importing)
+                // The old draft must not be submitted while its replacement is being read.
+                .formRowButton().disabled(items.isEmpty || importRequest != nil || progress != nil || store.importing)
                 .accessibilityIdentifier("backup.addList")
             }
         }
         .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.plainText, .text]) { result in
             guard case .success(let url) = result else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            if let data = try? Data(contentsOf: url), data.count < 1 << 20, let read = String(data: data, encoding: .utf8) { text = read }
+            importRequest = BackupImportRequest(id: UUID(), url: url)
+        }
+        .task(id: importRequest?.id) {
+            guard let request = importRequest else { return }
+            let worker = Task.detached(priority: .userInitiated) { () throws -> (String, [SubscriptionList.Item])? in
+                let scoped = request.url.startAccessingSecurityScopedResource()
+                defer { if scoped { request.url.stopAccessingSecurityScopedResource() } }
+                let handle = try FileHandle(forReadingFrom: request.url)
+                defer { try? handle.close() }
+
+                let maximumBytes = 1 << 20
+                var data = Data()
+                while data.count < maximumBytes {
+                    try Task.checkCancellation()
+                    let count = min(64 * 1024, maximumBytes - data.count)
+                    guard let chunk = try handle.read(upToCount: count), !chunk.isEmpty else { break }
+                    data.append(chunk)
+                }
+                try Task.checkCancellation()
+                guard data.count < maximumBytes, let draft = String(data: data, encoding: .utf8) else { return nil }
+                let parsed = try await SubscriptionList.parseDraft(draft)
+                return (draft, parsed)
+            }
+            defer {
+                if importRequest?.id == request.id { importRequest = nil }
+            }
+            do {
+                let read = try await withTaskCancellationHandler(
+                    operation: { try await worker.value },
+                    onCancel: { worker.cancel() }
+                )
+                try Task.checkCancellation()
+                guard importRequest?.id == request.id, let (draft, parsed) = read else { return }
+                text = draft
+                items = parsed
+            } catch is CancellationError {
+                // Leaving the page or choosing another file cancels without changing the text.
+            } catch {
+                // Keep the existing behavior: an unreadable or non-UTF-8 file leaves the draft alone.
+            }
         }
         .task {
-            if let list = QABackup.listText { text = list }
-            if QABackup.action == "add-list" { QABackup.action = nil; add(SubscriptionList.parse(text)) }
+            if let list = QABackup.listText { setText(list) }
+            if QABackup.action == "add-list" { QABackup.action = nil; add(items) }
         }
+        .onDisappear { importRequest = nil }
     }
 
-    private func add(_ items: [SubscriptionList.Item]) {
-        result = nil; progress = 0
+    // Edits update the count immediately. A progress update must not parse the same list again.
+    private func setText(_ value: String) {
+        guard text != value else { return }
+        importRequest = nil
+        text = value
+        items = SubscriptionList.parse(value)
+    }
+
+    private func add(_ batch: [SubscriptionList.Item]) {
+        guard !batch.isEmpty, progress == nil else { return }
+        result = nil; progress = (1, batch.count)
         Task {
-            let outcome = await store.importSubscriptionList(items) { progress = $0 }
+            let outcome = await store.importSubscriptionList(batch) { progress = ($0 + 1, batch.count) }
             progress = nil
-            var text = L10n.text("Added: %1$lld. Already here: %2$lld.", outcome.added, items.count - outcome.added - outcome.failed.count)
+            var text = L10n.text("Added: %1$lld. Already here: %2$lld.", outcome.added, batch.count - outcome.added - outcome.failed.count)
             if !outcome.failed.isEmpty { text += "\n" + L10n.text("Couldn't add: %@", outcome.failed.joined(separator: ", ")) }
             result = text
         }

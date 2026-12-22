@@ -561,14 +561,26 @@ public enum SubscriptionList {
     }
 
     public static func parse(_ text: String) -> [Item] {
+        parse(text, checkCancellation: {})
+    }
+
+    /// When opening a file, stop parsing if the user edits the draft or leaves the editor.
+    public static func parseDraft(_ text: String) async throws -> [Item] {
+        try parse(text, checkCancellation: { try Task.checkCancellation() })
+    }
+
+    private static func parse(_ text: String, checkCancellation: () throws -> Void) rethrows -> [Item] {
+        try checkCancellation()
         var seen = Set<String>(), items: [Item] = []
-        for raw in text.components(separatedBy: .newlines) {
+        let separators = CharacterSet(charactersIn: ",，|:：=").union(.whitespaces)
+        for (index, raw) in text.components(separatedBy: .newlines).enumerated() {
+            if index.isMultiple(of: 64) { try checkCancellation() }
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty, !line.hasPrefix("#"), !line.hasPrefix("//") else { continue }
             let item: Item
-            if let start = line.range(of: "[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) {
-                let address = line[start.lowerBound...].split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
-                let name = line[..<start.lowerBound].trimmingCharacters(in: CharacterSet(charactersIn: ",，|:：=").union(.whitespaces))
+            if line.contains("://"), let start = line.range(of: "[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) {
+                let address = String(line[start.lowerBound...].prefix { !$0.isWhitespace })
+                let name = line[..<start.lowerBound].trimmingCharacters(in: separators)
                 item = Item(name: name, address: address)
             } else if !line.contains(where: \.isWhitespace), line.contains(".") {
                 // A bare host and path, as people type them.
@@ -577,6 +589,7 @@ public enum SubscriptionList {
             guard !item.address.isEmpty, seen.insert(item.address).inserted else { continue }
             items.append(item)
         }
+        try checkCancellation()
         return items
     }
 }
