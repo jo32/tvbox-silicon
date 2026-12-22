@@ -683,11 +683,20 @@ final class RelaySpool: @unchecked Sendable {
     private var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var drain: Task<Void, Never>?
 
+    /// How many bytes a copy of a file of `length` takes: a precached prefix stops at `prefix`, so a file
+    /// over `limit` still precaches its beginning (`StreamPrecache` asks for at most 600 MB of a 4K episode
+    /// that is often over 4 GB). A length the server never named stays as it is, bounded by `unknownLimit`.
+    static func planned(length: Int64, prefix: Int64?) -> Int64 {
+        guard let prefix, length > 0 else { return length }
+        return min(length, prefix)
+    }
+
     init(_ upstream: RelayUpstream, prefix: Int64? = nil) throws {
-        guard upstream.length <= Self.limit else { throw TVError.unsupported("file too large to copy") }
+        let planned = Self.planned(length: upstream.length, prefix: prefix)
+        guard planned <= Self.limit else { throw TVError.unsupported("file too large to copy") }
         // Before the room is measured: leftovers may be what fills the disk.
         _ = Self.sweptLeftovers
-        if let room = Self.room(), max(upstream.length, Self.unknownLimit) + Self.margin > room { throw TVError.unsupported("no room for a copy") }
+        if let room = Self.room(), max(planned, Self.unknownLimit) + Self.margin > room { throw TVError.unsupported("no room for a copy") }
         self.upstream = upstream
         declared = upstream.length > 0 ? upstream.length : nil
         let cap = declared == nil ? Self.unknownLimit : Self.limit
