@@ -124,6 +124,21 @@ struct MusicNowPlayingScreen: View {
         Group {
             if sideways {
                 landscape(music)
+            } else if panel == .lyrics {
+                // The lines run the whole height and the title and controls float over them, as in
+                // Music: fading the chrome out (#8165) used to leave it holding its place in the
+                // stack, so the blurred lines stopped short of the top and bottom of the screen
+                // instead of filling it. As an overlay the chrome can come and go without the
+                // panel changing height, so the line being sung never jumps.
+                ZStack {
+                    panelView(.lyrics, music).ignoresSafeArea(.container, edges: .vertical)
+                    VStack(spacing: 0) {
+                        header(music, compact: true).modifier(MusicChromeFade(hidden: lyricsAlone))
+                        Spacer(minLength: 0)
+                        VStack(spacing: 0) { controls(music) }.modifier(MusicChromeFade(hidden: lyricsAlone))
+                    }
+                    .padding(.top, Self.coversScreen ? 56 : 30).padding(.bottom, 6)
+                }
             } else {
                 VStack(spacing: 0) {
                     if let panel {
@@ -152,7 +167,11 @@ struct MusicNowPlayingScreen: View {
         // beside the title with a panel open, starts at the very top of the content, so both must clear that row:
         // otherwise the button lands on the artwork (#4532). The upright large cover has a spacer above it and the
         // sheet form has no such button.
-        .padding(.horizontal, 28).padding(.top, Self.coversScreen && (sideways || panel != nil) ? 56 : 30).padding(.bottom, 6)
+        // Upright lyrics carry that top and bottom padding on their chrome overlay instead, so the
+        // lines themselves reach the edges of the screen.
+        .padding(.horizontal, 28)
+        .padding(.top, !sideways && panel == .lyrics ? 0 : Self.coversScreen && (sideways || panel != nil) ? 56 : 30)
+        .padding(.bottom, !sideways && panel == .lyrics ? 0 : 6)
         .foregroundStyle(.white)
         .tint(.white)
         .overlay(alignment: .top) {
@@ -222,7 +241,9 @@ struct MusicNowPlayingScreen: View {
                     .overlay(alignment: .bottom) {
                         if showsTiming, music.lyrics?.synced == true {
                             MusicLyricsTimingBar(music: music, isPresented: $showsTiming)
-                                .padding(.bottom, 4)
+                                // Upright, the controls float over the lines' foot, so the timing
+                                // bar sits above them instead of behind them.
+                                .padding(.bottom, sideways ? 4 : 222)
                                 .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
                         }
                     }
