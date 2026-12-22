@@ -1,5 +1,6 @@
 // One CatPawOpen bundle, in a worker thread of its own (main.mjs starts it). The worker has its own V8 heap with a
 // limit: a bundle that runs out of memory ends only this thread, where in the host's own isolate it aborted the app.
+import { ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -44,6 +45,14 @@ Readable.from = function (iterable, options) {
     }
     return originalReadableFrom.call(this, iterable, options);
 };
+// An app can't start processes on iOS or tvOS (Node calls both 'ios'). On tvOS libuv refuses before it sets up the process
+// handle, and Node then closes that handle, which aborts the whole app (uv_close, core.c:234) as soon as a bundle tries
+// (#8220). So Node never gets that far: the bundle sees the error it would get from a refused start.
+if (process.platform === 'ios') {
+    ChildProcess.prototype.spawn = ({ file }) => {
+        throw Object.assign(new Error(`spawn ${file} ENOSYS`), { errno: -78, code: 'ENOSYS', syscall: `spawn ${file}`, path: file });
+    };
+}
 
 // drpy-node's `ENV`: the app's drive sign-ins by key (Sources/TVCore/DriveAccess.swift; keep these keys in step), only
 // those the source's subscription may read, which each call brings in its `x-yingxia-drives` header. A key read without
