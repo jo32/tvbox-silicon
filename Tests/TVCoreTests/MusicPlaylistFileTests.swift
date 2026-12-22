@@ -47,6 +47,18 @@ import Testing
         #expect(songs.first?.artists == ["周杰伦"])
     }
 
+    @Test func csvWithAByteOrderMark() throws {
+        let songs = try MusicPlaylistFile.songs(from: Data("\u{FEFF}歌曲,歌手\r\n晴天,周杰伦\r\n".utf8), kind: "csv")
+        #expect(songs.map(\.title) == ["晴天"])
+    }
+
+    @Test func columnsPastASheetsLastAreNoColumns() {
+        #expect(XLSX.column("BC12") == 54)
+        #expect(XLSX.column("XFD1") == 16_383)
+        #expect(XLSX.column("XFE1") == nil)
+        #expect(XLSX.column(String(repeating: "Z", count: 40) + "1") == nil)
+    }
+
     // MARK: - TSV and TXT
 
     @Test func tsvColumns() throws {

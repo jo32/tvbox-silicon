@@ -773,10 +773,7 @@ struct MangaVerticalReader: View {
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
     #if os(iOS)
-    /// What the side scrubber needs: the column's height and where the scroll view is now (#8586).
-    @State private var scrollHeight: CGFloat = 0
-    @State private var scrollOffset: CGFloat = 0
-    @State private var scrollActivity = 0
+    /// The scroll view behind the column, for the side scrubber (#8586).
     @State private var scrubber = MangaScrollController()
     #endif
     /// Pages on screen now, as their rows appear and disappear: a tap turns from the topmost of them.
@@ -825,26 +822,11 @@ struct MangaVerticalReader: View {
         #if os(iOS)
         // The scrubber sits outside the pages' pinch zoom, in the quiet right margin (#8586).
         .overlay(alignment: .trailing) {
-            MangaScrollScrubber(progress: scrollProgress(viewport: outer.size.height),
-                                contentHeight: scrollHeight, viewportHeight: outer.size.height,
-                                activity: scrollActivity,
-                                onScrub: { fraction, animated in
-                                    scrubber.scroll(to: fraction, contentHeight: scrollHeight,
-                                                    viewport: outer.size.height, animated: animated)
-                                },
-                                onTop: { scrubber.scroll(to: 0, contentHeight: scrollHeight,
-                                                         viewport: outer.size.height, animated: true) })
+            MangaScrollScrubber(controller: scrubber)
         }
         #endif
         }
     }
-
-    #if os(iOS)
-    private func scrollProgress(viewport: CGFloat) -> Double {
-        MangaScrubberGeometry.progress(offset: Double(scrollOffset), content: Double(scrollHeight),
-                                       viewport: Double(viewport))
-    }
-    #endif
 
     /// A tap in the vertical reader's top third goes up a page, the bottom third down a page, and the middle
     /// shows the controls (#4097). The paged reader already turns on side taps; the vertical one only scrolled.
@@ -956,21 +938,9 @@ struct MangaVerticalReader: View {
                 }
                 .frame(width: width)
                 #if os(iOS)
-                // The column's own height is the scrubber's content size; the finder gives it the
-                // UIScrollView behind SwiftUI's ScrollView, so a drag can follow the scroll exactly.
-                .background(GeometryReader { geo in
-                    Color.clear.preference(key: MangaScrollHeightKey.self, value: geo.size.height)
-                })
-                .background(MangaScrollViewFinder { scrubber.attach($0) })
+                .background { MangaScrollViewFinder(controller: scrubber) }
                 #endif
             }
-            #if os(iOS)
-            .onPreferenceChange(MangaScrollHeightKey.self) { scrollHeight = $0 }
-            .onScroll { offset in
-                scrollOffset = offset.y
-                scrollActivity += 1
-            }
-            #endif
             .onChange(of: model.target) { _, target in
                 guard let target else { return }
                 // A target a tap didn't ask for (the slider, a chapter jump) spends the tap's.
@@ -1069,8 +1039,7 @@ struct MangaPagedReader: View {
     // settings menu takes effect on the open page at once. The vertical reader never reads it.
     #if os(iOS)
     @State private var curlRequest = MangaCurlRequest()
-    @State private var coverRequest = MangaCoverRequest()
-    /// A zoomed page pans inside its own scroll view; the curl and cover gestures stand down until it is back at 1×.
+    /// A zoomed page pans inside its own scroll view; the curl stands down until it is back at 1×.
     @State private var zoomed = false
     #endif
     #if os(tvOS)
@@ -1121,7 +1090,7 @@ struct MangaPagedReader: View {
             let at = index(piece, screens)
             Group {
                 #if os(iOS)
-                // #8408: the paged reader keeps its slide, and gains a paper curl and an optional overlay. All three
+                // #8408: the paged reader keeps its slide, and gains a paper curl. Both
                 // turn between the same screens, so the chapter, the spread layout and the reading position are shared.
                 if store.turnStyle == .curl {
                     MangaCurlPager(place: at,
@@ -1140,15 +1109,9 @@ struct MangaPagedReader: View {
                                        // A finger reached a chapter that isn't open yet: fetch it, as the slide turn
                                        // does at the ends, but never let the leaf travel past the last screen.
                                        if forward, model.hasNext { Task { await model.open(model.position.chapter + 1) } }
-                                       else if !forward, model.hasPrevious { Task { await model.open(model.position.chapter - 1) } }
+                                       else if !forward, model.hasPrevious { Task { await model.open(model.position.chapter - 1, page: -1) } }
                                    })
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                } else if store.turnStyle == .cover {
-                    MangaCoverTurnPager(place: at, request: coverRequest, rightToLeft: rtl,
-                                        page: { screen in
-                                            AnyView(page(at: screen, screens: screens, pixelWidth: pixelWidth, size: proxy.size))
-                                        },
-                                        commit: { screen in piece = screen < screens.count ? screens[screen][0] : end })
+                    .id(rtl)
                     .frame(width: proxy.size.width, height: proxy.size.height)
                 } else {
                 // Only a turn changes `piece`: the TabView sets its selection again as it is built.
@@ -1278,7 +1241,7 @@ struct MangaPagedReader: View {
         }
     }
 
-    /// One screen by index, for the curl and overlay pagers; the end screen keeps its tap zones. The zoom binding is
+    /// One screen by index, for the curl; the end screen keeps its tap zones. The zoom binding is
     /// shared with the pager so a magnified page pans instead of turning (#8408).
     #if os(iOS)
     @ViewBuilder private func page(at screen: Int, screens: [[MangaPiece]], pixelWidth: CGFloat, size: CGSize) -> some View {
@@ -1307,8 +1270,6 @@ struct MangaPagedReader: View {
             withAnimation(.smooth(duration: 0.18)) { piece = target }
         case .curl:
             curlRequest = MangaCurlRequest(id: curlRequest.id + 1, forward: step > 0)
-        case .cover:
-            coverRequest = MangaCoverRequest(id: coverRequest.id + 1, target: next)
         }
         #else
         withAnimation(.smooth(duration: 0.18)) { piece = target }

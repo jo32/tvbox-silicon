@@ -292,8 +292,11 @@ struct ComicFilesTests {
         #expect(try await ComicFiles.volumes(location).count == 119)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: second)
         #expect(try await ComicFiles.volumes(location).count == 120)
+    }
+
     @Test func anEpubReadsInSpineOrder() async throws {
-        #expect(ComicNames.isArchive("Vol 1.EPUB"))
+        // A comic when added by itself; in a folder of Cloud Files it is as likely a novel.
+        #expect(ComicNames.isComicFile("Vol 1.EPUB") && !ComicNames.isArchive("Vol 1.EPUB"))
         var maker = ZipMaker()
         maker.add("mimetype", Data("application/epub+zip".utf8))
         maker.add("META-INF/container.xml", Data(#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#.utf8))
@@ -371,8 +374,13 @@ struct ComicFilesTests {
         let source = MangaInstalledSource(key: "file.derived-test.cbz", name: "set", version: "",
                                           origin: nil, installed: Date(), revision: "", kind: "file")
         let location = ComicFiles.fileLocation(source)
-        let folders = await ComicFiles.derivedCacheFolders(location, file: file)
         let innerLocation = location.entering("Vol 1.cbz")
+        // An inner archive never read is not unpacked just to name what it would leave.
+        let nested = ComicCache.folder("Nested", innerLocation.key + "|\(bytes.count)")
+        #expect(await ComicFiles.derivedCacheFolders(location, file: file).contains(nested))
+        #expect(!FileManager.default.fileExists(atPath: nested.path))
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let folders = await ComicFiles.derivedCacheFolders(location, file: file)
         #expect(folders.contains(ComicCache.folder("Nested", innerLocation.key + "|\(bytes.count)")))
         #expect(folders.contains(ComicCache.folder("Unpacked", location.key + "|\(bytes.count)")))
         #expect(folders.contains(ComicCache.folder("Index", innerLocation.key + "|\(inner.make().count)").appendingPathExtension("json")))

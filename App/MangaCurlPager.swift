@@ -34,11 +34,15 @@ struct MangaCurlPager: UIViewControllerRepresentable {
     let moved: (Int) -> Void
     let blocked: (Int, Bool) -> Void
 
+    /// A right-to-left comic is bound on its right: the leaf lifts from the left edge, which to UIKit is a turn back.
+    /// The reader makes a new pager when the direction changes, so the spine never moves under a page.
+    fileprivate var spine: UIPageViewController.SpineLocation { rightToLeft ? .max : .min }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIViewController(context: Context) -> UIPageViewController {
         let controller = UIPageViewController(transitionStyle: .pageCurl, navigationOrientation: .horizontal,
-                                              options: [.spineLocation: NSNumber(value: UIPageViewController.SpineLocation.min.rawValue)])
+                                              options: [.spineLocation: NSNumber(value: spine.rawValue)])
         controller.isDoubleSided = false
         controller.dataSource = context.coordinator
         controller.delegate = context.coordinator
@@ -46,13 +50,13 @@ struct MangaCurlPager: UIViewControllerRepresentable {
             recognizer.isEnabled = false
         }
         controller.view.backgroundColor = UIColor(paper)
-        controller.view.semanticContentAttribute = rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        controller.view.semanticContentAttribute = .forceLeftToRight
         let coordinator = context.coordinator
         coordinator.parent = self
         coordinator.handled = request.id
         coordinator.key = key
         coordinator.current = place
-        coordinator.primeOnce()
+        coordinator.prime(afresh: true)
         controller.setViewControllers([coordinator.host(place)], direction: .forward, animated: false)
         applyZoomGate(controller)
         return controller
@@ -62,13 +66,12 @@ struct MangaCurlPager: UIViewControllerRepresentable {
         let coordinator = context.coordinator
         coordinator.parent = self
         controller.view.backgroundColor = UIColor(paper)
-        controller.view.semanticContentAttribute = rightToLeft ? .forceRightToLeft : .forceLeftToRight
         applyZoomGate(controller)
         guard !coordinator.animating else { return }
         if coordinator.key != key || coordinator.current != place {
             coordinator.key = key
             coordinator.current = place
-            coordinator.primeOnce()
+            coordinator.prime(afresh: true)
             controller.setViewControllers([coordinator.host(place)], direction: .forward, animated: false)
         } else {
             // The page on screen keeps up with the reader (its chrome hides the running head and page count).
@@ -81,10 +84,13 @@ struct MangaCurlPager: UIViewControllerRepresentable {
             coordinator.handled = request.id
             guard let target = step(place, request.forward) else { return }
             coordinator.animating = true
-            controller.setViewControllers([coordinator.host(target)], direction: request.forward ? .forward : .reverse,
+            controller.setViewControllers([coordinator.host(target)], direction: request.forward != rightToLeft ? .forward : .reverse,
                                           animated: true) { [weak coordinator] _ in
-                coordinator?.animating = false
-                coordinator?.parent?.moved(target)
+                guard let coordinator else { return }
+                coordinator.animating = false
+                coordinator.current = target
+                coordinator.prime()
+                coordinator.parent?.moved(target)
             }
         }
     }
@@ -127,43 +133,41 @@ struct MangaCurlPager: UIViewControllerRepresentable {
             return host
         }
 
-        func primeOnce() {
-            primed.removeAll()
+        /// Lays out the screens beside the one being read and lets go of the rest, so a long chapter doesn't keep every
+        /// page it has shown. `afresh` when the pages themselves changed.
+        func prime(afresh: Bool = false) {
+            if afresh { primed.removeAll() }
             guard let parent else { return }
+            primed = primed.filter { abs($0.key - current) <= 1 }
             let neighbours = MangaTurnDecision.neighbours(at: current, count: parent.count)
-            for index in [neighbours.previous, neighbours.next].compactMap({ $0 }) {
-                let host = Host(place: index, rootView: parent.page(index))
-                host.view.backgroundColor = UIColor(parent.paper)
-                primed[index] = host
-            }
+            for index in [neighbours.previous, neighbours.next].compactMap({ $0 }) { _ = host(index) }
         }
 
-        /// The next screen in reading order. UIKit flips what "after" means for a right-to-left comic through the
-        /// controller view's semantic content attribute, so the mapping is the same in both directions.
+        /// The next screen in reading order.
         private func neighbour(of controller: UIViewController, forward: Bool) -> UIViewController? {
             guard let parent, let host = controller as? Host else { return nil }
             guard let target = parent.step(host.place, forward) else {
                 parent.blocked(host.place, forward)
                 return nil
             }
-            return host(target)
+            return self.host(target)
         }
 
         func pageViewController(_ pageViewController: UIPageViewController,
                                 viewControllerBefore viewController: UIViewController) -> UIViewController? {
-            neighbour(of: viewController, forward: false)
+            neighbour(of: viewController, forward: parent?.rightToLeft == true)
         }
 
         func pageViewController(_ pageViewController: UIPageViewController,
                                 viewControllerAfter viewController: UIViewController) -> UIViewController? {
-            neighbour(of: viewController, forward: true)
+            neighbour(of: viewController, forward: parent?.rightToLeft != true)
         }
 
         /// Keep the edge spine on rotation, as the novel reader does.
         func pageViewController(_ pageViewController: UIPageViewController,
                                 spineLocationFor orientation: UIInterfaceOrientation) -> UIPageViewController.SpineLocation {
             pageViewController.isDoubleSided = false
-            return .min
+            return parent?.spine ?? .min
         }
 
         func pageViewController(_ pageViewController: UIPageViewController,
@@ -176,6 +180,7 @@ struct MangaCurlPager: UIViewControllerRepresentable {
             animating = false
             guard completed, let host = pageViewController.viewControllers?.first as? Host else { return }
             current = host.place
+            prime()
             parent?.moved(host.place)
         }
     }

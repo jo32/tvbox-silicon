@@ -8,7 +8,7 @@ public enum MangaScrubberGeometry {
 
     /// The thumb is the viewport/content share of the viewport, never below `minimumThumb`.
     public static func thumbHeight(viewport: Double, content: Double) -> Double {
-        guard content > viewport, viewport > 0 else { return max(minimumThumb, viewport) }
+        guard content > viewport, viewport > 0 else { return minimumThumb }
         return max(minimumThumb, viewport / content * viewport)
     }
 

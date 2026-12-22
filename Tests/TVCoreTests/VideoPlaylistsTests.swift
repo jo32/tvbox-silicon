@@ -64,7 +64,7 @@ private func playingFile(_ id: String, drive: String = "drive") -> PlaybackHisto
 @MainActor @Test func videoPlaylistsMoveEntriesByHand() throws {
     try withPlaylists { lists, _ in
         let id = try #require(lists.create(named: "Queue", fallback: "Video Playlist", with: [show("a"), show("b"), show("c")]))
-        func ids() -> [String] {
+        @MainActor func ids() -> [String] {
             (lists.playlist(id: id)?.items ?? []).map { item in
                 guard case .video(let video) = item else { return "" }
                 return video.videoID

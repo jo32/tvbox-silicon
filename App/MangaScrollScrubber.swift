@@ -3,67 +3,83 @@ import SwiftUI
 import TVCore
 import UIKit
 
-/// The vertical reader's content height, measured from inside its scrolling column (#8586).
-struct MangaScrollHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
-}
+/// The `UIScrollView` behind the vertical reader's `ScrollView` (#8586): where it is and how long its column is, read
+/// only by the scrubber, so a scrolled frame redraws the bar and not the pages.
+@MainActor @Observable final class MangaScrollController {
+    private(set) var offset: CGFloat = 0
+    private(set) var content: CGFloat = 0
+    private(set) var viewport: CGFloat = 0
+    /// Bumped while a finger, or what it threw, scrolls the column; auto scroll doesn't keep the bar up.
+    private(set) var activity = 0
+    @ObservationIgnored private weak var scroll: UIScrollView?
+    @ObservationIgnored private var observers: [NSKeyValueObservation] = []
 
-/// Finds the `UIScrollView` behind SwiftUI's `ScrollView` so the scrubber can set its offset directly:
-/// the thumb follows the pages during a drag instead of jumping a page at a time.
-@MainActor final class MangaScrollController {
-    weak var scroll: UIScrollView?
-    func attach(_ scroll: UIScrollView) { self.scroll = scroll }
-    func scroll(to fraction: Double, contentHeight: CGFloat, viewport: CGFloat, animated: Bool) {
+    var progress: Double {
+        MangaScrubberGeometry.progress(offset: Double(offset), content: Double(content), viewport: Double(viewport))
+    }
+
+    func attach(_ scroll: UIScrollView) {
+        guard self.scroll !== scroll else { return }
+        self.scroll = scroll
+        // UIKit changes both on the main thread.
+        observers = [
+            scroll.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.read() } },
+            scroll.observe(\.contentSize) { [weak self] _, _ in MainActor.assumeIsolated { self?.read() } },
+        ]
+        read()
+    }
+
+    private func read() {
         guard let scroll else { return }
-        let y = CGFloat(MangaScrubberGeometry.offset(fraction: fraction,
-                                                     content: Double(contentHeight), viewport: Double(viewport)))
-        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: animated)
+        let insets = scroll.adjustedContentInset
+        let place = scroll.contentOffset.y + insets.top
+        let length = scroll.contentSize.height + insets.top + insets.bottom
+        if offset != place { offset = place }
+        if content != length { content = length }
+        if viewport != scroll.bounds.height { viewport = scroll.bounds.height }
+        if scroll.isDragging || scroll.isDecelerating { activity += 1 }
+    }
+
+    func scroll(to fraction: Double, animated: Bool) {
+        guard let scroll else { return }
+        let y = CGFloat(MangaScrubberGeometry.offset(fraction: fraction, content: Double(content), viewport: Double(viewport)))
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y - scroll.adjustedContentInset.top), animated: animated)
     }
 }
 
-private struct MangaScrollViewFinder: UIViewRepresentable {
-    let attach: @MainActor (UIScrollView) -> Void
+/// Put inside the scrolled column: hands over the scroll view around it once it is on screen.
+struct MangaScrollViewFinder: UIViewRepresentable {
+    let controller: MangaScrollController
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.controller = controller
+        probe.isUserInteractionEnabled = false
+        return probe
+    }
 
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView(frame: .zero)
-        view.isUserInteractionEnabled = false
-        view.backgroundColor = .clear
-        // The SwiftUI scroll view is a superview only after the column is mounted.
-        DispatchQueue.main.async { [weak view, weak coordinator = context.coordinator] in
-            guard let view, let coordinator else { return }
-            MainActor.assumeIsolated {
-                var node: UIView? = view
-                while let current = node {
-                    if let scroll = current as? UIScrollView { coordinator.attach?(scroll); return }
-                    node = current.superview
-                }
+    func updateUIView(_ probe: Probe, context: Context) { probe.controller = controller }
+
+    final class Probe: UIView {
+        weak var controller: MangaScrollController?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var node = superview
+            while let current = node {
+                if let scroll = current as? UIScrollView { controller?.attach(scroll); return }
+                node = current.superview
             }
         }
-        return view
-    }
-
-    func updateUIView(_ uiView: UIView, context: Context) { context.coordinator.attach = attach }
-
-    @MainActor final class Coordinator {
-        var attach: (@MainActor (UIScrollView) -> Void)?
     }
 }
 
-/// A low-profile vertical scrubber at the right edge of the manga column (#8586). It appears while the
-/// reader scrolls, stays while the pointer or a drag is on it, and fades 1.5 s after scrolling stops.
-/// The thumb is the viewport/content share of the track (at least 40 pt) and dragging it scrolls the
-/// column continuously; a tap on the track scrolls with UIKit's animation and a double tap returns to top.
+/// A thin scrubber at the right edge of the vertical reader (#8586). It shows while the reader is scrolled by hand and
+/// fades 1.5 s after. Dragging it scrolls the column continuously; a tap on the track goes there and a double tap goes
+/// back to the top.
 struct MangaScrollScrubber: View {
-    let progress: Double
-    let contentHeight: CGFloat
-    let viewportHeight: CGFloat
-    /// Bumped by the reader's `.onScroll`, so the bar shows and its hide timer restarts.
-    let activity: Int
-    let onScrub: (Double, Bool) -> Void
-    let onTop: () -> Void
+    let controller: MangaScrollController
     var hideDelay: TimeInterval = 1.5
 
     @State private var visible = false
@@ -75,84 +91,78 @@ struct MangaScrollScrubber: View {
     var body: some View {
         GeometryReader { geo in
             let track = max(0, geo.size.height - 16)
-            let thumb = CGFloat(MangaScrubberGeometry.thumbHeight(viewport: Double(viewportHeight),
-                                                                  content: Double(contentHeight)))
-            let travel = max(0, track - thumb)
-            let thumbY = CGFloat(min(1, max(0, progress))) * travel
+            let thumb = min(track, CGFloat(MangaScrubberGeometry.thumbHeight(viewport: Double(controller.viewport), content: Double(controller.content))))
+            let thumbY = CGFloat(controller.progress) * max(0, track - thumb)
             let active = dragging || hovering
+            let scrolls = controller.content > controller.viewport + 1
+            let shown = scrolls && (visible || active)
             let hitWidth: CGFloat = 24
 
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.primary.opacity(active ? 0.08 : 0.04))
+            // White with a dark edge: it lies over the pages, black or white, whatever the app's appearance.
+            ZStack(alignment: .top) {
+                Capsule().fill(.black.opacity(active ? 0.35 : 0.2))
                     .frame(width: active ? 8 : 4, height: track)
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.primary.opacity(active ? 0.5 : 0.3))
+                Capsule().fill(.white.opacity(active ? 0.95 : 0.8))
                     .frame(width: active ? 10 : 5, height: thumb)
+                    .shadow(color: .black.opacity(0.5), radius: 1.5)
                     .offset(y: thumbY)
-                if dragging {
-                    Text("\(Int((progress * 100).rounded()))%")
-                        .font(.caption2.weight(.semibold)).monospacedDigit()
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 6).padding(.vertical, 3)
-                        .background(Capsule().fill(.ultraThinMaterial))
-                        .offset(x: -44, y: thumbY)
-                }
             }
             .frame(width: hitWidth, height: track)
-            .position(x: geo.size.width - hitWidth / 2 - 4, y: geo.size.height / 2)
+            // The touch area is the bar's own strip, taken before it is placed in the page.
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)
                     .onChanged { value in
-                        dragging = true
                         show()
+                        guard dragging || abs(value.translation.height) > 4 else { return }
+                        dragging = true
                         scrub(at: value.location.y, thumb: thumb, track: track, animated: false)
                     }
                     .onEnded { value in
-                        dragging = false
-                        let moved = abs(value.translation.height) > 4 || abs(value.translation.width) > 4
-                        if !moved {
-                            // A tap on the track jumps there smoothly; the second tap in 0.3 s goes to the top.
+                        if !dragging {
                             if Date().timeIntervalSince(lastTap) < 0.3 {
-                                onTop(); lastTap = .distantPast
+                                controller.scroll(to: 0, animated: true)
+                                lastTap = .distantPast
                             } else {
                                 lastTap = Date()
                                 scrub(at: value.location.y, thumb: thumb, track: track, animated: true)
                             }
                         }
+                        dragging = false
                         scheduleHide()
                     }
             )
-            .onHover { hovering = $0; if $0 { show() } else { scheduleHide() } }
-            .opacity(visible || active ? 1 : 0)
-            .animation(.easeOut(duration: 0.2), value: visible || active)
-            .allowsHitTesting(visible || active)
-            .accessibilityLabel(L10n.text("Position"))
-            .accessibilityHint(L10n.text("Back to Top"))
+            .onHover { inside in
+                hovering = inside
+                if inside { show() } else { scheduleHide() }
+            }
+            .position(x: geo.size.width - hitWidth / 2 - 4, y: geo.size.height / 2)
+            .opacity(shown ? 1 : 0)
+            .animation(.easeOut(duration: 0.2), value: shown)
+            .allowsHitTesting(shown)
         }
-        .onAppear { show(); scheduleHide() }
-        .onChange(of: activity) { show(); scheduleHide() }
+        // VoiceOver scrolls the pages themselves.
+        .accessibilityHidden(true)
+        .onChange(of: controller.activity) { show(); scheduleHide() }
         .onDisappear { hideTask?.cancel() }
     }
 
     private func scrub(at y: CGFloat, thumb: CGFloat, track: CGFloat, animated: Bool) {
-        let fraction = MangaScrubberGeometry.fraction(dragY: Double(y), thumbHeight: Double(thumb),
-                                                      trackHeight: Double(track))
-        onScrub(fraction, animated)
+        controller.scroll(to: MangaScrubberGeometry.fraction(dragY: Double(y), thumbHeight: Double(thumb), trackHeight: Double(track)),
+                          animated: animated)
     }
 
     private func show() {
         hideTask?.cancel()
-        visible = true
+        if !visible { visible = true }
     }
 
     private func scheduleHide() {
         hideTask?.cancel()
         hideTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(hideDelay))
-            guard !dragging, !hovering else { return }
-            withAnimation(.easeOut(duration: 0.25)) { visible = false }
+            guard !Task.isCancelled, !dragging, !hovering else { return }
+            visible = false
         }
     }
 }

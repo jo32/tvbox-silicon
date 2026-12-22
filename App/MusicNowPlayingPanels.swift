@@ -15,6 +15,8 @@ struct MusicNowPlayingLyrics: View {
     /// The panel's height, for the room under the last line (below).
     @State private var panelHeight: CGFloat = 0
     var showsTranslation = true
+    /// Room over the first line, beside its own margin: the title floating over full-height lyrics.
+    var topRoom: CGFloat = 0
     #if os(macOS)
     // A window's worth of room: larger lines.
     private var size: CGFloat { CGFloat(32 * fontScale) }
@@ -32,7 +34,7 @@ struct MusicNowPlayingLyrics: View {
             if #available(iOS 18, macOS 15, *), lyrics.synced, !reduceMotion, !Self.qaPlain {
                 MusicSpringLyrics(lyrics: lyrics, music: music, size: size, translationSize: translationSize,
                                   spacing: spacing * max(1, fontScale) * MusicLyricsLook.shared.lineSpacing,
-                                  showsTranslation: showsTranslation, blurStrength: blurStrength)
+                                  showsTranslation: showsTranslation, blurStrength: blurStrength, topRoom: topRoom)
             } else {
                 plain(lyrics, music)
             }
@@ -78,7 +80,7 @@ struct MusicNowPlayingLyrics: View {
                 Text(L10n.text("Lyrics from %@", lyrics.sourceName ?? lyrics.platform.name)).font(.caption).foregroundStyle(.secondary).padding(.top, 8)
             }
             .scrollTargetLayout()
-            .padding(.vertical, 28)
+            .padding(.top, 28 + topRoom).padding(.bottom, 28)
         }
         .scrollPosition(id: $scrolled, anchor: UnitPoint(x: 0.5, y: 0.3))
         // Room under the last line, so it (and its translation under it) can scroll up to the
@@ -123,6 +125,7 @@ struct MusicSpringLyrics: View {
     let spacing: CGFloat
     let showsTranslation: Bool
     let blurStrength: Double
+    var topRoom: CGFloat = 0
 
     @State private var position = ScrollPosition(idType: Int.self)
     @State private var panelHeight: CGFloat = 0
@@ -143,7 +146,7 @@ struct MusicSpringLyrics: View {
             LazyVStack(alignment: .leading, spacing: spacing) {
                 // Room over the first line. In the lines, as the room under the last one, rather than padding: the
                 // scroll view measures its kept position from the lines and nudged them by the padding otherwise.
-                Color.clear.frame(height: max(0, 28 - spacing))
+                Color.clear.frame(height: max(0, 28 + topRoom - spacing))
                 ForEach(Array(lyrics.lines.enumerated()), id: \.offset) { index, line in
                     // Only the rows whose look or motion changes are drawn again when a line changes: the others
                     // compare equal (MusicSpringLyricRow ==), however long the lyrics.

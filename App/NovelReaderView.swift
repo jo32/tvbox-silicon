@@ -1379,7 +1379,12 @@ struct NovelReaderView: View {
         }
         guard !turning, let place = model.place, let key = pageKey else { return }
         guard let target = model.step(from: place, forward: forward, key: key) else {
-            withAnimation(.smooth(duration: 0.25)) { drag = 0; effectProgress = 0 }
+            withAnimation(.smooth(duration: 0.25)) {
+                drag = 0
+                #if os(iOS)
+                effectProgress = 0
+                #endif
+            }
             Task { if await model.fetchNeighbour(of: place, forward: forward), model.place == place { turn(forward: forward) } }
             return
         }

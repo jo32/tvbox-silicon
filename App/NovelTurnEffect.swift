@@ -1,4 +1,5 @@
 import SwiftUI
+import TVCore
 
 /// The shape that lets the next page show through an effect turn. Cover grows a rectangle in from the side the
 /// page arrives from; ripple and ink grow a circle from the touch, with a wave or a soft edge. The turn's
@@ -64,7 +65,7 @@ struct NovelTurnReveal: ViewModifier, Animatable {
     var size: CGSize
     var timing: NovelTurnTiming
 
-    var animatableData: Double {
+    nonisolated var animatableData: Double {
         get { progress }
         set { progress = newValue }
     }
@@ -84,7 +85,7 @@ struct NovelTurnReveal: ViewModifier, Animatable {
 struct NovelRippleRings: View, Animatable {
     /// Animated with the circle: without it the rings jumped to their end and were gone.
     var progress: Double
-    var animatableData: Double {
+    nonisolated var animatableData: Double {
         get { progress }
         set { progress = newValue }
     }

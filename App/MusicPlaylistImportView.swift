@@ -6,20 +6,21 @@ import UniformTypeIdentifiers
 // and matched against the app's catalogs, reviewed, then saved as one of the listener's own playlists. Reached from My
 // Playlists, the Music page and a playlist link pasted into Music's search field.
 
-/// The page: what to import, then the review.
-/// Import Playlist's file drop (#8533): while the input page shows, a small web page on the local network
+/// Import Playlist's file drop (#8533): on Apple TV while the input page shows, elsewhere once asked for, a small web page on the local network
 /// (`LANDropServer`, as Add from Another Device) where a phone or computer browser picks a songs file — the way in on
 /// Apple TV, which has no file picker, and for a file that lives on another computer. What arrives is read at once;
 /// a good file waits for Use or Don't Use here, a bad one tells both sides why. The server stops when the import
 /// starts, when the page closes or the app goes to the background, or after `LANDrop.lifetime`.
 @MainActor @Observable final class MusicFileDropSession {
     enum Phase: Equatable {
+        /// Not asked for: nothing listens.
+        case idle
         case starting
         case listening(URL)
         case stopped(String)
     }
 
-    private(set) var phase = Phase.starting
+    private(set) var phase = Phase.idle
     private(set) var deadline: Date?
     /// A file that read as songs, waiting for Use or Don't Use.
     private(set) var received: (name: String, songs: [MusicImportSong])?
@@ -74,7 +75,7 @@ import UniformTypeIdentifiers
         server = nil
         serverID = UUID()
         received = nil
-        guard !isStopped else { return }
+        guard !isStopped, phase != .idle else { return }
         phase = .stopped(reason)
     }
 
@@ -95,14 +96,16 @@ import UniformTypeIdentifiers
         guard id == serverID, server != nil else { return }
         failure = nil
         let ext = (name as NSString).pathExtension
-        do {
-            let songs = try MusicPlaylistFile.songs(from: data, kind: ext)
-            received = (name, songs)
-        } catch {
-            failure = (error as? MusicPlaylistFile.Failure) == .noSongs
-                ? L10n.text("No songs were found in this file. The first columns of each row should be the song and its artist.")
-                : L10n.text("This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list.")
-            if let failure { server?.update(.failed(failure)) }
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { Result { try MusicPlaylistFile.songs(from: data, kind: ext) } }.value
+            guard id == serverID, server != nil else { return }
+            switch result {
+            case .success(let songs): received = (name, songs)
+            case .failure(let error):
+                let text = MusicPlaylistImportView.fileFailure(error)
+                failure = text
+                server?.update(.failed(text))
+            }
         }
     }
 
@@ -133,6 +136,7 @@ import UniformTypeIdentifiers
     /// The footer: when it stops, or why it stopped.
     var note: String {
         switch phase {
+        case .idle: ""
         case .starting: L10n.text("Starting…")
         case .listening:
             L10n.text("Stops at %@, or when you leave this page. Nothing listens in the background.",
@@ -142,6 +146,7 @@ import UniformTypeIdentifiers
     }
 }
 
+/// The page: what to import, then the review.
 struct MusicPlaylistImportView: View {
     var initialText = ""
     @Environment(Store.self) private var store
@@ -167,6 +172,7 @@ struct MusicPlaylistImportView: View {
     #if !os(tvOS)
     @State private var pickingFile = false
     @State private var fileError: String?
+    @State private var readingFile = false
     #endif
     #if DEBUG
     @State private var qaChoice: Int?
@@ -211,7 +217,7 @@ struct MusicPlaylistImportView: View {
         .musicPlayerInset()
         // Never listens in the background; iOS and tvOS would take the socket back anyway.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background, !drop.isStopped { drop.stop(L10n.text("Stopped while Yingxia was in the background.")) }
+            if phase == .background, drop.phase != .idle, !drop.isStopped { drop.stop(L10n.text("Stopped while Yingxia was in the background.")) }
         }
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
@@ -275,20 +281,23 @@ struct MusicPlaylistImportView: View {
     /// A picked songs file (#8533): its rows go straight into matching, its name seeds the playlist's.
     private func importFile(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result, let url = urls.first else { return }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         fileError = nil
-        do {
-            let data = try Data(contentsOf: url)
-            let songs = try MusicPlaylistFile.songs(from: data, kind: url.pathExtension)
-            filter = nil; name = ""
-            session.start(songs: songs, named: url.deletingPathExtension().lastPathComponent)
-        } catch let error as MusicPlaylistFile.Failure {
-            fileError = error == .noSongs
-                ? L10n.text("No songs were found in this file. The first columns of each row should be the song and its artist.")
-                : L10n.text("This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list.")
-        } catch {
-            fileError = L10n.text("The file couldn't be opened.")
+        readingFile = true
+        Task {
+            defer { readingFile = false }
+            let result = await Task.detached(priority: .userInitiated) { () -> Result<[MusicImportSong], Error>? in
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard let data = try? Data(contentsOf: url) else { return nil }
+                return Result { try MusicPlaylistFile.songs(from: data, kind: url.pathExtension) }
+            }.value
+            switch result {
+            case .success(let songs):
+                filter = nil; name = ""
+                session.start(songs: songs, named: url.deletingPathExtension().lastPathComponent)
+            case .failure(let error): fileError = Self.fileFailure(error)
+            case nil: fileError = L10n.text("The file couldn't be opened.")
+            }
         }
     }
     #endif
@@ -298,6 +307,21 @@ struct MusicPlaylistImportView: View {
         guard let answer = drop.use() else { return }
         filter = nil; name = ""
         session.start(songs: answer.songs, named: (answer.name as NSString).deletingPathExtension)
+    }
+
+    /// Why a file gave no songs, for this page and the browser that sent it.
+    static func fileFailure(_ error: Error) -> String {
+        (error as? MusicPlaylistFile.Failure) == .noSongs
+            ? L10n.text("No songs were found in this file. The first columns of each row should be the song and its artist.")
+            : L10n.text("This file couldn't be read. Choose an Excel workbook (.xlsx), a CSV or TSV table, or a text list.")
+    }
+
+    private var isReadingFile: Bool {
+        #if os(tvOS)
+        false
+        #else
+        readingFile
+        #endif
     }
 
     // MARK: Input
@@ -332,6 +356,7 @@ struct MusicPlaylistImportView: View {
                             .buttonStyle(.plain).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                     }
                     Button { pickingFile = true } label: { Label(L10n.text("Choose File…"), systemImage: "doc") }
+                        .disabled(readingFile)
                         .buttonStyle(.plain).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         .accessibilityIdentifier("music.import.file")
                 }
@@ -351,7 +376,7 @@ struct MusicPlaylistImportView: View {
             #endif
             Button(action: start) { Label(L10n.text("Import"), systemImage: "square.and.arrow.down").padding(.horizontal, 8) }
                 .controlButton(prominent: true)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isReadingFile)
                 .accessibilityIdentifier("music.import.start")
             #if os(tvOS)
             Text(L10n.text("On Apple TV, type the link, or paste it with the keyboard on your iPhone or iPad when it offers to help (Continuity Keyboard). A list of songs fits on one line with “;” between songs."))
@@ -374,8 +399,15 @@ struct MusicPlaylistImportView: View {
     /// then what arrived with Use and Don't Use. On Apple TV this is the way a file gets here at all.
     @ViewBuilder private var fileDrop: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(L10n.text("Send a File from Another Device")).font(.subheadline.weight(.semibold))
-            if let received = drop.received {
+            if drop.phase == .idle {
+                // Nothing listens until asked: here the file is usually at hand.
+                Button { drop.start() } label: { Label(L10n.text("Send a File from Another Device"), systemImage: "qrcode") }
+                    .buttonStyle(.plain).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            } else {
+                Text(L10n.text("Send a File from Another Device")).font(.subheadline.weight(.semibold))
+            }
+            if drop.phase == .idle {
+            } else if let received = drop.received {
                 receivedFile(received)
             } else {
                 HStack(alignment: .center, spacing: MusicLayout.gap) {
@@ -408,7 +440,9 @@ struct MusicPlaylistImportView: View {
         .tvFocusSection()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("music.import.drop")
+        #if os(tvOS)
         .task { drop.start() }
+        #endif
         .onDisappear { drop.stop() }
     }
 

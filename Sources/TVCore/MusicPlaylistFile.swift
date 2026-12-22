@@ -47,7 +47,10 @@ public enum MusicPlaylistFile {
 
     /// Text in UTF-8 or UTF-16 (with its mark), else GB 18030, as Chinese Excel CSV exports often are.
     static func decodeText(_ data: Data) -> String? {
-        if let text = String(data: data, encoding: .utf8) { return text }
+        // Excel's "CSV UTF-8" starts with a mark, which would hide the header row's first word.
+        if let text = String(data: data, encoding: .utf8) {
+            return text.unicodeScalars.first == "\u{FEFF}" ? String(text.unicodeScalars.dropFirst()) : text
+        }
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let text = String(data: data, encoding: .utf16) { return text }
         let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
         return String(data: data, encoding: gb)
@@ -110,15 +113,16 @@ enum CSV {
 /// don't matter for a list of songs.
 enum XLSX {
     static func rows(in data: Data) -> [[String]]? {
+        // The sheets' names first: each may unpack to 64 MB, and only the first is read.
+        var sheets: [String] = []
         let entries = ZipArchive.namedEntries(in: data) { name in
-            name == "xl/workbook.xml" || name == "xl/_rels/workbook.xml.rels" || name == "xl/sharedStrings.xml" || name.hasPrefix("xl/worksheets/")
+            if name.hasPrefix("xl/worksheets/"), name.hasSuffix(".xml") { sheets.append(name) }
+            return name == "xl/workbook.xml" || name == "xl/_rels/workbook.xml.rels"
         }
-        guard !entries.isEmpty else { return nil }
-        let shared = entries.first { $0.name == "xl/sharedStrings.xml" }.map { SharedStringsXML.read($0.data) } ?? []
-        let sheet = sheetPath(in: entries) ?? entries.filter { $0.name.hasPrefix("xl/worksheets/") && $0.name.hasSuffix(".xml") }
-            .sorted { $0.name < $1.name }.first?.name
-        guard let sheet, let data = entries.first(where: { $0.name == sheet })?.data else { return nil }
-        return SheetXML.read(data, shared: shared)
+        guard let path = sheetPath(in: entries).flatMap({ sheets.contains($0) ? $0 : nil }) ?? sheets.min(),
+              let sheet = ZipArchive.entries(in: data, where: { $0 == path }).first else { return nil }
+        let shared = ZipArchive.entries(in: data) { $0 == "xl/sharedStrings.xml" }.first.map(SharedStringsXML.read) ?? []
+        return SheetXML.read(sheet, shared: shared)
     }
 
     /// The workbook's first sheet, through its relationship: workbook.xml names it by id, the relationships file
@@ -131,12 +135,16 @@ enum XLSX {
         return target.hasPrefix("/") ? String(target.dropFirst()) : "xl/" + target
     }
 
+    /// The most columns a sheet has; a reference past it is a broken file's, and its row would be filled up to there.
+    private static let columnLimit = 16_384
+
     /// "BC" of "BC12" as a zero-based column: A is 0, Z is 25, AA is 26.
     static func column(_ reference: String) -> Int? {
         var value = 0
         for scalar in reference.unicodeScalars {
             guard scalar.value >= 65, scalar.value <= 90 else { return value > 0 ? value - 1 : nil }
             value = value * 26 + Int(scalar.value) - 64
+            guard value <= columnLimit else { return nil }
         }
         return value > 0 ? value - 1 : nil
     }

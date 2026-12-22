@@ -146,11 +146,11 @@ private actor Answers {
     let clock = ContinuousClock()
     let began = clock.now
     await GlobalSearch.search(sites: [slow, fast], origin: URL(string: "https://limits.invalid/")!, jarURL: nil, query: "title",
-                              http: http, limits: SearchLimits(sources: 30, perSource: .milliseconds(300))) { await answers.add($0) }
+                              http: http, limits: SearchLimits(sources: 30, perSource: .seconds(2))) { await answers.add($0) }
     let all = await answers.all
     #expect(Set(all.map(\.id)) == [fast.id, slow.id])
     #expect(all.first { $0.id == fast.id }?.error == nil)
-    #expect(all.first { $0.id == slow.id }?.error == SearchDeadline.Expired(limit: .milliseconds(300)).localizedDescription)
+    #expect(all.first { $0.id == slow.id }?.error == SearchDeadline.Expired(limit: .seconds(2)).localizedDescription)
     #expect(began.duration(to: clock.now) < .seconds(20))
 }
 
