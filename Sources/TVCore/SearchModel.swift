@@ -380,12 +380,13 @@ import Observation
         if retryFailures {
             results.removeAll { failed.contains($0.id) }; completed = results.count + omittedSources.count
             rebuildPayloadBudget()
-            // The total is what already answered plus what this retry will actually ask. Paused
-            // sources the chosen-source restriction leaves out are never asked, and a failed
-            // source that is no longer eligible won't be either; counting them left progress
-            // short of 100% for good, and the answers were never cached for a repeated search.
-            total = completed + sites.count; paused = []
+            paused = []
         }
+        // The total is what already answered plus what this resume will actually ask. A source
+        // removed or no longer eligible while the search was paused, or left out by the
+        // chosen-source restriction, is never asked; counting it left progress short of 100%
+        // for good, and the answers were never cached for a repeated search.
+        total = completed + sites.count
         asking.formUnion(sites.map(\.key))
         run(sites, config: config)
     }
