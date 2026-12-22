@@ -2980,7 +2980,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             guard let controller, !controller.isPictureInPictureActive, controller.canStartPictureInPictureAutomaticallyFromInline,
                   let feed, !feed.hasPicture else { return }
             primed = true
-            feed.willStart()
+            feed.leave(showing: layerView?.playerLayer)
         }
     }
 
