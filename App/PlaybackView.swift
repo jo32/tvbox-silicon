@@ -4137,8 +4137,8 @@ import CoreAudio
         skipSettings = skipScope.map { EpisodeSkipSettings.load(scope: $0, defaults: skipDefaults) } ?? EpisodeSkipSettings()
         #if DEBUG
         // `-qaSkipTimes <intro end>,<outro length>`: skipping on with those times for this video, not saved (#4420).
-        if skipScope != nil, let times = UserDefaults.standard.string(forKey: "qaSkipTimes")?.split(separator: ",").compactMap({ Double($0) }),
-           times.count == 2 {
+        if let times = UserDefaults.standard.string(forKey: "qaSkipTimes")?.split(separator: ",").compactMap({ Double($0) }), times.count == 2 {
+            skipScope = skipScope ?? "qa"
             skipSettings = EpisodeSkipSettings(enabled: true, introEnd: times[0], outroLength: times[1])
         }
         #endif
