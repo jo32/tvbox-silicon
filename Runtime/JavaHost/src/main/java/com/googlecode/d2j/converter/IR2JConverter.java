@@ -295,7 +295,7 @@ public class IR2JConverter implements Opcodes {
                         for (int i = 0; i < arraySize; i++) {
                             asm.visitInsn(DUP);
                             asm.visitLdcInsn(i);
-                            asm.visitLdcInsn(Array.get(arrayData, i));
+                            asm.visitLdcInsn(shortForm(Array.get(arrayData, i)));
                             asm.visitInsn(iastoreOP);
                         }
                         asm.visitInsn(POP);
@@ -720,6 +720,14 @@ public class IR2JConverter implements Opcodes {
         }
     }
 
+    /**
+     * LdcOptimizeAdapter shortens Integers only: a Byte or Short from array data went to the constant pool, up to
+     * three bytes each, and hundreds of small arrays took a method past the JVM's 65535 bytes (pg.jar).
+     */
+    private static Object shortForm(Object value) {
+        return value instanceof Byte || value instanceof Short ? (Object) ((Number) value).intValue() : value;
+    }
+
     private void accept(Value value, MethodVisitor asm) {
 
         switch (value.et) {
@@ -737,7 +745,7 @@ public class IR2JConverter implements Opcodes {
                 } else if (cst.value instanceof String && tooLongForConstant((String) cst.value)) {
                     constLongString(asm, (String) cst.value);
                 } else {
-                    asm.visitLdcInsn(cst.value);
+                    asm.visitLdcInsn(shortForm(cst.value));
                 }
                 break;
             case NEW:
