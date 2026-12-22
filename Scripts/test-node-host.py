@@ -148,6 +148,19 @@ exports.start = async () => {
   server.listen();
 };
 ''')
+    # A bundle that reads its sites from the settings beside it.
+    (job / 'settings').mkdir()
+    (job / 'settings' / 'index.js').write_text('''
+exports.start = async config => {
+  const server = globalThis.catServerFactory(async (req, res) => {
+    for await (const ignored of req) {}
+    try { res.end(JSON.stringify({list: req.url.endsWith('/init') ? [] : config.sites.list})); }
+    catch (error) { res.writeHead(500); res.end(JSON.stringify({message: error.message})); }
+  });
+  server.listen();
+};
+''')
+    (job / 'given.config.js').write_text("exports.default = {sites: {list: [{vod_id: 'a', vod_name: 'Given'}]}};")
     # Bundles that take a second to answer a search, with a media route that streams for two seconds. The host runs with
     # YINGXIA_NODE_WORKERS=2: only two bundles' workers run at a time (#2956).
     for name in ('slow1', 'slow2', 'slow3'):
@@ -214,6 +227,15 @@ exports.start = async () => {
                 time.sleep(.3)
             assert process.poll() is None, (job / 'host.log').read_text()
             assert f"CATPAW_WORKER_EXIT {job / 'noisy' / 'index.js'}" not in (job / 'host.log').read_text(), (job / 'host.log').read_text()
+            # Settings that couldn't be had fail the bundle's calls, and its next call starts it again with those the app
+            # has by then, instead of failing until the app quits.
+            def settings(path):
+                return send(dict(bundle=str(job / 'settings' / 'index.js'), api='http://127.0.0.1:1/index.js', settings=path,
+                                 profile=str(job / 'profile'), params={'catPawOpen': '/spider/site/3', 'wd': 'test'}))
+            envelope = settings('')
+            assert "reading 'list'" in envelope.get('error', ''), envelope
+            envelope = settings(str(job / 'given.config.js'))
+            assert json.loads(envelope.get('result', '{}')).get('list') == [{'vod_id': 'a', 'vod_name': 'Given'}], envelope
             # A media proxy address the drive refused restarts the bundle behind it, once it has run long enough: its next call
             # starts it afresh, without what it kept. A younger bundle, or an address of no bundle, is left alone.
             def links():

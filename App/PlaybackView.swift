@@ -4298,6 +4298,8 @@ extension PlaybackSession {
             if !Task.isCancelled { Diagnostics.shared.failure("player", "plugin proxy source=\(channel.historyContext?.sourceKey ?? "-")", error) }
             throw error
         }
+        // An episode opened again after the app was suspended still has the port its bundle listened on before (#485).
+        address = await CatPawOpen.recoverProxy(address)
         var prepared = Prepared(url: address)
         // A file from Cloud Files streams from its drive.
         if CloudFiles.isFile(address) {

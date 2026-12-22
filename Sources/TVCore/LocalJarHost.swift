@@ -121,6 +121,11 @@ public actor LocalJarHost {
                     // The starting call's sign-ins, for a spider that reads them in init().
                     else { input["drives"] = DriveAccess.call?.values ?? [:] }
                     if sealed { input["scriptEphemeral"] = true }
+                    if catPawOpen != nil, let settings = await PluginDownloads.shared.settings(beside: jarURL, http: http) {
+                        let file = job.appendingPathComponent("index.config.js")
+                        try settings.write(to: file)
+                        input["settings"] = file.path
+                    }
                     // Cloudflare's check: the app fetches for the spider once a site shows it (CloudflareRelay).
                     if runtime == .python, case .object(let relay) = await CloudflareRelay.shared.settings(),
                        let port = relay["port"]?.int, let token = relay["token"]?.string {
