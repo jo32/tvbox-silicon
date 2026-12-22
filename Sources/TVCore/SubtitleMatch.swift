@@ -27,7 +27,7 @@ public enum SubtitleMatch {
     /// Season and episode a file or title names: `S01E02`, `1x02`, `EP02`, `第2集`, `[02]` or ` - 02 `.
     /// A season-less name counts as season 1.
     public static func episode(_ name: String) -> Episode? {
-        let text = stripExtension(name)
+        let text = stripExtension(driveFile(name).file)
         if let match = text.firstMatch(of: /(?i)s(\d{1,2})[ ._-]?e(\d{1,4})/) { return Episode(Int(match.1), Int(match.2)) }
         if let match = text.firstMatch(of: /(?i)(?:^|[^0-9a-z])(\d{1,2})x(\d{2,3})(?![0-9])/) { return Episode(Int(match.1), Int(match.2)) }
         if let match = text.firstMatch(of: /(?i)(?:^|[^0-9a-z])(?:ep|e)[ ._-]?(\d{1,4})(?![0-9])/) { return Episode(1, Int(match.1)) }
@@ -38,6 +38,14 @@ public enum SubtitleMatch {
         if let match = text.firstMatch(of: /(?:^|[\[\s._\-【])(\d{2,3})(?:v\d)?(?:[\]\s._\-】]|$)/), let number = Int(match.1),
            ![264, 265, 480, 576, 720].contains(number), !text.contains("\(number)p") { return Episode(1, number) }
         return nil
+    }
+
+    /// A drive source's episode name as its file and its folder's note: `[4.8GB]04.mkv【01 第一季 全8集】` is `04.mkv` and
+    /// `01 第一季 全8集`. The note's number belongs to the folder: read as the episode, every file in it was episode 1 (#8637).
+    static func driveFile(_ name: String) -> (file: String, note: String?) {
+        let file = name.replacing(/(?i)^\s*[\[【]\s*\d+(?:\.\d+)?\s*[gmkt]b?\s*[\]】]\s*/, with: "")
+        guard let match = file.firstMatch(of: /(?i)^(.*?\.(?:mkv|mp4|m4v|mov|avi|ts|m2ts|flv|rmvb|webm|wmv))\s*【(.*)$/) else { return (file, nil) }
+        return (String(match.1), String(match.2))
     }
 
     public struct Episode: Hashable, Sendable {
