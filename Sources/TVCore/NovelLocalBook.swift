@@ -218,9 +218,28 @@ public enum NovelLocalBook {
         }
         flush()
         guard !chapters.isEmpty else { throw Failure.noText }
+        chapters = chapters.flatMap(split)
         let meta = metadata(from: text, fallbackTitle: name)
         // Titles from the book's own heading beat the file name; the author line is kept as metadata only.
         return ParsedBook(format: .txt, title: meta.title, author: meta.author, chapters: chapters)
+    }
+
+    /// The most text one TXT chapter keeps, in UTF-16 units; a long web novel chapter has about 10,000.
+    static let chapterLength = 40_000
+
+    /// A chapter of a book without chapter lines is the whole file: laying it out froze the reader (#8735). Such a
+    /// chapter is cut between paragraphs, its parts numbered.
+    static func split(_ chapter: Chapter) -> [Chapter] {
+        var parts: [[String]] = [[]], length = 0
+        for paragraph in chapter.paragraphs {
+            let count = paragraph.utf16.count
+            if length > 0, length + count > chapterLength { parts.append([]); length = 0 }
+            parts[parts.count - 1].append(paragraph); length += count
+        }
+        guard parts.count > 1 else { return [chapter] }
+        return parts.enumerated().map { index, paragraphs in
+            Chapter(title: index == 0 ? chapter.title : "\(chapter.title) (\(index + 1))", paragraphs: paragraphs)
+        }
     }
 
     static let metadataPrefixes = ["书名：", "书名:", "作者：", "作者:"]

@@ -426,7 +426,7 @@ struct NovelDetailView: View {
         .background { MangaPageBackground(image: heroCover) }
         .environment(\.colorScheme, .dark)
         .navigationTitle(macPastHero ? ContentText.display(current.name) : "")
-        .artUnderToolbar()
+        .artUnderToolbar(titled: macPastHero)
         .animation(.smooth(duration: 0.3), value: chapters.isEmpty)
     }
 

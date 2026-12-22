@@ -4857,3 +4857,4 @@
 "Importing %lld songs." = "正在导入 %lld 首歌曲。";
 "Use This File" = "使用此文件";
 "Don't Use" = "不使用";
+"The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 条会显示处理进度，较早的打开后再查看。";

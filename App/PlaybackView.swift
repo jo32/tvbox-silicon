@@ -3706,12 +3706,13 @@ import CoreAudio
                 } else { self.onPlaybackEnded?() }
             }
         }
-        timeObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
-            let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
-            let paused = player.timeControlStatus == .paused
-            let playing = player.timeControlStatus == .playing
+        timeObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in
                 guard let self, self.generation == activeGeneration, self.item === item, self.player.currentItem === item else { return }
+                // The status now, not when it was announced: two changes close together may get here out of order, and a
+                // "waiting" handled last stayed up over the next episode while it played (#8732).
+                let status = self.player.timeControlStatus
+                let waiting = status == .waitingToPlayAtSpecifiedRate, paused = status == .paused, playing = status == .playing
                 self.noteLivePlay(playing ? .playing : .notPlaying)
                 if playing { self.confirmRadioIfPlaying() }
                 if playing || waiting { self.replayReopenPaused = false }
@@ -3796,6 +3797,8 @@ import CoreAudio
         let origin = channel.url.host()
         // Once the queue has moved on, `queueMoved` is about to take over the next episode.
         guard let item, player.currentItem === item else { return true }
+        // A change missed while the queue moved to the next episode: its words must not stay over a playing picture.
+        if buffering, player.timeControlStatus == .playing { buffering = false }
         restorePositionIfNeeded(item)
         if pendingResume == nil, !restoringPosition { markClock() }
         let time = player.currentTime().seconds

@@ -98,10 +98,11 @@ import Testing
 
     Feedback.markSeen(191, replies: 2, defaults: defaults)
     #expect(Feedback.sent(defaults: defaults).map(\.seen) == [0, 2])
-    // Kept to the newest few.
-    for number in 1...30 { Feedback.remember(try issue(number), message: "x", kind: .other, defaults: defaults) }
+    // Kept to the newest `sentLimit` (#7173: no longer only 20).
+    for number in 1...(Feedback.sentLimit + 10) { Feedback.remember(try issue(number), message: "x", kind: .other, defaults: defaults) }
     #expect(Feedback.sent(defaults: defaults).count == Feedback.sentLimit)
-    #expect(Feedback.sent(defaults: defaults).first?.number == 30)
+    #expect(Feedback.sent(defaults: defaults).first?.number == Feedback.sentLimit + 10)
+    #expect(Feedback.sent(defaults: defaults).last?.number == 11)
 }
 
 @Test func feedbackTitlesLikeTheServer() {

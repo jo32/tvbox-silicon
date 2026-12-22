@@ -296,11 +296,12 @@ extension View {
     /// A page whose artwork runs under the window toolbar: the toolbar draws no backing and, on macOS 26, the scroll
     /// edge is soft, so the art fades under the toolbar instead of stopping at a solid band. `scheme` keeps the detail
     /// toolbar's controls (back button, actions and title) legible over the artwork when the page's appearance differs
-    /// from the window's (e.g. a dark video page in Light Mode, #2292).
-    @ViewBuilder func artUnderToolbar(_ scheme: ColorScheme = .dark) -> some View {
+    /// from the window's (e.g. a dark video page in Light Mode, #2292). `titled`: the toolbar shows the page's title
+    /// now, so the edge is hard and what scrolls under it doesn't show through the title (#8738).
+    @ViewBuilder func artUnderToolbar(_ scheme: ColorScheme = .dark, titled: Bool = false) -> some View {
         let base = background { DetailToolbarAppearance(scheme: scheme) }
         if #available(macOS 26, *) {
-            base.toolbarBackgroundVisibility(.hidden, for: .windowToolbar).scrollEdgeEffectStyle(.soft, for: .top)
+            base.toolbarBackgroundVisibility(.hidden, for: .windowToolbar).scrollEdgeEffectStyle(titled ? .hard : .soft, for: .top)
         } else {
             base.toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
