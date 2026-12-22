@@ -76,7 +76,7 @@ struct FeedReaderView: View {
         }
         .background { Backdrop() }
         .screenTitle(feedTitle)
-        .onAppear { if !article.read { store.setRead(true, article: article) } }
+        .onAppear { if !store.isRead(article) { store.setRead(true, article: article) } }
         .task(id: article.id) {
             let feed = article.feed, id = article.item.id, summary = article.item.summary
             paragraphs = await Task.detached(priority: .userInitiated) {

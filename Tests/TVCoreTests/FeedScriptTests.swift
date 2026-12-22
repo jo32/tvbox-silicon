@@ -32,6 +32,9 @@ export default {
     #expect(FeedScript(Data("export default { home() {}, detail() {} }".utf8), origin: plain) == nil)
     #expect(FeedScript(Data("// @feeds of the site\nconst a = '@feed';".utf8), origin: plain) == nil)
     #expect(FeedScript(Data("<rss><channel/></rss>".utf8), origin: plain) == nil)
+    // A page that shows a feed script, such as the authors' guide on GitHub, isn't one.
+    #expect(FeedScript(Data("\n<!DOCTYPE html><pre>\n# @feed\nimport json\n</pre>".utf8), origin: plain) == nil)
+    #expect(FeedScript(Data("# Feed scripts\n\n```python\n# @feed\nimport json\n```".utf8), origin: plain) == nil)
 }
 
 /// A private script is opened to find the mark.
