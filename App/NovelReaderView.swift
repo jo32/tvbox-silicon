@@ -718,6 +718,8 @@ struct NovelReaderView: View {
     @State private var pressStarted = false
     @State private var chrome = true
     @State private var panel: Panel?
+    /// The reader's size, used only to locate the trailing and bottom edges for back gestures.
+    @State private var readerSize: CGSize = .zero
     @State private var showContents = false
     @State private var showsSources = false
     @State private var showDownload = false
@@ -763,7 +765,7 @@ struct NovelReaderView: View {
     #endif
     private let start: NovelReading
 
-    enum Panel { case text, theme, listen }
+    enum Panel { case gestures, text, theme, listen }
 
     init(reading: NovelReading) {
         start = reading
@@ -819,6 +821,13 @@ struct NovelReaderView: View {
             if chrome { controls.transition(.opacity) }
         }
         .foregroundStyle(colors.text)
+        #if !os(tvOS)
+        // Back gestures observe drags alongside the page's own gestures, so swipes still turn pages and vertical
+        // drags still scroll. A back fires only for a drag starting in an edge and travelling along that edge's
+        // axis. Both are off by default; the edge bounds need the reader's measured size.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { readerSize = $0 }
+        .simultaneousGesture(backGesture(in: readerSize))
+        #endif
         .environment(\.colorScheme, dark ? .dark : .light)
         .task(id: "\(model.autoAdvance)-\(store.autoAdvancePagesPerMinute)-\(store.pageTurn)") {
             await readAutomatically()
@@ -1177,6 +1186,9 @@ struct NovelReaderView: View {
         DragGesture(minimumDistance: 14)
             .onChanged { value in
                 guard !turning, let place = model.place, let key = pageKey else { return }
+                // Only a drag that already qualifies as a back yields the page turn. A reverse swipe from the
+                // same edge still turns the page, and a short edge drag still gives the normal page preview.
+                if backGestureClaims(value) { return }
                 let dx = value.translation.width
                 // Past the book's ends, or before the next chapter arrives, the page only gives a little.
                 let open = model.step(from: place, forward: dx < 0, key: key) != nil
@@ -1184,11 +1196,47 @@ struct NovelReaderView: View {
             }
             .onEnded { value in
                 guard !turning else { return }
+                if backGestureClaims(value) { return }
                 let travel = value.predictedEndTranslation.width
                 if travel < -width * 0.3 { turn(forward: true) }
                 else if travel > width * 0.3 { turn(forward: false) }
                 else { withAnimation(.smooth(duration: 0.25)) { drag = 0 } }
             }
+    }
+    #endif
+
+    // MARK: Back gestures
+
+    /// Observes drags alongside the page's own gestures. A back fires only when the drag *starts* inside an edge
+    /// and travels far enough along that edge's axis, so no two gestures claim the same drag. Both are off by default.
+    #if !os(tvOS)
+    private func backGesture(in size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: NovelBackGesture.edgeWidth)
+            .onEnded { value in
+                guard store.swipeBack || store.swipeUpBack,
+                      panel == nil, !showContents, !showsSources, !showDownload else { return }
+                let start = value.startLocation, travel = value.translation
+                if store.swipeBack, NovelBackGesture.inLeadingEdge(start), NovelBackGesture.isSwipeBack(travel) {
+                    close()
+                } else if store.swipeBack, NovelBackGesture.inTrailingEdge(start, in: size),
+                          NovelBackGesture.isSwipeBackFromTrailing(travel) {
+                    close()
+                } else if store.swipeUpBack, NovelBackGesture.inBottomEdge(start, in: size),
+                          NovelBackGesture.isSwipeUpBack(travel) {
+                    close()
+                }
+            }
+    }
+
+    /// Whether a horizontal page-turn drag belongs to the side back gesture instead. Checking both the edge and
+    /// the direction lets a reverse swipe from the same edge keep turning a page.
+    private func backGestureClaims(_ value: DragGesture.Value) -> Bool {
+        guard store.swipeBack, panel == nil, !showContents, !showsSources, !showDownload else { return false }
+        if NovelBackGesture.inLeadingEdge(value.startLocation), NovelBackGesture.isSwipeBack(value.translation) {
+            return true
+        }
+        return NovelBackGesture.inTrailingEdge(value.startLocation, in: CGSize(width: width, height: readerSize.height))
+            && NovelBackGesture.isSwipeBackFromTrailing(value.translation)
     }
     #endif
 
@@ -1588,6 +1636,9 @@ struct NovelReaderView: View {
     private var bottomPanel: some View {
         VStack(spacing: 16) {
             switch panel {
+            #if !os(tvOS)
+            case .gestures: gestureSettings
+            #endif
             case .text: textSettings
             case .theme:
                 // The theme options (two swatch grids, colour rows and the background picker) are far taller
@@ -1607,6 +1658,9 @@ struct NovelReaderView: View {
             chapterRow
             HStack(spacing: tabSpacing) {
                 NovelReaderSpeedControl()
+                #if !os(tvOS)
+                tab("gestures", L10n.text("Back Gestures"), "arrow.left.and.right", selected: panel == .gestures) { toggle(.gestures) }
+                #endif
                 tab("contents", L10n.text("Contents"), "list.bullet", selected: false) { showContents = true }
                 tab("text", L10n.text("Text"), "Aa", selected: panel == .text) { toggle(.text) }
                 tab("theme", L10n.text("Theme"), "paintpalette", selected: panel == .theme) { toggle(.theme) }
@@ -1630,6 +1684,32 @@ struct NovelReaderView: View {
         .padding(.horizontal, 12).padding(.bottom, 6)
         .animation(.smooth(duration: 0.25), value: panel)
     }
+
+    #if !os(tvOS)
+    private var gestureSettings: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(isOn: $store.swipeBack) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(L10n.text("Swipe from Side Edges to Go Back"), systemImage: "arrow.left.and.right")
+                    Text(L10n.text("Drag inward from either side edge to leave the book."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .tint(.green)
+            Toggle(isOn: $store.swipeUpBack) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(L10n.text("Swipe Up from Bottom Edge to Go Back"), systemImage: "arrow.up.to.line")
+                    Text(L10n.text("Drag up from the bottom edge to leave the book."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .tint(.green)
+            Text(L10n.text("Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12)
+    }
+    #endif
 
     #if os(tvOS)
     private let panelWidth: CGFloat = 1100

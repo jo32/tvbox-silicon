@@ -2201,6 +2201,12 @@
 "Add to Bookshelf" = "책장에 추가";
 "Added a Legado book source list (%lld sources). Search and read in Novels." = "Legado 책 소스 목록(소스 %lld개)을 추가했습니다. ‘소설’에서 검색하고 읽을 수 있습니다.";
 "Book Sources" = "책 소스";
+"Back Gestures" = "뒤로 가기 제스처";
+"Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "화면 가장자리에서 드래그하세요. 본문 영역의 가로 스와이프는 페이지 넘김, 세로 드래그는 스크롤로 유지됩니다.";
+"Swipe from Side Edges to Go Back" = "양쪽 가장자리에서 스와이프하여 뒤로";
+"Drag inward from either side edge to leave the book." = "왼쪽 가장자리에서 오른쪽으로, 또는 오른쪽 가장자리에서 왼쪽으로 드래그하면 책을 닫습니다.";
+"Swipe Up from Bottom Edge to Go Back" = "아래쪽 가장자리에서 위로 스와이프하여 뒤로";
+"Drag up from the bottom edge to leave the book." = "아래쪽 가장자리에서 위로 드래그하면 책을 닫습니다.";
 "Book sources are Legado (阅读) sources. Add a list as a subscription in Settings › Subscriptions. Each source reads a website; the website's content is its own." = "책 소스는 Legado(阅读) 소스입니다. ‘설정 › 구독’에서 목록을 구독으로 추가하세요. 각 소스는 웹사이트를 읽어 오며, 콘텐츠는 해당 웹사이트에 속합니다.";
 "Bookshelf" = "책장";
 "Browse Books" = "책 둘러보기";
