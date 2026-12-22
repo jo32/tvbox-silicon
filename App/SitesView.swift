@@ -4884,7 +4884,7 @@ struct VideoDetailView: View {
         // The episode playing, else the one watched last, so it reads as the current one in the grid (#2572).
         // As in watchedFlag: watchChannel only exists off tvOS, and only iOS reads it here.
         #if os(iOS)
-        let currentID = (watchChannel?.historyContext ?? watchHistory?.context)?.episode(in: items)?.id
+        let currentID = (playingHere ?? watchHistory?.context)?.episode(in: items)?.id
         #else
         let currentID = watchHistory?.context.episode(in: items)?.id
         #endif
@@ -5006,7 +5006,7 @@ struct VideoDetailView: View {
                         let playback = store.subscription.map { client.applying($0) } ?? client
                         let resolved = try await playback.resolvePlayback(plan, choice: choice)
                         try Task.checkCancellation()
-                        store.playing = store.catalogChannel(resolved, video: owner, episode: episode, client: playback, resumePosition: resume)
+                        startPlaying(store.catalogChannel(resolved, video: owner, episode: episode, client: playback, resumePosition: resume))
                     } catch {
                         if error is CancellationError { throw error }
                         // That quality no longer plays: forget it and ask which to use instead.
@@ -5020,7 +5020,7 @@ struct VideoDetailView: View {
                 let playback = store.subscription.map { client.applying($0) } ?? client
                 let resolved = try await playback.resolvePlayback(plan, choice: plan.choices[0])
                 try Task.checkCancellation()
-                store.playing = store.catalogChannel(resolved, video: owner, episode: episode, client: playback, resumePosition: resume)
+                startPlaying(store.catalogChannel(resolved, video: owner, episode: episode, client: playback, resumePosition: resume))
             }
         } catch { fail(episode, error); return }
         // It plays (or a quality is being chosen, whose resolve settles it): no sign-in is owed any more.
@@ -5042,11 +5042,18 @@ struct VideoDetailView: View {
             let playback = store.subscription.map { client.applying($0) } ?? client
             let resolved = try await playback.resolvePlayback(plan, choice: choice)
             try Task.checkCancellation()
-            store.playing = store.catalogChannel(resolved, video: pendingVideo ?? currentVideo(), episode: episode, client: playback,
-                                                 resumePosition: pendingVideo == nil ? resumePosition(for: episode) : nil)
+            startPlaying(store.catalogChannel(resolved, video: pendingVideo ?? currentVideo(), episode: episode, client: playback,
+                                              resumePosition: pendingVideo == nil ? resumePosition(for: episode) : nil))
             RememberedQuality.remember(choice.name, for: client.site.key)
             offeredSignIn = nil
         } catch { fail(episode, error) }
+    }
+    /// Another season's episode plays at the top of this page too, as this page's own do.
+    private func startPlaying(_ channel: Channel) {
+        if let scope = channel.historyContext?.id, !watchScopes.contains(scope), let page = watchScopes.first {
+            store.keepInWatchPage(channel, of: page)
+        }
+        store.playing = channel
     }
     /// An episode picked from the merged seasons list plays as this page's own do, under its season's title;
     /// this season's own episodes keep this page's resume and cache.
@@ -5155,7 +5162,7 @@ struct VideoDetailView: View {
     /// The episodes' watched marks (#7263): worked out once per list, from the one history entry and the episode playing.
     private func watchMarks(_ items: [Episode]) -> EpisodeWatchMarks {
         #if os(iOS)
-        EpisodeWatchMarks(entry: watchHistory, in: items, playing: watchChannel?.historyContext)
+        EpisodeWatchMarks(entry: watchHistory, in: items, playing: playingHere)
         #else
         EpisodeWatchMarks(entry: watchHistory, in: items)
         #endif
@@ -5173,7 +5180,7 @@ struct VideoDetailView: View {
     private var watchedFlag: String? {
         guard let episodes = detail?.episodes else { return nil }
         #if os(iOS)
-        let context = watchChannel?.historyContext ?? watchHistory?.context
+        let context = playingHere ?? watchHistory?.context
         #else
         let context = watchHistory?.context
         #endif
@@ -5495,10 +5502,17 @@ extension VideoDetailView {
             return watchScopes.contains(scope) || watchScopes.contains(store.switchedSourceScopes[scope] ?? "") ? channel : nil
         }
     }
+    /// What plays here when it is one of the page's own episodes, or this title's on another source. Another season
+    /// picked in the player plays here too, but its episodes share this season's names and aren't in this list.
+    private var playingHere: PlaybackHistoryContext? {
+        guard let context = watchChannel?.historyContext,
+              watchScopes.contains(context.id) || context.sourceKey != client.site.sourceKey else { return nil }
+        return context
+    }
     /// The episode playing, else the one watched last: marked in the list, which scrolls to it.
     private var currentEpisodeID: Episode.ID? {
         guard let episodes = detail?.episodes else { return nil }
-        return (watchChannel?.historyContext ?? watchHistory?.context)?.episode(in: episodes)?.id
+        return (playingHere ?? watchHistory?.context)?.episode(in: episodes)?.id
     }
 
     /// As in Bilibili's 选集: one row of episodes that scrolls sideways to the one playing, and All for the full list.
@@ -5701,7 +5715,7 @@ extension VideoDetailView {
         if flags.count > 1 {
             SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: activeFlag) { flag in
                 selectedFlag = flag; episodePage = nil
-                guard watchChannel != nil, let episodes = detail?.episodes else { return }
+                guard playingHere != nil, let episodes = detail?.episodes else { return }
                 let playing = episodes.first { $0.id == currentEpisodeID }
                 // Seasons are not mirror lines: switching seasons restarts at the first episode (#5715).
                 // `activeFlag` already follows `selectedFlag` here, so the current line comes from the playing episode.
@@ -5713,7 +5727,7 @@ extension VideoDetailView {
                 // The same episode on the new line, by the same rules automatic line fallback uses (#2560):
                 // exact name, else episode number (drive files name episodes by file), else a single-episode
                 // film — so switching lines keeps the episode instead of restarting at the first one (#3651, #3517).
-                let same = (watchChannel?.historyContext ?? watchHistory?.context)
+                let same = (playingHere ?? watchHistory?.context)
                     .flatMap { EpisodePlaylist(episodes).alternates(for: $0).first { $0.flag == flag } }
                     ?? episodes.first { $0.flag == flag && $0.name == playing?.name }
                     ?? episodes.first { $0.flag == flag }
@@ -5777,7 +5791,7 @@ extension VideoDetailView {
         return DiscoverButton {
             chosen?()
             // The episode already playing keeps playing.
-            guard !(current && watchChannel != nil) else { return }
+            guard !(current && playingHere != nil) else { return }
             startRequest { await play(episode) }
         } label: {
             if card {

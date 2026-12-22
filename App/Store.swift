@@ -2794,7 +2794,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                     resolved = await self.precached(try await client.playback(episode))
                 }
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
-                self.playing = self.catalogChannel(resolved, video: video, episode: episode, client: client, resumePosition: resume)
+                let next = self.catalogChannel(resolved, video: video, episode: episode, client: client, resumePosition: resume)
+                if !sameTitle, let scope = channel.historyContext?.id { self.keepInWatchPage(next, of: scope) }
+                self.playing = next
             } catch {
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 Diagnostics.shared.failure("catalog", "episode \(client.reportContext) flag=\(episode.flag)", error)
@@ -2823,8 +2825,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 Diagnostics.shared.record(.info, "catalog", "episode \(client.reportContext) recovered"
                                           + (recovered.episode.flag == episode.flag ? " on its line" : " on another line"))
                 // The fresh details go on to the player, so its later Next/Previous use the new list.
-                self.playing = self.catalogChannel(recovered.played, video: recovered.video, episode: recovered.episode,
-                                                   client: client, resumePosition: resume)
+                let next = self.catalogChannel(recovered.played, video: recovered.video, episode: recovered.episode,
+                                               client: client, resumePosition: resume)
+                if !sameTitle, let scope = channel.historyContext?.id { self.keepInWatchPage(next, of: scope) }
+                self.playing = next
             }
         }
     }
@@ -2833,7 +2837,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private(set) var switchingSource: String?
     var sourceSwitchError: String?
     @ObservationIgnored private var sourceSwitchTask: Task<Void, Never>?
-    /// A title switched to another source from an iPhone watch page: its scope (`historyContext.id`) → the page's, so the
+    /// A title switched to another source or season from an iPhone watch page: its scope (`historyContext.id`) → the page's, so the
     /// page's own player goes on showing it rather than the full-screen one (#3981).
     @ObservationIgnored private(set) var switchedSourceScopes: [String: String] = [:]
 
@@ -2866,13 +2870,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 PlaybackSession.current?.saveHistory()
                 let next = self.catalogChannel(resolved, video: video, episode: episode, client: client,
                                                resumePosition: sameNumber ? resumeAt : nil)
-                if let scope = next.historyContext?.id {
-                    let page = self.switchedSourceScopes[context.id] ?? context.id
-                    if self.watchPageScopes.contains(page) || self.watchPageScopes.contains(context.id) {
-                        self.switchedSourceScopes[scope] = page
-                        self.watchPageScopes.insert(scope)
-                    }
-                }
+                self.keepInWatchPage(next, of: context.id)
                 Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
                 self.playing = next
             } catch {
@@ -2881,6 +2879,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 self.sourceSwitchError = ErrorPresentation.reason(for: error)
             }
         }
+    }
+
+    /// `next`, another source's copy or another season of the title playing as `scope`, goes on in that title's iPhone
+    /// watch page. Without this the page let go of its player in Full Screen while the player's own sheet still held the
+    /// screen sideways: the sound played on without its picture, and the app stayed in landscape (#8724).
+    func keepInWatchPage(_ next: Channel, of scope: String) {
+        guard let nextScope = next.historyContext?.id else { return }
+        let page = switchedSourceScopes[scope] ?? scope
+        guard watchPageScopes.contains(page) || watchPageScopes.contains(scope) else { return }
+        switchedSourceScopes[nextScope] = page
+        watchPageScopes.insert(nextScope)
     }
 
     func cancelSourceSwitch() {
