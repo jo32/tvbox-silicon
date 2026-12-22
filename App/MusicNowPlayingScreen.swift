@@ -21,6 +21,7 @@ struct MusicNowPlayingScreen: View {
     @State private var tint = Color(white: 0.24)
     @State private var showsChannels = false
     @State private var showsSongInfo = false
+    @State private var showsComments = false
     @State private var showsSkip = false
     @State private var showsLyricsPicker = false
     /// Music Settings › Lyrics, from the song's menu (#4604): the face, size and colours of the lyrics.
@@ -113,6 +114,7 @@ struct MusicNowPlayingScreen: View {
         .task { await MusicAudioSourceQA.open($showsChannels) }
         #endif
         .sheet(isPresented: $showsSongInfo) { MusicSongInfoView() }
+        .sheet(isPresented: $showsComments) { MusicCommentsView() }
         .sheet(isPresented: $showsLyricsPicker) { MusicLyricsPicker() }
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
         .sheet(isPresented: $showsSound) { MusicSoundView() }
@@ -361,6 +363,11 @@ struct MusicNowPlayingScreen: View {
                 FavoriteMenuButton(item: .music(track), name: track.title)
                 Button { showsSongInfo = true } label: {
                     Label(L10n.text("Song Info"), menuIcon: "info.circle")
+                }
+                if !MusicComments.platforms(for: track).isEmpty {
+                    Button { showsComments = true } label: {
+                        Label(L10n.text("Comments"), menuIcon: "text.bubble")
+                    }
                 }
                 MusicPlaylistMenu(tracks: [track])
                 MusicArtistMenu(track: track)
