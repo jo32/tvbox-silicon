@@ -664,6 +664,8 @@ struct NovelCover: View {
 struct NovelPlainCover: View {
     let title: String
     let author: String
+    /// The board alone, for a hero that has the title beside it.
+    var wordless = false
     /// From the title's characters, so a book keeps its colour (hashValue changes every launch).
     private var hue: Double { Double(title.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 3600 } % 360) / 360 }
     var body: some View {
@@ -672,17 +674,28 @@ struct NovelPlainCover: View {
             ZStack(alignment: .topLeading) {
                 LinearGradient(colors: [Color(hue: hue, saturation: 0.35, brightness: 0.42), Color(hue: hue, saturation: 0.45, brightness: 0.26)],
                                startPoint: .topLeading, endPoint: .bottomTrailing)
-                Rectangle().fill(.white.opacity(0.10)).frame(width: max(2, width * 0.035)).padding(.leading, width * 0.07)
-                VStack(alignment: .leading, spacing: width * 0.05) {
-                    Text(ContentText.display(title)).font(.system(size: max(10, width * 0.13), weight: .bold, design: .serif)).lineLimit(4).minimumScaleFactor(0.6)
-                    if !author.isEmpty { Text(ContentText.display(author)).font(.system(size: max(8, width * 0.08))).lineLimit(1).opacity(0.75) }
+                if !wordless {
+                    Rectangle().fill(.white.opacity(0.10)).frame(width: max(2, width * 0.035)).padding(.leading, width * 0.07)
+                    VStack(alignment: .leading, spacing: width * 0.05) {
+                        Text(ContentText.display(title)).font(.system(size: max(10, width * 0.13), weight: .bold, design: .serif)).lineLimit(4).minimumScaleFactor(0.6)
+                        if !author.isEmpty { Text(ContentText.display(author)).font(.system(size: max(8, width * 0.08))).lineLimit(1).opacity(0.75) }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.leading, width * 0.17).padding(.trailing, width * 0.08).padding(.top, width * 0.14)
                 }
-                .foregroundStyle(.white)
-                .padding(.leading, width * 0.17).padding(.trailing, width * 0.08).padding(.top, width * 0.14)
             }
         }
         .accessibilityHidden(true)
     }
+
+    #if os(tvOS)
+    /// Its colours as a picture, for the hero of a page whose book or comic has no cover: an empty hero was a black screen.
+    @MainActor static func board(for title: String) -> CGImage? {
+        let renderer = ImageRenderer(content: NovelPlainCover(title: title, author: "", wordless: true).frame(width: 600, height: 800))
+        renderer.scale = 1
+        return renderer.cgImage
+    }
+    #endif
 }
 
 /// A cover with its title and a detail line under it, for shelves and grids.
@@ -710,11 +723,7 @@ struct NovelCard: View {
             Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit)
                 .overlay { NovelCover(book: book) }
                 .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
-            VStack(spacing: 0) {
-                Text(ContentText.display(book.name)).font(.system(size: 26))
-                Text(detail.isEmpty ? " " : ContentText.display(detail)).font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.5))
-            }
-            .lineLimit(1).cardCaption()
+            TVCoverCaption(title: ContentText.display(book.name), detail: ContentText.display(detail))
         }
         .accessibilityElement(children: .combine)
         #else

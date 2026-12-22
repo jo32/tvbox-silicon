@@ -2999,6 +2999,7 @@
 "Change the script “%@”?" = "スクリプト「%@」を変更しますか？";
 
 "Press Again to Clear" = "もう一度押すと消去";
+"Press Again to Remove" = "もう一度押すと削除";
 "Couldn’t play “%@”." = "「%@」を再生できませんでした。";
 "Looking in Discover…" = "「見つける」を探しています…";
 "Looked in Discover" = "「見つける」を探しました";

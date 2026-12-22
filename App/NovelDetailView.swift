@@ -50,7 +50,7 @@ struct NovelDetailView: View {
     var body: some View {
         page
             .task(id: book.id) { await load() }
-            .task(id: current.cover) { await loadHeroCover() }
+            .task(id: heroCoverKey) { await loadHeroCover() }
             // What the search found on other sources stays the book's Change Source list, here and in the reader (#6703).
             .onAppear { store.keepAlternatives(alternatives, for: book) }
             // The reader changed the source (#1450): the page follows, so Continue opens the copy the place belongs to.
@@ -89,10 +89,20 @@ struct NovelDetailView: View {
         }
     }
 
+    #if os(tvOS)
+    /// Once more when the details are in, which is when a book is known to have no cover.
+    private var heroCoverKey: String { current.cover + (details == nil ? "" : "|") }
+    #else
+    private var heroCoverKey: String { current.cover }
+    #endif
+
     private func loadHeroCover() async {
-        guard let request = current.coverRequest,
-              let image = await PosterPalette.image(request.url, headers: request.headers),
-              !Task.isCancelled else { return }
+        var found: CGImage?
+        if let request = current.coverRequest { found = await PosterPalette.image(request.url, headers: request.headers) }
+        #if os(tvOS)
+        if found == nil, details != nil, !Task.isCancelled { found = NovelPlainCover.board(for: current.name) }
+        #endif
+        guard let image = found, !Task.isCancelled else { return }
         withAnimation(.easeInOut(duration: 0.4)) { heroCover = image }
     }
 
@@ -471,7 +481,7 @@ struct NovelDetailView: View {
                 .padding(.horizontal, 80).padding(.bottom, 20)
                 .frame(maxWidth: .infinity, minHeight: 800, alignment: .bottomLeading)
                 // Up past the screen's top edge; its foot ends black, as the page under it.
-                .background { NovelHeroBackdrop(image: heroCover).padding(.top, -300).padding(.horizontal, -100) }
+                .background { NovelHeroBackdrop(image: heroCover, above: 240).padding(.top, -300).padding(.horizontal, -100) }
                 .foregroundStyle(.white)
                 VStack(alignment: .leading, spacing: 20) {
                     status
@@ -495,26 +505,32 @@ struct NovelDetailView: View {
         let shelved = entry != nil
         return VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 20) {
-                Button(action: readOn) { Label(readTitle, systemImage: readSymbol).lineLimit(1).padding(.horizontal, 10) }
+                Button(action: readOn) {
+                    SteadyLabel(title: readTitle, symbol: readSymbol, options: [(readTitle, readSymbol), (L10n.text("Continue"), readSymbol)]).padding(.horizontal, 10)
+                }
                     .controlButton(prominent: true)
                     .disabled(chapters.isEmpty)
                     .accessibilityIdentifier("novel.read")
                 Button { toggleShelf() } label: {
-                    Label(shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"), systemImage: shelved ? "books.vertical.fill" : "plus").lineLimit(1)
+                    SteadyLabel(title: shelved ? L10n.text("On Bookshelf") : L10n.text("Add to Bookshelf"), symbol: shelved ? "books.vertical.fill" : "plus",
+                                options: [(L10n.text("On Bookshelf"), "books.vertical.fill"), (L10n.text("Add to Bookshelf"), "plus")])
                 }
                 .controlButton()
-                if entry?.started == true, !chapters.isEmpty {
-                    Button { read(at: readable.first?.index ?? 0, position: 0) } label: { Label(L10n.text("Start Over"), systemImage: "arrow.counterclockwise") }
-                        .controlButton()
-                }
                 RouteLink { NovelSourcePicker(book: current, alternatives: alternatives) { switchTo($0) } } label: {
                     Label(store.name(of: book.sourceKey), systemImage: "arrow.left.arrow.right").lineLimit(1)
                 }
                 .controlButton()
                 .accessibilityHint(L10n.text("Change Source"))
                 .accessibilityIdentifier("novel.source")
+                // Last: it comes and goes with the reading place, and must not move the others.
+                if entry?.started == true, !chapters.isEmpty {
+                    Button { read(at: readable.first?.index ?? 0, position: 0) } label: { Label(L10n.text("Start Over"), systemImage: "arrow.counterclockwise") }
+                        .controlButton()
+                }
             }
-            if let progressText { Text(progressText).font(.caption).opacity(0.6).lineLimit(1).padding(.leading, 8) }
+            // Its line is kept when there is no place yet, so the buttons above stay where they are.
+            Text(progressText ?? " ").font(.system(size: 25)).opacity(0.7).lineLimit(1).padding(.leading, 8)
+                .accessibilityHidden(progressText == nil)
         }
         .tvFocusSection()
     }
@@ -749,6 +765,8 @@ enum NovelBookNameMatch {
 /// trailing corner fading into the blur, darker toward the text at the leading edge and the foot.
 struct NovelHeroBackdrop: View {
     let image: CGImage?
+    /// How much of the backdrop lies above the screen (Apple TV): the cover starts under it, so its top shows.
+    var above: CGFloat = 0
     var body: some View {
         // Black at exactly the hero's size, the pictures over it: a filled picture as the base grew the backdrop past
         // the hero (a background is centred on its view), over the chapters below.
@@ -765,7 +783,7 @@ struct NovelHeroBackdrop: View {
                     GeometryReader { proxy in
                         // Its own size, so the fades run across the picture and not a wider box around it.
                         let aspect = CGFloat(image.width) / CGFloat(max(1, image.height))
-                        let height = min(proxy.size.height * 0.9, proxy.size.width * 0.5 / aspect)
+                        let height = min((proxy.size.height - above) * (above > 0 ? 1 : 0.9), proxy.size.width * 0.5 / aspect)
                         Image(decorative: image, scale: 1).resizable()
                             .frame(width: height * aspect, height: height)
                             .mask {
@@ -776,6 +794,7 @@ struct NovelHeroBackdrop: View {
                                 LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)],
                                                startPoint: .top, endPoint: .bottom)
                             }
+                            .padding(.top, above)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     }
                     .transition(.opacity)

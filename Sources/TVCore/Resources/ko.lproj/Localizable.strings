@@ -2999,6 +2999,7 @@
 "Change the script “%@”?" = "‘%@’ 스크립트를 변경하겠습니까?";
 
 "Press Again to Clear" = "다시 눌러 지우기";
+"Press Again to Remove" = "다시 눌러 제거";
 "Couldn’t play “%@”." = "‘%@’을(를) 재생할 수 없습니다.";
 "Looking in Discover…" = "둘러보기를 살펴보는 중…";
 "Looked in Discover" = "둘러보기를 살펴봄";

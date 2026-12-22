@@ -893,6 +893,8 @@ struct NovelChapterTVGrid: View {
                 .accessibilityAddTraits(newestFirst ? .isSelected : [])
                 Spacer()
             }
+            // In line with the rows' own text, which a row insets by as much.
+            .padding(.leading, 28)
             if blocks > 1 {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 14) {
@@ -902,7 +904,7 @@ struct NovelChapterTVGrid: View {
                                 .accessibilityAddTraits(index == block ? .isSelected : [])
                         }
                     }
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 12).padding(.leading, 28)
                 }
                 .scrollClipDisabled()
                 .scrollIndicators(.hidden)

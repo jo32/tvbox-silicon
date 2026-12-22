@@ -1265,6 +1265,9 @@ struct Chip: View {
     var read = false
     /// Started and stopped partway, such as the episode watched last (#7263): a thin line under the title.
     var progress: Double? = nil
+    /// How many lines a long name may take, and whether it starts at the leading edge (wide chips in columns).
+    var lines = 1
+    var leading = false
     let action: () -> Void
     @Environment(\.stripDrag) private var drag
     #if os(tvOS)
@@ -1281,18 +1284,39 @@ struct Chip: View {
                 if let subtitle {
                     VStack(spacing: 0) { Text(title).lineLimit(1); EpisodeFileDetail(detail: subtitle) }
                 } else {
-                    Text(title).lineLimit(1).opacity(read && !selected ? 0.6 : 1)
+                    Text(title).lineLimit(lines).multilineTextAlignment(leading ? .leading : .center).opacity(read && !selected ? 0.6 : 1)
                 }
                 if let dot { Image(systemName: "circle.fill").font(.system(size: 12)).foregroundStyle(dot) }
-            }.padding(.horizontal, 4).frame(maxWidth: fill ? .infinity : nil)
+            }.padding(.horizontal, 4).frame(maxWidth: fill ? .infinity : nil, alignment: leading ? .leading : .center)
             // In the chip's bottom padding, in its text colour (the accent's text on the selection, black on focus).
             .overlay(alignment: .bottom) { if let progress { EpisodeProgressLine(progress: progress).offset(y: Self.progressDrop) } }
         }.accessibilityAddTraits(selected ? [.isSelected] : [])
         #if os(tvOS)
-        button.buttonStyle(TVChipStyle(selected: selected))
+        // A wide chip grows less, or it would run over the one beside it.
+        button.buttonStyle(TVChipStyle(selected: selected, lift: leading ? 1.025 : 1.06))
         #else
         button.buttonStyle(FilterChipStyle(selected: selected))
         #endif
+    }
+}
+
+/// A button's label that keeps the width of its widest wording, so turning Favorite into Saved never moves the buttons
+/// beside it.
+struct SteadyLabel: View {
+    let title: String
+    let symbol: String
+    /// Every wording and symbol the button can show.
+    let options: [(title: String, symbol: String)]
+    var body: some View {
+        ZStack {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                Label(option.title, systemImage: option.symbol).hidden()
+            }
+            Label(title, systemImage: symbol)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
     }
 }
 

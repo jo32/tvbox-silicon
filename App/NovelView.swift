@@ -628,32 +628,31 @@ struct NovelSearchView: View {
                 #if os(tvOS)
                 scopeChips
                 #endif
-                // What the search matches: the title, or the author (#2974).
-                Picker(L10n.text("Search By"), selection: $store.searchDimension) {
-                    Text(L10n.text("Title")).tag(NovelSearchDimension.title)
-                    Text(L10n.text("Author")).tag(NovelSearchDimension.author)
+                #if os(tvOS)
+                // One line: how to match, and how far the search is at its end. Stacked, they pushed No Results and its
+                // advice below the screen (QA, 12-22).
+                HStack(spacing: 24) {
+                    dimensionPicker
+                    modePicker
+                    Spacer(minLength: 24)
+                    if !submitted.isEmpty { progress }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 320)
+                .frame(minHeight: 66)
                 .padding(.horizontal, Layout.gutter)
-                .accessibilityIdentifier("novel.search.dimension")
-                Picker(L10n.text("Search Mode"), selection: $store.searchMode) {
-                    Text(L10n.text("Fuzzy")).tag(NovelSearchMode.fuzzy)
-                    Text(L10n.text("Exact")).tag(NovelSearchMode.exact)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 320)
-                .padding(.horizontal, Layout.gutter)
-                .accessibilityIdentifier("novel.search.mode")
+                .tvFocusSection()
+                #else
+                dimensionPicker.padding(.horizontal, Layout.gutter)
+                modePicker.padding(.horizontal, Layout.gutter)
+                #endif
                 if submitted.isEmpty {
                     EmptyResults(symbol: "magnifyingglass", title: L10n.text("Search Books"),
                                  message: store.searchSource.map { L10n.text("Searches %@.", $0.name) }
                                     ?? (store.searchGroup == nil ? L10n.text("Searches all %lld switched-on book sources.", store.searchScope.count)
                                     : L10n.text("Searches the %lld switched-on sources in %@.", store.searchScope.count, store.searchGroup ?? "")))
                 } else {
+                    #if !os(tvOS)
                     progress.padding(.horizontal, Layout.gutter)
+                    #endif
                     LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                         ForEach(hits) { hit in
                             NovelBookLink(book: hit.book, alternatives: hit.books, caption: caption(hit))
@@ -732,13 +731,40 @@ struct NovelSearchView: View {
         return ContentText.display(hit.book.author.isEmpty ? sources : hit.book.author + " · " + sources)
     }
 
+    /// What the search matches: the title, or the author (#2974).
+    private var dimensionPicker: some View {
+        Picker(L10n.text("Search By"), selection: $store.searchDimension) {
+            Text(L10n.text("Title")).tag(NovelSearchDimension.title)
+            Text(L10n.text("Author")).tag(NovelSearchDimension.author)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: 320)
+        .accessibilityIdentifier("novel.search.dimension")
+    }
+
+    private var modePicker: some View {
+        Picker(L10n.text("Search Mode"), selection: $store.searchMode) {
+            Text(L10n.text("Fuzzy")).tag(NovelSearchMode.fuzzy)
+            Text(L10n.text("Exact")).tag(NovelSearchMode.exact)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(maxWidth: 320)
+        .accessibilityIdentifier("novel.search.mode")
+    }
+
     @ViewBuilder private var progress: some View {
         if running || failed > 0 {
             HStack(spacing: 10) {
                 if running { ProgressView().appControlSize(.small) }
                 Text(running ? L10n.text("Searched %lld of %lld sources", searched, total)
                              : L10n.text("%lld sources didn't answer", failed))
+                    #if os(tvOS)
+                    .font(.system(size: 25)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    #else
                     .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    #endif
                 if running {
                     Button(L10n.text("Stop")) { stopping = true }
                         #if os(tvOS)

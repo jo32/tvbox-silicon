@@ -739,6 +739,45 @@ struct MangaRankingView: View {
 
 // MARK: - Search
 
+/// A source that failed a search, and why.
+struct MangaSearchMiss: Identifiable {
+    /// The source's key.
+    let id: String
+    let name: String
+    let message: String
+}
+
+#if os(tvOS)
+/// Apple TV: the sources that failed a comic search and why. Each opens its settings, where one that wants an account
+/// signs in.
+private struct MangaSearchMissesView: View {
+    let query: String
+    let misses: [MangaSearchMiss]
+    var body: some View {
+        TVSettingsListPage(symbol: "exclamationmark.triangle", title: L10n.text("%lld sources didn't answer", misses.count), subtitle: "“\(query)”") {
+            TVSettingsColumns {
+                ForEach(misses) { miss in
+                    RouteLink { MangaSourceSettingsView(key: miss.id) } label: {
+                        HStack(spacing: 18) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(ContentText.display(miss.name)).font(.system(size: 29, weight: .medium)).lineLimit(1)
+                                Text(miss.message.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 23)).foregroundStyle(.secondary)
+                                    .lineLimit(2, reservesSpace: true)
+                            }
+                            Spacer(minLength: 16)
+                            Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold)).foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .glassRow()
+                }
+            }
+        }
+    }
+}
+#endif
+
 /// Searches every installed source and shows one combined list. Each card keeps its source name as its caption, so
 /// hits from different sources stay distinguishable; the sources are asked independently, so a slow or failing one
 /// never holds back the others.
@@ -749,7 +788,7 @@ struct MangaSearchView: View {
     @State private var submitted = ""
     @State private var attempt = 0
     @State private var comics: [MangaComic] = []
-    @State private var failures: [(name: String, message: String)] = []
+    @State private var failures: [MangaSearchMiss] = []
     @State private var searched = 0
     @State private var total = 0
     @State private var loading = false
@@ -759,17 +798,29 @@ struct MangaSearchView: View {
     /// whenever its next source happens to answer.
     @State private var running: Task<Void, Never>?
 
+    #if os(tvOS)
+    private let searchSpacing: CGFloat = 36
+    #else
+    private let searchSpacing = Layout.sectionSpacing
+    #endif
     private var searchID: String { "\(submitted)|\(attempt)" }
     private var allFailed: Bool { total > 0 && searched >= total && comics.isEmpty && failures.count == total }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+            VStack(alignment: .leading, spacing: searchSpacing) {
                 #if os(tvOS)
                 let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !typed.isEmpty {
-                    SearchQueryButton(query: typed) { remember(typed); submit() }
-                        .padding(.horizontal, Layout.gutter)
+                    // How the search is going shares the word's line, so the covers come right under it.
+                    HStack(spacing: 20) {
+                        SearchQueryButton(query: typed) { remember(typed); submit() }
+                        Spacer(minLength: 24)
+                        if !submitted.isEmpty, !store.sources.isEmpty { searchState }
+                    }
+                    .frame(minHeight: 66)
+                    .padding(.horizontal, Layout.gutter)
+                    .tvFocusSection()
                 }
                 #endif
                 if submitted.isEmpty {
@@ -783,6 +834,7 @@ struct MangaSearchView: View {
                     EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                  message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                 } else {
+                    #if !os(tvOS)
                     if !failures.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             Label(L10n.text("Search failed"), systemImage: "exclamationmark.triangle")
@@ -793,6 +845,7 @@ struct MangaSearchView: View {
                         .padding(.horizontal, Layout.gutter)
                         .accessibilityIdentifier("manga.search.failures")
                     }
+                    #endif
                     if comics.isEmpty {
                         if loading {
                             VStack(spacing: 10) {
@@ -890,6 +943,26 @@ struct MangaSearchView: View {
         }
     }
 
+    #if os(tvOS)
+    /// At the end of the word's line: how far the search is, then how many sources failed, which opens their reasons. The
+    /// reasons used to stand over the covers under "Search failed", though other sources had answered (QA, 12-22).
+    @ViewBuilder private var searchState: some View {
+        if loading, !comics.isEmpty {
+            HStack(spacing: 14) {
+                ProgressView()
+                Text(L10n.text("Searching %@ of %@ sources", "\(searched)", "\(total)"))
+                    .font(.system(size: 25)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            }
+        } else if !loading, !failures.isEmpty {
+            RouteLink { MangaSearchMissesView(query: submitted, misses: failures) } label: {
+                Label(L10n.text("%lld sources didn't answer", failures.count), systemImage: "exclamationmark.triangle").lineLimit(1)
+            }
+            .glassPill()
+            .accessibilityIdentifier("manga.search.failures")
+        }
+    }
+    #endif
+
     private var history: [String] { SearchHistory.decode(historyData) }
 
     /// Notes a search the viewer asked for (Return, or a past one picked), newest first, once each,
@@ -960,7 +1033,7 @@ struct MangaSearchView: View {
                             comics += fresh
                             continue
                         }
-                    case .failure(let failure): failures.append((source.name, failure.message))
+                    case .failure(let failure): failures.append(MangaSearchMiss(id: source.key, name: source.name, message: failure.message))
                     }
                 }
                 if next < sources.count {

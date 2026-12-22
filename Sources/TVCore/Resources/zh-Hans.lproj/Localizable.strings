@@ -3002,6 +3002,7 @@
 "Change the script “%@”?" = "修改脚本“%@”？";
 
 "Press Again to Clear" = "再按一次以清除";
+"Press Again to Remove" = "再按一次以移除";
 "Couldn’t play “%@”." = "无法播放“%@”。";
 "Looking in Discover…" = "正在查找“发现”…";
 "Looked in Discover" = "查找了“发现”";

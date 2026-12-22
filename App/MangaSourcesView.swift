@@ -276,6 +276,11 @@ struct MangaSourcesView: View {
 /// The sources one list offers, each with Install, Update or Installed.
 struct MangaRepositoryView: View {
     let url: URL
+    #if os(tvOS)
+    /// The installed source whose row was pressed once: the next press removes it.
+    @State private var removing: String?
+    @FocusState private var focusedEntry: String?
+    #endif
     @State private var store = MangaStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var entries: [MangaRepositoryEntry]?
@@ -325,7 +330,8 @@ struct MangaRepositoryView: View {
     }
 
     #if os(tvOS)
-    /// Apple TV: every source as a glass row; selecting one installs or updates it.
+    /// Apple TV: every source as a glass row; selecting one installs or updates it, and an installed one asks for a
+    /// second press before it goes (moving away takes the question back).
     private var tvBody: some View {
         TVSettingsListPage(symbol: "books.vertical", title: MangaSources.title(of: url),
                           subtitle: entries.map { L10n.text("%lld sources", $0.count) }) {
@@ -361,6 +367,7 @@ struct MangaRepositoryView: View {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 300)
             }
         }
+        .onChange(of: focusedEntry) { _, _ in removing = nil }
         .task { if entries == nil { await load() } }
     }
 
@@ -369,17 +376,20 @@ struct MangaRepositoryView: View {
         let update = MangaSources.shared.hasUpdate(entry)
         let working = busy.contains(entry.id)
         let error = errors[entry.id]
-        let status = !entry.installable ? L10n.text("Not Yet Supported")
+        let asks = removing == entry.id && installed && !update
+        let status = !entry.installable ? L10n.text("Not Yet Supported") : asks ? L10n.text("Press Again to Remove")
             : update ? L10n.text("Update") : installed ? L10n.text("Installed") : L10n.text("Install")
-        let symbol = !entry.installable ? "info.circle"
+        let symbol = !entry.installable ? "info.circle" : asks ? "trash"
             : update ? "arrow.triangle.2.circlepath" : installed ? "checkmark" : "arrow.down.circle"
         let detail = error ?? [entry.version, entry.description].filter { !$0.isEmpty }.joined(separator: " · ")
         return Button {
             guard entry.installable, !working else { return }
-            if installed, !update { uninstall(entry) } else { install(entry) }
+            if installed, !update {
+                if removing == entry.id { removing = nil; uninstall(entry) } else { removing = entry.id }
+            } else { install(entry) }
         } label: {
             TVSettingsRowLabel(title: entry.name, detail: detail.isEmpty ? nil : detail, value: working ? nil : status,
-                               warning: error != nil, busy: working) {
+                               warning: error != nil || asks, busy: working) {
                 if !working {
                     Image(systemName: symbol).font(.system(size: 26, weight: .semibold))
                         .foregroundStyle(installed && !update ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
@@ -387,6 +397,7 @@ struct MangaRepositoryView: View {
             }
         }
         .glassRow()
+        .focused($focusedEntry, equals: entry.id)
         .accessibilityValue(status)
     }
     #endif
