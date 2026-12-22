@@ -65,6 +65,23 @@ private func expectKind(_ kind: String, _ body: () async throws -> Void) async {
         #expect(named.episode == 7)
     }
 
+    /// A drive source names an episode by its file with the folder's note after it: the note's number is not the episode (#8637).
+    @Test func hintFromDriveFiles() {
+        func hint(_ video: String, _ episode: String) -> SubtitleHint {
+            SubtitleHint(video: video, episodeName: episode, year: nil, fileName: nil, languages: ["zh-Hans"])
+        }
+        let note = "【01 第一季（2022）全8集 4K（AMZN.WEB-DL.HEVC.HDR.DDP-HDCTV）】"
+        #expect(hint("侠探杰克第一季", "[4.8GB]04.mkv" + note).episode == 4)
+        let second = hint("侠探杰克", "[4.8GB]07.mkv【02 第二季】")
+        #expect(second.season == 2)
+        #expect(second.episode == 7)
+        #expect(hint("信号", "[3.3GB]1.mkv【X 信号】").episode == 1)
+        #expect(hint("Show", "[6.5GB]Show.2025.S01E17.2160p.mp4【太阳鱼 02】").episode == 17)
+        let film = hint("泥面人", "[11.7GB]2026.2160p.AMZN.WEB-DL.DDP5.1.DV.HDR.H.265.mkv【03 泥面人（2026）】")
+        #expect(film.episode == nil)
+        #expect(film.season == nil)
+    }
+
     @Test func languagesNormalize() {
         #expect(SubtitleLanguage.normalized("chs") == "zh-Hans")
         #expect(SubtitleLanguage.normalized("zh_TW") == "zh-Hant")

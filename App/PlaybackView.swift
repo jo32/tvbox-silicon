@@ -3525,6 +3525,9 @@ import CoreAudio
         self.item = item
         audioChoices = []; audioChoice = nil; observedAudioTracks = []; ungroupedUnplayable = []; liveReadyAt = nil; stuckPlayback.reset()
         mediaTracks.follow(item)
+        // Here, not only once the player says its item changed: that can come after the item is ready, and the remembered
+        // secondary subtitle was then passed over for the last episode's, which was let go of a moment later.
+        subtitles.follow(item)
         let replay = channel.replay
         replayCanReopen = ProgramCatchup.seek(channel, to: 0) != nil
         updateTimeline(item, replay: replay)

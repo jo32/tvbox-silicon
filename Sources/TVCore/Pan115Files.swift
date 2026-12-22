@@ -87,7 +87,7 @@ actor Pan115Files {
         guard let encoded = answer["data"] as? String, let decoded = try? M115.decode(encoded, key: key), let found = Self.download(decoded) else {
             throw TVError.unsupported(L10n.text("%@ didn't return a link for this file. Try again.", self.name))
         }
-        return CloudStreams.Source(url: found.url, headers: cdnHeaders, length: found.size, name: name)
+        return CloudStreams.Source(url: found.url, headers: cdnHeaders, length: found.size, name: name, maxConnections: 2)
     }
 
     /// The link in a decoded answer, `{"<file id>": {"file_size": "…", "url": {"url": "…"}}}`. A file 115 won't
