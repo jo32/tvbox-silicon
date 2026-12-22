@@ -153,6 +153,9 @@ struct MusicPlaylistImportView: View {
     @State private var didSeedName = false
     @State private var saving = false
     @State private var saved: MusicPlaylist?
+    /// Where the songs go: nil makes a new playlist, as before; an existing one takes them on top, skipping what it
+    /// already has (`MusicPlaylists.add`). Chosen in the review's destination menu.
+    @State private var target: MusicPlaylist?
     @State private var started = false
     /// On Apple TV the focused control goes away as the page moves on (Import, then Stop, then Save); focus is put on
     /// the next one, or it falls back to the sidebar.
@@ -484,17 +487,36 @@ struct MusicPlaylistImportView: View {
             HStack(alignment: .center, spacing: MusicLayout.gap) {
                 MusicArtwork(url: playlist.cover, size: MusicLayout.art * 1.75, symbol: "music.note.list")
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField(L10n.text("Playlist Name"), text: $name, prompt: Text(defaultName(playlist)))
-                        .font(.title3.weight(.semibold))
-                        #if !os(tvOS)
-                        .textFieldStyle(.plain)
-                        #endif
-                        .accessibilityIdentifier("music.import.name")
+                    if target == nil {
+                        TextField(L10n.text("Playlist Name"), text: $name, prompt: Text(defaultName(playlist)))
+                            .font(.title3.weight(.semibold))
+                            #if !os(tvOS)
+                            .textFieldStyle(.plain)
+                            #endif
+                            .accessibilityIdentifier("music.import.name")
+                    }
                     Text(summary(playlist)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).monospacedDigit()
                 }
             }
             let count = session.tracksToSave.count
             HStack(spacing: 10) {
+                if !store.playlists.playlists.isEmpty {
+                    Menu {
+                        Button { target = nil } label: {
+                            Label(L10n.text("New Playlist"), menuIcon: target == nil ? "checkmark" : "music.note.list")
+                        }
+                        ForEach(store.playlists.playlists) { existing in
+                            Button { target = existing } label: {
+                                Label(existing.name, menuIcon: target?.id == existing.id ? "checkmark" : "music.note.list")
+                            }
+                        }
+                    } label: {
+                        Label(target?.name ?? L10n.text("New Playlist"), systemImage: "music.note.list")
+                            .lineLimit(1).padding(.horizontal, 6)
+                    }
+                    .controlButton()
+                    .accessibilityIdentifier("music.import.destination")
+                }
                 Button { Task { await save(playlist) } } label: {
                     Label(L10n.text("Save %lld Songs", count), systemImage: "checkmark").padding(.horizontal, 6).monospacedDigit()
                 }
@@ -506,7 +528,7 @@ struct MusicPlaylistImportView: View {
                     Button { session.cancel() } label: { Label(L10n.text("Stop"), systemImage: "stop.fill").padding(.horizontal, 6) }.controlButton()
                         .focused($focus, equals: .stop)
                 } else {
-                    Button { session = MusicPlaylistImportSession(); filter = nil; name = ""; didSeedName = false } label: {
+                    Button { session = MusicPlaylistImportSession(); filter = nil; name = ""; didSeedName = false; target = nil } label: {
                         Label(L10n.text("Start Over"), systemImage: "arrow.counterclockwise").padding(.horizontal, 6)
                     }
                     .controlButton()
@@ -603,9 +625,14 @@ struct MusicPlaylistImportView: View {
                 return MusicPlaylistArtwork.prepare(data)
             }.value
         }
-        let created = store.playlists.create(name: name, fallback: defaultName(playlist), tracks: session.tracksToSave)
-        if let cover { try? MusicPlaylistArtwork.save(cover, id: created.id) }
-        saved = created
+        if let target {
+            store.playlists.add(session.tracksToSave, to: target.id)
+            saved = store.playlists.playlists.first { $0.id == target.id } ?? target
+        } else {
+            let created = store.playlists.create(name: name, fallback: defaultName(playlist), tracks: session.tracksToSave)
+            if let cover { try? MusicPlaylistArtwork.save(cover, id: created.id) }
+            saved = created
+        }
     }
 
     private func savedState(_ playlist: MusicPlaylist) -> some View {
