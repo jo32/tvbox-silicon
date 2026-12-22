@@ -159,6 +159,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     }
 
     public var values: [String: Value] { records.compactMapValues(\.value) }
+    var removed: Set<String> { Set(records.lazy.filter { $0.value.value == nil }.map(\.key)) }
 
     private static func after(_ previous: Date?, _ now: Date) -> Date {
         guard let previous, previous >= now else { return now }
@@ -197,6 +198,8 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
     var adoptingAccount = false
     /// Set by `rejoin()`: the next flush restores cloud items absent locally instead of stamping them removed.
     var rejoining = false
+    /// The cloud's copy was sent back only to rename its items (`migrateID`) since launch.
+    private var rewrote = false
 
     init(key: String, file: URL, delay: Duration, limit: Int, modifiedAt: ((Value) -> Date)?, movedAt: ((Value) -> Date)?,
          combining: ((Value, Value) -> Value)?, migrateID: ((String) -> String?)?, current: @escaping @MainActor () -> [String: Value],
@@ -207,8 +210,10 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         ledger = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(CloudSyncLedger<Value>.self, from: $0) } ?? CloudSyncLedger()
     }
 
-    /// Rename live keys and tombstones together so migration cannot resurrect a removal.
-    private func migrate(_ copy: inout CloudSyncLedger<Value>) -> Bool {
+    /// Rename live keys and tombstones together so migration cannot resurrect a removal. `removed` holds the new names
+    /// already taken away: an older build knows only the old name, so its copy of the item never hears of the removal,
+    /// and each reorder there stamps it newer (#8686). Those stay removed; `held` names them.
+    private func migrate(_ copy: inout CloudSyncLedger<Value>, removed: Set<String>, held: inout Set<String>) -> Bool {
         guard let migrateID else { return false }
         var changed = false
         for (id, record) in copy.records {
@@ -216,6 +221,7 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
             guard next != id else { continue }
             changed = true
             copy.records[id] = nil
+            if let next, record.value != nil, removed.contains(next) { held.insert(next); continue }
             if let next, (copy.records[next]?.stamp ?? .distantPast) < record.stamp { copy.records[next] = record }
         }
         return changed
@@ -235,9 +241,12 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
             guard let decoded = CloudSync.decode(CloudSyncLedger<Value>.self, from: data) else { return }
             remote = decoded
         }
-        let migrated = migrate(&ledger)
-        let rewrite = migrate(&remote)
-        let local = current()
+        let removed = migrateID == nil ? [] : ledger.removed.union(remote.removed)
+        var held = Set<String>(), ignored = Set<String>()
+        let migrated = migrate(&ledger, removed: removed, held: &held)
+        // An older build sends its names back each time they are renamed: once per launch, or the two never stop.
+        let rewrite = migrate(&remote, removed: removed, held: &ignored) && !rewrote
+        let local = held.isEmpty ? current() : current().filter { !held.contains($0.key) }
         let forgot = rejoining && ledger.forgetMissing(local)
         rejoining = false
         let restamped = ledger.useModificationDates(modifiedAt)
@@ -247,8 +256,9 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         let incoming = ledger.merge(remote, movedAt: movedAt, combining: combining)
         ledger.prune(before: cutoff)
         if migrated || forgot || restamped || noted || incoming { save() }
-        if incoming || (combining != nil && noted && ledger.values != local) { apply(ledger.live) }
+        if incoming || !held.isEmpty || (combining != nil && noted && ledger.values != local) { apply(ledger.live) }
         guard rewrite || ledger != remote else { return }
+        if rewrite { rewrote = true }
         push(cloud)
     }
 
@@ -273,7 +283,8 @@ public struct CloudSyncLedger<Value: Codable & Equatable & Sendable>: Codable, E
         guard var remote = CloudSync.decode(CloudSyncLedger<Value>.self, from: data) else { return false }
         remote.useModificationDates(modifiedAt)
         remote.prune(before: cutoff)
-        let rewrite = migrate(&remote)
+        var held = Set<String>()
+        let rewrite = migrate(&remote, removed: remote.removed, held: &held)
         ledger = remote
         save()
         if rewrite { push(cloud) }
