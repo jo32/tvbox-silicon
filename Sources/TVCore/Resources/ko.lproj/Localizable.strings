@@ -4799,3 +4799,5 @@
 "Recent Subscriptions" = "최근 사용한 구독";
 "Too many title details were requested from your network today. They load again after %@." = "오늘 이 네트워크에서 작품 정보를 너무 많이 요청했습니다. %@ 이후에 다시 불러올 수 있습니다.";
 "Couldn't load this title's details." = "이 작품의 정보를 불러올 수 없습니다.";
+"Badge Background" = "배지 배경";
+"Turn off Badge Background to show each badge's picture alone, without the glass behind it." = "‘배지 배경’을 끄면 각 배지는 그림만 표시되고 뒤의 유리 배경은 표시되지 않습니다.";

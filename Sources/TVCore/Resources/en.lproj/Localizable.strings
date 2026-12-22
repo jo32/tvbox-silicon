@@ -4799,3 +4799,5 @@
 "Recent Subscriptions" = "Recent Subscriptions";
 "Too many title details were requested from your network today. They load again after %@." = "Too many title details were requested from your network today. They load again after %@.";
 "Couldn't load this title's details." = "Couldn't load this title's details.";
+"Badge Background" = "Badge Background";
+"Turn off Badge Background to show each badge's picture alone, without the glass behind it." = "Turn off Badge Background to show each badge's picture alone, without the glass behind it.";
