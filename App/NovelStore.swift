@@ -646,7 +646,16 @@ struct NovelCover: View {
             if let request = book.coverRequest {
                 PosterImage(url: request.url, headers: request.headers, symbol: "book.closed")
             } else {
+                #if os(tvOS)
+                // As one picture: the card button lifts the first image in its label, and a cover drawn from shapes and
+                // text stayed flat under focus, so the book didn't look selected.
+                GeometryReader { proxy in
+                    Image(decorative: PosterImage.cover(NovelPlainCover.picture(title: book.name, author: book.author), proxy.size), scale: 1).resizable()
+                        .preference(key: CardCoverHeightKey.self, value: proxy.size.height)
+                }
+                #else
                 NovelPlainCover(title: book.name, author: book.author)
+                #endif
             }
         }
         // An audiobook (#1130) is told from the text of the same title by a headphones mark.
@@ -689,6 +698,20 @@ struct NovelPlainCover: View {
     }
 
     #if os(tvOS)
+    @MainActor private static var pictures: [String: CGImage] = [:]
+
+    /// The whole cover as a picture, for shelves and grids. Kept, as a card asks for it at every redraw.
+    @MainActor static func picture(title: String, author: String) -> CGImage? {
+        let key = title + "\n" + author
+        if let kept = pictures[key] { return kept }
+        let renderer = ImageRenderer(content: NovelPlainCover(title: title, author: author).frame(width: 260, height: 390))
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { return nil }
+        if pictures.count >= 60 { pictures.removeAll() }
+        pictures[key] = image
+        return image
+    }
+
     /// Its colours as a picture, for the hero of a page whose book or comic has no cover: an empty hero was a black screen.
     @MainActor static func board(for title: String) -> CGImage? {
         let renderer = ImageRenderer(content: NovelPlainCover(title: title, author: "", wordless: true).frame(width: 600, height: 800))
