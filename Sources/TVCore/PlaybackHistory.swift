@@ -112,10 +112,25 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
     /// Only Continue Watching has a fresh, complete list to tell a renamed line from a partial result.
     public func resumeEpisode(inFreshDetail episodes: [Episode]) -> Episode? {
         if let match = episode(in: episodes) { return match }
+        // A source renames its episode files outright ("[1.5GB]1-4K.mp4" becomes "E01.mp3", #8588): the saved
+        // name is gone from its own line, but the episode number is still there, and only once. A number two
+        // episodes of the line share identifies neither, so that stays a miss, as does a number only another
+        // line carries.
+        if let number = CatalogDanmakuMatcher.episodeNumber(episodeName) {
+            let sameLine = episodes.filter { $0.flag == episodeFlag && CatalogDanmakuMatcher.episodeNumber($0.name) == number }
+            if sameLine.count == 1 { return sameLine.first }
+            if !sameLine.isEmpty { return nil }
+        }
         guard !episodeName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !episodes.contains(where: { $0.flag == episodeFlag }) else { return nil }
         let named = episodes.filter { $0.name == episodeName }
-        return named.count == 1 ? named.first : nil
+        if named.count == 1 { return named.first }
+        // The line itself was renumbered among a drive's shares and its files renamed with it: the number,
+        // once across that line family, is what is left to go by.
+        guard let number = CatalogDanmakuMatcher.episodeNumber(episodeName) else { return nil }
+        let line = Self.lineFamily(episodeFlag)
+        let family = episodes.filter { Self.lineFamily($0.flag) == line && CatalogDanmakuMatcher.episodeNumber($0.name) == number }
+        return family.count == 1 ? family.first : nil
     }
 
     /// A line's name without the share number a drive aggregator adds when a drive has more than one share

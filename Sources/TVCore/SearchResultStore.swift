@@ -9,11 +9,31 @@ import Foundation
 public final class SearchResultStore: @unchecked Sendable {
     /// The app's store; nil if the file can't be created (searches then keep everything in memory, as before).
     public static let shared: SearchResultStore? = {
-        let url = Database.url(name: "SearchResults", location: .caches)
+        // A file of this process's own: with one name for all, a second copy of the app (or a test run) deleted it under
+        // the first, whose searches then failed to store anything.
+        let url = Database.url(name: "SearchResults-\(ProcessInfo.processInfo.processIdentifier)", location: .caches)
         // A new launch never reads an old search: start empty.
-        Database.remove(url)
+        removeOld(in: url.deletingLastPathComponent())
         return try? SearchResultStore(url: url)
     }()
+
+    /// Deletes the files earlier launches left, and the one name they all shared before; not a running copy's.
+    static func removeOld(in folder: URL, isRunning: (Int32) -> Bool = SearchResultStore.isRunning) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where name.hasPrefix("SearchResults") && name.hasSuffix(".sqlite") {
+            let process = Int32(name.dropFirst("SearchResults-".count).dropLast(".sqlite".count))
+            if let process, process != ProcessInfo.processInfo.processIdentifier, isRunning(process) { continue }
+            Database.remove(folder.appendingPathComponent(name))
+        }
+    }
+    /// Only a Mac runs two copies at once; elsewhere another process's number says nothing about ours.
+    private static func isRunning(_ process: Int32) -> Bool {
+        #if os(macOS)
+        kill(process, 0) == 0 || errno == EPERM
+        #else
+        false
+        #endif
+    }
 
     /// What the file may hold across every run; older runs go first when it grows past it.
     static let fileLimit = 384 << 20

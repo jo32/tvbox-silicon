@@ -56,6 +56,29 @@ import Testing
         #expect(small == source.body("/E01.mp4")[100...299])
     }
 
+    /// What passes through behind the copy is read at the player's pace, however fast its server sends and however often
+    /// the response was paused and went on: the rest of the episode came into memory instead (#8569).
+    @Test(.timeLimit(.minutes(1))) func thePassThroughStaysAFewMegabytesAhead() async throws {
+        let server = try await RemuxTests.FastFileServer.start(size: 2 << 30)
+        defer { server.stop() }
+        var request = URLRequest(url: server.url)
+        request.setValue("bytes=1000-", forHTTPHeaderField: "Range")
+        let upstream = try await RelayUpstream.open(request, configuration: .ephemeral, trusts: { _ in false })
+        defer { upstream.close() }
+        var read = 0, most = 0
+        for _ in 0..<24 {
+            try await Task.sleep(for: .milliseconds(60))
+            most = max(most, upstream.buffered)
+            let target = read + 2 * RelayUpstream.high
+            while read < target {
+                let data = try #require(try await upstream.next())
+                #expect(data.allSatisfy { $0 == 0x5A })
+                read += data.count
+            }
+        }
+        #expect(most < 64 << 20, "\(most >> 20) MB ahead of \(read >> 20) MB read")
+    }
+
     @Test func aPlaylistsFirstSegmentsAreCopiedWhole() async throws {
         let first = Data((0..<(1 << 20)).map { UInt8(truncatingIfNeeded: $0 &+ 11) })
         let second = Data((0..<(1 << 20)).map { UInt8(truncatingIfNeeded: $0 &+ 97) })

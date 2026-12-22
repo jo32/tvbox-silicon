@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import TVCore
 
-// The Worker checks these signatures in Services/tmdb-match/src/client-auth.ts (test/client-auth.test.ts).
+// The Workers check these signatures (Services/*/src/guard.ts).
 @Suite struct ServerPassTests {
     @Test func signatureCoversMethodPathAndTime() throws {
         let key = Curve25519.Signing.PrivateKey()

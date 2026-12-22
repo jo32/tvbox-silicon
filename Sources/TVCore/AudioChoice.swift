@@ -67,18 +67,23 @@ public struct AudioChoice: Equatable, Sendable, Codable {
     }
 
     /// Remembers a grouped track picked from the player's Audio menu.
-    public static func remember(_ track: TrackLabel.Option?, for scope: String?, source: String? = nil, in defaults: UserDefaults = .standard) {
+    public static func remember(_ track: TrackLabel.Option?, for scope: String?, source: String? = nil, in defaults: UserDefaults = .standard,
+                                incognito: Incognito = .shared) {
         store(track.map { AudioChoice(scope: scope ?? "", name: $0.title ?? $0.displayName, language: $0.language,
-                                      format: $0.format, rendition: $0.rendition, kind: $0.kind) }, for: scope, source: source, in: defaults)
+                                      format: $0.format, rendition: $0.rendition, kind: $0.kind) }, for: scope, source: source, in: defaults,
+              incognito: incognito)
     }
 
     /// Remembers an ungrouped track picked from the player's Audio menu.
-    public static func remember(_ choice: UngroupedAudio.Choice, for scope: String?, source: String? = nil, in defaults: UserDefaults = .standard) {
+    public static func remember(_ choice: UngroupedAudio.Choice, for scope: String?, source: String? = nil, in defaults: UserDefaults = .standard,
+                                incognito: Incognito = .shared) {
         store(AudioChoice(scope: scope ?? "", name: choice.name, language: choice.language, kind: TrackKind.named(choice.name)),
-              for: scope, source: source, in: defaults)
+              for: scope, source: source, in: defaults, incognito: incognito)
     }
 
-    private static func store(_ choice: AudioChoice?, for scope: String?, source: String?, in defaults: UserDefaults = .standard) {
+    private static func store(_ choice: AudioChoice?, for scope: String?, source: String?, in defaults: UserDefaults = .standard,
+                              incognito: Incognito) {
+        guard incognito.remembers else { return }
         // Preserve the old single-slot record for its series before replacing the last language.
         if let old = saved(in: defaults), !old.scope.isEmpty, defaults.object(forKey: titleKey(old.scope)) == nil {
             defaults.set(try? JSONEncoder().encode(old), forKey: titleKey(old.scope))

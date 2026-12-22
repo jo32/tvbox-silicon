@@ -479,41 +479,66 @@ enum RelayHTTP {
 }
 
 /// One upstream response read as it arrives. It pauses while far ahead of its reader, so a player that stops
-/// reading doesn't pull a whole file into memory.
+/// reading doesn't pull a whole file into memory. A pause that doesn't hold (`RangeConnection.cutAhead`) ends the
+/// response, and the rest is asked for once the reader gets there: behind a precached episode's copy the whole
+/// film came into memory, and the app was quit a minute into it (#8569).
 final class RelayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    static let high = 4 << 20, low = 1 << 20
+    static let high = 4 << 20, low = 1 << 20, cutAhead = 32 << 20
     private let lock = NSLock()
     private var session: URLSession?
     private var task: URLSessionDataTask?
     private var opening: CheckedContinuation<Void, Error>?
     private var chunks: [Data] = []
-    private var buffered = 0
+    private(set) var buffered = 0
     private var paused = false
     private var finished = false
     private var failure: Error?
     private var waiter: CheckedContinuation<Void, Never>?
     private(set) var response: HTTPURLResponse?
+    private let request: URLRequest
+    private let configuration: URLSessionConfiguration
     private let trusts: @Sendable (String) -> Bool
+    /// The span of the file still to arrive, when the server can be asked for it again (`span`): only such a response
+    /// can be ended and continued.
+    private var rest: ClosedRange<Int64>?
+    /// Ended while its pause didn't hold: `next` continues at `rest` once what arrived is read.
+    private var cut = false
+    private var closed = false
 
-    private init(trusts: @escaping @Sendable (String) -> Bool) { self.trusts = trusts }
+    private init(_ request: URLRequest, configuration: URLSessionConfiguration, trusts: @escaping @Sendable (String) -> Bool) {
+        self.request = request; self.configuration = configuration; self.trusts = trusts
+    }
 
     /// The response to `request`, once its headers arrived.
     static func open(_ request: URLRequest, configuration: URLSessionConfiguration, trusts: @escaping @Sendable (String) -> Bool) async throws -> RelayUpstream {
-        let upstream = RelayUpstream(trusts: trusts)
+        let upstream = RelayUpstream(request, configuration: configuration, trusts: trusts)
+        try await upstream.start(request)
+        return upstream
+    }
+
+    private func start(_ request: URLRequest) async throws {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                let session = URLSession(configuration: configuration, delegate: upstream, delegateQueue: nil)
+                let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
                 let task = session.dataTask(with: request)
-                let cancelled = upstream.lock.withLock {
-                    if upstream.finished { return true }
-                    upstream.opening = continuation; upstream.session = session; upstream.task = task
+                let cancelled = lock.withLock {
+                    if closed { return true }
+                    finished = false; paused = false; cut = false
+                    opening = continuation; self.session = session; self.task = task
                     return false
                 }
                 if cancelled { session.invalidateAndCancel(); continuation.resume(throwing: CancellationError()) }
                 else { task.resume() }
             }
-        } onCancel: { upstream.close() }
-        return upstream
+        } onCancel: { close() }
+    }
+
+    /// Asks for the rest of a response that was cut, which must start at the very byte the reader is at.
+    private func continueRest(_ rest: ClosedRange<Int64>) async throws {
+        var request = request
+        request.setValue("bytes=\(rest.lowerBound)-\(rest.upperBound)", forHTTPHeaderField: "Range")
+        try await start(request)
+        guard status == 206, span() == rest else { throw TVError.http(status) }
     }
 
     var status: Int { response?.statusCode ?? 0 }
@@ -526,17 +551,18 @@ final class RelayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable
         while true {
             try Task.checkCancellation()
             var resume: URLSessionDataTask?
-            let step: (data: Data?, done: Bool, failure: Error?) = lock.withLock {
+            let step: (data: Data?, done: Bool, failure: Error?, rest: ClosedRange<Int64>?) = lock.withLock {
                 if !chunks.isEmpty {
                     let data = chunks.removeFirst()
                     buffered -= data.count
                     if paused, buffered < Self.low { paused = false; resume = task }
-                    return (data, false, nil)
+                    return (data, false, nil, nil)
                 }
-                return (nil, finished, failure)
+                return (nil, finished, failure, cut ? rest : nil)
             }
             resume?.resume()
             if let data = step.data { return data }
+            if let rest = step.rest { try await continueRest(rest); continue }
             if step.done {
                 if let failure = step.failure { throw failure }
                 return nil
@@ -562,8 +588,8 @@ final class RelayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable
 
     func close() {
         let session = lock.withLock { () -> URLSession? in
-            if !finished { failure = CancellationError() }
-            finished = true
+            if !finished || cut { failure = CancellationError() }
+            finished = true; closed = true; cut = false
             chunks = []; buffered = 0
             return self.session
         }
@@ -586,6 +612,7 @@ final class RelayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         let opening = lock.withLock { () -> CheckedContinuation<Void, Error>? in
             self.response = response as? HTTPURLResponse
+            rest = span()
             defer { self.opening = nil }
             return self.opening
         }
@@ -594,18 +621,36 @@ final class RelayUpstream: NSObject, URLSessionDataDelegate, @unchecked Sendable
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        let waiter = lock.withLock { () -> CheckedContinuation<Void, Never>? in
-            guard !finished else { return nil }
+        let (waiter, cut) = lock.withLock { () -> (CheckedContinuation<Void, Never>?, Bool) in
+            guard !finished, dataTask === task else { return (nil, false) }
             chunks.append(data); buffered += data.count
+            if let span = rest {
+                let start = span.lowerBound + Int64(data.count)
+                rest = start <= span.upperBound ? start...span.upperBound : nil
+            }
             if !paused, buffered > Self.high { paused = true; dataTask.suspend() }
+            else if paused, buffered > Self.cutAhead, rest != nil { self.cut = true; finished = true }
             defer { self.waiter = nil }
-            return self.waiter
+            return (self.waiter, self.cut)
         }
+        if cut { session.invalidateAndCancel() }
         waiter?.resume()
     }
 
+    /// The bytes of the file that follow: a 206's Content-Range (`bytes 0-99/1000`), or all of them for a whole file
+    /// asked for as one from a server that takes ranges. Nil when it isn't known, or what arrives is a compressed form.
+    private func span() -> ClosedRange<Int64>? {
+        guard header("Content-Encoding")?.lowercased() ?? "identity" == "identity" else { return nil }
+        if status == 200, request.value(forHTTPHeaderField: "Range") == nil, length > 0,
+           header("Accept-Ranges")?.lowercased() == "bytes" { return 0...length - 1 }
+        guard status == 206, let match = header("Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\//),
+              let start = Int64(match.1), let end = Int64(match.2), start <= end else { return nil }
+        return start...end
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        end(error)
+        // A response that was cut ends here too, maybe once the one that continues it has begun.
+        if lock.withLock({ task === self.task && !cut }) { end(error) }
         session.finishTasksAndInvalidate()
     }
 

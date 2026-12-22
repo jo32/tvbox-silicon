@@ -154,6 +154,37 @@ private final class FixedSubtitleFrameSource: StyledSubtitleSource {
         }
     }
 
+    #if os(iOS)
+    /// Picture in Picture opens as the app leaves, and only on a layer that has a picture: with danmaku or drawn subtitles
+    /// it must have one before `leave` returns (#8359, #8636).
+    func testOverlayFeedHasAPictureAsTheAppLeaves() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let view = PlayerLayerUIView(frame: window.bounds)
+        window.addSubview(view)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let session = PlaybackSession()
+        defer { session.stop() }
+        view.playerLayer.player = session.player
+        session.player.isMuted = true
+        let clip = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "clip", withExtension: "mp4"))
+        session.start(Channel(name: "clip", url: clip))
+        try await wait("showing the video") { view.playerLayer.isReadyForDisplay && session.player.currentTime().seconds > 1 }
+        let feed = OverlayPictureInPictureFeed(session: session)
+        view.overlayLayer = feed.displayLayer
+        XCTAssertFalse(feed.hasPicture)
+        feed.leave(showing: view.playerLayer)
+        XCTAssertTrue(feed.hasPicture)
+        // The video's own frames follow the first one.
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(feed.hasPicture)
+        XCTAssertNotEqual(feed.displayLayer.sampleBufferRenderer.status, .failed)
+        feed.didStop()
+        XCTAssertFalse(feed.hasPicture)
+    }
+    #endif
+
     func testSecondaryFilesHaveIndependentSelectionTimingAndClock() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -257,9 +288,11 @@ private final class FixedSubtitleFrameSource: StyledSubtitleSource {
         XCTAssertTrue(session.secondarySubtitles.lines.isEmpty)
         XCTAssertEqual(session.mediaTracks.selected(in: group), primary)
         session.chooseSecondarySubtitleTrack(secondary.id)
+        // The choice follows to another title (#4168): the same track found again there, never the old file's.
         _ = try await play("reordered", series: UUID().uuidString, in: session)
-        XCTAssertNil(session.secondarySubtitleTrack)
-        XCTAssertTrue(session.secondarySubtitles.lines.isEmpty)
+        let moved = try XCTUnwrap(session.secondarySubtitleTracks.first { $0.name == secondary.name })
+        XCTAssertNotEqual(moved.id, secondary.id)
+        try await wait("the secondary subtitle chosen again in the new file") { session.secondarySubtitleTrack == moved.id }
     }
 
     func testTrackMenuAndPerSeriesChoicesWithRealMatroska() async throws {

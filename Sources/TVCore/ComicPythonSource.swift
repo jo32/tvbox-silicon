@@ -30,8 +30,27 @@ enum ComicPythonSource {
         let cleaned = String((named ?? "").unicodeScalars.filter {
             CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_"
         })
-        let key = cleaned.isEmpty ? "py_" + String(PluginChecksum.sha256(Data(code.utf8)).prefix(16)) : cleaned
-        return (key, named ?? "Python")
+        guard let named else {
+            return ("py_" + String(PluginChecksum.sha256(Data(code.utf8)).prefix(16)), "Python")
+        }
+        // Reducing a name to ASCII is lossy: "SM涩漫" and "SM漫画" both clean to "SM", and the
+        // second install silently replaced the first under that key, while a name with no
+        // ASCII at all fell back to a digest of the script, so every new version installed
+        // as a different source and its favorites pointed at the old one. A lossy name
+        // therefore carries a digest of the whole name: distinct names stay distinct, and
+        // the key survives a new version of the script as long as the name does. A name
+        // that is already a plain file name keeps it as its key, as before.
+        guard cleaned != named else { return (cleaned, named) }
+        let digest = String(PluginChecksum.sha256(Data((named as NSString).precomposedStringWithCanonicalMapping.utf8)).prefix(16))
+        let prefix = cleaned.isEmpty ? "py" : String(cleaned.prefix(32))
+        return (prefix + "_" + digest, named)
+    }
+
+    /// Whether `key` is the one a spider named `name` was installed under before a lossy name carried its digest: a new
+    /// version of an installed source goes on under it, so its favorites keep pointing at it.
+    static func isEarlierKey(_ key: String, of name: String) -> Bool {
+        let cleaned = String(name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_" })
+        return cleaned.isEmpty ? key.hasPrefix("py_") : key == cleaned
     }
 
     /// The string literal a spider's `getName` returns, when it returns one outright.

@@ -30,12 +30,12 @@ public struct MusicVideoListing: Identifiable, Hashable, Sendable {
 /// endpoints of its own for it. QQ Music is the fallback, as before: it names an MV for many songs and hands
 /// out its MP4 addresses without signing in, up to 720p, from the song's own QQ entry when it has one, else
 /// the same recording found by a search. Answers are kept for an hour (the addresses last a day), "none" too,
-/// so Now Playing can ask for every song it plays.
+/// so Now Playing can ask for every song it plays; a lookup that failed is no answer, and the song is asked for again.
 public actor MusicVideoFinder {
     public static let shared = MusicVideoFinder()
     private let transport: MusicTransport
     /// A music source's own MV for the song, asked before the built-in lookup; nil when no source provides one.
-    private let fromSource: @Sendable (MusicTrack) async -> MusicVideo?
+    private let fromSource: @Sendable (MusicTrack) async throws -> MusicVideo?
     /// The newest MVs the listener's music sources list, for the Music page's shelf.
     private let latestFromSources: @Sendable () async -> [MusicVideoListing]
     /// A listed MV's playable address, from the source that listed it.
@@ -45,7 +45,7 @@ public actor MusicVideoFinder {
     static let endpoint = URL(string: "https://u.y.qq.com/cgi-bin/musicu.fcg")!
 
     public init(transport: MusicTransport = URLSessionMusicTransport(),
-                fromSource: @escaping @Sendable (MusicTrack) async -> MusicVideo? = { await MusicExtensionCatalog().video(for: $0) },
+                fromSource: @escaping @Sendable (MusicTrack) async throws -> MusicVideo? = { try await MusicExtensionCatalog().video(for: $0) },
                 latestFromSources: @escaping @Sendable () async -> [MusicVideoListing] = { await MusicExtensionCatalog().latestVideos() },
                 videoForListing: @escaping @Sendable (MusicVideoListing) async -> MusicVideo? = { await MusicExtensionCatalog().video(for: $0) }) {
         self.transport = transport
@@ -65,8 +65,9 @@ public actor MusicVideoFinder {
     public func video(for track: MusicTrack) async -> MusicVideo? {
         guard track.source == nil else { return nil }
         if let answer = answers[track.id], Date().timeIntervalSince(answer.date) < 3600 { return answer.video }
-        let video = await find(track)
+        let (video, answered) = await find(track)
         guard !Task.isCancelled else { return nil }
+        guard answered else { return video }
         answers[track.id] = (video, Date())
         if answers.count > 200, let oldest = answers.min(by: { $0.value.date < $1.value.date })?.key { answers[oldest] = nil }
         return video
@@ -78,27 +79,36 @@ public actor MusicVideoFinder {
         return .some(answer.video)
     }
 
-    private func find(_ track: MusicTrack) async -> MusicVideo? {
-        if let video = await fromSource(track) { return video }
+    /// `answered` is false when there may be a video after all: a source failed, or QQ did or refused the request.
+    private func find(_ track: MusicTrack) async -> (video: MusicVideo?, answered: Bool) {
+        var answered = true
+        do { if let video = try await fromSource(track) { return (video, true) } }
+        catch { answered = false }
         do {
             var vid: String?
             if let mid = track.ids[.qq] {
-                vid = Self.songVideoID(try await call(["songinfo": ["module": "music.pf_song_detail_svr", "method": "get_song_detail_yqq",
-                                                                     "param": ["song_mid": mid]]]))
+                let song = try await call(["songinfo": ["module": "music.pf_song_detail_svr", "method": "get_song_detail_yqq",
+                                                     "param": ["song_mid": mid]]])
+                answered = answered && song[path: "songinfo", "code"]?.int == 0
+                vid = Self.songVideoID(song)
             }
             if vid == nil {
                 let query = ([track.title] + track.artists.prefix(1)).joined(separator: " ")
-                vid = Self.searchVideoID(try await call(["req": ["module": "music.search.SearchCgiService", "method": "DoSearchForQQMusicMobile",
-                                                                 "param": ["query": query, "num_per_page": 10, "page_num": 1, "search_type": 0,
-                                                                           "searchid": String(UInt64.random(in: 1_000_000_000...9_999_999_999))]]],
-                                                         ct: 11), for: track)
+                let found = try await call(["req": ["module": "music.search.SearchCgiService", "method": "DoSearchForQQMusicMobile",
+                                                 "param": ["query": query, "num_per_page": 10, "page_num": 1, "search_type": 0,
+                                                           "searchid": String(UInt64.random(in: 1_000_000_000...9_999_999_999))]]],
+                                         ct: 11)
+                answered = answered && found[path: "req", "code"]?.int == 0
+                vid = Self.searchVideoID(found, for: track)
             }
-            guard let vid else { return nil }
-            return Self.video(try await call(["mv": ["module": "gosrf.Stream.MvUrlProxy", "method": "GetMvUrls",
-                                                     "param": ["vids": [vid], "request_type": 10003, "addrtype": 3, "format": 264]]]), vid: vid)
+            guard let vid else { return (nil, answered) }
+            let files = try await call(["mv": ["module": "gosrf.Stream.MvUrlProxy", "method": "GetMvUrls",
+                                              "param": ["vids": [vid], "request_type": 10003, "addrtype": 3, "format": 264]]])
+            let video = Self.video(files, vid: vid)
+            return (video, video != nil || answered && files[path: "mv", "code"]?.int == 0)
         } catch {
             Diagnostics.shared.record(.info, "music", "music video lookup failed: \(error.localizedDescription)")
-            return nil
+            return (nil, false)
         }
     }
 

@@ -18,9 +18,13 @@ public enum CloudStreams {
         public let name: String
         /// Headers made afresh for every request, for a server that signs each one with the time (飞牛影视's `Authx`).
         public let freshHeaders: (@Sendable (URL) -> [String: String])?
+        /// Connections the drive serves at once across all its links, when it refuses more with 403 (115 serves
+        /// two). Readers that open many links at once — a comic library's covers — queue behind this.
+        public let maxConnections: Int?
         public init(url: URL, headers: [String: String], length: Int, name: String,
-                    freshHeaders: (@Sendable (URL) -> [String: String])? = nil) {
+                    freshHeaders: (@Sendable (URL) -> [String: String])? = nil, maxConnections: Int? = nil) {
             self.url = url; self.headers = headers; self.length = length; self.name = name; self.freshHeaders = freshHeaders
+            self.maxConnections = maxConnections
         }
     }
 
@@ -856,6 +860,8 @@ actor CloudByteStream {
                 let task = session.dataTask(with: request)
                 task.delegate = CloudFetch(sink)
                 var status = 0, end: Int?, body = Data(), failure: Error?, flowing = false, rejected = false
+                // What an answer that isn't the bytes asked for says it is: a page, or the whole file (Guangya's CDN, 12-22).
+                var kind = "-"
                 // The requests out with this one, itself included: what the drive saw when it answered.
                 onWire += 1
                 let open = onWire
@@ -867,6 +873,7 @@ actor CloudByteStream {
                         switch event {
                         case .response(let response):
                             status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                            kind = "type=\(response.mimeType ?? "-") answered=\(response.expectedContentLength) file=\(source.length)"
                             let range = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.firstMatch(of: /^bytes (\d+)-(\d+)\/(\d+|\*)$/)
                             end = range.flatMap { Int($0.2) }
                             flowing = status == 206 && range.flatMap { Int($0.1) } == from && (end ?? .max) <= stop
@@ -919,7 +926,7 @@ actor CloudByteStream {
                         try await Task.sleep(for: .milliseconds(300 * cut))
                         continue
                     }
-                    Diagnostics.shared.record(streak.count == 0 ? .error : .debug, "cloud.stream", "chunk=\(index) status=\(status) bytes=\(got)")
+                    Diagnostics.shared.record(streak.count == 0 ? .error : .debug, "cloud.stream", "chunk=\(index) status=\(status) bytes=\(got) \(kind)")
                     throw TVError.http(status == 200 ? 416 : status)
                 }
                 rate.bytes += got - (from - first); growth.bytes += got - (from - first)
