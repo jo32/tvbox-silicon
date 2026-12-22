@@ -4795,3 +4795,5 @@
 "Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "這則意見回饋還會一併傳送「附帶資訊」中顯示的訂閱列表和最近播放紀錄（會出現在公開的 Issue 中）。如果不想傳送，請在傳送前關閉「附帶資訊」。";
 "Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "這則意見回饋還會一併傳送診斷日誌（僅開發者可見）。如果不想傳送，請在傳送前關閉「附帶診斷日誌」。";
 "Recent Subscriptions" = "最近使用的訂閱";
+"Too many title details were requested from your network today. They load again after %@." = "你的網路今天請求影片詳情的次數太多了，%@ 之後恢復載入。";
+"Couldn't load this title's details." = "無法載入這部作品的詳情。";

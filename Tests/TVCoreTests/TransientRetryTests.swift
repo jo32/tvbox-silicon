@@ -27,6 +27,17 @@ import Testing
         #expect(script.waits == [1])
     }
 
+    @Test func aUsedUpDayIsNotTriedAgain() async {
+        let now = Date(timeIntervalSince1970: 1_797_934_830)
+        let used = TMDBMatch.Failure.http(429, body: Data(#"{"error":"daily-limit","code":42903,"retryAfter":600}"#.utf8), now: now)
+        #expect(used.status == 429 && used.resetsAt == now.addingTimeInterval(600))
+        #expect(TMDBMatch.Failure.http(429, body: Data("busy".utf8)).resetsAt == nil)
+        #expect(TMDBMatch.Failure.http(503, body: Data()) == TMDBMatch.Failure(code: "http", message: "HTTP 503"))
+        let script = Script([.failure(used), .success(1)])
+        await #expect(throws: TMDBMatch.Failure.self) { try await run(script) }
+        #expect(script.calls == 1)
+    }
+
     @Test func itGivesUpAfterTwoRetries() async {
         let script = Script([.failure(URLError(.timedOut))])
         await #expect(throws: URLError.self) { try await run(script) }
