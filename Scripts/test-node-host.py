@@ -83,6 +83,31 @@ exports.start = async () => {
   server.listen();
 };
 ''')
+    # A bundle that tries to start a process, in a worker that takes itself for an iPhone or Apple TV one: every way of
+    # starting one must fail with an error the bundle can catch. On Apple TV Node aborted the app instead (#8220).
+    (job / 'ios.cjs').write_text('''
+const { workerData } = require('node:worker_threads');
+if (workerData?.bundle?.includes('/starts/')) Object.defineProperty(process, 'platform', { value: 'ios' });
+''')
+    (job / 'starts').mkdir()
+    (job / 'starts' / 'index.js').write_text('''
+const cp = require('child_process');
+exports.start = async () => {
+  const named = await import('node:child_process');
+  const ways = { spawn: () => cp.spawn('true'), exec: () => cp.exec('true'), execFile: () => cp.execFile('true'),
+                 fork: () => cp.fork('none.js'), named: () => named.spawn('true') };
+  const server = globalThis.catServerFactory(async (req, res) => {
+    for await (const ignored of req) {}
+    if (req.url.endsWith('/init')) { res.end('{}'); return; }
+    const list = Object.entries(ways).map(([way, start]) => {
+      try { start().on('error', () => {}); return {vod_id: way, vod_name: 'started'}; } catch (e) { return {vod_id: way, vod_name: e.code}; }
+    });
+    res.writeHead(200, {'content-type': 'application/json'});
+    res.end(JSON.stringify({list}));
+  });
+  server.listen();
+};
+''')
     # A bundle that logs what JSON can't write and throws a value its own uncaughtException listener logs, as the
     # xptv bundles' listener does. Node ends the bundle's worker (in nodejs-mobile 18 builds before workers, the app)
     # when a listener throws, so the bundle must still hold its count on the next call.
@@ -143,7 +168,7 @@ exports.start = async () => {
 ''')
     control = job / 'control.json'
     with (job / 'host.log').open('w') as log:
-        process = subprocess.Popen([node, str(job / 'runner.mjs'), str(root / 'Runtime/NodeHost/main.mjs'),
+        process = subprocess.Popen([node, '--require', str(job / 'ios.cjs'), str(job / 'runner.mjs'), str(root / 'Runtime/NodeHost/main.mjs'),
                                     str(control), str(job / 'relisten')], stdout=log, stderr=log,
                                    env={**os.environ, 'YINGXIA_NODE_HEAP_MB': '64', 'YINGXIA_NODE_WORKERS': '2'})
         try:
@@ -175,6 +200,10 @@ exports.start = async () => {
             assert 'error' not in envelope, envelope
             envelope = call(job / 'grow' / 'index.js', '/spider/ok/3')
             assert json.loads(envelope.get('result', '{}')).get('list') == [{'vod_id': 'ok', 'vod_name': 'Alive'}], envelope
+            envelope = call(job / 'starts' / 'index.js', '/spider/starts/3')
+            assert 'error' not in envelope, envelope
+            started = {way['vod_id']: way['vod_name'] for way in json.loads(envelope['result'])['list']}
+            assert started == dict.fromkeys(('spawn', 'exec', 'execFile', 'fork', 'named'), 'ENOSYS'), started
             for count in ('1', '2'):
                 envelope = call(job / 'noisy' / 'index.js', '/spider/noisy/3')
                 assert 'error' not in envelope, envelope
@@ -237,5 +266,6 @@ exports.start = async () => {
             process.wait(timeout=5)
 print('Embedded Node host checks passed: HTTP and HTTPS source requests reuse upstream connections; '
       'a bundle that runs out of memory ends alone and starts again; logging never ends a bundle; '
+      'a bundle on iPhone or Apple TV gets an error for a process it tries to start; '
       'a refused media proxy restarts the bundle behind it; two workers run at a time, never ending a busy one; '
       'leaving the screen ends the idle bundles.')
