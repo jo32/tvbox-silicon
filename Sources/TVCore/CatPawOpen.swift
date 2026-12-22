@@ -66,14 +66,19 @@ public enum CatPawOpen {
     /// Watching couldn't open the episode again until the app quit (#2135). Started again, the bundle forgets them: the
     /// episode's next open gets a fresh link.
     static func forgetLinks(behind url: URL) async {
+        if await restart(behind: url, olderThan: staleLinksAfter) { Diagnostics.shared.record(.warning, "player", "catpaw drive refused the bundle's link; bundle started again to forget its saved links") }
+    }
+
+    /// Ends the bundle that serves `url`, a page or a media address of its own, when it has run for `age` or longer; its
+    /// next call starts it again. True when it was ended.
+    @discardableResult public static func restart(behind url: URL, olderThan age: TimeInterval = 0) async -> Bool {
         #if os(macOS)
-        let restarted = await LocalJarHost.shared.restartCatPawOpen(behind: url, olderThan: staleLinksAfter)
+        await LocalJarHost.shared.restartCatPawOpen(behind: url, olderThan: age)
         #elseif os(iOS) || os(tvOS)
-        let restarted = await EmbeddedNodeHost.shared.restart(behind: url, olderThan: staleLinksAfter)
+        await EmbeddedNodeHost.shared.restart(behind: url, olderThan: age)
         #else
-        let restarted = false
+        false
         #endif
-        if restarted { Diagnostics.shared.record(.warning, "player", "catpaw drive refused the bundle's link; bundle started again to forget its saved links") }
     }
 
     /// A drive link in place of an expired one, for a stream the app fetches itself (`directMedia`). The bundle's proxy
