@@ -79,6 +79,9 @@ struct RootView: View {
     @State private var moreSection: AppSection = .settings
     /// Whether the More tab's stack has been on screen, and so stays loaded while another tab shows (#7194).
     @State private var moreShown = false
+    /// A section to open in More once its stack is on screen (#8549): replacing a hidden stack's path can be
+    /// swallowed, so the push waits for the More tab itself to appear instead of a fixed delay.
+    @State private var pendingMoreSection: AppSection?
     #if os(iOS)
     /// The tab a search kept in More was opened from (Search Sources on a Discover title in the Discover tab, a Watch Now
     /// card): Back that empties More's stack returns there, to the page that searched, not to the More list (#6852).
@@ -356,7 +359,7 @@ struct RootView: View {
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
             .onChange(of: store.section, initial: true) { previous, section in
                 // Any other tab or section: More's Back has no other tab to return to.
-                if section != .more { moreReturnsTo = nil }
+                if section != .more { moreReturnsTo = nil; pendingMoreSection = nil }
                 guard phoneTabs, section != .incognito, inMore.contains(section) else { return }
                 if previous == .more {
                     // From a page of More's own (Search Sources on a Discover detail, say), the section
@@ -540,12 +543,23 @@ struct RootView: View {
                 content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { section in
-                        content(section).tvDefaultControls().blendingTabBar().onAppear { ScreenTrail.inMore(section) }
+                        content(section).tvDefaultControls().blendingTabBar().onAppear {
+                            // A module tapped by hand in More never went through `openInMore`, so keep
+                            // `moreSection` naming what is actually on the stack (#8549).
+                            moreSection = section
+                            ScreenTrail.inMore(section)
+                        }
                     }
             }
             .environment(\.openRoute, moreStack.opener)
             .agentPages(accepts: { $0 == .more || inMoreTab.contains($0) }) { moreStack.path.append($0) }
-            .onAppear { moreShown = true }
+            .onAppear {
+                moreShown = true
+                if let pendingMoreSection {
+                    self.pendingMoreSection = nil
+                    moreStack.path = NavigationPath([pendingMoreSection])
+                }
+            }
             .onChange(of: moreStack.path.isEmpty) { _, empty in if empty { ScreenTrail.inMore(nil) } }
         } else { RouteStack(section: item, stack: sectionPaths.path(for: item)) { content(item).tvDefaultControls() } }
     }
@@ -581,11 +595,8 @@ struct RootView: View {
         // first and the page pushed once its stack is on screen. A stack never shown is built with the path as it is,
         // so a launch page kept in More still opens without a push.
         if moreShown, store.section != .more {
+            pendingMoreSection = section
             store.section = .more
-            Task { @MainActor in
-                guard moreSection == section, store.section == .more else { return }
-                moreStack.path = NavigationPath([section])
-            }
             return
         }
         moreStack.path = NavigationPath([section])
