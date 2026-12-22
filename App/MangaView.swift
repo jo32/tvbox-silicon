@@ -55,9 +55,6 @@ struct MangaView: View {
                             EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                          message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                         } else if !store.sources.isEmpty {
-                            #if os(tvOS)
-                            MangaSourceBar()
-                            #endif
                             if let source = store.currentSource {
                                 MangaSourceBrowse(source: source.key, revision: source.revision)
                             }
@@ -116,28 +113,36 @@ private struct MangaWelcome: View {
     }
 }
 
-/// The installed sources as chips; the chosen one fills the page under it.
-private struct MangaSourceBar: View {
+#if os(tvOS)
+/// Apple TV's Switch Source: every installed comic source as a row, the one being browsed ticked; picking one goes
+/// back to the page with it. Comic Sources, to add or manage them, is under the list.
+private struct MangaSourcePickerTV: View {
     @State private var store = MangaStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: String?
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            SectionHeader(title: L10n.text("Comic Sources")).padding(.horizontal, Layout.gutter)
-            ChipRow {
-                HStack(spacing: 10) {
-                    #if os(tvOS)
-                    // First, where it is seen: after the sources it was off the screen with several installed (#1276).
-                    RouteLink { MangaSearchView() } label: { Label(L10n.text("Search"), systemImage: "magnifyingglass") }.mangaPill()
-                    #endif
-                    ForEach(store.sources) { source in
-                        Chip(title: source.name, selected: source.key == store.currentSource?.key) { store.selectedSource = source.key }
+        TVSettingsListPage(symbol: "books.vertical", title: L10n.text("Switch Source"),
+                          subtitle: store.currentSource.map { ContentText.display($0.name) }) {
+            TVSettingsSection(title: L10n.text("Comic Sources")) {
+                TVSettingsColumns { ForEach(store.sources) { source in
+                    let chosen = source.key == store.currentSource?.key
+                    TVSettingsAction(title: ContentText.display(source.name), value: chosen ? "✓" : nil) {
+                        store.selectedSource = source.key
+                        dismiss()
                     }
-                }
+                    .focused($focused, equals: source.key)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                } }
             }
-            .padding(.horizontal, Layout.gutter)
+            TVSettingsSection {
+                TVSettingsLink(title: L10n.text("Comic Sources")) { MangaSourcesView() }
+            }
         }
-        .tvFocusSection()
+        // On the source being browsed: it was the 29th row down from the first (QA, 12-22).
+        .defaultFocus($focused, store.currentSource?.key)
     }
 }
+#endif
 
 /// One source's explore pages (shelves or a grid), with its categories and ranking a tap away.
 struct MangaSourceBrowse: View {
@@ -182,7 +187,7 @@ struct MangaSourceBrowse: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             #if os(tvOS)
-            if let info { header(info) }
+            tvHeader
             #else
             // Also while the source loads or after it failed, as Novels does: this header has the only way to another
             // source, and the failed one stays chosen, so the page offered nothing but Try Again (#7117).
@@ -304,36 +309,66 @@ struct MangaSourceBrowse: View {
         return Route { AnyView(MangaShelfPage(title: title, comics: comics)) }
     }
 
-    @ViewBuilder private func header(_ info: MangaSourceInfo) -> some View {
-        let hasCategories = !info.categoryParts.isEmpty || !info.rankingOptions.isEmpty
-        ChipRow {
-            HStack(spacing: 10) {
-                if info.explore.count > 1 {
-                    ForEach(orderedExplore(info), id: \.offset) { index, item in
-                        let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: "\(index)")
-                        Chip(title: info.text(item.title), selected: index == page, symbol: pinned ? "pin.fill" : nil) { page = index }
-                            .pinTabMenu(pinned: pinned) {
-                                store.pinnedTabs.toggle(scope: explorePinScope, id: "\(index)")
-                                if !pinned { page = index }
-                            }
+    #if os(tvOS)
+    /// As on iPhone (owner, 12-22): a heading, then one row: the source's name (it opens its categories), Switch Source,
+    /// Search This Source and Search Comics across every source. A source with several explore pages lists them under
+    /// it. Shown while the source loads or after it failed too, so another source is always one press away. It replaces
+    /// a chip per installed source over the page and a second row whose categories pill carried the source's own name.
+    private var tvHeader: some View {
+        let hasCategories = info.map { !$0.categoryParts.isEmpty || !$0.rankingOptions.isEmpty } ?? false
+        let name = ContentText.display(info?.name ?? MangaStore.shared.name(of: source))
+        return VStack(alignment: .leading, spacing: 18) {
+            SectionHeader(title: L10n.text("Browse Comics"))
+            HStack(spacing: 20) {
+                if hasCategories {
+                    RouteLink { MangaCategoriesView(source: source) } label: {
+                        HStack(spacing: 10) {
+                            Text(name).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold)).foregroundStyle(.secondary)
+                        }
                     }
+                    .mangaPill()
+                    .accessibilityHint(L10n.text("Categories"))
+                    .accessibilityIdentifier("manga.source.open")
+                } else {
+                    Text(name).font(.system(size: 29, weight: .semibold)).lineLimit(1).padding(.horizontal, 8)
                 }
+                RouteLink { MangaSourcePickerTV() } label: {
+                    Label(L10n.text("Switch Source"), systemImage: "arrow.left.arrow.right")
+                }
+                .mangaPill()
+                .accessibilityIdentifier("manga.source.switch")
                 // Search this source alone, not every installed one (#4098).
                 RouteLink { MangaSourceSearchView(source: source) } label: {
                     Label(L10n.text("Search This Source"), systemImage: "magnifyingglass")
                 }
                 .mangaPill()
-                if hasCategories {
-                    RouteLink { MangaCategoriesView(source: source) } label: {
-                        Label(info.text(info.categoryTitle ?? "").isEmpty ? L10n.text("Categories") : info.text(info.categoryTitle ?? ""), systemImage: "square.grid.2x2")
+                .disabled(info == nil)
+                .accessibilityIdentifier("manga.source.search")
+                RouteLink { MangaSearchView() } label: {
+                    Label(L10n.text("Search Comics"), systemImage: "text.magnifyingglass")
+                }
+                .mangaPill()
+            }
+            if let info, info.explore.count > 1 {
+                ChipRow {
+                    HStack(spacing: 10) {
+                        ForEach(orderedExplore(info), id: \.offset) { index, item in
+                            let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: "\(index)")
+                            Chip(title: info.text(item.title), selected: index == page, symbol: pinned ? "pin.fill" : nil) { page = index }
+                                .pinTabMenu(pinned: pinned) {
+                                    store.pinnedTabs.toggle(scope: explorePinScope, id: "\(index)")
+                                    if !pinned { page = index }
+                                }
+                        }
                     }
-                    .mangaPill()
                 }
             }
         }
         .padding(.horizontal, Layout.gutter)
         .tvFocusSection()
     }
+    #endif
 
     @ViewBuilder private func content(_ info: MangaSourceInfo) -> some View {
         if info.explore.isEmpty {
@@ -704,6 +739,45 @@ struct MangaRankingView: View {
 
 // MARK: - Search
 
+/// A source that failed a search, and why.
+struct MangaSearchMiss: Identifiable {
+    /// The source's key.
+    let id: String
+    let name: String
+    let message: String
+}
+
+#if os(tvOS)
+/// Apple TV: the sources that failed a comic search and why. Each opens its settings, where one that wants an account
+/// signs in.
+private struct MangaSearchMissesView: View {
+    let query: String
+    let misses: [MangaSearchMiss]
+    var body: some View {
+        TVSettingsListPage(symbol: "exclamationmark.triangle", title: L10n.text("%lld sources didn't answer", misses.count), subtitle: "“\(query)”") {
+            TVSettingsColumns {
+                ForEach(misses) { miss in
+                    RouteLink { MangaSourceSettingsView(key: miss.id) } label: {
+                        HStack(spacing: 18) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(ContentText.display(miss.name)).font(.system(size: 29, weight: .medium)).lineLimit(1)
+                                Text(miss.message.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 23)).foregroundStyle(.secondary)
+                                    .lineLimit(2, reservesSpace: true)
+                            }
+                            Spacer(minLength: 16)
+                            Image(systemName: "chevron.right").font(.system(size: 22, weight: .semibold)).foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .glassRow()
+                }
+            }
+        }
+    }
+}
+#endif
+
 /// Searches every installed source and shows one combined list. Each card keeps its source name as its caption, so
 /// hits from different sources stay distinguishable; the sources are asked independently, so a slow or failing one
 /// never holds back the others.
@@ -714,7 +788,7 @@ struct MangaSearchView: View {
     @State private var submitted = ""
     @State private var attempt = 0
     @State private var comics: [MangaComic] = []
-    @State private var failures: [(name: String, message: String)] = []
+    @State private var failures: [MangaSearchMiss] = []
     @State private var searched = 0
     @State private var total = 0
     @State private var loading = false
@@ -724,17 +798,29 @@ struct MangaSearchView: View {
     /// whenever its next source happens to answer.
     @State private var running: Task<Void, Never>?
 
+    #if os(tvOS)
+    private let searchSpacing: CGFloat = 36
+    #else
+    private let searchSpacing = Layout.sectionSpacing
+    #endif
     private var searchID: String { "\(submitted)|\(attempt)" }
     private var allFailed: Bool { total > 0 && searched >= total && comics.isEmpty && failures.count == total }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+            VStack(alignment: .leading, spacing: searchSpacing) {
                 #if os(tvOS)
                 let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !typed.isEmpty {
-                    SearchQueryButton(query: typed) { remember(typed); submit() }
-                        .padding(.horizontal, Layout.gutter)
+                    // How the search is going shares the word's line, so the covers come right under it.
+                    HStack(spacing: 20) {
+                        SearchQueryButton(query: typed) { remember(typed); submit() }
+                        Spacer(minLength: 24)
+                        if !submitted.isEmpty, !store.sources.isEmpty { searchState }
+                    }
+                    .frame(minHeight: 66)
+                    .padding(.horizontal, Layout.gutter)
+                    .tvFocusSection()
                 }
                 #endif
                 if submitted.isEmpty {
@@ -748,6 +834,7 @@ struct MangaSearchView: View {
                     EmptyResults(symbol: "books.vertical", title: L10n.text("No Comic Sources"),
                                  message: L10n.text("Add comic sources under Sources › Comic Sources to read comics here."))
                 } else {
+                    #if !os(tvOS)
                     if !failures.isEmpty {
                         VStack(alignment: .leading, spacing: 2) {
                             Label(L10n.text("Search failed"), systemImage: "exclamationmark.triangle")
@@ -758,6 +845,7 @@ struct MangaSearchView: View {
                         .padding(.horizontal, Layout.gutter)
                         .accessibilityIdentifier("manga.search.failures")
                     }
+                    #endif
                     if comics.isEmpty {
                         if loading {
                             VStack(spacing: 10) {
@@ -855,6 +943,26 @@ struct MangaSearchView: View {
         }
     }
 
+    #if os(tvOS)
+    /// At the end of the word's line: how far the search is, then how many sources failed, which opens their reasons. The
+    /// reasons used to stand over the covers under "Search failed", though other sources had answered (QA, 12-22).
+    @ViewBuilder private var searchState: some View {
+        if loading, !comics.isEmpty {
+            HStack(spacing: 14) {
+                ProgressView()
+                Text(L10n.text("Searching %@ of %@ sources", "\(searched)", "\(total)"))
+                    .font(.system(size: 25)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            }
+        } else if !loading, !failures.isEmpty {
+            RouteLink { MangaSearchMissesView(query: submitted, misses: failures) } label: {
+                Label(L10n.text("%lld sources didn't answer", failures.count), systemImage: "exclamationmark.triangle").lineLimit(1)
+            }
+            .glassPill()
+            .accessibilityIdentifier("manga.search.failures")
+        }
+    }
+    #endif
+
     private var history: [String] { SearchHistory.decode(historyData) }
 
     /// Notes a search the viewer asked for (Return, or a past one picked), newest first, once each,
@@ -925,7 +1033,7 @@ struct MangaSearchView: View {
                             comics += fresh
                             continue
                         }
-                    case .failure(let failure): failures.append((source.name, failure.message))
+                    case .failure(let failure): failures.append(MangaSearchMiss(id: source.key, name: source.name, message: failure.message))
                     }
                 }
                 if next < sources.count {

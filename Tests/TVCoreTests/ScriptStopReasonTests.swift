@@ -70,7 +70,7 @@ private final class StopSolver: CloudflareSolving, @unchecked Sendable {
     private let lock = NSLock()
     private var began = false
     var started: Bool { lock.withLock { began } }
-    func solve(url: URL, userAgent: String) async -> CloudflareClearance? {
+    func solve(url: URL, userAgent: String, present: Bool) async -> CloudflareClearance? {
         lock.withLock { began = true }
         try? await Task.sleep(for: .seconds(30))
         return nil

@@ -76,6 +76,38 @@ class Buffer extends Uint8Array {
     toJSON() { return { type: 'Buffer', data: Array.from(this) }; }
 }
 
+// --- crypto ---------------------------------------------------------------------------------
+// The global some sources expect: Node's hashes and random bytes with the browser's getRandomValues, which CryptoJS
+// needs for its own random numbers. No `subtle`. Mirrored in host.mjs.
+const nativeCrypto = request => JSON.parse(host('crypto', JSON.stringify(request)));
+function randomBytes(count) {
+    const out = Buffer.alloc(count);
+    for (let at = 0; at < count; at += 1024) out.set(base64ToBytes(nativeCrypto({ op: 'random', count: Math.min(1024, count - at) }).data), at);
+    return out;
+}
+class Digest {
+    constructor(request) { this._request = request; this._parts = []; }
+    update(data, encoding) { this._parts.push(cryptoBytes(data, encoding)); return this; }
+    digest(encoding) {
+        const hash = Buffer.from(nativeCrypto({ ...this._request, data: bytesToBase64(Buffer.concat(this._parts)) }).hex, 'hex');
+        return encoding ? hash.toString(encoding) : hash;
+    }
+}
+const cryptoBytes = (data, encoding) => typeof data === 'string' ? Buffer.from(data, encoding)
+    : ArrayBuffer.isView(data) ? Buffer.of(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)) : Buffer.from(data);
+const cryptoName = name => String(name).toLowerCase().replace('-', '');
+const scriptCrypto = {
+    createHash: name => new Digest({ op: 'hash', alg: cryptoName(name) }),
+    createHmac: (name, key) => new Digest({ op: 'hmac', alg: cryptoName(name), key: bytesToBase64(cryptoBytes(key)) }),
+    randomBytes,
+    getRandomValues(array) { new Uint8Array(array.buffer, array.byteOffset, array.byteLength).set(randomBytes(array.byteLength)); return array; },
+    randomUUID() {
+        const bytes = randomBytes(16);
+        bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+        return bytes.toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+    }
+};
+
 // --- URL ------------------------------------------------------------------------------------
 const formEncode = text => encodeURIComponent(text).replace(/%20/g, '+');
 const formDecode = text => { try { return decodeURIComponent(String(text).replace(/\+/g, ' ')); } catch { return text; } };
@@ -328,7 +360,7 @@ Object.assign(globalThis, {
     atob: text => latin1Decode(base64ToBytes(text)),
     md5X: text => host('md5', String(text)),
     // Native AES/hash/HMAC (ScriptCrypto.swift); binary fields are base64. Mirrored in host.mjs.
-    nativeCrypto: request => JSON.parse(host('crypto', JSON.stringify(request))),
+    nativeCrypto, crypto: scriptCrypto,
     gzip: text => bytesToBase64(globalThis.pako.gzip(utf8Encode(text))),
     ungzip: text => decodeBytes(globalThis.pako.ungzip(base64ToBytes(text))),
     getProxy: () => proxyAddress(), getPort: () => proxyPort,

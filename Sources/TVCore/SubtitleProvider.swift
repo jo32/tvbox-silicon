@@ -163,8 +163,10 @@ public struct SubtitleHint: Codable, Hashable, Sendable {
         let parsed = SubtitleHint.title(video)
         let episode = SubtitleMatch.episode(episodeName) ?? fileName.flatMap(SubtitleMatch.episode)
         let named = fileName.flatMap(SubtitleHint.seasonInName) ?? SubtitleHint.seasonInName(episodeName)
+        // A drive folder's note can name the season its files don't (`【02 第二季】`).
+        let noted = episode == nil ? nil : SubtitleMatch.driveFile(episodeName).note.flatMap { SubtitleHint.title($0).season }
         // A film has no season; an episode without one named is in the first.
-        self.init(title: parsed.title, year: year.flatMap { Int($0.prefix(4)) }, season: parsed.season ?? named ?? episode?.season,
+        self.init(title: parsed.title, year: year.flatMap { Int($0.prefix(4)) }, season: parsed.season ?? named ?? noted ?? episode?.season,
                   episode: episode?.number, fileName: fileName, languages: languages)
     }
 

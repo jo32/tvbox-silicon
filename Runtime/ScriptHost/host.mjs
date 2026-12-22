@@ -111,6 +111,14 @@ function syncFetch(request) {
     return message.message;
 }
 
+/** The `crypto` global sources expect: Node's hashes and random bytes with the browser's. Mirrored in prelude.js. */
+const scriptCrypto = {
+    subtle: crypto.webcrypto.subtle,
+    createHash: name => crypto.createHash(name), createHmac: (name, key) => crypto.createHmac(name, key),
+    randomBytes: count => crypto.randomBytes(count), randomUUID: () => crypto.randomUUID(),
+    getRandomValues: array => crypto.webcrypto.getRandomValues(array)
+};
+
 /** Native AES/hash/HMAC, as ScriptCrypto.swift on QuickJS. Binary fields are base64. */
 function nativeCrypto(request) {
     const bytes = name => request[name + 'Text'] != null ? Buffer.from(String(request[name + 'Text']), 'utf8')
@@ -316,7 +324,7 @@ const globals = {
     console: { log, info: log, warn: log, error: log, debug: log }, print: log, log,
     req: request, _http: request, fetch: request,
     http: (url, options = {}) => options.async === false ? request(url, options) : Promise.resolve(request(url, options)),
-    local, ENV, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, crypto: crypto.webcrypto,
+    local, ENV, URL, URLSearchParams, TextEncoder, TextDecoder, Buffer, crypto: scriptCrypto,
     setTimeout, clearTimeout, setInterval, clearInterval,
     joinUrl: (parent, child) => new URL(child, parent).href,
     base64Encode: text => Buffer.from(String(text)).toString('base64'),

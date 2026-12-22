@@ -96,6 +96,7 @@
 "The test JAR could not be found." = "The test JAR could not be found.";
 "Imported sources: %lld · Live playlists: %lld" = "Imported sources: %lld · Live playlists: %lld";
 "Import failed: %@" = "Import failed: %@";
+"No file was handed over." = "No file was handed over.";
 "No Sources Yet" = "No Sources Yet";
 "Add a TVBox subscription in Settings." = "Add a TVBox subscription in Settings.";
 "Find a source" = "Find a source";
@@ -1054,7 +1055,7 @@
 "Send" = "Send";
 "Sending…" = "Sending…";
 "View on GitHub" = "View on GitHub";
-"Thanks! Your feedback is issue #%lld." = "Thanks! Your feedback is issue #%lld.";
+"Thanks! Your feedback is issue #%@." = "Thanks! Your feedback is issue #%@.";
 "You've sent a lot of feedback. Please try again later." = "You've sent a lot of feedback. Please try again later.";
 "You're sending feedback too quickly. Wait a minute and try again." = "You're sending feedback too quickly. Wait a minute and try again.";
 "You can send %lld messages in 24 hours and have sent them all. You can send another after %@." = "You can send %lld messages in 24 hours and have sent them all. You can send another after %@.";
@@ -1091,7 +1092,7 @@
 "Pictures can be up to %@." = "Pictures can be up to %@.";
 "Your subscriptions and what you played lately help find the problem. Edit or remove anything you'd rather keep private." = "Your subscriptions and what you played lately help find the problem. Edit or remove anything you'd rather keep private.";
 "Thank You!" = "Thank You!";
-"Your feedback is now issue #%lld on GitHub." = "Your feedback is now issue #%lld on GitHub.";
+"Your feedback is now issue #%@ on GitHub." = "Your feedback is now issue #%@ on GitHub.";
 "Send Another" = "Send Another";
 "Your Feedback" = "Your Feedback";
 "Feedback from Pro members is handled first." = "Feedback from Pro members is handled first.";
@@ -1368,6 +1369,7 @@
 "Some lists couldn't load. Try again." = "Some lists couldn't load. Try again.";
 "No Titles Available" = "No Titles Available";
 "Please try again later." = "Please try again later.";
+"%@ is rate-limiting requests (HTTP 405). Wait a while and try again." = "%@ is rate-limiting requests (HTTP 405). Wait a while and try again.";
 "Search Sources" = "Search Sources";
 "View on TMDB" = "View on TMDB";
 "Search couldn't load. Please try again." = "Search couldn't load. Please try again.";
@@ -3002,6 +3004,7 @@
 "Change the script “%@”?" = "Change the script “%@”?";
 
 "Press Again to Clear" = "Press Again to Clear";
+"Press Again to Remove" = "Press Again to Remove";
 "Couldn’t play “%@”." = "Couldn’t play “%@”.";
 "Looking in Discover…" = "Looking in Discover…";
 "Looked in Discover" = "Looked in Discover";
@@ -3010,8 +3013,8 @@
 "Couldn’t open “%@”." = "Couldn’t open “%@”.";
 "All Sources Paused" = "All Sources Paused";
 "All sources are paused after repeated failures, so nothing was searched." = "All sources are paused after repeated failures, so nothing was searched.";
-"Already sent as issue #%lld." = "Already sent as issue #%lld.";
-"Already sent as issue #%lld on GitHub." = "Already sent as issue #%lld on GitHub.";
+"Already sent as issue #%@." = "Already sent as issue #%@.";
+"Already sent as issue #%@ on GitHub." = "Already sent as issue #%@ on GitHub.";
 "Already in Up Next" = "Already in Up Next";
 "Added 1 song to Up Next" = "Added 1 song to Up Next";
 "Added %lld songs to Up Next" = "Added %lld songs to Up Next";
@@ -4453,7 +4456,7 @@
 "Show Original" = "Show Original";
 "Add Details" = "Add Details";
 "What would you like to add?" = "What would you like to add?";
-"Added to issue #%lld." = "Added to issue #%lld.";
+"Added to issue #%@." = "Added to issue #%@.";
 "Add Pictures" = "Add Pictures";
 "Next Song" = "Next Song";
 "Previous Song" = "Previous Song";
@@ -4777,3 +4780,20 @@
 "Rename “%@” to “%@”?" = "Rename “%@” to “%@”?";
 "Remove %@?" = "Remove %@?";
 "Install %@?" = "Install %@?";
+"Write a Note" = "Write a Note";
+"Edit Note" = "Edit Note";
+"Search Podcasts" = "Search Podcasts";
+"Books" = "Books";
+"Audiobooks" = "Audiobooks";
+"Their chapters are recordings, which play in the music player." = "Their chapters are recordings, which play in the music player.";
+"Asking only the sources in %@" = "Asking only the sources in %@";
+"A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out." = "A source or group chosen here is the only one asked for this title, even when Sources to Search leaves it out.";
+"Groups" = "Groups";
+"Decrease" = "Decrease";
+"Increase" = "Increase";
+"Select a color to change it. Press and hold one to remove it." = "Select a color to change it. Press and hold one to remove it.";
+"Light Theme" = "Light Theme";
+"Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords." = "Your feedback becomes a public issue on Yingxia's GitHub page, with the app and system versions, the device model and the language. Please don't include accounts or passwords.";
+"Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send." = "Also sent with your feedback: the subscription list and recently played shown under Included Details (they appear in the public issue). To leave them out, turn off Included Details before you send.";
+"Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send." = "Also sent with your feedback: the diagnostic log, which only the developer sees. To leave it out, turn off Attach Diagnostic Log before you send.";
+"Recent Subscriptions" = "Recent Subscriptions";

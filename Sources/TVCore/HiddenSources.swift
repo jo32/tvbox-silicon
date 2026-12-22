@@ -157,7 +157,10 @@ extension Site {
     /// raw api nor the raw ext alone tells a repeat from a neighbour
     /// (#6116). With no ext the api alone is the identity, and an empty
     /// api names nothing, so it is never a repeat. An ext that cannot
-    /// be resolved or encoded is never a repeat either.
+    /// be resolved or encoded is never a repeat either. A CatPawOpen bundle's
+    /// sources all have the bundle as their api, and only their path in it tells
+    /// them apart: without it, hiding repeats left one source of the whole
+    /// bundle (#8628).
     public func duplicateKey(origin: URL) -> String? {
         let trimmedAPI = api.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedAPI.isEmpty else { return nil }
@@ -169,6 +172,7 @@ extension Site {
         } else {
             resolvedAPI = trimmedAPI
         }
+        let source = resolvedAPI + (raw["catPawOpen"]?.string.map { "\n" + $0 } ?? "")
         let resolvedExt: JSONValue?
         do {
             // A built-in's own ext, not the one it runs with: that one adds the app's language and reads the
@@ -177,11 +181,11 @@ extension Site {
         } catch {
             return nil
         }
-        guard let ext = resolvedExt, !ext.isBlank else { return resolvedAPI }
+        guard let ext = resolvedExt, !ext.isBlank else { return source }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(ext), let text = String(data: data, encoding: .utf8) else { return nil }
-        return resolvedAPI + "\n" + text
+        return source + "\n" + text
     }
 }
 

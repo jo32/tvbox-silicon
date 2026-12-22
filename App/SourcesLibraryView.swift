@@ -295,7 +295,9 @@ struct SourcesLibraryView: View {
         // The system's picker, in place: the folder or file is read where it is, never copied.
         .fileImporter(isPresented: $picks, allowedContentTypes: picksFolder ? [.folder] : [.audiovisualContent, .data]) { result in
             switch result {
-            case .success(let url) where picksFolder:
+            // By what was picked, not what was asked for: this page can start afresh under the picker, and a file taken
+            // for a folder was kept as one that never opened.
+            case .success(let url) where LocalFolders.isFolder(url):
                 do { try LocalFolders.add(url); localError = nil } catch {
                     Diagnostics.shared.failure("files", "add local folder", error)
                     localError = error.localizedDescription
@@ -581,7 +583,8 @@ struct SourcesLibraryView: View {
 
     private func shelfHeader(off: Int, seeAll: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Text(L10n.text("Subscriptions")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
+            // The shelf goes by what was used last, not by the order set in See All (#8627).
+            Text(L10n.text(store.subscriptions.isEmpty ? "Subscriptions" : "Recent Subscriptions")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if off > 0 {
                 // The subscriptions the viewer switched off, gathered to turn back on (#6443).
@@ -775,7 +778,7 @@ struct SourcesLibraryView: View {
                                 }
                             }
                         }
-                        .accessibilityIdentifier("sources.collection." + group.id)
+                        .accessibilityIdentifier("sources.collection." + SourceLists.accessibilityID(group.id))
                 case .subscription(let entry):
                     // A Telegram channel's card opens the group its channel is in (#4559).
                     subscriptionCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
@@ -3255,6 +3258,9 @@ private struct KubaiGlyph: View {
                         .offset(x: -side * CGFloat(frame % Self.columns), y: -side * CGFloat(frame / Self.columns))
                         .frame(width: side, height: side, alignment: .topLeading)
                         .clipped()
+                        // A frame steps, never slides: inside a focus or press animation the strip's offset was
+                        // animated too, so half of one frame and half of the next showed side by side (owner, 12-22).
+                        .transaction { $0.animation = nil }
                         .onChange(of: frame) { _, index in
                             #if os(macOS)
                             if active, index >= Self.held { holding = true; return }
@@ -3266,6 +3272,8 @@ private struct KubaiGlyph: View {
                 Image(name).resizable().interpolation(.high).scaledToFit().frame(width: side, height: side)
             }
         }
+        // The still and the strip swap in place, with no fade or slide of their own.
+        .transaction(value: playing) { $0.animation = nil }
         .onChange(of: active) { _, on in
             if on { play() }
             else if holding { started = Date().addingTimeInterval(-0.5); holding = false }

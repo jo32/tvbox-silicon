@@ -23,9 +23,10 @@ public struct CloudflareClearance: Codable, Sendable, Equatable {
 
 /// Earns a clearance in a web view. The app installs one on iPhone, iPad and Mac; Apple TV has no WebKit.
 public protocol CloudflareSolving: Sendable {
-    /// Opens `url` with `userAgent`, out of sight first; if the check doesn't pass by itself, the viewer is asked to
-    /// finish it. Nil when it didn't pass (closed, or timed out).
-    func solve(url: URL, userAgent: String) async -> CloudflareClearance?
+    /// Opens `url` with `userAgent`, out of sight first; if the check doesn't pass by itself and `present` is true,
+    /// the viewer is asked to finish it. A check a global search asked for is never presented (#8126): it passes
+    /// out of sight or not at all. Nil when it didn't pass (closed, or timed out).
+    func solve(url: URL, userAgent: String, present: Bool) async -> CloudflareClearance?
 }
 
 /// Python sources on iPhone, iPad and Mac fetch through here once a site answers them with Cloudflare's check
@@ -58,7 +59,9 @@ public actor CloudflareRelay {
     private var starting: Task<UInt16?, Never>?
     private var port: UInt16?
     private var stored: [CloudflareClearance]?
-    private var solving: [String: Task<CloudflareClearance?, Never>] = [:]
+    private var solving: [String: (id: UUID, task: Task<CloudflareClearance?, Never>, present: Bool)] = [:]
+    /// Global searches running now. Their checks stay out of sight (#8126); see `solve`.
+    private var searches = 0
     /// The requests waiting on each site's check. When the app stops all of them (the viewer left the page whose search
     /// asked, #7105), the check ends with its window rather than coming forward for a page that is gone.
     private var waiting: [String: Set<UUID>] = [:]
@@ -84,6 +87,11 @@ public actor CloudflareRelay {
         guard Self.solver != nil, let port = await start() else { return .null }
         return .object(["port": .number(Double(port)), "token": .string(token)])
     }
+
+    /// A global search started or ended (`GlobalSearch`). While one runs, the checks its sources trigger are
+    /// never presented: the viewer asked for results, not for dozens of sites' human checks in turn (#8126).
+    public func searchBegan() { searches += 1 }
+    public func searchEnded() { searches = max(0, searches - 1) }
 
     // MARK: Clearances
 
@@ -115,20 +123,31 @@ public actor CloudflareRelay {
     }
 
     func solve(host: String, url: URL) async -> CloudflareClearance? {
-        if let task = solving[host] { return await wait(for: task, host: host) }
+        let present = searches == 0
+        while let current = solving[host] {
+            let result = await wait(for: current.task, host: host)
+            // A request the viewer opened by hand that joined a search's out-of-sight check and got nothing
+            // still gets its window: ask again, this time in sight. If another check has already replaced the
+            // search's, join that one instead of starting a second window for the same site.
+            guard result == nil, present, !current.present, !current.task.isCancelled, !Task.isCancelled else { return result }
+            if solving[host]?.id == current.id { break }
+        }
         if let last = refused[host], Date().timeIntervalSince(last) < 600 { return nil }
         guard let solver = Self.solver, !Task.isCancelled else { return nil }
         forget(host)
         Diagnostics.shared.record(.info, "cloudflare", "check host=\(host) begin")
-        let task = Task { await solver.solve(url: url, userAgent: Self.userAgent) }
-        solving[host] = task
+        let id = UUID()
+        let task = Task { await solver.solve(url: url, userAgent: Self.userAgent, present: present) }
+        solving[host] = (id, task, present)
         let result = await wait(for: task, host: host)
-        solving[host] = nil
+        if solving[host]?.id == id { solving[host] = nil }
         if let result {
             remember(result)
             refused[host] = nil
-        } else if !task.isCancelled {
-            // Stopped because nothing waits for it any more: the viewer didn't refuse it, so the site may be asked again.
+        } else if present, !task.isCancelled {
+            // Stopped because nothing waits for it any more: the viewer didn't refuse it, so the site may be asked
+            // again. A search's out-of-sight failure refuses nothing either: opening the source by hand afterwards
+            // must still bring the window forward.
             refused[host] = Date()
         }
         // A check stopped because every request waiting for it was cancelled is no failure (like URLError -999).
@@ -155,7 +174,7 @@ public actor CloudflareRelay {
         guard waiting[host]?.remove(id) != nil else { return }
         if waiting[host]?.isEmpty == true {
             waiting[host] = nil
-            solving[host]?.cancel()
+            solving[host]?.task.cancel()
         }
     }
 

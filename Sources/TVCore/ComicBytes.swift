@@ -240,7 +240,13 @@ actor RangedLink {
             return try await get(offset: offset, count: count).data
         } catch let failure as LinkFailure {
             Diagnostics.shared.record(.info, "comics", "range \(failure) again with a fresh link")
-            if case .busy = failure { try await Task.sleep(for: .milliseconds(600)) } else { source = try await refresh() }
+            if case .busy = failure { try await Task.sleep(for: .milliseconds(600)) }
+            else {
+                // A 403 can be the drive refusing one connection too many (115 past two), not a dead link:
+                // pause so the burst drains, then ask afresh and retry once.
+                if case .status(403) = failure { try await Task.sleep(for: .milliseconds(600)) }
+                source = try await refresh()
+            }
             do { return try await get(offset: offset, count: count).data } catch let failure as LinkFailure {
                 if case .status(let code) = failure { throw TVError.http(code) }
                 throw ComicArchiveError.unreachable
@@ -253,6 +259,8 @@ actor RangedLink {
         if let probe { _ = try? await probe.value }
         if let wholeFile { return try await wholeFile.bytes.read(at: 0, count: Int(wholeFile.bytes.size)) }
         func get() async throws -> Data {
+            if let cap = source.maxConnections { await RangeGate.shared.acquire(cap) }
+            defer { if source.maxConnections != nil { Task { await RangeGate.shared.release() } } }
             var request = URLRequest(url: source.url, timeoutInterval: 30)
             for (field, value) in source.headers { request.setValue(value, forHTTPHeaderField: field) }
             for (field, value) in source.freshHeaders?(source.url) ?? [:] { request.setValue(value, forHTTPHeaderField: field) }
@@ -317,6 +325,8 @@ actor RangedLink {
     /// One range request, streamed: a `206` is collected (at most the bytes asked for), a `200` whole file is
     /// written to its temporary copy chunk by chunk. Either way nothing larger than the request is held in memory.
     private func fetch(offset: Int64, count: Int) async throws -> Answer {
+        if let cap = source.maxConnections { await RangeGate.shared.acquire(cap) }
+        defer { if source.maxConnections != nil { Task { await RangeGate.shared.release() } } }
         var request = URLRequest(url: source.url, timeoutInterval: 30)
         for (field, value) in source.headers { request.setValue(value, forHTTPHeaderField: field) }
         for (field, value) in source.freshHeaders?(source.url) ?? [:] { request.setValue(value, forHTTPHeaderField: field) }
@@ -349,6 +359,26 @@ actor RangedLink {
             wholeFile = copy
             return Answer(data: try await copy.bytes.read(at: offset, count: count), total: size)
         }
+    }
+}
+
+/// The connections a drive serves at once, across every link of it: a comic library asks for each card's cover
+/// at once, each its own archive and link, and 115 answers 403 past two connections — every cover blank and the
+/// comic itself refused. Capped links queue here instead; uncapped drives never wait.
+actor RangeGate {
+    static let shared = RangeGate()
+    private var limit = Int.max
+    private var active = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire(_ cap: Int) async {
+        limit = min(limit, max(1, cap))
+        if active < limit { active += 1; return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        if waiters.isEmpty { active = max(0, active - 1) } else { waiters.removeFirst().resume() }
     }
 }
 

@@ -18,13 +18,10 @@
     { "name": "DETAILS_LIMITER", "namespace_id": "4202", "simple": { "limit": 60, "period": 60 } },
     { "name": "CATALOG_SEARCH_LIMITER", "namespace_id": "4203", "simple": { "limit": 120, "period": 60 } }
   ],
-  // Secrets: OPENAI_API_KEY, GEMINI_API_KEY (retained for switching back), TMDB_TOKEN, TRAKT_CLIENT_ID, ATTEST_SECRET, BLOCKED_AGENTS (src/block.ts) (wrangler secret put).
-  "vars": { "AI_PROVIDER": "openai", "OPENAI_MODEL": "gpt-6-luna", "GEMINI_MODEL": "gemini-3.5-flash-lite", "DAILY_RUNS": "0", "PREFETCH_PERCENT": "100", "SOURCE_SKIP": "shadow", "ATTEST_PERCENT": "100",
-    // src/client-auth.ts: count | enforce | off, and the app signing key's public half (the private half is in no repo).
-    "CLIENT_AUTH": "count", "CLIENT_KEYS": "api1:Oi4Y6jOiIwb8cfGJ/JN6mwAWcAbGIRWX+K001XEryM4=",
-    // src/daily-limit.ts: requests a day per re-signed App ID or IP for clients without an App Attest pass (~5× an attested install's 90).
-    "DAILY_LIMIT_MODE": "enforce", "DAILY_LIMIT": "500" },
-  "analytics_engine_datasets": [{ "binding": "CLIENT_STATS", "dataset": "yingxia_client_auth" }],
+  // Secrets: OPENAI_API_KEY, GEMINI_API_KEY (retained for switching back), TMDB_TOKEN, TRAKT_CLIENT_ID, ATTEST_SECRET, PASS_SECRET (wrangler secret put).
+  "vars": { "AI_PROVIDER": "openai", "OPENAI_MODEL": "gpt-6-luna", "GEMINI_MODEL": "gemini-3.5-flash-lite", "DAILY_RUNS": "0", "PREFETCH_PERCENT": "100", "SOURCE_SKIP": "shadow", "ATTEST_PERCENT": "100" },
+  // src/guard.ts: a private Worker, asked before every answer.
+  "services": [{ "binding": "GUARD", "service": "yingxia-guard" }],
   // Daily: drop expired answers.
   "triggers": { "crons": ["41 3 * * *"] },
   "observability": { "enabled": false }

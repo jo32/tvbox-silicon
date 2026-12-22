@@ -367,6 +367,44 @@ private final class FixtureServer: @unchecked Sendable {
     #expect((expired as? HTTPURLResponse)?.statusCode == 404)
 }
 
+/// A TV reads a film at its own pace, however fast the source sends: the rest of it came into this device's memory
+/// instead (#8569's fault, in the cast relay). A TV asks for the whole file or from a place in it, and gets every byte.
+@Test(.timeLimit(.minutes(1)), arguments: [nil, "bytes=1000-"])
+func castRelayStaysAFewMegabytesAheadOfASlowTV(range: String?) async throws {
+    let upstream = try await RemuxTests.FastFileServer.start(size: 2 << 30)
+    defer { upstream.stop() }
+    let relay = CastRelay()
+    let address = try await relay.address(for: upstream.url, headers: [:], playlist: false, towards: nil)
+    let connection = NWConnection(host: .init(try #require(address.host())), port: .init(integerLiteral: UInt16(try #require(address.port))), using: .tcp)
+    defer { connection.cancel() }
+    connection.start(queue: DispatchQueue(label: "slow.tv"))
+    func receive() async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 256 << 10) { data, _, _, error in
+                if let data { continuation.resume(returning: data) } else { continuation.resume(throwing: error ?? URLError(.networkConnectionLost)) }
+            }
+        }
+    }
+    let request = "GET \(address.path()) HTTP/1.1\r\nHost: tv\r\n" + (range.map { "Range: \($0)\r\n" } ?? "") + "\r\n"
+    connection.send(content: Data(request.utf8), completion: .contentProcessed { _ in })
+    var head = Data()
+    while head.range(of: Data("\r\n\r\n".utf8)) == nil { head += try await receive() }
+    #expect(head.starts(with: Data("HTTP/1.1 \(range == nil ? 200 : 206) ".utf8)))
+    var read: Int64 = 0, ahead: Int64 = 0
+    for _ in 0..<24 {
+        try await Task.sleep(for: .milliseconds(60))
+        let target = read + (16 << 20)
+        while read < target {
+            let data = try await receive()
+            #expect(data.allSatisfy { $0 == 0x5A })
+            read += Int64(data.count)
+        }
+        ahead = max(ahead, upstream.sent - read)
+    }
+    #expect(ahead < 96 << 20, "\(ahead >> 20) MB ahead of \(read >> 20) MB read")
+    await relay.stop()
+}
+
 @Test func castRelaySeparatesHeadersAtTheSameURL() async throws {
     let upstream = try await FixtureServer.start { _, headers in (200, "video/mp4", Data((headers["authorization"] ?? "missing").utf8)) }
     defer { upstream.stop() }

@@ -255,7 +255,7 @@ public enum Feedback {
 
     static let sentKey = "feedbackSent"
     static let sentLimit = 20
-    /// How many of the newest are asked about; the server answers no more.
+    /// How many are asked about at once; the server answers no more in one request.
     public static let checked = 10
 
     /// Newest first.
@@ -321,7 +321,9 @@ public enum Feedback {
         public var details: [Reply]? = nil
     }
 
-    /// The newest issues' statuses by number. Ones that are gone, or no longer feedback, are left out.
+    /// The issues' statuses by number, asked for `checked` at a time (all `sentLimit` kept, so
+    /// older feedback still shows how it is doing, #8618). Ones that are gone, or no longer
+    /// feedback, are left out. A later batch failing keeps what the earlier ones answered.
     public static func statuses(of numbers: [Int], defaults: UserDefaults = .standard) async throws -> [Int: Status] {
         guard !numbers.isEmpty else { return [:] }
         #if DEBUG
@@ -329,11 +331,20 @@ public enum Feedback {
         #else
         let base = endpoint
         #endif
-        let issues = numbers.prefix(checked).map(String.init).joined(separator: ",")
-        let address = base.appending(path: "replies").appending(queryItems: [URLQueryItem(name: "issues", value: issues)])
-        let (data, response) = try await URLSession.shared.data(for: ServerPass.signed(URLRequest(url: address, timeoutInterval: 20)))
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.failed }
-        return try statuses(data)
+        var found: [Int: Status] = [:]
+        for start in stride(from: 0, to: numbers.count, by: checked) {
+            do {
+                let issues = numbers[start..<min(start + checked, numbers.count)].map(String.init).joined(separator: ",")
+                let address = base.appending(path: "replies").appending(queryItems: [URLQueryItem(name: "issues", value: issues)])
+                let (data, response) = try await URLSession.shared.data(for: ServerPass.signed(URLRequest(url: address, timeoutInterval: 20)))
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.failed }
+                found.merge(try statuses(data)) { first, _ in first }
+            } catch {
+                if found.isEmpty { throw error }
+                break
+            }
+        }
+        return found
     }
 
     static func statuses(_ data: Data) throws -> [Int: Status] {

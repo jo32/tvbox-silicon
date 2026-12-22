@@ -15,6 +15,7 @@ public final class HeadlessAndroidEmulator extends AndroidARM64Emulator {
      */
     public static HeadlessAndroidEmulator start(File root) {
         AddressSpace.requireRoomForGuest();
+        GuestFailures.listen();
         return new HeadlessAndroidEmulator(root);
     }
 
@@ -22,6 +23,6 @@ public final class HeadlessAndroidEmulator extends AndroidARM64Emulator {
         super("com.fongmi.android.tv", root, List.of(Boolean.getBoolean("tvbox.apple") ? new com.github.unidbg.arm.backend.AppleInterpreterFactory() : new Unicorn2Factory(true)));
     }
     @Override protected Debugger createConsoleDebugger() {
-        throw new UnsupportedOperationException("The plugin requires an Android native operation that this runtime cannot execute.");
+        throw new UnsupportedOperationException("The plugin requires an Android native operation that this runtime cannot execute.", GuestFailures.take());
     }
 }
