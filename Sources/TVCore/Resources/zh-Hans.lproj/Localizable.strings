@@ -4906,3 +4906,7 @@
 "Mini Progress Bar" = "迷你进度条";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "控件隐藏时，画面底部用一条细线显示播放进度。";
 "Turn Holidays off to hide all of it." = "关闭“节日”可隐藏所有节日内容。";
+"Record Rotation Speed" = "唱片旋转速度";
+"Standard (33⅓ RPM)" = "标准（33⅓ 转/分）";
+"Gentle (22 RPM)" = "舒缓（22 转/分）";
+"Slow (16 RPM)" = "慢速（16 转/分）";

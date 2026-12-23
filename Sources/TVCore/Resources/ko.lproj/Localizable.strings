@@ -4908,3 +4908,7 @@
 "Mini Progress Bar" = "미니 진행 막대";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "컨트롤이 숨겨져 있는 동안 화면 아래의 가는 선으로 재생 위치를 표시합니다.";
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
+"Record Rotation Speed" = "레코드 회전 속도";
+"Standard (33⅓ RPM)" = "표준(33⅓ RPM)";
+"Gentle (22 RPM)" = "부드럽게(22 RPM)";
+"Slow (16 RPM)" = "느리게(16 RPM)";
