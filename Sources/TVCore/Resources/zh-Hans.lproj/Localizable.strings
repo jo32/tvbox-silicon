@@ -458,6 +458,7 @@
 "Use Another URL" = "使用其他地址";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "来源返回了网页而不是数据，可能已失效或拦截了应用访问。";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "订阅的插件包中没有 %@，请联系订阅维护者或换一个源。";
+"The plugin download isn't a plugin package. Its host may be offline." = "下载到的文件不是插件包，插件所在的服务器可能已失效。";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "插件下载得到的是网页而不是插件，插件所在的服务器可能已失效。";
 "Software Update" = "软件更新";
 "Check for Updates…" = "检查更新…";

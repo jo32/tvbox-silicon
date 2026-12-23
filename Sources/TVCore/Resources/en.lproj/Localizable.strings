@@ -459,6 +459,7 @@
 "Use Another URL" = "Use Another URL";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "The source returned a web page instead of data. It may be offline or blocking apps.";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source.";
+"The plugin download isn't a plugin package. Its host may be offline." = "The plugin download isn't a plugin package. Its host may be offline.";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "The plugin download returned a web page instead of a plugin. Its host may be offline.";
 "Software Update" = "Software Update";
 "Check for Updates…" = "Check for Updates…";

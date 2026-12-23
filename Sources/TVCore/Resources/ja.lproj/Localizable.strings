@@ -458,6 +458,7 @@
 "Use Another URL" = "別の URL を使う";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "ソースがデータではなくウェブページを返しました。停止しているか、アプリからのアクセスをブロックしている可能性があります。";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "このサブスクリプションのプラグインパッケージには %@ が含まれていません。配信元に問い合わせるか、別のソースを使ってください。";
+"The plugin download isn't a plugin package. Its host may be offline." = "ダウンロードしたファイルはプラグインではありません。配信元が停止している可能性があります。";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "プラグインの代わりにウェブページがダウンロードされました。配信元が停止している可能性があります。";
 "Software Update" = "ソフトウェアアップデート";
 "Check for Updates…" = "アップデートを確認…";

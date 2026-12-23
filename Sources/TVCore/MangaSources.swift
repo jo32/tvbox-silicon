@@ -259,7 +259,7 @@ public final class MangaSources: @unchecked Sendable {
         if let data = try? Data(contentsOf: file(key)) { return data }
         guard let origin = installed(key)?.origin else { return try Data(contentsOf: file(key)) }
         let (data, _) = try await HTTPClient().get(origin)
-        try EmbeddedJarHost.refuseWebPage(data)
+        try EmbeddedJarHost.refuseNonArchive(data)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: file(key), options: .atomic)
         let packageName = Self.packageName(of: key)

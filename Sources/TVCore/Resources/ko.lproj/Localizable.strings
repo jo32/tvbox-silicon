@@ -459,6 +459,7 @@
 "Use Another URL" = "다른 URL 사용";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "소스가 데이터 대신 웹 페이지를 반환했습니다. 오프라인 상태이거나 앱의 접근을 차단하고 있을 수 있습니다.";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "이 구독의 플러그인 패키지에 %@이(가) 포함되어 있지 않습니다. 구독 관리자에게 문의하거나 다른 소스를 사용하세요.";
+"The plugin download isn't a plugin package. Its host may be offline." = "다운로드한 파일이 플러그인 패키지가 아닙니다. 호스트가 오프라인 상태일 수 있습니다.";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "플러그인 다운로드 시 플러그인 대신 웹 페이지가 반환되었습니다. 호스트가 오프라인 상태일 수 있습니다.";
 "Software Update" = "소프트웨어 업데이트";
 "Check for Updates…" = "업데이트 확인…";
