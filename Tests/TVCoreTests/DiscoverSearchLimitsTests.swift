@@ -154,6 +154,20 @@ private actor Answers {
     #expect(began.duration(to: clock.now) < .seconds(20))
 }
 
+/// A few dead sites don't hold up the API sources after them (#8582): at four at a time, the fast one here waited for them.
+@Test func deadAPISourcesDontHoldUpTheOnesAfterThem() async {
+    let (http, session) = limitsClient()
+    defer { session.invalidateAndCancel() }
+    let run = UUID().uuidString
+    let dead = (1...6).map { site("slow-\(run)-\($0)") }, fast = site("fast-" + run)
+    let answers = Answers()
+    await GlobalSearch.search(sites: dead + [fast], origin: URL(string: "https://limits.invalid/")!, jarURL: nil, query: "title",
+                              http: http, limits: SearchLimits(sources: 30, perSource: .seconds(2))) { await answers.add($0) }
+    let all = await answers.all
+    #expect(all.count == 7)
+    #expect(all.first?.id == fast.id)
+}
+
 private func subscription(_ keys: [String], at address: String = "https://limits.invalid/config") throws -> Subscription {
     let sites = keys.map { #"{"key":"\#($0)","type":1,"api":"https://limits.invalid/\#($0)"}"# }.joined(separator: ",")
     return try Subscription.parse(Data(#"{"sites":[\#(sites)]}"#.utf8), origin: URL(string: address)!)
