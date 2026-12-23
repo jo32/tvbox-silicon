@@ -1917,8 +1917,9 @@ import CoreAudio
     }
     /// Seconds of video in ahead of the play position, fed to `openingStart` once a second. Before the first frame,
     /// once the video comes in clearly faster than it plays, AVPlayer is asked for a short buffer and starts on it
-    /// instead of waiting for the whole first segment and more (#3796). Not for a live stream, which has no margin to
-    /// spare, nor for a stream that sets its own buffer or reads through the app (`CloudStreams`, `Remux`).
+    /// instead of waiting for the whole first segment and more (#3796). A live stream is asked for the same buffer
+    /// up front in `makeItem` (#8693, #6918); not for a stream that sets its own buffer or reads through the app
+    /// (`CloudStreams`, `Remux`).
     private func startEarlyIfKeepingUp(_ item: AVPlayerItem, streamed: Bool) -> TimeInterval {
         let ahead = bufferedAhead() ?? 0
         let keepingUp = openingStart.update(loaded: ahead, now: ProcessInfo.processInfo.systemUptime)
@@ -2765,7 +2766,16 @@ import CoreAudio
         if qaSpeed > 0 { setDefaultSpeed(qaSpeed) }
         #endif
         if pendingResume == nil {
-            if !replayReopenPaused, !recoveryPause.consumeStayPaused() { player.play() }
+            if !replayReopenPaused, !recoveryPause.consumeStayPaused() {
+                if isLive {
+                    // No wait to judge whether the download keeps up (`play` with
+                    // `automaticallyWaitsToMinimizeStalling`): a live channel plays as soon as the short buffer
+                    // `makeItem` asked for is in (#8693, #6918). A buffer that runs out still stops to refill.
+                    openingBuffer = true
+                    Diagnostics.shared.record(.info, "player", String(format: "live opening buffer=%.0fs immediate", OpeningStart.buffer))
+                    player.playImmediately(atRate: player.defaultRate)
+                } else { player.play() }
+            }
         } else { seekAhead() }
         #if DEBUG
         // `-qaSeek <seconds>` starts playback there, for screenshots.
@@ -2938,7 +2948,13 @@ import CoreAudio
             Task { if let seconds = try? await asset.load(.duration).seconds { CloudStreams.setDuration(seconds, for: url) } }
         }
         if url.scheme == CENCStreams.scheme { item.preferredForwardBufferDuration = CENCStreams.forwardBufferDuration }
-        else if !isLive, Remux.readsOnDevice(url) { item.preferredForwardBufferDuration = Remux.forwardBufferDuration() }
+        // A live channel starts on the short opening buffer instead of AVPlayer's own choice, which waits for the
+        // first segment and a margin past it — ten seconds and more on the channels of #8693 and #6918, where other
+        // players are already showing a picture. `attach` plays it immediately on this buffer, and
+        // `endOpeningBuffer` hands the choice back to AVPlayer once it is playing, so a marginal line keeps its
+        // cushion for the rest of the session.
+        else if isLive { item.preferredForwardBufferDuration = OpeningStart.buffer }
+        else if Remux.readsOnDevice(url) { item.preferredForwardBufferDuration = Remux.forwardBufferDuration() }
         item.textStyleRules = Self.subtitleRules()
         subtitles.attach(item)
         #if DEBUG
