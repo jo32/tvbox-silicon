@@ -50,20 +50,20 @@ enum SubscriptionUse {
 /// order subscriptions merge in (an earlier subscription's source wins when two bring the same source), so sorting
 /// the list must never change that array.
 enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
-    case added, name, status
+    case custom, name, status
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .added: L10n.text("Added")
+        case .custom: L10n.text("Custom Order")
         case .name: L10n.text("Name")
         case .status: L10n.text("Status")
         }
     }
-    /// `entries` in the order shown: as added (the stored order), by name, or by status (working first, refresh errors
-    /// next, turned off last). Equal entries keep their added order.
-    func sorted(_ entries: [SubscriptionEntry], hasError: (SubscriptionEntry) -> Bool) -> [SubscriptionEntry] {
+    /// `entries` in the order shown: the stored order (as added, or as the viewer moved them), by name, or by status (working first, refresh errors
+    /// next, turned off last). Equal entries keep their stored order.
+    func sorted(_ entries: [SubscriptionEntry], hasError: @escaping (SubscriptionEntry) -> Bool) -> [SubscriptionEntry] {
         switch self {
-        case .added:
+        case .custom:
             return entries
         case .name:
             return entries.enumerated().sorted { a, b in
@@ -79,6 +79,37 @@ enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
         }
     }
 }
+
+#if !os(tvOS)
+/// A subscription card dragged onto another takes its place in the list.
+private struct SubscriptionReordering: ViewModifier {
+    let address: String
+    let on: Bool
+    @Binding var target: String?
+    let move: (String) -> Void
+    func body(content: Content) -> some View {
+        if on {
+            content
+                .draggable(SubscriptionDragPayload(address: address))
+                .dropDestination(for: SubscriptionDragPayload.self) { items, _ in
+                    target = nil
+                    guard items.count == 1, let dragged = items.first?.address, dragged != address else { return false }
+                    withAnimation { move(dragged) }
+                    return true
+                } isTargeted: { targeted in
+                    if targeted { target = address } else if target == address { target = nil }
+                }
+                .overlay {
+                    if target == address {
+                        RoundedRectangle(cornerRadius: 14).strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false)
+                    }
+                }
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 // MARK: The Sources tab
 
@@ -132,10 +163,10 @@ struct SourcesLibraryView: View {
     @State private var hidingSources = false
     @State private var arrangingOrder = false
     /// How the Subscriptions section orders its cards (#7955); a display choice, never the merge order in the store.
-    @StoredSetting(Self.subscriptionSortKey) private var subscriptionSort = SubscriptionDisplaySort.added.rawValue
+    @StoredSetting(Self.subscriptionSortKey) private var subscriptionSort = SubscriptionDisplaySort.custom.rawValue
     static let subscriptionSortKey = "sources.subscriptionSort"
     private var subscriptionOrder: SubscriptionDisplaySort {
-        SubscriptionDisplaySort(rawValue: subscriptionSort) ?? .added
+        SubscriptionDisplaySort(rawValue: subscriptionSort) ?? .custom
     }
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
@@ -778,7 +809,7 @@ struct SourcesLibraryView: View {
         // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
         let off = filter == .off || page == .off
         let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
-        // Only the display order changes (#7955): `store.subscriptions` itself stays in its added, merge order.
+        // Only the display order changes (#7955): `store.subscriptions` itself stays in its merge order.
         let shown = subscriptionOrder.sorted(subscriptions) { store.subscriptionErrors[$0.address] != nil }
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
@@ -876,7 +907,7 @@ struct SourcesLibraryView: View {
         return { Task { await store.refreshSubscriptions() } }
     }
 
-    /// The Subscriptions section's display sort (#7955): a menu of Added, Name and Status, changing only what the list
+    /// The Subscriptions section's display sort (#7955): a menu of Custom Order, Name and Status, changing only what the list
     /// shows. Apple TV steps through the choices with a press, as its other choice rows do.
     @ViewBuilder private var subscriptionSortControl: some View {
         #if os(tvOS)
@@ -968,27 +999,10 @@ struct SourcesLibraryView: View {
         // long list (#7701, #7633).
         .contextMenu { DeferredMenuItems { subscriptionMenu(entry) } }
         #if !os(tvOS)
-        .draggable(SubscriptionDragPayload(address: entry.address))
-        .dropDestination(for: SubscriptionDragPayload.self) { items, _ in
-            subscriptionDropTarget = nil
-            guard items.count == 1, let dragged = items.first?.address,
-                  dragged != entry.address else { return false }
-            withAnimation { store.moveSubscription(address: dragged, toAddress: entry.address) }
-            return true
-        } isTargeted: { targeted in
-            if targeted {
-                subscriptionDropTarget = entry.address
-            } else if subscriptionDropTarget == entry.address {
-                subscriptionDropTarget = nil
-            }
-        }
-        .overlay {
-            if subscriptionDropTarget == entry.address {
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
-                    .allowsHitTesting(false)
-            }
-        }
+        // Sorted by name or status, a card moved would change the merge order and stay where it is.
+        .modifier(SubscriptionReordering(address: entry.address, on: subscriptionOrder == .custom, target: $subscriptionDropTarget) {
+            store.moveSubscription(address: $0, toAddress: entry.address)
+        })
         #endif
         .accessibilityIdentifier("sources.subscription." + entry.title)
     }
@@ -1022,7 +1036,7 @@ struct SourcesLibraryView: View {
             #endif
             #if !os(tvOS)
             // Reorder from where the subscription sits (#5171); Apple TV does this on its own page.
-            if let index = store.subscriptions.firstIndex(where: { $0.address == entry.address }) {
+            if subscriptionOrder == .custom, let index = store.subscriptions.firstIndex(where: { $0.address == entry.address }) {
                 // Straight to an end as well as one place: a new subscription at the back of a long
                 // list otherwise takes a tap per place to bring forward (#5008, #6648). The ends only
                 // show where they move further than the one-place buttons, as on Apple TV's page.
