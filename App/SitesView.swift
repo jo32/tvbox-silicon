@@ -6098,36 +6098,59 @@ extension VideoDetailView {
                                 showsOverview: embed != nil, watch: watch)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
             } else {
-            HStack(spacing: 6) {
-                if loadingEpisode == episode.id { ProgressView().appControlSize(.small) }
-                else if watch.isWatched { WatchedCheck() }
-                VStack(alignment: compact ? .center : .leading, spacing: 1) {
-                    // With the small line under it, a long name keeps to one line so the card keeps its height.
-                    // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
-                    // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
-                    // (#3574; same trick as poster titles, #3244).
-                    Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
-                        .multilineTextAlignment(compact ? .center : .leading)
-                    if let detail { EpisodeFileDetail(detail: detail) }
+                let alignment: Alignment = compact ? .center : .leading
+                let title = HStack(spacing: 6) {
+                    if loadingEpisode == episode.id { ProgressView().appControlSize(.small) }
+                    else if watch.isWatched { WatchedCheck() }
+                    VStack(alignment: compact ? .center : .leading, spacing: 1) {
+                        // With the small line under it, a long name keeps to one line so the card keeps its height.
+                        // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
+                        // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
+                        // (#3574; same trick as poster titles, #3244).
+                        Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
+                            .multilineTextAlignment(compact ? .center : .leading)
+                        if let detail { EpisodeFileDetail(detail: detail) }
+                    }
+                    .opacity(watch.isWatched && !current ? 0.6 : 1)
                 }
-                .opacity(watch.isWatched && !current ? 0.6 : 1)
-            }
-            .font(.subheadline.weight(current ? .semibold : .regular))
-            .foregroundStyle(current ? Brand.onAccent : Color.primary)
-            .tint(current ? Brand.onAccent : nil)
-            .padding(.horizontal, compact ? 8 : 12)
-            .frame(width: fill ? nil : tile ?? 150, height: compact ? 44 : 54, alignment: compact ? .center : .leading)
-            .overlay(alignment: .bottom) {
-                if let progress = watch.progress {
-                    EpisodeProgressLine(progress: progress).foregroundStyle(current ? Brand.onAccent : Color.primary)
-                        .padding(.horizontal, compact ? 8 : 12).padding(.bottom, 5)
+                .font(.subheadline.weight(current ? .semibold : .regular))
+                .foregroundStyle(current ? Brand.onAccent : Color.primary)
+                .tint(current ? Brand.onAccent : nil)
+                .padding(.horizontal, compact ? 8 : 12)
+                let progressLine = Group {
+                    if let progress = watch.progress {
+                        EpisodeProgressLine(progress: progress).foregroundStyle(current ? Brand.onAccent : Color.primary)
+                            .padding(.horizontal, compact ? 8 : 12).padding(.bottom, 5)
+                    }
                 }
-            }
-            .frame(maxWidth: fill ? .infinity : nil, alignment: compact ? .center : .leading)
-            .glassOrFill(current ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive(),
-                         current ? Brand.accent : Color.primary.opacity(0.06), in: shape)
-            .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge() } }
-            .contentShape(shape)
+                let glass = current ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive()
+                let fillColor = current ? Brand.accent : Color.primary.opacity(0.06)
+                #if os(iOS)
+                let fixedLongRail = UIDevice.current.userInterfaceIdiom == .phone && !compact && !fill
+                #else
+                let fixedLongRail = false
+                #endif
+                Group {
+                    if fixedLongRail {
+                        // The plain long-name rail card owns its fixed layout, rather than deriving the glass
+                        // from its title's layout. Anchor the watched check and both title lines to the same
+                        // finite tile even when the unclipped horizontal strip moves (#9013).
+                        Color.clear.frame(width: 150, height: 54)
+                            .glassOrFill(glass, fillColor, in: shape)
+                            .overlay(alignment: .leading) {
+                                title.frame(width: 150, height: 54, alignment: .leading)
+                                    .clipped()
+                            }
+                            .overlay(alignment: .bottom) { progressLine }
+                    } else {
+                        title.frame(width: fill ? nil : tile ?? 150, height: compact ? 44 : 54, alignment: alignment)
+                            .overlay(alignment: .bottom) { progressLine }
+                            .frame(maxWidth: fill ? .infinity : nil, alignment: alignment)
+                            .glassOrFill(glass, fillColor, in: shape)
+                    }
+                }
+                .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge() } }
+                .contentShape(shape)
             }
         }
         .buttonStyle(.plain)
