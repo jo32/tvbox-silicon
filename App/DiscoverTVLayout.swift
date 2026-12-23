@@ -42,6 +42,23 @@ enum DiscoverLayout {
     static let captionHeight: CGFloat = 46
     static func heroHeight(_ width: CGFloat) -> CGFloat { width < 600 ? width * 1.5 : min(720, width * 0.65) }
     #endif
+    #if !os(tvOS)
+    /// The Mac, and an iPad in landscape: the hero's words stand at the picture's lower leading corner and leave its subject
+    /// clear. A phone and an iPad in portrait centre them under it.
+    static func heroLeads(_ page: CGSize) -> Bool {
+        #if os(macOS)
+        page.width >= 600
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad && page.width >= 700 && page.width > page.height
+        #endif
+    }
+    /// How far down the page the hero's words and dots reach. Where they lead, the first row begins in view, over the
+    /// picture's fading foot; the picture itself keeps `heroHeight`.
+    static func heroWords(_ page: CGSize) -> CGFloat {
+        let full = heroHeight(page.width)
+        return heroLeads(page) ? min(full, max(400, page.height * 0.7)) : full
+    }
+    #endif
     /// Where a rail's arrows sit: the middle of its covers, a poster's, a wide card's or a face's.
     static var posterMiddle: CGFloat { posterWidth * 0.75 }
     static var landscapeMiddle: CGFloat { (landscapeWidth * 9 / 32).rounded() }

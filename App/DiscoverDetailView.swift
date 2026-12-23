@@ -55,8 +55,6 @@ struct DiscoverDetailView: View {
     @State private var copyShown = false
     @State private var titleCopied = false
     @State private var copyReset: Task<Void, Never>?
-    /// The logo's width over height once it is in, to set it at the leading edge on an iPad (`wideIdentity`).
-    @State private var logoAspect: CGFloat?
     #endif
     #if os(tvOS)
     @State private var tvScrolled = false
@@ -332,29 +330,30 @@ struct DiscoverDetailView: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let coverHeight = width < 600 ? width * 1.5 : min(760, width * 0.7)
+            let leads = DiscoverLayout.heroLeads(geometry.size)
             ZStack(alignment: .top) {
-                DiscoverDetailBackground(model: model, width: width, height: coverHeight,
+                DiscoverDetailBackground(model: model, width: width, height: coverHeight, leads: leads,
                                          active: onScreen && scenePhase == .active && !trailerShown && !searchShown && still == nil && !overviewShown && !seasonsShown)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 30) {
-                        if Self.isWide(width), width > geometry.size.height {
-                            wideIdentity(width: width, height: min(geometry.size.height * 0.8, coverHeight + 60))
+                        if leads {
+                            wideIdentity(width: width, height: min(geometry.size.height * 0.86, coverHeight + 60))
                         } else {
                             identity(width: width)
                         }
                         if let failure = model.failure {
                             DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
                         }
-                        discoverEpisodes
+                        discoverEpisodes(showsCalendar: !leads)
                         if let details {
                             if !details.cast.isEmpty { people(details.cast, title: L10n.text("Cast")) }
                             if details.crew.contains(where: { $0.profile != nil }) { people(details.crew, title: L10n.text("Crew")) }
                             if let studios = details.studios, !studios.isEmpty { studioRail(studios) }
                             if !details.genres.isEmpty { genreRail(details) }
                             if let images = details.stills, !images.isEmpty { stillRail(images) }
-                            if details.trailer != nil { trailerCard(wide: Self.isWide(width)) }
+                            if details.trailer != nil { trailerCard(wide: leads || Self.isWide(width)) }
                             if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
-                            facts(details, columns: Self.isWide(width) ? 4 : 2)
+                            facts(details, columns: leads || Self.isWide(width) ? 4 : 2)
                             if let recommendations = details.recommendations, !recommendations.isEmpty { related(recommendations) }
                             Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
                                 .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 15)
@@ -409,69 +408,70 @@ struct DiscoverDetailView: View {
         Task { await model.notes.load(followItem.key, reload: true) }
     }
 
-    /// An iPad's page, but for a narrow window. In landscape the title stands at the picture's lower leading corner
-    /// (`wideIdentity`); in portrait it is centred under a tall picture, in a column of its own width (`identity`).
+    /// An iPad's page, but for a narrow window: in portrait the title is centred under a tall picture, in a column of its own
+    /// width (`identity`); in landscape, and on the Mac, it goes across the picture's foot (`wideIdentity`).
     /// The phone's page stretched across either had a button as wide as the screen under small type.
     private static func isWide(_ width: CGFloat) -> Bool {
         #if os(iOS)
-        width >= 700
+        UIDevice.current.userInterfaceIdiom == .pad && width >= 700
         #else
         false
         #endif
     }
 
     #if !os(tvOS)
-    /// The title over the lower leading corner of its picture, as in the TV app: the logo, its facts and scores, three
-    /// lines of the story at a reading width, then the actions at their own size. The picture's subject stays clear at
-    /// the other side, and the episodes begin in view under it.
+    /// The title over the foot of its picture: the logo, its facts and scores at the leading side; across from them, in one
+    /// line, who watched it, the round buttons and Search Sources, all in glass; under a hairline, the story.
     private func wideIdentity(width: CGFloat, height: CGFloat) -> some View {
-        let column = min(width * 0.56, 620)
-        return VStack(alignment: .leading, spacing: 14) {
-            Group {
-                if let logo = details?.logo {
-                    let aspect = max(logoAspect ?? 3, 0.5), logoWidth = min(column * 0.75, 130 * aspect)
-                    TMDBArtwork(url: logo, maxPixels: 1000, fill: false, aspect: $logoAspect)
-                        .frame(width: logoWidth, height: logoWidth / aspect)
-                        .opacity(logoAspect == nil ? 0 : 1)
-                        .accessibilityLabel(details?.name ?? item.name)
-                } else {
-                    Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 44, weight: .bold))
-                        .lineLimit(2).minimumScaleFactor(0.6)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .bottom, spacing: 24) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HeroLeadingLogo(name: ContentText.display(details?.name ?? item.name), logo: details?.logo,
+                                    box: CGSize(width: min(380, width * 0.42), height: 130))
+                        .id(details?.logo)
+                        .contentShape(Rectangle())
+                        .onTapGesture { toggleCopy() }
+                        .overlay(alignment: .topLeading) { copyTitleButton.offset(y: -36) }
+                        .accessibilityAction(named: L10n.text("Copy Title")) { copyTitle() }
+                        .padding(.bottom, 4)
+                    Text(metadata).font(.system(size: 15, weight: .semibold))
+                    ratings(size: 16)
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 0)
+                // Who watched it goes above the buttons where one line has no room for both.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { AudienceRow(item: followItem); wideActions }
+                    VStack(alignment: .trailing, spacing: 12) { AudienceRow(item: followItem); wideActions }
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { toggleCopy() }
-            .overlay(alignment: .topLeading) { copyTitleButton.offset(y: -36) }
-            .accessibilityAction(named: L10n.text("Copy Title")) { copyTitle() }
-            VStack(alignment: .leading, spacing: 10) {
-                Text(metadata).font(.system(size: 15, weight: .medium)).opacity(0.9)
-                ratings(size: 16)
+            if !overview.isEmpty || airing != nil {
+                Rectangle().fill((dark ? Color.white : Color.black).opacity(0.18)).frame(height: 1)
+                HStack(alignment: .top, spacing: 24) {
+                    if !overview.isEmpty {
+                        Button { overviewShown = true } label: {
+                            Text(overview).font(.system(size: 15)).lineSpacing(3).lineLimit(3).opacity(0.9)
+                                .multilineTextAlignment(.leading).frame(maxWidth: 760, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.overview")
+                    }
+                    Spacer(minLength: 0)
+                    if let airing {
+                        DiscoverAirCalendarRow(schedule: airing, inset: 0) { DiscoverFollowing.present { airCalendarShown = true } }
+                            .frame(width: min(300, width * 0.36))
+                    }
+                }
             }
-            if !overview.isEmpty {
-                Button { overviewShown = true } label: {
-                    Text(overview).font(.system(size: 15)).lineSpacing(3).lineLimit(3).opacity(0.9)
-                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.overview")
-            }
-            HStack(spacing: 12) {
-                sourceButton.frame(width: 240)
-                actionButtons
-            }
-            .padding(.top, 4)
-            AudienceRow(item: followItem)
             if model.loading, details == nil { ProgressView().padding(.vertical, 6) }
         }
-        .frame(maxWidth: column, alignment: .leading)
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
-        // The words stay readable over a busy picture; their side only, and gone before the picture's top.
-        .background {
-            LinearGradient(colors: [(dark ? Color.black : Color.white).opacity(0.5), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.65, y: 0.5))
-                .mask { LinearGradient(stops: [.init(color: .clear, location: 0.15), .init(color: .black, location: 0.6), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
-                                       startPoint: .top, endPoint: .bottom) }
-                .allowsHitTesting(false)
-        }
+    }
+
+    private var wideActions: some View {
+        HStack(spacing: 12) { actionButtons; sourceButton }
+            .fixedSize()
+            .environment(\.discoverCompactActions, true)
     }
     #endif
 
@@ -524,7 +524,7 @@ struct DiscoverDetailView: View {
     @ViewBuilder private var actionButtons: some View {
         if let trailer = details?.trailer, trailer.site == "IMDb" {
             Button { trailerShown = true } label: {
-                Image(systemName: "play.rectangle").font(.system(size: 21)).frame(width: 54, height: 54)
+                Image(systemName: "play.rectangle").modifier(DiscoverRoundPlate(size: 21, weight: .regular))
                     .glassSurface(.regular, in: Circle())
             }.buttonStyle(.plain).accessibilityLabel(L10n.text("Trailer"))
                 .accessibilityIdentifier("discover.detail.playTrailer")
@@ -532,7 +532,7 @@ struct DiscoverDetailView: View {
         // Write a note about it: the Recommend page, one tap from the title (the Share menu has it too).
         if AccountStore.shared.signedIn {
             Button { recommendShown = true } label: {
-                Image(systemName: "quote.bubble").font(.system(size: 20, weight: .semibold)).frame(width: 54, height: 54)
+                Image(systemName: "quote.bubble").modifier(DiscoverRoundPlate())
                     .glassSurface(.regular, in: Circle())
             }.buttonStyle(.plain).help(L10n.text("Recommend")).accessibilityLabel(L10n.text("Recommend"))
                 .accessibilityIdentifier("discover.detail.recommendButton")
@@ -670,9 +670,7 @@ struct DiscoverDetailView: View {
                     .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
                 Text(HistoryFormat.status(entry)).font(.system(size: 12)).lineLimit(1).opacity(0.8)
             }
-            .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 54)
-            .foregroundStyle(dark ? Color.black : Color.white)
-            .background(dark ? Color.white : Color.black, in: Capsule())
+            .modifier(DiscoverSourcePlate(dark: dark))
         }
         .buttonStyle(.plain).accessibilityIdentifier("discover.continuePlaying")
     }
@@ -689,9 +687,7 @@ struct DiscoverDetailView: View {
             // One line in every language: the round buttons beside it leave it room; shrinking a little is the last resort.
             Label(L10n.text(store.subscription == nil ? "Add Subscription" : "Search Sources"), systemImage: "magnifyingglass")
                 .font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
-                .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 54)
-                .foregroundStyle(dark ? Color.black : Color.white)
-                .background(dark ? Color.white : Color.black, in: Capsule())
+                .modifier(DiscoverSourcePlate(dark: dark))
         }.buttonStyle(.plain).accessibilityIdentifier("discover.findSources")
     }
 
@@ -720,9 +716,10 @@ struct DiscoverDetailView: View {
         sources?.stop()
     }
 
-    @ViewBuilder private var discoverEpisodes: some View {
+    /// The air calendar leads the episodes, unless it stands beside the story (`wideIdentity`).
+    @ViewBuilder private func discoverEpisodes(showsCalendar: Bool = true) -> some View {
         #if !os(tvOS)
-        if let airing {
+        if showsCalendar, let airing {
             DiscoverAirCalendarRow(schedule: airing) { DiscoverFollowing.present { airCalendarShown = true } }
         }
         #endif
@@ -1082,7 +1079,7 @@ private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
         } catch { if !Task.isCancelled { failure = error } }
     }
 
-    /// An iPad's cover area is wide: it takes the landscape backdrop, as Discover's hero does, where the poster showed only
+    /// An iPad's and the Mac's cover area is wide: it takes the landscape backdrop, as Discover's hero does, where the poster showed only
     /// a strip of its middle.
     @ObservationIgnored private var wide = false
     @ObservationIgnored private var painted: (item: TMDBCatalog.Item, wide: Bool)?
@@ -2015,17 +2012,34 @@ private struct SearchRangeSheet: ViewModifier {
     }
 }
 
+/// Search Sources, or Continue Playing: the page's one solid button, as wide as it may be; small and in glass, as the
+/// round buttons beside it, on the Mac and an iPad in landscape.
+private struct DiscoverSourcePlate: ViewModifier {
+    @Environment(\.discoverCompactActions) private var compact
+    let dark: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if compact {
+            content.padding(.horizontal, 18).frame(height: 44).glassSurface(.regular, in: Capsule()).contentShape(Capsule())
+        } else {
+            content.padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 54)
+                .foregroundStyle(dark ? Color.black : Color.white)
+                .background(dark ? Color.white : Color.black, in: Capsule())
+        }
+    }
+}
+
 private struct DiscoverDetailBackground: View {
     /// Whether the page plays its trailer by itself (#6905).
     @StoredSetting("discover.autoplayTrailers") private var autoplaysTrailers = true
     let model: DiscoverDetailModel
     let width: CGFloat
     let height: CGFloat
+    let leads: Bool
     let active: Bool
     var body: some View {
         DiscoverBackdrop(paint: model.paint, width: width, heroHeight: height, scrollY: model.scrollY,
-                         trailer: model.details?.trailer, playsTrailer: autoplaysTrailers && active && model.scrollY < height * 0.35)
-            #if os(iOS)
+                         trailer: model.details?.trailer, playsTrailer: autoplaysTrailers && active && model.scrollY < height * 0.35, shadesLeading: leads)
+            #if !os(tvOS)
             .task(id: width > height) { await model.fit(wide: width > height) }
             #endif
     }
@@ -2173,7 +2187,7 @@ extension DiscoverDetailView {
                 if let failure = model.failure {
                     DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, Self.tvGutter)
                 }
-                discoverEpisodes
+                discoverEpisodes()
                 if let details {
                     if !details.cast.isEmpty { tvPeople(details.cast, title: L10n.text("Cast")) }
                     if details.crew.contains(where: { $0.profile != nil }) { tvPeople(details.crew, title: L10n.text("Crew")) }
