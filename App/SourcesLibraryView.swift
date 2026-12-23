@@ -605,6 +605,18 @@ struct SourcesLibraryView: View {
     /// How many subscriptions the shelf shows before See All: the most recently used.
     private static let shelfCount = 8
 
+    /// Leaves out the subscriptions whose sources are all hidden (#8963); when that is every one, they all stay.
+    private func unhidden(_ subscriptions: [SubscriptionEntry], groups: [SourceGroup]) -> [SubscriptionEntry] {
+        let hidden = store.sourceGroups(includeHidden: true).first { $0.kind == .hidden }?.sites ?? []
+        guard !hidden.isEmpty else { return subscriptions }
+        let origins = Set(hidden.compactMap { $0.provenance?.origin })
+        let shown = subscriptions.filter { entry in
+            guard entry.enabled, let copy = store.documents[entry.address], origins.contains(copy.origin) else { return true }
+            return groups.contains { $0.sites.contains { $0.provenance?.origin == copy.origin } }
+        }
+        return shown.isEmpty ? subscriptions : shown
+    }
+
     /// The subscriptions on the shelf: the most recently used first, then the ones never used in their own order.
     private func shelfSubscriptions(_ subscriptions: [SubscriptionEntry]) -> [SubscriptionEntry] {
         guard !subscriptionUses.isEmpty else { return Array(subscriptions.prefix(Self.shelfCount)) }
@@ -639,7 +651,7 @@ struct SourcesLibraryView: View {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
-                        ForEach(shelfSubscriptions(subscriptions), id: \.address) { entry in
+                        ForEach(shelfSubscriptions(unhidden(subscriptions, groups: groups)), id: \.address) { entry in
                             shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                         }
                     }
