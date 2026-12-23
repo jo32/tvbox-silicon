@@ -542,6 +542,7 @@
 "This link didn't return a video." = "이 링크에서 동영상을 가져오지 못했습니다.";
 "The server stopped allowing caching to resume. Retry to start again." = "서버에서 더 이상 캐시 이어받기를 허용하지 않습니다. 다시 시도하면 처음부터 시작합니다.";
 "The server closed the connection early." = "서버가 연결을 일찍 종료했습니다.";
+"Not enough storage: %@ is free." = "저장 공간이 부족합니다. 사용 가능한 공간은 %@입니다.";
 "Not enough storage: this needs %@ more, and %@ is free." = "저장 공간이 부족합니다. %@이(가) 더 필요하지만 사용 가능한 공간은 %@입니다.";
 "Offline Cache" = "오프라인 캐시";
 "Delete Cached Items After" = "다음 기간이 지난 캐시 삭제";

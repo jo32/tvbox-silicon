@@ -79,6 +79,8 @@ enum TransferError: LocalizedError, Equatable {
         case .notMedia: L10n.text("This link didn't return a video.")
         case .rangeLost: L10n.text("The server stopped allowing caching to resume. Retry to start again.")
         case .incomplete: L10n.text("The server closed the connection early.")
+        case .noSpace(let needed, let available) where needed <= 0:
+            L10n.text("Not enough storage: %@ is free.", Self.size(available))
         case .noSpace(let needed, let available):
             L10n.text("Not enough storage: this needs %@ more, and %@ is free.", Self.size(needed), Self.size(available))
         }
@@ -499,7 +501,9 @@ struct Transfer: Sendable {
         do { return try body() } catch {
             let error = error as NSError
             if (error.domain == NSCocoaErrorDomain && error.code == NSFileWriteOutOfSpaceError) || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOSPC)) {
-                throw TransferError.noSpace(needed: 0, available: DownloadLibrary.availableCapacity(at: URL.temporaryDirectory) ?? 0)
+                // What can be written now: the other count adds what the system could clear, 23 GB on a disk that is full.
+                let free = try? URL.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+                throw TransferError.noSpace(needed: 0, available: Int64(free ?? 0))
             }
             throw error
         }

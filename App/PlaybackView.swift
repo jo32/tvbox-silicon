@@ -1998,7 +1998,7 @@ import CoreAudio
         player.volume = PlaybackSession.storedVolume()
         volume = player.volume
         // Start Muted (#6137): before the first frame plays, so nothing is heard even for a moment.
-        if PlayerStartMuted.isOn { player.isMuted = true }
+        if PlayerStartMuted.isOn { player.isMuted = true; muted = true }
         // An episode ends paused on its last frame; only a queued next episode makes the queue move on.
         player.actionAtItemEnd = .pause
         #if DEBUG

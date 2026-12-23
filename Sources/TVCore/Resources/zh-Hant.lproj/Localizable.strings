@@ -541,6 +541,7 @@
 "This link didn't return a video." = "此連結未傳回影片。";
 "The server stopped allowing caching to resume. Retry to start again." = "伺服器不再支援續傳。請重試以重新快取。";
 "The server closed the connection early." = "伺服器提前中斷了連線。";
+"Not enough storage: %@ is free." = "儲存空間不足：目前可用 %@。";
 "Not enough storage: this needs %@ more, and %@ is free." = "儲存空間不足：還需要 %@，目前可用 %@。";
 "Offline Cache" = "離線快取";
 "Delete Cached Items After" = "自動刪除早於此時長的快取";

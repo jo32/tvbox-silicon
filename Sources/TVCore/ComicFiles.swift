@@ -227,6 +227,48 @@ public enum ComicFiles {
         handles(comic.sourceKey) ? decode(ComicLocation.self, comic.id) : nil
     }
 
+    /// A comic's cover as it was last found: the first page's address, and the
+    /// archive or folder it was found in as the drive then described it, so a
+    /// file replaced under the same id is not covered by the old one's page.
+    private struct KeptCover: Codable {
+        var cover: String
+        var size: Int64
+        var modified: Double?
+    }
+
+    private static func keptCoverFile(_ location: ComicLocation) -> URL {
+        ComicCache.folder("Covers", location.key).appendingPathComponent("cover.json")
+    }
+
+    /// The cover kept from the last time this comic's details were read, if the
+    /// drive still describes the file as it did then. A library card asks this
+    /// before opening anything: the cover's bytes are already in the pictures
+    /// cache under this address, so a hit shows the cover with no listing, no
+    /// archive opened and no link asked of the drive — on 115, where listings
+    /// are paced and links are few at a time, that was the whole wait, every
+    /// time the library reopened past the ten minutes volumes are remembered.
+    public static func keptCover(of comic: MangaComic, size: Int64, modified: Date?) -> String? {
+        guard let location = location(of: comic),
+              let data = try? Data(contentsOf: keptCoverFile(location)),
+              let kept = try? JSONDecoder().decode(KeptCover.self, from: data),
+              !kept.cover.isEmpty,
+              kept.size == 0 || size == 0 || kept.size == size,
+              kept.modified == nil || modified == nil || kept.modified == modified?.timeIntervalSince1970
+        else { return nil }
+        return kept.cover
+    }
+
+    /// Keeps a cover a card has just found, with the file as the drive describes
+    /// it now, for the next time the library opens.
+    public static func keepCover(_ cover: String, of comic: MangaComic, size: Int64, modified: Date?) {
+        guard !cover.isEmpty, let location = location(of: comic) else { return }
+        let file = keptCoverFile(location)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(KeptCover(cover: cover, size: size, modified: modified?.timeIntervalSince1970)) {
+            try? data.write(to: file, options: .atomic)
+        }
+    }
+
     /// The comic's volumes as chapters (none when it is one volume), and its first page as its cover.
     static func details(_ id: String, sourceKey: String = sourceKey) async throws -> MangaDetails {
         guard let location = decode(ComicLocation.self, id) else { throw TVError.invalidURL }
@@ -235,6 +277,14 @@ public enum ComicFiles {
         var comic = comic(location, drive: CloudFiles.drive(key: location.drive), sourceKey: sourceKey)
         comic.id = id
         comic.cover = (try? await pages(first.volume).first) ?? ""
+        // Kept for the library's cards, which otherwise reopen the archive or
+        // relist the folder just to learn this address again. The file's size
+        // and date aren't known here, so a record a card kept with them stands.
+        if comic.cover.isEmpty {
+            try? FileManager.default.removeItem(at: keptCoverFile(location))
+        } else if keptCover(of: comic, size: 0, modified: nil) != comic.cover {
+            keepCover(comic.cover, of: comic, size: 0, modified: nil)
+        }
         let chapters = found.count == 1 ? [] : found.map { MangaChapter(id: token($0.volume), title: $0.title) }
         return MangaDetails(files: comic, chapters: chapters)
     }

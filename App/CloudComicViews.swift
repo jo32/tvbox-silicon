@@ -302,8 +302,18 @@ private struct CloudComicLibraryCard: View {
     var body: some View {
         MangaCard(comic: comic ?? bare)
             .task(id: file.id) {
+                // The cover kept from last time, while the drive still describes
+                // the file the same way: its bytes are in the pictures cache, so
+                // the card is covered without listing or opening anything.
+                if let cover = ComicFiles.keptCover(of: bare, size: file.size, modified: file.modified) {
+                    var kept = bare
+                    kept.cover = cover
+                    comic = kept
+                    return
+                }
                 if let details = try? await MangaRuntime.shared.details(bare.sourceKey, id: bare.id), !Task.isCancelled {
                     comic = details.comic
+                    ComicFiles.keepCover(details.comic.cover, of: bare, size: file.size, modified: file.modified)
                 }
             }
     }
