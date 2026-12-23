@@ -41,6 +41,13 @@ struct FeedView: View {
         }
     }
     @State private var removing: FeedSubscription?
+    /// Feeds about to be removed together (all of them, or one OPML folder's), awaiting confirmation.
+    @State private var removingMany: FeedRemoval?
+
+    private struct FeedRemoval: Identifiable {
+        let id = UUID()
+        let feeds: [FeedSubscription]
+    }
 
     /// The All / Couldn't refresh / Off filter shows only while some feed needs attention or is off;
     /// without it every feed shows, so a filter left on Off doesn't empty the list once the last feed
@@ -189,6 +196,17 @@ struct FeedView: View {
             Button(L10n.text("Cancel"), role: .cancel) {}
         } message: { _ in
             Text(L10n.text("Its saved articles and read state are removed too."))
+        }
+        .confirmationDialog(L10n.text("Remove %d feeds?", removingMany?.feeds.count ?? 0),
+                            isPresented: Binding(get: { removingMany != nil }, set: { if !$0 { removingMany = nil } }),
+                            titleVisibility: .visible, presenting: removingMany) { removal in
+            Button(L10n.text("Remove"), role: .destructive) {
+                if let selected, removal.feeds.contains(where: { $0.address == selected }) { self.selected = nil }
+                store.remove(removal.feeds)
+            }
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L10n.text("Their saved articles and read state are removed too."))
         }
         #endif
         .task { await store.refreshStale() }
@@ -398,6 +416,46 @@ struct FeedView: View {
         #endif
     }
 
+    /// Removing several feeds at once, confirmed the same way as one: every feed, or one OPML
+    /// folder's — the way back out of an OPML import that brought in thousands (#8364).
+    @ViewBuilder private func removeManyItem(_ feeds: [FeedSubscription], title: String) -> some View {
+        #if os(tvOS)
+        Menu {
+            Section(L10n.text("Their saved articles and read state are removed too.")) {
+                Button(role: .destructive) {
+                    if let selected, feeds.contains(where: { $0.address == selected }) { self.selected = nil }
+                    store.remove(feeds)
+                } label: {
+                    Label(L10n.text("Remove"), menuIcon: "trash")
+                }
+                Button(L10n.text("Cancel"), role: .cancel) {}
+            }
+        } label: {
+            Label(title, menuIcon: "trash")
+        }
+        #else
+        Button(role: .destructive) { removingMany = FeedRemoval(feeds: feeds) } label: {
+            Label(title, menuIcon: "trash")
+        }
+        #endif
+    }
+
+    /// The OPML folders with more than one feed in them, in first-seen order, for removing a
+    /// folder's feeds together; a folder holding every feed is Remove All under another name.
+    private var removableFolders: [(folder: String, feeds: [FeedSubscription])] {
+        var order: [String] = []
+        var grouped: [String: [FeedSubscription]] = [:]
+        for feed in store.feeds {
+            guard let folder = feed.folder else { continue }
+            if grouped[folder] == nil { order.append(folder) }
+            grouped[folder, default: []].append(feed)
+        }
+        return order.compactMap { folder in
+            let feeds = grouped[folder] ?? []
+            return feeds.count > 1 && feeds.count < store.feeds.count ? (folder, feeds) : nil
+        }
+    }
+
     /// The picked feed's actions; on All Feeds, Mark All as Read, the All / Couldn't refresh /
     /// Off filter, and a Remove Feed submenu naming every feed. Removing used to need picking the
     /// feed first and then finding Remove here, which read as "can't delete" from All Feeds (#7608).
@@ -419,6 +477,13 @@ struct FeedView: View {
                 }
                 .disabled(scopedUnread == 0 && browser.articles.allSatisfy(store.isRead))
                 Menu {
+                    if store.feeds.count > 1 {
+                        removeManyItem(store.feeds, title: L10n.text("Remove All Feeds (%d)", store.feeds.count))
+                        ForEach(removableFolders, id: \.folder) { group in
+                            removeManyItem(group.feeds, title: L10n.text("Remove “%@” Feeds (%d)", group.folder, group.feeds.count))
+                        }
+                        Divider()
+                    }
                     ForEach(store.feeds) { feed in
                         removeFeedItem(feed, title: feed.title)
                     }

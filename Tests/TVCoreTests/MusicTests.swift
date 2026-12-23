@@ -104,6 +104,10 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     #expect(MusicMatching.tags(in: "Live Forever").isEmpty)
     #expect(MusicMatching.tags(in: "Love Story (Taylor’s Version)") == [.rerecorded])
     #expect(MusicMatching.tags(in: "七里香 (女声版)") == [.cover])
+    // #7093: the original says 原唱 alone; a cover says whose song it is.
+    #expect(MusicMatching.tags(in: "七里香 (原唱)").isEmpty && MusicMatching.tags(in: "七里香（原唱版）").isEmpty)
+    #expect(MusicMatching.tags(in: "七里香（原唱：周杰伦）") == [.cover])
+    #expect(MusicMatching.tags(inQuery: "七里香 原唱").isEmpty && MusicMatching.tags(inQuery: "七里香 翻唱") == [.cover])
     #expect(MusicMatching.tags(in: "江南 - DJ版") == [.remix])
     #expect(MusicMatching.tags(in: "晴天（伴奏）") == [.instrumental])
     #expect(MusicMatching.tags(in: "Adjustment (Remastered 2015)").isEmpty)

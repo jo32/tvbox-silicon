@@ -221,8 +221,10 @@ struct MobilePlayerView: View {
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlaybackTags.alwaysKey) private var alwaysShowsTags = false
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
-    /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454): coming
-    /// back plays on, as the viewer left it.
+    /// Locking the device pauses the video even with either of those on (#8520). Off unless turned on.
+    @StoredSetting(LockPause.key) private var pausesOnLock = false
+    /// Paused by leaving the app with Picture in Picture and Play Sound in Background both off (#6454), or by
+    /// locking the device with Pause When Locked on (#8520): coming back plays on, as the viewer left it.
     @State private var pausedWhenLeft = false
     @State private var level: (volume: Bool, start: Double, value: Double)?
     @State private var leveling = false
@@ -282,6 +284,17 @@ struct MobilePlayerView: View {
                         pausedWhenLeft = false
                         if session.paused { session.togglePlayback() }
                     }
+                }
+                // With Pause When Locked on, locking pauses too when the sound or the window would carry on (#8520).
+                // iOS says so only as protected data going away (a device with a passcode, a moment after the screen
+                // goes dark). Paused by leaving the app already, there's nothing to do.
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+                    let moment = LockPause.Moment(isOn: pausesOnLock, playing: !session.paused, away: scenePhase != .active,
+                                                  playingElsewhere: playingOn != nil || session.player.isExternalPlaybackActive)
+                    guard case .pauses = LockPause.outcome(moment) else { return }
+                    pausedWhenLeft = true
+                    session.pausePlayback()
+                    Diagnostics.shared.record(.info, "player", "Paused on lock pip=\(pip.active)")
                 }
                 .onChange(of: presentation, initial: true) { _, picture in ExternalDisplay.shared.presentation = picture }
             // The mpv engine's picture, when it plays the file instead of AVPlayer (`MPVPlayback`).
@@ -3666,6 +3679,7 @@ private final class AVKitParts: @unchecked Sendable {
         if let parked, parked.session !== session { end() }
         parked = Parked(channel: channel, session: session, pip: pip, landscape: PlayerOrientation.mask == .landscape)
         self.store = store
+        watchForLock()
         // The window plays on into the next episode as the player does (#1719, #2127), but nothing opens over the app:
         // the queue moves on inside the window, and the window's return to the app opens the player on the episode it
         // reached. An episode that can't be queued (one the player converts as it plays) ends there.
@@ -3683,6 +3697,28 @@ private final class AVKitParts: @unchecked Sendable {
     }
 
     func holds(_ session: PlaybackSession) -> Bool { parked?.session === session }
+
+    /// Locking the device with Pause When Locked on pauses the floating video too (#8520): its player screen, which
+    /// does it otherwise, is closed. It stays paused in the window until played there.
+    @ObservationIgnored private var lockObserver: NSObjectProtocol?
+
+    private func watchForLock() {
+        guard lockObserver == nil else { return }
+        lockObserver = NotificationCenter.default.addObserver(forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
+                                                              object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { FloatingPlayback.shared.deviceLocked() }
+        }
+    }
+
+    private func deviceLocked() {
+        guard let session = parked?.session else { return }
+        let moment = LockPause.Moment(isOn: LockPause.isOn(), playing: !session.paused,
+                                      away: UIApplication.shared.applicationState != .active,
+                                      playingElsewhere: session.player.isExternalPlaybackActive)
+        guard case .pauses = LockPause.outcome(moment, playerOpen: false) else { return }
+        session.pausePlayback()
+        Diagnostics.shared.record(.info, "player", "Paused floating video on lock")
+    }
 
     /// The video floating, for a player screen opening on `channel`.
     func parked(for channel: Channel) -> Parked? { parked?.channel == channel ? parked : nil }

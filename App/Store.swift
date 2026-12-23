@@ -304,7 +304,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let shown = sidebarLayout.shown(hiding: hiddenSections)
         return launchSection.flatMap { shown.contains($0) ? $0 : nil } ?? (shown.contains(.home) ? .home : shown.first ?? .settings)
         #else
-        return launchSection.flatMap { hiddenSections.contains($0) ? nil : $0 } ?? .home
+        // Nor one switched off in Hide or Show Sections (#8740): then the first browsable section still shown —
+        // Watch Now, as before, unless it is hidden too — and Settings when every one of them is, as on Apple TV.
+        if let launch = launchSection, !hiddenSections.contains(launch) { return launch }
+        return AppSection.launchChoices.first { !hiddenSections.contains($0) } ?? .settings
         #endif
     }
     #if os(tvOS)
@@ -336,7 +339,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// is subscribed (added with Add Subscription, like any other). Music shows once an LX Music source is
     /// added, as Manga and Novels do with theirs: the sources page lets anyone add one, and without the
     /// section there is nowhere to play it from (#7209).
-    var hiddenSections: [AppSection] {
+    var automaticHiddenSections: [AppSection] {
         // Cloud Files is part of Sources now: a signed-in drive's tile there opens its files. The section stays so saved
         // tab orders and launch pages still read; it is never listed.
         var hidden: [AppSection] = extrasUnlocked || !lxSources.isEmpty ? [.files] : [.music, .files]
@@ -349,6 +352,25 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
         hidden.append(.rss)
         return hidden
+    }
+    /// The sections hidden everywhere: the app's own (`automaticHiddenSections`) and the ones the viewer switched
+    /// off in Settings › Appearance & Tab Bar › Hide or Show Sections on iOS (#8740). The tab order keeps them,
+    /// so one switched back on returns to the place it had.
+    var hiddenSections: [AppSection] {
+        automaticHiddenSections + userHiddenSections.filter { !automaticHiddenSections.contains($0) }
+    }
+    /// Where the viewer's own section switches are kept: comma-separated `AppSection` raw values, per device as the
+    /// phone's tab order is — a Mac or Apple TV layout is unlike the phone's, and Apple TV has its own in Settings ›
+    /// Sidebar. Not backed up, as the tab order isn't.
+    static let userHiddenSectionsKey = "hiddenAppSections"
+    /// Sections the viewer switched off (#8740). Settings can't be one: without it the page itself is unreachable.
+    /// The key is written only on iOS, where the switches are; everywhere else the set stays empty.
+    var userHiddenSections: Set<AppSection> = Set((UserDefaults.standard.string(forKey: Store.userHiddenSectionsKey) ?? "")
+        .split(separator: ",").compactMap { AppSection(rawValue: String($0)) }).subtracting([.settings]) {
+        didSet {
+            let sections = userHiddenSections.subtracting([.settings])
+            UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
+        }
     }
     /// The open profile's defaults: the main defaults for the main profile.
     private var defaults: UserDefaults
@@ -1646,6 +1668,19 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         rebuildSubscription()
     }
 
+    /// Moves a subscription to the front or the back of the ones the page shows, in one tap: with a few
+    /// hundred groups, stepping one place at a time never gets a new one to the front (#5008, #6648).
+    /// The same shown-list mapping as the one-place move, so a group with no chip (turned off, or all
+    /// its sources hidden) keeps its place in the full order.
+    func moveSourceGroup(_ address: String, toFront: Bool, includeHidden: Bool) {
+        let shown = shownSubscriptions(includeHidden: includeHidden)
+        let next = SubscriptionOrder.moving(address, toFront: toFront, in: shown)
+        guard next != shown else { return }
+        subscriptions = SubscriptionOrder.applying(displayed: next, to: subscriptions)
+        saveSubscriptionList()
+        rebuildSubscription()
+    }
+
     /// Fetches subscriptions side by side, keeps what arrives, and shows the merged result. A
     /// subscription that turns out to be a directory is replaced by the ones it lists, switched off.
     /// Returns the entries that failed, each with why; their last copies stay.
@@ -1881,6 +1916,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sync.register("episodeSkipTimes", current: { EpisodeSkipSettings.syncValues(defaults: skipDefaults) },
                       apply: { EpisodeSkipSettings.adopt($0, defaults: skipDefaults) })
         sync.register("musicSources", current: { lx.syncValues }, apply: { lx.adopt($0) })
+        // The play order itself (#8367), ranked like the pinned sources: provider IDs only, no channel keys.
+        sync.register("musicSearchOrder", current: { CloudSync.ranks(MusicSearchOrder.saved().map(\.rawValue)) },
+                      apply: { MusicSearchOrder.adopt(CloudSync.ordered($0).map(MusicProviderID.init(rawValue:))) })
         sync.register("musicExtensions", current: { extensions.syncValues }, apply: { extensions.adopt($0) })
         #if !os(tvOS)
         // Each extension's Allow for Source Variables and cookies (#7304), after the extensions so one arriving takes
@@ -1905,6 +1943,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let kinds: [(Notification.Name, [String])] = [
             (EpisodeSkipSettings.changed, ["episodeSkipTimes"]),
             (LXSourceLibrary.changed, ["musicSources"]),
+            (MusicSearchOrder.changed, ["musicSearchOrder"]),
             (MusicExtensionLibrary.changed, ["musicExtensions", "musicExtensionAccess"]),
             (MusicExtensionAccess.changed, ["musicExtensionAccess"]),
             (MangaSources.changed, ["mangaRepositories", "mangaSources"]),
@@ -1969,6 +2008,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "downloads.portraitPlayback": .bool, "player.tags.look": .string, "player.tags.size": .string, PlaybackTagStyle.badgeBackgroundKey: .bool,
         // Controls, gestures and player buttons
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
+        LockPause.key: .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
         "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool,

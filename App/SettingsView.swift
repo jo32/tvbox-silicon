@@ -710,6 +710,7 @@ enum KubaiSymbols {
         "list.bullet.rectangle.fill": "k-scroll-blue",
         "lock": "k-lock-gray",
         "lock.fill": "k-lock-blue",
+        "lock.iphone": "k-lock-orange",
         "lock.open": "k-lock-open-green",
         "lock.rotation": "k-lock-orange",
         "macwindow": "k-app-window-blue",
@@ -2075,6 +2076,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case playback
     case playURL
     case editTabBar
+    /// Hide or Show Sections, on the Appearance page (#8740).
+    case hiddenSections
     case launchPage
     case backStaysInApp
     case tabBarLabels
@@ -2160,7 +2163,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -2186,7 +2189,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2582,6 +2585,8 @@ private extension FormSettingsView {
             keywords: ["pip", "picture", "画中画", "小窗"])
         add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
             keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
+        add(.playbackRow("pauseOnLock"), title: L10n.text("Pause When Locked"), section: secPlayback,
+            keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
             keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
@@ -2643,6 +2648,8 @@ private extension FormSettingsView {
             keywords: ["url", "stream", "link", "播放链接", "串流"])
         add(.editTabBar, title: L10n.text("Edit Tab Bar"), section: secGeneral, subtitle: L10n.text("Choose your tabs and their order."),
             keywords: ["tab", "tabs", "order", "标签栏", "底部", "菜单"])
+        add(.hiddenSections, title: L10n.text("Hide or Show Sections"), section: secGeneral,
+            keywords: ["hide", "show", "sections", "music", "manga", "novels", "隐藏", "显示", "栏目", "小说", "音乐", "漫画"])
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
         add(.tabBarLabels, title: L10n.text("Tab Bar Labels"), section: secGeneral,
@@ -2877,6 +2884,7 @@ struct PlaybackSettingsView: View {
     #endif
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
+    @StoredSetting(LockPause.key) private var pausesOnLock = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
@@ -3163,6 +3171,16 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.backgroundSound")
                 .settingsAnchor(.playbackRow("backgroundSound"))
+                #if os(iOS)
+                // Locking pauses even when the sound or the window would carry on (#8520). Off unless turned on.
+                Toggle(isOn: $pausesOnLock) {
+                    FormLabel(symbol: "lock.iphone", tint: .orange, title: L10n.text("Pause When Locked"),
+                              subtitle: LockPause.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.pauseOnLock")
+                .settingsAnchor(.playbackRow("pauseOnLock"))
+                #endif
                 Toggle(isOn: $keepsControlsVisible) {
                     FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
                 }
@@ -3524,6 +3542,10 @@ struct AppearanceSettingsView: View {
             }
             SettingsGroup {
                 EditTabBarRow().settingsAnchor(.editTabBar)
+                SettingsLinkRow(symbol: "eye.slash.fill", tint: .indigo, title: L10n.text("Hide or Show Sections"),
+                                subtitle: L10n.text("Switch sections off to keep them out of the tab bar and More.")) { SectionVisibilitySettingsView() }
+                    .accessibilityIdentifier("settings.hiddenSections")
+                    .settingsAnchor(.hiddenSections)
                 Toggle(isOn: $showsTabLabels) {
                     FormLabel(symbol: "dock.rectangle", tint: .mint, title: L10n.text("Tab Bar Labels"))
                 }
@@ -3536,6 +3558,37 @@ struct AppearanceSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.collapseTabBar")
                     .settingsAnchor(.collapseTabBar)
+                }
+            }
+        }
+    }
+}
+#endif
+
+
+#if os(iOS)
+/// Settings › Appearance & Tab Bar › Hide or Show Sections (#8740): each section with a switch, in the tab bar's
+/// order, as Apple TV's Settings › Sidebar has them. One switched off leaves the tab bar and More at once; the tab
+/// order keeps its place, so switching it back on returns it where it was. Sections the app itself hides (Manga with
+/// no comic sources, say) aren't listed: a switch here couldn't show them. Settings has no switch — without it this
+/// page is unreachable. Incognito can go: while it is on, its toolbar indicator still turns it off.
+struct SectionVisibilitySettingsView: View {
+    @Environment(Store.self) private var store
+    @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
+    var body: some View {
+        let tabs = PhoneTabs(stored: storedTabs)
+        let listed = (tabs.bar + tabs.more).filter { $0 != .settings && !store.automaticHiddenSections.contains($0) }
+        SettingsPage(title: L10n.text("Hide or Show Sections"), symbol: "eye.slash.fill", glassCards: true) {
+            SettingsGroup(footer: L10n.text("Choose the sections the tab bar and More show. Settings always stays.")) {
+                ForEach(listed) { section in
+                    Toggle(isOn: Binding(get: { !store.userHiddenSections.contains(section) },
+                                         set: { on in
+                                             if on { store.userHiddenSections.remove(section) } else { store.userHiddenSections.insert(section) }
+                                         })) {
+                        FormLabel(symbol: section.icon, tint: section.glyphTint, title: section.title)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
             }
         }

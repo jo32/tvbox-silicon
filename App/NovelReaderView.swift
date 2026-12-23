@@ -1071,17 +1071,17 @@ struct NovelReaderView: View {
             #endif
             #if !os(tvOS)
             .onTapGesture { location in tap(location, size: geometry.size) }
-            // Press and hold a sentence: Read Aloud starts there.
+            // Press and hold a sentence: Read Aloud starts there, unless that trigger is turned off (#7426).
             .simultaneousGesture(
                 LongPressGesture(minimumDuration: 0.45).sequenced(before: DragGesture(minimumDistance: 0))
                     .onChanged { value in
-                        guard case .second(true, let drag?) = value, !pressStarted else { return }
+                        guard store.longPressReadAloud, case .second(true, let drag?) = value, !pressStarted else { return }
                         pressStarted = true
                         readFromPoint(drag.startLocation, frame: frame, key: key)
                     }
                     .onEnded { value in
                         defer { pressStarted = false }
-                        guard !pressStarted, case .second(true, let drag) = value else { return }
+                        guard store.longPressReadAloud, !pressStarted, case .second(true, let drag) = value else { return }
                         readFromPoint(drag?.startLocation ?? .zero, frame: frame, key: key)
                     }
             )
@@ -1539,7 +1539,7 @@ struct NovelReaderView: View {
                 highlight: readAloud.isReading(model) ? readAloud.current : nil,
                 highlightColor: UIColor(highlightColor),
                 longPress: { line, offset in
-                    guard let start = model.typesetStart(ofLine: line.id) else { return }
+                    guard store.longPressReadAloud, let start = model.typesetStart(ofLine: line.id) else { return }
                     beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
                 }
             )
@@ -2453,6 +2453,15 @@ struct NovelReaderView: View {
                         Text(mode.title).tag(mode)
                     }
                 }
+            }
+            #endif
+            // #7426: pressing and holding a sentence starts Read Aloud, which a resting finger sets off by
+            // accident. Off, only that trigger goes: the Listen panel still starts it. Apple TV has no press.
+            #if !os(tvOS)
+            HStack(spacing: 12) {
+                settingLabel(L10n.text("Press and Hold to Read Aloud"))
+                Toggle(L10n.text("Press and Hold to Read Aloud"), isOn: $store.longPressReadAloud).labelsHidden()
+                Spacer(minLength: 0)
             }
             #endif
             // Chosen with no custom font on this device, the text is in the system font.

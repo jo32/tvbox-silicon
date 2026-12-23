@@ -49,6 +49,24 @@ struct MusicSearchOrderTests {
         #expect(MusicRoutes.test.arranged(MusicSearchOrder.saved(defaults)).order == MusicRoutes.test.order)
     }
 
+    /// #8367: the order syncs like the pinned sources — local changes post, cloud adoption does not echo.
+    @Test func adoptFromCloudDoesNotPostChange() throws {
+        let defaults = try defaults()
+        var posts = 0
+        let observer = NotificationCenter.default.addObserver(forName: MusicSearchOrder.changed, object: defaults, queue: nil) { _ in posts += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        MusicSearchOrder.save([.hyw, .migu], defaults: defaults)
+        #expect(posts == 1)
+        MusicSearchOrder.adopt([.migu, .hyw], defaults: defaults)
+        #expect(MusicSearchOrder.saved(defaults) == [.migu, .hyw])
+        #expect(posts == 1)
+        MusicSearchOrder.adopt([], defaults: defaults)
+        #expect(!MusicSearchOrder.isCustom(defaults))
+        #expect(posts == 1)
+        MusicSearchOrder.reset(defaults)
+        #expect(posts == 2)
+    }
+
     @Test func movingRowsMovesThatSource() {
         let order: [MusicProviderID] = [.migu, .lxA, .lxB, .vkeys, .spiderS]
         #expect(MusicSearchOrder.moved(order, from: [4], to: 0) == [.spiderS, .migu, .lxA, .lxB, .vkeys])
