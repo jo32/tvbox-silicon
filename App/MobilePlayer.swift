@@ -213,6 +213,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -1567,6 +1568,14 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
+            if offersSkipButton {
+                Button { showsSkip = true } label: {
+                    Image(systemName: "arrow.right.to.line").font(.playerGlyph).frame(width: 24, height: 24)
+                }
+                .chromeButton()
+                .accessibilityLabel(L10n.text("Skip intro / outro"))
+                .accessibilityIdentifier("player.skipButton")
+            }
             settingsButton
         })
     }
@@ -1599,6 +1608,11 @@ struct MobilePlayerView: View {
     }
 
     private var statusShown: Bool { showsStatus && !inline }
+    /// A settings action belongs next to the gear, rather than widening the crowded seek row.
+    private var offersSkipButton: Bool {
+        !inline && PlayerButtons.offersSkipSettings(enabled: showsSkipButton, canSkip: session.canSkip, isLive: session.isLive)
+    }
+
     /// What the controls show (`PlayerControlsController`, UIKit).
     private var controlsState: PlayerControlsState {
         var state = PlayerControlsState()
@@ -1619,6 +1633,7 @@ struct MobilePlayerView: View {
         }
         if session.isLive && showsFavoriteButton { state.favorite = .init(on: store.isFavorite(channel), channel: channel.name) }
         if pip.supported && allowsPictureInPicture { state.pip = .init(active: pip.active, canStart: pip.canStart) }
+        state.skipSettings = offersSkipButton
         // Filled while Sharper Picture, Smooth Motion or SDR to HDR is on.
         state.settingsFilled = pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR)
         state.transport = showsTransport
@@ -1672,6 +1687,7 @@ struct MobilePlayerView: View {
         actions.close = close
         actions.keep = keepChrome
         actions.settings = { openPanel() }
+        actions.skipSettings = { showsSkip = true }
         actions.pickFill = { pickVideoFill(videoFill.nextSize) }
         actions.pickAspect = pickPictureAspect
         actions.favorite = { store.toggleFavorite(channel) }

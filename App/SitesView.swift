@@ -732,7 +732,22 @@ struct SitesView: View {
         return groups.first?.id ?? ""
     }
 
+    @ViewBuilder
     private func groupChips(_ groups: [SourceGroup]) -> some View {
+        #if os(tvOS)
+        sourceGroupStrip(groups)
+        #else
+        if pick != nil {
+            SourcePickerGrid(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: $0.sites.count) },
+                             selection: current(groups), select: { choose($0) })
+                .accessibilityIdentifier("sources.groups")
+        } else {
+            sourceGroupStrip(groups)
+        }
+        #endif
+    }
+
+    private func sourceGroupStrip(_ groups: [SourceGroup]) -> some View {
         let subscriptions = groups.filter { if case .subscription = $0.kind { true } else { false } }.map(\.id)
         return SourceStrip(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: pick == nil ? store.sourceCount(in: $0) : $0.sites.count) },
                            selection: current(groups), select: { choose($0) }, actions: pick != nil ? nil : { id in
@@ -2349,7 +2364,69 @@ private struct HiddenSourceRow: View {
 }
 #endif
 
+/// A source's page. Its name (a button beside it on the Mac) opens the source picker, and the source chosen there takes
+/// this page's place rather than a page on top of it (#7177). Apple TV goes back to its list: a cover over a pushed page
+/// can freeze tvOS 27 (#272).
 struct SiteView: View {
+    @Environment(Store.self) private var store
+    let site: Site
+    let origin: URL
+    let jarURL: URL?
+    var initialQuery: String = ""
+    /// A drive source's folder: the page lists it in place of the source's home.
+    var folder: Video? = nil
+    /// The source's home as another page already has it (Watch Now's recommendations): shown at once, then refreshed.
+    var preview: (videos: [Video], categories: [TVCore.Category], hasRecommendations: Bool)? = nil
+    /// The category to open on (a Watch Now category row's heading) instead of the source's home.
+    var category: TVCore.Category? = nil
+    @State private var switched: Site?
+    @State private var choosingSource = false
+
+    var body: some View {
+        #if os(tvOS)
+        original(switchAction: nil)
+        #else
+        Group {
+            if let switched, let config = store.subscription {
+                SiteContentView(site: switched, origin: config.origin, jarURL: config.spiderURL, switchAction: { choosingSource = true }).id(switched.id)
+            } else {
+                original(switchAction: opensSwitcher ? { choosingSource = true } : nil)
+            }
+        }
+        .sheet(isPresented: $choosingSource) { picker }
+        #endif
+    }
+
+    private func original(switchAction: (() -> Void)?) -> some View {
+        SiteContentView(site: site, origin: origin, jarURL: jarURL, initialQuery: initialQuery, folder: folder,
+                        preview: preview, category: category, switchAction: switchAction)
+    }
+
+    #if !os(tvOS)
+    /// A drive folder is a place inside its source, not the source.
+    private var opensSwitcher: Bool { folder == nil && store.subscription != nil }
+
+    @ViewBuilder private var picker: some View {
+        if let config = store.subscription {
+            NavigationStack {
+                SitesView(pick: { if $0.key != (switched ?? site).key { switched = $0 } },
+                          pickable: store.recommendationSites(config), picked: (switched ?? site).key,
+                          pickTitle: L10n.text("Switch Source"))
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.text("Cancel")) { choosingSource = false }
+                        }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 620, idealWidth: 760, minHeight: 520, idealHeight: 680)
+            #endif
+        }
+    }
+    #endif
+}
+
+private struct SiteContentView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     let site: Site
@@ -2362,10 +2439,13 @@ struct SiteView: View {
     var preview: (videos: [Video], categories: [TVCore.Category], hasRecommendations: Bool)? = nil
     /// The category to open on (a Watch Now category row's heading) instead of the source's home.
     var category: TVCore.Category? = nil
+    var switchAction: (() -> Void)? = nil
     private var canLoad: Bool { site.canBrowse(jarURL: jarURL) }
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
     @State private var covers = CoverShapes()
+    /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     #if !os(tvOS)
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
@@ -2632,6 +2712,26 @@ struct SiteView: View {
                 .environment(store)
             }
         }
+        #if os(iOS)
+        .toolbar {
+            if showsTopTitle, !isBilibiliSpace, let switchAction {
+                ToolbarItem(placement: .principal) {
+                    Button(action: switchAction) { sourceSwitchLabel }.buttonStyle(.plain)
+                }
+            }
+        }
+        #elseif os(macOS)
+        .toolbar {
+            // The window's title is the source's name already.
+            if let switchAction {
+                ToolbarItem {
+                    Button(action: switchAction) { Label(L10n.text("Switch Source"), systemImage: "arrow.left.arrow.right") }
+                        .help(L10n.text("Switch Source"))
+                        .accessibilityIdentifier("site.switchSource")
+                }
+            }
+        }
+        #endif
         .screenBackdrop()
         .onAppear {
             // Its subscription moves to the front of the Sources shelf.
@@ -2681,10 +2781,10 @@ struct SiteView: View {
         }
     }
     /// The shape of the shown list's covers (#3622): what the source gives the category, the answer or itself, else what
-    /// the first covers to load showed; posters when nothing tells.
+    /// the first covers to load showed; posters when nothing tells. Cover Shape › Landscape makes it wide (#4948).
     private var coverShape: Double {
         let category = browser.query.isEmpty ? browser.categories.first { $0.id == browser.category }?.coverRatio : nil
-        return category ?? browser.coverRatio ?? site.coverRatio ?? covers.sampled ?? CoverShape.poster
+        return coverShapeChoice.shape(category ?? browser.coverRatio ?? site.coverRatio ?? covers.sampled)
     }
     /// The shown list, for `covers`: this source's home, folder, category or search.
     private var coverKey: String {
@@ -2694,6 +2794,17 @@ struct SiteView: View {
         let key = coverKey, listed = browser.videos.count, covers = covers
         return PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
     }
+    #if os(iOS)
+    private var sourceSwitchLabel: some View {
+        HStack(spacing: 4) {
+            Text(shownSite.name).font(.headline).lineLimit(1)
+            Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .contentShape(.rect)
+        .accessibilityLabel(L10n.text("Switch Source") + ": " + shownSite.name)
+        .accessibilityIdentifier("site.switchSource")
+    }
+    #endif
     private var showsTopTitle: Bool {
         #if os(tvOS)
         false
@@ -6938,7 +7049,7 @@ extension VideoDetailView {
 }
 #endif
 
-extension SiteView {
+extension SiteContentView {
     /// An UP主's space (`up_<mid>` and its other listings).
     var isBilibiliSpace: Bool { site.isBilibili && folder.flatMap { BilibiliAPI.creator(category: $0.id) } != nil }
 
@@ -6972,7 +7083,7 @@ extension SiteView {
 }
 
 #if os(tvOS)
-extension SiteView {
+extension SiteContentView {
     @ViewBuilder var bilibiliTVSpace: some View {
         if let folder, let mid = BilibiliAPI.creator(category: folder.id) {
             BilibiliTVSpacePage(mid: mid, name: folder.name, tabs: BilibiliSpaceHeader.tabs(mid),
@@ -7020,7 +7131,7 @@ extension SiteView {
     }
 }
 #else
-extension SiteView {
+extension SiteContentView {
     var bilibiliTVSpace: some View { EmptyView() }
 }
 #endif

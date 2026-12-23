@@ -4891,6 +4891,9 @@
 "Use This File" = "このファイルを使う";
 "Don't Use" = "使わない";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新の %lld 件は対応状況を表示します。それより前のものは開くと確認できます。";
+"Cover Shape" = "カバーの形";
+"Landscape Covers" = "横長";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "「横長」にすると、ソースのリストのカバーをすべて横長で表示します。カバーが動画のサムネイルのソース向けです。「自動」はソースの指定か、最初に読み込まれたカバーの形に従います。";
 "Rename Server" = "サーバー名を変更";
 "Copy Address" = "アドレスをコピー";
 "Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";

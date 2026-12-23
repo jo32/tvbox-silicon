@@ -4889,6 +4889,9 @@
 "Use This File" = "使用此檔案";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 則會顯示處理進度，較早的打開後再查看。";
+"Cover Shape" = "封面形狀";
+"Landscape Covers" = "橫版";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "選「橫版」時，來源列表裡的封面都橫著顯示，適合封面是影片截圖的來源。「自動」依來源的設定或最先載入的幾張封面決定。";
 "Rename Server" = "重新命名伺服器";
 "Copy Address" = "拷貝位址";
 "Leave the name empty to show the server's address again." = "名稱留空則重新顯示伺服器位址。";
