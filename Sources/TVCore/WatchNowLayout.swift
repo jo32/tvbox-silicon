@@ -275,6 +275,8 @@ public enum RowOrder {
     private var restored = false
     /// Kept row keys in write order, oldest first, so the oldest can be evicted without a disk read on the main thread.
     @ObservationIgnored private var index: [String] = []
+    /// The profile closed: a load still waiting for the disk must not start on the retired rows.
+    @ObservationIgnored private var closed = false
 
     /// `answers: nil` for tests and QA's isolated data, which keep nothing on disk.
     public init(answers: AnswerCache? = nil, profile: String = Profile.mainID) {
@@ -283,7 +285,8 @@ public enum RowOrder {
 
     /// Sync may still retain the outgoing layout after the profile closes.
     public func close() {
-        restoring?.cancel(); restoring = nil; restored = false
+        closed = true
+        restoring?.cancel(); restoring = nil
         for task in loading.values { task.cancel() }
         loading.removeAll()
         rows.removeAll()
@@ -313,10 +316,12 @@ public enum RowOrder {
         guard let answers else { return }
         let indexKey = AnswerCache.watchNowRowsIndex(profile)
         let keys = await Task.detached(priority: .userInitiated) { answers.kept([String].self, for: indexKey)?.value ?? [] }.value
+        guard !Task.isCancelled else { return }
         index = keys
         for key in keys {
             guard !Task.isCancelled else { break }
             let kept = await Task.detached(priority: .userInitiated) { answers.kept([Video].self, for: key) }.value
+            guard !Task.isCancelled else { return }
             if let kept, rows[key] == nil {
                 rows[key] = Row(videos: kept.value, date: kept.fetched)
                 await Task.yield()
@@ -339,6 +344,7 @@ public enum RowOrder {
     func load(_ key: String, force: Bool, context: String, fetch: @escaping @Sendable () async throws -> [Video]) {
         Task {
             await restore()
+            guard !closed else { return }
             loadRestored(key, force: force, context: context, fetch: fetch)
         }
     }
@@ -383,7 +389,7 @@ public enum RowOrder {
             evict(oldest)
         }
         let current = index, profile = profile
-        Task.detached {
+        AnswerCache.watchNowWriter.async {
             answers.store(videos, for: key, fetched: date)
             answers.store(current, for: AnswerCache.watchNowRowsIndex(profile))
         }
@@ -392,6 +398,6 @@ public enum RowOrder {
     private func evict(_ key: String) {
         guard let answers else { return }
         index.removeAll { $0 == key }
-        Task.detached { answers.remove(key) }
+        AnswerCache.watchNowWriter.async { answers.remove(key) }
     }
 }

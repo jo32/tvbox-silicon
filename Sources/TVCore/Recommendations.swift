@@ -150,17 +150,16 @@ public struct RecommendationHome: Codable, Sendable {
     }
     private func read(_ keys: [String]) async {
         guard let answers else { return }
+        // A subscription may list one source key twice.
         let kept = await Task.detached(priority: .userInitiated) {
-            Dictionary(uniqueKeysWithValues: keys.compactMap { key in
-                answers.kept(RecommendationHome.self, for: key).map { (key, $0) }
-            })
+            Dictionary(keys.compactMap { key in answers.kept(RecommendationHome.self, for: key).map { (key, $0) } },
+                       uniquingKeysWith: { first, _ in first })
         }.value
+        // `reset()` came while the disk was read: these are the previous subscription's.
+        guard !Task.isCancelled else { return }
+        // Only into the cache: which source the page opens on is `load`'s to say.
         for (key, answer) in kept where cache[key] == nil {
             cache[key] = Cached(items: answer.value.items, categories: answer.value.categories, date: answer.fetched)
-            if identity == nil {
-                identity = key
-                items = answer.value.items; categories = answer.value.categories; busy = false; error = nil
-            }
         }
         restored = true
         restoring = nil
@@ -177,6 +176,7 @@ public struct RecommendationHome: Codable, Sendable {
     public func load(client: CatalogClient, subscriptionDate: Date, force: Bool = false) async {
         let key = AnswerCache.watchNowRecommendationsKey(client.origin.absoluteString, subscriptionDate: subscriptionDate, site: client.site.key)
         await restore([key])
+        guard !Task.isCancelled else { return }
         let token = UUID(); generation = token
         if identity != key { items = []; categories = [] }
         identity = key; site = client.site; error = nil

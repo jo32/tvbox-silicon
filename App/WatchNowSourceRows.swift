@@ -124,7 +124,7 @@ extension Store {
             evict(oldest)
         }
         let current = index, profile = profile
-        Task.detached {
+        AnswerCache.watchNowWriter.async {
             answers.store(home, for: key, fetched: date)
             answers.store(current, for: AnswerCache.watchNowHomesIndex(profile))
         }
@@ -133,7 +133,7 @@ extension Store {
     private func evict(_ key: String) {
         guard let answers else { return }
         index.removeAll { $0 == key }
-        Task.detached { answers.remove(key) }
+        AnswerCache.watchNowWriter.async { answers.remove(key) }
     }
 
     /// The source's page, opening on the picks already shown, as the Recommendations row's source does.

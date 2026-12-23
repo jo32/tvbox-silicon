@@ -114,6 +114,9 @@ extension AnswerCache {
         key("discover", list, language, TMDBMatch.base.absoluteString)
     }
 
+    /// Watch Now's kept rows and their indexes are written one after another: an older index must not land last.
+    public static let watchNowWriter = DispatchQueue(label: "watchnow.answers", qos: .utility)
+
     /// A subscription address may carry a signature or credentials; hash it before it enters a Watch Now key or the
     /// index of kept keys, as saved Watch Now rows already do (`WatchNowLayout.subscriptionID`).
     public static func watchNowOrigin(_ origin: String) -> String {

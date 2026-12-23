@@ -356,7 +356,7 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
 /// Bounded wait for an off-main-thread disk write or a background load in these tests.
 private func settle(_ check: @MainActor () -> Bool) async {
     let end = ContinuousClock.now + .seconds(5)
-    while !check(), ContinuousClock.now < end { await Task.sleep(for: .milliseconds(10)) }
+    while !check(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(10)) }
 }
 
 /// #8845: a row kept on disk opens on a new layout before the source answers; a fresh copy skips the network, a
@@ -380,17 +380,19 @@ private func settle(_ check: @MainActor () -> Bool) async {
     let second = WatchNowRows(answers: answers, profile: "main")
     await second.restore()
     #expect(second.rows[key]?.videos.first?.id == "old")
-    final class Calls: @unchecked Sendable { var count = 0 }
-    let calls = Calls()
-    second.load(key, force: false, context: "") { calls.count += 1; return [Video(id: "new", name: "New")] }
-    await settle { calls.count == 1 && second.rows[key]?.videos.first?.id == "new" }
-    // Fresh: the source is not asked.
-    second.load(key, force: false, context: "") { calls.count += 1; return [Video(id: "another", name: "Another")] }
-    await settle { calls.count == 1 }
-    // Forced refresh replaces the row and rewrites the disk copy.
-    second.load(key, force: true, context: "") { calls.count += 1; return [Video(id: "forced", name: "Forced")] }
-    await settle { calls.count == 2 && answers.kept([Video].self, for: key)?.value.first?.id == "forced" }
+    // Fresh: the source is not asked. A forced refresh replaces the row and its disk copy.
+    second.load(key, force: false, context: "") { Issue.record("a fresh row asked its source"); return [] }
+    second.load(key, force: true, context: "") { [Video(id: "forced", name: "Forced")] }
+    await settle { answers.kept([Video].self, for: key)?.value.first?.id == "forced" }
     #expect(second.rows[key]?.videos.first?.id == "forced")
+    #expect(answers.kept([Video].self, for: key)?.value.first?.id == "forced")
+    // Closed while the disk is read: nothing comes back into the retired rows.
+    let retired = WatchNowRows(answers: answers, profile: "main")
+    retired.load(key, force: true, context: "") { [Video(id: "late", name: "Late")] }
+    retired.close()
+    await retired.restore()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(retired.rows[key]?.videos.first?.id != "late")
 
     // Another profile has its own rows.
     let other = WatchNowRows(answers: answers, profile: "kid")
@@ -413,7 +415,8 @@ private func settle(_ check: @MainActor () -> Bool) async {
     #expect(!key.contains("subscription.example"))
 
     let model = RecommendationModel(answers: answers)
-    await model.restore([key])
+    // The same key twice, as a subscription listing a source twice gives.
+    await model.restore([key, key])
     await model.load(client: client, subscriptionDate: date, force: false)
     #expect(model.items.map(\.name) == ["Title"])
     #expect(model.categories.map(\.id) == ["1"])
