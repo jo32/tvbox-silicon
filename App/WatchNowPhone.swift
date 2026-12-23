@@ -287,7 +287,9 @@ private struct WatchNowHeroScrollFeed: ViewModifier {
                     width > 0 ? (geometry.contentOffset.x + geometry.contentInsets.leading) / width : 0
                 } action: { _, value in state.pageProgress = value }
                 .onScrollPhaseChange { _, phase in
-                    state.dragging = phase == .interacting || phase == .decelerating
+                    // `.animating` too: a dot tap scrolls the pager programmatically, and the backdrop must keep
+                    // mixing by progress through that scroll, not crossfade over the page (#8771).
+                    state.dragging = phase != .idle
                 }
         } else {
             content
@@ -453,6 +455,14 @@ private struct WatchNowPhoneHero: View {
         HStack(spacing: 0) {
             ForEach(entries) { entry in
                 Button {
+                    #if os(iOS)
+                    // A dot tap moves the pager like a swipe, so the backdrop mixes by the scroll's progress as it
+                    // does mid-swipe; flipping the selection alone ran the timed crossfade over the page background,
+                    // the colour block under the hero (#8771). Discover's page control does the same. Only where
+                    // the scroll feed can clear it again (iOS 18), and not for the shown title or under Reduce
+                    // Motion, where nothing scrolls or fades. The Mac has no pager: its crossfade stays.
+                    if entry.id != selectedID, !reduceMotion, #available(iOS 18, *) { state.dragging = true }
+                    #endif
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = entry.id }
                 } label: {
                     Circle().fill(.primary.opacity(entry.id == selectedID ? 1 : 0.3))
