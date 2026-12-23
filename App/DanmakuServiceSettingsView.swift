@@ -15,11 +15,17 @@ struct DanmakuServiceSettings: View {
     @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true
     /// The servers asked in order (#1408), and an address being added. Adding saves without a forced test (#4492).
     @State private var servers = DanmakuService.servers()
+    /// The names given to them (#5546): read again with the list, since renaming leaves the list as it was.
+    @State private var names = DanmakuService.names()
     @State private var address = ""
     @State private var checking: String?
     @State private var tested: String?
     @State private var failure: String?
     @State private var saved = false
+    @State private var copied = false
+    /// The server being named (#5546), and the name typed for it.
+    @State private var renaming: String?
+    @State private var draftName = ""
 
     var body: some View {
         Group {
@@ -64,7 +70,17 @@ struct DanmakuServiceSettings: View {
         SettingsCardSection {
             ForEach(Array(servers.enumerated()), id: \.element) { index, server in
                 HStack {
-                    Label { Text(DanmakuService.title(for: server)) } icon: { SettingsIcon(symbol: "server.rack", tint: .indigo) }
+                    Label {
+                        // A named server shows its host under the name, so two on one host can still be told apart (#5546).
+                        if let given = names[server] {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(given).lineLimit(1)
+                                Text(DanmakuService.host(for: server)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        } else {
+                            Text(DanmakuService.host(for: server))
+                        }
+                    } icon: { SettingsIcon(symbol: "server.rack", tint: .indigo) }
                     Spacer()
                     // #4492: test on demand instead of before adding. The built-in service needs no probe.
                     if server != CatalogDanmakuClient.defaultServer {
@@ -85,21 +101,32 @@ struct DanmakuServiceSettings: View {
                         .disabled(checking != nil)
                         .accessibilityIdentifier("danmaku.server.test.\(index)")
                     }
-                    if servers.count > 1 {
-                        Menu {
+                    // Naming and copying apply to a lone server too (#5546); moving and removing need another.
+                    Menu {
+                        Button(L10n.text("Rename Server")) { draftName = names[server] ?? ""; renaming = server }
+                            .accessibilityIdentifier("danmaku.server.rename.\(index)")
+                        Button(L10n.text("Copy Address")) { copy(server) }
+                            .accessibilityIdentifier("danmaku.server.copy.\(index)")
+                        if servers.count > 1 {
+                            Divider()
+                            Button(L10n.text("Move to Top")) { change { try DanmakuService.move(server, to: 0) } }.disabled(index == 0)
                             Button(L10n.text("Move Up")) { change { try DanmakuService.move(server, to: index - 1) } }.disabled(index == 0)
                             Button(L10n.text("Move Down")) { change { try DanmakuService.move(server, to: index + 1) } }.disabled(index == servers.count - 1)
+                            Button(L10n.text("Move to Bottom")) { change { try DanmakuService.move(server, to: servers.count - 1) } }
+                                .disabled(index == servers.count - 1)
                             Button(L10n.text("Remove"), role: .destructive) { change { try DanmakuService.remove(server) } }
-                        } label: {
-                            Image(systemName: "ellipsis.circle").accessibilityLabel(L10n.text("Order"))
                         }
-                        #if os(macOS)
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                        #endif
-                        .accessibilityIdentifier("danmaku.server.menu.\(index)")
+                    } label: {
+                        Image(systemName: "ellipsis.circle").accessibilityLabel(L10n.text("More"))
                     }
+                    #if os(macOS)
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    #endif
+                    .accessibilityIdentifier("danmaku.server.menu.\(index)")
                 }
             }
+            // #5546: a drag puts a server where it goes in one move, instead of Move Up again and again.
+            .onMove { offsets, destination in change { try DanmakuService.move(fromOffsets: offsets, toOffset: destination) } }
             TextField(L10n.text("Danmaku server URL"), text: $address,
                       prompt: Text(L10n.text("Danmaku server URL")))
                 .autocorrectionDisabled()
@@ -130,6 +157,9 @@ struct DanmakuServiceSettings: View {
             } else if let tested {
                 Text(tested).font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("danmaku.server.tested")
+            } else if copied {
+                Text(L10n.text("Copied")).font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("danmaku.server.copied")
             } else if saved {
                 Text(L10n.text("Danmaku service settings saved."))
                     .font(.caption).foregroundStyle(.secondary)
@@ -148,8 +178,20 @@ struct DanmakuServiceSettings: View {
             }
         }
         }
-        .onChange(of: address) { _, _ in failure = nil; tested = nil; saved = false }
-        .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in servers = DanmakuService.servers() }
+        .onChange(of: address) { _, _ in failure = nil; tested = nil; saved = false; copied = false }
+        .alert(L10n.text("Rename Server"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField(L10n.text("Name"), text: $draftName)
+            Button(L10n.text("Cancel"), role: .cancel) { renaming = nil }
+            Button(L10n.text("Save")) {
+                if let server = renaming { DanmakuService.rename(server, to: draftName); failure = nil; tested = nil; copied = false; saved = true }
+                renaming = nil
+            }
+        } message: {
+            Text(L10n.text("Leave the name empty to show the server's address again."))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in
+            servers = DanmakuService.servers(); names = DanmakuService.names()
+        }
     }
 
     private var source: DanmakuProvider { DanmakuProvider(rawValue: preferredSource) ?? .automatic }
@@ -182,7 +224,20 @@ struct DanmakuServiceSettings: View {
     }
 
     private func change(_ edit: () throws -> Void) {
+        copied = false
         do { try edit(); failure = nil; tested = nil; saved = true } catch { failure = error.localizedDescription; saved = false }
+    }
+
+    /// The whole saved address, token included, put on the pasteboard only when asked (#5546): to add the same server
+    /// on another device. It isn't shown or logged.
+    private func copy(_ server: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(server, forType: .string)
+        #else
+        UIPasteboard.general.string = server
+        #endif
+        failure = nil; tested = nil; saved = false; copied = true
     }
 
     private func save(server address: String, source: DanmakuProvider, automatic: Bool) {

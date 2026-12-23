@@ -262,6 +262,8 @@ public class View implements Drawable.Callback {
     public int getSystemUiVisibility() { return systemUiVisibility; }
     public void setKeepScreenOn(boolean value) { }
     public void setSoundEffectsEnabled(boolean value) { }
+    public void setSaveEnabled(boolean value) { }
+    public boolean isSaveEnabled() { return true; }
     public void setHapticFeedbackEnabled(boolean value) { }
     public boolean performHapticFeedback(int constant) { return false; }
     public void setDrawingCacheEnabled(boolean value) { }

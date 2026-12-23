@@ -100,6 +100,7 @@ public actor LocalJarHost {
                     if let pluginData { data = pluginData }
                     else { data = try await PluginDownloads.shared.data(at: jarURL, http: http) }
                     if runtime == .python { try PluginDownloads.refuseWebPageScript(data) }
+                    if runtime == .jar { try EmbeddedJarHost.refuseNonArchive(data) }
                     // A private script runs from a session file that its host deletes as it reads it (PrivateScript).
                     let sealed = script && catPawOpen == nil && PrivateScript.header(of: data) != nil
                     let contents = sealed ? Data(try PrivateScript.open(String(decoding: data, as: UTF8.self)).utf8) : data

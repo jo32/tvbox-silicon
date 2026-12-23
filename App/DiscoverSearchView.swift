@@ -78,7 +78,9 @@ struct DiscoverSearchView: View {
                     if let section = filterSection {
                         Color.clear.contentShape(Rectangle()).onTapGesture { filterSection = nil }
                             .padding(.top, 122)
-                        DiscoverSearchFilters(filter: Binding(get: { filter ?? .init() }, set: { filter = $0 }), section: section)
+                        DiscoverSearchFilters(filter: Binding(get: { filter ?? .init() }, set: { filter = $0 }), section: section) {
+                            withAnimation(.easeInOut(duration: 0.2)) { filterSection = nil }
+                        }
                             .frame(maxHeight: max(150, geometry.size.height - 190))
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 16).padding(.top, 132)
@@ -618,7 +620,7 @@ struct DiscoverMacSearchView: View {
                     .buttonStyle(.plain)
                     .popover(isPresented: Binding(get: { filterSection == section }, set: { if !$0, filterSection == section { filterSection = nil } }),
                              arrowEdge: .bottom) {
-                        DiscoverSearchFilters(filter: Binding(get: { filter ?? .init() }, set: { filter = $0 }), section: section).frame(width: 360)
+                        DiscoverSearchFilters(filter: Binding(get: { filter ?? .init() }, set: { filter = $0 }), section: section) { filterSection = nil }.frame(width: 360)
                     }
                     .accessibilityIdentifier("discover.filter.section.\(section.rawValue)")
             }

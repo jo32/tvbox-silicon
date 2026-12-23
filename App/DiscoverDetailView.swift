@@ -125,6 +125,24 @@ struct DiscoverDetailView: View {
         DoubanRating.catalogKey(tmdbID: item.id, mediaType: item.mediaType, season: seasonRatingTitle?.season)
     }
 
+    /// What the scores' badges need to open the title's page on their sites (#8751): TMDB's and IMDb's IDs from the
+    /// details, Douban's subject from the same match the score came from (the viewer's own choice first).
+    private var ratingLinkContext: RatingLinkContext {
+        let title = seasonRatingTitle
+        var context = RatingLinkContext(mediaType: details?.mediaType ?? item.mediaType, tmdbID: details?.id ?? item.id,
+                                        name: details?.name ?? item.name, year: title?.year ?? details?.year ?? item.year,
+                                        imdbID: details?.imdbID)
+        if let manualDouban, manualDouban.key == doubanChoiceKey {
+            context.doubanID = manualDouban.match.id
+        } else if usesDoubanItem {
+            context.doubanID = doubanItem?.id
+        } else {
+            context.doubanID = DoubanRating.cachedSubjectID(tmdbID: item.id, mediaType: item.mediaType, season: title?.season, year: title?.year)
+                ?? DoubanRating.cachedSubjectID(tmdbID: item.id, mediaType: item.mediaType)
+        }
+        return context
+    }
+
     private var doubanEditor: some View {
         let key = doubanChoiceKey
         let season = seasonRatingTitle?.season
@@ -498,6 +516,7 @@ struct DiscoverDetailView: View {
         let values = RatingValue.all(tmdb: details.map { $0.voteCount >= 10 ? $0.rating : nil } ?? item.tmdbScore, douban: doubanScore, external: details?.ratings ?? item.ratings)
         HStack(spacing: size * 0.6) {
             RatingBadgeRow(values: values, size: size)
+                .environment(\.ratingLinkContext, ratingLinkContext)
                 .accessibilityIdentifier(doubanScore == nil ? "rating.\(item.key)" : "rating.douban.\(item.key)")
                 #if !os(tvOS)
                 .contextMenu {
