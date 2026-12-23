@@ -967,6 +967,9 @@ struct NovelDownloadSheet: View {
 
     @State private var selected: Set<Int> = []
     @State private var offline: Set<Int> = []
+    /// Whether the saved-chapter scan has finished: Select All and Download wait for it, since `offline` is still
+    /// empty until then and would count or tick chapters already on disk.
+    @State private var offlineLoaded = false
     @State private var downloading = false
 
     @MainActor private var candidates: [NovelChapter] { model.displayChapters.filter { !$0.isVolume } }
@@ -975,7 +978,7 @@ struct NovelDownloadSheet: View {
     /// Whether every selectable chapter is ticked: the one button then offers Deselect All (#4247).
     @MainActor private var allSelected: Bool { !selectable.isEmpty && selected.isSuperset(of: selectable) }
     /// The ticked chapters not yet on disk: what the Download button counts and submits (#4247).
-    @MainActor private var toDownload: Set<Int> { selected.subtracting(offline) }
+    @MainActor private var toDownload: Set<Int> { selected.intersection(selectable) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1001,7 +1004,7 @@ struct NovelDownloadSheet: View {
                 Button(L10n.text(allSelected ? "Deselect All" : "Select All")) {
                     selected = allSelected ? [] : selectable
                 }
-                .disabled(selectable.isEmpty)
+                .disabled(selectable.isEmpty || !offlineLoaded)
                 .accessibilityIdentifier("novel.download.selectAll")
                 Spacer(minLength: 8)
                 Text(L10n.text("Offline: %lld", offline.count)).font(.caption).opacity(0.6)
@@ -1014,7 +1017,7 @@ struct NovelDownloadSheet: View {
                         Text(L10n.text("Download %lld Chapters", toDownload.count)).foregroundStyle(Brand.onAccent)
                     }
                 }
-                .disabled(downloading || toDownload.isEmpty)
+                .disabled(downloading || toDownload.isEmpty || !offlineLoaded)
                 .buttonStyle(.borderedProminent)
                 .tint(Brand.accent)
             }
@@ -1026,11 +1029,15 @@ struct NovelDownloadSheet: View {
     }
 
     /// Notes which chapters are on disk and drops them from the selection (#4247): the read is asynchronous, so
-    /// Select All can run first, while `offline` is empty and would tick the saved chapters too.
+    /// Select All and Download wait for it (`offlineLoaded`), and a scan replaced by a newer one leaves the state
+    /// to that one.
     @MainActor private func loadOffline() async {
+        offlineLoaded = false
         let saved = await savedChapters()
+        guard !Task.isCancelled else { return }
         offline = saved
-        selected.subtract(saved)
+        selected.formIntersection(selectable)
+        offlineLoaded = true
     }
 
     @MainActor private func row(_ chapter: NovelChapter) -> some View {
@@ -1069,14 +1076,14 @@ struct NovelDownloadSheet: View {
 
     @MainActor private func download() {
         let indexes = Array(toDownload).sorted()
-        guard !downloading, !indexes.isEmpty else { return }
+        guard offlineLoaded, !downloading, !indexes.isEmpty else { return }
         downloading = true
         let book = model.book, chapters = model.displayChapters
         Task { @MainActor in
             _ = await NovelBooks.shared.downloadChapters(book, chapters: chapters, indexes)
             let saved = await savedChapters()
             offline = saved
-            selected.subtract(saved)
+            selected.formIntersection(selectable)
             downloading = false
         }
     }
