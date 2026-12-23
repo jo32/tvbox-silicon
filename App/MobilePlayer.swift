@@ -3496,7 +3496,10 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         }
     }
     nonisolated func pictureInPictureControllerWillStopPictureInPicture(_ controller: AVPictureInPictureController) {
-        Task { @MainActor [weak self] in self?.state.willStop() }
+        Task { @MainActor [weak self] in
+            self?.state.willStop()
+            self?.feed?.willStop()
+        }
     }
     nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
         Task { @MainActor [weak self] in
