@@ -4889,3 +4889,5 @@
 "Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";
 "Pause When Locked" = "ロック時に一時停止";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
+"Source Type" = "ソースの種類";
+"CatPaw" = "CatPaw";

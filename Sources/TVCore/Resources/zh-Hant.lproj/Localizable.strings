@@ -4887,3 +4887,5 @@
 "Leave the name empty to show the server's address again." = "名稱留空則重新顯示伺服器位址。";
 "Pause When Locked" = "鎖定時暫停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打開「鎖定時暫停」後，鎖定裝置會暫停影片，即使打開了「背景播放聲音」或「子母畫面」也一樣。裝置需要設定密碼，暫停可能在螢幕變黑後幾秒才生效。";
+"Source Type" = "來源類型";
+"CatPaw" = "貓源";

@@ -4889,3 +4889,5 @@
 "Leave the name empty to show the server's address again." = "Leave the name empty to show the server's address again.";
 "Pause When Locked" = "Pause When Locked";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";
+"Source Type" = "Source Type";
+"CatPaw" = "CatPaw";
