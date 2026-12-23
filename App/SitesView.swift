@@ -628,7 +628,7 @@ struct SitesView: View {
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
                 .accessibilityIdentifier("source.select." + site.key)
         } else {
-            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact) }.tileButton()
+            RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL, switchGroupID: group.id) } label: { SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList, compact: compact) }.tileButton()
                 .contextMenu {
                     PinSourceButton(site: site, origin: config.origin)
                     // One set of moves per menu, for the order this group shows: the Pinned group is in pin order,
@@ -1108,7 +1108,7 @@ struct SourceSearchMatches: View {
     }
 
     private func link(_ site: Site, group: SourceGroup, config: Subscription, inList: Bool) -> some View {
-        RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL) } label: {
+        RouteLink { SiteView(site: site, origin: config.origin, jarURL: config.spiderURL, switchGroupID: group.id) } label: {
             SiteCard(site: site, dimmed: group.kind == .hidden, inList: inList)
         }
         .tileButton()
@@ -2340,7 +2340,145 @@ private struct HiddenSourceRow: View {
 }
 #endif
 
+/// Keeps a source switch on the same route rather than pushing another copy of the source page (#7177).
 struct SiteView: View {
+    @Environment(Store.self) private var store
+    let site: Site
+    let origin: URL
+    let jarURL: URL?
+    var initialQuery: String = ""
+    var folder: Video? = nil
+    var preview: (videos: [Video], categories: [TVCore.Category], hasRecommendations: Bool)? = nil
+    var category: TVCore.Category? = nil
+    /// The group the viewer opened the source from, when known. Otherwise stay in its own subscription.
+    var switchGroupID: String? = nil
+    @State private var switched: Site?
+    @State private var choosingSource = false
+
+    private var current: Site { switched ?? site }
+
+    private var alternatives: [Site] {
+        guard folder == nil, let config = store.subscription else { return [] }
+        let scoped: [Site]
+        if let switchGroupID {
+            guard let group = store.sourceGroups(includeHidden: false).first(where: { $0.id == switchGroupID }),
+                  group.kind != .hidden, group.sites.contains(where: { $0.id == current.id }) else { return [] }
+            scoped = group.sites
+        } else {
+            // Do not use the merged subscription's origin for grouping: unrelated sources can share it.
+            scoped = SitePageSwitch.inSubscription(of: current, from: store.orderedSites(config))
+        }
+        return scoped.filter {
+            // A source must have its own provenance (or be built in); hidden and music-only sources are not offered.
+            ($0.provenance != nil || $0.isBuiltIn) && !$0.hidden &&
+            !store.hiddenSources.contains($0, origin: config.origin) &&
+            $0.canBrowse(jarURL: $0.spider(or: nil)) &&
+            SourceMediaKinds.kind($0, origin: config.origin) != .music
+        }
+    }
+
+    private var openSwitcher: (() -> Void)? {
+        alternatives.contains(where: { $0.id != current.id }) ? { choosingSource = true } : nil
+    }
+
+    var body: some View {
+        Group {
+            if let switched, let config = store.subscription {
+                // Resolve the new source from the merged list, never using the old source's origin or archive.
+                SiteContentView(site: switched, origin: config.origin, jarURL: nil,
+                                switchAction: openSwitcher).id(switched.id)
+            } else {
+                SiteContentView(site: site, origin: origin, jarURL: jarURL, initialQuery: initialQuery,
+                                folder: folder, preview: preview, category: category,
+                                switchAction: openSwitcher).id(site.id)
+            }
+        }
+        #if os(tvOS)
+        .fullScreenCover(isPresented: $choosingSource) { picker }
+        #else
+        .sheet(isPresented: $choosingSource) { picker }
+        #endif
+    }
+
+    private var picker: some View {
+        SiteSwitchPicker(sites: alternatives, selectedID: current.id) { id in
+            // The subscription may have refreshed while the picker was open. Revalidate before replacing the page.
+            if id != current.id, let next = alternatives.first(where: { $0.id == id }) {
+                switched = next
+            }
+            choosingSource = false
+        }
+    }
+}
+
+/// The site switcher is local to its source page; it does not push into or replace the underlying tab's stack.
+private struct SiteSwitchPicker: View {
+    let sites: [Site]
+    let selectedID: String
+    let choose: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    #if os(tvOS)
+    @FocusState private var focusedID: String?
+    #endif
+
+    private var results: [Site] {
+        SitePageSwitch.matching(sites, query: query, selectedID: selectedID)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(L10n.text("Switch Source")).font(.headline)
+                Spacer()
+                Button(L10n.text("Cancel")) { dismiss() }
+            }
+            TextField(L10n.text("Search Sources"), text: $query)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(results) { source in
+                            Button { choose(source.id) } label: {
+                                HStack {
+                                    Text(source.name).lineLimit(1)
+                                    Spacer()
+                                    if source.id == selectedID {
+                                        Image(systemName: "checkmark")
+                                            .accessibilityLabel(L10n.text("Current Source"))
+                                    }
+                                }
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                            }
+                            .accessibilityAddTraits(source.id == selectedID ? .isSelected : [])
+                            .id(source.id)
+                            #if os(tvOS)
+                            .focused($focusedID, equals: source.id)
+                            #endif
+                        }
+                        if results.isEmpty { Text(L10n.text("No Results")).foregroundStyle(.secondary) }
+                    }
+                }
+                .task {
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    proxy.scrollTo(selectedID, anchor: .center)
+                    #if os(tvOS)
+                    focusedID = selectedID
+                    #endif
+                }
+            }
+        }
+        .padding(Layout.gutter)
+        #if os(macOS)
+        .frame(minWidth: 460, minHeight: 460)
+        #elseif os(tvOS)
+        .onExitCommand { dismiss() }
+        #endif
+    }
+}
+
+private struct SiteContentView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     let site: Site
@@ -2353,6 +2491,7 @@ struct SiteView: View {
     var preview: (videos: [Video], categories: [TVCore.Category], hasRecommendations: Bool)? = nil
     /// The category to open on (a Watch Now category row's heading) instead of the source's home.
     var category: TVCore.Category? = nil
+    var switchAction: (() -> Void)? = nil
     private var canLoad: Bool { site.canBrowse(jarURL: jarURL) }
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
@@ -2455,7 +2594,11 @@ struct SiteView: View {
                         #if os(tvOS)
                         // The source's name sits with its categories instead of in a bar pinned over the search field.
                         if folder == nil, !isBilibiliSpace {
-                            Text(site.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                            if let switchAction {
+                                Button(action: switchAction) { sourceSwitchLabel }
+                            } else {
+                                Text(site.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
                         #endif
                         if !browser.categories.isEmpty {
@@ -2607,6 +2750,14 @@ struct SiteView: View {
         #endif
         .onDisappear { requestTask?.cancel(); browser.cancel() }
         .toolbar {
+            #if !os(tvOS)
+            if showsTopTitle, folder == nil, let switchAction {
+                ToolbarItem(placement: .principal) {
+                    Button(action: switchAction) { sourceSwitchLabel }
+                        .buttonStyle(.plain)
+                }
+            }
+            #endif
             // Handed the store: UIKit can size a bar item before SwiftUI gives it the page's environment, and these
             // buttons read Store first thing (a TestFlight crash on iPhone).
             if !showsBilibiliTVSpace {
@@ -2685,6 +2836,15 @@ struct SiteView: View {
         let key = coverKey, listed = browser.videos.count, covers = covers
         return PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
     }
+    private var sourceSwitchLabel: some View {
+        HStack(spacing: 4) {
+            Text(shownSite.name).lineLimit(1)
+            Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+        }
+        .accessibilityLabel(L10n.text("Switch Source") + ": " + shownSite.name)
+        .accessibilityIdentifier("site.switchSource")
+    }
+
     private var showsTopTitle: Bool {
         #if os(tvOS)
         false
@@ -6914,7 +7074,7 @@ extension VideoDetailView {
 }
 #endif
 
-extension SiteView {
+extension SiteContentView {
     /// An UP主's space (`up_<mid>` and its other listings).
     var isBilibiliSpace: Bool { site.isBilibili && folder.flatMap { BilibiliAPI.creator(category: $0.id) } != nil }
 
@@ -6948,7 +7108,7 @@ extension SiteView {
 }
 
 #if os(tvOS)
-extension SiteView {
+extension SiteContentView {
     @ViewBuilder var bilibiliTVSpace: some View {
         if let folder, let mid = BilibiliAPI.creator(category: folder.id) {
             BilibiliTVSpacePage(mid: mid, name: folder.name, tabs: BilibiliSpaceHeader.tabs(mid),
@@ -6996,7 +7156,7 @@ extension SiteView {
     }
 }
 #else
-extension SiteView {
+extension SiteContentView {
     var bilibiliTVSpace: some View { EmptyView() }
 }
 #endif
