@@ -2911,7 +2911,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     #if os(iOS)
-    @StoredSetting(NewPlayerControls.key) private var newPlayerControls = false
+    @StoredSetting(NewPlayerControls.key) private var newPlayerControls = NewPlayerControls.standard
     #endif
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
@@ -3270,8 +3270,8 @@ struct PlaybackSettingsView: View {
                     .settingsAnchor(.playbackRow("loadingAnimation"))
             }
             #if os(iOS)
-            // The player's controls drawn in UIKit, off unless turned on: people try them before they replace the others.
-            SettingsGroup(footer: L10n.text("Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback.")) {
+            // The player's controls drawn in UIKit, on unless turned off: the previous ones stay for anyone they fail.
+            SettingsGroup(footer: L10n.text("If the app closes while playing, turn this off to go back to the previous controls, and send feedback.")) {
                 Toggle(isOn: $newPlayerControls) {
                     FormLabel(symbol: "play.rectangle.fill", tint: .indigo, title: L10n.text("New Player Controls (Beta)"))
                 }

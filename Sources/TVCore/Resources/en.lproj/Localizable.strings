@@ -3820,7 +3820,7 @@
 "Controls Style" = "Controls Style";
 "Classic draws the player's buttons without Liquid Glass." = "Classic draws the player's buttons without Liquid Glass.";
 "New Player Controls (Beta)" = "New Player Controls (Beta)";
-"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback.";
+"If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "If the app closes while playing, turn this off to go back to the previous controls, and send feedback.";
 "How Now Playing looks. It's also in the song's More menu." = "How Now Playing looks. It's also in the song's More menu.";
 "Studio (Player Style)" = "Studio";
 "Your free tries are used up." = "Your free tries are used up.";

@@ -3820,7 +3820,7 @@
 "Controls Style" = "コントロールのスタイル";
 "Classic draws the player's buttons without Liquid Glass." = "「クラシック」では、プレーヤーのボタンを Liquid Glass なしで表示します。";
 "New Player Controls (Beta)" = "新しいプレーヤーコントロール（ベータ版）";
-"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "標準になる前に、新しいプレーヤーコントロールをお試しください。再生中にアプリが終了する場合は、この設定をオフにしてフィードバックを送信してください。";
+"If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "再生中にアプが終了する場合は、オフにすると以前のコントロールに戻ります。フィードバックもお送りください。";
 "How Now Playing looks. It's also in the song's More menu." = "再生中画面の見た目。曲の「その他」メニューでも切り替えられます。";
 "Studio (Player Style)" = "スタジオ";
 "Your free tries are used up." = "無料でお試しできる回数を使い切りました。";
