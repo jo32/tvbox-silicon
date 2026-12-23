@@ -690,6 +690,8 @@ struct DiscoverFollowingTile: View {
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
                     .foregroundStyle(highlight ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.56)))
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
+            FollowingReferenceTime(showID: show.id)
+                .font(.system(size: DiscoverLayout.secondary, design: .rounded)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
         #endif
@@ -809,6 +811,10 @@ struct DiscoverFollowingLink<Label: View>: View {
     @Environment(Store.self) private var store
     let show: FollowedShow
     @ViewBuilder let label: Label
+    #if !os(tvOS)
+    @State private var editingTime = false
+    @State private var editOrigin: SubscriptionImportCheck.Origin?
+    #endif
     var body: some View {
         RouteLink { DiscoverDetailView(item: show.catalogItem) } label: { label }
         #if os(tvOS)
@@ -817,13 +823,106 @@ struct DiscoverFollowingLink<Label: View>: View {
         .tmdbCardButton()
         #endif
         .contextMenu {
+            #if !os(tvOS)
+            Button {
+                editOrigin = store.importOrigin
+                editingTime = true
+            } label: {
+                SwiftUI.Label(L10n.text("Time"), systemImage: "clock")
+            }
+            #endif
             Button(role: .destructive) { DiscoverFollowing.unfollow(show.id, in: store) } label: {
                 SwiftUI.Label(L10n.text("Unfollow Show"), menuIcon: "calendar.badge.minus")
             }
         }
+        #if !os(tvOS)
+        .sheet(isPresented: $editingTime) {
+            if let origin = editOrigin {
+                FollowingReferenceTimeEditor(show: show, origin: origin,
+                                             initial: AirSchedule.referenceTime(showID: show.id, defaults: store.playbackDefaults))
+                    .environment(store)
+            }
+        }
+        #endif
         .accessibilityIdentifier("discover.following.\(show.id)")
     }
 }
+
+#if !os(tvOS)
+/// A viewer's own reference clock, never part of the official caption or the agenda.
+private struct FollowingReferenceTime: View {
+    @Environment(Store.self) private var store
+    let showID: Int
+
+    var body: some View {
+        FollowingReferenceTimeValue(showID: showID, defaults: store.playbackDefaults)
+            .id(store.profile.id)
+    }
+}
+
+private struct FollowingReferenceTimeValue: View {
+    @AppStorage private var value: String
+
+    init(showID: Int, defaults: UserDefaults) {
+        _value = AppStorage(wrappedValue: "", AirSchedule.referenceTimeKey(showID: showID), store: defaults)
+    }
+
+    var body: some View {
+        if let time = AirSchedule.normalizedReferenceTime(value) {
+            Text(L10n.text("Custom") + " · " + time).monospacedDigit().lineLimit(1)
+                .accessibilityLabel(L10n.text("Custom") + " " + L10n.text("Time"))
+                .accessibilityValue(time)
+        }
+    }
+}
+
+private struct FollowingReferenceTimeEditor: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let show: FollowedShow
+    let origin: SubscriptionImportCheck.Origin
+    let initial: String?
+    @State private var time: String
+
+    init(show: FollowedShow, origin: SubscriptionImportCheck.Origin, initial: String?) {
+        self.show = show; self.origin = origin; self.initial = initial
+        _time = State(initialValue: initial ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(ContentText.display(show.name))
+                    TextField(L10n.text("Time"), text: $time, prompt: Text(verbatim: "HH:mm"))
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("following.referenceTime")
+                    if initial != nil {
+                        Button(L10n.text("Remove"), role: .destructive) { save(nil) }
+                    }
+                } header: {
+                    Text(L10n.text("Custom"))
+                }
+            }
+            .navigationTitle(L10n.text("Time"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Save")) { save(time) }
+                        .disabled(AirSchedule.normalizedReferenceTime(time) == nil)
+                }
+            }
+        }
+        .onChange(of: store.importOrigin) { _, current in if current != origin { dismiss() } }
+    }
+
+    private func save(_ value: String?) {
+        // The form may outlive a profile switch or an unfollow; never write into another library.
+        guard store.importOrigin == origin, store.followedShows.contains(show.id) else { dismiss(); return }
+        if AirSchedule.setReferenceTime(value, showID: show.id, defaults: store.playbackDefaults) { dismiss() }
+    }
+}
+#endif
 
 #if os(tvOS)
 /// The Following Calendar's page on the TV: the followed series' episodes for the next four weeks, day by day, then
@@ -1152,6 +1251,8 @@ struct DiscoverFollowingCard: View {
                 if !subtitle.isEmpty {
                     Text(subtitle).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
                 }
+                FollowingReferenceTime(showID: entry.show.id)
+                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
                 Spacer(minLength: 6)
                 if let schedule {
                     Text(episodeLine(schedule)).font(.system(size: 12.5, weight: .semibold)).monospacedDigit().lineLimit(1)
