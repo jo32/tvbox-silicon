@@ -4299,8 +4299,13 @@
 "Show Who Watched on Title Pages" = "작품 페이지에 시청한 사람 표시";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "‘작품 페이지에 시청한 사람 표시’를 끄면 작품 페이지에서도 숨겨집니다.";
 "Plugin Cache" = "플러그인 캐시";
-"Prepared plugins & sign-ins — kept: %@" = "준비된 플러그인과 로그인(유지): %@";
-"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "소스용으로 다운로드한 플러그인 패키지와 멈춘 플러그인이 남긴 파일입니다. 패키지는 다음에 소스가 필요할 때 다시 다운로드합니다. 실행 중이거나 준비된 플러그인, 음악 소스, 로그인은 유지됩니다.";
+"Plugin sign-ins & data — kept: %@" = "플러그인 로그인 및 데이터(유지): %@";
+"Plugin packages download again when a source next needs them. Prepared plugins are what your sources run from: after clearing them, each source takes longer to open the first time. Music sources and sign-ins are kept." = "플러그인 패키지는 다음에 소스가 필요할 때 다시 다운로드합니다. 준비된 플러그인은 소스가 실행될 때 쓰는 파일입니다. 지우면 각 소스를 처음 열 때 더 오래 걸립니다. 음악 소스와 로그인은 유지됩니다.";
+"Prepared plugins: %@" = "준비된 플러그인: %@";
+"In use, cleared when the app next opens: %@" = "사용 중, 다음에 앱을 열 때 지움: %@";
+"Clear prepared plugins" = "준비된 플러그인 지우기";
+"Clear the prepared plugins?" = "준비된 플러그인을 지울까요?";
+"Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept." = "다음에 각 소스를 열 때 플러그인을 다시 준비하며 몇 분 걸릴 수 있습니다. 사용 중인 플러그인은 다음에 앱을 열 때 지워집니다. 로그인은 유지됩니다.";
 "Clear plugin cache" = "플러그인 캐시 지우기";
 "Clear the plugin cache?" = "플러그인 캐시를 지울까요?";
 "Turned Off" = "꺼짐";

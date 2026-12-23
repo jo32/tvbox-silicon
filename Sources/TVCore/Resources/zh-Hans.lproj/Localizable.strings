@@ -4305,8 +4305,13 @@
 "Show Who Watched on Title Pages" = "在详情页显示观看者";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "关闭「在详情页显示观看者」后，作品详情页也不再显示观看者。";
 "Plugin Cache" = "插件缓存";
-"Prepared plugins & sign-ins — kept: %@" = "已准备好的插件与登录状态（保留）：%@";
-"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "为源下载的插件包，以及已停止的插件留下的文件。插件包会在源下次需要时重新下载。正在运行和已准备好的插件、音乐源和登录状态都会保留。";
+"Plugin sign-ins & data — kept: %@" = "插件登录状态与数据（保留）：%@";
+"Plugin packages download again when a source next needs them. Prepared plugins are what your sources run from: after clearing them, each source takes longer to open the first time. Music sources and sign-ins are kept." = "插件包会在源下次需要时重新下载。已准备好的插件是源运行时使用的文件：清除后，每个源第一次打开会变慢。音乐源和登录状态都会保留。";
+"Prepared plugins: %@" = "已准备好的插件：%@";
+"In use, cleared when the app next opens: %@" = "正在使用，下次打开 App 时清除：%@";
+"Clear prepared plugins" = "清除已准备好的插件";
+"Clear the prepared plugins?" = "清除已准备好的插件？";
+"Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept." = "下次打开每个源时会重新准备插件，可能需要几分钟。正在使用的插件会在下次打开 App 时清除。登录状态会保留。";
 "Clear plugin cache" = "清除插件缓存";
 "Clear the plugin cache?" = "清除插件缓存？";
 "Turned Off" = "已关闭";
