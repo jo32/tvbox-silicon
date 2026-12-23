@@ -3802,6 +3802,8 @@
 "Liquid Glass" = "液態玻璃";
 "Controls Style" = "控制項樣式";
 "Classic draws the player's buttons without Liquid Glass." = "「經典」會去掉播放器按鈕的液態玻璃效果。";
+"New Player Controls (Beta)" = "新播放器控制項（測試版）";
+"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "搶先試用新的播放器控制項。如果播放時 App 閃退，請關閉此開關並傳送意見回饋。";
 "How Now Playing looks. It's also in the song's More menu." = "「正在播放」的外觀。也可以在歌曲的「更多」選單裡切換。";
 "Studio (Player Style)" = "錄音室";
 "Your free tries are used up." = "免費試用次數已用完。";

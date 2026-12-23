@@ -1,12 +1,12 @@
 {
   "releases": [
     {
-      "version": "1.8.62",
-      "build": 101,
+      "version": "1.8.63",
+      "build": 102,
       "date": "2026-12-23",
       "links": {
-        "macos": "https://download.getmegaportal.com/yingxia/1.8.62/Yingxia-1.8.62-macos-arm64.dmg",
-        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.62/Yingxia-1.8.62-macos-x86_64.dmg",
+        "macos": "https://download.getmegaportal.com/yingxia/1.8.63/Yingxia-1.8.63-macos-arm64.dmg",
+        "macos-x86_64": "https://download.getmegaportal.com/yingxia/1.8.63/Yingxia-1.8.63-macos-x86_64.dmg",
         "ios": "https://yingxia.getmegaportal.com/#install-ios",
         "tvos": "https://yingxia.getmegaportal.com/#install-tv"
       },
@@ -14,22 +14,39 @@
         {
           "symbol": "play.rectangle",
           "title": {
-            "en": "A Lighter Player on iPhone and iPad",
-            "zh-Hans": "iPhone 和 iPad 上更轻快的播放器",
-            "zh-Hant": "iPhone 和 iPad 上更輕快的播放器",
-            "ja": "iPhone と iPad のプレーヤーが軽快に",
-            "ko": "iPhone와 iPad의 더 가벼운 플레이어"
+            "en": "Fixed: Crash When Touching the Player",
+            "zh-Hans": "修复：触碰播放器时闪退",
+            "zh-Hant": "修正：觸碰播放器時閃退",
+            "ja": "修正：プレーヤーに触れると終了する問題",
+            "ko": "수정: 플레이어를 터치하면 종료되는 문제"
           },
           "detail": {
-            "en": "The player's controls on iPhone and iPad are rebuilt. They look the same, but use about 60% less processing power while they are on screen, so sliding to seek or to change brightness and volume is smoother. The full-screen player shows whether you are on Wi-Fi, cellular or a cable beside the battery, a long title scrolls so you can read all of it, and Fine Playback Speed is now a slider. Picture in Picture opens the first time you go Home with danmaku on, and choosing another season in full screen keeps the picture.",
-            "zh-Hans": "iPhone 和 iPad 播放器的控制界面重写了：外观不变，显示时的处理器占用减少约 60%，滑动调整进度、亮度和音量更流畅。全屏播放器在电量旁显示当前使用的是 Wi-Fi、蜂窝网络还是有线网络，放不下的长片名会滚动显示全文，精细倍速改为滑杆。开启弹幕时，第一次回到主屏幕就能进入画中画；全屏时切换季不再只有声音没有画面。",
-            "zh-Hant": "iPhone 和 iPad 播放器的控制介面重寫了：外觀不變，顯示時的處理器用量減少約 60%，滑動調整進度、亮度和音量更流暢。全螢幕播放器在電量旁顯示目前使用的是 Wi-Fi、行動網路還是有線網路，放不下的長片名會捲動顯示全文，精細倍速改為滑桿。開啟彈幕時，第一次回到主畫面就能進入子母畫面；全螢幕時切換季不再只有聲音沒有畫面。",
-            "ja": "iPhone と iPad のプレーヤーの操作部分を作り直しました。見た目はそのままで、表示中の処理負荷が約 60% 減り、スライドでのシークや明るさ・音量の調整がなめらかになりました。フルスクリーンではバッテリーの横に Wi-Fi、モバイル通信、有線の別を表示し、長いタイトルは流れて全文を読めます。細かい再生速度はスライダーで選べます。弾幕を表示していても、最初にホームへ戻ったときにピクチャ・イン・ピクチャが始まり、フルスクリーンでシーズンを切り替えても映像が消えません。",
-            "ko": "iPhone와 iPad 플레이어의 컨트롤을 새로 만들었습니다. 모양은 그대로이지만 표시되는 동안 처리 부담이 약 60% 줄어, 밀어서 탐색하거나 밝기와 음량을 조절할 때 더 부드럽습니다. 전체 화면에서는 배터리 옆에 Wi-Fi, 셀룰러, 유선 중 무엇을 쓰는지 표시하고, 긴 제목은 흘러가며 끝까지 보여 주며, 세밀한 재생 속도는 슬라이더로 고릅니다. 탄막을 켠 상태에서도 처음 홈으로 나갈 때 PIP가 열리고, 전체 화면에서 다른 시즌을 골라도 화면이 사라지지 않습니다."
+            "en": "On iOS 18 and iPadOS 18, version 1.8.62 could quit when you touched the player. The player from 1.8.61 is back on iPhone and iPad. We're sorry for the trouble. To help test the reworked player, turn on New Player Controls (Beta) in Settings › Playback.",
+            "zh-Hans": "在 iOS 18 和 iPadOS 18 上，1.8.62 版本触碰播放器时可能会闪退。iPhone 和 iPad 已换回 1.8.61 的播放器。给大家添麻烦了，非常抱歉。想帮忙测试改进后的新播放器，可以在“设置 › 播放”中打开“新播放器控件（测试版）”。",
+            "zh-Hant": "在 iOS 18 和 iPadOS 18 上，1.8.62 版本觸碰播放器時可能會閃退。iPhone 和 iPad 已換回 1.8.61 的播放器。造成大家的不便，非常抱歉。想幫忙測試改進後的新播放器，可以在「設定 › 播放」中打開「新播放器控制項（測試版）」。",
+            "ja": "iOS 18 と iPadOS 18 では、1.8.62 でプレーヤーに触れるとアプリが終了することがありました。iPhone と iPad では 1.8.61 のプレーヤーに戻しました。ご迷惑をおかけして申し訳ありません。見直した新しいプレーヤーのテストにご協力いただける場合は、「設定 › 再生」で「新しいプレーヤーコントロール（ベータ版）」をオンにしてください。",
+            "ko": "iOS 18과 iPadOS 18에서 1.8.62 버전은 플레이어를 터치하면 앱이 종료될 수 있었습니다. iPhone과 iPad에서는 1.8.61의 플레이어로 되돌렸습니다. 불편을 드려 죄송합니다. 새롭게 고친 플레이어를 테스트해 주시려면 설정 › 재생에서 새 플레이어 컨트롤(베타)을 켜 주세요."
           },
           "platforms": [
             "ios"
           ]
+        },
+        {
+          "symbol": "photo",
+          "title": {
+            "en": "Covers Load Again After Scrolling",
+            "zh-Hans": "滑动后封面正常显示",
+            "zh-Hant": "滑動後封面正常顯示",
+            "ja": "スクロール後もカバーを表示",
+            "ko": "스크롤한 뒤에도 표지 표시"
+          },
+          "detail": {
+            "en": "A cover that finished loading while it was off screen no longer stays blank when you scroll back to it.",
+            "zh-Hans": "封面在屏幕外加载完成后，滑回来时不再是空白。",
+            "zh-Hant": "封面在畫面外載入完成後，滑回來時不再是空白。",
+            "ja": "画面の外で読み込みが終わったカバーが、スクロールして戻ったときに空白のままになる問題を修正しました。",
+            "ko": "화면 밖에서 로딩이 끝난 표지가 다시 스크롤해 돌아왔을 때 빈 상태로 남지 않습니다."
+          }
         },
         {
           "symbol": "appletv",
@@ -10782,11 +10799,11 @@
   ],
   "testflight": {
     "ios": {
-      "build": 101,
+      "build": 102,
       "link": "https://testflight.apple.com/join/dU6UNbzp"
     },
     "tvos": {
-      "build": 101,
+      "build": 102,
       "link": "https://testflight.apple.com/join/SSgWEwSr"
     }
   }

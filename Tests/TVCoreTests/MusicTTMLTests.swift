@@ -435,3 +435,14 @@ func ttmlBackgroundInheritsTheClosestValidWrapperInterval(timing: String) throws
         #expect(MusicLyrics.parse(bad, platform: .qq) == nil)
     }
 }
+
+@Test func jsonCreditRecordsNeverSurfaceAsLyrics() {
+    // Some catalogs answer with JSON credit records for a song with no lyric sheet (#8804).
+    let credits = #"{"t":-1,"c":[{"tx":"作詞: "},{"tx":"Tim Henson"},{"tx":"/"},{"tx":"Nick Sampson"}]}"#
+    #expect(MusicLyrics.parse(credits, platform: .qq) == nil)
+    #expect(MusicLyrics.parse("\(credits)\n\(credits)", platform: .netease) == nil)
+    #expect(MusicLyrics.parse("[\(credits),\(credits)]", platform: .qq) == nil)
+    // Ordinary unsynced lyrics still show.
+    let plain = try? MusicLyrics.parse("Unsynced words", platform: .qq)
+    #expect(plain?.plainText == "Unsynced words" && plain?.synced == false)
+}

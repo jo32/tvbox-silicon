@@ -2771,7 +2771,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     /// A point of a trackpad's swipe is a quarter of a second, a notch of a wheel two and a half; fingers moving right go
     /// forward, as dragging the playhead right does and as the iPhone player does.
     private func swiped(_ event: NSEvent, session: PlaybackSession) {
-        guard session.hasTimeline, !session.isLive else { return }
+        guard session.hasTimeline, !session.isBroadcast else { return }
         let duration = session.mpv?.duration ?? session.player.currentItem?.duration.seconds ?? 0
         guard duration.isFinite, duration > 0 else { return }
         let delta = Double(event.scrollingDeltaX) * (event.hasPreciseScrollingDeltas ? 0.25 : 2.5)
@@ -3274,7 +3274,7 @@ private struct DesktopPlaybackView: View {
         Task {
             let reached = await CastController.shared.stop()
             playingOn = nil
-            if let reached, reached > 0, !session.isLive { await session.seekPlaybackAndWait(to: reached) }
+            if let reached, reached > 0, !session.isBroadcast { await session.seekPlaybackAndWait(to: reached) }
             if session.paused { session.togglePlayback() }
         }
     }
@@ -3292,7 +3292,7 @@ private struct DesktopPlaybackView: View {
     }
     /// Play, skip and the seek bar: not while the video loads, failed, or plays elsewhere.
     private var showsTransport: Bool { !session.loading && session.error == nil && playingOn == nil && !pip.active }
-    private var seekable: Bool { session.hasTimeline && !session.isLive }
+    private var seekable: Bool { session.hasTimeline && !session.isBroadcast }
     /// The next episode or channel of the list it plays from, on the failure screen (#3687).
     private var nextAction: (title: String, symbol: String, perform: () -> Void)? {
         store.step(back: false, from: channel, session: session).map { next in (next.title(back: false), "forward.end.fill", { next.go() }) }
@@ -3624,7 +3624,7 @@ private struct DesktopPlaybackView: View {
     }
 
     @ViewBuilder private var bottomRow: some View {
-        if session.isLive {
+        if session.isBroadcast {
             HStack {
                 Text(L10n.text("LIVE")).font(.caption.weight(.bold))
                     .padding(.horizontal, 10).padding(.vertical, 5)

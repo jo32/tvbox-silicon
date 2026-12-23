@@ -300,8 +300,9 @@ struct TVPlayerChannelsPanel: View {
             if let lineup = store.lineup(for: playing) ?? store.replayLineup(for: playing) { content(lineup) } else { Color.clear }
         }
         .environment(store.guide(for: playing))
-        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        // The same strip as the Episodes tab, width seed included: this panel's rows are horizontal
+        // scrollers in the same info panel, exposed to the same first-layout-without-a-width (#8737).
+        .tvPlayerStrip()
     }
 
     private func content(_ lineup: LiveLineup) -> some View {

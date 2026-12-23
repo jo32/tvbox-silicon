@@ -265,6 +265,9 @@ private struct WatchNowPhoneBackdrop: View {
                                  trailer: nil, playsTrailer: false, heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover; the wide one (sideways, the Mac) as before.
                                  fitsWidth: height > width)
+                    // Faded as one picture here too: a tap on a dot let the colour through the cover's foot, a hard edge
+                    // across the page until the fade ended (#8771).
+                    .compositingGroup()
                     .id(state.selected).transition(.opacity)
             }
         }

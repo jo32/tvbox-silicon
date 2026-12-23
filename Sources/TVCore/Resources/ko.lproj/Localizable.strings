@@ -3796,6 +3796,8 @@
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "컨트롤 스타일";
 "Classic draws the player's buttons without Liquid Glass." = "클래식은 플레이어 버튼을 Liquid Glass 없이 표시합니다.";
+"New Player Controls (Beta)" = "새 플레이어 컨트롤(베타)";
+"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "기본으로 바뀌기 전에 새 플레이어 컨트롤을 먼저 사용해 보세요. 재생 중 앱이 종료되면 이 설정을 끄고 피드백을 보내 주세요.";
 "How Now Playing looks. It's also in the song's More menu." = "지금 재생 중 화면의 모양입니다. 곡의 더 보기 메뉴에서도 바꿀 수 있습니다.";
 "Studio (Player Style)" = "스튜디오";
 "Your free tries are used up." = "무료 체험 횟수를 모두 사용했습니다.";
