@@ -213,7 +213,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
-    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = true
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.

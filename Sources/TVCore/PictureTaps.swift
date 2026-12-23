@@ -164,7 +164,8 @@ public enum PlayerButtons {
     /// The heart on a live channel's picture, which keeps the channel (#6587). Off unless turned on (12-18): Picture
     /// Size, Picture Aspect Ratio and this are pinned buttons now, which the player panel has as tiles anyway.
     public static let favoriteKey = "player.button.favorite"
-    /// A direct entry to setting intro/outro times for eligible videos (#8933, #8719).
+    /// A direct entry to setting intro/outro times for eligible videos (#8933, #8719). Off unless turned on, as
+    /// the other pinned buttons are: the options have it anyway.
     public static let skipKey = "player.button.skip"
 
     public static func offersSkipSettings(enabled: Bool, canSkip: Bool, isLive: Bool) -> Bool {

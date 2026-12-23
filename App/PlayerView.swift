@@ -3241,7 +3241,7 @@ private struct DesktopPlaybackView: View {
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
-    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = true
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     /// The time and battery in full screen, where the menu bar with its own is hidden (#3327).
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false

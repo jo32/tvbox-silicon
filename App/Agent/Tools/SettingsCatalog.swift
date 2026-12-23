@@ -341,7 +341,7 @@ import TVCore
                          anchor: AppTools.platform == "macOS" ? "playback.liveMergePlaylists" : "playback",
                          keywords: ["live", "merge", "playlists", "lines", "backup", "直播", "合并", "线路", "播放列表", "备用"]))
         #if !os(tvOS)
-        list.append(flag("skip_settings_button", PlayerButtons.skipKey, "Skip intro / outro", page: playback, standard: true,
+        list.append(flag("skip_settings_button", PlayerButtons.skipKey, "Skip intro / outro", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.buttonSkip" : "playback",
                          keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"]))
         // The Fine Playback Speed row is on the Mac and iPhone/iPad pages only.

@@ -1167,7 +1167,7 @@ struct FormSettingsView: View {
     // Settings the desktop player already obeys but this page never showed: ad skipping runs in the
     // HLS proxy, and the controls, skip buttons and held-arrow boost read the rest.
     @StoredSetting(AdSkip.key) private var skipsAds = true
-    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = true
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(CloudflareCheckWindows.key) private var showsCloudflareChecks = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
@@ -2919,7 +2919,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
-    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = true
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true

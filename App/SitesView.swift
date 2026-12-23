@@ -734,6 +734,9 @@ struct SitesView: View {
 
     @ViewBuilder
     private func groupChips(_ groups: [SourceGroup]) -> some View {
+        #if os(tvOS)
+        sourceGroupStrip(groups)
+        #else
         if pick != nil {
             SourcePickerGrid(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: $0.sites.count) },
                              selection: current(groups), select: { choose($0) })
@@ -741,6 +744,7 @@ struct SitesView: View {
         } else {
             sourceGroupStrip(groups)
         }
+        #endif
     }
 
     private func sourceGroupStrip(_ groups: [SourceGroup]) -> some View {

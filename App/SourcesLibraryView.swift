@@ -1144,7 +1144,7 @@ struct SourcesLibraryView: View {
                         .contextMenu {
                             Button { toggleDrivePin(entry.id, profile: profile) } label: {
                                 Label(L10n.text(drivePins.contains(entry.id) ? "Unpin" : "Pin to Top"),
-                                      menuIcon: drivePins.contains(entry.id) ? "pin.slash" : "pin")
+                                      menuIcon: "pin")
                             }
                             if signedIn {
                                 Button { signingIn = provider } label: { Label(L10n.text("Sign In Again"), menuIcon: "arrow.clockwise") }
@@ -1180,7 +1180,7 @@ struct SourcesLibraryView: View {
                         .contextMenu {
                             Button { toggleDrivePin(entry.id, profile: profile) } label: {
                                 Label(L10n.text(drivePins.contains(entry.id) ? "Unpin" : "Pin to Top"),
-                                      menuIcon: drivePins.contains(entry.id) ? "pin.slash" : "pin")
+                                      menuIcon: "pin")
                             }
                             Button(L10n.text("Edit Server"), menuIcon: "pencil") { editingServer = server }
                             Button(L10n.text("Remove Server"), menuIcon: "trash", role: .destructive) { removingServer = server }
