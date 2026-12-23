@@ -30,6 +30,7 @@ final class MPVPlayback {
     private(set) var position = 0.0
     private(set) var duration = 0.0
     private(set) var paused = false
+    @ObservationIgnored private var layerObservers: [NSObjectProtocol] = []
     /// Waiting for data (`paused-for-cache`), or for the first frame.
     private(set) var buffering = true
     /// Media-time ranges mpv reports as seekable from its demuxer cache. AetherEngine exposes no equivalent.
@@ -161,6 +162,7 @@ final class MPVPlayback {
         styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applySubtitleStyle() }
         }
+        watchLayer()
         for flag in ["pause", "paused-for-cache", "eof-reached"] { player.observe(flag, flag: true) }
         player.observe("duration")
         player.observeText("track-list")
@@ -200,7 +202,33 @@ final class MPVPlayback {
         }
     }
 
+    /// With the app away the system may take the layer's decoder, and the layer then shows nothing until it is flushed.
+    /// mpv's output never asks, so a video paused before another app was opened came back black, with sound only, until
+    /// the next seek (#8882). A paused video also needs its frame drawn again.
+    private func watchLayer() {
+        var names = [AVSampleBufferVideoRenderer.requiresFlushToResumeDecodingDidChangeNotification]
+        #if canImport(UIKit)
+        names.append(UIApplication.didBecomeActiveNotification)
+        #endif
+        layerObservers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reviveLayer() }
+            }
+        }
+    }
+    private func reviveLayer() {
+        #if canImport(UIKit)
+        guard UIApplication.shared.applicationState != .background else { return }
+        #endif
+        let renderer = layer.sampleBufferRenderer
+        guard let player, started, renderer.requiresFlushToResumeDecoding || renderer.status == .failed else { return }
+        Diagnostics.shared.record(.info, "mpv", "layer flushed after the app was away paused=\(paused)")
+        renderer.flush()
+        if paused { player.seek(position, relative: false) }
+    }
+
     func stop() {
+        layerObservers.forEach(NotificationCenter.default.removeObserver); layerObservers = []
         clock?.cancel(); clock = nil
         bufferedRanges = []
         if let styleObserver { NotificationCenter.default.removeObserver(styleObserver); self.styleObserver = nil }

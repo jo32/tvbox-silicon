@@ -3294,6 +3294,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
                   let feed, !feed.hasPicture else { return }
             primed = true
             feed.leave(showing: layerView?.playerLayer)
+            // The first try after a window closed still fails for some (#8864): what iOS made of the source by then.
+            Diagnostics.shared.record(.info, "player", "Picture in Picture leaving possible=\(controller.isPictureInPicturePossible) picture=\(feed.hasPicture) onScreen=\(layerView?.window != nil)")
         }
     }
 
