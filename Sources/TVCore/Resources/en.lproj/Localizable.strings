@@ -4908,3 +4908,5 @@
 "Mini Progress Bar" = "Mini Progress Bar";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";
 "Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
+"Return to Video Page at End" = "Return to Video Page at End";
+"With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays.";
