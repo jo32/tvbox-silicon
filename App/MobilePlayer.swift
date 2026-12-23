@@ -214,6 +214,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
+    @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -435,6 +436,20 @@ struct MobilePlayerView: View {
                     .opacity(chromeVisible && !locked && !panelDocked ? 1 : 0).allowsHitTesting(!locked && !panelDocked)
                 if !inline && !panelDocked { lockButton }
                 if !inline && !panelDocked && showsSaveFrameButton { saveFrameButton }
+            }
+            // With the controls hidden, a mini progress bar along the bottom edge, so playback and buffering
+            // stay readable over the bare picture (#8240, #7799). It stands over both sets of controls, so
+            // the previous player and the new one (Beta) behave the same; a slide across the picture brings
+            // its own slim bar instead, and live, casting, PiP and a watch page keep the edge clear.
+            if showsMiniProgress && !inline && !panelDocked && !pip.active && playingOn == nil && seekable && showsTransport
+                && (!chromeVisible || locked) && swipeStart == nil && !scrubbingBar {
+                MiniProgressBar(clock: clock, playing: !session.paused)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .playerBleed(true, edges: [.horizontal, .bottom])
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+                    .animation(.easeInOut(duration: 0.3), value: chromeVisible)
             }
             // Over everything, under the top row while it shows: the subtitles at the bottom stay in view.
             Group {
@@ -2627,6 +2642,39 @@ struct SlideScrubBar: View {
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .animation(.easeOut(duration: 0.12), value: clock.preview != nil)
+    }
+}
+
+/// The mini progress bar along the bottom edge while the controls are hidden (#8240, #7799): the seek bar's
+/// colours without its handle or time — what has played in white, what is buffered paler behind it. It
+/// follows the clock as the seek bar does, drawn each time the fill moves about half a point and not at
+/// all while paused, so a hidden-controls film costs no per-frame work.
+struct MiniProgressBar: View {
+    let clock: PlayerClock
+    let playing: Bool
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: SeekBar<EmptyView>.frameInterval(duration: clock.duration, width: width),
+                                paused: !playing)) { _ in
+            bar(playing ? clock.currentPosition : clock.position)
+        }
+    }
+
+    private func bar(_ position: Double) -> some View {
+        // From the width layout actually gives it, not the remembered one, as the seek bar's fill is (#6350).
+        GeometryReader { proxy in
+            let duration = clock.duration
+            let value = min(max(0, position), max(0, duration))
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.white.opacity(0.25))
+                BufferedTrack(ranges: clock.bufferedRanges, duration: duration).fill(.white.opacity(0.65))
+                Rectangle().fill(.white)
+                    .frame(width: duration > 0 ? proxy.size.width * value / duration : 0)
+            }
+        }
+        .frame(height: 3)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 

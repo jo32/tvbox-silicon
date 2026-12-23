@@ -1049,6 +1049,7 @@
 "Picture" = "画面";
 "Sharper Picture" = "画质增强";
 "Smooth Motion (60 fps)" = "智能补帧 (60 帧)";
+"Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused." = "低电量模式已开启，智能补帧、画质增强和 SDR 转 HDR 已暂停。";
 "Upscales video smaller than your screen with on-device machine learning." = "用设备上的机器学习放大分辨率低于屏幕的视频。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "在画面之间生成新帧，让 24–30 帧的视频以 60 帧播放。会更耗电，电影可能显得像电视剧。";
 "SDR to HDR" = "SDR 转 HDR";
@@ -4897,3 +4898,10 @@
 "Leave the name empty to show the server's address again." = "名称留空则重新显示服务器地址。";
 "Pause When Locked" = "锁屏时暂停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打开“锁屏时暂停”后，锁定设备会暂停视频，即使打开了“后台播放声音”或“画中画”也一样。设备需要设置密码，暂停可能在屏幕变黑后几秒才生效。";
+"Check Book Sources" = "检测书源";
+"Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "每个书源只搜索一次，同时检测 %lld 个。出错或超时的书源会列在这里；除非你选择关闭，否则不会关闭任何书源。";
+"Turn Off These (%lld)" = "关闭这些书源（%lld）";
+"Turn Off %lld Book Sources?" = "关闭 %lld 个书源？";
+"They stay in their lists, where they can be turned on again." = "它们仍保留在列表里，可以随时重新打开。";
+"Mini Progress Bar" = "迷你进度条";
+"A thin line along the bottom shows how far the video is while the controls are hidden." = "控件隐藏时，画面底部用一条细线显示播放进度。";

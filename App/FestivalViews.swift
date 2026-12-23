@@ -544,7 +544,7 @@ struct HolidayThemesGroup: View {
             .settingsSwitch()
             .accessibilityIdentifier("colorTheme.holidays")
             Picker(selection: $festivals.placement) {
-                ForEach(FestivalPlacement.allCases) { Text($0.title).tag($0) }
+                ForEach(FestivalPlacement.offered) { Text($0.title).tag($0) }
             } label: {
                 FormLabel(symbol: "dock.rectangle", tint: .gray, title: L10n.text("Holiday Page"))
             }
