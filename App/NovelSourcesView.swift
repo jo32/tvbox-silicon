@@ -31,6 +31,11 @@ struct NovelSourcesView: View {
     var body: some View {
         #if os(tvOS)
         SettingsPage(title: L10n.text("Book Sources"), symbol: "text.book.closed", subtitle: about) {
+            SettingsGroup {
+                TVSettingsLink(title: L10n.text("Source Manager"), value: L10n.text("Check and clean up")) {
+                    NovelSourceManagerView()
+                }
+            }
             SettingsGroup(title: L10n.text("Source Lists"), footer: store.lists.isEmpty ? L10n.text("No book source lists yet.") : nil) {
                 ForEach(store.lists) { list in
                     let failure = listFailure(list)
@@ -63,6 +68,12 @@ struct NovelSourcesView: View {
         .onAppear { store.reloadSources() }
         #else
         List {
+            Section {
+                RouteLink { NovelSourceManagerView() } label: {
+                    FormLabel(symbol: "checklist", tint: .purple, title: L10n.text("Source Manager"),
+                              subtitle: L10n.text("Check and clean up"))
+                }
+            }
             Section {
                 if store.lists.isEmpty { Text(L10n.text("No book source lists yet.")).foregroundStyle(.secondary) }
                 else if shownLists.isEmpty { Text(L10n.text("No results")).foregroundStyle(.secondary) }
