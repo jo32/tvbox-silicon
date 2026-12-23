@@ -96,6 +96,7 @@ struct ArtworkBadgeButton: View {
 struct FavoriteHeartButton: View {
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.selectsFavorites) private var selecting
     let item: FavoriteItem
     let name: String
     /// Draws a dark badge so the heart stays readable on poster artwork.
@@ -116,7 +117,7 @@ struct FavoriteHeartButton: View {
 
     var body: some View {
         let on = store.favorites.contains(item)
-        let shown = on || !onArtwork || revealed
+        let shown = !selecting && (on || !onArtwork || revealed)
         Button {
             guard !isCelebrating else { return }
             store.favorites.toggle(item)
@@ -251,7 +252,81 @@ struct FavoriteShelfActions {
 
 extension EnvironmentValues {
     @Entry var favoritesShelf: FavoriteShelfActions? = nil
+    /// The Favorites page is selecting (#8922): the cards' hearts make room for the ticks.
+    @Entry var selectsFavorites = false
 }
+
+/// Has Watch Now's Favorites row show this folder instead of every favorite (#8396).
+struct FavoriteHomeFolderToggle: View {
+    @Environment(Store.self) private var store
+    let folder: FavoriteFolder
+    var body: some View {
+        let favorites = store.favorites
+        Toggle(L10n.text("Show on Watch Now"), menuIcon: "play.rectangle", isOn: Binding(
+            get: { favorites.homeFolderID == folder.id }, set: { favorites.setHomeFolder($0 ? folder.id : nil) }))
+            .accessibilityIdentifier("favorites.folder.watchNow")
+    }
+}
+
+/// Keeps what kind of title a favorite is while its page is open (`FavoriteType`), for the Favorites page's By Type
+/// order: the source's category says, else the TMDB match.
+struct FavoriteTypeKeeper: ViewModifier {
+    @Environment(Store.self) private var store
+    let item: FavoriteItem
+    let category: String?
+    let details: TMDBMatch.Details?
+    func body(content: Content) -> some View {
+        let saved = store.favorites.contains(item)
+        content.task(id: "\(saved)|\(category ?? "")|\(details?.id ?? 0)") {
+            guard saved, let scope = item.watchScope,
+                  let type = FavoriteType(category: category) ?? details.map(FavoriteType.init(details:)) else { return }
+            store.favorites.setTypes([scope: type])
+        }
+    }
+}
+
+#if !os(tvOS)
+/// A favorite's card while the page is selecting: the whole card is the tick's button, and what isn't picked is dimmed.
+struct FavoriteSelectable: ViewModifier {
+    let item: FavoriteItem
+    @Binding var selected: Set<String>?
+    /// Where the tick sits: on a poster's corner, or at the end of a row in the heart's place.
+    let onArtwork: Bool
+    var inset: CGFloat = 8
+
+    func body(content: Content) -> some View {
+        let selecting = selected != nil, on = selected?.contains(item.key) == true
+        content
+            .environment(\.selectsFavorites, selecting)
+            .opacity(selecting && !on ? 0.6 : 1)
+            .allowsHitTesting(!selecting)
+            .accessibilityHidden(selecting)
+            .overlay {
+                if selecting {
+                    Button { if on { selected?.remove(item.key) } else { selected?.insert(item.key) } } label: {
+                        Color.clear
+                            .overlay(alignment: onArtwork ? .topTrailing : .trailing) { mark(on).padding(inset) }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.title)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("favorites.select.\(item.title)")
+                }
+            }
+    }
+
+    @ViewBuilder private func mark(_ on: Bool) -> some View {
+        if onArtwork {
+            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 24))
+                .foregroundStyle(on ? Brand.onAccent : .white, on ? Brand.accent : .black.opacity(0.35))
+                .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+        } else {
+            SelectionMark(selected: on)
+        }
+    }
+}
+#endif
 
 /// Pin to Top and the viewer's folders, in a favorite's menu on the Favorites page.
 struct FavoriteShelfMenuItems: View {
@@ -307,24 +382,25 @@ enum FavoritePosterSize: String, CaseIterable, Identifiable {
     }
 }
 
-/// Naming a folder of favorites: a new one (with the favorite it was made for) or one being renamed.
+/// Naming a folder of favorites: a new one or one being renamed.
 enum FavoriteFolderNaming: Identifiable {
-    case new(FavoriteItem?)
+    /// A new one, with the favorites it was made for: one from its menu, the page's selected ones, or none.
+    case new([FavoriteItem])
     case rename(FavoriteFolder)
     var id: String {
         switch self {
-        case .new(let item): "new." + (item?.key ?? "")
+        case .new(let items): "new." + items.map(\.key).joined(separator: ",")
         case .rename(let folder): "rename." + folder.id
         }
     }
 }
 
-/// The alert that names a new folder of favorites or renames one. A new folder is handed to `created`, so the page
-/// can show it.
+/// The alert that names a new folder of favorites or renames one. A new folder is handed to `created` with the favorites
+/// put in it, so the page can show an empty one, or finish selecting.
 struct FavoriteFolderNamer: ViewModifier {
     @Environment(Store.self) private var store
     @Binding var naming: FavoriteFolderNaming?
-    var created: ((String) -> Void)? = nil
+    var created: ((String, [FavoriteItem]) -> Void)? = nil
     @State private var name = ""
     func body(content: Content) -> some View {
         content
@@ -351,10 +427,8 @@ struct FavoriteFolderNamer: ViewModifier {
 
     private func commit() {
         switch naming {
-        case .new(let item):
-            let id = withAnimation(.smooth) { store.favorites.createFolder(named: name, with: item.map { [$0] } ?? []) }
-            // Made for one favorite: it goes in, and the page stays where it was.
-            if let id, item == nil { created?(id) }
+        case .new(let items):
+            if let id = withAnimation(.smooth, { store.favorites.createFolder(named: name, with: items) }) { created?(id, items) }
         case .rename(let folder): store.favorites.renameFolder(folder.id, to: name)
         case nil: break
         }
@@ -363,7 +437,7 @@ struct FavoriteFolderNamer: ViewModifier {
 }
 
 extension View {
-    func favoriteFolderNaming(_ naming: Binding<FavoriteFolderNaming?>, created: ((String) -> Void)? = nil) -> some View {
+    func favoriteFolderNaming(_ naming: Binding<FavoriteFolderNaming?>, created: ((String, [FavoriteItem]) -> Void)? = nil) -> some View {
         modifier(FavoriteFolderNamer(naming: naming, created: created))
     }
 }

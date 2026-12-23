@@ -491,7 +491,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
     /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825).
-    var homeFavorites: [FavoriteItem] { visibleFavorites.filter { $0.kind != .music } }
+    /// Of the folder chosen for the row, when one is (#8396).
+    var homeFavorites: [FavoriteItem] { Favorites.home(visibleFavorites.filter { $0.kind != .music }, folder: favorites.homeFolder) }
+    /// That row's title: the folder's name while the row shows one.
+    var homeFavoritesTitle: String {
+        guard let folder = favorites.homeFolder, let first = homeFavorites.first, folder.keys.contains(first.key) else { return L10n.text("Favorites") }
+        return folder.name
+    }
 
     /// The kinds that have visible favorites, for the Favorites page's filter chips (#2783).
     var visibleKinds: [FavoriteKind] {
@@ -1999,13 +2005,14 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         DolbyVisionFEL.key: .bool,
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
+        CoverShapePreference.key: .string,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
-        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "live.mergePlaylists": .bool,
+        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool,
         "videoSDRToHDRStrength": .string, "player.networkSpeed": .bool, "player.infoHideAfter": .double,
         "player.bufferAhead": .int,
         "tmdbKeepSourceIntro": .bool, "subtitleSearchSeconds": .double, "watchPage.autoPlay": .bool, "watchPage.startsFullScreen": .bool,
@@ -2016,7 +2023,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         LockPause.key: .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
-        "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool,
+        "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool,
         // Danmaku
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
         "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,

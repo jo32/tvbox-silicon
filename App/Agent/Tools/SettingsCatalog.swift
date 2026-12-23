@@ -229,6 +229,11 @@ import TVCore
         list.append(flag("detail_description_script", DetailScript.key, "Detail Description Follows the App's Language", page: general, standard: false,
                          anchor: "detailScript", keywords: ["detail", "description", "synopsis", "overview", "simplified", "traditional", "script", "简介", "详情", "繁简", "转换"],
                          available: { _ in DetailScript.offered() }))
+        // Wide covers for every source's lists (#4948); Apple TV has no row for it.
+        list.append(texts("cover_shape", CoverShapePreference.key, "Cover Shape", page: general, standard: CoverShapePreference.automatic.rawValue,
+                          choices: { CoverShapePreference.allCases.map { ($0.rawValue, $0.title()) } },
+                          anchor: "coverShape", keywords: ["cover", "covers", "poster", "landscape", "wide", "封面", "封面形状", "横版", "海报"],
+                          available: notTV))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         // The kinds turned off under it (#8169), as the page's switches keep them: a comma-separated list of kind names.
@@ -331,11 +336,18 @@ import TVCore
         list.append(flag("live_play_last_channel", LastLiveChannel.resumeKey, "Play Last Channel", page: playback, standard: false,
                          anchor: "playback",
                          keywords: ["live", "last channel", "resume", "直播", "上次频道"]))
+        // The remote's Select on a playing live channel (Apple TV).
+        list.append(flag("live_select_opens_channels", LiveChannelZap.selectKey, "Select Opens the Channel List", page: playback, standard: true,
+                         anchor: "playback", keywords: ["live", "remote", "select", "channel list", "直播", "遥控器", "确认键", "频道列表"],
+                         available: { _ in AppTools.platform == "tvOS" }))
         // Same-named channels of different playlists as one channel with all their lines (#5947).
         list.append(flag("live_merge_playlists", LiveLineIndex.enabledKey, "Merge Channels Across Playlists", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.liveMergePlaylists" : "playback",
                          keywords: ["live", "merge", "playlists", "lines", "backup", "直播", "合并", "线路", "播放列表", "备用"]))
         #if !os(tvOS)
+        list.append(flag("skip_settings_button", PlayerButtons.skipKey, "Skip intro / outro", page: playback, standard: false,
+                         anchor: AppTools.platform == "macOS" ? "playback.buttonSkip" : "playback",
+                         keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"]))
         // The Fine Playback Speed row is on the Mac and iPhone/iPad pages only.
         list.append(flag("fine_playback_speed", PlaybackSpeed.fineControlKey, "Fine Playback Speed", page: playback, standard: false,
                          anchor: "playback",
@@ -603,7 +615,7 @@ import TVCore
                                          "skip_interval", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
-                                         "subtitles_button", "rotate_button", "save_frame_button"]
+                                         "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb", "keep_source_intro"]
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }

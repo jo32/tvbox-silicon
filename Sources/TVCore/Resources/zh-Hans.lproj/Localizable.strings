@@ -1863,7 +1863,7 @@
 "Brightness and Volume" = "亮度和音量";
 "Slide Up or Down" = "上下滑动";
 "Switch Episodes" = "切换剧集";
-"With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume." = "选择“切换剧集”后，上滑播放下一集，下滑播放上一集；电影和直播仍调节亮度和音量。";
+"With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume." = "选择“切换剧集”后，上滑播放下一集或下一个直播频道，下滑播放上一个；电影仍调节亮度和音量。";
 "This is the first episode" = "已经是第一集";
 "This is the last episode" = "已经是最后一集";
 "Video Page" = "视频详情页";
@@ -3254,6 +3254,11 @@
 "Trending Searches" = "热门搜索";
 "By Title" = "按影片";
 "By Source" = "按来源";
+"Remove %lld from Favorites?" = "要取消收藏这 %lld 项吗？";
+"Remove (%lld)" = "移除（%lld）";
+"Documentaries" = "纪录片";
+"Short Dramas" = "短剧";
+"By Type" = "按类型";
 "Exact Titles" = "精确匹配";
 "Fuzzy Match" = "模糊匹配";
 "No Exact Matches" = "没有精确匹配";
@@ -3680,6 +3685,8 @@
 "%@ didn't answer. Try again later." = "%@没有响应，请稍后再试。";
 "Signing in to %@ isn't available on this device yet." = "此设备暂不支持登录%@。";
 "Play Last Channel" = "播放上次的频道";
+"With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls." = "开启“按确认键打开频道列表”后，看直播时按下确认键，画面左侧会显示频道列表。轻触遥控器可显示播放控件。";
+"Select Opens the Channel List" = "按确认键打开频道列表";
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "开启“播放上次的频道”后，打开直播时会直接播放你上次看的频道（来自同一个直播列表）。";
 "No other source has this title." = "没有其他来源有这部作品。";
 "This source doesn't have this episode yet." = "这个来源还没有这一集。";
@@ -4882,6 +4889,9 @@
 "Use This File" = "使用此文件";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 条会显示处理进度，较早的打开后再查看。";
+"Cover Shape" = "封面形状";
+"Landscape Covers" = "横版";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "选「横版」时，片源列表里的封面都横着显示，适合封面是视频截图的片源。「自动」按片源的设置或最先加载的几张封面决定。";
 "Rename Server" = "重命名服务器";
 "Copy Address" = "拷贝地址";
 "Leave the name empty to show the server's address again." = "名称留空则重新显示服务器地址。";

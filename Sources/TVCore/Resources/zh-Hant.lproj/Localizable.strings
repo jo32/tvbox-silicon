@@ -1860,7 +1860,7 @@
 "Brightness and Volume" = "亮度和音量";
 "Slide Up or Down" = "上下滑動";
 "Switch Episodes" = "切換劇集";
-"With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume." = "選擇「切換劇集」後，上滑播放下一集，下滑播放上一集；電影和直播仍調整亮度和音量。";
+"With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume." = "選擇「切換劇集」後，上滑播放下一集或下一個直播頻道，下滑播放上一個；電影仍調整亮度和音量。";
 "This is the first episode" = "已經是第一集";
 "This is the last episode" = "已經是最後一集";
 "Video Page" = "影片詳情頁";
@@ -3251,6 +3251,11 @@
 "Trending Searches" = "熱門搜尋";
 "By Title" = "按影片";
 "By Source" = "按來源";
+"Remove %lld from Favorites?" = "要取消收藏這 %lld 項嗎？";
+"Remove (%lld)" = "移除（%lld）";
+"Documentaries" = "紀錄片";
+"Short Dramas" = "短劇";
+"By Type" = "按類型";
 "Exact Titles" = "精確匹配";
 "Fuzzy Match" = "模糊匹配";
 "No Exact Matches" = "沒有精確匹配";
@@ -3680,6 +3685,8 @@
 "%@ didn't answer. Try again later." = "%@沒有回應，請稍後再試。";
 "Signing in to %@ isn't available on this device yet." = "此裝置暫不支援登入%@。";
 "Play Last Channel" = "播放上次的頻道";
+"With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls." = "開啟「按確認鍵打開頻道列表」後，看直播時按下確認鍵，畫面左側會顯示頻道列表。輕觸遙控器可顯示播放控制項。";
+"Select Opens the Channel List" = "按確認鍵打開頻道列表";
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "開啟「播放上次的頻道」後，打開直播時會直接播放你上次看的頻道（來自同一個直播清單）。";
 "No other source has this title." = "沒有其他來源有這部作品。";
 "This source doesn't have this episode yet." = "這個來源還沒有這一集。";
@@ -4882,6 +4889,9 @@
 "Use This File" = "使用此檔案";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 則會顯示處理進度，較早的打開後再查看。";
+"Cover Shape" = "封面形狀";
+"Landscape Covers" = "橫版";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "選「橫版」時，來源列表裡的封面都橫著顯示，適合封面是影片截圖的來源。「自動」依來源的設定或最先載入的幾張封面決定。";
 "Rename Server" = "重新命名伺服器";
 "Copy Address" = "拷貝位址";
 "Leave the name empty to show the server's address again." = "名稱留空則重新顯示伺服器位址。";

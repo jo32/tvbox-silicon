@@ -283,3 +283,10 @@ import Testing
     #expect(oldEntries.map(\.aspect) == [.standard, .original, .original, .original])
     #expect(oldEntries.first?.fill == .fill)
 }
+
+@Test func skipSettingsEntryOnlyShowsForEnabledEligibleNonLiveVideos() {
+    #expect(PlayerButtons.offersSkipSettings(enabled: true, canSkip: true, isLive: false))
+    #expect(!PlayerButtons.offersSkipSettings(enabled: false, canSkip: true, isLive: false))
+    #expect(!PlayerButtons.offersSkipSettings(enabled: true, canSkip: false, isLive: false))
+    #expect(!PlayerButtons.offersSkipSettings(enabled: true, canSkip: true, isLive: true))
+}

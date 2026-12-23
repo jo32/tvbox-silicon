@@ -650,9 +650,11 @@ struct PlaybackView: View {
     private var channelChoices: ChannelChoices? {
         guard let lineup = store.lineup(for: channel) ?? store.replayLineup(for: channel) else { return nil }
         let store = store, channel = channel
-        return ChannelChoices(key: "\(lineup.title):\(lineup.channels.count):\(channel.id)") {
+        return ChannelChoices(key: "\(lineup.title):\(lineup.channels.count):\(channel.id)", panel: {
             AnyView(TVPlayerChannelsPanel(channel: channel).environment(store))
-        }
+        }, list: { close in
+            AnyView(TVLiveChannelList(channel: channel, close: close).environment(store))
+        })
     }
     #endif
 
@@ -1525,6 +1527,8 @@ struct EpisodeChoices {
 struct ChannelChoices {
     let key: String
     let panel: @MainActor () -> AnyView
+    /// The list down the left of the picture (`TVLiveChannelList`), given what closes it.
+    let list: @MainActor (_ close: @escaping () -> Void) -> AnyView
 }
 
 /// AVPlayerViewController itself, for its transport-bar menu: the Danmaku switch lives there, next to
@@ -1772,12 +1776,15 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         /// reaches them, so swiping down still opens the info panel.
         let zapUp = UITapGestureRecognizer(), zapDown = UITapGestureRecognizer()
         var zap: (@MainActor (LiveChannelZap.Direction) -> Void)?
+        /// The Select click with the picture bare: the channel list (`LiveChannelZap.selectKey`).
+        let list = UITapGestureRecognizer()
+        var showList: (@MainActor () -> Void)?
         override init() {
             super.init()
             back.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
             back.delegate = self
             back.addTarget(self, action: #selector(pressedBack))
-            let zaps: [(UITapGestureRecognizer, UIPress.PressType)] = [(zapUp, .upArrow), (zapDown, .downArrow)]
+            let zaps: [(UITapGestureRecognizer, UIPress.PressType)] = [(zapUp, .upArrow), (zapDown, .downArrow), (list, .select)]
             for (recognizer, press) in zaps {
                 recognizer.allowedPressTypes = [NSNumber(value: press.rawValue)]
                 recognizer.allowedTouchTypes = []
@@ -1786,33 +1793,35 @@ private struct NativePlayerView: UIViewControllerRepresentable {
             }
             zapUp.addTarget(self, action: #selector(pressedUp))
             zapDown.addTarget(self, action: #selector(pressedDown))
+            list.addTarget(self, action: #selector(pressedSelect))
         }
         @objc private func pressedBack() { exit?() }
         @objc private func pressedUp() { zapped(up: true) }
         @objc private func pressedDown() { zapped(up: false) }
+        @objc private func pressedSelect() { MainActor.assumeIsolated { showList?() } }
         private func zapped(up: Bool) {
             MainActor.assumeIsolated { zap?(LiveChannelZap.Direction(up: up)) }
         }
-        private func isZap(_ recognizer: UIGestureRecognizer) -> Bool { recognizer === zapUp || recognizer === zapDown }
+        private func isZap(_ recognizer: UIGestureRecognizer) -> Bool { recognizer === zapUp || recognizer === zapDown || recognizer === list }
         /// Checked at each click, not only when SwiftUI updates the view: the transport bar and the info panel come and
         /// go without a new body, and a click while they show moves through them as before.
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard isZap(gestureRecognizer) else { return true }
             return MainActor.assumeIsolated {
-                LiveChannelZap.handles(offered: zap != nil, controlsShown: transportBar?.visible == true,
+                LiveChannelZap.handles(offered: gestureRecognizer === list ? showList != nil : zap != nil, controlsShown: transportBar?.visible == true,
                                        presenting: controller?.presentedViewController != nil)
             }
         }
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             !isZap(gestureRecognizer)
         }
-        /// AVKit's own up and down press handling waits for a zap click to fail, so a click that switched the channel
+        /// AVKit's own handling of the press waits for a zap click to fail, so a click that switched the channel
         /// doesn't also bring up the transport bar. Its swipes and other presses are untouched.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             guard isZap(gestureRecognizer), !isZap(other), other !== back else { return false }
             return MainActor.assumeIsolated {
-                let arrows = [UIPress.PressType.upArrow, .downArrow].map { NSNumber(value: $0.rawValue) }
-                return other.allowedPressTypes.contains { arrows.contains($0) }
+                let presses = gestureRecognizer.allowedPressTypes
+                return other.allowedPressTypes.contains { presses.contains($0) }
             }
         }
     }
@@ -1825,6 +1834,17 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         host.rootView = AnyView(SyncPanel(session: session, start: start) { [weak host] in host?.dismiss(animated: true) }
             .syncPanelPlacement(top: 50))
         host.modalPresentationStyle = .overFullScreen
+        host.view.backgroundColor = .clear
+        controller.present(host, animated: true)
+    }
+
+    /// The channel list over the playing picture, the transport bar out of the way; Back or a pick closes it.
+    static func presentChannels(_ channels: ChannelChoices, from controller: UIViewController) {
+        guard controller.presentedViewController == nil else { return }
+        let host = UIHostingController(rootView: AnyView(EmptyView()))
+        host.rootView = channels.list { [weak host] in host?.dismiss(animated: true) }
+        host.modalPresentationStyle = .overFullScreen
+        host.modalTransitionStyle = .crossDissolve
         host.view.backgroundColor = .clear
         controller.present(host, animated: true)
     }
@@ -1898,6 +1918,7 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         controller.view.addGestureRecognizer(context.coordinator.back)
         controller.view.addGestureRecognizer(context.coordinator.zapUp)
         controller.view.addGestureRecognizer(context.coordinator.zapDown)
+        controller.view.addGestureRecognizer(context.coordinator.list)
         #if DEBUG
         // `-qaSync <seconds>` opens Subtitle & Sound Sync that long after the player opens (`SyncPanel.qaPick`).
         if let syncSession, SyncPanel.qaOpenAfter > 0 {
@@ -1947,6 +1968,16 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         context.coordinator.zap = zap
         context.coordinator.zapUp.isEnabled = zap != nil
         context.coordinator.zapDown.isEnabled = zap != nil
+        // Offered with the up and down clicks: a live channel playing, with others to switch to.
+        let opensList = zap != nil && channels != nil && (UserDefaults.standard.object(forKey: LiveChannelZap.selectKey) as? Bool ?? true)
+        if opensList, let channels {
+            context.coordinator.showList = { [weak controller] in
+                if let controller { Self.presentChannels(channels, from: controller) }
+            }
+        } else {
+            context.coordinator.showList = nil
+        }
+        context.coordinator.list.isEnabled = opensList
         // The episodes, the chapters and the comment list are tabs in the info panel (swipe down), beside the video's own info.
         // Only whether there are comments decides the tabs: a live room's chat adds a comment at a time, and rebuilding
         // every tab for each one reset the panel and lost its focus (#4350). New comments refresh the kept Danmaku tab below.
@@ -2018,6 +2049,12 @@ private struct NativePlayerView: UIViewControllerRepresentable {
         // viewer reaches while watching stay on the bar; these wait behind More, at its end.
         var items: [UIMenuElement] = []
         var more: [UIMenuElement] = []
+        // First on a live channel's bar, for a remote whose Select is left to the bar or a channel that is a replay.
+        if let channels {
+            items.append(UIAction(title: L10n.text("Channel List"), image: UIImage(systemName: "list.bullet.rectangle")) { [weak controller] _ in
+                if let controller { Self.presentChannels(channels, from: controller) }
+            })
+        }
         if let replaySeekSession {
             items.append(UIAction(title: L10n.text("Playback Position"), image: UIImage(systemName: "slider.horizontal.3")) { [weak controller] _ in
                 guard let controller, let duration = replaySeekSession.replayProgressDuration else { return }
@@ -3244,6 +3281,7 @@ private struct DesktopPlaybackView: View {
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     /// The time and battery in full screen, where the menu bar with its own is hidden (#3327).
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
@@ -3576,6 +3614,10 @@ private struct DesktopPlaybackView: View {
                 DesktopDanmakuMenu(session: session, hasDanmaku: !session.danmaku.isEmpty, showsDanmakuList: $showsDanmakuList,
                                    showsDanmakuSettings: $showsDanmakuSettings)
                     .equatable()
+                if PlayerButtons.offersSkipSettings(enabled: showsSkipButton, canSkip: session.canSkip, isLive: session.isLive) {
+                    barButton("arrow.right.to.line", L10n.text("Skip intro / outro")) { showsSkip = true }
+                        .accessibilityIdentifier("player.skipButton")
+                }
                 optionsMenu
             }
             .chromeGroup(inset: 2)

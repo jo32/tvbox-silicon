@@ -213,6 +213,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -427,7 +428,7 @@ struct MobilePlayerView: View {
                     .transaction { $0.animation = nil }
                     .background {
                         // Esc closes the panel while it is open (`PlayerPanel`), not the player under it.
-                        Button("", action: close).keyboardShortcut(showsPanel ? nil : .cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+                        Button("", action: close).keyboardShortcut(showsPanel || panelDocked ? nil : .cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
                     }
             } else {
                 controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
@@ -445,9 +446,15 @@ struct MobilePlayerView: View {
             }
             .animation(.snappy(duration: 0.3), value: showsSync)
             // The player panel docked beside the picture (`PlayerPanel`); upright and on a watch page it is a sheet.
-            if panelDocked {
+            if showsPanel && !panelInSheet {
                 PlayerPanelBackdrop(close: closePanel).transition(.opacity)
                 PlayerPanelDock(close: closePanel) { panel(docked: true) }
+                    .transition(.move(edge: .trailing))
+            }
+            // The live channels in the same place (#7302): in landscape their sheet covered the whole picture.
+            if showsChannels && !panelInSheet {
+                PlayerPanelBackdrop(close: closeChannels).transition(.opacity)
+                PlayerPanelDock(close: closeChannels) { PlayerChannelsSheet(channel: channel, session: session, undock: closeChannels) }
                     .transition(.move(edge: .trailing))
             }
         }
@@ -573,7 +580,7 @@ struct MobilePlayerView: View {
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerSourcesSheet(isPresented: $showsSources, channel: channel)
-        .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
+        .playerChannelsSheet(isPresented: Binding(get: { showsChannels && panelInSheet }, set: { if !$0 { showsChannels = false } }), channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
         #if DEBUG
         // `-qaPlayerGuide <seconds>` opens the program guide that long after each channel starts, for screenshots (#4170).
@@ -986,19 +993,19 @@ struct MobilePlayerView: View {
         var back: Bool
         /// The episode it goes to; nil past the first or the last one.
         var name: String?
+        /// A live channel rather than an episode.
+        var channel = false
         /// Letting go now goes there.
         var ready: Bool
     }
 
-    /// The episode, or the file of a drive's folder, before or after this one; not a live channel.
-    private func episodeStep(back: Bool) -> PlayerStep? {
-        store.step(back: back, from: channel, session: session).flatMap { $0.channel ? nil : $0 }
-    }
+    /// The episode, the file of a drive's folder or the live channel (#8343) before or after this one.
+    private func episodeStep(back: Bool) -> PlayerStep? { store.step(back: back, from: channel, session: session) }
 
     private func slideEpisode(moved: CGFloat, velocity: CGFloat, height: CGFloat) {
         guard abs(moved) >= 12 else { return withAnimation(.easeOut(duration: 0.15)) { episodeSlide = nil } }
         let back = moved > 0, step = episodeStep(back: back)
-        let slide = EpisodeSlide(back: back, name: step?.name,
+        let slide = EpisodeSlide(back: back, name: step?.name, channel: step?.channel == true,
                                  ready: step?.busy == false && PictureSlide.goesBack(moved: moved, velocity: velocity, height: height) == back)
         if slide != episodeSlide { withAnimation(.easeOut(duration: 0.15)) { episodeSlide = slide } }
     }
@@ -1013,10 +1020,11 @@ struct MobilePlayerView: View {
         if let episodeSlide {
             VStack(spacing: 3) {
                 Label(L10n.text(episodeSlide.name == nil ? (episodeSlide.back ? "This is the first episode" : "This is the last episode")
+                                : episodeSlide.channel ? (episodeSlide.back ? "Previous Channel" : "Next Channel")
                                 : episodeSlide.back ? "Previous Episode" : "Next Episode"),
                       systemImage: episodeSlide.back ? "chevron.down" : "chevron.up")
                     .font(.subheadline.weight(.semibold))
-                if let name = episodeSlide.name { Text(EpisodeRow.title(name)).font(.caption).lineLimit(1) }
+                if let name = episodeSlide.name { Text(episodeSlide.channel ? name : EpisodeRow.title(name)).font(.caption).lineLimit(1) }
             }
             .foregroundStyle(.white)
             .opacity(episodeSlide.ready ? 1 : 0.6)
@@ -1443,7 +1451,7 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Back"))
                 .accessibilityIdentifier("player.close")
                 // Esc closes the panel while it is open (`PlayerPanel`), not the player under it.
-                .keyboardShortcut(showsPanel ? nil : .cancelAction)
+                .keyboardShortcut(showsPanel || panelDocked ? nil : .cancelAction)
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
@@ -1560,6 +1568,14 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
+            if offersSkipButton {
+                Button { showsSkip = true } label: {
+                    Image(systemName: "arrow.right.to.line").font(.playerGlyph).frame(width: 24, height: 24)
+                }
+                .chromeButton()
+                .accessibilityLabel(L10n.text("Skip intro / outro"))
+                .accessibilityIdentifier("player.skipButton")
+            }
             settingsButton
         })
     }
@@ -1592,6 +1608,11 @@ struct MobilePlayerView: View {
     }
 
     private var statusShown: Bool { showsStatus && !inline }
+    /// A settings action belongs next to the gear, rather than widening the crowded seek row.
+    private var offersSkipButton: Bool {
+        !inline && PlayerButtons.offersSkipSettings(enabled: showsSkipButton, canSkip: session.canSkip, isLive: session.isLive)
+    }
+
     /// What the controls show (`PlayerControlsController`, UIKit).
     private var controlsState: PlayerControlsState {
         var state = PlayerControlsState()
@@ -1612,6 +1633,7 @@ struct MobilePlayerView: View {
         }
         if session.isLive && showsFavoriteButton { state.favorite = .init(on: store.isFavorite(channel), channel: channel.name) }
         if pip.supported && allowsPictureInPicture { state.pip = .init(active: pip.active, canStart: pip.canStart) }
+        state.skipSettings = offersSkipButton
         // Filled while Sharper Picture, Smooth Motion or SDR to HDR is on.
         state.settingsFilled = pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR)
         state.transport = showsTransport
@@ -1665,6 +1687,7 @@ struct MobilePlayerView: View {
         actions.close = close
         actions.keep = keepChrome
         actions.settings = { openPanel() }
+        actions.skipSettings = { showsSkip = true }
         actions.pickFill = { pickVideoFill(videoFill.nextSize) }
         actions.pickAspect = pickPictureAspect
         actions.favorite = { store.toggleFavorite(channel) }
@@ -1673,7 +1696,7 @@ struct MobilePlayerView: View {
         actions.skip = { session.skip($0); sought() }
         actions.next = { store.step(back: false, from: channel, session: session)?.go() }
         actions.episodes = { showsEpisodes = true }
-        actions.channels = { showsChannels = true }
+        actions.channels = { withAnimation(.snappy(duration: 0.3)) { showsChannels = true } }
         actions.guide = { showsGuide = true }
         actions.backToLive = { if let live = store.liveChannel(for: channel) { store.playing = live } }
         actions.unmute = { session.player.isMuted = false }
@@ -1763,8 +1786,10 @@ struct MobilePlayerView: View {
     /// Docked beside the picture on an iPad and an iPhone held sideways; a sheet on an iPhone held upright and under a
     /// watch page's player, which are too narrow for the picture and the panel side by side.
     private var panelInSheet: Bool { inline || upright }
-    /// Docked and open: the controls hide behind it and take no taps.
-    private var panelDocked: Bool { showsPanel && !panelInSheet }
+    /// The panel or the channel list docked and open: the controls hide behind it and take no taps.
+    private var panelDocked: Bool { (showsPanel || showsChannels) && !panelInSheet }
+
+    private func closeChannels() { withAnimation(.snappy(duration: 0.3)) { showsChannels = false } }
 
     private func openPanel(_ page: PlayerPanelPage? = nil) {
         cancelPendingTap()
@@ -1887,7 +1912,7 @@ struct MobilePlayerView: View {
                             .buttonStyle(.plain)
                         }
                         if channels {
-                            PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels) {
+                            PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels.animation(.snappy(duration: 0.3))) {
                                 HStack(spacing: 6) {
                                     Image(systemName: PlayerChannelsSheet.symbol)
                                     if !tight { Text(L10n.text("Channel List")) }

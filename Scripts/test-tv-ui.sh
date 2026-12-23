@@ -14,7 +14,13 @@ if lsof -tiTCP:8776 -sTCP:LISTEN >/dev/null; then
   echo 'Port 8776 is occupied; stop the previous QA server first.' >&2
   exit 1
 fi
-python3 Scripts/qa-server.py --port 8776 --media "$OUT/clip.mp4" > "$OUT/server.log" 2>&1 &
+# The live channels' clip (`-qaPage player-live`).
+if [ ! -f "$OUT/hls/index.m3u8" ]; then
+  mkdir -p "$OUT/hls"
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=10 -f lavfi -i anullsrc=r=44100:cl=stereo -t 120 \
+    -c:v libx264 -preset ultrafast -g 20 -pix_fmt yuv420p -c:a aac -hls_time 2 -hls_list_size 0 -hls_playlist_type vod "$OUT/hls/index.m3u8"
+fi
+python3 Scripts/qa-server.py --port 8776 --media "$OUT/clip.mp4" --hls "$OUT/hls" > "$OUT/server.log" 2>&1 &
 QA_SERVER_PID=$!
 trap 'kill "$QA_SERVER_PID" 2>/dev/null || true' EXIT
 cat > "$OUT/RuntimeUnavailable.c" <<'C'

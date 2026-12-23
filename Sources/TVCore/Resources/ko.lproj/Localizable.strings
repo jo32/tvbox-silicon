@@ -1860,7 +1860,7 @@
 "Brightness and Volume" = "밝기 및 음량";
 "Slide Up or Down" = "위아래로 밀기";
 "Switch Episodes" = "회차 전환";
-"With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume." = "‘회차 전환’을 선택하면 위로 밀어 다음 회차, 아래로 밀어 이전 회차로 이동합니다. 영화와 라이브 TV에서는 밝기와 음량이 조절됩니다.";
+"With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume." = "‘회차 전환’을 선택하면 위로 밀어 다음, 아래로 밀어 이전 회차나 라이브 채널로 이동합니다. 영화에서는 밝기와 음량이 조절됩니다.";
 "This is the first episode" = "첫 회차입니다";
 "This is the last episode" = "마지막 회차입니다";
 "Video Page" = "비디오 페이지";
@@ -3251,6 +3251,11 @@
 "Trending Searches" = "인기 검색어";
 "By Title" = "작품별";
 "By Source" = "소스별";
+"Remove %lld from Favorites?" = "즐겨찾기에서 %lld개를 제거할까요?";
+"Remove (%lld)" = "제거(%lld)";
+"Documentaries" = "다큐멘터리";
+"Short Dramas" = "숏드라마";
+"By Type" = "유형별";
 "Exact Titles" = "정확히 일치";
 "Fuzzy Match" = "유사 일치";
 "No Exact Matches" = "정확히 일치하는 결과 없음";
@@ -3674,6 +3679,8 @@
 "%@ didn't answer. Try again later." = "%@에서 응답이 없습니다. 나중에 다시 시도하세요.";
 "Signing in to %@ isn't available on this device yet." = "이 기기에서는 아직 %@에 로그인할 수 없습니다.";
 "Play Last Channel" = "마지막 채널 재생";
+"With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls." = "‘선택 버튼으로 채널 목록 열기’를 켜면 라이브 채널 재생 중 선택 버튼을 눌렀을 때 화면 왼쪽에 채널 목록이 표시됩니다. 리모컨을 가볍게 터치하면 재생 컨트롤이 표시됩니다.";
+"Select Opens the Channel List" = "선택 버튼으로 채널 목록 열기";
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "‘마지막 채널 재생’을 켜면 라이브 TV를 열 때 지난번에 본 채널을 같은 라이브 재생목록에서 바로 재생합니다.";
 "No other source has this title." = "이 작품이 있는 다른 소스가 없습니다.";
 "This source doesn't have this episode yet." = "이 소스에는 아직 이 에피소드가 없습니다.";
@@ -4884,6 +4891,9 @@
 "Use This File" = "이 파일 사용";
 "Don't Use" = "사용 안 함";
 "The newest %lld show how they're doing. Open an older one to check it." = "최근 %lld개는 처리 상태가 표시됩니다. 이전 피드백은 열면 확인할 수 있습니다.";
+"Cover Shape" = "커버 모양";
+"Landscape Covers" = "가로형";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "'가로형'을 선택하면 소스 목록의 커버를 모두 가로로 표시합니다. 커버가 영상 캡처인 소스에 알맞습니다. '자동'은 소스의 설정이나 처음 불러온 커버의 모양을 따릅니다.";
 "Rename Server" = "서버 이름 변경";
 "Copy Address" = "주소 복사";
 "Leave the name empty to show the server's address again." = "이름을 비워 두면 서버 주소가 다시 표시됩니다.";

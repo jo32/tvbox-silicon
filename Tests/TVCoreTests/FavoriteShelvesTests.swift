@@ -136,3 +136,71 @@ private func show(_ id: String, _ name: String, source: String = "Source", origi
         #expect(older.favoriteFolders == nil && older.favoritePins == nil)
     }
 }
+
+/// Several favorites go in a folder, leave it, or leave the list as one change each (#8922, #8885).
+@Test @MainActor func favoritesChangeTogether() throws {
+    try withFavorites { favorites, _ in
+        let a = show("1", "A"), b = show("2", "B"), c = show("3", "C")
+        for item in [a, b, c] { favorites.toggle(item) }
+        let id = try #require(favorites.createFolder(named: "F", with: [b]))
+        favorites.pin(a)
+        var changes = 0, folderChanges = 0
+        favorites.onChange = { changes += 1 }
+        favorites.onFoldersChange = { folderChanges += 1 }
+        favorites.add([a, b, c], toFolder: id)
+        #expect(favorites.folder(id: id)?.keys == [b.key, a.key, c.key] && folderChanges == 1)
+        favorites.add([a], toFolder: id)
+        #expect(folderChanges == 1)
+        favorites.take([c], outOfFolder: id)
+        #expect(favorites.folder(id: id)?.keys == [b.key, a.key] && favorites.items.count == 3)
+        favorites.remove([a, c])
+        #expect(favorites.items.map(\.key) == [b.key] && changes == 1)
+        #expect(favorites.pins.isEmpty && favorites.folder(id: id)?.keys == [b.key])
+        favorites.remove([a])
+        #expect(changes == 1)
+    }
+}
+
+/// Watch Now's row shows the chosen folder's favorites (#8396), and everything again without it or when it is empty.
+@Test @MainActor func watchNowShowsTheChosenFolder() throws {
+    try withFavorites { favorites, defaults in
+        let a = show("1", "A"), b = show("2", "B")
+        favorites.toggle(a); favorites.toggle(b)
+        let id = try #require(favorites.createFolder(named: "F", with: [a]))
+        #expect(Favorites.home(favorites.items, folder: favorites.homeFolder).count == 2)
+        favorites.setHomeFolder(id)
+        #expect(Favorites.home(favorites.items, folder: favorites.homeFolder).map(\.key) == [a.key])
+        #expect(Favorites(defaults: defaults).homeFolder?.id == id)
+        favorites.take([a], outOfFolder: id)
+        #expect(Favorites.home(favorites.items, folder: favorites.homeFolder).count == 2)
+        favorites.deleteFolder(id)
+        #expect(favorites.homeFolderID == nil)
+    }
+}
+
+/// The source's category says what a title is; a genre with 剧 in its name doesn't make it a series.
+@Test func favoriteTypesFromCategories() {
+    let cases: [(String, FavoriteType?)] = [
+        ("国产剧", .series), ("电视剧,剧情,爱情", .series), ("韓劇", .series), ("动作片", .movie), ("电影,动画", .movie), ("剧情片", .movie),
+        ("喜剧片", .movie), ("日韩动漫", .anime), ("剧场版", .movie), ("大陆综艺", .variety), ("纪录片", .documentary), ("短剧", .short),
+        ("剧情,喜剧", nil), ("2024,大陆,连续剧", .series), ("TV Series", .series), ("", nil), ("folder", nil),
+    ]
+    for (category, type) in cases { #expect(FavoriteType(category: category) == type, "\(category)") }
+    #expect(FavoriteType(category: nil) == nil)
+}
+
+/// By Type: the types in their own order, what isn't known last; types follow a subscription to its new address.
+@Test @MainActor func favoritesGroupByType() throws {
+    try withFavorites { favorites, defaults in
+        let a = show("1", "A"), b = show("2", "B"), c = show("3", "C")
+        for item in [a, b, c] { favorites.toggle(item) }
+        favorites.setTypes([a.watchScope!: .movie, c.watchScope!: .series, "gone": .anime])
+        #expect(favorites.types.count == 2)
+        let groups = FavoriteTypeGroup.make(favorites.items, types: favorites.types)
+        #expect(groups.map(\.type) == [.series, .movie, nil])
+        #expect(groups.map { $0.items.map(\.title) } == [["C"], ["A"], ["B"]])
+        #expect(Favorites(defaults: defaults).types == favorites.types)
+        favorites.moveOrigin(from: origin, to: URL(string: "https://two.example/a.json")!)
+        #expect(FavoriteTypeGroup.make(favorites.items, types: favorites.types).map(\.type) == [.series, .movie, nil])
+    }
+}
