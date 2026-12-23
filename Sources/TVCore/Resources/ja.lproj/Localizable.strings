@@ -942,6 +942,7 @@
 "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead. High and Standard ask every channel for 320 or 128 kbps lossy audio, which uses far less data." = "「ロスレス優先」は、ロスレス音声のあるチャンネルがないとき、最良の非可逆圧縮音声をその旨を表示して再生します。「ロスレスのみ」は再生しません。「高」と「標準」はすべてのチャンネルに 320 または 128 kbps の非可逆圧縮音声を要求し、通信量を大幅に抑えます。";
 "QQ Music" = "QQ Music";
 "NetEase Cloud Music" = "NetEase Cloud Music";
+"This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac." = "この Mac のサウンド出力が動作していません。システム設定の「サウンド」で別の出力を選ぶか、Mac を再起動してください。";
 "Playback stopped, and no other channel could continue it." = "再生が止まり、ほかのチャンネルでも続けられませんでした。";
 "The other channel has a different version. Choose a channel to continue." = "ほかのチャンネルは別バージョンです。続けるチャンネルを選んでください。";
 "Live" = "ライブ";

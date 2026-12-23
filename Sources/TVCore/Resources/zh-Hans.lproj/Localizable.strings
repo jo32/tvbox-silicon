@@ -942,6 +942,7 @@
 "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead. High and Standard ask every channel for 320 or 128 kbps lossy audio, which uses far less data." = "“无损优先”在没有渠道提供无损音频时，会播放最好的有损版本并加以标注；“仅无损”则停止播放。“高”和“标准”会让所有渠道提供 320 或 128 kbps 的有损音频，流量小得多。";
 "QQ Music" = "QQ 音乐";
 "NetEase Cloud Music" = "网易云音乐";
+"This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac." = "这台 Mac 的声音输出出了问题。请在“系统设置 › 声音”里换一个输出设备，或重新启动 Mac。";
 "Playback stopped, and no other channel could continue it." = "播放中断，其他渠道也无法继续播放。";
 "The other channel has a different version. Choose a channel to continue." = "其他渠道是另一个版本，请选择渠道继续。";
 "Live" = "现场";
