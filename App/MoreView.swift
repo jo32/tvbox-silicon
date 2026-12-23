@@ -251,6 +251,9 @@ struct MoreView: View {
     @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
     /// Tiles or one list of rows (#2849); remembered.
     @AppStorage(Self.layoutKey) private var layout = MoreLayout.tiles
+    // These two libraries notify about changes but are not Observable. Keep only their counts, not copies of the entries.
+    @State private var musicExtensionCount = 0
+    @State private var musicServerCount = 0
     /// Whether the Favorites page shows the movies starred on Discover, and so counts them (#6854).
     @StoredSetting("favorites.discoverMovies") private var showsDiscoverMovies = false
     static let layoutKey = "more.layout"
@@ -295,6 +298,16 @@ struct MoreView: View {
         // not the modifier), so this may not help a reporter on 26.1+.
         .musicPlayerInset()
         .screenTitle(L10n.text("More"))
+        .onAppear {
+            musicExtensionCount = MusicExtensionLibrary.shared.extensions.count
+            musicServerCount = MusicServerLibrary.shared.servers.count
+        }
+        .onReceive(NotificationCenter.default.publisher(for: MusicExtensionLibrary.changed)) { _ in
+            musicExtensionCount = MusicExtensionLibrary.shared.extensions.count
+        }
+        .onReceive(NotificationCenter.default.publisher(for: MusicServerLibrary.changed)) { _ in
+            musicServerCount = MusicServerLibrary.shared.servers.count
+        }
         #if !os(macOS)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -383,6 +396,10 @@ struct MoreView: View {
         switch section {
         case .messages: announcements.all.count
         case .sites: store.subscription.map { store.orderedSites($0).count }
+        case .music: musicSourceCount
+        // Count actual installed comic sources and loaded, deduplicated book sources, not the lists advertising them.
+        case .manga: MangaStore.shared.sources.count
+        case .novels: NovelStore.shared.sources.count
         case .history: store.visibleHistory.count
         // The starred Discover movies count too while they show on the Favorites page (#6854).
         case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
@@ -392,6 +409,17 @@ struct MoreView: View {
             DownloadLibrary.shared.items.count + MusicDownloadLibrary.shared.items.count + Self.cachedComics
         default: nil
         }
+    }
+
+    /// Same kinds as the Music section of Sources: configured providers, including those switched off,
+    /// not suggestions, local songs or folders. The active subscription supplies channels and marked spiders;
+    /// the other music libraries stay device-wide, as on their own pages.
+    private var musicSourceCount: Int {
+        // CloudMusic and MusicSpiders hold snapshots set by Store when the subscription or source marks change.
+        let _ = store.subscriptionRevision
+        let _ = store.sourceKindsRevision
+        return (CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensionCount
+            + MusicSpiders.shared.all.count + musicServerCount
     }
 
     private static var cachedComics: Int {
