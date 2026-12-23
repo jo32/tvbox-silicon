@@ -710,6 +710,7 @@ enum KubaiSymbols {
         "list.bullet.rectangle.fill": "k-scroll-blue",
         "lock": "k-lock-gray",
         "lock.fill": "k-lock-blue",
+        "lock.iphone": "k-lock-orange",
         "lock.open": "k-lock-open-green",
         "lock.rotation": "k-lock-orange",
         "macwindow": "k-app-window-blue",
@@ -2575,6 +2576,8 @@ private extension FormSettingsView {
             keywords: ["pip", "picture", "画中画", "小窗"])
         add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
             keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
+        add(.playbackRow("pauseOnLock"), title: L10n.text("Pause When Locked"), section: secPlayback,
+            keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
             keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
@@ -2866,6 +2869,7 @@ struct PlaybackSettingsView: View {
     #endif
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
+    @StoredSetting(LockPause.key) private var pausesOnLock = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
@@ -3151,6 +3155,16 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.backgroundSound")
                 .settingsAnchor(.playbackRow("backgroundSound"))
+                #if os(iOS)
+                // Locking pauses even when the sound or the window would carry on (#8520). Off unless turned on.
+                Toggle(isOn: $pausesOnLock) {
+                    FormLabel(symbol: "lock.iphone", tint: .orange, title: L10n.text("Pause When Locked"),
+                              subtitle: LockPause.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.pauseOnLock")
+                .settingsAnchor(.playbackRow("pauseOnLock"))
+                #endif
                 Toggle(isOn: $keepsControlsVisible) {
                     FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
                 }

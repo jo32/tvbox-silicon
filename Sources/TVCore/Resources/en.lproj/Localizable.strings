@@ -2630,6 +2630,7 @@
 "Tap Turn Direction" = "Tap Turn Direction";
 "Press and Hold to Read Aloud" = "Press and Hold to Read Aloud";
 "Left-Handed" = "Left-Handed";
+"Both Sides Next" = "Both Sides Next";
 "Background Image" = "Background Image";
 "Custom Font" = "Custom Font";
 "Choose Font…" = "Choose Font…";
@@ -4876,3 +4877,5 @@
 "Rename Server" = "Rename Server";
 "Copy Address" = "Copy Address";
 "Leave the name empty to show the server's address again." = "Leave the name empty to show the server's address again.";
+"Pause When Locked" = "Pause When Locked";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";

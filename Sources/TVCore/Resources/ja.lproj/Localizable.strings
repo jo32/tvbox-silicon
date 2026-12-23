@@ -2627,6 +2627,7 @@
 "Tap Turn Direction" = "タップ方向";
 "Press and Hold to Read Aloud" = "長押しで読み上げ";
 "Left-Handed" = "左利き";
+"Both Sides Next" = "両側で次へ";
 "Background Image" = "背景画像";
 "Custom Font" = "カスタムフォント";
 "Choose Font…" = "フォントを選択…";
@@ -4876,3 +4877,5 @@
 "Rename Server" = "サーバー名を変更";
 "Copy Address" = "アドレスをコピー";
 "Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";
+"Pause When Locked" = "ロック時に一時停止";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
