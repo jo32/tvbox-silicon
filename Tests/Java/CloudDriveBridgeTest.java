@@ -106,6 +106,7 @@ public class CloudDriveBridgeTest {
         ftyFamilyCredentials();
         proxyAddressMethodsUseHost();
         suspendedListenerRecovers();
+        foregroundRecoversListeners();
         directMediaRevealsTheCdnRequest();
         connectionDownloadsRevealTheCdnRequest();
         proxyAnswersForLivePlaylists();
@@ -267,6 +268,29 @@ public class CloudDriveBridgeTest {
             bridge.close();
             try { bridge.ensureAvailable(); throw new AssertionError("Closed source was resurrected"); }
             catch (IOException expected) { }
+        }
+    }
+    static void foregroundRecoversListeners() throws Exception {
+        try (var bridge = new CloudDriveBridge(Files.createTempDirectory("cloud-foreground-test"))) {
+            bridge.setProxy(params -> new Object[]{200, "video/mp4", new ByteArrayInputStream("video".getBytes()), Map.of("Content-Length", "5")});
+            String address = CloudDriveBridge.getUrl();
+            int standard = CloudDriveBridge.standardPort();
+            check(standard > 0, "Standard proxy port did not start");
+            check(connection(address).getResponseCode() == 200, "Initial listener did not start");
+            var field = CloudDriveBridge.class.getDeclaredField("server"); field.setAccessible(true);
+            var original = (com.sun.net.httpserver.HttpServer)field.get(bridge);
+            original.stop(0);
+            var standardField = CloudDriveBridge.class.getDeclaredField("standard"); standardField.setAccessible(true);
+            ((com.sun.net.httpserver.HttpServer)standardField.get(null)).stop(0);
+            var session = new tvbox.runtime.PluginSession(new com.github.catvod.crawler.Spider() {}, null, bridge);
+            session.recoverListeners();
+            check(field.get(bridge) != original, "Foreground recovery kept the dead listener");
+            check(new String(connection(address).getInputStream().readAllBytes()).equals("video"), "Foreground recovery did not serve bytes");
+            check(CloudDriveBridge.standardPort() > 0, "Standard proxy port was not restored");
+            check(connection("http://127.0.0.1:" + CloudDriveBridge.standardPort() + "/proxy?do=ck").getResponseCode() == 200, "Standard proxy did not answer after recovery");
+            var healthy = field.get(bridge);
+            session.recoverListeners();
+            check(field.get(bridge) == healthy, "Healthy listener was restarted");
         }
     }
     static void proxyAddressMethodsUseHost() throws Exception {
