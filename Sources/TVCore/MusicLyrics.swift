@@ -202,6 +202,8 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
                 end = whole.upperBound
             }
             let text = String(line[end...]).trimmingCharacters(in: .whitespaces)
+            // NetEase's credits come as JSON lines in the sheet; a song with nothing else showed them as its lyrics (#8804).
+            if text.hasPrefix(#"{"t":"#), text.contains(#""c":["#) { continue }
             if times.isEmpty { plain.append(text) } else { timed += times.map { (time: $0, text: text) } }
         }
         return (timed, plain, offset)
