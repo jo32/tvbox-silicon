@@ -8,7 +8,7 @@ public enum MusicMatching {
         (.live, ["live", "现场", "現場", "演唱会", "演唱會", "ライブ"]),
         (.instrumental, ["伴奏", "伴唱", "instrumental", "纯音乐", "純音樂", "karaoke", "カラオケ", "off vocal", "off-vocal", "inst.", "inst", "backing track"]),
         (.remix, ["remix", "dj", "mix", "加速", "减速", "減速", "降调", "升调", "sped up", "slowed", "0.8x", "0.9x", "1.1x", "1.2x"]),
-        (.cover, ["翻唱", "cover", "女声版", "男声版", "女生版", "男生版", "女聲版", "男聲版", "翻自", "原唱"]),
+        (.cover, ["翻唱", "cover", "女声版", "男声版", "女生版", "男生版", "女聲版", "男聲版", "翻自"]),
         (.rerecorded, ["taylor's version", "taylor’s version", "重录", "重錄", "re-recorded", "rerecorded"]),
         (.acoustic, ["acoustic", "不插电", "不插電", "unplugged", "钢琴版", "鋼琴版", "吉他版", "piano version"]),
         (.demo, ["demo", "小样", "小樣"]),
