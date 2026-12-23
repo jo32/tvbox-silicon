@@ -970,22 +970,20 @@ struct NovelDownloadSheet: View {
     @State private var downloading = false
 
     @MainActor private var candidates: [NovelChapter] { model.displayChapters.filter { !$0.isVolume } }
+    /// The chapters Select All can tick: the candidates not already on disk.
+    @MainActor private var selectable: Set<Int> { Set(candidates.map(\.index)).subtracting(offline) }
+    /// Whether every selectable chapter is ticked: the one button then offers Deselect All (#4247).
+    @MainActor private var allSelected: Bool { !selectable.isEmpty && selected.isSuperset(of: selectable) }
 
     var body: some View {
         VStack(spacing: 0) {
+            // Cancel at the top left, as the issue asked; the title stays centred over the sheet.
             HStack {
-                Text(L10n.text("Select Chapters to Download")).font(.headline)
+                Button(L10n.text("Cancel"), action: close)
                 Spacer(minLength: 8)
-                Button(L10n.text("Done"), action: close)
             }
+            .overlay { Text(L10n.text("Select Chapters to Download")).font(.headline) }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            HStack(spacing: 16) {
-                Button(L10n.text("Select All")) { selected = Set(candidates.map(\.index)).subtracting(offline) }
-                Button(L10n.text("Deselect All")) { selected = [] }
-                Spacer(minLength: 8)
-                Text(L10n.text("Offline: %lld", offline.count)).font(.caption).opacity(0.6)
-            }
-            .padding(.horizontal, 16).padding(.bottom, 8)
             Divider()
             List(candidates) { chapter in
                 row(chapter)
@@ -995,9 +993,16 @@ struct NovelDownloadSheet: View {
             }
             .listStyle(.plain)
             Divider()
-            HStack {
-                Button(L10n.text("Cancel"), action: close)
-                Spacer(minLength: 16)
+            HStack(spacing: 12) {
+                // One button toggles between Select All and Deselect All (#4247): the rows tick chapters too,
+                // so two buttons for the same choice took room without adding anything.
+                Button(L10n.text(allSelected ? "Deselect All" : "Select All")) {
+                    selected = allSelected ? [] : selectable
+                }
+                .disabled(selectable.isEmpty)
+                .accessibilityIdentifier("novel.download.selectAll")
+                Spacer(minLength: 8)
+                Text(L10n.text("Offline: %lld", offline.count)).font(.caption).opacity(0.6)
                 Button { download() } label: {
                     if downloading {
                         ProgressView().appControlSize(.small).tint(Brand.onAccent)
