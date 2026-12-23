@@ -1445,15 +1445,14 @@ private struct FavoriteEpisodeCard: View {
 
 /// A saved cloud file, using the same panel as a channel card and the file row's label.
 private struct FavoriteCloudRow: View {
-    @Environment(Store.self) private var store
     let file: FavoriteCloudFile
 
     var body: some View {
-        let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
+        let cloud = file.cloudFile
         let driveName = CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey
         HStack(spacing: 10) {
-            Button { store.play(file) } label: {
-                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName, subtitle: driveName)
+            FavoriteCloudOpener(file: file) {
+                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName, subtitle: driveName, chevron: cloud.isFolder)
             }
             .glassRow()
             .favoriteMenu(.cloud(file), name: file.fileName)

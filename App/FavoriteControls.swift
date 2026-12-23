@@ -55,6 +55,31 @@ struct FavoriteMenuButton: View {
     }
 }
 
+/// A cloud favorite opens a directory as a directory, or plays a saved file as before.
+struct FavoriteCloudOpener<Label: View>: View {
+    @Environment(Store.self) private var store
+    @Environment(\.stripDrag) private var drag
+    let file: FavoriteCloudFile
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        if file.isFolder == true, let drive = CloudFiles.drive(key: file.driveKey) {
+            RouteLink {
+                CloudFolderView(drive: drive, folder: file.fileID, name: file.fileName, parentTitle: file.folderName)
+            } label: { label() }
+        } else {
+            Button {
+                guard drag?.active != true else { return }
+                if file.isFolder == true {
+                    store.error = L10n.text("This file's drive is no longer in Cloud Files.")
+                } else {
+                    store.play(file)
+                }
+            } label: { label() }
+        }
+    }
+}
+
 /// The player's own Like (#6428): the same item the history row saves, so a title can be kept without leaving playback.
 /// A live channel or a plain link has no history context, so no favorite to offer.
 struct PlayerFavoriteButton: View {
@@ -452,7 +477,7 @@ extension Store {
         switch item {
         case .video(let video): catalogClient(for: video) != nil
         case .episode(let episode): catalogClient(for: episode.video) != nil
-        case .cloud(let file): CloudFiles.drive(key: file.driveKey) != nil
+        case .cloud(let file): file.isFolder != true && CloudFiles.drive(key: file.driveKey) != nil
         case .live, .music: false
         }
     }
@@ -468,7 +493,8 @@ extension Store {
     func playPlaylistEntry(_ item: FavoriteItem) {
         switch item {
         case .episode(let episode): play(episode)
-        case .cloud(let file): play(file)
+        case .cloud(let file):
+            if file.isFolder != true { play(file) }
         case .video(let video): playTitle(video)
         case .live, .music: break
         }
