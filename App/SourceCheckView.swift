@@ -71,6 +71,11 @@ extension Store {
 struct SourceCheckView: View {
     @Environment(Store.self) private var store
     @State private var confirmsHiding = false
+    #if os(tvOS)
+    @FocusState private var focusedSite: Site.ID?
+    /// Only an explicit Hide requests a focus move. The check and normal browsing must not steal focus.
+    @State private var focusAfterHide = false
+    #endif
     /// The deadline the next check gives each source (#5793). A check under way keeps the one it started with.
     @StoredSetting(SourceCheckDeadline.key) private var deadline = SourceCheckDeadline.normal.rawValue
 
@@ -81,7 +86,7 @@ struct SourceCheckView: View {
         // A source hidden here sinks below the ones still needing a decision, so hiding has a visible effect and a
         // long list keeps the actionable sources at the top instead of leaving greyed-out rows mixed in (#5745).
         let ordered = shown + failing.filter { isHidden($0) }
-        page(check: check, failing: ordered, shown: shown)
+        resultsPage(check: check, failing: ordered, shown: shown)
             .confirmationDialog(L10n.text("Hide %lld Sources?", shown.count), isPresented: $confirmsHiding, titleVisibility: .visible) {
                 Button(L10n.text("Hide These")) { setHidden(shown, true) }
                 Button(L10n.text("Cancel"), role: .cancel) {}
@@ -101,6 +106,27 @@ struct SourceCheckView: View {
                 store.recheckFailingSources()
             }
             #endif
+    }
+
+    /// The row that was hidden moves to the bottom immediately. Keep the next actionable decision on screen
+    /// instead of following that row down the hidden tail (#8430).
+    @ViewBuilder
+    private func resultsPage(check: SourceCheck, failing: [Site], shown: [Site]) -> some View {
+        #if os(tvOS)
+        ScrollViewReader { proxy in
+            page(check: check, failing: failing, shown: shown)
+                .onChange(of: shown.map(\.id)) { _, _ in
+                    guard focusAfterHide else { return }
+                    focusAfterHide = false
+                    // If everything is hidden or still being asked, leave the remaining controls reachable.
+                    guard let next = shown.first(where: { !check.isAsking($0) }) else { return }
+                    proxy.scrollTo(next.id, anchor: .top)
+                    focusedSite = next.id
+                }
+        }
+        #else
+        page(check: check, failing: failing, shown: shown)
+        #endif
     }
 
     @ViewBuilder
@@ -128,12 +154,18 @@ struct SourceCheckView: View {
                         .accessibilityIdentifier("sourceCheck.hideAll")
                     ForEach(failing) { site in
                         let asking = check.isAsking(site)
-                        Button { setHidden([site], !isHidden(site)) } label: {
+                        Button {
+                            let hidden = isHidden(site)
+                            if !hidden, store.subscription != nil { focusAfterHide = true }
+                            setHidden([site], !hidden)
+                        } label: {
                             TVSettingsRowLabel(title: site.name, detail: asking ? L10n.text("Checking…") : reason(site),
                                                value: asking ? nil : L10n.text(isHidden(site) ? "Hidden" : "Hide"), busy: asking)
                         }
                         .glassRow()
                         .disabled(asking)
+                        .focused($focusedSite, equals: site.id)
+                        .id(site.id)
                     }
                 }
             }
