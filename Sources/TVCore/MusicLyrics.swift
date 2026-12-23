@@ -103,6 +103,9 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         let (timed, plain, offset) = lines(of: lrc)
         if timed.isEmpty {
             let text = plain.filter { !$0.isEmpty }
+            // A catalog that answers with JSON credit records instead of a lyric sheet has no words to show;
+            // the raw JSON must never surface as unsynced lyrics (#8804).
+            guard !Self.isJSONPayload(text) else { return nil }
             return text.isEmpty || isPlaceholderOnly(text) ? nil
                 : MusicLyrics(lines: text.map { MusicLyricLine(time: 0, text: $0) }, synced: false, platform: platform)
         }
@@ -176,6 +179,19 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         String(text.unicodeScalars.filter {
             !CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters).contains($0)
         })
+    }
+
+    /// A JSON document or a run of JSON credit records, as some catalogs send for songs with no lyrics.
+    private static func isJSONPayload(_ lines: [String]) -> Bool {
+        guard let first = lines.first?.trimmingCharacters(in: .whitespaces),
+              first.hasPrefix("{") || first.hasPrefix("[") else { return false }
+        let joined = lines.joined(separator: "\n")
+        if (try? JSONSerialization.jsonObject(with: Data(joined.utf8))) != nil { return true }
+        return lines.allSatisfy { row in
+            let trimmed = row.trimmingCharacters(in: .whitespaces)
+            return (trimmed.hasPrefix("{") || trimmed.hasPrefix("[")) &&
+                (try? JSONSerialization.jsonObject(with: Data(trimmed.utf8))) != nil
+        }
     }
 
     private static func lines(of lrc: String) -> (timed: [(time: Double, text: String)], plain: [String], offset: Double) {
@@ -396,12 +412,31 @@ extension MusicTrack {
     /// player says Instrumental rather than No Lyrics. Words in a title outside its version brackets prove nothing.
     public var isInstrumental: Bool { tags.contains(.instrumental) || language == .instrumental }
 
-    /// A spider may list only the title and artist. Use the stream length to identify the recording (#6744).
+    /// A song only a spider source or a music extension lists: no catalog has it, so its lyrics and cover
+    /// are found by matching it against the catalogs by title and artist (#8358, #8048).
+    public var needsCatalogMatch: Bool { ids[.spider] != nil || ids[.ext] != nil }
+
+    /// A spider or a music extension may list only the title and artist. Use the stream length to identify
+    /// the recording (#6744).
     public func forCatalogMatch(playbackDuration: Double?) -> MusicTrack {
-        guard ids[.spider] != nil, duration == nil, let playbackDuration,
+        guard needsCatalogMatch, duration == nil, let playbackDuration,
               playbackDuration.isFinite, playbackDuration > 0 else { return self }
         var copy = self
         copy.duration = playbackDuration
+        return copy
+    }
+
+    /// This song with what a catalog match adds, for the queue and Liked Songs. An extension song keeps
+    /// only its own ID and takes just the cover, length and album: catalog IDs written back would put the
+    /// catalogs' channels ahead of the extension's own (`MusicResolver.candidates`), so the song the
+    /// listener opened from the extension would stop playing from it. Other songs take the fuller copy
+    /// as before, catalogs and all (#3865).
+    public func widenedByCatalogMatch(_ wider: MusicTrack) -> MusicTrack {
+        guard ids[.ext] != nil else { return wider }
+        var copy = self
+        copy.artwork = artwork ?? wider.artwork
+        copy.duration = duration ?? wider.duration
+        copy.album = album ?? wider.album
         return copy
     }
 }

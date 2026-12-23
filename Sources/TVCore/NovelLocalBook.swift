@@ -228,18 +228,59 @@ public enum NovelLocalBook {
     static let chapterLength = 40_000
 
     /// A chapter of a book without chapter lines is the whole file: laying it out froze the reader (#8735). Such a
-    /// chapter is cut between paragraphs, its parts numbered.
+    /// chapter is cut between paragraphs, its parts numbered. The same goes for an EPUB whose one XHTML file is
+    /// the whole book, and for a single paragraph longer than a chapter on its own — no newlines, or one huge
+    /// `<p>` — which is cut inside itself, at a sentence end where one is near.
     static func split(_ chapter: Chapter) -> [Chapter] {
+        let paragraphs = chapter.paragraphs.flatMap { paragraph in
+            paragraph.utf16.count > chapterLength && !NovelContent.isImageMarker(paragraph)
+                ? cut(paragraph) : [paragraph]
+        }
         var parts: [[String]] = [[]], length = 0
-        for paragraph in chapter.paragraphs {
+        for paragraph in paragraphs {
             let count = paragraph.utf16.count
             if length > 0, length + count > chapterLength { parts.append([]); length = 0 }
             parts[parts.count - 1].append(paragraph); length += count
         }
         guard parts.count > 1 else { return [chapter] }
+        // Illustrations follow their marker paragraphs into whichever part they landed in.
+        var images = chapter.images[...]
         return parts.enumerated().map { index, paragraphs in
-            Chapter(title: index == 0 ? chapter.title : "\(chapter.title) (\(index + 1))", paragraphs: paragraphs)
+            let markers = paragraphs.count(where: NovelContent.isImageMarker)
+            let partImages = Array(images.prefix(markers))
+            images = images.dropFirst(partImages.count)
+            return Chapter(title: index == 0 ? chapter.title : "\(chapter.title) (\(index + 1))",
+                           paragraphs: paragraphs, images: partImages)
         }
+    }
+
+    /// One paragraph longer than a chapter, cut into chapter-sized pieces: at the last sentence end
+    /// in the second half of a piece where there is one, else at the limit itself. No piece is over
+    /// `chapterLength` UTF-16 units, and no character is split.
+    static func cut(_ paragraph: String) -> [String] {
+        let enders: Set<Character> = ["。", "！", "？", ".", "!", "?", "…"]
+        var pieces: [String] = []
+        var rest = paragraph[...]
+        while rest.utf16.count > chapterLength {
+            var length = 0
+            var limit = rest.startIndex
+            var sentence: String.Index?
+            var index = rest.startIndex
+            while index < rest.endIndex {
+                let next = rest.index(after: index)
+                let count = String(rest[index]).utf16.count
+                if length + count > chapterLength { break }
+                length += count
+                limit = next
+                if length >= chapterLength / 2, enders.contains(rest[index]) { sentence = next }
+                index = next
+            }
+            let at = sentence ?? limit
+            pieces.append(String(rest[..<at]).trimmingCharacters(in: .whitespaces))
+            rest = rest[at...].drop(while: { $0 == " " || $0 == "\t" })
+        }
+        if !rest.isEmpty { pieces.append(String(rest)) }
+        return pieces
     }
 
     static let metadataPrefixes = ["书名：", "书名:", "作者：", "作者:"]
@@ -402,6 +443,8 @@ public enum NovelLocalBook {
             images.append(contentsOf: result.images)
         }
         guard !chapters.isEmpty else { throw Failure.noText }
+        // One XHTML file can be the whole book: cut an over-long chapter as a TXT one is (#8735).
+        chapters = chapters.flatMap(split)
         if title.isEmpty { title = name }
         var parsed = ParsedBook(format: .epub, title: title, author: author, chapters: chapters,
                                 images: images, language: language, identifier: identifier)
