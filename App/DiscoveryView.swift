@@ -1104,7 +1104,8 @@ struct GlobalSearchView: View {
                 if card.posters.count > 1 {
                     SearchWorkSourcesView(card: card, config: config, owners: ownersCache.owners(store)).onAppear { rememberQuery() }
                 } else {
-                    CatalogDestination(video: card.best.video, client: CatalogClient(site: card.best.site, origin: config.origin, jarURL: config.spiderURL))
+                    CatalogDestination(video: card.best.video, client: CatalogClient(site: card.best.site, origin: config.origin, jarURL: config.spiderURL),
+                                       offersSearchFollow: true)
                         .onAppear { rememberQuery() }
                 }
             } label: {
