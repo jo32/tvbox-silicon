@@ -374,6 +374,7 @@ struct MoreView: View {
         switch section {
         case .settings: !updates.available.isEmpty
         case .messages: !announcements.unread.isEmpty
+        case .festival: Festivals.shared.isNew
         default: false
         }
     }
@@ -520,12 +521,13 @@ struct TabBarEditorPage: View {
             if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
                 initial.more.append(.festival)
             }
-            let wasInMore = initial.more.contains(.festival)
+            let place = initial.bar.firstIndex(of: .festival)
             return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
-                if let index = tabs.bar.firstIndex(of: .festival) {
-                    Festivals.shared.placement = index == 0 ? .first : .last
-                } else if tabs.more.contains(.festival), !wasInMore {
-                    Festivals.shared.placement = .more
+                // Only a tab that was moved: other drags leave a new holiday's tab to go to More by itself.
+                let index = tabs.bar.firstIndex(of: .festival)
+                if index != place {
+                    if let index { Festivals.shared.placement = index == 0 ? .first : .last }
+                    else if tabs.more.contains(.festival) { Festivals.shared.placement = .more }
                 }
                 // A bar left shorter than this screen's places stays that short (#3488).
                 var tabs = tabs
@@ -533,10 +535,13 @@ struct TabBarEditorPage: View {
                 storedTabs = tabs.stored
             })
         } else {
+            let sidebar = Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
             return AnyView(TabBarEditor(
-                sidebar: Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+                sidebar: sidebar
             ) { tabs in
-                if let index = (tabs.bar + tabs.more).firstIndex(of: .festival) { Festivals.shared.placement = index == 0 ? .first : .last }
+                if let index = (tabs.bar + tabs.more).firstIndex(of: .festival), index != sidebar.firstIndex(of: .festival) {
+                    Festivals.shared.placement = index == 0 ? .first : .last
+                }
                 storedTabs = tabs.stored
             })
         }
