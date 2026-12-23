@@ -3754,6 +3754,10 @@ struct VideoDetailView: View {
     @State private var showsAllEpisodes = false
     /// The page of a long series the All sheet shows (#1464); nil for the one with the episode being watched.
     @State private var episodePage: Int?
+    /// This title's detail page can show full episode names as a vertical list (#2942). The separate player's
+    /// episode picker and All sheet keep their own layouts.
+    @StoredSetting("detail.episodesList", store: Profiles.shared.currentDefaults) private var showsDetailEpisodeList = false
+    @State private var detailEpisodePage: Int?
     #endif
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -3907,6 +3911,9 @@ struct VideoDetailView: View {
         Group { if let embed { embedded(embed) } else { fullPage } }
             .environment(\.ratingLinkContext, ratingLinkContext)
             .modifier(FavoriteTypeKeeper(item: videoFavorite(), category: currentVideo().category, details: tmdb.details))
+            #if !os(tvOS)
+            .onChange(of: activeFlag) { _, _ in detailEpisodePage = nil }
+            #endif
     }
 
     private var fullPage: some View {
@@ -4928,7 +4935,11 @@ struct VideoDetailView: View {
                         #else
                         Text(L10n.text("Episodes")).font(.headline)
                         Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-                        if items.count > 1 { episodeOrderButton; if offersEpisodeCovers(items) { episodeCoverButton } }
+                        if items.count > 1 {
+                            episodeOrderButton
+                            detailEpisodeListButton
+                            if !showsDetailEpisodeList, offersEpisodeCovers(items) { episodeCoverButton }
+                        }
                         #endif
                         if SeasonsButton.offered(for: video, episodes: items.count, site: client.site) {
                             SeasonsButton(video: video, client: client, play: playSeasonEpisode)
@@ -4939,6 +4950,9 @@ struct VideoDetailView: View {
                         }
                     }
                     flagPicker
+                    #if !os(tvOS)
+                    if showsDetailEpisodeList { detailListPageTabs(items) }
+                    #endif
                     episodeList(items)
                 }
             }
@@ -4991,6 +5005,46 @@ struct VideoDetailView: View {
         .accessibilityIdentifier("episodes.reverse")
     }
 
+    /// A layout switch at the detail page's heading, not the player's own episode selector.
+    private var detailEpisodeListButton: some View {
+        Button {
+            showsDetailEpisodeList.toggle()
+            detailEpisodePage = nil
+        } label: {
+            Image(systemName: showsDetailEpisodeList ? "square.grid.2x2" : "list.bullet")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(showsDetailEpisodeList ? Brand.accent : Color.secondary)
+                .frame(minWidth: 32, minHeight: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L10n.text(showsDetailEpisodeList ? "Grid View" : "List View"))
+        .accessibilityLabel(L10n.text(showsDetailEpisodeList ? "Grid View" : "List View"))
+        .accessibilityAddTraits(showsDetailEpisodeList ? .isSelected : [])
+        .accessibilityIdentifier("detail.episodes.list")
+    }
+
+    /// Very long series retain the same page sizes and reverse-order page tabs as the All sheet,
+    /// but choosing a page here does not alter that sheet's selection.
+    private func detailListPage(_ items: [Episode], pages: [Range<Int>]) -> Int {
+        let current = currentEpisodeID.flatMap { id in items.firstIndex { $0.id == id } }
+        return min(detailEpisodePage ?? EpisodePages.page(holding: current, in: pages), max(0, pages.count - 1))
+    }
+
+    private func detailListItems(_ items: [Episode]) -> [Episode] {
+        let pages = EpisodePages.pages(count: items.count)
+        guard !pages.isEmpty else { return items }
+        return Array(items[pages[detailListPage(items, pages: pages)]])
+    }
+
+    @ViewBuilder private func detailListPageTabs(_ items: [Episode]) -> some View {
+        let pages = EpisodePages.pages(count: items.count)
+        if !pages.isEmpty {
+            EpisodePageTabs(pages: pages, selection: detailListPage(items, pages: pages), reversed: reversesEpisodes) {
+                detailEpisodePage = $0
+            }
+        }
+    }
+
     /// The small button beside 倒序 that turns the episode lists into picture tiles (选集封面), for a source
     /// TMDB has no stills for: its own cover on every tile, the episode's number over it.
     /// Not while TMDB's own pictures are the tiles, or may still come: it would change nothing.
@@ -5038,8 +5092,15 @@ struct VideoDetailView: View {
         // without pictures the small chips read better than empty tiles. While TMDB is still looking, tiles with the
         // episode numbers, so its stills fade into the same tiles instead of chips turning into tiles.
         let stills = tmdb.episodes(items)
-        let showsStills = items.count > 1 && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending && items.count <= 60))
-        let columns = showsStills ? [GridItem(.adaptive(minimum: TMDBMetrics.episodeTile), spacing: TMDBMetrics.spacing, alignment: .top)]
+        #if os(tvOS)
+        let list = false
+        let displayed = items
+        #else
+        let list = showsDetailEpisodeList && items.count > 1
+        let displayed = list ? detailListItems(items) : items
+        #endif
+        let showsStills = !list && items.count > 1 && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending && items.count <= 60))
+        let columns = list ? [GridItem(.flexible())] : showsStills ? [GridItem(.adaptive(minimum: TMDBMetrics.episodeTile), spacing: TMDBMetrics.spacing, alignment: .top)]
             : longNames ? rowColumns : [GridItem(.adaptive(minimum: episodeMin), spacing: 8)]
         // The episode playing, else the one watched last, so it reads as the current one in the grid (#2572).
         // As in watchedFlag: watchChannel only exists off tvOS, and only iOS reads it here.
@@ -5049,11 +5110,20 @@ struct VideoDetailView: View {
         let currentID = watchHistory?.context.episode(in: items)?.id
         #endif
         let marks = watchMarks(items)
-        return LazyVGrid(columns: columns, spacing: showsStills ? TMDBMetrics.spacing : longNames ? 4 : 8) {
-            ForEach(shownOrder(items)) { episode in
+        return LazyVGrid(columns: columns, spacing: list ? 8 : showsStills ? TMDBMetrics.spacing : longNames ? 4 : 8) {
+            ForEach(shownOrder(displayed)) { episode in
                 let saved = download(episode)
                 Group {
-                    if showsStills {
+                    if list {
+                        Button { startRequest { await play(episode) } } label: {
+                            FullEpisodeListLabel(name: episode.name, detail: episodeDetails[episode.id],
+                                                 current: episode.id == currentID, loading: loadingEpisode == episode.id,
+                                                 download: saved, watch: marks.state(episode.id))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(episode.name)
+                        .accessibilityAddTraits(episode.id == currentID ? .isSelected : [])
+                    } else if showsStills {
                         Button { startRequest { await play(episode) } } label: {
                             TMDBEpisodeTile(name: episodeTitle(episode), info: stills[episode.id], detail: episodeDetails[episode.id],
                                             current: episode.id == currentID, loading: loadingEpisode == episode.id, width: nil,
@@ -5713,12 +5783,15 @@ extension VideoDetailView {
                             // the screen's edge. The source and season then sit on a line of their own under the heading.
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    episodesHeading(items)
+                                    episodesHeading(items, layoutButton: false)
                                     Spacer(minLength: 8)
                                     if all { allEpisodesButton }
                                     if embed != nil { embeddedCacheButton }
                                 }
-                                HStack(spacing: 8) { episodesSourceControls(items) }
+                                HStack(spacing: 8) {
+                                    episodesSourceControls(items)
+                                    if items.count > 1 { detailEpisodeListButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
+                                }
                             }
                         }
                         if embed != nil { embeddedSource }
@@ -5736,19 +5809,32 @@ extension VideoDetailView {
                         }
                     }
                     watchLines
-                    if items.count > 1 || embed != nil { episodeRow(items, tile: tile, stills: stills) }
+                    if items.count > 1 || embed != nil {
+                        if showsDetailEpisodeList && items.count > 1 {
+                            detailListPageTabs(items)
+                            let marks = watchMarks(items)
+                            LazyVStack(alignment: .leading, spacing: 8) {
+                                ForEach(shownOrder(detailListItems(items))) {
+                                    watchEpisodeCard($0, tile: nil, fill: true, list: true, watch: marks.state($0.id))
+                                }
+                            }
+                        } else {
+                            episodeRow(items, tile: tile, stills: stills)
+                        }
+                    }
                 }
             }
         }
     }
 
     /// 选集, the count and the order: kept on one line when the source or line name is long (#1260).
-    @ViewBuilder private func episodesHeading(_ items: [Episode]) -> some View {
+    @ViewBuilder private func episodesHeading(_ items: [Episode], layoutButton: Bool = true) -> some View {
         Text(L10n.text("Episodes")).font(episodesFont).lineLimit(1).layoutPriority(1)
         Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
         if items.count > 1 {
             episodeOrderButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle())
-            if offersEpisodeCovers(items) { episodeCoverButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
+            if layoutButton { detailEpisodeListButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
+            if !showsDetailEpisodeList, offersEpisodeCovers(items) { episodeCoverButton.glassOrFill(.regular.interactive(), Color.clear, in: Circle()) }
         }
     }
 
@@ -5949,7 +6035,7 @@ extension VideoDetailView {
 
     /// `card`: the expanded picker's picture card (`EpisodePickerCard`, iPhone and iPad, #6279).
     private func watchEpisodeCard(_ episode: Episode, tile: CGFloat?, fill: Bool = false, info: TMDBMatch.EpisodeInfo? = nil,
-                                  card: Bool = false, watch: EpisodeWatchState = .unwatched, chosen: (() -> Void)? = nil) -> some View {
+                                  card: Bool = false, list: Bool = false, watch: EpisodeWatchState = .unwatched, chosen: (() -> Void)? = nil) -> some View {
         let compact = tile != nil
         let current = episode.id == currentEpisodeID
         let saved = download(episode)
@@ -5962,7 +6048,10 @@ extension VideoDetailView {
             guard !(current && playingHere != nil) else { return }
             startRequest { await play(episode) }
         } label: {
-            if card {
+            if list {
+                FullEpisodeListLabel(name: episode.name, detail: detail, current: current, loading: loadingEpisode == episode.id,
+                                     download: saved, watch: watch)
+            } else if card {
                 EpisodePickerCard(name: episodeTitle(episode), source: episode.name, label: episodeLabels[episode.id], info: info, detail: detail, current: current, loading: loadingEpisode == episode.id,
                                   downloaded: saved?.status == .completed, watch: watch, backdrops: tmdb.episodeBackdrops,
                                   poster: pickerPoster.poster, posterHeaders: pickerPoster.posterHeaders)
@@ -6014,7 +6103,7 @@ extension VideoDetailView {
         .contextMenu {
             // The full name: the card shows a short label, or cuts a long name to one line, and in the All sheet too,
             // so a long drive filename had no place it could be read whole (#1721, #2907).
-            if episodeLabels[episode.id] != nil || !compact { Text(episode.name) }
+            if list || episodeLabels[episode.id] != nil || !compact { Text(episode.name) }
             WatchedMenuButtons(context: historyContext(episode), lastEpisode: isLastEpisode(episode))
             chooseQualityButton(episode)
             if saved == nil || saved?.status == .failed {
@@ -6733,6 +6822,42 @@ enum CloudDrive {
     static func preferredFlag(_ flags: [String]) -> String? {
         let accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         return flags.first { canAutoPlay($0, accounts: accounts) }
+    }
+}
+
+/// A full-width episode row for the optional list views. The source's actual name wraps rather than
+/// substituting the compact label; file metadata and watched/download state stay visible.
+struct FullEpisodeListLabel: View {
+    let name: String
+    let detail: EpisodeFileInfo.Detail?
+    let current: Bool
+    let loading: Bool
+    let download: DownloadItem?
+    let watch: EpisodeWatchState
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: name).font(.subheadline.weight(current || loading ? .semibold : .regular))
+                .multilineTextAlignment(.leading)
+                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                .opacity(watch.isWatched && !current ? 0.6 : 1)
+            HStack(spacing: 8) {
+                if loading { ProgressView().appControlSize(.small) }
+                else if watch.isWatched { WatchedCheck() }
+                if let detail { EpisodeFileDetail(detail: detail) }
+                if let download { DownloadState(item: download) }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .overlay(alignment: .bottom) {
+            if let progress = watch.progress {
+                EpisodeProgressLine(progress: progress).padding(.horizontal, 12).padding(.bottom, 3)
+            }
+        }
+        .background(Color.primary.opacity(current || loading ? 0.12 : 0.04), in: shape)
+        .contentShape(shape)
     }
 }
 
