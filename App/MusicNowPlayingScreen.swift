@@ -165,6 +165,8 @@ struct MusicNowPlayingScreen: View {
         }
         .overlay { artwork(music).opacity(lyricsAlone ? 0 : 1) }
         // Any touch on the page wakes the faded controls, the buttons under it still taking theirs.
+        // The whole page is the tap area, blank ground included, not only the lines and buttons.
+        .contentShape(.rect)
         .simultaneousGesture(TapGesture().onEnded { wakeLyrics() })
         .onChange(of: panel) { _, _ in wakeLyrics() }
         .onChange(of: music.isPlaying) { _, _ in wakeLyrics() }
@@ -266,7 +268,9 @@ struct MusicNowPlayingScreen: View {
             case .lyrics:
                 // The timing over the lines only when asked for in the menu (#3995): a tap on the lines or a
                 // scroll puts it away.
-                MusicNowPlayingLyrics(topRoom: fullLyrics ? lyricsTop : 0)
+                // While the controls are faded out, a tap only brings them back (the page's own tap
+                // gesture wakes them): it must not play from the line tapped.
+                MusicNowPlayingLyrics(topRoom: fullLyrics ? lyricsTop : 0, tapSeeks: !lyricsAlone)
                     .simultaneousGesture(TapGesture().onEnded { hideTiming() })
                     .onUserScroll { hideTiming(); wakeLyrics() }
                     .overlay(alignment: .bottom) {
