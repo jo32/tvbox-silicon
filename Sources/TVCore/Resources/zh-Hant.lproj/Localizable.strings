@@ -676,6 +676,9 @@
 "Hidden Sources" = "已隱藏的來源";
 "Hidden" = "已隱藏";
 "Hide or Show Sources" = "隱藏或顯示來源";
+"Hide or Show Sections" = "隱藏或顯示欄目";
+"Switch sections off to keep them out of the tab bar and More." = "關閉欄目，使其不出現在標籤列和「更多」裡。";
+"Choose the sections the tab bar and More show. Settings always stays." = "選擇標籤列和「更多」裡顯示哪些欄目。設定始終保留。";
 "Appearance & Tab Bar" = "外觀與標籤列";
 "%lld hidden" = "已隱藏 %lld 個";
 "Choose many sources at once, or a whole subscription." = "一次選擇多個來源，或整個訂閱。";
