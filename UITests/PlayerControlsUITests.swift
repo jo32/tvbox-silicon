@@ -217,7 +217,7 @@ final class PlayerControlsUITests: XCTestCase {
             XCTAssertTrue(list.exists); list.tap()
         }
         func channel(_ number: Int) -> XCUIElement {
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Channel \(number)")).firstMatch
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Channel \(number)")).firstMatch
         }
         func plays(_ number: Int) -> Bool { channel(number).exists && channel(number).isSelected }
         let films = app.buttons["player.channels.group.Films"]
