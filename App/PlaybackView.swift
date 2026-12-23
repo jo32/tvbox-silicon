@@ -3279,7 +3279,10 @@ import CoreAudio
         guard !Remux.isRemuxed(url), !LiveRepair.skipsAds(url), ["http", "https"].contains(upstream.scheme),
               upstream.absoluteString.lowercased().contains("m3u8"), !aheadNotRepackaged.contains(upstream) else { return }
         Task { [weak self] in
-            guard await HLSPicture.hevcInTransportStream(upstream, headers: channel.headers) else { return }
+            // A server whose last stream needed it isn't looked at first: the look can't tell for some (encrypted
+            // segments, #8096), and a server that limits requests refused the repackaging after it (HTTP 429).
+            let known = RepackagedServers.contains(channel.url)
+            if !known { guard await HLSPicture.hevcInTransportStream(upstream, headers: channel.headers) else { return } }
             guard let self, self.generation == active, self.item === item, self.player.currentItem === item,
                   !self.showsPicture, !self.repackagingSegments, !self.player.isExternalPlaybackActive else { return }
             self.repackageAhead(item, channel: channel, url: url, upstream: upstream, generation: active)
@@ -3310,8 +3313,10 @@ import CoreAudio
                 return
             }
             self.repackagingSegments = false
+            if remuxed != nil { RepackagedServers.note(channel.url) }
             guard let remuxed else {
                 // Opened again as it was; the frame check decides, as before.
+                RepackagedServers.forget(channel.url)
                 self.aheadNotRepackaged.insert(upstream)
                 self.configure(channel, url: url, generation: active)
                 return
@@ -3344,6 +3349,7 @@ import CoreAudio
                 self.revealAudioIfPlaying()
                 return
             }
+            RepackagedServers.note(channel.url)
             // Repackaged: stop the sound here and keep the waiting screen up until the picture comes (#2032, #1680, #2454).
             let position = self.player.currentTime().seconds
             self.player.pause(); self.loading = true; self.showsPicture = false; self.pictureReadiness.reset()
@@ -4458,10 +4464,12 @@ extension PlaybackSession {
             note(L10n.text("Repackaging the video for this device"))
             Diagnostics.shared.record(.info, "player", "airplay mp4 repackaged host=\(address.host() ?? "-")")
             if let url = try await Self.remux(source, channel: channel, copyingPicture: true) {
+                (source as? SharedRemuxSource)?.adopt()
                 prepared.url = url
                 return prepared
             }
             try Task.checkCancellation()
+            if address.scheme == CloudStreams.scheme { await CloudStreams.playsAsItIs(address) }
         }
         #endif
         // mpv or AetherEngine picked (#7119): an MP4 AVPlayer would read itself is repackaged like an MKV, and the engine
@@ -4473,12 +4481,12 @@ extension PlaybackSession {
                 if Task.isCancelled { await source.close(); throw CancellationError() }
                 Diagnostics.shared.record(.info, "player", "mp4 repackaged for engine=\(PlayerEngine.effective.rawValue) host=\(address.host() ?? "-")")
                 if let url = try await Self.remux(source, channel: channel) {
-                    // The drive's stream AVPlayer would have read lets go: the repackager reads the file itself.
-                    if address.scheme == CloudStreams.scheme { CloudStreams.stop(address) }
+                    (source as? SharedRemuxSource)?.adopt()
                     prepared.url = url
                     return prepared
                 }
                 try Task.checkCancellation()
+                if address.scheme == CloudStreams.scheme { await CloudStreams.playsAsItIs(address) }
             }
         }
         if address.pathExtension.lowercased() == "mpd", ["http", "https"].contains(address.scheme),
@@ -4602,18 +4610,15 @@ extension PlaybackSession {
         }
     }
 
-    /// The MP4 file behind `address` (by its first bytes) for the repackager, read apart from the stream AVPlayer would
-    /// open, so that the episode still plays as it is when repackaging declines it: on an AirPlay route (tvOS), and for
-    /// mpv or AetherEngine picked (#7119).
+    /// The MP4 file behind `address` (by its first bytes) for the repackager: on an AirPlay route (tvOS), and for mpv or
+    /// AetherEngine picked (#7119). The episode still plays as it is when repackaging declines it: a link is read apart
+    /// from what AVPlayer would open, and a drive's stream stays open until the repackaged file takes it over (`adopt`).
     private func mp4Source(_ address: URL, channel: Channel) async -> RemuxSource? {
         switch address.scheme ?? "" {
         case "file":
             return ["mp4", "m4v", "mov"].contains(address.pathExtension.lowercased()) ? try? Remux.fileSource(address) : nil
         case CloudStreams.scheme:
-            // Not a drive that signs each request afresh: the repackager's own reads couldn't.
-            guard let file = await CloudStreams.source(for: address), file.freshHeaders == nil else { return nil }
-            return await Remux.sniffedSource(file.url, headers: file.headers, accepting: Remux.isMP4,
-                                             renewal: renewal(for: channel, length: file.length, name: file.name))
+            return await CloudStreams.mp4Source(for: address)
         case "http", "https":
             guard !Self.namesNoMP4.contains(address.pathExtension.lowercased()) else { return nil }
             return await Remux.sniffedSource(address, headers: channel.headers, accepting: Remux.isMP4,
@@ -4647,6 +4652,8 @@ extension PlaybackSession {
             guard !Task.isCancelled, self.generation == active, self.automatic == address, self.player.currentItem === current else {
                 Remux.stop(url); return
             }
+            // The drive's stream AVPlayer read until now goes on for the repackaged file.
+            (source as? SharedRemuxSource)?.adopt()
             let position = self.player.currentTime().seconds
             Diagnostics.shared.record(.info, "player", "airplay mp4 repackaged after the route changed host=\(address.host() ?? "-") at=\(position.isFinite ? Int(position) : -1)s")
             // Where it was, and paused if the viewer had paused it, as a reconnect does (`followAirPlay` on the iPhone).
@@ -4659,8 +4666,6 @@ extension PlaybackSession {
             self.automatic = url
             self.externalSubtitles.playing(url)
             self.configure(channel, url: url, generation: active)
-            // The drive's stream AVPlayer read until now lets go of its read-ahead; the repackager reads the file itself.
-            if address.scheme == CloudStreams.scheme { CloudStreams.stop(address) }
         }
     }
     #endif

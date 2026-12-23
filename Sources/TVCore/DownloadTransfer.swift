@@ -70,6 +70,13 @@ enum TransferError: LocalizedError, Equatable {
         default: false
         }
     }
+    /// Answers a server also gives to one connection too many.
+    var refusesConnection: Bool {
+        switch self {
+        case .expired, .http(429), .http(503): true
+        default: false
+        }
+    }
     var errorDescription: String? {
         switch self {
         case .expired(let status): L10n.text("The video link stopped working (HTTP %lld) and could not be renewed. Try again later.", status)
@@ -98,13 +105,15 @@ enum TransferNote: Sendable {
 /// marked in `plan.json`), so cancelling at any point loses at most the pieces in flight.
 struct Transfer: Sendable {
     static let chunk: Int64 = 4 << 20
-    /// Connections per download. Parallel ranges get past per-connection throttling on CDNs.
+    /// Connections per download. Parallel ranges get past per-connection throttling on CDNs. A long file may grow past
+    /// them (`DownloadConnections`).
     static let connections = 4
     let folder: URL
     let meter: DownloadMeter
     let session: URLSession
     let resolve: @Sendable () async throws -> Channel
     let note: @Sendable (TransferNote) async -> Void
+    var growth = DownloadConnections.Growth()
 
     private var planFile: URL { folder.appending(path: "plan.json") }
 
@@ -334,28 +343,48 @@ struct Transfer: Sendable {
         let queue = WorkQueue(pending)
         live?.fetching(box, writer: writer, chunks: queue)
         defer { live?.stopped() }
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            for _ in 0..<min(Self.connections, pending.count) {
-                group.addTask {
-                    while let chunk = queue.next() {
-                        try Task.checkCancellation()
-                        let range = file.range(chunk)
-                        try await DownloadStream.exclusive(target.path + "#\(chunk)") {
-                            // The player, playing this download, asked for the chunk first and it is in the file.
-                            if box.plan.files[index].done.contains(chunk) {
-                                meter.add(Int64(range.count))
-                            } else {
-                                let (data, _) = try await get(box.plan.files[index].urls, headers: headers, range: range)
-                                guard data.count == range.count else { meter.add(-Int64(data.count)); throw TransferError.incomplete }
-                                try writer.write(data, at: UInt64(range.lowerBound))
-                                box.mark(index, chunk: chunk)
-                            }
-                            meter.finishedPart()
-                        }
+        // A plugin's own server downloads each request with its own threads: it isn't asked for more at once.
+        let grows = length >= growth.length && !file.urls.contains { ["127.0.0.1", "localhost"].contains($0.host() ?? "") }
+        var connections = DownloadConnections(base: Self.connections, most: grows ? CloudDevice.maxConnections : Self.connections,
+                                              every: growth.every, received: meter.received)
+        try await withThrowingTaskGroup(of: (chunk: Int, refusal: TransferError?).self) { group in
+            var running = 0
+            while true {
+                try Task.checkCancellation()
+                while running < connections.allowed, let chunk = queue.next() {
+                    running += 1
+                    group.addTask {
+                        do { try await fetch(chunk: chunk, of: index, box: box, headers: headers, target: target, writer: writer) }
+                        catch let error as TransferError where error.refusesConnection { return (chunk, error) }
+                        return (chunk, nil)
                     }
                 }
+                guard running > 0, let result = try await group.next() else { break }
+                running -= 1
+                if let refusal = result.refusal {
+                    guard connections.refused() else { throw refusal }
+                    queue.putBack(result.chunk)
+                    Diagnostics.shared.record(.info, "download", "chunk refused; connections=\(connections.allowed)")
+                } else {
+                    connections.arrived(received: meter.received)
+                }
             }
-            try await group.waitForAll()
+        }
+    }
+
+    private func fetch(chunk: Int, of index: Int, box: PlanBox, headers: [String: String], target: URL, writer: FileWriter) async throws {
+        let range = box.plan.files[index].range(chunk)
+        try await DownloadStream.exclusive(target.path + "#\(chunk)") {
+            // The player, playing this download, asked for the chunk first and it is in the file.
+            if box.plan.files[index].done.contains(chunk) {
+                meter.add(Int64(range.count))
+            } else {
+                let (data, _) = try await get(box.plan.files[index].urls, headers: headers, range: range)
+                guard data.count == range.count else { meter.add(-Int64(data.count)); throw TransferError.incomplete }
+                try writer.write(data, at: UInt64(range.lowerBound))
+                box.mark(index, chunk: chunk)
+            }
+            meter.finishedPart()
         }
     }
 
@@ -669,6 +698,8 @@ final class WorkQueue<Item: Sendable>: @unchecked Sendable {
             return items[position]
         }
     }
+    /// `item`, taken before, comes next again.
+    func putBack(_ item: Item) { lock.withLock { items.insert(item, at: position) } }
     /// Goes on from the item left whose `value` is the lowest at or past `key`; the ones before it wait behind the
     /// rest. A download being played carries on from where the player is (#1264).
     func advance<Key: Comparable>(to key: Key, by value: (Item) -> Key) {
