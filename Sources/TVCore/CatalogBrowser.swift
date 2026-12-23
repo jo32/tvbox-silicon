@@ -20,10 +20,18 @@ import Observation
     /// The shape the shown list's answer gives its covers (TVBox `style`), width over height; nil when it gave none.
     public private(set) var coverRatio: Double?
     public private(set) var pageCount = 1
-    /// Whether the shown list has another page to append. A home page is never appended.
+    /// Bilibili's home is a recommendation feed: asking for its home again can return another batch.
+    /// The rest of the home pages stay single-page. Bound the in-memory feed to one browsing session.
+    private static let maximumHomeBatches = 100
+    private static let maximumHomeVideos = 2_000
+    private var appendsHomeRecommendations = false
     public var hasMore: Bool {
-        guard case .list = request else { return false }
-        return page < pageCount
+        switch request {
+        case .home:
+            return appendsHomeRecommendations && page < Self.maximumHomeBatches && videos.count < Self.maximumHomeVideos
+        case .list:
+            return page < pageCount
+        }
     }
     public private(set) var busy = false
     public private(set) var loaded = false
@@ -55,7 +63,8 @@ import Observation
     }
 
     public func load(_ request: Request, client: CatalogClient) async {
-        await load(request, context: client.reportContext, paginatesHome: client.site.isTelegram) { request in
+        await load(request, context: client.reportContext, paginatesHome: client.site.isTelegram,
+                   appendsHomeRecommendations: client.site.isBilibili && client.site.runsInProcess) { request in
             switch request {
             case .home: return try await client.home()
             case let .list(category, query, page, filters): return try await client.list(category: category, query: query, page: page, filters: filters)
@@ -111,7 +120,7 @@ import Observation
     }
 
     public func load(_ request: Request, context: String = "-", paginatesHome: Bool = false,
-                     fetch: @escaping @Sendable (Request) async throws -> CatalogPage) async {
+                     appendsHomeRecommendations: Bool = false, fetch: @escaping @Sendable (Request) async throws -> CatalogPage) async {
         guard !Task.isCancelled else { return }
         pending?.cancel()
         pendingCategories?.cancel(); pendingCategories = nil
@@ -123,6 +132,7 @@ import Observation
         self.request = request
         busy = !refreshing; loaded = false; error = nil; errorNeedsDriveSignIn = false
         loadingMore = false; moreError = nil
+        self.appendsHomeRecommendations = false
         switch request {
         case .home: category = ""; query = ""; page = 1; filters = [:]
         case let .list(category, query, page, filters):
@@ -152,11 +162,15 @@ import Observation
             }
             guard generation == current, !Task.isCancelled else { return }
             var seen = Set<String>()
-            let fresh = result.videos.filter { seen.insert($0.id).inserted }
+            var fresh = result.videos.filter { seen.insert($0.id).inserted }
+            if appendsHomeRecommendations && self.request == .home {
+                fresh = Array(fresh.prefix(Self.maximumHomeVideos))
+            }
             // A refresh that answers the same leaves the shown covers untouched.
             if !refreshing || fresh != videos { videos = fresh }
             pageCount = result.pageCount
             coverRatio = result.coverRatio
+            self.appendsHomeRecommendations = appendsHomeRecommendations && self.request == .home && !fresh.isEmpty
         } catch {
             guard generation == current, !Task.isCancelled else { return }
             Diagnostics.shared.failure("catalog", "\(request == .home ? "home" : "list") \(context)", error)
@@ -170,26 +184,38 @@ import Observation
     /// Appends the next page without emptying what the list shows. The footer offers Retry from `moreError`;
     /// the page's own error state stays reserved for a first page that failed to load.
     public func loadMore(context: String = "-", fetch: @escaping @Sendable (Request) async throws -> CatalogPage) async {
-        guard !Task.isCancelled, !busy, !loadingMore, hasMore,
-              case let .list(category, query, current, filters) = request else { return }
+        guard !Task.isCancelled, !busy, !loadingMore, hasMore else { return }
         let currentGeneration = generation
-        let next = current + 1
+        let next = page + 1
+        let nextRequest: Request
+        switch request {
+        case .home: nextRequest = .home
+        case let .list(category, query, _, filters):
+            nextRequest = .list(category: category, query: query, page: next, filters: filters)
+        }
         loadingMore = true; moreError = nil
         defer { if generation == currentGeneration { pendingMore = nil; loadingMore = false } }
-        let task = Task { try await fetch(.list(category: category, query: query, page: next, filters: filters)) }
+        let task = Task { try await fetch(nextRequest) }
         pendingMore = task
         do {
             let result = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
             guard generation == currentGeneration, !Task.isCancelled, !task.isCancelled else { return }
             var seen = Set(videos.map(\.id))
             let fresh = result.videos.filter { seen.insert($0.id).inserted }
-            videos += fresh
             page = next
+            if nextRequest == .home {
+                // Keep the home selected, including for a retry. Stop if the source returned no fresh IDs.
+                // A source answering a fixed home list must not trigger endless duplicate requests.
+                videos += fresh.prefix(max(0, Self.maximumHomeVideos - videos.count))
+                appendsHomeRecommendations = !fresh.isEmpty
+                return
+            }
+            videos += fresh
             // A source that ignores the page number answers every page with the same list. One empty answer
             // ends the list instead of scrolling forever. A later page without `pagecount` reads as 1, so the
             // count only grows: the first page's count still holds.
             pageCount = fresh.isEmpty ? next : max(pageCount, result.pageCount)
-            self.request = .list(category: category, query: query, page: next, filters: filters)
+            self.request = nextRequest
         } catch {
             guard generation == currentGeneration, !Task.isCancelled else { return }
             Diagnostics.shared.failure("catalog", "more \(context)", error)

@@ -2384,8 +2384,6 @@ struct SiteView: View {
     #endif
     /// Whether the list has been scrolled down: the back-to-top button shows then (#3156).
     @State private var scrolled = false
-    /// Bumped by pulling the Bilibili source's page down: its rows are asked again (`BilibiliShelves`).
-    @State private var bilibiliRefresh = 0
     private static let pageTop = "site.top"
     /// The Bilibili login this page loaded with; signing in or out reloads it with the account's lists.
     @State private var bilibiliLogin = BilibiliAccount.load().cookie
@@ -2482,18 +2480,11 @@ struct SiteView: View {
                                 startRequest { await browser.load(.list(category: current.id, query: "", page: 1, filters: choices), client: client) }
                             }
                         }
-                        // The Bilibili source's home (#256): rows of the account's lists, live rooms and popular videos above
-                        // the recommendations.
-                        if site.isBilibili, folder == nil, browser.query.isEmpty, browser.category.isEmpty {
-                            BilibiliShelves(client: client, ready: browser.loaded && !browser.videos.isEmpty, login: bilibiliLogin,
-                                            onRefresh: {
-                                                // The refreshed rows sit further down the page: go back to the top, where
-                                                // they are seen (#7491). The recommendations under the heading are asked
-                                                // again too, as the button beside them says.
-                                                withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) }
-                                                startRequest { await home() }
-                                            }, refreshToken: bilibiliRefresh) { id in
-                                startRequest { await browser.load(.list(category: id, query: "", page: 1), client: client) }
+                        // Recommendations only on Bilibili's home (#5414). Its other lists remain as categories.
+                        if site.isBilibili, folder == nil, browser.request == .home, browser.hasRecommendations {
+                            BilibiliRecommendationsHeading(refreshing: browser.busy || !browser.loaded) {
+                                withAnimation(.smooth) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                                startRequest { await home() }
                             }
                         }
                         // Not over a page of lists (a source's charts): those open, as the titles in them are searched for.
@@ -2566,14 +2557,13 @@ struct SiteView: View {
                 .scrolledDown(past: 120, into: $scrolled)
                 #if !os(tvOS)
                 // Pull the Bilibili source's page down for new recommendations (#7491), as the button by their heading
-                // does: the rows and the recommendations on its home, or the list a category or search shows.
+                // does: the recommendations on its home, or the list a category or search shows.
                 // The pull's own task is cancelled once the page empties for the new answer (the scroll view's content
                 // changes under it): the load stopped there and the skeleton stayed for good. The load runs on the
                 // page's request task instead, and the pull's spinner waits for it.
                 .refreshable(if: site.isBilibili) {
                     startRequest {
                         if folder == nil, browser.query.isEmpty, browser.category.isEmpty {
-                            bilibiliRefresh += 1
                             await home()
                         } else {
                             await browser.load(browser.request, client: client)

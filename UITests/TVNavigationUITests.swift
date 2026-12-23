@@ -343,35 +343,16 @@ final class TVNavigationUITests: XCTestCase {
         for _ in 0..<3 where chips.contains(where: { $0.hasFocus }) { remote.press(.left); sleep(1) }
         XCTAssertFalse(chips.contains { $0.hasFocus } || file.hasFocus, "Left did not leave the episode rail")
     }
-    /// The Bilibili source's home rows are Discover's: Left from a row's first cover opens See All, which lists the row
-    /// (the home's rows give way to it).
-    func testBilibiliRowSeeAllOpensFromTheLeft() throws {
+    /// #5414: Bilibili's home is a recommendation grid, not the old category rails and their See All controls.
+    func testBilibiliHomeShowsRecommendationsWithoutShelfRows() throws {
         let app = XCUIApplication()
-        // A version no release is newer than: the What's New screen would cover the page.
         app.launchArguments = ["-qaSection", "sites", "-qaPage", "site:builtin.bilibili", "-qaIsolatedData", "1", "-qaVersion", "99",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        let remote = XCUIRemote.shared
-        func snap(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot) }
-        // See All is a hidden sliver until Left reveals it: wait for the rows.
-        let mores = app.buttons.matching(identifier: "watchnow.more")
-        let popular = app.staticTexts["Popular"]
-        XCTAssertTrue(popular.waitForExistence(timeout: 90), "The home has no Popular row")
-        sleep(3)
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        // Focus starts in the tab sidebar: Right into the page, then Down past the search keyboard, the sign-in card and
-        // the chips to a cover, taller than any control.
-        remote.press(.right); sleep(2)
-        for _ in 0..<8 where !(focused.exists && focused.frame.height > 150) { remote.press(.down); sleep(1) }
-        XCTAssertTrue(focused.frame.height > 150, "Down did not reach a row of covers: \(focused.identifier) \(focused.frame)")
-        snap("cover")
-        let seeAll = mores.matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        for _ in 0..<4 where !seeAll.exists { remote.press(.left); sleep(1) }
-        snap("see all")
-        XCTAssertTrue(seeAll.exists, "Left from the row's first cover did not reach See All")
-        remote.press(.select); sleep(5)
-        snap("listed")
-        XCTAssertFalse(popular.exists, "See All did not open the row's list")
+        XCTAssertTrue(app.staticTexts["bilibili.recommendations.heading"].waitForExistence(timeout: 90),
+                      "The recommendation heading did not appear")
+        XCTAssertFalse(app.buttons.matching(identifier: "watchnow.more").firstMatch.exists,
+                       "The old category rail still appears on the recommendation home")
     }
 
     /// The address row on Add Subscription opens its alert and the app keeps answering the remote. On tvOS 27 any

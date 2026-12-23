@@ -1003,115 +1003,23 @@ struct SourceCreditsRow: View {
 
 // MARK: The source's home
 
-/// The Bilibili source's home as its own apps lay it out: rows of what the account follows, what is live, what it
-/// saved for later, and what is popular, above the recommendations. Each row asks the source for the first page of
-/// one of its lists once the recommendations are in, so the page never waits for them; See All opens the list.
-struct BilibiliShelves: View {
-    @Environment(Store.self) private var store
-    let client: CatalogClient
-    /// The recommendations are in: the rows may ask the source now.
-    let ready: Bool
-    /// The Bilibili login the page loaded with: signing in or out reloads the rows with the account's or without (#3858).
-    var login = ""
-    /// Asked when the recommendations are refreshed, so the page can go back to the top (#7491).
-    var onRefresh: (() -> Void)? = nil
-    /// Raised by the page's pull to refresh: the rows are asked again with the recommendations below them.
-    var refreshToken = 0
-    let open: (String) -> Void
-    private struct Shelf: Identifiable { let id: String; let title: String; var videos: [Video] }
-    @State private var shelves: [Shelf] = []
-    /// The login `shelves` were loaded with.
-    @State private var loadedLogin: String?
-    @State private var live: [BilibiliAPI.LiveNow] = []
-    /// While a refresh is running, so the button says so and cannot be asked twice.
-    @State private var refreshing = false
+/// The Bilibili source's home shows only the recommendation feed (#5414); its other lists
+/// remain available through the source's category chips. Refresh asks for a new first batch.
+struct BilibiliRecommendationsHeading: View {
+    let refreshing: Bool
+    let onRefresh: () -> Void
 
     var body: some View {
         #if os(tvOS)
-        tvBody
+        WatchNowTVHeading(title: L10n.text("Recommendations"), gutter: 0)
+            .accessibilityIdentifier("bilibili.recommendations.heading")
         #else
-        // Watch Now's and Discover's rows: a heading that opens the whole list, then landscape covers running off the
-        // screen. The rows reach into the page's margin by Discover's gutter, so their headings line up with the page.
-        VStack(alignment: .leading, spacing: 26) {
-            if !live.isEmpty {
-                WatchNowPhoneShelf(title: L10n.text("Live Now")) {
-                    ForEach(live) { room in
-                        Button { if let channel = bilibiliLiveChannel(room: room.room, host: room.host) { store.playing = channel } } label: {
-                            BilibiliVideoTile(video: Video(id: "live_\(room.room)", name: room.title, poster: room.cover,
-                                                           posterHeaders: Bilibili.imageHeaders, remarks: room.host), live: true)
-                        }
-                        .cardButton()
-                    }
-                }
-            }
-            ForEach(shelves) { item in
-                if !item.videos.isEmpty {
-                    WatchNowPhoneShelf(title: item.title, action: { open(item.id) }) {
-                        ForEach(item.videos) { video in
-                            RouteLink { CatalogDestination(video: video, client: client) } label: { BilibiliVideoTile(video: video) }
-                                .cardButton()
-                        }
-                    }
-                    .accessibilityIdentifier("bilibili.shelf." + item.id)
-                }
-            }
-            if !shelves.filter({ !$0.videos.isEmpty }).isEmpty || !live.isEmpty || refreshing {
-                recommendationsHeading
-            }
-        }
-        .padding(.horizontal, -DiscoverLayout.gutter)
-        .task(id: [ready ? "ready" : "", login]) { if ready { await load() } }
-        .onChange(of: refreshToken) { Task { await load(force: true) } }
-        #endif
-    }
-
-    #if os(tvOS)
-    /// Watch Now's and Discover's rows: their covers (16:9 here), captions that move with the lift, and See All waiting
-    /// to the left of the first cover. The rows reach into the page's margin by Discover's gutter, so their covers line
-    /// up with the page and See All's sliver sits inside the row, where focus can reach it.
-    private var tvBody: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !live.isEmpty {
-                WatchNowTVRail(title: L10n.text("Live Now")) {
-                    ForEach(live) { room in
-                        Button { if let channel = bilibiliLiveChannel(room: room.room, host: room.host) { store.playing = channel } } label: {
-                            WatchNowTVCover(title: room.title, detail: room.host, poster: room.cover, headers: Bilibili.imageHeaders,
-                                            landscape: true, badge: (L10n.text("LIVE"), BilibiliMark.pink))
-                        }
-                        .cardButton()
-                    }
-                }
-            }
-            ForEach(shelves) { item in
-                if !item.videos.isEmpty {
-                    WatchNowTVRail(title: item.title, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.landscapeHeight) { open(item.id) }) {
-                        ForEach(item.videos) { video in
-                            RouteLink { CatalogDestination(video: video, client: client) } label: {
-                                WatchNowTVCover(title: video.displayName, detail: video.displayRemarks, poster: video.poster, headers: video.posterHeaders, landscape: true)
-                            }
-                            .cardButton()
-                        }
-                    }
-                }
-            }
-            if !shelves.filter({ !$0.videos.isEmpty }).isEmpty || !live.isEmpty {
-                WatchNowTVHeading(title: L10n.text("Recommendations"))
-            }
-        }
-        .padding(.horizontal, -DiscoverLayout.gutter)
-        .task(id: [ready ? "ready" : "", login]) { if ready { await load() } }
-    }
-    #endif
-
-    #if !os(tvOS)
-    /// The recommendations' heading with a refresh beside it (#7491): the rows are asked again, and the page goes
-    /// back to the top, where the new ones are seen.
-    private var recommendationsHeading: some View {
         HStack(spacing: 8) {
             Text(L10n.text("Recommendations")).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("bilibili.recommendations.heading")
             Spacer(minLength: 8)
-            Button { refresh() } label: {
+            Button(action: onRefresh) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 14, weight: .semibold))
                     .rotationEffect(.degrees(refreshing ? 360 : 0))
@@ -1124,41 +1032,7 @@ struct BilibiliShelves: View {
             .accessibilityLabel(L10n.text("Refresh"))
         }
         .frame(height: DiscoverLayout.headingHeight, alignment: .top)
-        .padding(.horizontal, DiscoverLayout.gutter)
-    }
-    #endif
-
-    private func load() async {
-        guard shelves.isEmpty || loadedLogin != login else { return }
-        await load(force: false)
-    }
-
-    /// Asks the rows again (#7491): the page goes back to the top, and the rows are asked afresh.
-    private func refresh() {
-        guard !refreshing else { return }
-        refreshing = true
-        shelves = []; live = []
-        onRefresh?()
-        Task {
-            await load(force: true)
-            refreshing = false
-        }
-    }
-
-    /// Fills the rows. `force` asks them again even when they are already there, which is what a refresh does.
-    private func load(force: Bool) async {
-        loadedLogin = login; live = []
-        let signedIn = BilibiliAPI.signedIn
-        var wanted: [(String, String)] = []
-        if signedIn { wanted += [("my_dynamic", L10n.text("Following")), ("my_later", L10n.text("Watch Later"))] }
-        wanted += [("popular", L10n.text("Popular")), ("rank_0", L10n.text("Rankings"))]
-        shelves = wanted.map { Shelf(id: $0.0, title: $0.1, videos: []) }
-        if signedIn { live = (try? await BilibiliAPI.followedLive()) ?? [] }
-        // One after another: the source answers one request at a time, and the page's own come first.
-        for (index, item) in wanted.enumerated() {
-            guard !Task.isCancelled else { return }
-            if let page = try? await client.list(category: item.0, query: "", page: 1) { shelves[index].videos = Array(page.videos.prefix(20)) }
-        }
+        #endif
     }
 }
 

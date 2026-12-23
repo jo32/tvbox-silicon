@@ -257,3 +257,83 @@ private actor FetchCancellationProbe {
     #expect(CatalogPage(json: json, origin: URL(string: "https://example.com")!).videos.map(\.id) == ["651640722721735048", "18446744073709551615", "42"])
     #expect(json["rate"] == .number(1.5) && json["size"] == .number(9007199254740992))
 }
+
+
+/// #5414: only the Bilibili recommendation home asks for more home batches. Keep its category selection,
+/// append unique videos, and stop when the source has no new IDs.
+@MainActor @Test func catalogHomeRecommendationsAppendUntilNoNewVideos() async {
+    let model = CatalogBrowser()
+    await model.load(.home, appendsHomeRecommendations: true) { _ in page("a") }
+    #expect(model.hasMore)
+    await model.loadMore { request in
+        #expect(request == .home)
+        return page(["b", "a"], pageCount: 1)
+    }
+    #expect(model.videos.map(\.id) == ["a", "b"])
+    #expect(model.request == .home)
+    #expect(model.page == 2)
+    #expect(model.hasMore)
+    await model.loadMore { _ in page(["a", "b"], pageCount: 1) }
+    #expect(!model.hasMore)
+    #expect(model.videos.map(\.id) == ["a", "b"])
+    // The next refresh begins a new feed.
+    await model.load(.home, appendsHomeRecommendations: true) { _ in page("c") }
+    #expect(model.videos.map(\.id) == ["c"])
+    #expect(model.page == 1)
+    #expect(model.hasMore)
+    // Normal categories and unrelated homes keep their original paging behaviour.
+    await model.load(.list(category: "popular", query: "", page: 1), appendsHomeRecommendations: true) { _ in page("popular") }
+    #expect(model.category == "popular")
+    #expect(!model.hasMore)
+    await model.load(.home) { _ in page(["ordinary"], pageCount: 4) }
+    #expect(!model.hasMore)
+}
+
+/// A failed next recommendation batch is retryable on the same home, without emptying the feed.
+@MainActor @Test func catalogHomeRecommendationsRetryAfterFailure() async {
+    let model = CatalogBrowser()
+    await model.load(.home, appendsHomeRecommendations: true) { _ in page("a") }
+    await model.loadMore { _ in throw URLError(.timedOut) }
+    #expect(model.moreError != nil)
+    #expect(model.hasMore)
+    #expect(model.videos.map(\.id) == ["a"])
+    await model.loadMore { request in
+        #expect(request == .home)
+        return page("b")
+    }
+    #expect(model.moreError == nil)
+    #expect(model.videos.map(\.id) == ["a", "b"])
+}
+
+/// Changing the category while the next recommendation batch is loading discards that batch.
+@MainActor @Test func catalogHomeRecommendationPagingCancelsOnCategoryChange() async {
+    let model = CatalogBrowser()
+    await model.load(.home, appendsHomeRecommendations: true) { _ in page("a") }
+    let probe = FetchCancellationProbe()
+    let pending = Task {
+        await model.loadMore { _ in
+            await probe.start()
+            do { try await Task.sleep(for: .seconds(10)) }
+            catch { await probe.cancel(); throw error }
+            return page("stale")
+        }
+    }
+    while !(await probe.started) { await Task.yield() }
+    await model.load(.list(category: "popular", query: "", page: 1), appendsHomeRecommendations: true) { _ in page("popular") }
+    await pending.value
+    #expect(await probe.cancelled)
+    #expect(model.category == "popular")
+    #expect(model.videos.map(\.id) == ["popular"])
+    #expect(!model.loadingMore && !model.hasMore)
+}
+
+@MainActor @Test func catalogHomeRecommendationsAreBounded() async {
+    let model = CatalogBrowser()
+    await model.load(.home, appendsHomeRecommendations: true) { _ in
+        page((0..<1999).map { String($0) }, pageCount: 1)
+    }
+    #expect(model.hasMore)
+    await model.loadMore { _ in page(["1999", "2000"], pageCount: 1) }
+    #expect(model.videos.count == 2000)
+    #expect(!model.hasMore)
+}
