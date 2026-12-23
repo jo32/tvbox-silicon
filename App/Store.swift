@@ -2537,7 +2537,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // The Episodes menu's short labels (#318): kept from the episode before on the same video, else worked out off the
         // main thread.
         let kept = playbackCatalog.flatMap { $0.video == video ? $0 : nil }
-        playbackCatalog = PlaybackCatalog(video: video, client: client, scope: context.id, labels: kept?.labels ?? [:], details: kept?.details ?? [:])
+        playbackCatalog = PlaybackCatalog(video: video, client: client, scope: context.id,
+                                          linesNamedAfterFirstEpisode: kept?.linesNamedAfterFirstEpisode
+                                              ?? EpisodePlaylist(video.episodes).linesNamedAfterFirstEpisode(videoName: video.name),
+                                          labels: kept?.labels ?? [:], details: kept?.details ?? [:])
         guard kept == nil else { return }
         let episodes = video.episodes
         Task { [weak self] in
@@ -3342,6 +3345,8 @@ struct PlaybackCatalog {
     let video: Video
     let client: CatalogClient
     let scope: String
+    /// Cached once for the episode list, rather than walking it as the player controls redraw.
+    let linesNamedAfterFirstEpisode: Set<String>
     /// Short labels (第1集) for lines whose episode names are file names, by episode id.
     var labels: [Episode.ID: String] = [:]
     /// Resolution and size read from file names (4K · 5.2G, #620), or their media badges, shown under the episodes, by

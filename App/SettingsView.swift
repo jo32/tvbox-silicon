@@ -1157,6 +1157,7 @@ struct FormSettingsView: View {
     #endif
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -1453,6 +1454,14 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("networkSpeed"))
+                // Off, the line comes and goes with the controls (#7642).
+                if showsNetworkSpeed {
+                    Toggle(isOn: $alwaysShowsNetworkSpeed) {
+                        FormLabel(symbol: "pin.fill", tint: .orange, title: L10n.text("Always Show"))
+                    }
+                    .settingsSwitch()
+                    .settingsAnchor(.playbackRow("networkSpeedAlways"))
+                }
                 // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
                 Picker(selection: $bufferAhead) {
                     ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
@@ -2967,6 +2976,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -3415,6 +3425,15 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.networkSpeed")
                 .settingsAnchor(.playbackRow("networkSpeed"))
+                // Off, the line comes and goes with the controls (#7642).
+                if showsNetworkSpeed {
+                    Toggle(isOn: $alwaysShowsNetworkSpeed) {
+                        FormLabel(symbol: "pin.fill", tint: .orange, title: L10n.text("Always Show"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.networkSpeedAlways")
+                    .settingsAnchor(.playbackRow("networkSpeedAlways"))
+                }
                 // On unless turned off (#1534): the tags were always there, and some find them clutter.
                 Toggle(isOn: $showsTags) {
                     FormLabel(symbol: "tag.fill", tint: .blue, title: L10n.text("Show Video Tags"))
@@ -4714,6 +4733,7 @@ struct TVSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
@@ -4907,6 +4927,11 @@ struct TVSettingsView: View {
                 // Just the speed, apart from the full info (#2261, #6831).
                 TVSettingsToggle(title: L10n.text("Show Network Speed"), isOn: $showsNetworkSpeed)
                     .accessibilityIdentifier("settings.networkSpeed")
+                // Off, the line comes and goes with the transport bar (#7642).
+                if showsNetworkSpeed {
+                    TVSettingsToggle(title: L10n.text("Always Show"), isOn: $alwaysShowsNetworkSpeed)
+                        .accessibilityIdentifier("settings.networkSpeedAlways")
+                }
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {

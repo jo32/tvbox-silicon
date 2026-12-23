@@ -167,6 +167,7 @@ struct MobilePlayerView: View {
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     /// The full-screen top row's height, which the info panel keeps clear of while the controls show.
     @State private var topRowHeight: CGFloat = 44
     /// Where the full-screen top row ends, from the top of the screen (the wait's words go under it).
@@ -406,8 +407,11 @@ struct MobilePlayerView: View {
                     .animation(.smooth(duration: 0.25), value: session.playerNotice)
             }
             // The network speed line (#2261): the top corner across from the info panel, under the top row while the
-            // controls show, and up in the corner while they don't, so it stays while the picture plays.
-            if showsNetworkSpeed && session.error == nil && !pip.active && playingOn == nil {
+            // controls show, and up in the corner while they don't. Always Show off (#7642), it goes with the
+            // controls instead, as the time, battery and Video Info do.
+            if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
+                                          controls: chromeVisible && !locked)
+                && session.error == nil && !pip.active && playingOn == nil {
                 PlaybackSpeedReadout(session: session)
                     .padding(inline ? 8 : 16)
                     // Under the time and battery when Always Show keeps them in that corner.
@@ -1459,6 +1463,15 @@ struct MobilePlayerView: View {
         }
     }
 
+    /// Both old and new controls use the same current channel. A collection named for its first video shouldn't
+    /// keep that name at the start of the title marquee after the next, independently named video begins (#9012).
+    private var playerTitle: String {
+        guard let context = channel.historyContext else { return channel.name }
+        guard channel.url.scheme != DownloadLibrary.scheme, !CloudFiles.isFile(channel.url),
+              let catalog = store.catalog(for: channel), catalog.video.name == context.videoName else { return context.displayName }
+        return context.playerTitle(linesNamedAfterFirstEpisode: catalog.linesNamedAfterFirstEpisode)
+    }
+
     private var screenTopRow: some View {
         PlayerTopBar(fitsButtons: offersAudioButton) {
             // The way out takes a touch that only comes near it (#1149): 64 points around its 44-point circle.
@@ -1471,7 +1484,7 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                PlayerTitle(name: channel.historyContext?.displayName ?? channel.name,
+                PlayerTitle(name: playerTitle,
                             shown: chromeVisible && !locked && !panelDocked)
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
@@ -1669,7 +1682,7 @@ struct MobilePlayerView: View {
         state.lockOnRight = LockButtonSide.side(lockSide) == .right
         state.scrubbing = scrubbingBar
         state.video = channel.id
-        state.title = channel.historyContext?.displayName ?? channel.name
+        state.title = playerTitle
         state.showsStatus = statusShown
         state.devices = !(tvBrowser.receivers.isEmpty && CastController.shared.devices.isEmpty)
         state.airPlay = showsAirPlayButton

@@ -203,7 +203,16 @@ struct DouyinLoginView: View {
             Divider()
             DouyinLoginBrowser(webView: webView, url: Self.page, error: $error, loading: $loading)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                #if os(iOS)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                    // Douyin's desktop page needs about this much width: in less, an iPad cut the sign-in box, code
+                    // included, at the window's side, and the page doesn't scroll sideways (#9018).
+                    guard width > 0, UIDevice.current.userInterfaceIdiom == .pad else { return }
+                    webView.pageZoom = min(1, width / 1000)
+                }
+                #endif
         }
+        .padPageSheet()
         #if os(macOS)
         .frame(width: 1000, height: 720)
         #endif
@@ -223,6 +232,17 @@ struct DouyinLoginView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+    }
+}
+
+private extension View {
+    /// As wide a sheet as an iPad gives a page, from iOS 18.
+    @ViewBuilder func padPageSheet() -> some View {
+        #if os(iOS)
+        if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
+        #else
+        self
+        #endif
     }
 }
 
