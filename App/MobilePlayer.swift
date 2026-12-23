@@ -118,6 +118,8 @@ struct MobilePlayerView: View {
     @State private var showsSync = false
     @State private var syncStart: SyncKind?
     @State private var showsEpisodes = false
+    @State private var showsEpisodeRail = false
+    @AppStorage("episodesReversed") private var reversesEpisodes = false
     /// Change Source's list of the other sources (#3981).
     @State private var showsSources = false
     @State private var showsChannels = false
@@ -421,21 +423,28 @@ struct MobilePlayerView: View {
             // loading form, so Next Episode showed the step buttons twice, and the old play button over the dots (#5119).
             // Behind the docked panel they hide and take no taps; they come back as it closes.
             // Two sets of controls while people try the new one (`usesNewControls`).
-            if usesNewControls {
-                PlayerControlsView(clock: clock, state: controlsState, actions: controlsActions, leaves: controlLeaves,
-                                   picture: NewPlayerControls.ownsPicture ? pictureGestures : nil)
-                    // It fades its own parts. Animated by SwiftUI with a watch page going full screen, a UIKit view here stopped
-                    // taking touches (#729), as the gestures above would.
-                    .transaction { $0.animation = nil }
-                    .background {
-                        // Esc closes the panel while it is open (`PlayerPanel`), not the player under it.
-                        Button("", action: close).keyboardShortcut(showsPanel || panelDocked ? nil : .cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+            VStack(spacing: 0) {
+                ZStack {
+                    if usesNewControls {
+                        PlayerControlsView(clock: clock, state: controlsState, actions: controlsActions, leaves: controlLeaves,
+                                           picture: NewPlayerControls.ownsPicture ? pictureGestures : nil)
+                            // It fades its own parts. Animated by SwiftUI with a watch page going full screen, a UIKit view here stopped
+                            // taking touches (#729), as the gestures above would.
+                            .transaction { $0.animation = nil }
+                            .background {
+                                // Esc closes the panel while it is open (`PlayerPanel`), not the player under it.
+                                Button("", action: close).keyboardShortcut(showsPanel || panelDocked ? nil : .cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                    } else {
+                        controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
+                            .opacity(chromeVisible && !locked && !panelDocked ? 1 : 0).allowsHitTesting(!locked && !panelDocked)
+                        if !inline && !panelDocked { lockButton }
+                        if !inline && !panelDocked && showsSaveFrameButton { saveFrameButton }
                     }
-            } else {
-                controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
-                    .opacity(chromeVisible && !locked && !panelDocked ? 1 : 0).allowsHitTesting(!locked && !panelDocked)
-                if !inline && !panelDocked { lockButton }
-                if !inline && !panelDocked && showsSaveFrameButton { saveFrameButton }
+                }
+                if showsEpisodeRail, let selection = episodeRailSelection {
+                    episodeRail(selection)
+                }
             }
             // With the controls hidden, a mini progress bar along the bottom edge, so playback and buffering
             // stay readable over the bare picture (#8240, #7799). It stands over both sets of controls, so
@@ -594,6 +603,11 @@ struct MobilePlayerView: View {
                                        action: keyboardAction))
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
+        .onChange(of: showsEpisodeRail && episodeRailSelection != nil) { _, available in
+            if !available { showsEpisodeRail = false }
+        }
+        .onChange(of: channel) { _, _ in showsEpisodeRail = false }
+        .onChange(of: store.importOrigin) { _, _ in showsEpisodeRail = false }
         .playerSourcesSheet(isPresented: $showsSources, channel: channel)
         .playerChannelsSheet(isPresented: Binding(get: { showsChannels && panelInSheet }, set: { if !$0 { showsChannels = false } }), channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
@@ -653,7 +667,7 @@ struct MobilePlayerView: View {
         }
         .driveTVSignIn($tvSignIn) {}
         // A sheet or prompt over the player holds the controls, as the seek bar does while held (#2341).
-        .onChange(of: presentationOpen) { _, open in hold(open) }
+        .onChange(of: presentationOpen || showsEpisodeRail) { _, open in hold(open) }
     }
 
     // MARK: Hardware keyboard
@@ -1409,6 +1423,92 @@ struct MobilePlayerView: View {
     private var inline: Bool { layout == .inline }
     private var seekable: Bool { session.hasTimeline && !session.isBroadcast }
 
+    /// A compact chooser for an already-loaded catalog line (#2014). Keep the full chooser for
+    /// short or landscape windows, downloads, folders and live playback (including its source recovery).
+    private struct EpisodeRailSelection {
+        let current: Episode
+        let items: [Episode]
+        let labels: [Episode.ID: String]
+    }
+
+    private var episodeRailSelection: EpisodeRailSelection? {
+        guard !inline, chromeVisible, !locked, !panelDocked, !presentationOpen, !showsSources, !showsSync,
+              !pip.active, playingOn == nil, CastController.shared.device == nil, !session.player.isExternalPlaybackActive,
+              showsTransport, !session.isLive,
+              verticalSizeClass == .regular, pictureArea.height >= 550, pictureArea.height > pictureArea.width,
+              channel.url.scheme != DownloadLibrary.scheme, store.folder(for: channel) == nil,
+              store.playing == channel, let catalog = store.catalog(for: channel),
+              let current = channel.historyContext?.episode(in: catalog.video.episodes) else { return nil }
+        let line = catalog.video.episodes.filter { $0.flag == current.flag }
+        guard line.count > 1, let index = line.firstIndex(of: current) else { return nil }
+        // Do not mount a rail of thousands of short episodes. Open around the playing one;
+        // All Episodes still offers every episode and line as before.
+        let first = max(0, min(index - 49, line.count - 100))
+        let items = Array(line[first..<min(first + 100, line.count)])
+        return EpisodeRailSelection(current: current, items: reversesEpisodes ? Array(items.reversed()) : items, labels: catalog.labels)
+    }
+
+    private func openEpisodes() {
+        keepChrome()
+        if episodeRailSelection != nil {
+            showsEpisodeRail.toggle()
+        } else {
+            showsEpisodeRail = false
+            showsEpisodes = true
+        }
+    }
+
+    private func episodeRail(_ selection: EpisodeRailSelection) -> some View {
+        let origin = store.importOrigin
+        let channelAtOpen = channel
+        return HStack(spacing: 8) {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 8) {
+                    ForEach(selection.items) { episode in
+                        let current = episode == selection.current
+                        Button {
+                            // Only a tap selects an episode: the initial scroll or a swipe never plays.
+                            guard showsEpisodeRail, store.importOrigin == origin, store.playing == channelAtOpen,
+                                  episodeRailSelection?.items.contains(episode) == true else { return }
+                            showsEpisodeRail = false
+                            keepChrome()
+                            if !current { store.selectEpisode(episode, from: channelAtOpen) }
+                        } label: {
+                            Text(EpisodeLabels.displayLabel(selection.labels[episode.id] ?? EpisodeRow.title(episode.name)))
+                                .font(.subheadline.weight(current ? .semibold : .regular))
+                                .lineLimit(1).truncationMode(.middle)
+                                .padding(.horizontal, 12).frame(minHeight: 44)
+                                .frame(maxWidth: 148)
+                                .background(.white.opacity(current ? 0.3 : 0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .id(episode.id)
+                        .accessibilityLabel(episode.name)
+                        .accessibilityAddTraits(current ? .isSelected : [])
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .modifier(OpensAtEpisode(selection.current.id))
+            Button {
+                showsEpisodeRail = false
+                showsEpisodes = true
+            } label: {
+                Text(L10n.text("All"))
+                    .font(.subheadline.weight(.semibold)).lineLimit(1)
+                    .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .help(L10n.text("All Episodes"))
+            .accessibilityLabel(L10n.text("All Episodes"))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16).padding(.vertical, 4)
+        .frame(height: 52)
+        .background(.black.opacity(0.8))
+    }
+
     private var controls: some View {
         ZStack {
             // Scrims, so white controls read over a bright picture.
@@ -1710,7 +1810,7 @@ struct MobilePlayerView: View {
         actions.playPause = { session.togglePlayback() }
         actions.skip = { session.skip($0); sought() }
         actions.next = { store.step(back: false, from: channel, session: session)?.go() }
-        actions.episodes = { showsEpisodes = true }
+        actions.episodes = openEpisodes
         actions.channels = { withAnimation(.snappy(duration: 0.3)) { showsChannels = true } }
         actions.guide = { showsGuide = true }
         actions.backToLive = { if let live = store.liveChannel(for: channel) { store.playing = live } }
@@ -1915,7 +2015,7 @@ struct MobilePlayerView: View {
                                 .accessibilityLabel(next.title(back: false))
                         }
                         if episodes {
-                            PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes) {
+                            Button(action: openEpisodes) {
                                 HStack(spacing: 6) {
                                     Image(systemName: PlayerEpisodesSheet.symbol)
                                     Text(L10n.text("Episodes"))
@@ -1925,6 +2025,9 @@ struct MobilePlayerView: View {
                                 .contentShape(Capsule())
                             }
                             .buttonStyle(.plain)
+                            .help(L10n.text("Episodes"))
+                            .accessibilityLabel(L10n.text("Episodes"))
+                            .accessibilityIdentifier("player.episodes")
                         }
                         if channels {
                             PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels.animation(.snappy(duration: 0.3))) {
