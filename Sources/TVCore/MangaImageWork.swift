@@ -112,10 +112,21 @@ struct MangaImageRequest: Hashable, Sendable {
     let page: Bool
     let comic: String?
     let chapter: String?
+    /// The installed source's revision when the image was asked for, and the profile
+    /// that asked (`MangaSources.profileScope`): the bytes a source answers with are
+    /// its revision's work — its unscrambling, its headers — and, for a Komga
+    /// server, its profile's account's.
+    let revision: String
+    let scope: String
     var maximumBytes: Int { page ? 64 << 20 : 8 << 20 }
-    /// The cache's key, as before: pages under keys of their own since #836 (some kept before then were stored
-    /// still scrambled), covers by source and address.
-    var key: String { (page ? "page\n" : "") + source + "\n" + url }
+    /// The cache's key: page or cover, then who asked, under which revision of the
+    /// source, for which address. It used to be the address under the source alone,
+    /// so an image kept before a source update fixed its unscrambling or headers
+    /// was hit for good — the reading cache has no expiry, only its size trim —
+    /// and two profiles holding the same source (one Komga server, two accounts)
+    /// were handed each other's pictures. Files kept under the old key are simply
+    /// never named again; the index's sweep and trim reclaim them.
+    var key: String { (page ? "page\n" : "cover\n") + scope + "\n" + source + "\n" + revision + "\n" + url }
 }
 
 /// Upscales comic pages, one at a time (a page's feature maps take a few hundred MB, and the GPU does one at a time

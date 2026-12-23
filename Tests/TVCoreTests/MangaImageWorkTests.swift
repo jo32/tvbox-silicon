@@ -178,13 +178,28 @@ private func settle(_ condition: () async -> Bool) async {
     #expect(await !probe.starts.contains("queued"))
 }
 
-@Test func imageCacheKeysStayAsBefore() {
-    // The cache on disk keeps working: pages under "page\n…" since #836, covers by source and address.
-    let page = MangaImageRequest(source: "s", url: "u", page: true, comic: "c", chapter: "1")
-    let cover = MangaImageRequest(source: "s", url: "u", page: false, comic: nil, chapter: nil)
-    #expect(page.key == "page\ns\nu")
-    #expect(cover.key == "s\nu")
-    #expect(MangaImageRequest(source: "s", url: "u", page: true, comic: "c", chapter: "2").key == page.key)
+@Test func imageCacheKeysFollowRevisionAndProfile() {
+    // The key names who asked and under which revision of the source, not the
+    // address under the source alone: a source update that fixes its
+    // unscrambling or headers must not be handed the old revision's picture
+    // for good, and two profiles holding the same source (one Komga server,
+    // two accounts) must not be handed each other's.
+    let page = MangaImageRequest(source: "s", url: "u", page: true, comic: "c", chapter: "1",
+                                 revision: "r1", scope: "main")
+    let cover = MangaImageRequest(source: "s", url: "u", page: false, comic: nil, chapter: nil,
+                                  revision: "r1", scope: "main")
+    #expect(page.key == "page\nmain\ns\nr1\nu")
+    #expect(cover.key == "cover\nmain\ns\nr1\nu")
+    #expect(MangaImageRequest(source: "s", url: "u", page: true, comic: "c", chapter: "2",
+                              revision: "r1", scope: "main").key == page.key)
+    #expect(MangaImageRequest(source: "s", url: "u", page: true, comic: "c", chapter: "1",
+                              revision: "r2", scope: "main").key != page.key)
+    #expect(MangaImageRequest(source: "s", url: "u", page: true, comic: "c", chapter: "1",
+                              revision: "r1", scope: "other").key != page.key)
+    #expect(MangaImageRequest(source: "s", url: "u", page: false, comic: nil, chapter: nil,
+                              revision: "r2", scope: "main").key != cover.key)
+    #expect(MangaImageRequest(source: "s", url: "u", page: false, comic: nil, chapter: nil,
+                              revision: "r1", scope: "other").key != cover.key)
     #expect(page.maximumBytes == 64 << 20)
     #expect(cover.maximumBytes == 8 << 20)
 }

@@ -157,6 +157,16 @@ public actor MangaImages {
         scope + "\n" + source + "\n" + url
     }
 
+    /// An image asked for now, filed under the profile asking and the revision of
+    /// the source now installed: captured here, before any waiting, so a profile
+    /// switch or a source update while the fetch is in flight neither joins it
+    /// nor is handed what it kept.
+    private func imageRequest(source: String, url: String, page: Bool, comic: String?, chapter: String?) -> MangaImageRequest {
+        MangaImageRequest(source: source, url: url, page: page, comic: comic, chapter: chapter,
+                          revision: MangaSources.shared.installed(source)?.revision ?? "",
+                          scope: MangaSources.profileScope(root: MangaSources.shared.root))
+    }
+
     /// Drops every kept cover request, and any still being asked for: their headers
     /// may carry the account of the profile or sign-in that asked, which is no
     /// longer the one reading.
@@ -241,7 +251,7 @@ public actor MangaImages {
 
     public func cached(source: String, url: String) -> Data? {
         if let saved = Self.saved(source: source, url: url, kind: .cover, comic: nil, chapter: nil) { return saved }
-        let request = MangaImageRequest(source: source, url: url, page: false, comic: nil, chapter: nil)
+        let request = imageRequest(source: source, url: url, page: false, comic: nil, chapter: nil)
         return Self.cachedData(request)
     }
 
@@ -271,7 +281,7 @@ public actor MangaImages {
     public func data(source: String, url: String, kind: Kind, comic: String? = nil, chapter: String? = nil, keeps: Bool = true) async throws -> Data {
         try Task.checkCancellation()
         if let saved = Self.saved(source: source, url: url, kind: kind, comic: comic, chapter: chapter) { return saved }
-        let request = MangaImageRequest(source: source, url: url, page: kind == .page, comic: comic, chapter: chapter)
+        let request = imageRequest(source: source, url: url, page: kind == .page, comic: comic, chapter: chapter)
         // A comic of Cloud Files reads its pages from the archive or folder, and keeps them here unless they are on
         // this device already.
         if ComicFiles.handles(source) || MangaSources.shared.installed(source)?.isFile == true, ComicFiles.isLocal(url) {
