@@ -44,10 +44,18 @@ private struct MusicPlayerInset: ViewModifier {
 /// In a fixed square: the symbols differ in width, and a row would shift as they change.
 struct MusicActivityMark: View {
     @Environment(Store.self) private var store
+    /// The rows' body text.
+    private static var size: CGFloat {
+        #if os(macOS)
+        13
+        #else
+        UIFont.preferredFont(forTextStyle: .body).pointSize
+        #endif
+    }
     var body: some View {
         Group {
             if store.music.busy { ProgressView().appControlSize(.small) }
-            else if store.music.phase == .playing { Image(systemName: "waveform").foregroundStyle(Brand.accent).symbolEffect(.variableColor.iterative) }
+            else if store.music.phase == .playing { PlayingWaveform(size: Self.size, color: Brand.accent).fixedSize() }
             else if store.music.failure != nil { Image(systemName: "exclamationmark.circle").foregroundStyle(Brand.amber) }
             else { Image(systemName: "speaker.wave.2.fill").foregroundStyle(.secondary) }
         }

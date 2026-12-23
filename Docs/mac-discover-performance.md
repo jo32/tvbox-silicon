@@ -353,6 +353,34 @@ were not measured. The Mac was not measured after a scroll.
   before it; and the AppKit collection (experiment 5), as nothing here showed hitches it would fix. In two pairs of
   20-second automated scrolls on the iPhone simulator, frames over 25 ms were 14 and 11 before, 12 and 13 after.
 
+### The other pages
+
+Every section was then opened on the iPhone and Apple TV simulators and left alone. Most already rested at 0 to 0.4%.
+These did not:
+
+| Optimized Debug builds, page still | CPU before | CPU after |
+|---|---:|---:|
+| Mac, a playlist with a song playing (display asleep) | 49.0% | 1.7% |
+| iPhone, a playlist with a song playing | 13.5% | 0.9% |
+| iPhone, Music home with a song playing | 10.0% | 1.1% |
+| iPhone, Now Playing | 11.5% | 1.6% |
+| iPhone, a source that is slow to answer | 14.1% | 1.1% |
+| iPhone, Discover's search page | 3.6% | 1.3% |
+| iPhone, Settings | 2.5% | 0.3% |
+| Apple TV, the music player | 16.6% | 2.3% |
+
+One run of 8 to 15 seconds each, the app's own process only. Memory stayed within a few megabytes, except on the Mac
+playlist (244 to 129 MB, one run).
+
+- **The cause was the same everywhere:** a small decoration animated by SwiftUI, which works through the page again on
+  every frame. The playing waveform was the worst. It cost the same behind Apple TV's full-screen player.
+- **The fix:** `App/LayerMotion.swift` sets up layers once and Core Animation moves them: the placeholders' shimmer, the
+  glows behind Settings and search, Now Playing's turning cover and the waveform. The looks and speeds are the old ones.
+- The system's image view is no way out for the waveform: its symbol effect also draws on the main thread.
+- **Images** needed nothing: the caches on these pages already have limits.
+- **Left alone:** the fan of faces on the Audience page (4 to 5%), and waveforms in the podcast play button, novel
+  read-aloud and the assistant's dictation, which still use SwiftUI's effect.
+
 ## Reproduction
 
 1. Record application build numbers, architecture, window dimensions, language, visible sections,
