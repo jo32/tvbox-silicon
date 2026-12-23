@@ -104,7 +104,7 @@ public enum VideoFill: String, CaseIterable, Codable, Sendable {
 
 /// The shape of the picture before it is sized to the screen.
 public enum PictureAspect: String, CaseIterable, Codable, Sendable {
-    case original, widescreen, standard
+    case original, widescreen, standard, fiveFour, sixteenTen, eighteenNine
     public static let key = "player.pictureAspect"
 
     public var ratio: CGFloat? {
@@ -112,6 +112,9 @@ public enum PictureAspect: String, CaseIterable, Codable, Sendable {
         case .original: nil
         case .widescreen: 16.0 / 9.0
         case .standard: 4.0 / 3.0
+        case .fiveFour: 5.0 / 4.0
+        case .sixteenTen: 16.0 / 10.0
+        case .eighteenNine: 18.0 / 9.0
         }
     }
 }
