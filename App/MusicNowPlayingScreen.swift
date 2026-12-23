@@ -461,8 +461,8 @@ struct MusicNowPlayingScreen: View {
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
             // Listening chapters play faster or slower (#2540); songs have no speed.
             if music.offersSpeed {
-                Button { showsSpeed = true } label: {
-                    Label(L10n.text("Playback Speed") + " · " + Self.speedLabel(music.audiobookSpeed), menuIcon: "speedometer")
+                Menu(L10n.text("Playback Speed")) {
+                    MusicSpeedChoices(music: music) { showsSpeed = true }
                 }
                 .accessibilityIdentifier("music.speedMenu")
             }
@@ -618,7 +618,25 @@ struct MusicRepeatPicker: View {
     }
 }
 
-/// The speed a book is playing at, one tap from the fine adjustment sheet (#5675, #4864).
+/// The usual speeds with the one in use ticked, then the fine steps' panel, as the video player's speed menu has (#4864).
+private struct MusicSpeedChoices: View {
+    let music: MusicPlaybackSession
+    let openFine: () -> Void
+    var body: some View {
+        Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+            ForEach(MusicListeningSpeed.presets, id: \.self) { Text(MusicNowPlayingScreen.speedLabel($0)).tag($0) }
+            // A fine speed in use is listed too, so the menu always shows a tick.
+            if !MusicListeningSpeed.presets.contains(music.audiobookSpeed) {
+                Text(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed)).tag(music.audiobookSpeed)
+            }
+        }
+        .pickerStyle(.inline)
+        Button(action: openFine) { Label(L10n.text("Fine Playback Speed…"), menuIcon: "slider.vertical.3") }
+            .accessibilityIdentifier("music.fineSpeed")
+    }
+}
+
+/// The speed a book is playing at, beside the repeat button: a tap lists the speeds (#5675).
 /// Off 1× it lights, so a chapter left fast is noticed.
 private struct MusicSpeedButton: View {
     let music: MusicPlaybackSession
@@ -626,7 +644,9 @@ private struct MusicSpeedButton: View {
     private var changed: Bool { music.audiobookSpeed != MusicListeningSpeed.standard }
 
     var body: some View {
-        Button(action: open) {
+        Menu {
+            MusicSpeedChoices(music: music, openFine: open)
+        } label: {
             Text(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
                 .font(.caption.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(.white)
@@ -635,7 +655,7 @@ private struct MusicSpeedButton: View {
                 .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .accessibilityLabel(L10n.text("Playback Speed"))
         .accessibilityValue(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
         .accessibilityIdentifier("music.speedBadge")
