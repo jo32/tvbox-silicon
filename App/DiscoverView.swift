@@ -598,6 +598,7 @@ struct DiscoverView: View {
     }
 
     @ViewBuilder private func sectionView(_ section: DiscoverSection, width: CGFloat) -> some View {
+        let metrics = DiscoverHomePosterMetrics(availableWidth: width)
         switch section {
         case .hero:
             if !hero.isEmpty {
@@ -607,18 +608,18 @@ struct DiscoverView: View {
                 DiscoverHeroCarousel(items: hero, state: heroState, width: width).padding(.bottom, -15)
                 #endif
             }
-        case .douban: doubanShelves
-        case .following: following
-        case .favorites: favorites
-        case .popular: popularShelf
+        case .douban: doubanShelves(metrics: metrics)
+        case .following: following(metrics: metrics)
+        case .favorites: favorites(metrics: metrics)
+        case .popular: popularShelf(metrics: metrics)
         case .commented: commentedShelf
-        case .airingAnime: airing(.anime)
-        case .airingSeries: airing(.tv)
-        case .nowPlaying: shelf(.nowPlaying)
-        case .onTheAir: shelf(.onTheAir)
-        case .trending: shelf(.trending, landscape: true)
+        case .airingAnime: airing(.anime, metrics: metrics)
+        case .airingSeries: airing(.tv, metrics: metrics)
+        case .nowPlaying: shelf(.nowPlaying, metrics: metrics)
+        case .onTheAir: shelf(.onTheAir, metrics: metrics)
+        case .trending: shelf(.trending, landscape: true, metrics: metrics)
         case .collections: collections(width: width)
-        case .animation: shelf(.animation)
+        case .animation: shelf(.animation, metrics: metrics)
         case .people: people
         case .networks: brands(model.collections?.networks ?? [], title: section.title, width: 302)
         case .genres: genreCards
@@ -662,7 +663,7 @@ struct DiscoverView: View {
 
     /// The followed series (#1186), the next to air first, with when and which episodes; its heading opens the coming
     /// weeks. Only once the viewer follows something.
-    @ViewBuilder private var following: some View {
+    @ViewBuilder private func following(metrics: DiscoverHomePosterMetrics) -> some View {
         let shows = store.followedShows.shows
         if !shows.isEmpty {
             let today = DiscoverFollowing.today
@@ -683,12 +684,12 @@ struct DiscoverView: View {
                 moreHeading(DiscoverSection.following.title, identifier: "discover.more.following") {
                     DiscoverFollowingView(initial: model.following)
                 }
-                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
+                DiscoverRail(arrowCenter: metrics.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(entries) { entry in
                             DiscoverFollowingLink(show: entry.show) {
                                 DiscoverFollowingTile(show: entry.show, caption: DiscoverFollowing.caption(entry, today: today),
-                                                      highlight: entry.day?.date == today).frame(width: DiscoverLayout.posterWidth)
+                                                      highlight: entry.day?.date == today, captionHeight: metrics.captionHeight).frame(width: metrics.posterWidth)
                             }
                         }
                     }.padding(.horizontal, DiscoverLayout.gutter)
@@ -702,7 +703,7 @@ struct DiscoverView: View {
 
     /// The movies favorited from Discover (#2782), newest first, as the shelf above opens their pages. Only once the
     /// viewer favorites something.
-    @ViewBuilder private var favorites: some View {
+    @ViewBuilder private func favorites(metrics: DiscoverHomePosterMetrics) -> some View {
         let titles = store.followedTitles.titles
         if !titles.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
@@ -716,11 +717,11 @@ struct DiscoverView: View {
                     }
                 }
                 #else
-                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
+                DiscoverRail(arrowCenter: metrics.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(titles) { title in
                             DiscoverFavoriteLink(title: title) {
-                                DiscoverFavoriteTile(title: title, width: DiscoverLayout.posterWidth)
+                                DiscoverFavoriteTile(title: title, width: metrics.posterWidth, captionHeight: metrics.captionHeight)
                             }
                         }
                     }.padding(.horizontal, DiscoverLayout.gutter)
@@ -733,7 +734,7 @@ struct DiscoverView: View {
 
     /// What people watch on Yingxia, hottest first (yingxia-accounts GET /v1/popular), for someone who has watched
     /// something here: the shelf recommends from what the others play. Left out without a watch history.
-    @ViewBuilder private var popularShelf: some View {
+    @ViewBuilder private func popularShelf(metrics: DiscoverHomePosterMetrics) -> some View {
         let items = model.popular
         if !items.isEmpty, !store.visibleHistory.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
@@ -748,11 +749,11 @@ struct DiscoverView: View {
                     }
                 }.frame(height: 330 + DiscoverLayout.captionHeight + 48)
                 #else
-                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
+                DiscoverRail(arrowCenter: metrics.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(items, id: \.key) { item in
                             RouteLink { DiscoverDetailView(item: item) } label: {
-                                DiscoverTile(item: item, landscape: false).frame(width: DiscoverLayout.posterWidth)
+                                DiscoverTile(item: item, landscape: false, captionHeight: metrics.captionHeight).frame(width: metrics.posterWidth)
                             }
                             .tmdbCardButton()
                             .accessibilityIdentifier("discover.title.popular.\(item.key)")
@@ -789,7 +790,7 @@ struct DiscoverView: View {
     }
 
     /// Today's anime or series from the one before the next to air, as a shelf; its heading opens the week.
-    @ViewBuilder private func airing(_ kind: TMDBCalendar.Kind) -> some View {
+    @ViewBuilder private func airing(_ kind: TMDBCalendar.Kind, metrics: DiscoverHomePosterMetrics) -> some View {
         if let week = model.calendar[kind], let today = week.today(), !today.items.isEmpty {
             let next = DiscoverAiring.next(today.items)
             let source = week.source
@@ -811,12 +812,12 @@ struct DiscoverView: View {
                 moreHeading(kind.shelfTitle, identifier: "discover.more.calendar.\(kind.rawValue)") {
                     DiscoverCalendarView(initial: model.calendar, kind: kind)
                 }
-                DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
+                DiscoverRail(arrowCenter: metrics.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(DiscoverAiring.fromNow(today.items)) { item in
                             DiscoverAiringLink(item: item) {
-                                DiscoverAiringTile(item: item, next: item.id == next, source: source)
-                                    .frame(width: DiscoverLayout.posterWidth)
+                                DiscoverAiringTile(item: item, next: item.id == next, source: source, captionHeight: metrics.captionHeight)
+                                    .frame(width: metrics.posterWidth)
                             }
                             .accessibilityIdentifier("discover.calendar.\(item.id)")
                         }
@@ -1005,7 +1006,7 @@ struct DiscoverView: View {
     }
 
     /// Douban's hot lists, captioned with Douban's score. A title opens as the TMDB one it matches.
-    private var doubanShelves: some View {
+    private func doubanShelves(metrics: DiscoverHomePosterMetrics) -> some View {
         VStack(alignment: .leading, spacing: 30) {
             ForEach(DoubanCatalog.Feed.allCases, id: \.self) { feed in
                 let items = model.douban[feed] ?? []
@@ -1028,12 +1029,12 @@ struct DiscoverView: View {
                         moreHeading(feed.title, identifier: "discover.more.douban.\(feed.rawValue)") {
                             DoubanListView(feed: feed, initial: items)
                         }
-                        DiscoverRail(arrowCenter: DiscoverLayout.posterMiddle) {
+                        DiscoverRail(arrowCenter: metrics.posterMiddle) {
                             LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                                 ForEach(items) { item in
                                     RouteLink { DoubanTitleView(item: item) } label: {
                                         // A light page with Featured Titles off (#4291): the captions' white would vanish.
-                                        DoubanTile(item: item, light: !visible(.hero) && systemScheme == .light).frame(width: DiscoverLayout.posterWidth)
+                                        DoubanTile(item: item, light: !visible(.hero) && systemScheme == .light, captionHeight: metrics.captionHeight).frame(width: metrics.posterWidth)
                                     }
                                     .tmdbCardButton()
                                     .accessibilityIdentifier("discover.douban.\(feed.rawValue).\(item.id)")
@@ -1047,7 +1048,7 @@ struct DiscoverView: View {
         }
     }
 
-    @ViewBuilder private func shelf(_ feed: TMDBCatalog.Feed, landscape: Bool = false) -> some View {
+    @ViewBuilder private func shelf(_ feed: TMDBCatalog.Feed, landscape: Bool = false, metrics: DiscoverHomePosterMetrics) -> some View {
         let items = model.items(feed)
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
@@ -1067,12 +1068,12 @@ struct DiscoverView: View {
                 #if os(tvOS)
                 DiscoverTVShelf(feed: feed, items: items, initial: model.pages[feed], landscape: landscape)
                 #else
-                DiscoverRail(arrowCenter: landscape ? DiscoverLayout.landscapeMiddle : DiscoverLayout.posterMiddle) {
+                DiscoverRail(arrowCenter: landscape ? metrics.landscapeMiddle : metrics.posterMiddle) {
                     LazyHStack(alignment: .top, spacing: DiscoverLayout.spacing) {
                         ForEach(items, id: \.key) { item in
                             RouteLink { DiscoverDetailView(item: item) } label: {
-                                DiscoverTile(item: item, landscape: landscape)
-                                    .frame(width: landscape ? DiscoverLayout.landscapeWidth : DiscoverLayout.posterWidth)
+                                DiscoverTile(item: item, landscape: landscape, captionHeight: metrics.captionHeight)
+                                    .frame(width: landscape ? metrics.landscapeWidth : metrics.posterWidth)
                             }
                             .tmdbCardButton()
                             .accessibilityIdentifier("discover.title.\(feed.rawValue).\(item.key)")
@@ -1682,6 +1683,26 @@ private struct DiscoverHero: View {
     }
 }
 
+/// Only Discover's home shelves adapt to the content area's actual width, after the Mac sidebar has taken its space.
+private struct DiscoverHomePosterMetrics {
+    let posterWidth: CGFloat
+    init(availableWidth: CGFloat) {
+        #if os(macOS)
+        posterWidth = CGFloat(DiscoverHomePosterSize.width(available: Double(availableWidth),
+            base: Double(DiscoverLayout.posterWidth), gutter: Double(DiscoverLayout.gutter),
+            spacing: Double(DiscoverLayout.spacing)))
+        #else
+        posterWidth = DiscoverLayout.posterWidth
+        #endif
+    }
+
+    private var scale: CGFloat { posterWidth / DiscoverLayout.posterWidth }
+    var landscapeWidth: CGFloat { DiscoverLayout.landscapeWidth * scale }
+    var captionHeight: CGFloat { DiscoverLayout.captionHeight * scale }
+    var posterMiddle: CGFloat { posterWidth * 0.75 }
+    var landscapeMiddle: CGFloat { (landscapeWidth * 9 / 32).rounded() }
+}
+
 struct DiscoverTile: View {
     let item: TMDBCatalog.Item
     var landscape = false
@@ -1689,6 +1710,7 @@ struct DiscoverTile: View {
     /// stay white, as Douban's captions do (#3235). `Color.primary` resolves to black when the light scheme
     /// leaks into the pushed page, leaving the whole line unreadable on the dark canvas (#7392).
     var onDark = false
+    var captionHeight: CGFloat = DiscoverLayout.captionHeight
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.aspectRatio(landscape ? 16.0 / 9 : 2.0 / 3, contentMode: .fit)
@@ -1710,7 +1732,7 @@ struct DiscoverTile: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
                 // Center the caption in its fixed-height box, as DoubanTile does, so the title keeps the same
                 // breathing room under the poster. A topLeading alignment glued TMDB titles to the artwork (#4436).
-                .frame(height: DiscoverLayout.captionHeight)
+                .frame(height: captionHeight)
         }
         .accessibilityElement(children: .combine)
     }
@@ -2432,6 +2454,7 @@ private struct DoubanTile: View {
     let item: DoubanCatalog.Item
     /// On Discover's own light page (Featured Titles off, light appearance), not on a dark cover.
     var light = false
+    var captionHeight: CGFloat = DiscoverLayout.captionHeight
     var body: some View {
         #if os(tvOS)
         VStack(spacing: 5) {
@@ -2455,7 +2478,7 @@ private struct DoubanTile: View {
                     if light { DoubanCaption(item: item, factsColor: .black.opacity(0.5), badgeColor: .black.opacity(0.7)) }
                     else { DoubanCaption(item: item) }
                 }.frame(height: DiscoverLayout.secondary + 4, alignment: .leading)
-            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
+            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: captionHeight)
         }
         .accessibilityElement(children: .combine)
         #endif

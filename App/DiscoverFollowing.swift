@@ -646,6 +646,7 @@ struct DiscoverFollowingTile: View {
     let caption: String
     var highlight = false
     var width: CGFloat = DiscoverLayout.posterWidth
+    var captionHeight: CGFloat = DiscoverLayout.captionHeight
     var body: some View {
         #if os(tvOS)
         VStack(spacing: 5) {
@@ -671,7 +672,7 @@ struct DiscoverFollowingTile: View {
                 scores.lineLimit(1)
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
                     .foregroundStyle(highlight ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.56)))
-            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
+            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: captionHeight)
         }
         .accessibilityElement(children: .combine)
         #endif
@@ -699,6 +700,7 @@ struct DiscoverFollowingTile: View {
 struct DiscoverFavoriteTile: View {
     let title: FollowedTitle
     var width: CGFloat = DiscoverLayout.posterWidth
+    var captionHeight: CGFloat = DiscoverLayout.captionHeight
     var body: some View {
         #if os(tvOS)
         VStack(spacing: 5) {
@@ -724,7 +726,7 @@ struct DiscoverFavoriteTile: View {
                 scores.lineLimit(1)
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
                     .foregroundStyle(.primary.opacity(0.56))
-            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
+            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: captionHeight)
         }
         .frame(width: width)
         .accessibilityElement(children: .combine)

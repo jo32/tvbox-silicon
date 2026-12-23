@@ -299,6 +299,7 @@ struct DiscoverAiringTile: View {
     var source: String? = nil
     /// The week grid always has a dark canvas, while the Discover shelf follows appearance.
     var onDark = false
+    var captionHeight: CGFloat = DiscoverLayout.captionHeight
     private var ink: Color { onDark ? .white : .primary }
     private var factsColor: Color { next ? Brand.accent : ink.opacity(0.56) }
 
@@ -329,7 +330,7 @@ struct DiscoverAiringTile: View {
                 caption.lineLimit(1)
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
                     .foregroundStyle(factsColor)
-            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
+            }.frame(maxWidth: .infinity, alignment: .leading).frame(height: captionHeight)
         }
         .accessibilityElement(children: .combine)
         #endif
