@@ -108,3 +108,22 @@ private func scratchDefaults() -> UserDefaults {
     #expect(asked.value == 1)
     #expect(try await catalog.searchCollections("test", kind: .album, page: 1).isEmpty)
 }
+
+// The report: an audiobook source in Music, a book of more than 500 chapters favourited, and the list
+// stopped at 500 (#8770). A title's episodes come whole; the queue still takes a window of them.
+@Test func aSpiderTitlesEpisodesComeWholePastThePlaylistCap() {
+    let spider = MusicSpider(id: "s", name: "听友听书", client: CatalogClient(site: site("s", "听友听书"), origin: origin))
+    let episodes = (1...625).map { Episode(id: "\($0)", name: "第\($0)集", address: "https://media.example/\($0).mp3", flag: "专线") }
+    let book = Video(id: "book:1", name: "神秘复苏", remarks: "625集", episodes: episodes)
+    let tracks = MusicSpiderItems.tracks(of: book, spider: spider)
+    #expect(tracks.count == 625)
+    #expect(tracks.first?.title == "第1集" && tracks.last?.title == "第625集")
+
+    let queue = MusicQueue.window(tracks, start: 624)
+    #expect(queue.tracks.count == MusicCollections.trackLimit)
+    #expect(queue.current?.title == "第625集")
+    #expect(queue.hasPrevious && !queue.hasNext)
+    let middle = MusicQueue.window(tracks, start: 500)
+    #expect(middle.current?.title == "第501集" && middle.hasPrevious && middle.hasNext)
+    #expect(MusicQueue.window(Array(tracks.prefix(3)), start: 2).tracks.count == 3)
+}

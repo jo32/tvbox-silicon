@@ -18,6 +18,15 @@ public struct MusicQueue: Codable, Equatable, Sendable {
         self.collection = collection
     }
 
+    /// At most `limit` of `tracks`, from a little before `start`: a list can be longer than a queue
+    /// (an audiobook of more than 500 chapters, #8770), and the queue stays small to keep and to save.
+    public static func window(_ tracks: [MusicTrack], start: Int = 0, limit: Int = MusicCollections.trackLimit,
+                              collection: MusicCollection? = nil) -> MusicQueue {
+        guard tracks.count > limit else { return MusicQueue(tracks: tracks, start: start, collection: collection) }
+        let lower = max(0, min(start - 50, tracks.count - limit))
+        return MusicQueue(tracks: Array(tracks[lower..<min(tracks.count, lower + limit)]), start: start - lower, collection: collection)
+    }
+
     /// The same tracks in random order, starting with `first` when given.
     public static func shuffled(_ tracks: [MusicTrack], first: MusicTrack? = nil, source: String? = nil, collection: MusicCollection? = nil) -> MusicQueue {
         var order = tracks.shuffled()

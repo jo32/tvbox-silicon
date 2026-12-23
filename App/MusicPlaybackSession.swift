@@ -709,6 +709,8 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// Plays `tracks` after everything already queued; with nothing playing, plays them now.
     func addToUpNext(_ tracks: [MusicTrack]) {
+        // A list can be longer than a queue (#8770); Up Next takes the first queueful of it.
+        let tracks = Array(tracks.prefix(MusicCollections.trackLimit))
         guard !tracks.isEmpty else { return }
         guard var queue else { play(MusicQueue(tracks: tracks)); return }
         // The list that plays, or the one just added, again: nothing to add (#1896). Say so, so the

@@ -1589,12 +1589,12 @@ struct MusicCollectionView: View {
                 }
                 #if os(macOS)
                 MusicSongTable(tracks: tracks, numbered: collection.kind == .album, picker: picker) {
-                    store.music.play(MusicQueue(tracks: tracks, start: $0, collection: collection))
+                    store.music.play(MusicQueue.window(tracks, start: $0, collection: collection))
                 }
                 #else
                 ForEach(Array(tracks.enumerated()), id: \.offset) { index, track in
                     MusicTrackRow(track: track, number: index + 1, picker: picker, pickable: tracks) {
-                        store.music.play(MusicQueue(tracks: tracks, start: index, collection: collection))
+                        store.music.play(MusicQueue.window(tracks, start: index, collection: collection))
                     }
                 }
                 #endif
@@ -1672,12 +1672,12 @@ struct MusicCollectionView: View {
             MusicHeaderButtonRow { playTitled, shuffleTitled in
                 HStack(spacing: 10) {
                     Group {
-                        Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
+                        Button { store.music.play(MusicQueue.window(tracks, collection: collection)) } label: {
                             Label(L10n.text("Play"), systemImage: "play.fill")
                         }
                         .labelStyle(TitledLabelStyle(titled: playTitled))
                         .controlButton(prominent: true)
-                        Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
+                        Button { store.music.play(MusicQueue.shuffled(Array(tracks.shuffled().prefix(MusicCollections.trackLimit)), collection: collection)) } label: {
                             Label(L10n.text("Shuffle"), systemImage: "shuffle")
                         }
                         .labelStyle(TitledLabelStyle(titled: shuffleTitled))

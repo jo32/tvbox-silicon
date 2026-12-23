@@ -240,8 +240,9 @@ import TVCore
                         tracks = try (args.strings("track_ids") ?? []).prefix(100).map(track)
                     }
                     guard let first = tracks.first else { throw AgentToolError("Give track_ids, a collection_id or a playlist_id.") }
-                    if tracks.count == 1 { store.music.play(first) } else { store.music.play(MusicQueue(tracks: tracks)) }
-                    return .obj(["playing": .str(first.title), "queued": .num(tracks.count), "from": from.map { .str($0) }])
+                    let queue = MusicQueue.window(tracks)
+                    if tracks.count == 1 { store.music.play(first) } else { store.music.play(queue) }
+                    return .obj(["playing": .str(first.title), "queued": .num(queue.tracks.count), "from": from.map { .str($0) }])
                 },
 
             // The viewer's own playlists (#1568), which the assistant can make and fill: "make me a playlist of…".

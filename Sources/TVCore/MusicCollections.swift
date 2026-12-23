@@ -51,7 +51,8 @@ public struct MusicCollection: Identifiable, Hashable, Codable, Sendable {
 public protocol MusicCollectionSource: Sendable {
     var platform: MusicPlatform { get }
     func searchCollections(_ query: String, kind: MusicCollection.Kind, page: Int) async throws -> [MusicCollection]
-    /// The tracks in order, at most `MusicCollections.trackLimit`.
+    /// The tracks in order: a playlist or a chart at most `MusicCollections.trackLimit`, one title's
+    /// episodes (a spider audiobook's chapters) whole (#8770).
     func tracks(of collection: MusicCollection) async throws -> [MusicTrack]
 }
 

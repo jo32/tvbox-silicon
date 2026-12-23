@@ -520,11 +520,11 @@ struct MusicCollectionHeader: View {
                 Text(details).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 2)
                 Spacer(minLength: 18)
                 HStack(spacing: 10) {
-                    Button { store.music.play(MusicQueue.shuffled(tracks, collection: collection)) } label: {
+                    Button { store.music.play(MusicQueue.shuffled(Array(tracks.shuffled().prefix(MusicCollections.trackLimit)), collection: collection)) } label: {
                         Image(systemName: "shuffle").frame(width: 34, height: 34)
                     }
                     .buttonStyle(MusicHeaderButtonStyle()).help(L10n.text("Shuffle")).accessibilityLabel(L10n.text("Shuffle"))
-                    Button { store.music.play(MusicQueue(tracks: tracks, collection: collection)) } label: {
+                    Button { store.music.play(MusicQueue.window(tracks, collection: collection)) } label: {
                         Label(L10n.text("Play"), systemImage: "play.fill").frame(width: 92, height: 34)
                     }
                     .buttonStyle(MusicHeaderButtonStyle())

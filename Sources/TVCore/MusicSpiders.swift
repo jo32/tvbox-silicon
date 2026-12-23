@@ -158,6 +158,12 @@ enum MusicSpiderItems {
         guard let flag = video.episodes.first?.flag else { return [] }
         return video.episodes.filter { $0.flag == flag }
     }
+
+    /// Every episode of a title, as tracks: an audiobook's chapters are one title's episodes, already
+    /// in the one detail answer, so the playlist cap hid every chapter past 500 (#8770).
+    static func tracks(of video: Video, spider: MusicSpider) -> [MusicTrack] {
+        firstLine(video).map { track($0, of: video, spider: spider) }
+    }
 }
 
 /// A source's answer to a search, asked for once while songs and playlists are looked for side by side.
@@ -244,7 +250,7 @@ public struct MusicSpiderCatalog: MusicCatalogSource, MusicCollectionSource, Mus
             return home.videos.filter { !$0.isFolder }.prefix(MusicCollections.trackLimit).map { MusicSpiderItems.track($0, spider: spider) }
         case "vod":
             let video = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.detail(parts[2]) }
-            return MusicSpiderItems.firstLine(video).prefix(MusicCollections.trackLimit).map { MusicSpiderItems.track($0, of: video, spider: spider) }
+            return MusicSpiderItems.tracks(of: video, spider: spider)
         default:
             throw MusicProviderError.noResource
         }
