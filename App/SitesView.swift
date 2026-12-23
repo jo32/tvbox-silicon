@@ -3783,7 +3783,9 @@ struct VideoDetailView: View {
     }
 
     var body: some View {
-        if let embed { embedded(embed) } else { fullPage }
+        // The scores' badges open the title's page on their sites (#8751); on Apple TV, without a browser, they stay inert.
+        Group { if let embed { embedded(embed) } else { fullPage } }
+            .environment(\.ratingLinkContext, ratingLinkContext)
     }
 
     private var fullPage: some View {
@@ -4393,6 +4395,18 @@ struct VideoDetailView: View {
     }
     private var ratingValues: [RatingValue] {
         tmdb.details?.ratingValues(douban: doubanRating) ?? doubanRating.map { [RatingValue.douban($0)] } ?? []
+    }
+    /// What the scores' badges need to open the title's page on their sites (#8751): TMDB's and IMDb's IDs from the
+    /// lookup's details, Douban's subject from the match the score came from or the one the source itself gave.
+    private var ratingLinkContext: RatingLinkContext {
+        var context = RatingLinkContext(mediaType: tmdb.details?.mediaType ?? tmdb.answer?.match?.mediaType,
+                                        tmdbID: tmdb.details?.id ?? tmdb.answer?.match?.id,
+                                        name: tmdb.details?.name ?? detail?.name ?? video.name,
+                                        year: tmdb.details?.year ?? (detail?.year ?? video.year).flatMap(Int.init),
+                                        imdbID: tmdb.details?.imdbID)
+        let douban = sourceDouban?.id ?? DoubanRating.chosenSubject(for: doubanKey) ?? detail?.doubanID ?? video.doubanID
+        context.doubanID = douban.flatMap(DoubanRating.subjectID)
+        return context
     }
     @ViewBuilder private var tmdbExtras: some View {
         if let details = tmdb.details {

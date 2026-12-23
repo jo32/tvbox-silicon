@@ -196,9 +196,28 @@ struct RatingBadge: View {
     #if os(iOS)
     @Environment(\.displayScale) private var scale
     #endif
+    #if !os(tvOS)
+    /// Set on detail pages (`RatingLinkContext`): the badge opens the title's page on its site when tapped (#8751).
+    @Environment(\.ratingLinkContext) private var linkContext
+    #endif
     var body: some View {
+        #if os(tvOS)
+        badge
+        #else
+        if let url = linkContext?.url(for: value.site) {
+            Button { RatingLinkContext.open(url) } label: { badge }
+                .buttonStyle(.plain)
+                // The button reads the score again: the label inside already does.
+                .accessibilityLabel(value.label)
+        } else {
+            badge
+        }
+        #endif
+    }
+
+    private var badge: some View {
         let shape = value.site.shape
-        HStack(spacing: size * 0.26) {
+        return HStack(spacing: size * 0.26) {
             logo.frame(width: size * shape.height * shape.aspect, height: size * shape.height)
                 .frame(height: size)
             Text(value.score)
