@@ -2590,8 +2590,6 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         set { avKit.wanted = newValue }
     }
     @ObservationIgnored private let avKit = AVKitParts()
-    /// The last refusal to open the window, logged once (`failedToStartPictureInPictureWithError`).
-    @ObservationIgnored private var lastFailure: (detail: String, at: Date)?
     /// The feed was started as the app was about to leave, for a window that may open on its own (`leaving`).
     @ObservationIgnored private var primed = false
     /// A manual start is waiting for the feed's first frame: another tap doesn't start a second wait over it.
@@ -2599,9 +2597,13 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     /// Settings › Playback › Picture in Picture: off, leaving the app doesn't start it.
     @ObservationIgnored var startsWhenLeaving = PictureInPicturePreference.startsWhenLeaving() {
         didSet {
-            controller?.canStartPictureInPictureAutomaticallyFromInline = startsWhenLeaving
+            controller?.canStartPictureInPictureAutomaticallyFromInline = allowsAutomaticStart
             applyPreference()
         }
+    }
+    /// Automatic PiP is paused for a cooldown after a refused start (`PiPStartFailureGate`) so AVKit stops retrying.
+    private var allowsAutomaticStart: Bool {
+        PictureInPicturePreference.startsWhenLeaving() && PiPStartFailureGate.shared.allowsAutomaticStart()
     }
 
     override init() {
@@ -2620,7 +2622,10 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     /// (PGPegasusErrorDomain -1003, #7127): the layer with the subtitles and danmaku drawn in starts its frames now.
     @objc nonisolated private func leaving() {
         MainActor.assumeIsolated {
-            guard let controller, !controller.isPictureInPictureActive, controller.canStartPictureInPictureAutomaticallyFromInline,
+            guard let controller else { return }
+            // A cooldown from a refused start ends on its own: refresh the flag on the next app exit.
+            controller.canStartPictureInPictureAutomaticallyFromInline = allowsAutomaticStart
+            guard allowsAutomaticStart, !controller.isPictureInPictureActive,
                   let feed, !feed.hasPicture else { return }
             primed = true
             feed.leave(showing: layerView?.playerLayer)
@@ -2686,7 +2691,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         // Leaving the app while a video plays carries on in Picture in Picture, as AVKit's own player did, unless
         // Settings turned Picture in Picture off (#1731) or chose Background Sound (#2968). Read live, not from a flag an
         // earlier session left.
-        controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.startsWhenLeaving()
+        controller.canStartPictureInPictureAutomaticallyFromInline = allowsAutomaticStart
         observation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] controller, _ in
             let possible = controller.isPictureInPicturePossible
             Task { @MainActor [weak self] in self?.possible = possible }
@@ -2722,6 +2727,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
 
     /// Points the window at `wanted`, or at the player's layer, while it is down.
     private func install() {
+        // Reinstalling the content source after a refused start is what made AVKit try again every ~0.7 s.
+        guard PiPStartFailureGate.shared.allowsAutomaticStart() else { return }
         guard let controller, !controller.isPictureInPictureActive else { return }
         let current = controller.contentSource
         if let wanted {
@@ -2739,7 +2746,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             controller.contentSource = .init(playerLayer: layer)
         }
         // A new content source: state the setting again, so the picture now shown starts only as it is allowed to (#3554).
-        controller.canStartPictureInPictureAutomaticallyFromInline = PictureInPicturePreference.startsWhenLeaving()
+        controller.canStartPictureInPictureAutomaticallyFromInline = allowsAutomaticStart
         use(wanted)
     }
 
@@ -2759,6 +2766,8 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             return
         }
         guard !starting else { return }
+        // An explicit tap is a fresh request: a viewer retrying after a refusal should not be held by the cooldown.
+        PiPStartFailureGate.shared.reset()
         state.beginManualStart()
         guard let feed else {
             // The player's layer already carries AVKit's picture: no frame to prime.
@@ -2788,6 +2797,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
             guard feed.hasPicture, controller.isPictureInPicturePossible else {
                 // Nothing opened: undo the priming so a later start doesn't keep its background policy or queue.
                 Diagnostics.shared.record(.warning, "player", "Picture in Picture not started: no picture after 3 s")
+                _ = PiPStartFailureGate.shared.recordFailure("no picture after 3 s")
                 feed.didStop()
                 self.state.didFailToStart()
                 return
@@ -2818,6 +2828,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
         Task { @MainActor [weak self] in
             guard let self else { return }
+            PiPStartFailureGate.shared.reset()
             state.didStart()
             // In the log, so a report about switching to and from the window shows when it happened (#3081, #4519).
             Diagnostics.shared.record(.info, "player", "Picture in Picture started floating=\(state.floating)")
@@ -2849,13 +2860,13 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
     nonisolated func pictureInPictureController(_ controller: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
         let detail = Diagnostics.describe(error)
         Task { @MainActor [weak self] in
-            self?.state.didFailToStart()
-            self?.feed?.didStop()
-            self?.install()
-            // Once per failure, not once per tap on the button: the same refusal again within a minute says nothing new.
-            guard let self, self.lastFailure?.detail != detail || Date().timeIntervalSince(self.lastFailure?.at ?? .distantPast) > 60 else { return }
-            self.lastFailure = (detail, Date())
-            Diagnostics.shared.record(.warning, "player", "Picture in Picture failed: \(detail)")
+            guard let self else { return }
+            // Enter cooldown before touching the feed or controller: installing a content source here is what made
+            // AVKit start the window again every ~0.7 s (PGPegasusErrorDomain -1003).
+            let shouldLog = PiPStartFailureGate.shared.recordFailure(detail)
+            state.didFailToStart()
+            feed?.didStop()
+            if shouldLog { Diagnostics.shared.record(.warning, "player", "Picture in Picture failed: \(detail)") }
         }
     }
 }
