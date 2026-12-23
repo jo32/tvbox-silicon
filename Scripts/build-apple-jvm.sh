@@ -39,11 +39,10 @@ if [ "$(git -C "$SOURCE" rev-parse HEAD)" != "$REVISION" ]; then
   git -C "$SOURCE" checkout --detach "$REVISION"
 fi
 PATCH="$ROOT/Runtime/AppleRuntime/patches/openjdk-apple-zero.patch"
-if git -C "$SOURCE" apply --check "$PATCH" 2>/dev/null; then
-  git -C "$SOURCE" apply "$PATCH"
-else
-  git -C "$SOURCE" apply --reverse --check "$PATCH"
-fi
+# The checkout keeps the last patch applied. Reset so a newer patch is not rejected
+# because an older one is already in the tree. Build products stay: they are untracked.
+git -C "$SOURCE" reset --hard "$REVISION"
+git -C "$SOURCE" apply "$PATCH"
 SYSROOT="$(xcrun --sdk "$SDK" --show-sdk-path)"
 SUPPORT="$WORK/support/support"
 # Device SDK libffi stubs are not sufficient for the static JVM. Build for the
