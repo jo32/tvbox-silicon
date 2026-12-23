@@ -27,7 +27,8 @@ struct RatingLinkContext: Equatable, Sendable {
 
     /// The site's page for the title, or its search for the title's name; nil only with nothing to look up at all.
     func url(for site: RatingValue.Site) -> URL? {
-        let query = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        // "&", "/" or "?" in a name ("Will & Grace", "Face/Off") would end the search there.
+        let query = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=/?#"))) ?? ""
         switch site {
         case .douban:
             if let doubanID { return URL(string: "https://movie.douban.com/subject/\(doubanID)/") }
