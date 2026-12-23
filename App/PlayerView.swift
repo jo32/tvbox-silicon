@@ -272,7 +272,7 @@ struct PlaybackView: View {
             .animation(.smooth(duration: 0.25), value: session.playerNotice)
             .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
             // The network speed line (#2261): in the title-safe corner across from the info panel, with or without the bar.
-            if showsNetworkSpeed && session.error == nil {
+            if showsChrome && showsNetworkSpeed && session.error == nil {
                 PlaybackSpeedReadout(session: session)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
@@ -3373,7 +3373,7 @@ private struct DesktopPlaybackView: View {
                 // The network speed line (#2261): the top corner across from the info panel, under the buttons while they show.
                 // With the controls hidden and Always Show keeping the time and battery in that corner, it sits under
                 // them instead of on them, as on iPhone (#7944).
-                if showsNetworkSpeed && session.error == nil && playingOn == nil {
+                if showsChrome && showsNetworkSpeed && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
                         .padding(.trailing, 16)
                         .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !pip.active) ? 60 : 16)
