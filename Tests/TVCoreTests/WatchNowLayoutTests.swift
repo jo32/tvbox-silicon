@@ -356,7 +356,7 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
 /// Bounded wait for an off-main-thread disk write or a background load in these tests.
 private func settle(_ check: @MainActor () -> Bool) async {
     let end = ContinuousClock.now + .seconds(5)
-    while !check(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(10)) }
+    while await !check(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(10)) }
 }
 
 /// #8845: a row kept on disk opens on a new layout before the source answers; a fresh copy skips the network, a

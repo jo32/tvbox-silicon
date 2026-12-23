@@ -230,16 +230,13 @@ struct MusicPlaylistImportView: View {
         #if !os(tvOS)
         .toolbar { if isSheet { sheetDoneButton } }
         #endif
-        .musicPlayerInset()
+        .musicImportInset(isSheet: isSheet)
         // Never listens in the background; iOS and tvOS would take the socket back anyway.
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, drop.phase != .idle, !drop.isStopped { drop.stop(L10n.text("Stopped while Yingxia was in the background.")) }
         }
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
-        // In the sheet (full screen on Apple TV), the remote's Menu button closes it (#7152). Installed only in
-        // the sheet: on a pushed page a handler would swallow the remote's Back.
-        .onExitCommand(perform: isSheet ? { dismiss() } : nil)
         .onChange(of: focusTarget) { _, target in
             Task { try? await Task.sleep(for: .milliseconds(150)); focus = target }
         }
@@ -907,7 +904,7 @@ struct MusicImportChoiceView: View {
 }
 
 /// "Import Playlist", a button that opens the import sheet (#7152) rather than pushing a page for a short task.
-/// Apple TV shows the sheet full screen, as its other sheets are.
+/// Apple TV keeps the page: a cover over a pushed page can freeze tvOS 27 (#272), and it fills the screen either way.
 struct MusicImportPlaylistLink: View {
     var titled = true
     @State private var showsImport = false
@@ -920,13 +917,18 @@ struct MusicImportPlaylistLink: View {
     }
 
     var body: some View {
+        #if os(tvOS)
+        RouteLink { MusicPlaylistImportView() } label: { label }
+        #else
         Button { showsImport = true } label: { label }
             .musicImportSheet(isPresented: $showsImport)
+        #endif
     }
 }
 
+#if !os(tvOS)
 /// Import Playlist in a sheet (#7152): its own navigation stack gives it a title and a Done button, and a Mac sheet
-/// gets a sensible size like the app's other sheets. Apple TV shows it full screen, as its other sheets are.
+/// gets a sensible size like the app's other sheets.
 struct MusicPlaylistImportSheet: View {
     var initialText = ""
     /// The sheet's own stack path. Pages opened from the import page (Open Playlist, a matched song's choices) push
@@ -947,15 +949,19 @@ struct MusicPlaylistImportSheet: View {
         #endif
     }
 }
+#endif
 
 extension View {
-    /// Import Playlist as a sheet, or full screen on Apple TV where sheets are full screen anyway (#7152).
-    @ViewBuilder func musicImportSheet(isPresented: Binding<Bool>, initialText: String = "") -> some View {
-        #if os(tvOS)
-        fullScreenCover(isPresented: isPresented) { MusicPlaylistImportSheet(initialText: initialText) }
-        #else
+    #if !os(tvOS)
+    /// Import Playlist as a sheet (#7152).
+    func musicImportSheet(isPresented: Binding<Bool>, initialText: String = "") -> some View {
         sheet(isPresented: isPresented) { MusicPlaylistImportSheet(initialText: initialText) }
-        #endif
+    }
+    #endif
+
+    /// The mini player stays under the sheet: from inside it, Now Playing would have to open behind.
+    @ViewBuilder fileprivate func musicImportInset(isSheet: Bool) -> some View {
+        if isSheet { self } else { musicPlayerInset() }
     }
 }
 
@@ -984,10 +990,16 @@ struct MusicImportSuggestion: View {
             }
             .padding(.vertical, 6)
             .contentShape(Rectangle())
+            #if os(tvOS)
+            RouteLink { MusicPlaylistImportView(initialText: trimmed) } label: { row }
+                .glassRow()
+                .accessibilityIdentifier("music.import.suggestion")
+            #else
             Button { showsImport = true } label: { row }
                 .glassRow()
                 .accessibilityIdentifier("music.import.suggestion")
                 .musicImportSheet(isPresented: $showsImport, initialText: trimmed)
+            #endif
         }
     }
 }

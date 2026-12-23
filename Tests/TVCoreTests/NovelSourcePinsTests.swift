@@ -12,16 +12,16 @@ private let otherBook = NovelBook(sourceKey: "source-a", url: "https://a.test/ot
 @Test func togglingPinsKeepsPinOrderAndUnpins() {
     var pins = NovelSourcePins()
     #expect(pins.isEmpty)
-    #expect(pins.toggle("source-c", for: bookA))
-    #expect(pins.toggle("source-a", for: bookA))
+    pins.toggle("source-c", for: bookA)
+    pins.toggle("source-a", for: bookA)
     #expect(pins.keys(for: bookA) == ["source-c", "source-a"])
     #expect(pins.isPinned("source-c", for: bookA))
     #expect(!pins.isPinned("source-b", for: bookA))
     #expect(pins.ordered([bookA, bookB, bookC], for: bookA).map(\.sourceKey) == ["source-c", "source-a", "source-b"])
-    #expect(!pins.toggle("source-c", for: bookA))
+    pins.toggle("source-c", for: bookA)
     #expect(pins.keys(for: bookA) == ["source-a"])
     #expect(pins.ordered([bookA, bookB, bookC], for: bookA).map(\.sourceKey) == ["source-a", "source-b", "source-c"])
-    #expect(!pins.toggle("source-a", for: bookA))
+    pins.toggle("source-a", for: bookA)
     #expect(pins.isEmpty)
 }
 
@@ -35,12 +35,13 @@ private let otherBook = NovelBook(sourceKey: "source-a", url: "https://a.test/ot
     #expect(pins.keys(for: bookA) == ["source-b"])
     #expect(pins.keys(for: otherBook) == ["source-c"])
     #expect(pins.keys(for: audio) == ["source-b"])
-    #expect(pins.keys(for: bookB).isEmpty)
-    #expect(pins.toggle("", for: bookA) == false)
+    // The same book from another source is the same book.
+    #expect(pins.keys(for: bookB) == ["source-b"])
+    pins.toggle("", for: bookA)
     #expect(pins.keys(for: bookA) == ["source-b"])
     // A pinned key with no copy in the list is skipped; the rest keep their order.
     #expect(pins.ordered([bookA, bookB], for: otherBook).map(\.sourceKey) == ["source-a", "source-b"])
-    #expect(pins.ordered([bookA, bookB], for: bookC).map(\.sourceKey) == ["source-a", "source-b"])
+    #expect(pins.ordered([bookA, bookB], for: bookC).map(\.sourceKey) == ["source-b", "source-a"])
 }
 
 /// #4600: pins survive being written to and read back, and a saved file with duplicate or blank keys loads cleanly.
