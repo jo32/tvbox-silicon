@@ -2156,7 +2156,7 @@ struct RecommendationsView: View {
                         .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, DiscoverLayout.gutter)
                 }
                 ForEach(model.categories.prefix(4)) { item in
-                    WatchNowPhoneCategoryRail(title: item.name, category: item, client: client, seeAll: sitePage(loadedSite, category: item))
+                    WatchNowPhoneCategoryRail(title: item.name, category: item, client: client, seeAll: sitePage(loadedSite, category: item), allowsVerticalLayout: true)
                 }
             } else if model.busy {
                 WatchNowPhoneSkeletonRow().padding(.top, -16)

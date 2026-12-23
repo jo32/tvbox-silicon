@@ -648,12 +648,73 @@ private struct WatchNowPhoneFavorite: View {
 /// A row of a source's category on Watch Now: its first page, kept in `WatchNowRows` as on Apple TV.
 struct WatchNowPhoneCategoryRail: View {
     @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
     let title: String
     let category: TVCore.Category
     let client: CatalogClient
     let seeAll: Route
+    var allowsVerticalLayout = false
+    /// Local to the open profile, and keyed by the source/category rather than its displayed name.
+    @StoredSetting("watchNow.verticalRecommendationRows", store: Profiles.shared.currentDefaults) private var verticalRows: Data?
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
     private var key: String { WatchNowRows.key(category: category, client: client, profile: store.profile.id) }
+    private var verticalKeys: Set<String> {
+        guard let verticalRows else { return [] }
+        return (try? JSONDecoder().decode(Set<String>.self, from: verticalRows)) ?? []
+    }
+    private var vertical: Bool { allowsVerticalLayout && verticalKeys.contains(key) }
+
+    private func toggleLayout() {
+        var keys = verticalKeys
+        if keys.contains(key) { keys.remove(key) } else { keys.insert(key) }
+        if let encoded = try? JSONEncoder().encode(keys) { verticalRows = encoded }
+    }
+
+    private var layoutHeading: some View {
+        let switchTitle = L10n.text(vertical ? "Show Horizontally" : "Show Vertically")
+        return HStack(spacing: 8) {
+            Button { openRoute?(seeAll) } label: {
+                Text(title).font(.system(size: DiscoverLayout.heading, weight: .semibold)).lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHint(L10n.text("See All"))
+            Button(action: toggleLayout) {
+                Label(switchTitle, systemImage: vertical ? "arrow.left.and.right" : "square.grid.2x2")
+                    .font(.caption.weight(.medium))
+                    .lineLimit(1)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(.primary.opacity(0.08), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .help(switchTitle)
+            .accessibilityIdentifier("watchNow.recommendation.layout." + category.id)
+            Button { openRoute?(seeAll) } label: {
+                HStack {
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward").font(.system(size: 14, weight: .semibold))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("See All"))
+            .accessibilityHidden(true) // The title above already opens the same destination.
+        }
+        .frame(height: DiscoverLayout.headingHeight, alignment: .top)
+        .padding(.horizontal, DiscoverLayout.gutter)
+    }
+
+    @ViewBuilder private func cards(_ videos: [Video]) -> some View {
+        ForEach(videos.prefix(20)) { video in
+            let cover = WatchNowPhoneCover(title: video.displayName, detail: video.displayRemarks, poster: video.poster, headers: video.posterHeaders,
+                                          landscape: client.site.landscapeCovers)
+            if isIndex && video.namesTitle {
+                Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
+            } else {
+                RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
+            }
+        }
+    }
 
     var body: some View {
         let row = store.watchNowLayout.categoryRows.rows[key]
@@ -663,18 +724,22 @@ struct WatchNowPhoneCategoryRail: View {
                 Color.clear.frame(height: 0)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    WatchNowPhoneHeading(title: title, route: seeAll)
+                    if allowsVerticalLayout && row != nil {
+                        layoutHeading
+                    } else {
+                        WatchNowPhoneHeading(title: title, route: seeAll)
+                    }
                     if let row {
-                        WatchNowPhoneRow {
-                            ForEach(row.videos.prefix(20)) { video in
-                                let cover = WatchNowPhoneCover(title: video.displayName, detail: video.displayRemarks, poster: video.poster, headers: video.posterHeaders,
-                                                              landscape: client.site.landscapeCovers)
-                                if isIndex && video.namesTitle {
-                                    Button { store.searchVideos(video.name) } label: { cover }.tmdbCardButton()
-                                } else {
-                                    RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.tmdbCardButton()
-                                }
+                        if vertical {
+                            let width = client.site.landscapeCovers ? DiscoverLayout.landscapeWidth : WatchNowPhoneCover.width
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: width, maximum: width),
+                                                         spacing: DiscoverLayout.spacing, alignment: .top)],
+                                      alignment: .leading, spacing: DiscoverLayout.spacing) {
+                                cards(row.videos)
                             }
+                            .padding(.horizontal, DiscoverLayout.gutter)
+                        } else {
+                            WatchNowPhoneRow { cards(row.videos) }
                         }
                     } else {
                         WatchNowPhoneSkeletonRow()

@@ -4906,3 +4906,5 @@
 "Mini Progress Bar" = "迷你进度条";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "控件隐藏时，画面底部用一条细线显示播放进度。";
 "Turn Holidays off to hide all of it." = "关闭“节日”可隐藏所有节日内容。";
+"Show Vertically" = "竖排显示";
+"Show Horizontally" = "横排显示";

@@ -4908,3 +4908,5 @@
 "Mini Progress Bar" = "미니 진행 막대";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "컨트롤이 숨겨져 있는 동안 화면 아래의 가는 선으로 재생 위치를 표시합니다.";
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
+"Show Vertically" = "세로로 표시";
+"Show Horizontally" = "가로로 표시";
