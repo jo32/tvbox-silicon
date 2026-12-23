@@ -998,14 +998,34 @@ private struct DiscoverLoadAttempt<Key: Hashable>: Hashable {
             let value = try await TransientRetry.retrying { try await TMDBMatch.details(item.mediaType, id: item.id, season: nil) }
             guard !Task.isCancelled else { return }
             details = value; failure = nil
-            // A cover that fails to load must not leave the page black: try each in order, as Discover's hero does
-            // (#4564), skipping repeats so a failed URL isn't fetched twice.
-            var seen = Set<URL>()
-            for url in [value.heroPoster, item.poster, value.poster, value.backdrop].compactMap({ $0 }) where seen.insert(url).inserted {
-                if let painted = await DiscoverPainter.shared.paint(url) { paint = painted; break }
-                guard !Task.isCancelled else { return }
-            }
+            await paintCover(value, item)
         } catch { if !Task.isCancelled { failure = error } }
+    }
+
+    /// An iPad's cover area is wide: it takes the landscape backdrop, as Discover's hero does, where the poster showed only
+    /// a strip of its middle.
+    @ObservationIgnored private var wide = false
+    @ObservationIgnored private var painted: (item: TMDBCatalog.Item, wide: Bool)?
+    /// The cover area is this shape now: a cover chosen for the other one is replaced.
+    func fit(wide: Bool) async {
+        self.wide = wide
+        guard let details, let painted, painted.wide != wide else { return }
+        await paintCover(details, painted.item)
+    }
+
+    private func paintCover(_ value: TMDBMatch.Details, _ item: TMDBCatalog.Item) async {
+        let wide = wide
+        painted = (item, wide)
+        let posters = [value.heroPoster, item.poster, value.poster]
+        // A cover that fails to load must not leave the page black: try each in order, as Discover's hero does
+        // (#4564), skipping repeats so a failed URL isn't fetched twice.
+        var seen = Set<URL>()
+        for url in (wide ? [value.backdrop, item.backdrop] + posters : posters + [value.backdrop]).compactMap({ $0 }) where seen.insert(url).inserted {
+            let cover = await DiscoverPainter.shared.paint(url)
+            // Turned meanwhile: the other shape's cover is on its way.
+            guard !Task.isCancelled, self.wide == wide else { return }
+            if let cover { paint = cover; break }
+        }
     }
 }
 
@@ -1907,6 +1927,9 @@ private struct DiscoverDetailBackground: View {
     var body: some View {
         DiscoverBackdrop(paint: model.paint, width: width, heroHeight: height, scrollY: model.scrollY,
                          trailer: model.details?.trailer, playsTrailer: autoplaysTrailers && active && model.scrollY < height * 0.35)
+            #if os(iOS)
+            .task(id: width > height) { await model.fit(wide: width > height) }
+            #endif
     }
 }
 private struct DiscoverDetailScroll: ViewModifier {

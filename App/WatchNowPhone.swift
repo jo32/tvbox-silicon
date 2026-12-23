@@ -21,6 +21,12 @@ struct WatchNowPhonePage: View {
         return WatchNowQueue.upNext(store.visibleHistory)
     }
 
+    /// What restarts the hero's covers: its titles, or the hero turning wide or upright.
+    private struct HeroCovers: Equatable {
+        let ids: [PlaybackHistoryEntry.ID]
+        let wide: Bool
+    }
+
     var body: some View {
         let entries = upNext
         GeometryReader { proxy in
@@ -66,7 +72,7 @@ struct WatchNowPhonePage: View {
             // As Discover: the hero from the window's top edge, not from below the toolbar.
             .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
             #endif
-            .task(id: entries.map(\.id)) { await hero.load(entries) }
+            .task(id: HeroCovers(ids: entries.map(\.id), wide: proxy.size.width > heroHeight)) { await hero.load(entries, wide: proxy.size.width > heroHeight) }
         }
         .festivalCelebration()
         #if os(macOS)
