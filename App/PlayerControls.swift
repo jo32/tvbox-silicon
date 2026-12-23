@@ -30,7 +30,7 @@ struct PlayerControlsState: Equatable {
     var favorite: Favorite?
     var pip: Pip?
     var settingsFilled = false
-    var skipSettings = false
+    var skipSettings = false, audio = false
     /// Play and skip show.
     var transport = false
     var paused = false
@@ -58,7 +58,7 @@ struct PlayerControlsState: Equatable {
 @MainActor struct PlayerControlsActions {
     var close = {}, keep = {}, settings = {}, pickFill = {}, favorite = {}, pip = {}, playPause = {}, next = {}, episodes = {}, channels = {}
     var guide = {}, backToLive = {}, danmaku = {}, danmakuPanel = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
-    var skipSettings = {}
+    var skipSettings = {}, audio = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
     var skip: (Double) -> Void = { _ in }
     var hold: (Bool) -> Void = { _ in }
@@ -383,7 +383,8 @@ final class PlayerControlsController: UIViewController {
     private let topScrim = PlayerScrim(top: true), bottomScrim = PlayerScrim(top: false)
     private let back = PlayerButton(.bar(reach: 10), id: "player.close")
     private let titleView = PlayerTitleView()
-    private let toolbar = PlayerButtonGroup()
+    private let toolbar = PlayerButtonGroup(), audioOverflow = PlayerButtonGroup()
+    private var toolbarItems: [UIView] = []
     private let airPlay = AirPlayMarkView()
     private let fill = PlayerButton(.bar(reach: 0), grouped: true, id: "player.videoFillButton")
     private let aspect = PlayerButton(.bar(reach: 0), grouped: true, id: "player.pictureAspectButton")
@@ -391,6 +392,7 @@ final class PlayerControlsController: UIViewController {
     private let pip = PlayerButton(.bar(reach: 0), grouped: true, id: "player.pip")
     private let settings = PlayerButton(.bar(reach: 0), grouped: true, id: "player.options")
     private let skipSettings = PlayerButton(.bar(reach: 0), grouped: true, id: "player.skipButton")
+    private let audio = PlayerButton(.bar(reach: 0), grouped: true, id: "player.audio")
     private var play = PlayerButton(.round(68), id: "player.playPause")
     private var backward = PlayerButton(.round(52)), forward = PlayerButton(.round(52))
     private let lists = PlayerButtonGroup(), choices = PlayerButtonGroup()
@@ -455,9 +457,10 @@ final class PlayerControlsController: UIViewController {
         liveBadge.backgroundColor = .systemRed
         liveBadge.clipsToBounds = true
         liveBadge.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .systemFont(ofSize: 12, weight: .bold))
-        for view in [back, titleView, toolbar, liveBadge, seekBar, lists, choices, fullScreen, backward, play, forward] as [UIView] {
+        for view in [back, titleView, toolbar, audioOverflow, liveBadge, seekBar, lists, choices, fullScreen, backward, play, forward] as [UIView] {
             chrome.addSubview(view)
         }
+        audioOverflow.isHidden = true
         root.content.addSubview(lock)
         root.content.addSubview(saveFrame)
         wire()
@@ -479,6 +482,7 @@ final class PlayerControlsController: UIViewController {
         on(favorite) { $0.favorite() }
         on(pip) { $0.pip() }
         on(skipSettings) { $0.skipSettings() }
+        on(audio) { $0.audio() }
         settings.tapped = { [weak self] in self?.actions.settings() }
         on(nextButton) { $0.next() }
         on(episodes) { $0.episodes() }
@@ -517,6 +521,7 @@ final class PlayerControlsController: UIViewController {
         pip.accessibilityLabel = L10n.text("Picture in Picture")
         settings.accessibilityLabel = L10n.text("Settings")
         skipSettings.set(symbol: "arrow.right.to.line"); skipSettings.accessibilityLabel = L10n.text("Skip intro / outro")
+        audio.set(symbol: "speaker.wave.2"); audio.accessibilityLabel = L10n.text("Audio")
         nextButton.set(symbol: "forward.end.fill")
         episodes.accessibilityLabel = L10n.text("Episodes")
         channels.accessibilityLabel = L10n.text("Channel List")
@@ -618,8 +623,10 @@ final class PlayerControlsController: UIViewController {
         if let value = s.pip { pip.set(symbol: value.active ? "pip.exit" : "pip.enter"); pip.isEnabled = value.canStart; bar.append(pip) }
         settings.set(symbol: s.settingsFilled ? "gearshape.fill" : "gearshape")
         if s.skipSettings { bar.append(skipSettings) }
+        if s.audio { bar.append(audio) }
         bar.append(settings)
-        toolbar.set(bar, classic: s.classic)
+        toolbarItems = bar
+        arrangeToolbar(overflow: needsAudioOverflow(width: view.bounds.width - (s.inline ? 16 : 32)))
 
         play.set(symbol: s.paused ? "play.fill" : "pause.fill", replacing: true)
         play.accessibilityLabel = L10n.text(s.paused ? "Play" : "Pause")
@@ -778,10 +785,30 @@ final class PlayerControlsController: UIViewController {
         bottomScrim.frame = CGRect(x: whole.minX, y: whole.maxY - height, width: whole.width, height: height)
     }
 
+    /// If the extra Audio button does not fit beside the existing controls, it gets a capsule just below
+    /// the top row, on the right. The actual width includes changes in Split View.
+    private func needsAudioOverflow(width: CGFloat) -> Bool {
+        state.audio && width > 0 && toolbarItems.map { PlayerButtonGroup.size(of: $0).width }.reduce(0, +) > width
+    }
+
+    private func arrangeToolbar(overflow: Bool) {
+        if overflow {
+            toolbar.set(toolbarItems.filter { $0 !== audio }, classic: state.classic)
+            audioOverflow.set([audio], classic: state.classic)
+        } else {
+            audioOverflow.set([], classic: state.classic)
+            toolbar.set(toolbarItems, classic: state.classic)
+        }
+        audioOverflow.isHidden = !overflow
+    }
+
     /// One row when it fits. On a phone held upright Back and the buttons share the first row and the title has the next
     /// one to itself; on a screen too narrow for that, the buttons take the first row alone and Back goes beside the title.
     private func layoutTop(_ area: CGRect) {
         let s = state, spacing: CGFloat = 12, rowSpacing: CGFloat = 10, minimum: CGFloat = 160
+        // A rotation or a window resize can change whether Audio fits. Only move it when the arrangement changes.
+        let overflow = needsAudioOverflow(width: area.width)
+        if overflow == audioOverflow.isHidden { arrangeToolbar(overflow: overflow) }
         let back = self.back.size, buttons = toolbar.size
         let right = area.maxX - buttons.width
         guard !s.inline else {
@@ -798,7 +825,7 @@ final class PlayerControlsController: UIViewController {
             put(titleView, CGSize(width: width, height: titleView.whole.height), x: x, middle: middle)
             if let status { put(status, badge, x: x + room - badge.width, middle: middle) }
         }
-        let bottom: CGFloat
+        var bottom: CGFloat
         if back.width + spacing + minimum + spacing + buttons.width <= area.width {
             let row = max(back.height, buttons.height, titleHeight), middle = area.minY + row / 2
             put(self.back, back, x: area.minX, middle: middle)
@@ -817,6 +844,11 @@ final class PlayerControlsController: UIViewController {
             put(self.back, back, x: area.minX, middle: middle)
             title(x: area.minX + back.width + spacing, middle: middle, room: area.width - back.width - spacing)
             bottom = area.minY + buttons.height + rowSpacing + row
+        }
+        if overflow {
+            let size = audioOverflow.size
+            put(audioOverflow, size, x: area.maxX - size.width, middle: bottom + rowSpacing + size.height / 2)
+            bottom += rowSpacing + size.height
         }
         let place = (bottom - area.minY, view.convert(CGPoint(x: 0, y: bottom), to: nil).y)
         guard abs(place.0 - reported.0) > 0.5 || abs(place.1 - reported.1) > 0.5 else { return }
