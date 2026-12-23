@@ -443,7 +443,7 @@ private struct HomeFavoriteCard: View {
                     .tileButton()
                     .contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             } else {
-                tvButton(name: video.videoName) { store.reportMissingFavoriteSource() } label: { label }
+                tvButton(name: video.videoName) { store.searchMissingFavoriteSource(video.videoName) } label: { label }
             }
         case .episode(let episode):
             tvButton(name: episode.video.videoName) { store.play(episode) } label: {
