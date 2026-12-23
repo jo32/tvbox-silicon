@@ -234,6 +234,10 @@ import TVCore
                           choices: { CoverShapePreference.allCases.map { ($0.rawValue, $0.title()) } },
                           anchor: "coverShape", keywords: ["cover", "covers", "poster", "landscape", "wide", "封面", "封面形状", "横版", "海报"],
                           available: notTV))
+        list.append(texts("watch_now_hero_title", WatchNowHeroTitle.key, "Watch Now Hero Title", page: general, standard: WatchNowHeroTitle.logo.rawValue,
+                          choices: { WatchNowHeroTitle.allCases.map { ($0.rawValue, $0.title()) } },
+                          anchor: "watchNowHeroTitle", keywords: ["watch now", "hero", "title", "logo", "text", "剧名", "标题", "现在观看"],
+                          available: notTV))
         list.append(flag("media_badges", MediaBadgeSetting.key, "Media Badges", page: general, standard: true, anchor: "mediaBadges",
                          keywords: ["badges", "4k", "hdr", "dolby vision", "atmos", "徽章", "媒体徽章"]))
         // The kinds turned off under it (#8169), as the page's switches keep them: a comma-separated list of kind names.

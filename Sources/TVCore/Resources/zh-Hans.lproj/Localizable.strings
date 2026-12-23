@@ -4916,3 +4916,7 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "开启「播完返回视频详情页」后，最后一集或电影播完时，播放器会关闭，回到你打开它的页面，和 Apple TV 一样。需要在播放器里开启「自动播放下一集」；关闭时播放器停在原处。";
 "Source Type" = "来源类型";
 "CatPaw" = "猫源";
+"Watch Now Hero Title" = "现在观看大海报标题";
+"Title Logo" = "剧名图标";
+"Plain Title" = "纯文字标题";
+"Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "在现在观看的大海报上优先显示剧名图标（有图标时），或始终显示文字标题。";

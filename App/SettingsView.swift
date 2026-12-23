@@ -942,6 +942,23 @@ struct CoverShapePicker: View {
     }
 }
 
+#if !os(tvOS)
+/// Watch Now › featured title artwork or plain text (#6131).
+private struct WatchNowHeroTitlePicker: View {
+    @StoredSetting(WatchNowHeroTitle.key) private var choice = WatchNowHeroTitle.logo
+    var body: some View {
+        Picker(selection: $choice) {
+            ForEach(WatchNowHeroTitle.allCases, id: \.self) { Text($0.title()).tag($0) }
+        } label: {
+            FormLabel(symbol: "character.textbox", tint: .blue, title: L10n.text("Watch Now Hero Title"),
+                      subtitle: L10n.text("Use the title logo when available, or always show the title as text on Watch Now's featured cover."))
+        }
+        .accessibilityIdentifier("settings.watchNowHeroTitle")
+        .settingsAnchor(.watchNowHeroTitle)
+    }
+}
+#endif
+
 /// A row that opens a page, with its current value before the chevron.
 struct FormLink<Destination: View>: View {
     let symbol: String
@@ -1378,6 +1395,7 @@ struct FormSettingsView: View {
                     .settingsAnchor(.mediaBadges)
                 #if os(macOS)
                 CoverShapePicker()
+                WatchNowHeroTitlePicker()
                 #endif
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
                     ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
@@ -2111,6 +2129,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case categoryFilterRows
     /// Cover Shape, on the Appearance page (#4948); not on Apple TV.
     case coverShape
+    case watchNowHeroTitle
     case contentScript
     case detailScript
     /// Which sites' scores show (#5393), on the Appearance page.
@@ -2208,6 +2227,7 @@ private extension SettingsSearchTarget {
         case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
+        case .watchNowHeroTitle: return .appearanceTabs
         default: return nil
         }
     }
@@ -2236,6 +2256,7 @@ enum SettingsRowAnchor {
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
             .softwareUpdate, .autoInstallUpdates, .releaseNotes, .licenses,
+            .watchNowHeroTitle,
         ]
         // A row of the Playback rows by its key ("playback.liveOnAirBadges"), where the Mac's form draws it.
         if name.hasPrefix("playback.") { return SettingsSearchTarget.playbackRow(String(name.dropFirst(9))).anchor }
@@ -2572,6 +2593,8 @@ private extension FormSettingsView {
         add(.coverShape, title: L10n.text("Cover Shape"), section: secGeneral, subtitle: CoverShapePreference.current().title(),
             keywords: ["cover", "covers", "poster", "landscape", "wide", "16:9", "thumbnail", "封面", "封面形状", "横版", "横屏", "竖版", "海报",
                        "封面形狀", "橫版", "カバー", "サムネイル", "커버", "표지"])
+        add(.watchNowHeroTitle, title: L10n.text("Watch Now Hero Title"), section: secGeneral, subtitle: WatchNowHeroTitle.current().title(),
+            keywords: ["watch now", "hero", "title", "logo", "text", "poster", "剧名", "标题", "图标", "现在观看", "劇名", "標題", "立即觀看"])
         #endif
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
@@ -3603,6 +3626,7 @@ struct AppearanceSettingsView: View {
             // for every source's lists (#4948).
             SettingsGroup {
                 CoverShapePicker()
+                WatchNowHeroTitlePicker()
                 Toggle(isOn: $expandsCategoryFilters) {
                     FormLabel(symbol: "line.3.horizontal.decrease", tint: .teal, title: L10n.text("Expand Category Filters"),
                               subtitle: L10n.text("Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group."))

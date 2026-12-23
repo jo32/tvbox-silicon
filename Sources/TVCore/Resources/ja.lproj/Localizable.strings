@@ -4918,3 +4918,7 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "「再生終了後に詳細ページへ戻る」をオンにすると、最終話や映画の再生が終わったときにプレーヤーを閉じ、開いたページに戻ります（Apple TV と同じ）。プレーヤーで「次のエピソードを自動再生」をオンにしておく必要があります。オフのときはプレーヤーはそのまま止まります。";
 "Source Type" = "ソースの種類";
 "CatPaw" = "CatPaw";
+"Watch Now Hero Title" = "今すぐ観るの大きなポスターのタイトル";
+"Title Logo" = "タイトルロゴ";
+"Plain Title" = "文字タイトル";
+"Use the title logo when available, or always show the title as text on Watch Now's featured cover." = "今すぐ観るの大きなポスターで、ロゴがある場合はロゴを使うか、常に文字のタイトルを表示します。";
