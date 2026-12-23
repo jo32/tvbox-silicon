@@ -304,9 +304,17 @@ public enum DanmakuStyle {
     public static let fontSizeKey = "danmakuFontSize", opacityKey = "danmakuOpacity", speedKey = "danmakuSpeed"
     public static let scrollKey = "danmakuScroll", topKey = "danmakuTop", bottomKey = "danmakuBottom"
     public static let standardFontSize = 22.0, standardOpacity = 0.85, standardSpeed = 1.0
+    /// The size slider and the renderer share these bounds. The smaller sizes help on large displays (#1617).
+    public static let fontSizeRange: ClosedRange<Double> = 10...36
+    private static let fontSizeChoices: [Double] = [10, 12, 14, 16, 18, 20, 22, 24, 26, 30, 36]
+
     /// The sizes the player's menu offers, smallest first. A size the older slider stored between them stays in the list.
     public static func fontSizes(including current: Double) -> [Double] {
-        choices([16, 18, 20, 22, 24, 26, 30, 36], current).sorted()
+        choices(fontSizeChoices, current).sorted()
+    }
+    /// The next standard size, for the TV's row that steps through sizes and wraps to the smallest.
+    public static func nextFontSize(after current: Double) -> Double {
+        fontSizeChoices.first { $0 > current + 0.01 } ?? fontSizeChoices[0]
     }
     /// The opacities the player's menu offers, most opaque first.
     public static func opacities(including current: Double) -> [Double] {
@@ -340,9 +348,9 @@ public enum DanmakuStyle {
     public static func speedTitle(_ speed: Double) -> String {
         clampedSpeed(speed).formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
-    /// How many times the standard size comments are drawn, within the slider's 16–36 range.
+    /// How many times the standard size comments are drawn, within the slider's range.
     public static func textScale(_ fontSize: Double) -> Double {
-        fontSize.isFinite ? min(36, max(16, fontSize)) / standardFontSize : 1
+        fontSize.isFinite ? min(fontSizeRange.upperBound, max(fontSizeRange.lowerBound, fontSize)) / standardFontSize : 1
     }
     public static func clampedSpeed(_ speed: Double) -> Double {
         speed.isFinite ? min(2, max(0.5, speed)) : standardSpeed
