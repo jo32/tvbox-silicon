@@ -934,7 +934,7 @@ struct CoverShapePicker: View {
         Picker(selection: $choice) {
             ForEach(CoverShapePreference.allCases, id: \.self) { Text($0.title()).tag($0) }
         } label: {
-            FormLabel(symbol: "rectangle.ratio.16.to.9.fill", tint: .teal, title: L10n.text("Cover Shape"),
+            FormLabel(symbol: "aspectratio", tint: .teal, title: L10n.text("Cover Shape"),
                       subtitle: L10n.text("Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers."))
         }
         .accessibilityIdentifier("settings.coverShape")
