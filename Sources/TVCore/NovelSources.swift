@@ -182,7 +182,7 @@ public final class NovelSources: @unchecked Sendable {
         return failures
     }
 
-    /// Whether a list can be read again. One added from a file whose copy isn't kept has nothing to read: it keeps the
+    /// Whether a list (of book sources, or `MangaSources`' of comic sources) can be read again. One added from a file whose copy isn't kept has nothing to read: it keeps the
     /// sources read then, and asking again only failed, on every automatic update (1.8.61).
     static func refreshable(_ address: URL) -> Bool {
         SourceSync.fetchable(address) != nil && !ImportedFiles.isMissing(address.absoluteString)
