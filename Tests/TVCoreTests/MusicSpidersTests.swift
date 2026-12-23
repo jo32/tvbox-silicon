@@ -108,3 +108,16 @@ private func scratchDefaults() -> UserDefaults {
     #expect(asked.value == 1)
     #expect(try await catalog.searchCollections("test", kind: .album, page: 1).isEmpty)
 }
+
+/// An audiobook runs past the five hundred songs a playlist is cut at: every chapter is listed (#8770).
+@Test func aLongAudiobookListsAllItsChapters() async throws {
+    let chapters = (1...1200).map { "第\($0)集$https://audio.example/\($0).mp3" }.joined(separator: "#")
+    AgentStubProtocol.register("audiobook-source.example") { _, _ in
+        .init(text: #"{"list": [{"vod_id": "book", "vod_name": "神秘复苏", "vod_play_from": "听书", "vod_play_url": ""# + chapters + #""}]}"#)
+    }
+    let source = Site(key: "book", name: "听书", type: 1, api: "https://audiobook-source.example/api", raw: [:])
+    let spiders = MusicSpiders()
+    spiders.set([MusicSpider(id: "book", name: "听书", client: CatalogClient(site: source, origin: origin, http: HTTPClient(session: AgentStubProtocol.session())))])
+    let book = MusicCollection(kind: .playlist, platform: .spider, collectionID: MusicSpiderReference.encode(["vod", "book", "book"]), title: "神秘复苏")
+    #expect(try await MusicSpiderCatalog(registry: spiders).tracks(of: book).count == 1200)
+}

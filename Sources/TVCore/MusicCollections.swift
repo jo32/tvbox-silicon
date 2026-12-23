@@ -58,6 +58,8 @@ public protocol MusicCollectionSource: Sendable {
 public enum MusicCollections {
     /// A playlist can hold thousands of songs; a queue this long is plenty to play through.
     public static let trackLimit = 500
+    /// One title's chapters on a source: an audiobook runs past a thousand, and the rest could not be reached (#8770).
+    public static let chapterLimit = 3000
 
     /// Best first: the title the query names, then the artist or creator who is the whole query (by name, or by pinyin
     /// typed in Latin letters: "xufei" is 许飞), then titles holding the query, then an owner the query mentions;

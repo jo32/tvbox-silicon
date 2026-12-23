@@ -262,6 +262,11 @@ import Testing
         #expect(site.isCloudFiles && site.isBuiltIn && site.searchable && site.canBrowse(jarURL: nil))
         #expect(site.key == "builtin.files.quark")
         let webdav = AListServer(name: "NAS", address: "http://nas:5005", kind: .webdav)
+        // AList's own `/dav` address is its WebDAV share; a folder of its pages, or a real share, isn't (#8884).
+        #expect(AListServer(name: "A", address: "http://nas:5244", root: "/dav").isOwnWebDAV)
+        #expect(AListServer(name: "A", address: "http://nas:5244", root: "/dav/Films").isOwnWebDAV)
+        #expect(!AListServer(name: "A", address: "http://nas:5244", root: "/david").isOwnWebDAV)
+        #expect(!AListServer(name: "A", address: "http://nas:5005", root: "/dav", kind: .webdav).isOwnWebDAV)
         #expect(!CloudFilesDrive.alist(webdav).searches && CloudFilesDrive.uc.searches)
     }
 
