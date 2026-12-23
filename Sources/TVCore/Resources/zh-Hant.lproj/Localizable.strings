@@ -4225,6 +4225,10 @@
 "Articles from your feeds appear here after they refresh." = "訂閱重新整理後，文章會出現在這裡。";
 "Mark All as Read" = "全部標為已讀";
 "Remove Feed" = "移除訂閱";
+"Remove All Feeds (%d)" = "移除全部訂閱（%d）";
+"Remove “%@” Feeds (%d)" = "移除「%@」的訂閱（%d）";
+"Remove %d feeds?" = "移除 %d 個訂閱？";
+"Their saved articles and read state are removed too." = "這些訂閱已儲存的文章和已讀狀態也會一併移除。";
 "Its saved articles and read state are removed too." = "其已儲存的文章和已讀狀態也會一併移除。";
 "Open Original Article" = "開啟原文";
 "Original Article" = "原文";

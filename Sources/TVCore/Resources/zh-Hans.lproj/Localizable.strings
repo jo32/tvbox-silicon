@@ -4225,6 +4225,10 @@
 "Articles from your feeds appear here after they refresh." = "订阅刷新后，文章会出现在这里。";
 "Mark All as Read" = "全部标为已读";
 "Remove Feed" = "移除订阅";
+"Remove All Feeds (%d)" = "移除全部订阅（%d）";
+"Remove “%@” Feeds (%d)" = "移除“%@”的订阅（%d）";
+"Remove %d feeds?" = "移除 %d 个订阅？";
+"Their saved articles and read state are removed too." = "这些订阅已保存的文章和已读状态也会一并移除。";
 "Its saved articles and read state are removed too." = "其已保存的文章和已读状态也会一并移除。";
 "Open Original Article" = "打开原文";
 "Original Article" = "原文";

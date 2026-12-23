@@ -4219,6 +4219,10 @@
 "Articles from your feeds appear here after they refresh." = "フィードを更新すると記事がここに表示されます。";
 "Mark All as Read" = "すべて既読にする";
 "Remove Feed" = "フィードを削除";
+"Remove All Feeds (%d)" = "すべてのフィードを削除（%d）";
+"Remove “%@” Feeds (%d)" = "「%@」のフィードを削除（%d）";
+"Remove %d feeds?" = "%d 件のフィードを削除しますか？";
+"Their saved articles and read state are removed too." = "保存済みの記事と既読状態も削除されます。";
 "Its saved articles and read state are removed too." = "保存された記事と既読状態も削除されます。";
 "Open Original Article" = "元の記事を開く";
 "Original Article" = "元の記事";

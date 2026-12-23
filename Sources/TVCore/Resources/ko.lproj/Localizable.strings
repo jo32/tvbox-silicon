@@ -4219,6 +4219,10 @@
 "Articles from your feeds appear here after they refresh." = "피드를 새로 고치면 기사가 여기에 표시됩니다.";
 "Mark All as Read" = "모두 읽음으로 표시";
 "Remove Feed" = "피드 제거";
+"Remove All Feeds (%d)" = "모든 피드 제거(%d)";
+"Remove “%@” Feeds (%d)" = "“%@” 피드 제거(%d)";
+"Remove %d feeds?" = "피드 %d개를 제거할까요?";
+"Their saved articles and read state are removed too." = "저장된 기사와 읽음 상태도 함께 제거됩니다.";
 "Its saved articles and read state are removed too." = "저장된 기사와 읽음 상태도 함께 제거됩니다.";
 "Open Original Article" = "원문 열기";
 "Original Article" = "원문";
