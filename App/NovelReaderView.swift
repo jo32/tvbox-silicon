@@ -1800,18 +1800,22 @@ struct NovelReaderView: View {
     private var bottomPanel: some View {
         VStack(spacing: 16) {
             switch panel {
-            case .text: textSettings
-            case .theme:
+            case .text, .theme:
                 // The theme options (two swatch grids, colour rows and the background picker) are far taller
-                // than the text ones. Unbounded, the panel filled the screen, hid the page and the text jumped
-                // as options changed (#4493, #4759). Cap it near the text panel's height and scroll the rest,
-                // so both panels open the same way and the page stays put.
-                ScrollView { themeSettings }
-                    #if os(iOS)
-                    // The indicator otherwise runs over the switch and the photo picker while scrolling.
-                    .scrollIndicators(.hidden)
-                    #endif
-                    .frame(maxHeight: themePanelMaxHeight)
+                // than the text ones were. Unbounded, the panel filled the screen, hid the page and the text
+                // jumped as options changed (#4493, #4759), so it is capped and scrolls the rest. The text
+                // panel has since grown past the same height — dialogue highlighting, script and page-turn
+                // pickers, the swipe-back toggles — and unbounded it filled the screen with sliders that
+                // swallowed every drag, so it could not be swiped away as the theme panel can (#8790).
+                // Both panels now open the same capped, scrolling way and the page stays put.
+                ScrollView {
+                    if panel == .text { textSettings } else { themeSettings }
+                }
+                #if os(iOS)
+                // The indicator otherwise runs over the switch and the photo picker while scrolling.
+                .scrollIndicators(.hidden)
+                #endif
+                .frame(maxHeight: panelMaxHeight)
             case .listen: NovelReadAloudPanel(model: model, text: colors.text, start: startReading)
             case nil: EmptyView()
             }
@@ -1857,11 +1861,11 @@ struct NovelReaderView: View {
     #if os(tvOS)
     private let panelWidth: CGFloat = 1500
     private let tabSpacing: CGFloat = 18
-    private let themePanelMaxHeight: CGFloat = 560
+    private let panelMaxHeight: CGFloat = 560
     #else
     private let panelWidth: CGFloat = 560
     private let tabSpacing: CGFloat = 6
-    private let themePanelMaxHeight: CGFloat = 470
+    private let panelMaxHeight: CGFloat = 470
     #endif
 
     private func toggle(_ next: Panel) { withAnimation(.smooth(duration: 0.25)) { panel = panel == next ? nil : next } }
