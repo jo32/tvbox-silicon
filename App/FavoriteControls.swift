@@ -47,6 +47,20 @@ struct FavoriteMenuButton: View {
         FavoriteShelfMenuItems(item: item)
         // A title, an episode or a file can go in a video playlist from wherever its menu is (#6024).
         VideoPlaylistMenuItems(item: item)
+        // A saved film or episode, and a Continue Watching title (whose menu holds its film favorite), can be
+        // looked up on every current source by its saved title (#8305, #6170, #3054): the way back when its
+        // own source is gone, and a change of source when it is not. The title comes from the item, not the
+        // menu's name, which for an episode is the episode's name.
+        if store.subscription != nil {
+            switch item {
+            case .video(let video) where !video.videoName.isEmpty:
+                Button(L10n.text("Search Sources"), menuIcon: "magnifyingglass") { store.searchVideos(video.videoName) }
+            case .episode(let episode) where !episode.video.videoName.isEmpty:
+                Button(L10n.text("Search Sources"), menuIcon: "magnifyingglass") { store.searchVideos(episode.video.videoName) }
+            default:
+                EmptyView()
+            }
+        }
         // A menu row is short: the title is already on the card it was opened from.
         Button(L10n.text(on ? "Unlike" : "Like"), systemImage: on ? "heart.slash" : "heart") {
             store.favorites.toggle(item)
@@ -401,7 +415,7 @@ extension Store {
     }
 
     private func playTitle(_ video: FavoriteVideo) {
-        guard let client = catalogClient(for: video) else { reportMissingFavoriteSource(); return }
+        guard let client = catalogClient(for: video) else { searchMissingFavoriteSource(video.videoName); return }
         let scope = EpisodeSkipSettings.scope(origin: video.origin, source: video.sourceKey, video: video.videoID)
         if let watched = playbackHistory.entries.filter({ $0.context.id == scope }).max(by: { $0.updatedAt < $1.updatedAt }) {
             resume(watched)

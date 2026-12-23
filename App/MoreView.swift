@@ -392,8 +392,10 @@ struct MoreView: View {
         case .messages: announcements.all.count
         case .sites: store.subscription.map { store.orderedSites($0).count }
         case .history: store.visibleHistory.count
-        // The starred Discover movies count too while they show on the Favorites page (#6854).
-        case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
+        // The starred Discover movies count too while they show on the Favorites page (#6854), as do the
+        // favorites whose source is gone, which the page lists for searching (#8305).
+        case .favorites: store.visibleFavorites.count + store.missingSourceFavorites.count
+            + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
         case .downloads:
             // The Offline Cache page counts videos, songs and comic chapters together. The More tile used to
             // show only videos, so a cache holding just one downloaded song read as 0 (#6195).

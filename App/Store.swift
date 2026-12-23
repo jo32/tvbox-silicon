@@ -464,14 +464,31 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         visibleFavoritesCache = (stamp, items)
         return items
     }
+    /// Saved films and episodes whose source is no longer in the current subscription: the complement of
+    /// `visibleFavorites` among the kinds that name a source. Home rows and widgets keep hiding them (#2783),
+    /// but the Favorites page shows them so the viewer can search the title on the sources that remain,
+    /// instead of the title vanishing with no way back to it (#8305, #6170). Empty before a subscription
+    /// has loaded, when nothing can be checked yet.
+    var missingSourceFavorites: [FavoriteItem] {
+        guard subscription != nil else { return [] }
+        let present = presentSourceKeys
+        return favorites.items.filter { item in
+            switch item {
+            case .video(let video): !present.contains("\(video.origin.absoluteString)|\(video.sourceKey)")
+            case .episode(let episode): !present.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)")
+            default: false
+            }
+        }
+    }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
     /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825).
     var homeFavorites: [FavoriteItem] { visibleFavorites.filter { $0.kind != .music } }
 
-    /// The kinds that have visible favorites, for the Favorites page's filter chips (#2783).
+    /// The kinds the Favorites page shows, for its filter chips (#2783): the visible favorites, plus a kind
+    /// whose favorites are all from a source that is gone, which the page still lists for searching (#8305).
     var visibleKinds: [FavoriteKind] {
-        let present = Set(visibleFavorites.map(\.kind))
+        let present = Set(visibleFavorites.map(\.kind)).union(missingSourceFavorites.map(\.kind))
         return FavoriteKind.allCases.filter(present.contains)
     }
     /// The live playlists among `sources` by the subscription that lists them (#815).
@@ -2298,12 +2315,20 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
               let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) else { return nil }
         return CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
     }
-    func reportMissingFavoriteSource() {
-        error = L10n.text("This favorite's source is no longer in the current subscription. Restore that subscription to open it.")
+    /// A saved title whose source is gone (#8305, #6170): instead of dead-ending with an error, search the
+    /// current sources by the saved title and let the viewer pick one, as a watched title whose source is
+    /// gone already does (#3410). Not auto-opening the first match: it might be a different work of the same
+    /// name. The old error is only kept when there is nothing to search for, or no subscription to search.
+    func searchMissingFavoriteSource(_ title: String) {
+        if subscription != nil, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            searchVideos(title)
+        } else {
+            error = L10n.text("This favorite's source is no longer in the current subscription. Restore that subscription to open it.")
+        }
     }
 
     func play(_ episode: FavoriteEpisode) {
-        guard catalogClient(for: episode.video) != nil else { reportMissingFavoriteSource(); return }
+        guard catalogClient(for: episode.video) != nil else { searchMissingFavoriteSource(episode.video.videoName); return }
         let position = episode.resumePosition(in: playbackHistory.entries)
         resume(PlaybackHistoryEntry(context: episode.historyContext(), position: position, duration: 0, updatedAt: Date()))
     }

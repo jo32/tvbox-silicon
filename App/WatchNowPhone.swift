@@ -584,7 +584,7 @@ private struct WatchNowPhoneFavorite: View {
                 RouteLink { VideoDetailView(video: listing, client: client) } label: { cover }
                     .tmdbCardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             } else {
-                Button { store.reportMissingFavoriteSource() } label: { cover }
+                Button { store.searchMissingFavoriteSource(video.videoName) } label: { cover }
                     .tmdbCardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             }
         case .episode(let episode):
