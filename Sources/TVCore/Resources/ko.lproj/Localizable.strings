@@ -4873,3 +4873,6 @@
 "Use This File" = "이 파일 사용";
 "Don't Use" = "사용 안 함";
 "The newest %lld show how they're doing. Open an older one to check it." = "최근 %lld개는 처리 상태가 표시됩니다. 이전 피드백은 열면 확인할 수 있습니다.";
+"Rename Server" = "서버 이름 변경";
+"Copy Address" = "주소 복사";
+"Leave the name empty to show the server's address again." = "이름을 비워 두면 서버 주소가 다시 표시됩니다.";

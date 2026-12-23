@@ -4873,3 +4873,6 @@
 "Use This File" = "Use This File";
 "Don't Use" = "Don't Use";
 "The newest %lld show how they're doing. Open an older one to check it." = "The newest %lld show how they're doing. Open an older one to check it.";
+"Rename Server" = "Rename Server";
+"Copy Address" = "Copy Address";
+"Leave the name empty to show the server's address again." = "Leave the name empty to show the server's address again.";

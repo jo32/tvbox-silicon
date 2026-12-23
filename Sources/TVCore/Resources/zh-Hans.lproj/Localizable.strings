@@ -4872,3 +4872,6 @@
 "Use This File" = "使用此文件";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 条会显示处理进度，较早的打开后再查看。";
+"Rename Server" = "重命名服务器";
+"Copy Address" = "拷贝地址";
+"Leave the name empty to show the server's address again." = "名称留空则重新显示服务器地址。";
