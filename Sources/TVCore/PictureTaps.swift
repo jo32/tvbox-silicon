@@ -274,19 +274,27 @@ public enum BatteryPercentage {
     }
 }
 
-/// Sliding sideways across the picture moves through the video (Bilibili, Tencent Video): the picture's width is up
-/// to three minutes, or the whole video when it is shorter.
+/// Sliding sideways across the picture moves through the video (Bilibili, Tencent Video): the picture's width is
+/// the selected span, or the whole video when it is shorter.
 public enum PictureSeek {
+    public static let spanKey = "player.slideSeekSpan"
     public static let span = 180.0
+    public static let spanChoices: [Double] = [60, 180, 300, 600]
+
+    /// An absent or unsupported saved choice reads as the original three-minute span.
+    public static func normalizedSpan(_ stored: Double) -> Double {
+        spanChoices.contains(stored) ? stored : span
+    }
 
     /// How fast the finger moves, in points per second, before the span starts stretching.
     public static let spanVelocity = 600.0
 
-    /// A slow slide keeps the three-minute span for fine control; a fast flick stretches it, so one swipe can
+    /// A slow slide keeps the selected span for fine control; a fast flick stretches it, so one swipe can
     /// cross more of a long video (#2580).
-    public static func span(for velocity: Double) -> Double {
-        guard velocity.isFinite else { return span }
-        return span * max(1, abs(velocity) / spanVelocity)
+    public static func span(for velocity: Double, base: Double = span) -> Double {
+        let chosen = normalizedSpan(base)
+        guard velocity.isFinite else { return chosen }
+        return chosen * max(1, abs(velocity) / spanVelocity)
     }
 
     public static func target(from start: Double, moved x: Double, width: Double, duration: Double, span: Double = span) -> Double {

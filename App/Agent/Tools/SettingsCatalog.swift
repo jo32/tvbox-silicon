@@ -419,6 +419,10 @@ import TVCore
                          anchor: "playback", keywords: ["pip", "画中画"]))
         list.append(texts("lock_button_side", LockButtonSide.key, "Lock Button", page: controls, standard: LockButtonSide.left.rawValue,
                           choices: { [("left", L10n.text("Left")), ("right", L10n.text("Right"))] }, anchor: "playback"))
+        list.append(numbers("slide_seek_span", PictureSeek.spanKey, "Slide Seek Span", page: gestures, standard: PictureSeek.span,
+                            choices: { PictureSeek.spanChoices }, normalize: PictureSeek.normalizedSpan,
+                            label: { L10n.text("%lld min", Int($0 / 60)) }, anchor: "playback",
+                            keywords: ["swipe", "seek", "span", "滑动", "快进", "快退", "步长"]))
         list.append(texts("double_tap", PictureDoubleTap.key, "Double-Tap", page: gestures, standard: PictureDoubleTap.standard().rawValue,
                           choices: {
                               [("playPause", L10n.text("Play/Pause")), ("seek", L10n.text("Seek"))]
@@ -625,7 +629,7 @@ import TVCore
         // On iPhone and iPad these rows are on Settings' Playback and Privacy pages, not its main list.
         let playbackPage: Set<String> = ["return_to_page_at_end", "show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
-                                         "skip_interval", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
+                                         "skip_interval", "slide_seek_span", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
                                          "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button", "audio_button"]

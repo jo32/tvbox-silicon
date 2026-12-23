@@ -4916,3 +4916,6 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "開啟「播完返回影片詳情頁」後，最後一集或電影播完時，播放器會關閉，回到你開啟它的頁面，和 Apple TV 一樣。需要在播放器裡開啟「自動播放下一集」；關閉時播放器停在原處。";
 "Source Type" = "來源類型";
 "CatPaw" = "貓源";
+
+"Slide Seek Span" = "滑動快進跨度";
+"How much time a slow swipe across the width of the video moves. Faster swipes still move farther." = "緩慢橫向滑動畫面整個寬度所對應的時間。快速滑動仍會移動更遠。";

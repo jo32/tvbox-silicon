@@ -2028,7 +2028,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Controls, gestures and player buttons
         "player.keepControlsVisible": .bool, "player.controlsHideDelay": .double, "player.lockSide": .string, "player.backgroundSound": .bool,
         LockPause.key: .bool,
-        "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
+        "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, PictureSeek.spanKey: .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
         "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, PlayerButtons.audioKey: .bool, MiniProgress.key: .bool,
         // Danmaku
