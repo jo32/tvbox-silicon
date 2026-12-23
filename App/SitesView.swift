@@ -3230,10 +3230,11 @@ struct CategoryFilterBar: View {
 struct CatalogDestination: View {
     let video: Video
     let client: CatalogClient
+    var offersSearchFollow = false
     var body: some View {
         if let action = video.action { PluginActionPage(video: video, client: client, action: action) }
         else if video.isFolder { SiteView(site: client.site, origin: client.origin, jarURL: client.jarURL, folder: video) }
-        else { VideoDetailView(video: video, client: client) }
+        else { VideoDetailView(video: video, client: client, offersSearchFollow: offersSearchFollow) }
     }
 }
 
@@ -3941,6 +3942,8 @@ struct VideoDetailView: View {
     @State private var queuedNotice: Int?
     /// TMDB's details for the video (TMDBViews.swift). The page shows the source's own until they are in, then fades them in.
     @State private var tmdb = TMDBLookup()
+    /// Opened from global Search: the confirmed series can be added to the same My Shows list as Discover.
+    var offersSearchFollow = false
     @State private var sourceDouban: DoubanRating.Match?
     @State private var editingDouban = false
     /// Every line the source lists, in order.
@@ -4148,6 +4151,9 @@ struct VideoDetailView: View {
             }
         }
         .overlay { qualityDialog }
+        #if !os(tvOS)
+        .modifier(DiscoverToastHost(active: offersSearchFollow))
+        #endif
         #if DEBUG
         // `-qaAskQuality 1`: the first episode asks which quality to play once the page has loaded (#3068).
         .task(id: detail?.id) {
@@ -4563,6 +4569,11 @@ struct VideoDetailView: View {
         // Typing a Douban link with the Siri Remote isn't worth a button on every Apple TV page; a match made on the
         // iPhone, iPad or Mac is per device, and a source's own Douban ID works everywhere.
         #if !os(tvOS)
+        if offersSearchFollow, embed == nil, detail != nil, tmdb.phase == .matched,
+           TMDBLookup.applies(to: client.site), let details = tmdb.details, details.mediaType == .tv {
+            SearchFollowControl(key: TMDBMatchStore.key(source: client.site.key, video: video.id),
+                                details: details, answer: tmdb.answer)
+        }
         if let detail, doubanApplies(detail) {
             Button { editingDouban = true } label: { Label(L10n.text("Match Douban Title"), systemImage: "link") }
                 .accessibilityIdentifier("detail.douban.match")
