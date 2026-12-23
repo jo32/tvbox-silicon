@@ -78,6 +78,8 @@ struct SourcesLibraryView: View {
     @State private var tvRevision = 0
     /// AList, WebDAV and media servers, browsed from their tiles beside the drives.
     @State private var servers: [AListServer] = []
+    /// Drives pinned in this profile, in pin order (not the order of the subscriptions or the account list).
+    @State private var drivePins: [String] = []
     /// The server being added (a blank one) or edited.
     @State private var editingServer: AListServer?
     @State private var removingServer: AListServer?
@@ -983,78 +985,109 @@ struct SourcesLibraryView: View {
 
     // MARK: Cloud drives and accounts
 
+    /// A common list so a pinned server can go ahead of an unpinned provider, not just to the top of the servers.
+    private enum DriveEntry: Identifiable {
+        case provider(CloudProvider), server(AListServer)
+
+        var id: String {
+            switch self {
+            case .provider(let provider): provider.filesDrive.key
+            case .server(let server): CloudDrivePins.identity(for: .alist(server))
+            }
+        }
+    }
+
+    private func toggleDrivePin(_ key: String, profile: Profile) {
+        // A context menu belonging to a closed profile must not write into the one now open.
+        guard store.profile.id == profile.id, Profiles.shared.currentID == profile.id else { return }
+        let defaults = Profiles.shared.defaults(for: profile)
+        drivePins = CloudDrivePins.toggle(key, defaults: defaults)
+    }
+
     private var driveSection: some View {
         let providers = CloudProvider.shown(store)
         let connected = providers.filter { $0.isSignedIn(accounts) }.count
         // With the switch on, only the signed-in drives stay; when none is, all of them do, so there is
         // still a drive to sign in to (#4010).
         let shownDrives = hidesSignedOut && connected > 0 ? providers.filter { $0.isSignedIn(accounts) } : providers
+        let profile = store.profile
+        let entries = shownDrives.map(DriveEntry.provider) + servers.map(DriveEntry.server)
         return LibrarySection(id: "drives", title: L10n.text("Cloud Drives"), count: connected,
                               countLabel: L10n.text("%lld connected", connected),
                               footer: LibraryNote.drives(store.extrasUnlocked)) {
             LibraryGrid(minimum: LibraryMetrics.tileMin) {
-                ForEach(shownDrives) { provider in
-                    let signedIn = provider.isSignedIn(accounts)
-                    Group {
-                        // A signed-in drive opens its files.
-                        if signedIn {
-                            let drive = provider.filesDrive
-                            RouteLink { CloudFolderView(drive: drive, folder: drive.root, name: drive.name) } label: {
-                                DriveTile(provider: provider, signedIn: true)
-                            }
-                        } else {
-                            Button { if signedIn { signingOut = provider } else { signingIn = provider } } label: {
-                                DriveTile(provider: provider, signedIn: signedIn)
-                            }
-                        }
-                    }
-                    .tileButton()
-                    .contextMenu {
-                        if signedIn {
-                            Button { signingIn = provider } label: { Label(L10n.text("Sign In Again"), menuIcon: "arrow.clockwise") }
-                            Button(role: .destructive) { signOut(provider) } label: {
-                                Label(L10n.text("Sign Out"), menuIcon: "rectangle.portrait.and.arrow.right")
-                            }
-                        } else {
-                            Button { signingIn = provider } label: { Label(L10n.text("Sign In"), menuIcon: "person.crop.circle.badge.plus") }
-                        }
-                        if signedIn, let service = QuarkTV.Service(rawValue: provider.rawValue), !QuarkTV.isSignedIn(service) {
-                            Button { tvSignIn = DriveTVSignIn.drive(service) } label: {
-                                Label(DriveTVSignIn.title(DriveTVSignIn.drive(service)), menuIcon: "tv")
+                ForEach(CloudDrivePins.arrange(entries, pinned: drivePins, key: \.id)) { entry in
+                    switch entry {
+                    case .provider(let provider):
+                        let signedIn = provider.isSignedIn(accounts)
+                        Group {
+                            // A signed-in drive opens its files.
+                            if signedIn {
+                                let drive = provider.filesDrive
+                                RouteLink { CloudFolderView(drive: drive, folder: drive.root, name: drive.name) } label: {
+                                    DriveTile(provider: provider, signedIn: true)
+                                }
+                            } else {
+                                Button { if signedIn { signingOut = provider } else { signingIn = provider } } label: {
+                                    DriveTile(provider: provider, signedIn: signedIn)
+                                }
                             }
                         }
-                    }
-                    .accessibilityIdentifier("sources.drive." + provider.rawValue)
-                    // On the tile, so the iPhone's and iPad's popover points at it, not at the section.
-                    .confirmationDialog(L10n.text("Sign Out of %@", provider.name),
-                                        isPresented: Binding(get: { signingOut == provider }, set: { if !$0 { signingOut = nil } }),
-                                        titleVisibility: .visible) {
-                        Button(L10n.text("Sign Out"), role: .destructive) { signOut(provider) }
-                        Button(L10n.text("Sign In Again")) { signingIn = provider }
-                        Button(L10n.text("Cancel"), role: .cancel) {}
-                    }
-                }
-                ForEach(servers) { server in
-                    let drive = CloudFilesDrive.alist(server)
-                    RouteLink { CloudFolderView(drive: drive, folder: server.root, name: server.name) } label: {
-                        ConnectTile(title: server.name, status: URL(string: server.address)?.host ?? server.address, connected: false, tint: drive.tint) {
-                            GlyphTile(symbol: "k-server-teal", tint: drive.tint, size: LibraryMetrics.tileIcon)
+                        .tileButton()
+                        .contextMenu {
+                            Button { toggleDrivePin(entry.id, profile: profile) } label: {
+                                Label(L10n.text(drivePins.contains(entry.id) ? "Unpin" : "Pin to Top"),
+                                      menuIcon: drivePins.contains(entry.id) ? "pin.slash" : "pin")
+                            }
+                            if signedIn {
+                                Button { signingIn = provider } label: { Label(L10n.text("Sign In Again"), menuIcon: "arrow.clockwise") }
+                                Button(role: .destructive) { signOut(provider) } label: {
+                                    Label(L10n.text("Sign Out"), menuIcon: "rectangle.portrait.and.arrow.right")
+                                }
+                            } else {
+                                Button { signingIn = provider } label: { Label(L10n.text("Sign In"), menuIcon: "person.crop.circle.badge.plus") }
+                            }
+                            if signedIn, let service = QuarkTV.Service(rawValue: provider.rawValue), !QuarkTV.isSignedIn(service) {
+                                Button { tvSignIn = DriveTVSignIn.drive(service) } label: {
+                                    Label(DriveTVSignIn.title(DriveTVSignIn.drive(service)), menuIcon: "tv")
+                                }
+                            }
                         }
-                    }
-                    .tileButton()
-                    .contextMenu {
-                        Button(L10n.text("Edit Server"), menuIcon: "pencil") { editingServer = server }
-                        Button(L10n.text("Remove Server"), menuIcon: "trash", role: .destructive) { removingServer = server }
-                    }
-                    .accessibilityIdentifier("sources.server." + server.name)
-                    // On the tile, as Sign Out is: hung on the whole page, the iPad's popover pointed at the
-                    // page's edge and the buttons were cut off (#7236).
-                    .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", server.name),
-                                        isPresented: Binding(get: { removingServer == server },
-                                                             set: { if !$0 { removingServer = nil } }),
-                                        titleVisibility: .visible) {
-                        Button(L10n.text("Remove Server"), role: .destructive) { try? AListServers.remove(server.id); reload() }
-                        Button(L10n.text("Cancel"), role: .cancel) {}
+                        .accessibilityIdentifier("sources.drive." + provider.rawValue)
+                        // On the tile, so the iPhone's and iPad's popover points at it, not at the section.
+                        .confirmationDialog(L10n.text("Sign Out of %@", provider.name),
+                                            isPresented: Binding(get: { signingOut == provider }, set: { if !$0 { signingOut = nil } }),
+                                            titleVisibility: .visible) {
+                            Button(L10n.text("Sign Out"), role: .destructive) { signOut(provider) }
+                            Button(L10n.text("Sign In Again")) { signingIn = provider }
+                            Button(L10n.text("Cancel"), role: .cancel) {}
+                        }
+                    case .server(let server):
+                        let drive = CloudFilesDrive.alist(server)
+                        RouteLink { CloudFolderView(drive: drive, folder: server.root, name: server.name) } label: {
+                            ConnectTile(title: server.name, status: URL(string: server.address)?.host ?? server.address, connected: false, tint: drive.tint) {
+                                GlyphTile(symbol: "k-server-teal", tint: drive.tint, size: LibraryMetrics.tileIcon)
+                            }
+                        }
+                        .tileButton()
+                        .contextMenu {
+                            Button { toggleDrivePin(entry.id, profile: profile) } label: {
+                                Label(L10n.text(drivePins.contains(entry.id) ? "Unpin" : "Pin to Top"),
+                                      menuIcon: drivePins.contains(entry.id) ? "pin.slash" : "pin")
+                            }
+                            Button(L10n.text("Edit Server"), menuIcon: "pencil") { editingServer = server }
+                            Button(L10n.text("Remove Server"), menuIcon: "trash", role: .destructive) { removingServer = server }
+                        }
+                        .accessibilityIdentifier("sources.server." + server.name)
+                        // On the tile, as Sign Out is: hung on the whole page, the iPad's popover pointed at the
+                        // page's edge and the buttons were cut off (#7236).
+                        .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", server.name),
+                                            isPresented: Binding(get: { removingServer == server },
+                                                                 set: { if !$0 { removingServer = nil } }),
+                                            titleVisibility: .visible) {
+                            Button(L10n.text("Remove Server"), role: .destructive) { try? AListServers.remove(server.id); reload() }
+                            Button(L10n.text("Cancel"), role: .cancel) {}
+                        }
                     }
                 }
                 Button { editingServer = AListServer(name: "", address: "") } label: {
@@ -1510,6 +1543,7 @@ struct SourcesLibraryView: View {
         accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         platformAccounts = LibraryAccount.all(store)
         servers = AListServers.load()
+        drivePins = CloudDrivePins.load(defaults: Profiles.shared.currentDefaults)
         musicExtensions = MusicExtensionLibrary.shared.extensions
         #if !os(tvOS)
         localFolders = LocalFolders.folders()
