@@ -644,7 +644,7 @@ struct WatchNowPhoneCategoryRail: View {
     let client: CatalogClient
     let seeAll: Route
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
-    private var key: String { WatchNowRows.key(category: category, client: client) }
+    private var key: String { WatchNowRows.key(category: category, client: client, profile: store.profile.id) }
 
     var body: some View {
         let row = store.watchNowLayout.categoryRows.rows[key]

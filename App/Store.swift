@@ -35,7 +35,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The music extensions' library groups come after the catalogs' shelves.
     /// The Music page's shelves, one source's at a time (`MusicHomeSource`).
     let musicHomes = MusicHomes()
-    let recommendationModel = RecommendationModel()
+    let recommendationModel: RecommendationModel
     /// The profile whose library is open (#1456). Everything below that is a `private(set) var` is that profile's, and
     /// `openProfile(_:)` replaces it with another's.
     private(set) var profile: Profile
@@ -43,8 +43,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     private(set) var playbackDefaults: UserDefaults
     private(set) var pinnedSources: PinnedSources
     /// Watch Now's row order and the sources whose home rows it shows (#3808).
-    private(set) var watchNowHomes = WatchNowHomes()
+    private(set) var watchNowHomes: WatchNowHomes
     private(set) var watchNowLayout: WatchNowLayout
+    /// Kept Watch Now rows and homes on disk (#8845); nil for tests and QA's isolated data.
+    private let watchNowAnswers: AnswerCache?
     /// Category chips pinned to the front of their rows, per source, playlist or platform.
     private(set) var pinnedTabs: PinnedTabs
     /// A source's category row in the viewer's order, with the chips they hid (#4157).
@@ -536,6 +538,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if defaults === UserDefaults.standard { Self.adoptPreviousBundleDefaults(defaults) }
         #endif
         baseDefaults = defaults
+        watchNowAnswers = Self.isolated(defaults) ? nil : AnswerCache.shared
+        recommendationModel = RecommendationModel(answers: watchNowAnswers)
         // Tests and QA's isolated data stay in the main profile.
         let profile = defaults === UserDefaults.standard && !Self.isolated(defaults) ? Profiles.shared.current : Profile.main
         self.profile = profile
@@ -554,7 +558,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         launchSection = Self.savedLaunchSection(library.defaults.string(forKey: "launchSection"))
         sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
-        watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: defaults)
+        watchNowHomes = WatchNowHomes(answers: watchNowAnswers, profile: profile.id)
+        watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: defaults, profile: profile.id, answers: watchNowAnswers)
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
@@ -639,7 +644,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Update on Launch (#3710): opening a profile runs this, but the app's own launch never did,
         // so the setting only took effect after a profile switch. A switch right after launch is a
         // no-op here: both calls guard on `importing`, and `openProfile` refuses the current profile.
-        Task { await restoreSubscription(); await autoUpdateSubscriptions() }
+        Task { await restoreSubscription(); WatchNowPreload.start(self); await autoUpdateSubscriptions() }
     }
     /// Reads the open profile's subscription list and the saved copy of each, then merges them.
     private func loadSubscriptions(resetting: Bool) {
@@ -728,8 +733,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sourceCheck = SourceCheck(defaults: library.defaults)
         pinnedSources = PinnedSources(defaults: library.playback)
         watchNowLayout.categoryRows.close()
-        watchNowHomes = WatchNowHomes()
-        watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults)
+        watchNowHomes = WatchNowHomes(answers: watchNowAnswers, profile: profile.id)
+        watchNowLayout = WatchNowLayout(defaults: library.playback, legacy: baseDefaults, profile: profile.id, answers: watchNowAnswers)
         pinnedTabs = PinnedTabs(defaults: library.playback)
         tabLayout = TabLayout(defaults: library.playback)
         hiddenSources = HiddenSources(defaults: library.playback)
@@ -763,7 +768,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         if profile.isMain { setUpCloudSync() }
         cloudSync?.isSuspended = !profile.isMain
         Diagnostics.shared.record(.info, "profile", "opened \(profile.isMain ? "main" : "other") profile")
-        Task { await restoreSubscription(); await autoUpdateSubscriptions() }
+        Task { await restoreSubscription(); WatchNowPreload.start(self); await autoUpdateSubscriptions() }
     }
 
     /// Picks up a new name for the open profile.

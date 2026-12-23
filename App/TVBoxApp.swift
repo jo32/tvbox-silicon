@@ -96,6 +96,8 @@ import TVCore
                     if QALaunch.section != nil || QALaunch.page != nil { await QALaunch.start(store); return }
                     #endif
                     await store.restoreSubscription()
+                    // Watch Now's kept rows and homes, read in the background so its first frame has covers (#8845).
+                    WatchNowPreload.start(store)
                     // After the saved subscriptions load, so the ones another device added load beside them.
                     store.cloudSync?.start()
                     // A daily WebDAV backup that is due (#3057): checked here and on leaving the app, never on a timer.
