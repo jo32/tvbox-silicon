@@ -102,8 +102,9 @@ import TVCore
 
     #if os(iOS)
     /// The phone's tab bar with the Holidays tab where Holiday Page (or a drag in Edit Tab Bar) puts it: first or last
-    /// in the bar, pushing the bar's last tab into More, or in More itself. A saved place from the editor wins.
-    func placing(_ tabs: PhoneTabs) -> PhoneTabs {
+    /// in the bar, or in More itself. A bar with a free place keeps every tab the viewer put there; a full bar's last
+    /// tab leads More while the holiday lasts. A saved place from the editor wins.
+    func placing(_ tabs: PhoneTabs, slots: Int) -> PhoneTabs {
         var bar = tabs.bar, more = tabs.more
         func dropFestival() {
             if let index = bar.firstIndex(of: .festival) {
@@ -119,7 +120,7 @@ import TVCore
         switch placement {
         case .first, .last:
             guard !bar.contains(.festival), !more.contains(.festival), !bar.isEmpty else { return tabs }
-            more.insert(bar.removeLast(), at: 0)
+            if bar.count >= slots { more.insert(bar.removeLast(), at: 0) }
             if placement == .first { bar.insert(.festival, at: 0) } else { bar.append(.festival) }
         case .more:
             if let index = bar.firstIndex(of: .festival) {

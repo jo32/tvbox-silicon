@@ -19,13 +19,13 @@
       "category": "entertainment",
       "versions": [
         {
-          "version": "1.8.62",
-          "buildVersion": "101",
+          "version": "1.8.63",
+          "buildVersion": "102",
           "date": "2026-12-23",
-          "localizedDescription": "• iPhone 和 iPad 上更轻快的播放器\n• 漫画：Komga、本地漫画文件和仿真翻页\n• 小说显示插图，朗读不再停顿\n• 视频播放列表\n• RSS 支持脚本、分类和搜索\n• 从文件导入歌曲\n• 搜索和设置更随心\n• 弹幕和字幕更准确\n• 播放、来源和其他修复\n\n• A Lighter Player on iPhone and iPad\n• Comics: Komga, Your Own Files and Page Curl\n• Novels with Pictures, and Read Aloud Without Pauses\n• Playlists for Videos\n• RSS from Scripts, with Categories and Search\n• Import Songs from a File\n• Search and Settings, Your Way\n• Danmaku and Subtitles That Match\n• Playback, Sources and Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.62/Yingxia-1.8.62-ios.ipa",
-          "size": 260225786,
-          "sha256": "ba7e0ffdaba003acb380e2ce676ad4d8759eeeeb6fca781a83c3aaad6eb33162",
+          "localizedDescription": "• 修复：触碰播放器时闪退\n• 滑动后封面正常显示\n• 漫画：Komga、本地漫画文件和仿真翻页\n• 小说显示插图，朗读不再停顿\n• 视频播放列表\n• RSS 支持脚本、分类和搜索\n• 从文件导入歌曲\n• 搜索和设置更随心\n• 弹幕和字幕更准确\n• 播放、来源和其他修复\n\n• Fixed: Crash When Touching the Player\n• Covers Load Again After Scrolling\n• Comics: Komga, Your Own Files and Page Curl\n• Novels with Pictures, and Read Aloud Without Pauses\n• Playlists for Videos\n• RSS from Scripts, with Categories and Search\n• Import Songs from a File\n• Search and Settings, Your Way\n• Danmaku and Subtitles That Match\n• Playback, Sources and Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.63/Yingxia-1.8.63-ios.ipa",
+          "size": 260469973,
+          "sha256": "aadcad583b5c9e51299dc361d6e1cead3527896bcf3ad7253312eefc32c9725e",
           "minOSVersion": "17.0"
         },
         {

@@ -25,18 +25,33 @@ import Testing
     #expect(home.info.hasCategoryComics)
     #expect(home.info.categoryParts.first?.categories == ["推荐", "最新"])
     #expect(home.info.categoryParts.first?.params == ["58", "59"])
-    // One option list for the reader: groups unioned by key, choices included.
-    #expect(home.filterKeys == ["sort", "state"])
-    #expect(home.info.categoryOptions.map(\.label) == ["排序", "状态"])
-    #expect(home.info.categoryOptions.first?.choices.map(\.value) == ["default", "new", "chapters"])
-    #expect(home.info.categoryOptions.first?.defaultValue == "default")
+    // Filters belong to the category that declared them: 推荐 (58) shows only its own
+    // sort (default/new), 最新 (59) its own sort (default/chapters) and state. Neither
+    // sees the other's groups or choices, and each category's keys line up position for
+    // position with the options its page shows.
+    #expect(home.filterKeys == ["58": ["sort"], "59": ["sort", "state"]])
+    #expect(home.info.categoryOptions.count == 3)
+    let recommended = home.info.visibleCategoryOptions(for: "推荐")
+    #expect(recommended.map(\.label) == ["排序"])
+    #expect(recommended.first?.choices.map(\.value) == ["default", "new"])
+    #expect(recommended.first?.defaultValue == "default")
+    #expect(recommended.count == home.filterKeys["58"]?.count)
+    let latest = home.info.visibleCategoryOptions(for: "最新")
+    #expect(latest.map(\.label) == ["排序", "状态"])
+    #expect(latest.first?.choices.map(\.value) == ["default", "chapters"])
+    #expect(latest.count == home.filterKeys["59"]?.count)
     #expect(home.comics.map(\.title) == ["甲"])
     #expect(home.comics.first?.subtitle == "12话")
     #expect(home.comics.first?.cover.hasPrefix("http://127.0.0.1") == true)
 
-    // The reader's positional picks go back under their filter keys; an empty pick is left
-    // to the spider's own default.
-    #expect(ComicPythonSource.extend(options: ["new", ""], filterKeys: home.filterKeys) == ["sort": "new"])
+    // The reader's positional picks go back under that category's own filter keys, so no
+    // foreign key rides in `extend`; an empty pick is left to the spider's own default.
+    #expect(ComicPythonSource.extend(options: ["new"], filterKeys: home.filterKeys["58"] ?? [])
+            == ["sort": "new"])
+    #expect(ComicPythonSource.extend(options: ["chapters", "serial"], filterKeys: home.filterKeys["59"] ?? [])
+            == ["sort": "chapters", "state": "serial"])
+    #expect(ComicPythonSource.extend(options: ["chapters", ""], filterKeys: home.filterKeys["59"] ?? [])
+            == ["sort": "chapters"])
 }
 
 @Test func pythonSpiderListsAndPagesMap() {

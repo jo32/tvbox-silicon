@@ -633,6 +633,10 @@ import CoreAudio
     private(set) var isLive = false
     /// The ready item has a positive, finite duration for the seek controls.
     private(set) var hasTimeline = false
+    /// Live, with no end to seek to. A live playlist can also list plain files and finished recordings: AVPlayer gives
+    /// those a length, which a broadcast never has, so they get the seek bar, skips and speeds of any video (#8898).
+    /// mpv reports a length for some broadcasts, so its word isn't taken.
+    var isBroadcast: Bool { isLive && (mpv != nil || !hasTimeline) }
     /// The programme's scheduled duration, shown as progress while its media duration is unavailable.
     private(set) var replayProgressDuration: Double?
     private(set) var canSeekReplay = false
@@ -3591,7 +3595,7 @@ import CoreAudio
                         // Dolby Vision 7 that AVPlayer reads by itself plays its base layer alone: repackaged, its RPUs
                         // say whether the enhancement layer is full, and a full one plays in AetherEngine with both layers.
                         if format.dolbyVision7, self.checkingPicture,
-                           DolbyVisionFEL.readsLayer(engine: PlayerEngine.effective, isOn: DolbyVisionFEL.isOn(),
+                           DolbyVisionFEL.readsLayer(engine: PlayerEngine.effective, isOn: DolbyVisionFEL.composes(),
                                                      aetherRuns: AetherEngineLoader.isAvailable, failed: self.failedEngines) {
                             Diagnostics.shared.record(.info, "player", "dolby vision 7 read by AVPlayer; repackaging for its enhancement layer")
                             self.repackage(item, channel: channel, url: url, generation: activeGeneration)
@@ -5499,7 +5503,7 @@ extension PlaybackSession {
             // Read before the hand-off, which forgets the file: what the tags say of its Dolby Vision, whichever engine plays.
             vision = Remux.dolbyVisionSource(url)
             // Dolby Vision 7 with a full enhancement layer: Automatic plays it in AetherEngine, which composes both layers.
-            fel = DolbyVisionFEL.playsInAether(vision, engine: PlayerEngine.effective, isOn: DolbyVisionFEL.isOn(),
+            fel = DolbyVisionFEL.playsInAether(vision, engine: PlayerEngine.effective, isOn: DolbyVisionFEL.composes(),
                                                aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
             guard let chosen = fel || av1 ? .aether : PlayerEngine.effective.engine(after: failedEngines) else { return false }
             converts = Remux.convertsHDRPicture(url)
@@ -5611,6 +5615,11 @@ extension PlaybackSession {
             // Before the first frame it plays in the next engine instead (`fallBackFromMPV`); after it, the stream itself broke.
             if playback.started { self.error = message; self.loading = false }
             else { self.fallBackFromMPV(channel, reason: message, generation: active) }
+        }
+        // From the same place without the second layer: the engine is not at fault, so it stays the viewer's choice.
+        playback.onLayersFailure = { [weak self] in
+            guard let self, self.generation == active else { return }
+            self.fallBackFromMPV(channel, reason: "both Dolby Vision layers are too much for the decoder", generation: active, keepsEngine: true)
         }
         // The views change the sound on `player` (sliders, the Mac wheel, the Sleep Timer's fade): mpv follows it.
         mpvSoundObservations = [
@@ -5817,7 +5826,7 @@ extension PlaybackSession {
         case .aether: return AetherEngineLoader.isAvailable
         case .automatic:
             return !failedEngines.contains(.mpv) && Remux.convertsHDRPicture(url)
-                || DolbyVisionFEL.playsInAether(Remux.dolbyVisionSource(url), engine: .automatic, isOn: DolbyVisionFEL.isOn(),
+                || DolbyVisionFEL.playsInAether(Remux.dolbyVisionSource(url), engine: .automatic, isOn: DolbyVisionFEL.composes(),
                                                 aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
                 || AV1Playback.playsInAether(unplayable: Remux.convertsAV1Picture(url), engine: .automatic,
                                              aetherRuns: AetherEngineLoader.isAvailable, failed: failedEngines)
@@ -5826,11 +5835,12 @@ extension PlaybackSession {
 
     /// The second engine couldn't play the file: AetherEngine's file plays in mpv, and mpv's converted through AVPlayer,
     /// as it did before the engines existed (`PlayerEngine.engine(after:)`).
-    fileprivate func fallBackFromMPV(_ channel: Channel, reason: String, generation active: UUID, engine failed: PlayerEngine? = nil) {
+    fileprivate func fallBackFromMPV(_ channel: Channel, reason: String, generation active: UUID, engine failed: PlayerEngine? = nil,
+                                     keepsEngine: Bool = false) {
         let resume = mpv.map(\.position).flatMap { $0 > 1 ? $0 : nil }
         let engine = failed ?? mpv?.engine ?? .mpv
         stopMPV()
-        failedEngines.insert(engine)
+        if !keepsEngine { failedEngines.insert(engine) }
         let next = MPVPlayback.enabled ? PlayerEngine.effective.engine(after: failedEngines) : nil
         retrying(via: "\(engine.rawValue)-\(next?.rawValue ?? "av")")
         Diagnostics.shared.record(.warning, "player", "\(engine.rawValue) failed, playing with \(next?.rawValue ?? "avplayer"): \(reason)")

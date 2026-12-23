@@ -30,6 +30,7 @@ final class MPVPlayback {
     private(set) var position = 0.0
     private(set) var duration = 0.0
     private(set) var paused = false
+    @ObservationIgnored private var layerObservers: [NSObjectProtocol] = []
     /// Waiting for data (`paused-for-cache`), or for the first frame.
     private(set) var buffering = true
     /// Media-time ranges mpv reports as seekable from its demuxer cache. AetherEngine exposes no equivalent.
@@ -86,6 +87,8 @@ final class MPVPlayback {
     /// The file's size, for the speed it needs: its bytes over its length in seconds.
     var fileLength: Int64 { source?.length ?? 0 }
     @ObservationIgnored var onFailure: ((String) -> Void)?
+    /// Dolby Vision 7's two layers are more than this device decodes (`DolbyVisionFEL.giveUp`).
+    @ObservationIgnored var onLayersFailure: (() -> Void)?
     @ObservationIgnored private var player: MPVPlayer?
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private let opened = Date()
@@ -161,6 +164,7 @@ final class MPVPlayback {
         styleObserver = NotificationCenter.default.addObserver(forName: SubtitleStyle.changed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applySubtitleStyle() }
         }
+        watchLayer()
         for flag in ["pause", "paused-for-cache", "eof-reached"] { player.observe(flag, flag: true) }
         player.observe("duration")
         player.observeText("track-list")
@@ -200,7 +204,33 @@ final class MPVPlayback {
         }
     }
 
+    /// With the app away the system may take the layer's decoder, and the layer then shows nothing until it is flushed.
+    /// mpv's output never asks, so a video paused before another app was opened came back black, with sound only, until
+    /// the next seek (#8882). A paused video also needs its frame drawn again.
+    private func watchLayer() {
+        var names = [AVSampleBufferVideoRenderer.requiresFlushToResumeDecodingDidChangeNotification]
+        #if canImport(UIKit)
+        names.append(UIApplication.didBecomeActiveNotification)
+        #endif
+        layerObservers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reviveLayer() }
+            }
+        }
+    }
+    private func reviveLayer() {
+        #if canImport(UIKit)
+        guard UIApplication.shared.applicationState != .background else { return }
+        #endif
+        let renderer = layer.sampleBufferRenderer
+        guard let player, started, renderer.requiresFlushToResumeDecoding || renderer.status == .failed else { return }
+        Diagnostics.shared.record(.info, "mpv", "layer flushed after the app was away paused=\(paused)")
+        renderer.flush()
+        if paused { player.seek(position, relative: false) }
+    }
+
     func stop() {
+        layerObservers.forEach(NotificationCenter.default.removeObserver); layerObservers = []
         clock?.cancel(); clock = nil
         bufferedRanges = []
         if let styleObserver { NotificationCenter.default.removeObserver(styleObserver); self.styleObserver = nil }
@@ -216,7 +246,7 @@ final class MPVPlayback {
             player.stop()
             self.player = nil
         }
-        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
+        onFirstFrame = nil; onEnd = nil; onFailure = nil; onLayersFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
         onPictureInPictureChange = nil
         source = nil
     }
@@ -449,7 +479,7 @@ final class MPVPlayback {
         }
         applyAetherGravity()
         // Dolby Vision 7 FEL: both layers composed where the device keeps up (Settings › Full Dolby Vision).
-        var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.isOn()]
+        var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.composes()]
         #if os(tvOS)
         // The TV follows the video's frame rate and range only where the viewer turned on Match Content.
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
@@ -558,6 +588,10 @@ final class MPVPlayback {
             onFailure?(detail)
         case "log":
             Diagnostics.shared.record(.warning, "aether", detail)
+            if DolbyVisionFEL.decoderFails(detail), DolbyVisionFEL.composes(), bridge.media["dvConversion"] as? String == "dualLayer" {
+                DolbyVisionFEL.giveUp()
+                onLayersFailure?()
+            }
         case "info":
             Diagnostics.shared.record(.info, "aether", detail)
         case "pictureInPicture":

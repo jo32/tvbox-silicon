@@ -52,6 +52,8 @@ import UIKit
     var hasPicture: Bool { true }
     /// The window closed, or never opened.
     func didStop() {}
+    /// The window starts on its way back into the app.
+    func willStop() {}
     /// Reads play, pause and the length again.
     func playbackChanged() {}
 
@@ -248,6 +250,7 @@ import UIKit
     override func willStart() {
         guard !running, let session else { return }
         running = true
+        setHidden(false)
         let player = session.player
         // AVPlayer keeps decoding in the background only for its own layer's window; this window shows another layer.
         policy = player.audiovisualBackgroundPlaybackPolicy
@@ -279,9 +282,27 @@ import UIKit
         painter.open(on: shown, at: item.currentTime())
     }
 
+    /// While the window is up iOS puts a large Picture in Picture symbol in this layer, and fades it out only once the
+    /// window has landed: it flashed over the video (#8859). iOS fades what the layer showed before the window closed, so
+    /// it has to be out of sight by then. Nothing is lost, the player's own picture is under it.
+    override func willStop() { setHidden(true) }
+
+    private func setHidden(_ hidden: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.opacity = hidden ? 0 : 1
+        CATransaction.commit()
+    }
+
     override func didStop() {
         guard running else { return }
         running = false
+        // Back once the fade (0.3 s) is over: the layer is empty then, and ready for the next window.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !running else { return }
+            setHidden(false)
+        }
         painter.stop()
         follow(nil)
         if let jumps { NotificationCenter.default.removeObserver(jumps); self.jumps = nil }
