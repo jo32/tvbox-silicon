@@ -1682,7 +1682,7 @@ private struct MoreTabShortcuts: UIViewRepresentable {
             }
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
                 let actions = self?.sections.map { section in
-                    UIAction(title: section.title, image: UIImage(systemName: section.icon)) { [weak self] _ in
+                    UIAction(title: section.title, image: MenuIcon.uiImage(section.icon)) { [weak self] _ in
                         guard let self, self.bar?.window != nil, self.sections.contains(section) else { return }
                         self.choose?(section)
                     }
