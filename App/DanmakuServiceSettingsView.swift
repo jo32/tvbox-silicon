@@ -26,6 +26,10 @@ struct DanmakuServiceSettings: View {
     /// The server being named (#5546), and the name typed for it.
     @State private var renaming: String?
     @State private var draftName = ""
+    #if os(iOS)
+    /// iPhone and iPad show the drag handles only under Edit, as the Settings pages that arrange rows do (#5546).
+    @State private var editMode: EditMode = .inactive
+    #endif
 
     var body: some View {
         Group {
@@ -165,8 +169,28 @@ struct DanmakuServiceSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("danmaku.server.saved")
             }
-        } header: { Text(L10n.text("Danmaku Servers")) }
-          footer: { Text(DanmakuService.serversNote) }
+        } header: {
+            #if os(iOS)
+            HStack(spacing: 8) {
+                Text(L10n.text("Danmaku Servers"))
+                Spacer()
+                // #5546: without Edit the form row has no drag handle, so the drag couldn't be reached.
+                if servers.count > 1 {
+                    Button(editMode.isEditing ? L10n.text("Done") : L10n.text("Edit")) {
+                        editMode = editMode.isEditing ? .inactive : .active
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("danmaku.server.edit")
+                }
+            }
+            #else
+            Text(L10n.text("Danmaku Servers"))
+            #endif
+        } footer: { Text(DanmakuService.serversNote) }
+        #if os(iOS)
+        .environment(\.editMode, $editMode)
+        .onChange(of: servers.count) { _, count in if count <= 1 { editMode = .inactive } }
+        #endif
 
         if showsDisplay {
             SettingsCardSection {

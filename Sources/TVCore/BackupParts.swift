@@ -62,7 +62,7 @@ extension BackupDocument {
         if !picked.contains(.comicSources) { copy.comicRepositories = []; copy.comicSources = [] }
         if !picked.contains(.liveSources) { copy.livePluginSources = []; copy.livePlugins = [] }
         if !picked.contains(.subtitleSources) { copy.subtitleSources = nil }
-        if !picked.contains(.danmakuServers) { copy.danmakuServers = []; copy.danmakuServerNames = [:] }
+        if !picked.contains(.danmakuServers) { copy.danmakuServers = []; copy.danmakuServerNames = nil }
         if !picked.contains(.servers) { copy.servers = [] }
         return copy
     }

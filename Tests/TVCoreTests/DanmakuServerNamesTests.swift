@@ -106,25 +106,39 @@ private func serverDefaults(_ servers: [String]) throws -> UserDefaults {
     let read = try BackupDocument.decode(document.encoded())
     #expect(read.danmakuServerNames == document.danmakuServerNames)
     // Sent without the danmaku servers, without their names.
-    #expect(document.only([.subscriptions]).danmakuServerNames.isEmpty)
+    #expect(document.only([.subscriptions]).danmakuServers.isEmpty && document.only([.subscriptions]).danmakuServerNames == nil)
     #expect(document.only(Set(BackupPart.allCases)) == document)
-    // A backup from before names has none, and still reads.
+    // A new backup made with no names still says so (an empty table), unlike an older backup that lacks the field.
+    var cleared = document
+    cleared.danmakuServerNames = [:]
+    let empty = try BackupDocument.decode(cleared.encoded())
+    #expect(empty.danmakuServerNames == [String: String]())
+    // A backup from before names has none (nil), not an empty table, and still reads.
     var old = try JSONSerialization.jsonObject(with: document.encoded()) as! [String: Any]
+    #expect(old["danmakuServerNames"] != nil)
     old.removeValue(forKey: "danmakuServerNames")
     let older = try BackupDocument.decode(JSONSerialization.data(withJSONObject: old))
-    #expect(older.danmakuServers == listed && older.danmakuServerNames.isEmpty)
+    #expect(older.danmakuServers == listed && older.danmakuServerNames == nil)
 }
 
 @Test func restoringNamesKeepsThisDevicesOnMergeAndTakesTheBackupsOnReplace() throws {
-    let defaults = try serverDefaults(["https://a.example", "https://b.example"])
+    let defaults = try serverDefaults(["https://a.example", "https://b.example", "https://c.example"])
     DanmakuService.rename("https://a.example", to: "Here", defaults: defaults)
-    let backup = ["https://a.example/": "There", "https://b.example": "B", "https://missing.example": "Gone"]
-    BackupSources.restoreDanmakuServerNames(backup, mode: .merge, defaults: defaults)
+    DanmakuService.rename("https://b.example", to: "Old", defaults: defaults)
+    // A new backup: a and c named, b listed with its name cleared, and an entry for a server it doesn't list.
+    let backup = ["https://a.example/": "There", "https://c.example": "C", "https://missing.example": "Gone"]
+    let listed = ["https://a.example", "https://b.example", "https://c.example"]
+    BackupSources.restoreDanmakuServerNames(backup, servers: listed, mode: .merge, defaults: defaults)
     // Merge: a name given here stays, an unnamed one takes the backup's, a server not here gets nothing.
-    #expect(DanmakuService.names(defaults: defaults) == ["https://a.example": "Here", "https://b.example": "B"])
-    BackupSources.restoreDanmakuServerNames(backup, mode: .replace, defaults: defaults)
-    #expect(DanmakuService.names(defaults: defaults) == ["https://a.example": "There", "https://b.example": "B"])
-    // An older backup, with no names, leaves this device's as they are, even on Replace.
-    BackupSources.restoreDanmakuServerNames([:], mode: .replace, defaults: defaults)
-    #expect(DanmakuService.names(defaults: defaults).count == 2)
+    #expect(DanmakuService.names(defaults: defaults) == ["https://a.example": "Here", "https://b.example": "Old", "https://c.example": "C"])
+    // Replace: the backup's names win, and b, which the backup lists with no name, loses the name this device gave it.
+    BackupSources.restoreDanmakuServerNames(backup, servers: listed, mode: .replace, defaults: defaults)
+    #expect(DanmakuService.names(defaults: defaults) == ["https://a.example": "There", "https://c.example": "C"])
+    // An older backup, with no names field at all, leaves this device's names as they are, even on Replace.
+    BackupSources.restoreDanmakuServerNames(nil, servers: listed, mode: .replace, defaults: defaults)
+    #expect(DanmakuService.names(defaults: defaults) == ["https://a.example": "There", "https://c.example": "C"])
+    // A server the backup doesn't list (a private one, or one added since) keeps its name, even on Replace.
+    DanmakuService.rename("https://b.example", to: "Private", defaults: defaults)
+    BackupSources.restoreDanmakuServerNames([:], servers: ["https://a.example", "https://c.example"], mode: .replace, defaults: defaults)
+    #expect(DanmakuService.names(defaults: defaults) == ["https://b.example": "Private"])
 }
