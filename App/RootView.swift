@@ -1544,10 +1544,14 @@ enum IPadTopBar {
 
 /// Which way an iPad's adaptable tab view is showing (#4117).
 @MainActor enum AdaptableTabPlacement {
+    /// A video page's Full Screen hid the sidebar for as long as it lasts: the viewer still uses the sidebar.
+    static var sidebarSteppedAside = false
+
     /// True for the top bar, false for the sidebar, nil where there's no choice to record: a phone, iOS 17, or a
     /// compact-width window (Split View), where neither is shown.
     static func showsTopBar() -> Bool? {
         guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad else { return nil }
+        if sidebarSteppedAside { return false }
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for window in scene.windows {
                 guard let tabs = tabBarController(in: window.rootViewController),

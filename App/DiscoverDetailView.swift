@@ -55,6 +55,8 @@ struct DiscoverDetailView: View {
     @State private var copyShown = false
     @State private var titleCopied = false
     @State private var copyReset: Task<Void, Never>?
+    /// The logo's width over height once it is in, to set it at the leading edge on an iPad (`wideIdentity`).
+    @State private var logoAspect: CGFloat?
     #endif
     #if os(tvOS)
     @State private var tvScrolled = false
@@ -335,7 +337,11 @@ struct DiscoverDetailView: View {
                                          active: onScreen && scenePhase == .active && !trailerShown && !searchShown && still == nil && !overviewShown && !seasonsShown)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 30) {
-                        identity(width: width)
+                        if Self.isWide(width), width > geometry.size.height {
+                            wideIdentity(width: width, height: min(geometry.size.height * 0.8, coverHeight + 60))
+                        } else {
+                            identity(width: width)
+                        }
                         if let failure = model.failure {
                             DiscoverLoadFailure(error: failure) { detailsAttempt += 1 }.padding(.horizontal, 20)
                         }
@@ -346,9 +352,9 @@ struct DiscoverDetailView: View {
                             if let studios = details.studios, !studios.isEmpty { studioRail(studios) }
                             if !details.genres.isEmpty { genreRail(details) }
                             if let images = details.stills, !images.isEmpty { stillRail(images) }
-                            if details.trailer != nil { trailerCard }
+                            if details.trailer != nil { trailerCard(wide: Self.isWide(width)) }
                             if !model.notes.notes.isEmpty { TitleNotesSection(item: followItem, model: model.notes) }
-                            facts(details)
+                            facts(details, columns: Self.isWide(width) ? 4 : 2)
                             if let recommendations = details.recommendations, !recommendations.isEmpty { related(recommendations) }
                             Link(destination: details.link) { Label(L10n.text("View on TMDB"), systemImage: "arrow.up.right.square") }
                                 .font(.footnote).frame(maxWidth: .infinity).padding(.vertical, 15)
@@ -403,9 +409,76 @@ struct DiscoverDetailView: View {
         Task { await model.notes.load(followItem.key, reload: true) }
     }
 
+    /// An iPad's page, but for a narrow window. In landscape the title stands at the picture's lower leading corner
+    /// (`wideIdentity`); in portrait it is centred under a tall picture, in a column of its own width (`identity`).
+    /// The phone's page stretched across either had a button as wide as the screen under small type.
+    private static func isWide(_ width: CGFloat) -> Bool {
+        #if os(iOS)
+        width >= 700
+        #else
+        false
+        #endif
+    }
+
+    #if !os(tvOS)
+    /// The title over the lower leading corner of its picture, as in the TV app: the logo, its facts and scores, three
+    /// lines of the story at a reading width, then the actions at their own size. The picture's subject stays clear at
+    /// the other side, and the episodes begin in view under it.
+    private func wideIdentity(width: CGFloat, height: CGFloat) -> some View {
+        let column = min(width * 0.56, 620)
+        return VStack(alignment: .leading, spacing: 14) {
+            Group {
+                if let logo = details?.logo {
+                    let aspect = max(logoAspect ?? 3, 0.5), logoWidth = min(column * 0.75, 130 * aspect)
+                    TMDBArtwork(url: logo, maxPixels: 1000, fill: false, aspect: $logoAspect)
+                        .frame(width: logoWidth, height: logoWidth / aspect)
+                        .opacity(logoAspect == nil ? 0 : 1)
+                        .accessibilityLabel(details?.name ?? item.name)
+                } else {
+                    Text(ContentText.display(details?.name ?? item.name)).font(.system(size: 44, weight: .bold))
+                        .lineLimit(2).minimumScaleFactor(0.6)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { toggleCopy() }
+            .overlay(alignment: .topLeading) { copyTitleButton.offset(y: -36) }
+            .accessibilityAction(named: L10n.text("Copy Title")) { copyTitle() }
+            VStack(alignment: .leading, spacing: 10) {
+                Text(metadata).font(.system(size: 15, weight: .medium)).opacity(0.9)
+                ratings(size: 16)
+            }
+            if !overview.isEmpty {
+                Button { overviewShown = true } label: {
+                    Text(overview).font(.system(size: 15)).lineSpacing(3).lineLimit(3).opacity(0.9)
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.overview")
+            }
+            HStack(spacing: 12) {
+                sourceButton.frame(width: 240)
+                actionButtons
+            }
+            .padding(.top, 4)
+            AudienceRow(item: followItem)
+            if model.loading, details == nil { ProgressView().padding(.vertical, 6) }
+        }
+        .frame(maxWidth: column, alignment: .leading)
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
+        // The words stay readable over a busy picture; their side only, and gone before the picture's top.
+        .background {
+            LinearGradient(colors: [(dark ? Color.black : Color.white).opacity(0.5), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.65, y: 0.5))
+                .mask { LinearGradient(stops: [.init(color: .clear, location: 0.15), .init(color: .black, location: 0.6), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)],
+                                       startPoint: .top, endPoint: .bottom) }
+                .allowsHitTesting(false)
+        }
+    }
+    #endif
+
     private func identity(width: CGFloat) -> some View {
-        VStack(spacing: 16) {
-            Color.clear.frame(height: width < 600 ? width * 0.95 : width * 0.25)
+        let pad = Self.isWide(width)
+        return VStack(spacing: pad ? 18 : 16) {
+            Color.clear.frame(height: width < 600 ? width * 0.95 : width * (pad ? 0.42 : 0.25))
             Group {
                 if let logo = details?.logo {
                     TMDBArtwork(url: logo, maxPixels: 1000, fill: false)
@@ -423,29 +496,13 @@ struct DiscoverDetailView: View {
             .overlay(alignment: .top) { copyTitleButton.offset(y: -14) }
             .accessibilityAction(named: L10n.text("Copy Title")) { copyTitle() }
             #endif
-            Text(metadata).font(.system(size: 13)).multilineTextAlignment(.center).opacity(0.88)
+            Text(metadata).font(.system(size: pad ? 15 : 13)).multilineTextAlignment(.center).opacity(0.88)
             HStack(spacing: 12) {
-                sourceButton
-                if let trailer = details?.trailer, trailer.site == "IMDb" {
-                    Button { trailerShown = true } label: {
-                        Image(systemName: "play.rectangle").font(.system(size: 21)).frame(width: 54, height: 54)
-                            .glassSurface(.regular, in: Circle())
-                    }.buttonStyle(.plain).accessibilityLabel(L10n.text("Trailer"))
-                        .accessibilityIdentifier("discover.detail.playTrailer")
-                }
-                // Write a note about it: the Recommend page, one tap from the title (the Share menu has it too).
-                if AccountStore.shared.signedIn {
-                    Button { recommendShown = true } label: {
-                        Image(systemName: "quote.bubble").font(.system(size: 20, weight: .semibold)).frame(width: 54, height: 54)
-                            .glassSurface(.regular, in: Circle())
-                    }.buttonStyle(.plain).help(L10n.text("Recommend")).accessibilityLabel(L10n.text("Recommend"))
-                        .accessibilityIdentifier("discover.detail.recommendButton")
-                }
-                if item.mediaType == .tv { DiscoverFollowButton(item: followItem) }
-                else if item.mediaType == .movie { DiscoverFavoriteButton(item: followItem) }
+                sourceButton.frame(maxWidth: pad ? 320 : nil)
+                actionButtons
             }
             Button { overviewShown = true } label: {
-                Text(overview).font(.system(size: 12)).lineLimit(3)
+                Text(overview).font(.system(size: pad ? 15 : 12)).lineSpacing(pad ? 3 : 0).lineLimit(pad ? 4 : 3)
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.overview")
@@ -457,8 +514,31 @@ struct DiscoverDetailView: View {
         .padding(.horizontal, 20).padding(.bottom, 0)
         #if os(macOS)
         .frame(maxWidth: 640)
+        #else
+        .frame(maxWidth: pad ? 640 : nil)
         #endif
         .frame(maxWidth: .infinity)
+    }
+
+    /// The round buttons beside Search Sources.
+    @ViewBuilder private var actionButtons: some View {
+        if let trailer = details?.trailer, trailer.site == "IMDb" {
+            Button { trailerShown = true } label: {
+                Image(systemName: "play.rectangle").font(.system(size: 21)).frame(width: 54, height: 54)
+                    .glassSurface(.regular, in: Circle())
+            }.buttonStyle(.plain).accessibilityLabel(L10n.text("Trailer"))
+                .accessibilityIdentifier("discover.detail.playTrailer")
+        }
+        // Write a note about it: the Recommend page, one tap from the title (the Share menu has it too).
+        if AccountStore.shared.signedIn {
+            Button { recommendShown = true } label: {
+                Image(systemName: "quote.bubble").font(.system(size: 20, weight: .semibold)).frame(width: 54, height: 54)
+                    .glassSurface(.regular, in: Circle())
+            }.buttonStyle(.plain).help(L10n.text("Recommend")).accessibilityLabel(L10n.text("Recommend"))
+                .accessibilityIdentifier("discover.detail.recommendButton")
+        }
+        if item.mediaType == .tv { DiscoverFollowButton(item: followItem) }
+        else if item.mediaType == .movie { DiscoverFavoriteButton(item: followItem) }
     }
 
     #if !os(tvOS)
@@ -846,21 +926,21 @@ struct DiscoverDetailView: View {
         }
     }
 
-    private var trailerCard: some View {
+    private func trailerCard(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             heading(L10n.text("Trailer"))
             Button { trailerShown = true } label: {
-                PosterImage(url: details?.backdrop ?? item.backdrop).frame(height: 210)
+                PosterImage(url: details?.backdrop ?? item.backdrop).frame(width: wide ? 420 : nil, height: wide ? 236 : 210)
                     .overlay { Image(systemName: "play.fill").font(.system(size: 28)).frame(width: 64, height: 64).glassSurface(.regular, in: Circle()) }
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }.buttonStyle(.plain).padding(.horizontal, 20).accessibilityIdentifier("discover.detail.trailer")
         }
     }
 
-    private func facts(_ details: TMDBMatch.Details) -> some View {
+    private func facts(_ details: TMDBMatch.Details, columns: Int) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             heading(L10n.text("Information"))
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 18) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .topLeading), count: columns), alignment: .leading, spacing: 18) {
                 fact(L10n.text("Original Title"), details.originalName)
                 fact(L10n.text("Release Date"), details.date ?? "—")
                 fact(L10n.text("Country / Region"), countries(details))
@@ -1455,6 +1535,10 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
     /// The keyword and source this title is searched by (#8141).
     @State private var editingSearch = false
     @State private var editingRange = false
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
 
     private var currentMatch: SourceTitleMatch.Candidate? {
         guard let selectedSeason else { return sources.chosen }
@@ -1507,18 +1591,10 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
                                         .controlButton()
                                         #endif
                                         .accessibilityIdentifier("discover.sources.range")
+                                    if roomy { titleSearchButton }
                                 }
                             }
-                            // A source may list the title under another name, or only one source may have it (#8141).
-                            Button { editingSearch = true } label: {
-                                Label(L10n.text("Search Keyword & Source…"), menuIcon: "slider.horizontal.3")
-                            }
-                            #if os(tvOS)
-                            .glassPill()
-                            #else
-                            .controlButton()
-                            #endif
-                            .accessibilityIdentifier("discover.sources.titleSearch")
+                            if !roomy || sources.chosenSourceGone { titleSearchButton }
                         } else {
                             DiscoverSourceSearchProgress(search: sources.search)
                                 .accessibilityIdentifier("discover.sources.searching")
@@ -1545,6 +1621,28 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
         }
         .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         #endif
+    }
+
+    /// An iPad has room for the three buttons on one line.
+    private var roomy: Bool {
+        #if os(iOS)
+        horizontalSizeClass == .regular && verticalSizeClass == .regular
+        #else
+        false
+        #endif
+    }
+
+    /// A source may list the title under another name, or only one source may have it (#8141).
+    private var titleSearchButton: some View {
+        Button { editingSearch = true } label: {
+            Label(L10n.text("Search Keyword & Source…"), menuIcon: "slider.horizontal.3")
+        }
+        #if os(tvOS)
+        .glassPill()
+        #else
+        .controlButton()
+        #endif
+        .accessibilityIdentifier("discover.sources.titleSearch")
     }
 
     private var titleSearch: some View {

@@ -1182,6 +1182,57 @@ struct BilibiliShelves: View {
 }
 
 #if os(iOS)
+/// Bilibili's related videos down the column beside an iPad's player: the cover, and its words at its side.
+struct BilibiliRelatedList: View {
+    let bvid: String
+    let client: CatalogClient
+    @State private var videos: [Video]?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if videos?.isEmpty != true { Text(L10n.text("Related Videos")).font(.headline) }
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if let videos {
+                    ForEach(videos) { video in
+                        RouteLink { CatalogDestination(video: video, client: client) } label: { row(video) }.cardButton()
+                    }
+                } else {
+                    ForEach(0..<8, id: \.self) { _ in
+                        HStack(alignment: .top, spacing: 12) {
+                            SkeletonBlock(cornerRadius: 10).frame(width: Self.cover, height: Self.cover * 9 / 16)
+                            VStack(alignment: .leading, spacing: 8) {
+                                SkeletonBlock(cornerRadius: 5).frame(height: 13)
+                                SkeletonBlock(cornerRadius: 5).frame(width: 90, height: 13)
+                            }
+                            .padding(.top, 4)
+                        }
+                    }
+                }
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: videos == nil)
+        .task(id: bvid) { videos = (try? await BilibiliAPI.related(bvid: bvid)) ?? [] }
+    }
+
+    private static let cover: CGFloat = 158
+
+    private func row(_ video: Video) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Color.clear.frame(width: Self.cover, height: Self.cover * 9 / 16)
+                .overlay { PosterImage(url: video.poster, headers: video.posterHeaders) }
+                .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(video.displayName).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                    .lineLimit(3).multilineTextAlignment(.leading)
+                if !video.remarks.isEmpty { Text(video.remarks).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: iPhone's video page
 
 /// A Bilibili video's page under the iPhone's player, in the Apple TV page's order and manner: the title once, one quiet
@@ -1198,6 +1249,8 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
     let saved: Bool
     let toggleSaved: () -> Void
     let download: (() -> Void)?
+    /// Off where they have a column of their own, on an iPad in landscape (`BilibiliRelatedList`).
+    var showsRelated = true
     /// The page's notices: a playback that failed, details that didn't load.
     @ViewBuilder let status: Status
     @ViewBuilder let parts: Parts
@@ -1229,7 +1282,7 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
             status
             parts
             if let state = actions.state, !hotComments.isEmpty { commentsCard(total: state.replies) }
-            BilibiliRelatedRow(bvid: bvid, client: client)
+            if showsRelated { BilibiliRelatedRow(bvid: bvid, client: client) }
         }
         .animation(.smooth(duration: 0.3), value: actions.state)
         .task(id: bvid) {
@@ -1349,8 +1402,10 @@ struct BilibiliPhoneVideoPage<Parts: View, Status: View>: View {
             Button(L10n.text("Like, Coin and Favorite")) { Task { await actions.triple() } }
             Button(saved ? L10n.text("Remove from Yingxia Favorites") : L10n.text("Add to Yingxia Favorites"), action: toggleSaved)
         }
-        // The row spans the page, its first and last plates a little inside its edges.
+        // The row spans the page, its first and last plates a little inside its edges; on an iPad's wider page they
+        // stay together at its start.
         .padding(.horizontal, -6)
+        .frame(maxWidth: 480)
     }
 
     /// Three lines of the description; a tap shows the rest. "More" sits at the end of the third line, over the faded
