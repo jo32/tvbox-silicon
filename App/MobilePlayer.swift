@@ -403,8 +403,8 @@ struct MobilePlayerView: View {
                     .animation(.smooth(duration: 0.25), value: session.playerNotice)
             }
             // The network speed line (#2261): the top corner across from the info panel, under the top row while the
-            // controls show, and up in the corner while they don't, so it stays while the picture plays.
-            if showsNetworkSpeed && session.error == nil && !pip.active && playingOn == nil {
+            // controls show, and up in the corner while they don't, so it comes and goes with the controls.
+            if chromeVisible && showsNetworkSpeed && session.error == nil && !pip.active && playingOn == nil {
                 PlaybackSpeedReadout(session: session)
                     .padding(inline ? 8 : 16)
                     // Under the time and battery when Always Show keeps them in that corner.
