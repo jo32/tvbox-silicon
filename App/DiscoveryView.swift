@@ -206,6 +206,18 @@ struct GlobalSearchView: View {
     /// Results as rows of a small cover beside the whole title, instead of the poster grid: long or similar titles
     /// are cut to one line under a poster (#426).
     @AppStorage("searchResultsAsList") private var showsList = false
+    /// Per-profile preference. The top strip remains the default and fits very narrow windows.
+    @StoredSetting("search.sources.onLeft", store: Profiles.shared.currentDefaults) private var sourcesOnLeft = false
+    @State private var searchPageWidth: CGFloat = 0
+    private var canShowSourceSidebar: Bool {
+        // A compact phone gets a 116-point rail and at least 227 points for the results before its margins.
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone { return searchPageWidth >= 350 }
+        #endif
+        return searchPageWidth >= 720
+    }
+    private var usesSourceSidebar: Bool { bySource && sourcesOnLeft && canShowSourceSidebar }
+    private var compactSourceSidebar: Bool { usesSourceSidebar && searchPageWidth < 720 }
     #endif
     /// The open profile's searches (#1456).
     @AppStorage("videoSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
@@ -390,7 +402,19 @@ struct GlobalSearchView: View {
             .task(id: store.subscription?.sites.count) { qaSearch() }
             #endif
         #else
-        searchResults
+        // Keep the same results scroll view when the sidebar appears or the window narrows. Only its
+        // available width changes; the results' scroll position and end-of-list paging stay with it.
+        HStack(spacing: 0) {
+            if usesSourceSidebar, showsHeader, let config = store.subscription {
+                let items = chipItems
+                if items.count > 1 {
+                    searchSourceStrip(items, config, vertical: true, compact: compactSourceSidebar)
+                        .frame(width: compactSourceSidebar ? 116 : 220)
+                        .padding(.leading, compactSourceSidebar ? 6 : Layout.gutter)
+                    Divider()
+                }
+            }
+            searchResults
             .holdsSearchUpdates(model, as: "results")
             .scrollPosition(id: Binding(get: { model.scrollID }, set: { id in
                 model.scrollID = id
@@ -400,6 +424,8 @@ struct GlobalSearchView: View {
             // Switching sources used to keep the old scroll offset: `select` clears `scrollID`, which scrolls
             // nowhere, so a source with one result showed a blank page after a source with many (#3561).
             .onChange(of: model.selectedSource) { _, _ in model.scrollID = displayed.cards.first?.id }
+        }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { searchPageWidth = $0 }
             // A hard edge: the summary, the activity and the source chips are a tall bar, and results showed through it.
             .topBar(hardEdge: true) { if let config = store.subscription, showsHeader { searchHeader(config) } }
             .screenBackdrop()
@@ -599,7 +625,7 @@ struct GlobalSearchView: View {
                                 emptyResults(config)
                             }
                         } else {
-                            LazyVGrid(columns: listed ? Self.rowColumns : Layout.coverColumns(resultShape),
+                            LazyVGrid(columns: resultColumns,
                                       spacing: listed ? Layout.gridSpacing : Layout.gridRowSpacing) {
                                 resultLinks(display.cards, config)
                             }.scrollTargetLayout()
@@ -725,7 +751,11 @@ struct GlobalSearchView: View {
     private func searchHeader(_ config: Subscription) -> some View {
         @Bindable var model = model
         // Worked out once per pass, not once per use below: it walks every source of the subscription (#3961).
+        #if os(tvOS)
         let chipItems = chipItems
+        #else
+        let chipItems = usesSourceSidebar ? [] : self.chipItems
+        #endif
         return VStack(alignment: .leading, spacing: 14) {
             if !model.keyword.isEmpty {
                 ViewThatFits(in: .horizontal) {
@@ -787,14 +817,9 @@ struct GlobalSearchView: View {
                     // from anywhere above lands on them (#481).
                     .focusSection()
                     #else
-                    // Every chip's menu is built with the row, each time a source answers: a lookup and two titles
-                    // worked out once here, not a pass over every answer per chip (#3961).
-                    let sites = Dictionary(chipItems.compactMap { item in item.site.map { (item.id, $0) } }) { first, _ in first }
-                    let titles = (leave: L10n.text("Don't Search This Source"), choose: L10n.text("Sources to Search"))
-                    SourceStrip(items: chipItems.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot, detail: $0.subscription) }, selection: model.selectedSource ?? "",
-                                select: { id in model.select(id.isEmpty ? nil : id) },
-                                actions: { id in AnyView(chipActions(sites[id], config, titles: titles)) }, skipsUnchangedChips: true)
-                        .holdsSearchUpdates(model, as: "chips")
+                    if !usesSourceSidebar {
+                        searchSourceStrip(chipItems, config, vertical: false)
+                    }
                     #endif
                 }
             }
@@ -812,6 +837,23 @@ struct GlobalSearchView: View {
         .padding(.horizontal, Layout.gutter).padding(.vertical, 16)
         #endif
     }
+
+    #if !os(tvOS)
+    /// Both layouts use the same filtered, ordered items, selection and context actions.
+    private func searchSourceStrip(_ items: [SearchSourceItem], _ config: Subscription, vertical: Bool, compact: Bool = false) -> some View {
+        let sites = Dictionary(items.compactMap { item in item.site.map { (item.id, $0) } }) { first, _ in first }
+        let titles = (leave: L10n.text("Don't Search This Source"), choose: L10n.text("Sources to Search"))
+        // Separate holders so an old layout disappearing cannot release a new layout's scrolling hold.
+        let holder = vertical ? "sidebarChips" : "chips"
+        return SourceStrip(items: items.map { .init(id: $0.id, name: $0.name, count: $0.count, dot: $0.dot, detail: $0.subscription) },
+                           selection: model.selectedSource ?? "",
+                           select: { id in model.select(id.isEmpty ? nil : id) },
+                           actions: { id in AnyView(chipActions(sites[id], config, titles: titles)) },
+                           skipsUnchangedChips: true, vertical: vertical, compactVertical: compact)
+            .holdsSearchUpdates(model, as: holder)
+            .onDisappear { model.holdUpdates(false, for: holder) }
+    }
+    #endif
 
     private var searchSummary: some View {
         // A spinner has no text baseline, so it centers on the row; only the two labels share a baseline.
@@ -1057,6 +1099,14 @@ struct GlobalSearchView: View {
                 Label(L10n.text("By Source"), menuIcon: "server.rack").tag(true)
             } label: { EmptyView() }
             .pickerStyle(.inline)
+            if bySource, canShowSourceSidebar {
+                Picker(selection: $sourcesOnLeft) {
+                    Label(L10n.text("Sources on Top"), menuIcon: "rectangle.tophalf.inset.filled").tag(false)
+                    Label(L10n.text("Sources on the Left"), menuIcon: "rectangle.split.2x1").tag(true)
+                } label: { EmptyView() }
+                .pickerStyle(.inline)
+                .accessibilityIdentifier("search.sources.position")
+            }
             Picker(selection: $exactTitles) {
                 Label(L10n.text("Fuzzy Match"), menuIcon: "text.magnifyingglass").tag(false)
                 Label(L10n.text("Exact Titles"), menuIcon: "equal.circle").tag(true)
@@ -1115,6 +1165,15 @@ struct GlobalSearchView: View {
         #else
         showsList
         #endif
+    }
+
+    private var resultColumns: [GridItem] {
+        #if !os(tvOS)
+        // An opt-in phone sidebar takes a portion of the width. A flexible column lets list rows and wide
+        // posters fit the remaining space instead of forcing their usual adaptive minimums past the edge.
+        if compactSourceSidebar, showsHeader, chipItems.count > 1 { return [GridItem(.flexible(minimum: 0), alignment: .top)] }
+        #endif
+        return listed ? Self.rowColumns : Layout.coverColumns(resultShape)
     }
 
     /// Rows side by side where they fit: one column on a phone, two or three on an iPad or a Mac window.
@@ -2310,8 +2369,30 @@ struct SourceStrip: View {
     /// A chip whose name, count, dot and selection are as before isn't drawn again, and keeps the `select` and
     /// `actions` it was first given: only for closures that read nothing that changes (Global Search's, #3961).
     var skipsUnchangedChips = false
+    var vertical = false
+    var compactVertical = false
 
     var body: some View {
+        if vertical {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 6) { chips }
+                        .padding(compactVertical ? 4 : 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onAppear {
+                    if items.contains(where: { $0.id == selection }) { proxy.scrollTo(selection, anchor: .center) }
+                }
+                .onChange(of: selection) { _, id in
+                    if items.contains(where: { $0.id == id }) { proxy.scrollTo(id, anchor: .center) }
+                }
+            }
+        } else {
+            horizontalStrip
+        }
+    }
+
+    private var horizontalStrip: some View {
         ScrollStrip(scrollTo: selection, leftLabel: "Scroll sources left", rightLabel: "Scroll sources right") {
             Group {
                 // Global Search's row holds a chip for every source still being asked: with several hundred sources a
@@ -2363,7 +2444,7 @@ struct SourceStrip: View {
 
     private var chips: some View {
         ForEach(items) { item in
-            let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions)
+            let chip = StripChip(item: item, selected: item.id == selection, select: select, actions: actions, fillsRow: vertical, compactRow: compactVertical)
             Group {
                 if skipsUnchangedChips { chip.equatable() } else { chip }
             }
@@ -2427,15 +2508,17 @@ private struct StripChip: View, Equatable {
     let selected: Bool
     let select: (String) -> Void
     let actions: ((String) -> AnyView)?
+    var fillsRow = false
+    var compactRow = false
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.item.id == rhs.item.id && lhs.item.name == rhs.item.name && lhs.item.count == rhs.item.count && lhs.item.dot == rhs.item.dot
             && lhs.item.pinned == rhs.item.pinned && lhs.item.detail == rhs.item.detail
-            && lhs.selected == rhs.selected && (lhs.actions == nil) == (rhs.actions == nil)
+            && lhs.selected == rhs.selected && (lhs.actions == nil) == (rhs.actions == nil) && lhs.fillsRow == rhs.fillsRow && lhs.compactRow == rhs.compactRow
     }
 
     var body: some View {
-        let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, detail: item.detail, selected: selected) { select(item.id) }
+        let chip = SourceChip(name: item.name, count: item.count, dot: item.dot, pinned: item.pinned, detail: item.detail, selected: selected, fillsRow: fillsRow, compactRow: compactRow) { select(item.id) }
         if let actions { chip.contextMenu { actions(item.id) } } else { chip }
     }
 }
@@ -2645,6 +2728,8 @@ private struct SourceChip: View {
     var pinned = false
     var detail: String? = nil
     let selected: Bool
+    var fillsRow = false
+    var compactRow = false
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.stripDrag) private var drag
@@ -2652,18 +2737,22 @@ private struct SourceChip: View {
 
     var body: some View {
         let label = SourceLabel(name)
+        let shape = compactRow ? AnyShape(RoundedRectangle(cornerRadius: 12)) : AnyShape(Capsule())
         // The chip under the pointer receives the mouse-up that ends a drag.
         Button { if drag?.active != true { action() } } label: {
-            SourceChipLabel(name: name, count: count, dot: dot, pinned: pinned, selected: selected, detail: detail)
-            .frame(height: SourceStrip.controlSize)
-            .glassOrFill(glass ? (selected ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive()) : nil, fill, in: Capsule())
-            .contentShape(Capsule())
+            SourceChipLabel(name: name, count: count, dot: dot, pinned: pinned, selected: selected, detail: detail, compact: compactRow)
+            .frame(maxWidth: fillsRow ? .infinity : nil, alignment: .leading)
+            .frame(minHeight: compactRow ? SourceStrip.controlSize : nil)
+            .frame(height: compactRow ? nil : SourceStrip.controlSize)
+            .glassOrFill(glass ? (selected ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive()) : nil, fill, in: shape)
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.smooth(duration: 0.15), value: hovering)
         .animation(.smooth(duration: 0.2), value: selected)
         .accessibilityLabel(detail.map { "\(label.title), \($0)" } ?? label.title)
+        .accessibilityValue(count.map { String($0) } ?? "")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .help(detail.map { "\(name) · \($0)" } ?? name)
     }
@@ -2682,9 +2771,36 @@ private struct SourceChipLabel: View, Equatable {
     let pinned: Bool
     let selected: Bool
     var detail: String? = nil
+    var compact = false
 
     var body: some View {
-        if let detail {
+        if compact {
+            let label = SourceLabel(name)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .top, spacing: 4) {
+                    if pinned { Image(systemName: "pin.fill").font(.system(size: 10)) }
+                    if name == CloudSources.site(where: \.isBilibili)?.name {
+                        BilibiliGlyph(size: 13).foregroundStyle(selected ? Brand.onAccent : BilibiliMark.blue)
+                    } else if let symbol = label.symbol { Text(symbol) }
+                    Text(label.title)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                if let detail {
+                    Text(detail).font(.system(size: 10)).lineLimit(1).opacity(0.7)
+                }
+                if count != nil || dot != nil {
+                    HStack(spacing: 4) {
+                        if let count { Text("\(count)").monospacedDigit().opacity(0.75) }
+                        if let dot { Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(dot) }
+                    }
+                    .font(.system(size: 12))
+                }
+            }
+            .foregroundStyle(selected ? Brand.onAccent : Color.primary.opacity(0.82))
+            .padding(.horizontal, 10).padding(.vertical, 7)
+        } else if let detail {
             // Two short lines in the chip's own height: the source, and under it whose it is (#7895).
             VStack(alignment: .leading, spacing: 0) {
                 line
