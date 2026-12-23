@@ -1283,6 +1283,7 @@ typealias MusicTrack = TVCore.MusicTrack
         itemObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let failed = item.status == .failed, detail = item.error.map { String(describing: type(of: $0)) + " " + (($0 as NSError).code.description) }
             let reset = (item.error as NSError?)?.code == Self.mediaServicesWereReset
+            let soundOutput = SoundOutputFailure.isBehind(item.error), codes = SoundOutputFailure.summary(item.error)
             Task { @MainActor [weak self] in
                 guard let self, self.generation == run, failed else { return }
                 if reset {
@@ -1290,12 +1291,18 @@ typealias MusicTrack = TVCore.MusicTrack
                     self.mediaServicesStillDown(run: run)
                     return
                 }
+                if soundOutput, self.soundOutputFailed(codes, run: run) { return }
                 self.playbackFailed("item failed \(detail ?? "-")", run: run)
             }
         }
         observers.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
-            let code = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)?.code
-            MainActor.assumeIsolated { self?.playbackFailed("interrupted \(code.map(String.init) ?? "-")", run: run) }
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
+            let soundOutput = SoundOutputFailure.isBehind(error), codes = SoundOutputFailure.summary(error)
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if soundOutput, self.soundOutputFailed(codes, run: run) { return }
+                self.playbackFailed("interrupted \(codes)", run: run)
+            }
         })
         observers.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.songEnded(run: run) }
@@ -1421,6 +1428,24 @@ typealias MusicTrack = TVCore.MusicTrack
     /// way at once while they are down, so trying the other channels and then the next songs only skipped through the
     /// queue every few seconds, for 18 minutes in #4760's log, and kept asking the system's media server for more
     /// (#4912). Stop on this song instead; playing it again tries again, with a new player once the minute is up.
+    /// The Mac's sound output refuses every song (#8946): stops on this one and says so. Trying other channels and
+    /// then other songs skipped through the whole queue and marked each source as failing. Mac only: elsewhere the
+    /// system resets its media services, which has its own way back.
+    private func soundOutputFailed(_ codes: String, run: UUID) -> Bool {
+        #if os(macOS)
+        guard generation == run else { return true }
+        Diagnostics.shared.record(.warning, "music", "sound output failed \(codes): stopped on the song")
+        startWatch?.cancel()
+        failureDetail = "sound output \(codes)"
+        tearDownItem()
+        fail(MusicProviderError.invalidResponse("sound output \(codes)"),
+             message: L10n.text("This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac."))
+        return true
+        #else
+        return false
+        #endif
+    }
+
     private func mediaServicesStillDown(run: UUID) {
         guard generation == run else { return }
         Diagnostics.shared.record(.warning, "music", "media services still reset: stopped on the song")

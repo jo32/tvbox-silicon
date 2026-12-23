@@ -53,6 +53,8 @@ struct MusicView: View {
     /// something else clears it.
     @State private var autoPlayQuery: String?
     @State private var showsSettings = false
+    /// The Import Playlist sheet (#7152), from the toolbar. Apple TV pushes the page.
+    @State private var showsImport = false
     /// Whether the page is scrolled down far enough for the Back to Top button (#6937).
     @State private var scrolled = false
     private static let pageTop = "music.top"
@@ -291,7 +293,7 @@ struct MusicView: View {
             // primaryAction, as Discover's: the Assistant's sparkles (AssistantEntry) then come first.
             ToolbarItemGroup(placement: .primaryAction) {
                 #if os(macOS)
-                RouteLink { MusicPlaylistImportView() } label: { Image(systemName: "square.and.arrow.down") }
+                Button { showsImport = true } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(MusicPlaylistImportView.title)
                     .help(MusicPlaylistImportView.title)
                 #else
@@ -313,6 +315,9 @@ struct MusicView: View {
         .fullScreenCover(isPresented: $showsSettings) { MusicSettingsView() }
         #else
         .sheet(isPresented: $showsSettings) { MusicSettingsView() }
+        #endif
+        #if !os(tvOS)
+        .musicImportSheet(isPresented: $showsImport)
         #endif
         .task {
             if searchesHere, query.isEmpty, !search.query.isEmpty { query = search.query }

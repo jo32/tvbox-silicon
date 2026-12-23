@@ -1,6 +1,13 @@
 import SwiftUI
 import TVCore
 
+/// A comic source's home page rows sit closer together than a page's sections (#8620): one category per row left a
+/// wide gap between rows, so each shelf looked like a section of its own. Scoped here so other pages keep their
+/// usual `Layout.sectionSpacing`.
+enum MangaCategoryLayout {
+    static let rowSpacing: CGFloat = max(Layout.cardSpacing, Layout.sectionSpacing * 0.5)
+}
+
 /// The Manga section: what the viewer is reading and saved, then the chosen Venera source's explore pages.
 struct MangaView: View {
     @State private var store = MangaStore.shared
@@ -378,7 +385,7 @@ struct MangaSourceBrowse: View {
             let item = info.explore[min(page, info.explore.count - 1)]
             switch item.type {
             case "multiPartPage", "singlePageWithMultiPart":
-                VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                VStack(alignment: .leading, spacing: MangaCategoryLayout.rowSpacing) {
                     if loadingShelves && loadedPage != page { ProgressView().frame(maxWidth: .infinity).padding(40) }
                     if let shelfFailure, shelfFailure.page == page {
                         EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: shelfFailure.message, action: L10n.text("Try Again")) {
@@ -467,7 +474,7 @@ private struct MangaMixedPage: View {
     @State private var shelves: [MangaShelf] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+        VStack(alignment: .leading, spacing: MangaCategoryLayout.rowSpacing) {
             ForEach(shelves) { shelf in
                 MangaShelfRow(title: shelf.title, comics: shelf.comics, route: Route { AnyView(MangaShelfPage(title: shelf.title, comics: shelf.comics)) })
             }

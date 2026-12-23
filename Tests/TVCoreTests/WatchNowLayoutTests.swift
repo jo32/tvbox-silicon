@@ -352,3 +352,84 @@ private let sections = ["continueWatching", "pinnedSources", "recommendations", 
     let other = WatchNowLayout.row(sites[0], origin: URL(string: "https://other.example/tv.json")!)
     #expect(WatchNowLayout.sites(for: [other], among: all(), origin: origin)[other] == nil)
 }
+
+/// Bounded wait for an off-main-thread disk write or a background load in these tests.
+private func settle(_ check: @MainActor () -> Bool) async {
+    let end = ContinuousClock.now + .seconds(5)
+    while await !check(), ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(10)) }
+}
+
+/// #8845: a row kept on disk opens on a new layout before the source answers; a fresh copy skips the network, a
+/// forced refresh replaces and rewrites it, and another profile does not see it.
+@Test @MainActor func watchNowRowsComeBackFromDiskBeforeTheSourceAnswers() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let answers = AnswerCache(media: MediaCache(root: root))
+    let signed = URL(string: "https://user:secret@subscription.example/tv.json?token=topsecret")!
+    let client = CatalogClient(site: source("s"), origin: signed, jarURL: nil)
+    let key = WatchNowRows.key(category: Category(id: "1", name: "Movies"), client: client, profile: "main")
+    // A signed origin never enters a disk key or index.
+    #expect(!key.contains("topsecret") && !key.contains("user:secret") && !key.contains("subscription.example"))
+    let first = WatchNowRows(answers: answers, profile: "main")
+    first.load(key, force: false, context: "") { [Video(id: "old", name: "Old")] }
+    await settle {
+        answers.kept([Video].self, for: key)?.value.first?.id == "old"
+            && answers.kept([String].self, for: AnswerCache.watchNowRowsIndex("main"))?.value == [key]
+    }
+
+    let second = WatchNowRows(answers: answers, profile: "main")
+    await second.restore()
+    #expect(second.rows[key]?.videos.first?.id == "old")
+    // Fresh: the source is not asked. A forced refresh replaces the row and its disk copy.
+    second.load(key, force: false, context: "") { Issue.record("a fresh row asked its source"); return [] }
+    second.load(key, force: true, context: "") { [Video(id: "forced", name: "Forced")] }
+    await settle { answers.kept([Video].self, for: key)?.value.first?.id == "forced" }
+    #expect(second.rows[key]?.videos.first?.id == "forced")
+    #expect(answers.kept([Video].self, for: key)?.value.first?.id == "forced")
+    // Closed while the disk is read: nothing comes back into the retired rows.
+    let retired = WatchNowRows(answers: answers, profile: "main")
+    retired.load(key, force: true, context: "") { [Video(id: "late", name: "Late")] }
+    retired.close()
+    await retired.restore()
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(retired.rows[key]?.videos.first?.id != "late")
+
+    // Another profile has its own rows.
+    let other = WatchNowRows(answers: answers, profile: "kid")
+    await other.restore()
+    #expect(other.rows.isEmpty)
+}
+
+/// #8845: the Recommendations row's home is read from disk before the source answers, with its picks and categories
+/// shown at once and no error while the kept copy is fresh.
+@Test @MainActor func recommendationHomeComesBackFromDiskBeforeTheSourceAnswers() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let answers = AnswerCache(media: MediaCache(root: root))
+    let client = CatalogClient(site: source("s"), origin: origin, jarURL: nil)
+    let date = Date()
+    let key = AnswerCache.watchNowRecommendationsKey(origin.absoluteString, subscriptionDate: date, site: client.site.key)
+    let picked = try #require(Recommendation(json: ["vod_name": .string("Title")], origin: origin, isIndex: false))
+    let home = RecommendationHome(items: [picked], categories: [Category(id: "1", name: "Movies")])
+    #expect(answers.store(home, for: key, fetched: date))
+    #expect(!key.contains("subscription.example"))
+
+    let model = RecommendationModel(answers: answers)
+    // The same key twice, as a subscription listing a source twice gives.
+    await model.restore([key, key])
+    await model.load(client: client, subscriptionDate: date, force: false)
+    #expect(model.items.map(\.name) == ["Title"])
+    #expect(model.categories.map(\.id) == ["1"])
+    #expect(!model.busy)
+    #expect(model.error == nil)
+
+    // An hour old: still shown at once, while the source is asked again.
+    #expect(answers.store(home, for: key, fetched: date.addingTimeInterval(-3600)))
+    let later = RecommendationModel(answers: answers)
+    let load = Task { await later.load(client: client, subscriptionDate: date) }
+    await settle { !later.items.isEmpty }
+    #expect(later.items.map(\.name) == ["Title"])
+    load.cancel()
+    await load.value
+    #expect(!later.busy)
+}

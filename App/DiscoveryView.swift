@@ -2016,8 +2016,9 @@ struct RecommendationsView: View {
             let refresh = forceRefresh; forceRefresh = false
             await model.load(client: CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL), subscriptionDate: config.importedAt, force: refresh)
             guard !Task.isCancelled, site.key == requested else { return }
-            // A source whose home names only categories (list sites) opens its first one.
-            if category == nil, !model.busy, model.error == nil, model.items.isEmpty,
+            // A source whose home names only categories (list sites) opens its first one, including while a kept home
+            // refreshes in the background: its categories are already on screen.
+            if category == nil, (!model.busy || !model.categories.isEmpty), model.error == nil, model.items.isEmpty,
                let first = store.pinnedTabs.firstPinned(model.categories, scope: PinnedTabs.scope(site: site, origin: config.origin), id: \.id) ?? model.categories.first {
                 category = first.id; categoryFilters = CategoryFilter.initialChoices(first.filters)
             }

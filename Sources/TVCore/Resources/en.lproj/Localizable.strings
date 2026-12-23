@@ -943,6 +943,7 @@
 "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead. High and Standard ask every channel for 320 or 128 kbps lossy audio, which uses far less data." = "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead. High and Standard ask every channel for 320 or 128 kbps lossy audio, which uses far less data.";
 "QQ Music" = "QQ Music";
 "NetEase Cloud Music" = "NetEase Cloud Music";
+"This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac." = "This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac.";
 "Playback stopped, and no other channel could continue it." = "Playback stopped, and no other channel could continue it.";
 "The other channel has a different version. Choose a channel to continue." = "The other channel has a different version. Choose a channel to continue.";
 "Live" = "Live";
