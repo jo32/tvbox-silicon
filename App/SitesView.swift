@@ -3104,10 +3104,12 @@ struct CategoryFilterBar: View {
     /// every choice is in sight without opening a menu per group. A tap picks through the same `pick` the
     /// menus use, and the strip keeps the chosen chip in view, as the category strip does.
     private var expandedRows: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // With no name to show on any row, the column would be an empty gap that chips slid under (#9011).
+        let named = filters.contains { !$0.name.isEmpty && $0.options.first?.name != $0.name }
+        return VStack(alignment: .leading, spacing: 8) {
             ForEach(filters) { filter in
                 HStack(spacing: 8) {
-                    if !filter.name.isEmpty {
+                    if named, !filter.name.isEmpty {
                         // A source whose "all" choice is named after the filter itself (玩偶's 全部剧情)
                         // already says it on the first chip; the row label would read it twice (#8550).
                         // The frame stays, so the rows' chips keep one left edge.
