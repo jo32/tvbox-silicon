@@ -366,7 +366,7 @@ struct MoreView: View {
                     Toggle("", isOn: .constant(on)).labelsHidden().settingsSwitch()
                         .allowsHitTesting(false).accessibilityHidden(true)
                 } else if badge {
-                    NewBadge()
+                    NewBadge(symbol: section == .festival ? "gift.fill" : nil)
                 } else if let count {
                     Text(count, format: .number).font(.subheadline).monospacedDigit()
                         .foregroundStyle(.secondary).lineLimit(1)
@@ -476,7 +476,7 @@ private struct MoreTile: View {
                     Toggle("", isOn: .constant(switchedOn)).labelsHidden().settingsSwitch()
                         .allowsHitTesting(false).accessibilityHidden(true)
                 } else if badge {
-                    NewBadge()
+                    NewBadge(symbol: section == .festival ? "gift.fill" : nil)
                 } else if section == .settings, wide, let version {
                     Text(version).font(.subheadline.weight(.medium)).monospacedDigit()
                         .foregroundStyle(.secondary).lineLimit(1)

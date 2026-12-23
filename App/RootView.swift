@@ -382,6 +382,11 @@ struct RootView: View {
                     }
                 }
             }
+            .background {
+                if phoneTabs, Festivals.shared.isNew, inMore.contains(.festival) {
+                    TabBadgeSymbol(name: "gift.fill", section: store.section)
+                }
+            }
             .onChange(of: TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass), initial: true) { previous, now in
                 followsSizeClasses(now)
                 // Unfolding iPhone Duo moves the app to the inner display; UIKit can keep the outer screen's
@@ -663,8 +668,9 @@ struct RootView: View {
     // tvOS tab bars have no badges; there the launch sheet and Settings carry the news.
     private func tabBadge(_ item: AppSection) -> Text? {
         if item == .incognito { return Incognito.shared.isOn ? Text(L10n.text("On")) : nil }
-        // A new holiday whose tab is inside More, until its page is opened.
-        if item == .more, phoneTabs, Festivals.shared.isNew, inMore.contains(.festival) { return Text(L10n.text("New")) }
+        // A new holiday whose tab is inside More, until its page is opened: a present, which
+        // `TabBadgeSymbol` draws, as a tab's badge takes text only.
+        if item == .more, phoneTabs, Festivals.shared.isNew, inMore.contains(.festival) { return Text(verbatim: TabBadgeSymbol.placeholder) }
         return showsUpdateBadge(item) && !updates.available.isEmpty ? Text(L10n.text("New")) : nil
     }
 
@@ -1572,6 +1578,75 @@ enum IPadTopBar {
 #endif
 
 #if os(iOS)
+/// Draws a symbol on the tab bar badge whose text is `placeholder`: SwiftUI and UIKit badges take text only, and drop an
+/// image in it. The bar can make its badges anew with its tabs, so they are looked for after each change. One it can't
+/// find stays a plain red badge.
+private struct TabBadgeSymbol: UIViewRepresentable {
+    static let placeholder = "\u{2003}"
+    let name: String
+    /// The tab open now: a change draws the bar's items again.
+    let section: AppSection
+
+    func makeUIView(context: Context) -> Anchor {
+        let view = Anchor()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: Anchor, context: Context) { view.name = name; view.look() }
+    static func dismantleUIView(_ view: Anchor, coordinator: ()) { view.clear() }
+
+    final class Anchor: UIView {
+        var name = ""
+        private var looking: Task<Void, Never>?
+        private let drawn = NSHashTable<UIView>.weakObjects()
+        override func didMoveToWindow() { super.didMoveToWindow(); look() }
+        override func layoutSubviews() { super.layoutSubviews(); look() }
+
+        /// The bar can use the same badge for its next text, such as an update's "New".
+        func clear() {
+            looking?.cancel()
+            drawn.allObjects.forEach { $0.removeFromSuperview() }
+        }
+
+        /// The badge comes a moment after the change that shows it.
+        func look() {
+            looking?.cancel()
+            looking = Task { [weak self] in
+                for delay in [0, 100, 400, 1_000] {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    guard !Task.isCancelled, let self, let bar = Self.tabBar(in: self.window?.rootViewController) else { return }
+                    self.draw(in: bar)
+                }
+            }
+        }
+
+        private func draw(in view: UIView) {
+            if let label = view as? UILabel, label.text == TabBadgeSymbol.placeholder, let badge = label.superview {
+                guard !badge.subviews.contains(where: { $0 is Symbol }) else { return }
+                let symbol = Symbol(image: UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)))
+                symbol.tintColor = .white
+                symbol.contentMode = .center
+                symbol.frame = badge.bounds
+                symbol.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                badge.addSubview(symbol)
+                drawn.add(symbol)
+                return
+            }
+            view.subviews.forEach(draw)
+        }
+
+        private static func tabBar(in controller: UIViewController?) -> UITabBar? {
+            guard let controller else { return nil }
+            if let tabs = controller as? UITabBarController { return tabs.tabBar }
+            for child in controller.children { if let bar = tabBar(in: child) { return bar } }
+            return nil
+        }
+    }
+
+    private final class Symbol: UIImageView {}
+}
+
 /// A native context menu on the phone's More tab (#6509). UIKit owns the long press and normal tab selection.
 /// If the system does not expose this particular tab as an accessibility target, leave the tab bar alone: guessing
 /// from its index or equal-width regions would also catch the mini player or a neighboring tab on a minimized bar.
