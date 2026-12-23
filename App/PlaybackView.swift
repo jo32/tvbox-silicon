@@ -2760,6 +2760,9 @@ import CoreAudio
         player.allowsExternalPlayback = Self.allowsExternalPlayback(url, relayed: relayed != nil)
         player.preventsDisplaySleepDuringVideoPlayback = true
         player.replaceCurrentItem(with: item)
+        // The short buffer `makeItem` asked a live item for is only for the start, however it opens — playing at
+        // once below, or paused first and played by hand: `endOpeningBuffer` restores AVPlayer's choice on playing.
+        if isLive { openingBuffer = true }
         #if DEBUG
         // `-qaSpeed <rate>` plays at that speed, as picking it in the speed menu does.
         let qaSpeed = UserDefaults.standard.float(forKey: "qaSpeed")
@@ -2771,7 +2774,6 @@ import CoreAudio
                     // No wait to judge whether the download keeps up (`play` with
                     // `automaticallyWaitsToMinimizeStalling`): a live channel plays as soon as the short buffer
                     // `makeItem` asked for is in (#8693, #6918). A buffer that runs out still stops to refill.
-                    openingBuffer = true
                     Diagnostics.shared.record(.info, "player", String(format: "live opening buffer=%.0fs immediate", OpeningStart.buffer))
                     player.playImmediately(atRate: player.defaultRate)
                 } else { player.play() }
