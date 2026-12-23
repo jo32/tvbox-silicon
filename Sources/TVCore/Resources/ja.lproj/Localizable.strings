@@ -4907,5 +4907,6 @@
 "They stay in their lists, where they can be turned on again." = "リストには残り、いつでもオンに戻せます。";
 "Mini Progress Bar" = "ミニ進行状況バー";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "コントロールが隠れている間、画面下端の細い線で再生位置を示します。";
+"Turn Holidays off to hide all of it." = "「祝日」をオフにすると、すべて非表示になります。";
 "Return to Video Page at End" = "再生終了後に詳細ページへ戻る";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "「再生終了後に詳細ページへ戻る」をオンにすると、最終話や映画の再生が終わったときにプレーヤーを閉じ、開いたページに戻ります（Apple TV と同じ）。プレーヤーで「次のエピソードを自動再生」をオンにしておく必要があります。オフのときはプレーヤーはそのまま止まります。";

@@ -156,7 +156,7 @@ struct FestivalSectionPage: View {
     @State private var festivals = Festivals.shared
     var body: some View {
         if let festival = festivals.current {
-            FestivalPage(festival: festival)
+            FestivalPage(festival: festival).onAppear { festivals.markOpened(festival) }
         } else {
             // Only for the moment the holiday ends: the tab goes with it.
             Color.clear.screenBackdrop().screenTitle(AppSection.festival.title)
@@ -525,36 +525,47 @@ private struct FestivalOfferRow: View {
 
 // MARK: Settings › Color Theme
 
-/// Holiday Themes: whether the app wears a holiday's colours and decorations while it lasts; Holiday Page: where its page goes.
+/// Holidays: everything about them, on or off. Holiday Themes: whether the app wears a holiday's colours and decorations while it lasts; Holiday Page: where its page goes.
 struct HolidayThemesGroup: View {
     @State private var festivals = Festivals.shared
 
     var body: some View {
         SettingsGroup(footer: footer) {
             #if os(tvOS)
-            TVSettingsToggle(title: L10n.text("Holiday Themes"), isOn: $festivals.dressesUp)
-            Button { festivals.placement = festivals.placement.next } label: {
-                TVSettingsRowLabel(title: L10n.text("Holiday Page"), value: festivals.placement.title)
+            TVSettingsToggle(title: L10n.text("Holidays"), isOn: $festivals.enabled)
+            if festivals.enabled {
+                TVSettingsToggle(title: L10n.text("Holiday Themes"), isOn: $festivals.dressesUp)
+                Button { festivals.placement = festivals.placement.next } label: {
+                    TVSettingsRowLabel(title: L10n.text("Holiday Page"), value: festivals.placement.title)
+                }
+                .glassRow()
             }
-            .glassRow()
             #else
-            Toggle(isOn: $festivals.dressesUp) {
-                FormLabel(symbol: "gift.fill", tint: Brand.rose, title: L10n.text("Holiday Themes"))
+            Toggle(isOn: $festivals.enabled) {
+                FormLabel(symbol: "gift.fill", tint: Brand.rose, title: L10n.text("Holidays"))
             }
             .settingsSwitch()
-            .accessibilityIdentifier("colorTheme.holidays")
-            Picker(selection: $festivals.placement) {
-                ForEach(FestivalPlacement.offered) { Text($0.title).tag($0) }
-            } label: {
-                FormLabel(symbol: "dock.rectangle", tint: .gray, title: L10n.text("Holiday Page"))
+            .accessibilityIdentifier("colorTheme.holidaysOn")
+            if festivals.enabled {
+                Toggle(isOn: $festivals.dressesUp) {
+                    FormLabel(symbol: "paintpalette.fill", tint: .purple, title: L10n.text("Holiday Themes"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("colorTheme.holidays")
+                Picker(selection: $festivals.placement) {
+                    ForEach(FestivalPlacement.offered) { Text($0.title).tag($0) }
+                } label: {
+                    FormLabel(symbol: "dock.rectangle", tint: .gray, title: L10n.text("Holiday Page"))
+                }
+                .accessibilityIdentifier("colorTheme.holidayPage")
             }
-            .accessibilityIdentifier("colorTheme.holidayPage")
             #endif
         }
     }
 
     private var footer: String {
         L10n.text("For holidays such as Christmas, New Year and the Spring Festival, the app wears the holiday's colors and decorations while it lasts, then goes back to your theme. Picking a theme below takes the holiday's off until the next one. Holiday Page puts the holiday's live TV, films and music in a Holidays tab, or in a row on Watch Now.")
+            + " " + L10n.text("Turn Holidays off to hide all of it.")
     }
 }
 
