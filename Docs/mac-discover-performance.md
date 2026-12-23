@@ -13,6 +13,10 @@ or three live banner pages in the states inspected. Both apps retained substanti
 [Memory breakdown](#memory-breakdown) · [Experiments to run next](#experiments-to-run-next) ·
 [Reproduction](#reproduction) · [Runtime evidence](#runtime-evidence) · [Timing data](#timing-data)
 
+The [Rex architecture follow-up](rex-macos-architecture.md) traces navigation, shelf loading,
+image visibility, banner animation, recommendations and playback. It includes a separate
+nine-stop memory experiment.
+
 ## Measurements
 
 The comparison covered the configurable Home page under Discover in Rex and the main Discover
