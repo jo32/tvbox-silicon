@@ -732,7 +732,18 @@ struct SitesView: View {
         return groups.first?.id ?? ""
     }
 
+    @ViewBuilder
     private func groupChips(_ groups: [SourceGroup]) -> some View {
+        if pick != nil {
+            SourcePickerGrid(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: $0.sites.count) },
+                             selection: current(groups), select: { choose($0) })
+                .accessibilityIdentifier("sources.groups")
+        } else {
+            sourceGroupStrip(groups)
+        }
+    }
+
+    private func sourceGroupStrip(_ groups: [SourceGroup]) -> some View {
         let subscriptions = groups.filter { if case .subscription = $0.kind { true } else { false } }.map(\.id)
         return SourceStrip(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: pick == nil ? store.sourceCount(in: $0) : $0.sites.count) },
                            selection: current(groups), select: { choose($0) }, actions: pick != nil ? nil : { id in
