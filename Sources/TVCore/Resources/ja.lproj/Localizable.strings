@@ -3194,6 +3194,7 @@
 "Restoring…" = "復元中…";
 "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources." = "登録 %1$lld 件、お気に入り %2$lld 件、視聴を続ける %3$lld 件、ソース %4$lld 件を復元しました。";
 "Enter the passwords of the %lld Cloud Files servers added." = "追加した %lld 件のクラウドファイルのサーバにパスワードを入力してください。";
+"Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later." = "まだ読み込めていません：%@。一覧には残り、映匣があとで再試行します。";
 "Couldn't restore: %@" = "復元できませんでした：%@";
 "No subscriptions with a web address yet. Subscriptions imported from files aren't listed." = "Web アドレスのある登録はまだありません。ファイルから読み込んだ登録は含まれません。";
 "%lld addresses. Subscriptions imported from files aren't listed." = "%lld 件のアドレス。ファイルから読み込んだ登録は含まれません。";

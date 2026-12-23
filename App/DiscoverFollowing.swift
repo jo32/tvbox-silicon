@@ -75,6 +75,22 @@ struct DiscoverFavoriteButton: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The title page's buttons in one line beside the title (the Mac, an iPad in landscape): 44 points, not 54.
+    @Entry var discoverCompactActions = false
+}
+
+/// The symbol of a title page's round button, in its box.
+struct DiscoverRoundPlate: ViewModifier {
+    @Environment(\.discoverCompactActions) private var compact
+    var size: CGFloat = 20
+    var weight: Font.Weight = .semibold
+    func body(content: Content) -> some View {
+        let side: CGFloat = compact ? 44 : 54
+        content.font(.system(size: compact ? size - 3 : size, weight: weight)).frame(width: side, height: side)
+    }
+}
+
 /// A 54-point round button beside the trailer's: glass while off, white with a black symbol while on.
 private struct DiscoverRoundToggle: View {
     let on: Bool
@@ -82,7 +98,7 @@ private struct DiscoverRoundToggle: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            let icon = Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).frame(width: 54, height: 54)
+            let icon = Image(systemName: symbol).modifier(DiscoverRoundPlate())
                 .contentTransition(.symbolEffect(.replace))
             if on {
                 icon.foregroundStyle(.black).background(Circle().fill(.white))
@@ -98,6 +114,8 @@ private struct DiscoverRoundToggle: View {
 /// "Air Calendar · 11-16 · Episode 7-8 / 30" over a series' episodes while its latest season airs.
 struct DiscoverAirCalendarRow: View {
     let schedule: AirSchedule
+    /// The page's side margins; none beside the story.
+    var inset: CGFloat = 20
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -113,7 +131,7 @@ struct DiscoverAirCalendarRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, inset)
         .accessibilityIdentifier("discover.detail.airCalendar")
     }
 }

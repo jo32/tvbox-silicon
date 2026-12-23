@@ -302,7 +302,8 @@ struct PlaybackView: View {
             #elseif os(iOS)
             MobilePlayerView(channel: channel, session: session, pip: pip, showsDanmaku: $showsDanmaku, upscalesVideo: $upscalesVideo, smoothsVideo: $smoothsVideo,
                              waiting: waitContent, chromeVisible: chromeVisible, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
-                             close: exit, layout: playerLayout, toggleFullScreen: watch.map { _ in toggleFullScreen })
+                             close: exit, layout: playerLayout, toggleFullScreen: watch.map { _ in toggleFullScreen },
+                             stopsInline: watch?.stops == true)
             #else
             NativePlayerView(player: session.player, comments: session.danmaku, showsDanmaku: $showsDanmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision,
                              subtitles: session.subtitles).ignoresSafeArea()
@@ -517,7 +518,7 @@ struct PlaybackView: View {
             }
             // Unfolding iPhone Duo replaces the watch page with the regular detail page: hand the live session over
             // to the full-screen cover so playback never stops (#1967, #1528, #2103).
-            if watch != nil, WatchPage.isLargeDisplay, store.playing == channel, session.error == nil,
+            if watch != nil, WatchPage.unfolded, store.playing == channel, session.error == nil,
                !FloatingPlayback.shared.holds(session) {
                 PlaybackHandoff.shared.park(channel, session: session, pip: pip)
             }

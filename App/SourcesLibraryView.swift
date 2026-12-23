@@ -2100,13 +2100,15 @@ private struct LibraryLazyGridLayout: SwiftUI.Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
         let rows = rows(subviews, width: bounds.width)
         heights.remember(tops: rows.tops, columns: rows.count)
-        let proposed = ProposedViewSize(width: rows.column, height: nil)
         for subview in subviews {
             let index = subview[LibraryGridSlot.self]
-            guard index >= 0, index / rows.count < rows.tops.count else { continue }
+            let row = index / rows.count
+            guard index >= 0, row + 1 < rows.tops.count else { continue }
+            // The row's height: a card shorter than its neighbour fills it.
+            let proposed = ProposedViewSize(width: rows.column, height: rows.tops[row + 1] - rows.tops[row] - spacing)
             // Top of the row, centred in its column, as `LibraryGrid` places an item.
             let x = bounds.minX + CGFloat(index % rows.count) * (rows.column + spacing) + rows.column / 2
-            subview.place(at: CGPoint(x: x, y: bounds.minY + rows.tops[index / rows.count]), anchor: .top, proposal: proposed)
+            subview.place(at: CGPoint(x: x, y: bounds.minY + rows.tops[row]), anchor: .top, proposal: proposed)
         }
     }
 
@@ -2926,7 +2928,8 @@ private struct SubscriptionCard: View {
     var body: some View {
         row
         .padding(.horizontal, LibraryMetrics.padding).padding(.vertical, LibraryMetrics.padding * 0.85)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // As tall as its row, whatever the card beside it holds.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: .clear, focused: focused) }
         .opacity(entry.enabled ? 1 : 0.7)
         .accessibilityElement(children: .combine)
@@ -3184,7 +3187,7 @@ private struct CollectionCard: View {
             }
         }
         .padding(LibraryMetrics.padding)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: style.tint, focused: focused) }
         .accessibilityElement(children: .combine)
     }

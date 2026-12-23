@@ -3194,6 +3194,7 @@
 "Restoring…" = "正在還原…";
 "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources." = "已還原 %1$lld 個訂閱、%2$lld 個收藏、%3$lld 筆繼續觀看和 %4$lld 個來源。";
 "Enter the passwords of the %lld Cloud Files servers added." = "請為新加入的 %lld 個雲端檔案伺服器重新輸入密碼。";
+"Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later." = "尚未載入：%@。它們會保留在列表中，映匣稍後會再試。";
 "Couldn't restore: %@" = "未能還原：%@";
 "No subscriptions with a web address yet. Subscriptions imported from files aren't listed." = "還沒有帶網址的訂閱。從檔案匯入的訂閱不會列出。";
 "%lld addresses. Subscriptions imported from files aren't listed." = "共 %lld 個位址。從檔案匯入的訂閱不會列出。";

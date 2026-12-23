@@ -195,6 +195,15 @@ struct HomeView: View {
         }
     }
 
+    /// The iPad's grid shows Bilibili's videos as 16:9 tiles. Only the viewer's saved pick is read: this is the first frame.
+    private var expectsVideoTiles: Bool {
+        #if os(iOS)
+        sizeClass != .compact && Profiles.shared.currentDefaults.string(forKey: RecommendationSource.key) == Bilibili.siteKey
+        #else
+        false
+        #endif
+    }
+
     private func placeholders(_ config: Subscription) -> some View {
         VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
             if showsContinueWatching, !store.continueWatching.isEmpty {
@@ -206,7 +215,7 @@ struct HomeView: View {
             if showsRecommendations {
                 VStack(alignment: .leading, spacing: 16) {
                     ChipSkeletonRow()
-                    PosterSkeletonGrid()
+                    PosterSkeletonGrid(landscape: expectsVideoTiles)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.text("Loading…"))

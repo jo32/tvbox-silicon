@@ -38,6 +38,8 @@ struct MobilePlayerView: View {
     var layout: MobilePlayerLayout = .screen
     /// On a watch page: Full Screen, or back to the page.
     var toggleFullScreen: (() -> Void)? = nil
+    /// In an iPad page, whose own Back stays above it, the inline player's first button stops the video instead.
+    var stopsInline = false
 
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -1450,9 +1452,9 @@ struct MobilePlayerView: View {
     @ViewBuilder private var topRow: some View {
         if inline {
             HStack(spacing: 8) {
-                Button(action: close) { Image(systemName: "chevron.backward").font(.playerGlyph).frame(width: 24, height: 24) }
+                Button(action: close) { Image(systemName: stopsInline ? "xmark" : "chevron.backward").font(.playerGlyph).frame(width: 24, height: 24) }
                     .chromeButton(reach: 8)
-                    .accessibilityLabel(L10n.text("Back"))
+                    .accessibilityLabel(L10n.text(stopsInline ? "Stop" : "Back"))
                     .accessibilityIdentifier("player.close")
                 Spacer(minLength: 0)
                 toolbar(audio: false).chromeGroup()
@@ -1677,7 +1679,7 @@ struct MobilePlayerView: View {
     private var controlsState: PlayerControlsState {
         var state = PlayerControlsState()
         state.shown = chromeVisible; state.locked = locked; state.lockFlash = showsLock; state.docked = panelDocked
-        state.inline = inline; state.upright = upright
+        state.inline = inline; state.upright = upright; state.stops = inline && stopsInline
         state.classic = controlsStyle == PlayerControlsStyle.classic.rawValue
         state.lockOnRight = LockButtonSide.side(lockSide) == .right
         state.scrubbing = scrubbingBar
@@ -2344,7 +2346,7 @@ struct WaitSpinner: View {
 enum MobilePlayerLayout {
     /// A screen of its own (the full-screen player).
     case screen
-    /// The top of an iPhone watch page, under the status bar.
+    /// The top of an iPhone watch page, under the status bar, or an iPad page's banner.
     case inline
     /// A watch page's player filling the screen; Back returns to the page.
     case pageFullScreen
@@ -2356,8 +2358,9 @@ struct WatchPlayback {
     var fullScreen: Bool
     /// Full Screen, or back to the page. True when the picture is wider than tall, so the phone turns.
     var toggleFullScreen: (_ landscape: Bool) -> Void
-    /// Back, out of the page.
+    /// Back, out of the page; in an iPad's page, which keeps its own Back (`stops`), the end of the video.
     var leave: () -> Void
+    var stops = false
     /// The picture, or an error, has taken the place of the wait: the page's cover can go.
     var started: (Bool) -> Void = { _ in }
     /// The page's player, so the cover over it can say how its wait goes.
