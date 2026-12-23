@@ -317,7 +317,7 @@ struct RootView: View {
     private var inMore: [AppSection] { phoneArrangement.more }
     /// The bar and More as arranged in the tab bar editor, with the Holidays tab in the bar while a holiday lasts.
     private var phoneArrangement: PhoneTabs {
-        Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections))
+        Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: barSlots, hiding: store.hiddenSections), slots: barSlots)
     }
     private var barSlots: Int { PhoneTabs.slots(horizontal: tabSizes.horizontal, vertical: tabSizes.vertical) }
     private var tabSizes: TabSizeClasses { tabSizeClasses ?? TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass) }
