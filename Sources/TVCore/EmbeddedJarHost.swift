@@ -7,6 +7,8 @@ import CryptoKit
 private func nativePluginRequest(_ resources: UnsafePointer<CChar>, _ request: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
 @_silgen_name("TVAppleRuntimeTrimIfStarted")
 private func nativePluginTrimIfStarted(_ resources: UnsafePointer<CChar>)
+@_silgen_name("TVAppleRuntimeRecoverListenersIfStarted")
+private func nativePluginRecoverListenersIfStarted(_ resources: UnsafePointer<CChar>)
 #endif
 
 /// One JVM per app, shared by every plugin source: sources from one archive share a runtime
@@ -58,6 +60,15 @@ public actor EmbeddedJarHost {
         #if !os(macOS)
         guard available, let resources = Bundle.main.resourcePath else { return }
         resources.withCString { nativePluginTrimIfStarted($0) }
+        #endif
+    }
+
+    /// Rebuilds plugin and host proxy listeners after the app returns to the foreground, when the
+    /// runtime is already running. Suspension can invalidate the sockets without stopping the JVM.
+    public nonisolated static func recoverListenersIfStarted() {
+        #if !os(macOS)
+        guard available, let resources = Bundle.main.resourcePath else { return }
+        resources.withCString { nativePluginRecoverListenersIfStarted($0) }
         #endif
     }
 
