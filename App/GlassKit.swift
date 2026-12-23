@@ -129,6 +129,14 @@ private struct ChromeGroupSurface: ViewModifier {
 }
 #endif
 
+/// Settings › Playback › New Player Controls (iPhone and iPad): the controls drawn in UIKit, tried by those who turn them on
+/// while the previous ones stay the default. In 1.8.62, for everyone, they crashed on iOS 18.
+enum NewPlayerControls {
+    static let key = "player.newControls"
+    /// Before iOS 26 the new controls take the picture's touches themselves (`ControlsRootView`).
+    static var ownsPicture: Bool { if #available(iOS 26, *) { false } else { true } }
+}
+
 /// Settings › Playback › Controls Style: the player's buttons and labels on Liquid Glass, or Classic, with no glass at
 /// all: bare white symbols and text over the controls' dark shading, as players drew them before glass (#3453).
 /// Liquid Glass unless chosen. iPhone, iPad and Mac; Apple TV's controls are AVKit's own.
