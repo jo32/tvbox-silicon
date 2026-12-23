@@ -320,6 +320,10 @@ import TVCore
         list.append(flag("show_network_speed", NetworkSpeedReadout.key, "Show Network Speed", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.networkSpeed" : "playback",
                          keywords: ["network", "speed", "bitrate", "download", "网速", "码率"]))
+        list.append(flag("network_speed_always", NetworkSpeedReadout.alwaysKey, "Always Show", page: playback,
+                         standard: NetworkSpeedReadout.alwaysStandard,
+                         anchor: AppTools.platform == "macOS" ? "playback.networkSpeedAlways" : "playback",
+                         keywords: ["network", "speed", "always", "hide", "网速", "始终显示", "自动隐藏"]))
         list.append(numbers("buffer_ahead_minutes", BufferAhead.key, "Buffer Ahead", page: playback, standard: 0,
                             choices: { BufferAhead.choices.map(Double.init) }, label: { BufferAhead.label(Int($0)) },
                             anchor: AppTools.platform == "macOS" ? "playback.bufferAhead" : "playback",
