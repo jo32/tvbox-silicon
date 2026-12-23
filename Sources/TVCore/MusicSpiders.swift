@@ -200,6 +200,11 @@ public struct MusicSpiderCatalog: MusicCatalogSource, MusicCollectionSource, Mus
     static let pages = 5
     /// Categories looked at for the Music page: a source's first ones are its charts.
     static let categoryLimit = 12
+    /// Episodes kept from a detail or home answer, which the source has already returned whole: an audiobook
+    /// past 500 episodes (#8770) lost the rest to `MusicCollections.trackLimit`, and cutting a list already
+    /// in hand saves no request. The cap only bounds a pathological answer; a category still pages up to
+    /// `trackLimit`, since there the limit is what stops the fetching.
+    static let fetchedLimit = 5000
 
     public init(registry: MusicSpiders = .shared) { self.registry = registry }
 
@@ -241,10 +246,10 @@ public struct MusicSpiderCatalog: MusicCatalogSource, MusicCollectionSource, Mus
         case "home":
             // The source's own picks: its home lists them, with no category to ask.
             let home = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.home() }
-            return home.videos.filter { !$0.isFolder }.prefix(MusicCollections.trackLimit).map { MusicSpiderItems.track($0, spider: spider) }
+            return home.videos.filter { !$0.isFolder }.prefix(Self.fetchedLimit).map { MusicSpiderItems.track($0, spider: spider) }
         case "vod":
             let video = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.detail(parts[2]) }
-            return MusicSpiderItems.firstLine(video).prefix(MusicCollections.trackLimit).map { MusicSpiderItems.track($0, of: video, spider: spider) }
+            return MusicSpiderItems.firstLine(video).prefix(Self.fetchedLimit).map { MusicSpiderItems.track($0, of: video, spider: spider) }
         default:
             throw MusicProviderError.noResource
         }

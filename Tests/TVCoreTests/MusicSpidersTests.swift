@@ -108,3 +108,23 @@ private func scratchDefaults() -> UserDefaults {
     #expect(asked.value == 1)
     #expect(try await catalog.searchCollections("test", kind: .album, page: 1).isEmpty)
 }
+
+// The report (#8770): an audiobook source added to Music, searched and favorited, showed only 500 of its
+// 625 episodes. The detail answer already held them all; `tracks(of:)` cut it to `trackLimit`.
+@Test func aSpiderAudiobookPastFiveHundredEpisodesKeepsThemAll() async throws {
+    let episodes = (1...625).map { "第\($0)集$https://audio.example/\($0).mp3" }.joined(separator: "#")
+    let answer: [String: Any] = ["list": [["vod_id": "book:1", "vod_name": "神秘复苏", "vod_remarks": "625集",
+                                           "vod_play_from": "听书", "vod_play_url": episodes]]]
+    let text = String(decoding: try JSONSerialization.data(withJSONObject: answer), as: UTF8.self)
+    AgentStubProtocol.register("audiobook-source.example") { _, _ in .init(text: text) }
+    let source = Site(key: "listen", name: "听友听书", type: 1, api: "https://audiobook-source.example/api", raw: [:])
+    let spiders = MusicSpiders()
+    spiders.set([MusicSpider(id: "listen", name: "听友听书", client: CatalogClient(site: source, origin: origin, http: HTTPClient(session: AgentStubProtocol.session())))])
+    let catalog = MusicSpiderCatalog(registry: spiders)
+    let book = MusicCollection(kind: .playlist, platform: .spider,
+                               collectionID: MusicSpiderReference.encode(["vod", "listen", "book:1"]), title: "神秘复苏")
+    let tracks = try await catalog.tracks(of: book)
+    #expect(tracks.count == 625)
+    #expect(tracks.first?.title == "第1集")
+    #expect(tracks.last?.title == "第625集")
+}
