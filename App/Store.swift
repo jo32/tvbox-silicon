@@ -136,6 +136,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
         didSet {
+            // Even selecting the same episode again starts a new playback ownership.
+            precacheProgressOwner = nil
             if let channel = playing {
                 if let context = channel.historyContext { lineFallback.track(context) } else { lineFallback.reset() }
                 if let queue = listeningQueue(for: channel) { playing = nil; listen(queue, from: channel) }
@@ -232,7 +234,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// While a short episode plays, the next one's first bytes are fetched ahead (`StreamPrecache`), so
     /// switching episodes starts at once. Only what auto-play would play is precached.
     var precacheNext: Bool {
-        didSet { if persistsChanges { defaults.set(precacheNext, forKey: "precacheNextEpisode") } }
+        didSet {
+            if !precacheNext { precacheProgressOwner = nil }
+            if persistsChanges { defaults.set(precacheNext, forKey: "precacheNextEpisode") }
+        }
     }
     /// How much of a single-file link is fetched ahead, in minutes of video (#4166: 100 MB is a minute of one 4K
     /// episode and ten of another); a playlist's first segments come whole either way.
@@ -249,6 +254,21 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The episode whose beginning was last fetched ahead, when, and how far the one playing had got then.
     @ObservationIgnored private var precacheTask: Task<Void, Never>?
     @ObservationIgnored private var precacheFor: (episode: Episode, at: Date, position: Double, early: Bool)?
+    /// UI ownership, independent of the stream URL (the same address can belong to different profiles).
+    private struct PrecacheProgressOwner {
+        let id: UUID
+        let origin: SubscriptionImportCheck.Origin
+        let channel: Channel
+        let next: Episode
+    }
+    private var precacheProgressOwner: PrecacheProgressOwner?
+
+    /// The currently playing title's pending next-episode copy, if it was started in this profile opening.
+    func precacheProgressID(after channel: Channel) -> UUID? {
+        guard let owner = precacheProgressOwner, precacheNext, playing == channel, owner.channel == channel,
+              owner.origin == importOrigin, owner.next == nextEpisode(after: channel) else { return nil }
+        return owner.id
+    }
     private var episodeRequest = UUID()
     private var episodeTask: Task<Void, Never>?
     /// The next episode's stream, resolved while a short episode plays (#1021, #900): Next, the end of the episode and
@@ -743,7 +763,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         playing = nil
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
-        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil
+        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil; precacheProgressOwner = nil
         liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
@@ -2700,6 +2720,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let previous = precacheTask
         if precacheFor?.episode != next { previous?.cancel() }
         precacheFor = (next, Date(), position, early)
+        // Keep the same ownership when an early copy is enlarged for this same next episode.
+        let progressOwner = precacheProgressID(after: channel) ?? UUID()
+        precacheProgressOwner = PrecacheProgressOwner(id: progressOwner, origin: importOrigin, channel: channel, next: next)
         precacheTask = Task { [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled, playing == channel, precacheNext,
@@ -2717,7 +2740,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard precacheNext, !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
                 await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
                                                 megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond)
-                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond))
+                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond),
+                                                progressOwner: progressOwner)
                 if early {
                     Diagnostics.shared.record(.info, "catalog", "next episode first seconds precached flag=\(next.flag)")
                 } else {
@@ -2896,7 +2920,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 // The next episode resolved ahead is in the quality before: it is resolved again, in this one.
                 self.nextAheadTask?.task.cancel(); self.nextAheadTask = nil; self.nextAhead = nil
-                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil
+                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil; self.precacheProgressOwner = nil
                 let fresh = self.catalogChannel(resolved, video: catalog.video, episode: episode, client: catalog.client, resumePosition: resume)
                 self.playing = fresh
                 // Kept for the source once its picture shows: a source can hand over an address that then doesn't play,
