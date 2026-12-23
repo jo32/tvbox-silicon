@@ -53,6 +53,8 @@ struct MusicView: View {
     /// something else clears it.
     @State private var autoPlayQuery: String?
     @State private var showsSettings = false
+    /// The Import Playlist sheet (#7152), from the toolbar. Apple TV pushes the page.
+    @State private var showsImport = false
     /// Whether the page is scrolled down far enough for the Back to Top button (#6937).
     @State private var scrolled = false
     private static let pageTop = "music.top"
@@ -291,7 +293,7 @@ struct MusicView: View {
             // primaryAction, as Discover's: the Assistant's sparkles (AssistantEntry) then come first.
             ToolbarItemGroup(placement: .primaryAction) {
                 #if os(macOS)
-                RouteLink { MusicPlaylistImportView() } label: { Image(systemName: "square.and.arrow.down") }
+                Button { showsImport = true } label: { Image(systemName: "square.and.arrow.down") }
                     .accessibilityLabel(MusicPlaylistImportView.title)
                     .help(MusicPlaylistImportView.title)
                 #else
@@ -313,6 +315,9 @@ struct MusicView: View {
         .fullScreenCover(isPresented: $showsSettings) { MusicSettingsView() }
         #else
         .sheet(isPresented: $showsSettings) { MusicSettingsView() }
+        #endif
+        #if !os(tvOS)
+        .musicImportSheet(isPresented: $showsImport)
         #endif
         .task {
             if searchesHere, query.isEmpty, !search.query.isEmpty { query = search.query }
@@ -1746,13 +1751,15 @@ struct MusicLikedLink: View {
     static let perVisit = 12
 
     static func fill(_ favorites: Favorites) async {
-        let bare = favorites.musicTracks.filter { $0.artwork == nil && $0.source == nil && $0.ids[.ext] == nil && !$0.isOwn && !looked.contains($0.id) }
+        let bare = favorites.musicTracks.filter { $0.artwork == nil && $0.source == nil && !$0.isOwn && !looked.contains($0.id) }
         guard !bare.isEmpty else { return }
         let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
         for track in bare.prefix(perVisit) {
             guard !Task.isCancelled else { return }
             looked.insert(track.id)
-            if let wider = await finder.find(track) { favorites.widen(wider) }
+            // An extension song keeps only its own ID (`widenedByCatalogMatch`), so liking it and
+            // finding its cover never moves its playback to a catalog channel (#8358).
+            if let wider = await finder.find(track) { favorites.widen(track.widenedByCatalogMatch(wider)) }
         }
     }
 }

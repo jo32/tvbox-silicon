@@ -266,7 +266,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     private static func makeSession(wifiOnly: Bool) -> URLSession {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
-        configuration.httpMaximumConnectionsPerHost = 8
+        configuration.httpMaximumConnectionsPerHost = max(8, CloudDevice.maxConnections + 2)
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.urlCache = nil
         // With waitsForConnectivity, a cellular ban holds the transfer until Wi-Fi appears instead of
@@ -292,6 +292,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
         var folder = root; try? folder.setResourceValues(values)
         #endif
         load()
+        deleteLeftovers()
         // Downloads that were running when the app quit wait for the app to set `resolver`.
         Task { @MainActor in self.schedule() }
     }
@@ -374,14 +375,42 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
 
     public func remove(_ ids: [String]) {
         let removed = items.filter { ids.contains($0.id) }
+        var leaving: [URL] = []
         for id in ids {
             stop(id)
-            try? FileManager.default.removeItem(at: folder(id))
+            if let folder = setAside(folder(id)) { leaving.append(folder) }
         }
         items.removeAll { ids.contains($0.id) }
         if !removed.isEmpty { onRemove?(removed) }
         save(); schedule()
-        Task { await measure() }
+        let deleting = Self.delete(leaving)
+        Task { await deleting?.value; await measure() }
+    }
+
+    /// Moves a download's folder out of the way at once, for `delete` to empty off the main thread: an HLS episode is
+    /// thousands of small files, and deleting a few shows' held the screen until iOS ended the app.
+    private func setAside(_ folder: URL) -> URL? {
+        let files = FileManager.default
+        guard files.fileExists(atPath: folder.path) else { return nil }
+        let target = leftovers.appending(path: UUID().uuidString)
+        do {
+            try files.createDirectory(at: leftovers, withIntermediateDirectories: true)
+            try files.moveItem(at: folder, to: target)
+            return target
+        } catch {
+            try? files.removeItem(at: folder)
+            return nil
+        }
+    }
+    /// Deleted downloads whose files are still going. What the app was closed on goes at the next launch.
+    private var leftovers: URL { root.appending(path: "Removed") }
+    private func deleteLeftovers() {
+        Self.delete((try? FileManager.default.contentsOfDirectory(at: leftovers, includingPropertiesForKeys: nil)) ?? [])
+    }
+    @discardableResult
+    private nonisolated static func delete(_ folders: [URL]) -> Task<Void, Never>? {
+        guard !folders.isEmpty else { return nil }
+        return Task.detached(priority: .utility) { for folder in folders { try? FileManager.default.removeItem(at: folder) } }
     }
 
     public func pauseAll() {

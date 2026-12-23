@@ -110,7 +110,7 @@ struct WatchNowTVPage: View {
         case .recommendations: RecommendationsView(config: config, rails: true).id("recommendations")
         case .favorites:
             if !store.homeFavorites.isEmpty {
-                WatchNowTVRail(title: L10n.text("Favorites"), seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
+                WatchNowTVRail(title: store.homeFavoritesTitle, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
                     ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowTVFavorite(item: $0) }
                 }
                 .id("favorites")
@@ -492,7 +492,7 @@ private struct WatchNowTVFavorite: View {
                 RouteLink { VideoDetailView(video: listing, client: client) } label: { cover }
                     .cardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             } else {
-                Button { store.reportMissingFavoriteSource() } label: { cover }
+                Button { store.searchMissingFavoriteSource(video.videoName) } label: { cover }
                     .cardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             }
         case .episode(let episode):
@@ -510,10 +510,14 @@ private struct WatchNowTVFavorite: View {
                 MusicArtwork(url: track.artwork, size: 170)
             }
         case .cloud(let file):
-            let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
-            plate(title: file.fileName, detail: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey, action: { store.play(file) }) {
-                Image(systemName: cloud.symbol).font(.system(size: 72, weight: .medium)).foregroundStyle(cloud.tint)
+            let cloud = file.cloudFile
+            FavoriteCloudOpener(file: file) {
+                plateLabel(title: file.fileName, detail: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey) {
+                    Image(systemName: cloud.symbol).font(.system(size: 72, weight: .medium)).foregroundStyle(cloud.tint)
+                }
             }
+            .buttonStyle(WatchNowTVPlateStyle())
+            .contextMenu { FavoriteMenuButton(item: item, name: name) }
         }
     }
 
@@ -528,20 +532,22 @@ private struct WatchNowTVFavorite: View {
     }
 
     private func plate<Art: View>(title: String, detail: String, action: @escaping () -> Void, @ViewBuilder art: () -> Art) -> some View {
-        Button(action: action) {
-            VStack(spacing: 14) {
-                art().frame(maxWidth: .infinity, maxHeight: .infinity)
-                VStack(spacing: 2) {
-                    Text(title).font(.system(size: 24, weight: .semibold))
-                    Text(detail.isEmpty ? " " : detail).font(.system(size: 20)).opacity(0.6)
-                }
-                .lineLimit(1).padding(.horizontal, 12)
+        Button(action: action) { plateLabel(title: title, detail: detail, art: art) }
+            .buttonStyle(WatchNowTVPlateStyle())
+            .contextMenu { FavoriteMenuButton(item: item, name: name) }
+    }
+
+    private func plateLabel<Art: View>(title: String, detail: String, @ViewBuilder art: () -> Art) -> some View {
+        VStack(spacing: 14) {
+            art().frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 2) {
+                Text(title).font(.system(size: 24, weight: .semibold))
+                Text(detail.isEmpty ? " " : detail).font(.system(size: 20)).opacity(0.6)
             }
-            .padding(.vertical, 22)
-            .frame(width: WatchNowTVCover.width, height: WatchNowTVCover.height)
+            .lineLimit(1).padding(.horizontal, 12)
         }
-        .buttonStyle(WatchNowTVPlateStyle())
-        .contextMenu { FavoriteMenuButton(item: item, name: name) }
+        .padding(.vertical, 22)
+        .frame(width: WatchNowTVCover.width, height: WatchNowTVCover.height)
     }
 }
 
@@ -554,7 +560,7 @@ struct WatchNowTVCategoryRail: View {
     let client: CatalogClient
     let seeAll: Route
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
-    private var key: String { WatchNowRows.key(category: category, client: client) }
+    private var key: String { WatchNowRows.key(category: category, client: client, profile: store.profile.id) }
 
     var body: some View {
         let row = store.watchNowLayout.categoryRows.rows[key]

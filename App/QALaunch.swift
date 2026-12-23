@@ -509,6 +509,15 @@ enum QALaunch {
         if page == "player-stall", let url = URL(string: "http://127.0.0.1:8776/stall.m3u8") {
             store.playing = Channel(name: "卡住的直播", url: url)
         }
+        // `-qaPage player-live:<qa-server address>` plays the fifth of 30 live channels in three groups, for the channel list.
+        if let page, page.hasPrefix("player-live:") {
+            let channels = (1...30).compactMap { number in
+                URL(string: page.dropFirst(12) + "/live/\(number)/index.m3u8").map {
+                    Channel(name: "Channel \(number)", group: ["News", "Films", "Sports"][(number - 1) / 10], url: $0)
+                }
+            }
+            if channels.count == 30 { store.watch(channels[4], in: LiveLineup(title: "QA Live", channels: channels)) }
+        }
     }
 
     /// `alist` is the first server in Cloud Files, `plex` and `emby` the first of that kind; anything else (`quark`, `uc`, ...), a drive's key.

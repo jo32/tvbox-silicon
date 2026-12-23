@@ -1,6 +1,6 @@
 import Foundation
 
-public struct Category: Identifiable, Sendable {
+public struct Category: Identifiable, Sendable, Codable {
     public let id: String
     public let name: String
     /// The source's filters for this category (TVBox `filters`), such as 类型, 地区 or 年份, in its order.
@@ -24,8 +24,8 @@ extension Category {
 
 /// One of a category's filters: a group of values (TVBox `{key, name, init, value: [{n, v}]}`) of which the chosen one
 /// goes to the source's category request in `extend`, under `key`.
-public struct CategoryFilter: Identifiable, Hashable, Sendable {
-    public struct Option: Hashable, Sendable {
+public struct CategoryFilter: Identifiable, Hashable, Sendable, Codable {
+    public struct Option: Hashable, Sendable, Codable {
         public let name: String
         public let value: String
         public init(name: String, value: String) { self.name = name; self.value = value }

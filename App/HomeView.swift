@@ -368,7 +368,7 @@ struct HomeView: View {
 
     private var favorites: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            SectionHeader(title: L10n.text("Favorites")) { openSection(.favorites) }
+            SectionHeader(title: store.homeFavoritesTitle) { openSection(.favorites) }
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(store.homeFavorites.prefix(12))) { item in
@@ -443,7 +443,7 @@ private struct HomeFavoriteCard: View {
                     .tileButton()
                     .contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             } else {
-                tvButton(name: video.videoName) { store.reportMissingFavoriteSource() } label: { label }
+                tvButton(name: video.videoName) { store.searchMissingFavoriteSource(video.videoName) } label: { label }
             }
         case .episode(let episode):
             tvButton(name: episode.video.videoName) { store.play(episode) } label: {
@@ -455,11 +455,15 @@ private struct HomeFavoriteCard: View {
                 media(MusicArtwork(url: track.artwork, size: Self.thumb), title: track.title, subtitle: track.artistLine)
             }
         case .cloud(let file):
-            let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
-            tvButton(name: file.fileName) { store.play(file) } label: {
-                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName,
-                             subtitle: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey)
+            let cloud = file.cloudFile
+            FavoriteCloudOpener(file: file) {
+                FavoriteTile {
+                    FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName,
+                                 subtitle: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey, chevron: cloud.isFolder)
+                }
             }
+            .tileButton()
+            .contextMenu { FavoriteMenuButton(item: item, name: file.fileName) }
         }
     }
 
@@ -533,13 +537,11 @@ private struct HomeFavoriteCard: View {
     }
 
     private func cloudCard(_ file: FavoriteCloudFile) -> some View {
-        let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
+        let cloud = file.cloudFile
         let driveName = CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey
         return HStack(spacing: 10) {
-            Button {
-                if drag?.active != true { store.play(file) }
-            } label: {
-                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName, subtitle: driveName)
+            FavoriteCloudOpener(file: file) {
+                FileRowLabel(symbol: cloud.symbol, tint: cloud.tint, title: file.fileName, subtitle: driveName, chevron: cloud.isFolder)
             }
             .rowCardButton()
             FavoriteHeartButton(item: .cloud(file), name: file.fileName)

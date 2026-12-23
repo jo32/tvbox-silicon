@@ -29,6 +29,10 @@ public enum LiveChannelZap {
         live && showsPicture && !failed && target(from: channel, in: lineup, going: .next) != nil
     }
 
+    /// Whether the Select click opens the channel list over the picture (#8742, #6686, #6594), where it brought up AVKit's
+    /// bar. On unless turned off in Settings; touching the remote's surface still brings the bar up.
+    public static let selectKey = "live.selectOpensChannels"
+
     /// Whether this click switches channel: offered, and nothing of AVKit's is up for the click to move through (the
     /// transport bar with its menus and the info panel, or a sheet over the player such as Subtitle & Sound Sync).
     public static func handles(offered: Bool, controlsShown: Bool, presenting: Bool) -> Bool {

@@ -121,3 +121,12 @@ struct PlayerEngineTests {
                                       device: .init(hevc: true, av1: false)).convertsAV1)
     }
 }
+
+// AetherEngine's log on an iPhone 13 whose decoder fails on two-layer Dolby Vision (#7611, #7621).
+@Test func aHundredFailedPicturesMeanTheDecoderCannotKeepUp() {
+    let line = { (count: Int) in "[HardwareVideoDecoder] decode callback error -12909 at pts=25.150 (dropped=false, \(count) this session)" }
+    #expect(!DolbyVisionFEL.decoderFails(line(1)))
+    #expect(DolbyVisionFEL.decoderFails(line(100)))
+    #expect(DolbyVisionFEL.decoderFails(line(1000)))
+    #expect(!DolbyVisionFEL.decoderFails("[AetherEngine] DV P7 dual-layer route: taken (el_type=FEL, 3840x2160@23.976, budget 80%)"))
+}

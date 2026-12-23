@@ -83,6 +83,42 @@ final class TVNavigationUITests: XCTestCase {
 
     /// Back still closes a loading episode once the transport bar has taken focus: it shows the episode
     /// buttons, focus moves onto one, and AVKit then kept the press to itself until the picture started.
+    /// Select over a playing live channel opens the channel list on the channel playing (#8742, #6686); moving left goes to
+    /// its group, another group shows its channels, and a pick plays it. Back closes the list and keeps the player, and
+    /// up and down still change channel.
+    func testSelectOpensTheLiveChannelList() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "live", "-qaPage", "player-live:http://127.0.0.1:8776", "-qaIsolatedData", "1",
+                               "-qaSubscription", "http://127.0.0.1:8776/stall-config.json",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        func row(_ number: Int) -> XCUIElement { app.buttons["live.list.Channel \(number)"] }
+        // The clicks are offered once the picture shows and AVKit's bar has gone.
+        sleep(20)
+        remote.press(.select)
+        XCTAssertTrue(row(5).waitForExistence(timeout: 8), "Select did not open the channel list")
+        sleep(1)
+        XCTAssertTrue(row(5).hasFocus, "The list did not open on the channel playing")
+        remote.press(.menu); sleep(2)
+        XCTAssertFalse(row(5).exists, "Back did not close the list")
+        remote.press(.down); sleep(8)
+        remote.press(.select)
+        XCTAssertTrue(row(6).waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(row(6).hasFocus, "Down did not change the channel")
+        remote.press(.left); sleep(1)
+        XCTAssertTrue(app.buttons["News"].hasFocus, "Left did not go to the channel's group")
+        remote.press(.down); sleep(1)
+        XCTAssertTrue(row(11).waitForExistence(timeout: 5), "The next group did not show its channels")
+        remote.press(.right); sleep(1)
+        remote.press(.select); sleep(8)
+        XCTAssertFalse(row(11).exists, "Picking a channel did not close the list")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live.list.Channel 1' AND isSelected == true")).firstMatch
+            .waitForExistence(timeout: 8), "The picked channel is not playing")
+    }
+
     func testBackWhileAnEpisodeLoadsClosesThePlayerFromTheTransportBar() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "sites", "-qaPage", "play-source:qa-stream-stall", "-qaIsolatedData", "1",

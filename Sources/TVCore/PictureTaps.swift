@@ -104,7 +104,7 @@ public enum VideoFill: String, CaseIterable, Codable, Sendable {
 
 /// The shape of the picture before it is sized to the screen.
 public enum PictureAspect: String, CaseIterable, Codable, Sendable {
-    case original, widescreen, standard
+    case original, widescreen, standard, fiveFour, sixteenTen, eighteenNine
     public static let key = "player.pictureAspect"
 
     public var ratio: CGFloat? {
@@ -112,6 +112,9 @@ public enum PictureAspect: String, CaseIterable, Codable, Sendable {
         case .original: nil
         case .widescreen: 16.0 / 9.0
         case .standard: 4.0 / 3.0
+        case .fiveFour: 5.0 / 4.0
+        case .sixteenTen: 16.0 / 10.0
+        case .eighteenNine: 18.0 / 9.0
         }
     }
 }
@@ -151,6 +154,12 @@ public enum PictureDoubleTap: String, CaseIterable, Sendable {
 /// The full-screen player's buttons that can be hidden (#3358), and a Save Frame button across from the lock
 /// (#2182), which is hidden until turned on: it puts the frame to Photos in one tap, as the options menu's Save
 /// Frame does.
+/// The thin progress line along the bottom of the picture while the controls are hidden (#8240, #7799, #8948), on
+/// iPhone and iPad. Off unless turned on.
+public enum MiniProgress {
+    public static let key = "player.miniProgress"
+}
+
 public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"
@@ -164,6 +173,13 @@ public enum PlayerButtons {
     /// The heart on a live channel's picture, which keeps the channel (#6587). Off unless turned on (12-18): Picture
     /// Size, Picture Aspect Ratio and this are pinned buttons now, which the player panel has as tiles anyway.
     public static let favoriteKey = "player.button.favorite"
+    /// A direct entry to setting intro/outro times for eligible videos (#8933, #8719). Off unless turned on, as
+    /// the other pinned buttons are: the options have it anyway.
+    public static let skipKey = "player.button.skip"
+
+    public static func offersSkipSettings(enabled: Bool, canSkip: Bool, isLive: Bool) -> Bool {
+        enabled && canSkip && !isLive
+    }
 }
 
 /// Leaving the app with a video playing keeps its sound playing instead of starting Picture in Picture (#2968), as a
@@ -280,6 +296,27 @@ public enum PictureSeek {
     public static func secondsPerPoint(width: Double, duration: Double, span: Double = span) -> Double {
         guard width > 0, duration > 0, duration.isFinite else { return 0 }
         return min(duration, span) / width
+    }
+}
+
+/// What sliding up or down the picture does: the brightness and the volume (`PictureLevel`), or, as short-video apps
+/// have it, the next and the previous episode (#7095, #8722). A video with neither keeps the brightness and the volume.
+public enum PictureSlide: String, CaseIterable, Sendable {
+    case levels, episodes, off
+    public static let episodesKey = "player.slidesEpisodes"
+
+    public init(levels: Bool, episodes: Bool) { self = episodes ? .episodes : levels ? .levels : .off }
+    /// What the two settings hold for this choice.
+    public var setsLevels: Bool { self != .off }
+    public var switchesEpisodes: Bool { self == .episodes }
+
+    /// The episode a slide `y` points down (negative: up) goes to if it ends now, at `velocity` points per second: up is
+    /// the next one (false), down the one before (true). Nil when it is too short, or on its way back.
+    public static func goesBack(moved y: Double, velocity: Double, height: Double) -> Bool? {
+        guard y.isFinite, velocity.isFinite, height > 0, y != 0 else { return nil }
+        let onward = y < 0 ? -velocity : velocity
+        guard onward > -200, abs(y) >= max(60, height * 0.15) || (abs(y) >= 24 && onward >= 600) else { return nil }
+        return y > 0
     }
 }
 

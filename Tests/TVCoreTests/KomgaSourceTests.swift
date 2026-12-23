@@ -76,6 +76,38 @@ private func json(_ text: String) throws -> Any {
     #expect(details.tags.first?.values == ["Ann Author"])
 }
 
+/// A series longer than one books page keeps every chapter: the walk follows
+/// `last`/`totalPages` past the first thousand instead of stopping there.
+@Test func komgaDetailsBooksPastFirstPage() throws {
+    func booksPage(_ range: ClosedRange<Int>, totalPages: Int, number: Int, last: Bool) -> [String: Any] {
+        ["content": range.map { ["id": "b\($0)", "seriesId": "s1", "name": "Series One \($0)",
+                                  "metadata": ["title": "Chapter \($0)", "number": "\($0)"]] },
+         "totalPages": totalPages, "number": number, "last": last]
+    }
+    let first = booksPage(1...1000, totalPages: 2, number: 0, last: false)
+    let second = booksPage(1001...1005, totalPages: 2, number: 1, last: true)
+    #expect(KomgaSource.nextBooksPage(after: first, requested: 0) == 1)
+    #expect(KomgaSource.nextBooksPage(after: second, requested: 1) == nil)
+    // `totalPages` bounds the walk even if `last` disagrees, and an empty page ends it.
+    #expect(KomgaSource.nextBooksPage(after: booksPage(1...3, totalPages: 1, number: 0, last: false),
+                                      requested: 0) == nil)
+    #expect(KomgaSource.nextBooksPage(after: ["content": [[String: Any]](), "last": false],
+                                      requested: 0) == nil)
+
+    let details = try KomgaSource.details(
+        series: try json("""
+            {"id":"s1","name":"Series One","booksCount":1005,
+             "metadata":{"title":"Series One"},"booksMetadata":{}}
+            """),
+        booksPages: [first, second],
+        server: server, id: "s1", source: "komga-x")
+    #expect(details.chapters.count == 1005)
+    #expect(details.chapters.first?.id == "b1")
+    #expect(details.chapters[1000].id == "b1001")
+    #expect(details.chapters.last?.id == "b1005")
+    #expect(details.chapters.last?.title == "Chapter 1005")
+}
+
 @Test func komgaPageAddressesInOrder() throws {
     let pages = KomgaSource.pages(from: try json("""
         [{"number":2,"fileName":"002.jpg","mediaType":"image/jpeg","width":800,"height":1200},

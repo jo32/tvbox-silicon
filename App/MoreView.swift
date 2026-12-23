@@ -55,15 +55,6 @@ struct PhoneTabs: Equatable {
         return order.filter { $0 != .messages && !hidden.contains($0) }
     }
 
-    /// `order` with the sections in `shown` put in that order, in the places they had. Sections `shown` leaves out (hidden
-    /// in Settings, so not in the sidebar) keep their places; ones `order` lacks are ignored. For a drag in the iPad's
-    /// sidebar (tg 37020).
-    static func reordered(_ order: [AppSection], shown: [AppSection]) -> [AppSection] {
-        var moved = shown.filter(order.contains).makeIterator()
-        let movable = Set(shown)
-        return order.map { movable.contains($0) ? (moved.next() ?? $0) : $0 }
-    }
-
     init(stored: String) {
         let halves = stored.split(separator: "|", omittingEmptySubsequences: false).map {
             // RSS was a section of its own until it moved into Sources: an order saved then still reads, without it.
@@ -269,7 +260,7 @@ struct MoreView: View {
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
 
     var body: some View {
-        let tabs = Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections))
+        let tabs = Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
         ScrollView {
             VStack(spacing: 12) {
                 if layout == .list {
@@ -383,6 +374,7 @@ struct MoreView: View {
         switch section {
         case .settings: !updates.available.isEmpty
         case .messages: !announcements.unread.isEmpty
+        case .festival: Festivals.shared.isNew
         default: false
         }
     }
@@ -521,15 +513,37 @@ struct TabBarEditorPage: View {
 
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
-            TabBarEditor(tabs: PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections),
-                         slots: slots) { tabs in
+            // The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
+            // (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
+            // Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
+            var initial = Festivals.shared.placing(
+                PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+            if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
+                initial.more.append(.festival)
+            }
+            let place = initial.bar.firstIndex(of: .festival)
+            return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
+                // Only a tab that was moved: other drags leave a new holiday's tab to go to More by itself.
+                let index = tabs.bar.firstIndex(of: .festival)
+                if index != place {
+                    if let index { Festivals.shared.placement = index == 0 ? .first : .last }
+                    else if tabs.more.contains(.festival) { Festivals.shared.placement = .more }
+                }
                 // A bar left shorter than this screen's places stays that short (#3488).
                 var tabs = tabs
                 tabs.trimmed = tabs.bar.count < slots
                 storedTabs = tabs.stored
-            }
+            })
         } else {
-            TabBarEditor(sidebar: PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)) { storedTabs = $0.stored }
+            let sidebar = Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+            return AnyView(TabBarEditor(
+                sidebar: sidebar
+            ) { tabs in
+                if let index = (tabs.bar + tabs.more).firstIndex(of: .festival), index != sidebar.firstIndex(of: .festival) {
+                    Festivals.shared.placement = index == 0 ? .first : .last
+                }
+                storedTabs = tabs.stored
+            })
         }
     }
 }
@@ -777,6 +791,8 @@ private struct TabIconPicker: View {
 
 private struct LiveTabBarPreview: View {
     let model: TabBarPreviewModel
+    let slots: Int
+    /// The editor lists the Holidays tab while one is on, so its bar is the real one (#8957, #8816).
     var body: some View { TabBarPreview(bar: model.bar) }
 }
 
@@ -866,9 +882,9 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
         }
 
         func configure(_ collectionView: UICollectionView) {
-            let previewReg = UICollectionView.CellRegistration<UICollectionViewListCell, Void> { [previewModel] cell, _, _ in
+            let previewReg = UICollectionView.CellRegistration<UICollectionViewListCell, Void> { [previewModel, slots = parent.slots] cell, _, _ in
                 cell.contentConfiguration = UIHostingConfiguration {
-                    LiveTabBarPreview(model: previewModel)
+                    LiveTabBarPreview(model: previewModel, slots: slots)
                 }
                 .margins(.horizontal, 0)
                 .margins(.vertical, 4)

@@ -319,7 +319,12 @@ struct CloudFolderView: View {
                             CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }) {
                                 CloudFolderView(drive: drive, folder: file.id, name: file.name, parentTitle: parent, inheritsPosters: true)
                             }
-                            .contextMenu { if file.isFolder { comicLibraryButton(file) } }
+                            .contextMenu {
+                                if file.isFolder {
+                                    FavoriteMenuButton(item: favorite(file), name: file.name)
+                                    comicLibraryButton(file)
+                                }
+                            }
                         }
                     }
                 }
@@ -341,6 +346,13 @@ struct CloudFolderView: View {
         }
     }
 
+    /// Keep only the drive's key and its own folder/file ids, just as with the existing file favorites.
+    private func favorite(_ file: CloudFile) -> FavoriteItem {
+        .cloud(FavoriteCloudFile(driveKey: drive.key, folderID: folder, folderName: name,
+                                fileID: file.id, fileName: file.name, size: file.size,
+                                isFolder: file.isFolder ? true : nil))
+    }
+
     @ViewBuilder private func row(_ file: CloudFile, in files: [CloudFile]) -> some View {
         #if !os(tvOS)
         let label = FileBrowserRow(file: file, size: size(file), date: dateText(file.modified))
@@ -348,12 +360,20 @@ struct CloudFolderView: View {
         let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: subtitle(file), chevron: file.isFolder, artwork: file.artwork)
         #endif
         if file.isFolder {
+            let item = favorite(file)
             FolderLink(drive: drive, folder: file.id, name: file.name, parentTitle: name) {
-                HStack(spacing: 8) { label; if file.watched == true { WatchedMark() } }
+                HStack(spacing: 8) {
+                    label
+                    if file.watched == true { WatchedMark() }
+                    if store.favorites.contains(item) {
+                        Image(systemName: "heart.fill").foregroundStyle(Brand.rose).fixedSize().accessibilityHidden(true)
+                    }
+                }
             }
                 .contextMenu {
                     fileMenu(file) {
                         pinButton(file)
+                        FavoriteMenuButton(item: item, name: file.name)
                         Button(L10n.text("Read as Comic"), menuIcon: "book") {
                             comicRequest = CloudComicRequest(comic: ComicFiles.comic(folder: file.id, name: file.name, in: drive, parent: folder))
                         }
@@ -376,7 +396,7 @@ struct CloudFolderView: View {
                 .fileRow()
                 .contextMenu { fileMenu(file) { pinButton(file) } }
         } else if drive.plays(file) {
-            let item = FavoriteItem.cloud(FavoriteCloudFile(driveKey: drive.key, folderID: folder, folderName: name, fileID: file.id, fileName: file.name, size: file.size))
+            let item = favorite(file)
             Button { play(file, in: files) } label: {
                 HStack(spacing: 8) {
                     label
@@ -955,6 +975,8 @@ struct AListServerForm: View {
                     // An AList server, else an Emby or Jellyfin server, else a 飞牛 fnOS NAS, else a Plex
                     // server, else a WebDAV share such as a NAS's.
                     probed = await AList.probe(url)
+                    if probed?.isOwnWebDAV == true,
+                       let share = try? await WebDAV.shared.probe(url, username: username, password: server.password) { probed = share }
                     if probed == nil { probed = await Emby.probe(url) }
                     if probed == nil { probed = await FnOS.probe(url) }
                     if probed == nil { probed = await Plex.probe(url) }

@@ -141,6 +141,16 @@ public enum DoubanRating {
         return Cache.read("\(mediaType.rawValue)-\(tmdbID)")?.score
     }
 
+    /// The Douban subject this device matched the title to, when one is cached: the viewer's own choice, else the
+    /// lookup's match. A season's subject is its own (`seasonScore`), so TV shows pass their season and its year.
+    public static func cachedSubjectID(tmdbID: Int, mediaType: TMDBMatch.MediaType, season: Int? = nil, year: Int? = nil) -> String? {
+        if let chosen = chosenSubject(for: catalogKey(tmdbID: tmdbID, mediaType: mediaType, season: season)) { return chosen }
+        if let season, let year {
+            return Cache.read("tv-\(tmdbID)-season-\(season)-\(year)")?.match?.id
+        }
+        return Cache.read("\(mediaType.rawValue)-\(tmdbID)")?.match?.id
+    }
+
     /// The selected TV season has its own subject and cache entry, independent of the series score.
     public static func seasonScore(tmdbID: Int, name: String, originalName: String, season: Int, year: Int,
                                    session: URLSession = .shared) async -> Score? {

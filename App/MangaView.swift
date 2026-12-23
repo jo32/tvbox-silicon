@@ -1,6 +1,13 @@
 import SwiftUI
 import TVCore
 
+/// A comic source's home page rows sit closer together than a page's sections (#8620): one category per row left a
+/// wide gap between rows, so each shelf looked like a section of its own. Scoped here so other pages keep their
+/// usual `Layout.sectionSpacing`.
+enum MangaCategoryLayout {
+    static let rowSpacing: CGFloat = max(Layout.cardSpacing, Layout.sectionSpacing * 0.5)
+}
+
 /// The Manga section: what the viewer is reading and saved, then the chosen Venera source's explore pages.
 struct MangaView: View {
     @State private var store = MangaStore.shared
@@ -271,6 +278,23 @@ struct MangaSourceBrowse: View {
                 .buttonStyle(.plain)
                 .layoutPriority(1)
                 .accessibilityIdentifier("manga.source.open")
+                // The capsule above also opens categories, but nothing on it says so: a source whose
+                // explore is a single page (47O: only 推荐, its 22 categories in category.parts) shows
+                // no strip either, so the categories look absent. A labelled chip beside it is the
+                // discoverable way in (#8151, lost in the header redesign).
+                if hasCategories {
+                    Button { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) } label: {
+                        Label(info.flatMap { $0.text($0.categoryTitle ?? "") }.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Categories"),
+                              systemImage: "square.grid.2x2")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+                            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("manga.source.categories")
+                }
                 MangaSourceSwitch()
                 Spacer(minLength: 8)
                 // Search this source alone, not every installed one (#4098).
@@ -378,7 +402,7 @@ struct MangaSourceBrowse: View {
             let item = info.explore[min(page, info.explore.count - 1)]
             switch item.type {
             case "multiPartPage", "singlePageWithMultiPart":
-                VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                VStack(alignment: .leading, spacing: MangaCategoryLayout.rowSpacing) {
                     if loadingShelves && loadedPage != page { ProgressView().frame(maxWidth: .infinity).padding(40) }
                     if let shelfFailure, shelfFailure.page == page {
                         EmptyResults(symbol: "exclamationmark.triangle", title: L10n.text("Unable to Load"), message: shelfFailure.message, action: L10n.text("Try Again")) {
@@ -467,7 +491,7 @@ private struct MangaMixedPage: View {
     @State private var shelves: [MangaShelf] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+        VStack(alignment: .leading, spacing: MangaCategoryLayout.rowSpacing) {
             ForEach(shelves) { shelf in
                 MangaShelfRow(title: shelf.title, comics: shelf.comics, route: Route { AnyView(MangaShelfPage(title: shelf.title, comics: shelf.comics)) })
             }

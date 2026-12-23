@@ -29,10 +29,11 @@ private actor DanmakuTestTransport {
         if host == "pbaccess.video.qq.com" { return Data(#"{"ret":0,"data":{"areaBoxList":[]}}"#.utf8) }
         if host == "backup.test" {
             if mode == "down" { throw URLError(.timedOut) }
-            if mode != "backup" { throw TVError.http(404) }
+            if mode != "backup", mode != "hang" { throw TVError.http(404) }
             return Data(##"{"code":200,"count":2,"danmuku":[[1,5,"#4994c4","有2条弹幕正在赶来，请遵守弹幕礼仪，祝您观影愉快~","1"],[3,1,"#ffffff","备用解析","1721178153"],[8,5,"#f00","顶部","1721178153"]]}"##.utf8)
         }
         if host == "dmku.test" {
+            if mode == "hang" { try await Task.sleep(for: .seconds(20)) }
             if ["dandan", "limit", "limit-http", "down"].contains(mode) { throw TVError.http(503) }
             if mode == "backup" || mode == "none" { return Data(#"{"code":23,"danmuku":[]}"#.utf8) }
             return Data(##"{"code":23,"danmuku":[[1.5,"right","#fff","32px","真实协议测试"],[4,"top","#f00","32px","顶部"]]}"##.utf8)
@@ -157,6 +158,41 @@ private actor DanmakuTestTransport {
     #expect(result.comments.last?.mode == .top)
     #expect(result.comments.last?.color == 0xff0000)
     #expect(await transport.count(host: "dmku.test") == 1)
+}
+
+/// #8908: dmku took 20 s to fail on every page, and the backup, which answers in a second, waited for it.
+@Test func theBackupParserDoesNotWaitForAHangingDmku() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let transport = DanmakuTestTransport("hang")
+    var resolver = DanmakuResolver(cache: MediaCache(root: root), http: DanmakuHTTP { try await transport.send($0) },
+        dandanServer: "https://api.dandanplay.net", dmkuServer: URL(string: "https://dmku.test")!, backupServer: URL(string: "https://backup.test/")!, dandanCredentials: automaticCredentials)
+    resolver.pageServerWait = .milliseconds(50)
+    let began = ContinuousClock.now
+    let result = try await resolver.resolve(automaticContext())
+    #expect(result.source == "backup.test · iqiyi")
+    #expect(ContinuousClock.now - began < .seconds(10))
+}
+
+@Test func aSlowServerDoesNotHoldUpTheNextOne() async throws {
+    let slowThenFast: @Sendable (Int) async throws -> String = { index in
+        if index == 0 { try await Task.sleep(for: .seconds(20)) }
+        return index == 1 ? "" : "found \(index)"
+    }
+    // The next is asked after the wait, and the one after it as soon as that has nothing.
+    let answers = try await DanmakuHedge.ask(3, every: .milliseconds(30), slowThenFast, accepts: { !$0.isEmpty })
+    #expect(answers == ["", "found 2"])
+    // One that may not be asked early waits for the ones before it to finish.
+    let order = try await DanmakuHedge.ask(2, every: .milliseconds(10), early: { _ in false }, { index in
+        if index == 0 { try await Task.sleep(for: .milliseconds(200)) }
+        return "answer \(index)"
+    }, accepts: { _ in true })
+    #expect(order == ["answer 0"])
+    let none = try await DanmakuHedge.ask(3, every: .seconds(5), { _ in "" }, accepts: { !$0.isEmpty })
+    #expect(none == ["", "", ""])
+    await #expect(throws: CancellationError.self) {
+        try await DanmakuHedge.ask(2, every: .seconds(5), { _ -> String in throw CancellationError() }, accepts: { _ in true })
+    }
 }
 
 @Test func officialMatchingRejectsRemakesWrongSeasonsTrailersAndCredentialURLs() throws {

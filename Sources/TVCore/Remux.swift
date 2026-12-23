@@ -437,7 +437,7 @@ final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
     /// little later; a plugin's loopback proxy that stopped listening is asked where it listens now; a refused link is
     /// renewed. Anything else, or the same failure a few times over, fails the read.
     private func reopen(at offset: Int64) async throws -> RangeConnection {
-        var backoff = Backoff(base: Self.retryBase, ceiling: 4, attempts: 3)
+        var backoff = Backoff(base: Self.retryBase, ceiling: 4, attempts: 3), gatewayFailures = 0
         while true {
             let (address, fields) = lock.withLock { (url, headers) }
             do { return try await RangeConnection.open(address, headers: fields, from: offset, configuration: configuration, counter: counter) }
@@ -456,10 +456,16 @@ final class StreamingRemuxSource: RemuxSource, @unchecked Sendable {
                 }
                 // Suspension can take the port of a source or its precached copy. Resolve the episode again
                 // just as for an expired link, so the next range starts where the buffered bytes ended (#8375).
-                if refused || TransientRetry.isExpired(error), let renewal,
+                // A plugin's own server answers 502 for good once the drive refuses the link it holds, as after a VPN was
+                // turned off: the drive gave that link to the other address (#8872). The plugin resolves it again, often
+                // under the same local address.
+                if LoopbackPlaylist.isLoopback(address), let status = TransientRetry.status(error), (500...504).contains(status) { gatewayFailures += 1 }
+                let spent = gatewayFailures > 1
+                if refused || spent || TransientRetry.isExpired(error), let renewal,
                    lock.withLock({ renewedAt.map { Date().timeIntervalSince($0) > 60 } ?? true }) {
                     lock.withLock { renewedAt = Date() }
-                    if let fresh = await renewal(), Int64(fresh.length) == length, fresh.url != address {
+                    if let fresh = await renewal(), Int64(fresh.length) == length, fresh.url != address || spent {
+                        gatewayFailures = 0
                         Diagnostics.shared.record(.info, "remux", "link renewed host=\(fresh.url.host() ?? "-")")
                         lock.withLock { url = fresh.url; headers = fresh.headers }
                         continue

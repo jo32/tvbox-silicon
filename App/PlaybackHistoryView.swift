@@ -129,18 +129,33 @@ struct PlaybackHistoryView: View {
     }
 
     #if !os(tvOS)
+    /// Opening this page quits the app on macOS 15 (#8851, #8874), since the version that gave the bar the sources' own
+    /// button, the only thing new in it. There the sources are in the More menu instead.
+    private static let sourcesInMore: Bool = {
+        #if os(macOS)
+        if #available(macOS 26, *) { return false }
+        return true
+        #else
+        return false
+        #endif
+    }()
+
     @ToolbarContentBuilder private var barActions: some ToolbarContent {
         if managing {
             ToolbarItem(placement: .confirmationAction) {
                 Button(L10n.text("Done")) { managing = false; selected.removeAll() }.accessibilityIdentifier("history.manage")
             }
         } else {
-            ToolbarItem(placement: .primaryAction) { HistorySourceFilterMenu() }
+            if !Self.sourcesInMore { ToolbarItem(placement: .primaryAction) { HistorySourceFilterMenu() } }
             ToolbarItem(placement: .primaryAction) {
                 Button(L10n.text("Manage history"), systemImage: "checklist") { managing = true }.accessibilityIdentifier("history.manage")
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    if Self.sourcesInMore {
+                        HistorySourceFilterMenu()
+                        Divider()
+                    }
                     recentClearButtons
                     Divider()
                     Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) {
@@ -300,7 +315,18 @@ struct HistoryCard: View {
     @State private var cloudWork: CloudPosters.Work?
     /// A landscape card's TMDB backdrop, when this device already matched the title (never a new search).
     @State private var backdrop: URL?
+    /// The library's cover for the title, used when the source's poster is missing or won't load (#5042).
+    @State private var libraryPoster: URL?
+    /// The source poster was there and failed to load: the library cover takes its place.
+    @State private var sourcePosterFailed = false
     private var landscape: Bool { posterAspectRatio > 1 }
+    /// The source's poster: its own, or a Cloud Files folder's found work poster.
+    private var sourcePoster: URL? { entry.context.poster ?? cloudWork?.poster }
+    /// What the cover shows: the source poster while it works, else the library's cover (#5042).
+    private var shownPoster: URL? {
+        if let sourcePoster, !sourcePosterFailed { return sourcePoster }
+        return libraryPoster
+    }
     @AppStorage(HistoryFileDetails.key) private var showsFileDetails = false
     /// Touch has no hover, so the empty heart stays available there. The remote cannot press a heart on a card (the
     /// card's menu has Like), so Apple TV shows only a saved one.
@@ -345,6 +371,13 @@ struct HistoryCard: View {
         .task(id: entry.id) {
             if landscape { await lookUpBackdrop() }
             await lookUpCloudPoster()
+            // No source poster at all: the library's cover stands in straight away (#5042).
+            if sourcePoster == nil { await lookUpLibraryPoster() }
+        }
+        // The source poster was there but failed to load: fall back to the library's cover (#5042).
+        .task(id: sourcePosterFailed) {
+            guard sourcePosterFailed else { return }
+            await lookUpLibraryPoster()
         }
     }
 
@@ -362,6 +395,14 @@ struct HistoryCard: View {
     private func lookUpBackdrop() async {
         guard backdrop == nil, let found = await WatchNowHeroState.knownDetails(entry.context)?.backdrop, !Task.isCancelled else { return }
         backdrop = found
+    }
+
+    /// The library's cover for a title whose source poster is missing or failed to load (#5042): the artwork of the
+    /// TMDB work the title's page already matched or kept, as Watch Now's backdrop does, never a new search.
+    private func lookUpLibraryPoster() async {
+        guard libraryPoster == nil, !Task.isCancelled else { return }
+        guard let found = await WatchNowHeroState.knownDetails(entry.context), !Task.isCancelled else { return }
+        libraryPoster = found.poster ?? found.heroPoster ?? found.backdrop
     }
 
     /// Remove control, rose under the pointer. A pointer shows it; the context menu stays for touch and the remote.
@@ -438,8 +479,13 @@ struct HistoryCard: View {
                     if let backdrop {
                         PosterImage(url: backdrop)
                     } else {
-                        PosterImage(url: entry.context.poster ?? cloudWork?.poster, headers: entry.context.posterHeaders ?? [:],
-                                    shape: landscape ? posterAspectRatio : nil)
+                        // The source poster's own headers only apply while it is the one shown; the library cover
+                        // needs none. A failed source poster reports back so the library cover replaces it (#5042).
+                        let usingSource = sourcePoster != nil && !sourcePosterFailed
+                        PosterImage(url: usingSource ? sourcePoster : libraryPoster,
+                                    headers: usingSource ? entry.context.posterHeaders ?? [:] : [:],
+                                    shape: landscape ? posterAspectRatio : nil,
+                                    onFailure: usingSource ? { sourcePosterFailed = true } : nil)
                     }
                 }
                 #if os(tvOS)

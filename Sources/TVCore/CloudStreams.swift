@@ -183,6 +183,17 @@ public enum CloudStreams {
         return CloudRemuxSource(stream: stream)
     }
 
+    /// The bytes of a stream that holds an MP4 (by its first bytes), for the repackager; nil for anything else. Read as an
+    /// MKV is, on the stream's own connections: through one connection of its own, an MP4's index alone took up to 48 s
+    /// from a drive that caps each connection (#8096). Closing it leaves the stream open until `adopt`.
+    public static func mp4Source(for url: URL) async -> SharedRemuxSource? {
+        guard let stream = CloudStreamStore.shared.stream(url), let head = await stream.head(), Remux.isMP4(head) else { return nil }
+        return await remuxSource(for: url).map(SharedRemuxSource.init)
+    }
+
+    /// AVPlayer reads the stream after all, as repackaging it didn't work out: its sample entries are retagged again.
+    public static func playsAsItIs(_ url: URL) async { await CloudStreamStore.shared.stream(url)?.retagSampleEntries() }
+
     /// The file a stream reads and the headers its CDN wants, for a download, which reads it itself.
     public static func source(for url: URL) async -> Source? {
         guard let stream = CloudStreamStore.shared.stream(url) else { return nil }
@@ -489,6 +500,7 @@ actor CloudByteStream {
     private var sinceRefusal = 0
     /// Whether `playableSampleEntries` retags the bytes: for AVPlayer's own MP4 reading, not for `Remux`.
     private var rewritesSampleEntries: Bool
+    private let retagsForPlayer: Bool
     /// When the stream opened or the player jumped elsewhere, until the reader has a few seconds of bytes ahead: it
     /// reads on up to `ceiling` connections, and the chunks it starts come in pieces on several at once. Then it drops
     /// back to `connections`. The picture comes sooner; a steady stream stays kind to the drive. Not for a stream held
@@ -510,6 +522,7 @@ actor CloudByteStream {
         mostConnections = connections
         ceiling = connections > 1 ? max(connections, CloudDevice.maxConnections) : 1
         self.rewritesSampleEntries = rewritesSampleEntries
+        retagsForPlayer = rewritesSampleEntries
         sourceLength = source.length
         burstable = parallel >= CloudByteStream.parallel
         burst = burstable ? Date() : nil
@@ -561,6 +574,13 @@ actor CloudByteStream {
     func keepSampleEntries() {
         guard rewritesSampleEntries else { return }
         rewritesSampleEntries = false
+        cache.removeAll(); recent.removeAll(); disk?.removeAll()
+    }
+
+    /// Undoes `keepSampleEntries`, for a stream that began by retagging them.
+    func retagSampleEntries() {
+        guard retagsForPlayer, !rewritesSampleEntries else { return }
+        rewritesSampleEntries = true
         cache.removeAll(); recent.removeAll(); disk?.removeAll()
     }
 

@@ -31,6 +31,10 @@ struct DiscoverSearchFilters: View {
     @Environment(\.colorScheme) private var scheme
     @Binding var filter: TMDBCatalog.Filter
     let section: DiscoverFilterSection
+    /// Called after a choice in a single-choice section, so its panel can close and show the results
+    /// the choice already refreshed (#8452). Genres and keywords stay open for several picks, and
+    /// Sort keeps its rating, votes and runtime groups reachable after a sort order is picked.
+    var onFinished: () -> Void = {}
     @State private var keyword = ""
     @State private var suggestions: [TMDBCatalog.Keyword] = []
     @State private var lookingUp = false
@@ -174,7 +178,13 @@ struct DiscoverSearchFilters: View {
         }
     }
     private func choice(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        FilterChoiceButton(title: title, selected: selected, action: action)
+        FilterChoiceButton(title: title, selected: selected) {
+            action()
+            switch section {
+            case .type, .years, .platform, .language, .region: onFinished()
+            case .genres, .sort, .keywords: break
+            }
+        }
     }
     private func range(_ title: String, from: Binding<String>, to: Binding<String>, hint: String, id: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
