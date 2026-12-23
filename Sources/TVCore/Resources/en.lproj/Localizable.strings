@@ -4915,3 +4915,7 @@
 "Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
 "Return to Video Page at End" = "Return to Video Page at End";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays.";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "Cover-Tinted Backgrounds";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme.";

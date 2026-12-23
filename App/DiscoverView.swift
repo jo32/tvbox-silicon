@@ -264,6 +264,11 @@ enum DiscoverPreload {
 struct DiscoverView: View {
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var systemScheme
+    #if !os(tvOS)
+    @StoredSetting(HeroTintPreference.key) private var usesPosterTint = HeroTintPreference.standard
+    #else
+    private let usesPosterTint = true
+    #endif
     @State private var model = DiscoverModel.shared
     @State private var heroState = DiscoverHeroState()
     @State private var onScreen = false
@@ -326,7 +331,7 @@ struct DiscoverView: View {
                 if heroShown {
                     DiscoverHeroBackground(state: heroState, items: hero, refresh: model.coverRefresh, width: proxy.size.width, height: heroHeight,
                                            // The search's cover is see-through (#2610): the trailer stops under it.
-                                           active: onScreen && scenePhase == .active && !searchShown)
+                                           active: onScreen && scenePhase == .active && !searchShown, usesPosterTint: usesPosterTint)
                 } else {
                     DiscoverBackdrop(paint: nil, width: proxy.size.width, heroHeight: heroHeight, scrollY: 0, trailer: nil, playsTrailer: false, plainFollowsScheme: true)
                 }
@@ -427,7 +432,7 @@ struct DiscoverView: View {
             .ignoresSafeArea(edges: heroShown ? .top : [])
             #endif
         }
-        .modifier(DiscoverHeroTheme(state: heroState, hero: heroShown, systemScheme: systemScheme))
+        .modifier(DiscoverHeroTheme(state: heroState, hero: heroShown && usesPosterTint, systemScheme: systemScheme))
         .navigationTitle("")
         #if !os(macOS)
         .toolbar(.visible, for: .navigationBar)
@@ -435,7 +440,7 @@ struct DiscoverView: View {
         #if os(tvOS)
         .toolbarColorScheme(.dark, for: .navigationBar)
         #else
-        .toolbarColorScheme(heroShown ? (heroState.paint?.isDark == false ? .light : .dark) : (systemScheme == .light ? .light : .dark), for: .navigationBar)
+        .toolbarColorScheme(heroShown && usesPosterTint ? (heroState.paint?.isDark == false ? .light : .dark) : (systemScheme == .light ? .light : .dark), for: .navigationBar)
         #endif
         #endif
         #if os(tvOS)
@@ -509,7 +514,7 @@ struct DiscoverView: View {
         .ignoresSafeArea(edges: heroShown ? .top : [])
         #endif
         #if os(macOS)
-        .heroUnderToolbar(heroShown && !pastHero, scheme: heroState.paint?.isDark == false ? .light : .dark)
+        .heroUnderToolbar(heroShown && !pastHero, scheme: usesPosterTint ? (heroState.paint?.isDark == false ? .light : .dark) : systemScheme)
         #endif
         .onAppear { onScreen = true }
         .onDisappear { onScreen = false }
@@ -604,7 +609,7 @@ struct DiscoverView: View {
                 #if os(tvOS)
                 DiscoverHeroCarousel(items: hero, state: heroState, width: width, tvFocus: $tvFocus).padding(.bottom, -15)
                 #else
-                DiscoverHeroCarousel(items: hero, state: heroState, width: width).padding(.bottom, -15)
+                DiscoverHeroCarousel(items: hero, state: heroState, width: width, usesPosterTint: usesPosterTint).padding(.bottom, -15)
                 #endif
             }
         case .douban: doubanShelves
@@ -1171,6 +1176,7 @@ private struct DiscoverHeroBackground: View {
     let width: CGFloat
     let height: CGFloat
     let active: Bool
+    let usesPosterTint: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Group {
@@ -1181,17 +1187,17 @@ private struct DiscoverHeroBackground: View {
                 let mix = position - CGFloat(first)
                 ZStack {
                     DiscoverBackdrop(paint: state.paints[items[first].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                                     trailer: nil, playsTrailer: false, usesPosterTint: usesPosterTint, fitsWidth: height > width)
                     // Faded as one picture: an opacity on the backdrop's layers one by one (its colour, the cover, the foot's
                     // fade) let the next colour through the cover's foot three times over and through the page under it once,
                     // a seam at the hero's foot while swiping (#6577).
                     DiscoverBackdrop(paint: state.paints[items[next].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).compositingGroup().opacity(mix)
+                                     trailer: nil, playsTrailer: false, usesPosterTint: usesPosterTint, fitsWidth: height > width).compositingGroup().opacity(mix)
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
                                  trailer: state.trailer, playsTrailer: autoplaysTrailers && active && state.scrollY < height * 0.35,
-                                 heroCover: true, coverFailed: state.coverFailed,
+                                 usesPosterTint: usesPosterTint, heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover from its top, as Watch Now
                                  // and a title's page do, not zoomed in by a fifth, which cut off its top and sides.
                                  fitsWidth: height > width)
@@ -1272,6 +1278,10 @@ private struct DiscoverHeroCarousel: View {
     let items: [TMDBCatalog.Item]
     let state: DiscoverHeroState
     let width: CGFloat
+    #if !os(tvOS)
+    var usesPosterTint = true
+    @Environment(\.colorScheme) private var scheme
+    #endif
     #if os(macOS)
     @State private var hovering = false
     @Environment(\.openRoute) private var openRoute
@@ -1287,7 +1297,7 @@ private struct DiscoverHeroCarousel: View {
             DiscoverTVHeroPager(items: items, details: state.details, selection: Binding(get: { selectedID }, set: { state.id = $0 }), focus: tvFocus)
                 .frame(width: width, height: height)
             #elseif os(iOS)
-            DiscoverNativeHeroPager(items: items, details: state.details, dark: state.paint?.isDark ?? true, selection: Binding(get: { selectedID }, set: { state.id = $0 }),
+            DiscoverNativeHeroPager(items: items, details: state.details, dark: usesPosterTint ? (state.paint?.isDark ?? true) : (scheme == .dark), selection: Binding(get: { selectedID }, set: { state.id = $0 }),
                                     progress: { state.pageProgress = $0 }, dragging: { state.dragging = $0 })
             #elseif os(macOS)
             // One title at a time: in the split view's detail a horizontal scroll view takes the sidebar's width as

@@ -4913,3 +4913,7 @@
 "Turn Holidays off to hide all of it." = "關閉「節日」可隱藏所有節日內容。";
 "Return to Video Page at End" = "播完返回影片詳情頁";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "開啟「播完返回影片詳情頁」後，最後一集或電影播完時，播放器會關閉，回到你開啟它的頁面，和 Apple TV 一樣。需要在播放器裡開啟「自動播放下一集」；關閉時播放器停在原處。";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "封面沉浸色";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "讓精選封面為探索和立即觀看頁面染色。關閉後使用 App 的色彩主題。";

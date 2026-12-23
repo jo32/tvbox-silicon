@@ -4915,3 +4915,7 @@
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
 "Return to Video Page at End" = "재생이 끝나면 비디오 페이지로 돌아가기";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "표지 색상의 배경";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "추천 표지의 색상으로 둘러보기와 지금 보기의 배경을 물들입니다. 끄면 앱의 색상 테마를 사용합니다.";
