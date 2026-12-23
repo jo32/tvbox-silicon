@@ -70,6 +70,19 @@ class Handler(BaseHTTPRequestHandler):
             if not file.exists(): return self.send('Not found', 404, 'text/plain')
             if match[2].endswith('.ts'): time.sleep(1.8)
             return self.send(file.read_bytes(), mime='application/vnd.apple.mpegurl' if match[2].endswith('.m3u8') else 'video/mp2t')
+        # Live channels that play: a window sliding over the `--hls` clip, one address per channel (`-qaPage player-live`).
+        match = re.fullmatch(r'/live/(\d+)/(index\.m3u8|index\d+\.ts)', path)
+        if match:
+            if match[2].endswith('.ts'):
+                file = args.hls / match[2]
+                return self.send(file.read_bytes(), mime='video/mp2t') if file.exists() else self.send('Not found', 404, 'text/plain')
+            count, first = len(list(args.hls.glob('index*.ts'))), int(time.time() / 2)
+            lines = ['#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-TARGETDURATION:2', f'#EXT-X-MEDIA-SEQUENCE:{first}',
+                     f'#EXT-X-DISCONTINUITY-SEQUENCE:{first // count}']
+            for n in range(first, first + 6):
+                if n % count == 0 and n > first: lines.append('#EXT-X-DISCONTINUITY')
+                lines += ['#EXTINF:2.0,', f'index{n % count}.ts']
+            return self.send('\n'.join(lines), mime='application/vnd.apple.mpegurl')
         if path == '/empty-config.json': return self.send({'sites': [], 'lives': [{'name':'测试频道','url':base+'/live.m3u'}]})
         # A source whose video details never arrive, for Back while a page is still loading.
         # Also one whose details fail, and one whose video has no episodes, for Back once the page has given up.

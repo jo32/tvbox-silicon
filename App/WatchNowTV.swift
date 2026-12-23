@@ -110,7 +110,7 @@ struct WatchNowTVPage: View {
         case .recommendations: RecommendationsView(config: config, rails: true).id("recommendations")
         case .favorites:
             if !store.homeFavorites.isEmpty {
-                WatchNowTVRail(title: L10n.text("Favorites"), seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
+                WatchNowTVRail(title: store.homeFavoritesTitle, seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
                     ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowTVFavorite(item: $0) }
                 }
                 .id("favorites")

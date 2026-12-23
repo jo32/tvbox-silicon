@@ -3795,6 +3795,7 @@ struct VideoDetailView: View {
         // The scores' badges open the title's page on their sites (#8751); on Apple TV, without a browser, they stay inert.
         Group { if let embed { embedded(embed) } else { fullPage } }
             .environment(\.ratingLinkContext, ratingLinkContext)
+            .modifier(FavoriteTypeKeeper(item: videoFavorite(), category: currentVideo().category, details: tmdb.details))
     }
 
     private var fullPage: some View {
