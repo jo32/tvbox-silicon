@@ -16,11 +16,46 @@ public enum CloudFilesSource {
     /// The sources of the drives in Cloud Files now.
     public static func sites() -> [Site] { CloudFiles.drives().filter(\.searches).map(site) }
 
+    /// The media-server kinds that Cloud Files actually distinguishes. Emby and Jellyfin share one
+    /// configured kind; a user-chosen server name cannot tell us which one is answering.
+    public enum MediaServerKind: String, CaseIterable, Hashable, Sendable {
+        case emby, plex
+
+        public var label: String {
+            switch self {
+            case .emby: "Emby/Jellyfin"
+            case .plex: "Plex"
+            }
+        }
+
+        init?(drive: CloudFilesDrive) {
+            guard case .alist(let server) = drive else { return nil }
+            if server.isEmby { self = .emby }
+            else if server.isPlex { self = .plex }
+            else { return nil }
+        }
+    }
+
+    private static let mediaServerKindKey = "cloudFilesMediaServerKind"
+
     static func site(_ drive: CloudFilesDrive) -> Site {
         let key = keyPrefix + drive.key, name = L10n.text("My %@", drive.name)
-        let raw: [String: JSONValue] = ["key": .string(key), "name": .string(name), "type": .number(3), "api": .string(api),
+        var raw: [String: JSONValue] = ["key": .string(key), "name": .string(name), "type": .number(3), "api": .string(api),
                                         "searchable": .number(1), "quickSearch": .number(1)]
+        // Keep the non-sensitive, typed server kind with the locally produced search source. Reading
+        // a result's badge should not load accounts from the Keychain again or contact any server.
+        if let kind = MediaServerKind(drive: drive) {
+            raw[mediaServerKindKey] = .string(kind.rawValue)
+        }
         return Site(key: key, name: name, type: 3, api: api, raw: raw)
+    }
+
+    /// Only app-created Cloud Files server sources can advertise their kind. Imported subscription
+    /// sources, even those using a similar name or supplying the same raw field, are not evidence.
+    public static func mediaServerKind(of site: Site) -> MediaServerKind? {
+        guard site.api == api, site.key.hasPrefix(keyPrefix + "alist."), site.provenance == nil,
+              let raw = site.raw[mediaServerKindKey]?.string else { return nil }
+        return MediaServerKind(rawValue: raw)
     }
 
     /// Answers a spider request (`play`, `ids`, `wd`, a folder's `t`, or the home page) in TVBox's JSON.

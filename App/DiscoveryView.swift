@@ -1145,6 +1145,8 @@ struct GlobalSearchView: View {
                 }
                 Spacer(minLength: 0)
                 Text(card.caption(withYear: false)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                let kinds = card.mediaServers
+                if !kinds.isEmpty { SearchMediaServerBadges(kinds: kinds) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1163,6 +1165,8 @@ struct GlobalSearchView: View {
             PosterCard(name: card.title, poster: card.cover.poster, headers: card.cover.posterHeaders, remarks: card.best.video.remarks,
                        shape: resultShape, scrollsLongTitle: true) { aspect in covers.add(aspect, id: card.id, listed: listed, key: key) }
             Text(card.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).cardCaption()
+            let kinds = card.mediaServers
+            if !kinds.isEmpty { SearchMediaServerBadges(kinds: kinds).cardCaption() }
         }
     }
 
