@@ -1185,7 +1185,7 @@
 "Show Password" = "Show Password";
 "Hide Password" = "Hide Password";
 "Paste" = "Paste";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address.";
 "Access Token" = "Access Token";
 "A Plex server doesn't take a password. Enter its access token instead." = "A Plex server doesn't take a password. Enter its access token instead.";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows.";

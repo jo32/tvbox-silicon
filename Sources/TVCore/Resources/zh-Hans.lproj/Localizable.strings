@@ -1184,7 +1184,7 @@
 "Show Password" = "显示密码";
 "Hide Password" = "隐藏密码";
 "Paste" = "粘贴";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "此地址上没有响应的 AList、WebDAV、Emby、Jellyfin、Plex 或飞牛 fnOS 服务器。";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "此地址上没有响应的 AList、WebDAV、Emby、Jellyfin、Plex、飞牛 fnOS 或极影视服务器。";
 "Access Token" = "访问令牌";
 "A Plex server doesn't take a password. Enter its access token instead." = "Plex 服务器不用密码，请改填它的访问令牌。";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "在 Plex Web 中打开任意条目，依次选「获取信息」和「查看 XML」：显示的地址中带有令牌（X-Plex-Token）。";

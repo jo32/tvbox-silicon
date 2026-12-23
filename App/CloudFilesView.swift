@@ -983,7 +983,7 @@ struct AListServerForm: View {
                     if probed == nil { probed = try await WebDAV.shared.probe(url, username: username, password: server.password) }
                 }
                 guard var found = probed else {
-                    error = L10n.text("No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.")
+                    error = L10n.text("No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address.")
                     return
                 }
                 found.id = server.id
