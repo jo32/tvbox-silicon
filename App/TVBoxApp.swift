@@ -257,10 +257,7 @@ import TVCore
                     if phase == .background {
                         BackgroundMemory.enteredBackground(playing: store.playing != nil || store.videoFloats || store.music.isPlaying)
                     }
-                    if phase == .active {
-                        BackgroundMemory.becameActive()
-                        Task.detached(priority: .utility) { EmbeddedJarHost.recoverListenersIfStarted() }
-                    }
+                    if phase == .active { BackgroundMemory.becameActive() }
                     #endif
                     #if os(iOS)
                     // Ask for the follow-update check's next background look as the app leaves.
@@ -676,8 +673,11 @@ struct MacPlaybackMenu: View {
     static let delay: Duration = .seconds(10)
     private static var task: UIBackgroundTaskIdentifier = .invalid
     private static var pending: Task<Void, Never>?
+    /// Left with nothing playing, so iOS may have suspended the app and taken its listening sockets.
+    private static var mayHaveSlept = false
 
     static func enteredBackground(playing: Bool) {
+        mayHaveSlept = !playing
         guard !playing, task == .invalid, EmbeddedJarHost.available || EmbeddedNodeHost.available || EmbeddedPythonHost.available else { return }
         let id = UIApplication.shared.beginBackgroundTask(withName: "Release plugin memory") { end(nil) }
         guard id != .invalid else { return }
@@ -698,6 +698,12 @@ struct MacPlaybackMenu: View {
     static func becameActive() {
         pending?.cancel(); pending = nil
         end(nil)
+        // Not after Control Center or a video that played on: a proxy busy with four streams fails the health check,
+        // and rebuilding it would cut them off.
+        guard mayHaveSlept else { return }
+        mayHaveSlept = false
+        // It waits for the plugin runtime, so not on one of Swift's own threads.
+        DispatchQueue.global(qos: .utility).async { EmbeddedJarHost.recoverListenersIfStarted() }
     }
 
     /// Ends the background task: `id`'s only, or whichever is open.

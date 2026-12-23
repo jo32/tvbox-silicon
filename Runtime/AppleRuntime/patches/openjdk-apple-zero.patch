@@ -1,5 +1,5 @@
 diff --git a/src/hotspot/os/posix/os_posix.cpp b/src/hotspot/os/posix/os_posix.cpp
-index 91a881bca6e..9695457db15 100644
+index 91a881bca..9695457db 100644
 --- a/src/hotspot/os/posix/os_posix.cpp
 +++ b/src/hotspot/os/posix/os_posix.cpp
 @@ -2149,7 +2149,7 @@ char** os::get_environ() { return environ; }
@@ -12,7 +12,7 @@ index 91a881bca6e..9695457db15 100644
    pid_t pid = -1;
    char** env = os::get_environ();
 diff --git a/src/hotspot/os/posix/signals_posix.cpp b/src/hotspot/os/posix/signals_posix.cpp
-index bdce5c40feb..634eb00419d 100644
+index bdce5c40f..634eb0041 100644
 --- a/src/hotspot/os/posix/signals_posix.cpp
 +++ b/src/hotspot/os/posix/signals_posix.cpp
 @@ -1378,7 +1378,7 @@ static void install_signal_handlers() {
@@ -25,7 +25,7 @@ index bdce5c40feb..634eb00419d 100644
    // handlers. By replacing the existing task exception handler, we disable lldb's mach
    // exception handling, while leaving the standard BSD signal handlers functional.
 diff --git a/src/hotspot/os_cpu/bsd_zero/os_bsd_zero.cpp b/src/hotspot/os_cpu/bsd_zero/os_bsd_zero.cpp
-index 94d3260c484..c43670ee92c 100644
+index 94d3260c4..c43670ee9 100644
 --- a/src/hotspot/os_cpu/bsd_zero/os_bsd_zero.cpp
 +++ b/src/hotspot/os_cpu/bsd_zero/os_bsd_zero.cpp
 @@ -273,7 +273,7 @@ int os::extra_bang_size_in_bytes() {
@@ -38,7 +38,7 @@ index 94d3260c484..c43670ee92c 100644
  #ifndef __IOS__
    pthread_jit_write_protect_np(mode == WXExec);
 diff --git a/src/hotspot/share/memory/memoryReserver.cpp b/src/hotspot/share/memory/memoryReserver.cpp
-index b6f151ead6c..fc9f452a77a 100644
+index b6f151ead..fc9f452a7 100644
 --- a/src/hotspot/share/memory/memoryReserver.cpp
 +++ b/src/hotspot/share/memory/memoryReserver.cpp
 @@ -290,7 +290,7 @@ ReservedSpace CodeMemoryReserver::reserve(size_t size,
@@ -51,7 +51,7 @@ index b6f151ead6c..fc9f452a77a 100644
  }
  
 diff --git a/src/hotspot/share/runtime/thread.inline.hpp b/src/hotspot/share/runtime/thread.inline.hpp
-index ded5e166f3a..fb13bfa8720 100644
+index ded5e166f..fb13bfa87 100644
 --- a/src/hotspot/share/runtime/thread.inline.hpp
 +++ b/src/hotspot/share/runtime/thread.inline.hpp
 @@ -60,7 +60,7 @@ inline void Thread::set_threads_hazard_ptr(ThreadsList* new_list) {
@@ -64,7 +64,7 @@ index ded5e166f3a..fb13bfa8720 100644
  static void dummy() { }
  
 diff --git a/src/hotspot/share/utilities/macros.hpp b/src/hotspot/share/utilities/macros.hpp
-index 09b67a131b7..fd4a34b18f1 100644
+index 09b67a131..fd4a34b18 100644
 --- a/src/hotspot/share/utilities/macros.hpp
 +++ b/src/hotspot/share/utilities/macros.hpp
 @@ -518,9 +518,12 @@
@@ -83,7 +83,7 @@ index 09b67a131b7..fd4a34b18f1 100644
  
  #if defined(RISCV32) || defined(RISCV64)
 diff --git a/src/java.base/unix/native/libjava/ProcessImpl_md.c b/src/java.base/unix/native/libjava/ProcessImpl_md.c
-index e473f553305..34da2bbbafe 100644
+index e473f5533..34da2bbba 100644
 --- a/src/java.base/unix/native/libjava/ProcessImpl_md.c
 +++ b/src/java.base/unix/native/libjava/ProcessImpl_md.c
 @@ -32,6 +32,18 @@
@@ -112,7 +112,7 @@ index e473f553305..34da2bbbafe 100644
 +
 +#endif // __IOS__
 diff --git a/src/java.base/unix/native/libjava/childproc.c b/src/java.base/unix/native/libjava/childproc.c
-index 6bc15dfb40c..a6331f5887b 100644
+index 6bc15dfb4..a6331f588 100644
 --- a/src/java.base/unix/native/libjava/childproc.c
 +++ b/src/java.base/unix/native/libjava/childproc.c
 @@ -23,6 +23,7 @@
@@ -130,7 +130,7 @@ index 6bc15dfb40c..a6331f5887b 100644
 +
 +#endif // !__IOS__
 diff --git a/src/java.base/unix/native/libjava/childproc_errorcodes.c b/src/java.base/unix/native/libjava/childproc_errorcodes.c
-index 4dc8e927616..631d51fbd6b 100644
+index 4dc8e9276..631d51fbd 100644
 --- a/src/java.base/unix/native/libjava/childproc_errorcodes.c
 +++ b/src/java.base/unix/native/libjava/childproc_errorcodes.c
 @@ -23,6 +23,7 @@
@@ -148,7 +148,7 @@ index 4dc8e927616..631d51fbd6b 100644
 +
 +#endif // !__IOS__
 diff --git a/src/java.base/unix/native/libjli/java_md.c b/src/java.base/unix/native/libjli/java_md.c
-index a75795af580..22b10af17b3 100644
+index a75795af5..22b10af17 100644
 --- a/src/java.base/unix/native/libjli/java_md.c
 +++ b/src/java.base/unix/native/libjli/java_md.c
 @@ -433,6 +433,9 @@ CreateExecutionEnvironment(int *pargc, char ***pargv,
@@ -170,7 +170,7 @@ index a75795af580..22b10af17b3 100644
      }
      exit(1);
 diff --git a/src/java.base/unix/native/libnio/ch/Net.c b/src/java.base/unix/native/libnio/ch/Net.c
-index 2b281f9a204..e618ff1fd61 100644
+index 2b281f9a2..7a13cb013 100644
 --- a/src/java.base/unix/native/libnio/ch/Net.c
 +++ b/src/java.base/unix/native/libnio/ch/Net.c
 @@ -31,6 +31,14 @@
@@ -431,7 +431,7 @@ index 2b281f9a204..e618ff1fd61 100644
  }
  
  JNIEXPORT jint JNICALL
-@@ -418,8 +657,33 @@ Java_sun_nio_ch_Net_accept(JNIEnv *env, jclass clazz, jobject fdo, jobject newfd
+@@ -418,8 +657,39 @@ Java_sun_nio_ch_Net_accept(JNIEnv *env, jclass clazz, jobject fdo, jobject newfd
      for (;;) {
          newfd = accept(fd, &sa.sa, &sa_len);
          if (newfd >= 0) {
@@ -451,9 +451,15 @@ index 2b281f9a204..e618ff1fd61 100644
 +                if (!intact || acceptError == EBADF || acceptError == ENOTSOCK
 +                        || acceptError == EINVAL || aborts >= 8) {
 +                    int restored = tvRestoreListener(fd, aborts >= 8);
-+                    if (restored == 1) continue;
++                    if (restored == 1) {
++                        /* A new socket that aborts as well must not spin either. */
++                        if (aborts >= 8) usleep(100000);
++                        continue;
++                    }
 +                    if (!tvListenerIntact(fd)) {
-+                        /* A dead listener must leave the retry loop: ECONNABORTED would spin. */
++                        /* A dead listener must leave the retry loop: ECONNABORTED would spin. A plugin's server
++                         * calls accept again at once for as long as its socket is open, so it waits here. */
++                        usleep(250000);
 +                        errno = EBADF;
 +                        break;
 +                    }
@@ -466,7 +472,7 @@ index 2b281f9a204..e618ff1fd61 100644
              break;
          }
 diff --git a/src/java.base/unix/native/libnio/ch/UnixDispatcher.c b/src/java.base/unix/native/libnio/ch/UnixDispatcher.c
-index 4e9d7563c2e..0a4a6622801 100644
+index 4e9d7563c..0a4a66228 100644
 --- a/src/java.base/unix/native/libnio/ch/UnixDispatcher.c
 +++ b/src/java.base/unix/native/libnio/ch/UnixDispatcher.c
 @@ -55,6 +55,9 @@ JNIEXPORT void JNICALL
@@ -492,7 +498,7 @@ index 4e9d7563c2e..0a4a6622801 100644
          if (dup2(preCloseFD, fd) < 0)
              JNU_ThrowIOExceptionWithLastError(env, "dup2 failed");
 diff --git a/src/java.base/unix/native/libnio/ch/nio_util.h b/src/java.base/unix/native/libnio/ch/nio_util.h
-index 6cd3c858a7b..efa348e867b 100644
+index 6cd3c858a..efa348e86 100644
 --- a/src/java.base/unix/native/libnio/ch/nio_util.h
 +++ b/src/java.base/unix/native/libnio/ch/nio_util.h
 @@ -63,6 +63,9 @@ jlong convertLongReturnVal(JNIEnv *env, jlong n, jboolean reading);
