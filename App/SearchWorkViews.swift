@@ -81,7 +81,7 @@ struct SearchWorkSourcesView: View {
                 LazyVStack(spacing: rowSpacing) {
                     ForEach(visiblePosters) { item in
                         RouteLink {
-                            CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL))
+                            CatalogDestination(video: item.video, client: CatalogClient(site: item.site, origin: config.origin, jarURL: config.spiderURL), offersSearchFollow: true)
                         } label: { row(item) }
                         .glassRow()
                         .contextMenu {
@@ -98,6 +98,9 @@ struct SearchWorkSourcesView: View {
         }
         .screenBackdrop()
         .screenTitle(card.title)
+        #if !os(tvOS)
+        .modifier(DiscoverToastHost())
+        #endif
     }
 
     private var rowSpacing: CGFloat {
@@ -119,21 +122,32 @@ struct SearchWorkSourcesView: View {
     private var header: some View {
         let video = card.best.video
         let detail = [video.year, video.category?.split(separator: ",").first.map(String.init)].compactMap { $0 }.filter { !$0.isEmpty }
-        return HStack(alignment: .bottom, spacing: 18) {
-            Color.clear.frame(width: posterWidth, height: posterWidth * 1.5)
-                .overlay { PosterImage(url: card.cover.poster, headers: card.cover.posterHeaders) }
-                .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 6) {
-                #if os(tvOS)
-                // The TV's page title is a small label at the top; the work's name leads here, beside its cover.
-                Text(card.title).font(.title2.weight(.bold)).lineLimit(2)
-                #endif
-                if !detail.isEmpty {
-                    Text(detail.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .bottom, spacing: 18) {
+                Color.clear.frame(width: posterWidth, height: posterWidth * 1.5)
+                    .overlay { PosterImage(url: card.cover.poster, headers: card.cover.posterHeaders) }
+                    .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 6) {
+                    #if os(tvOS)
+                    // The TV's page title is a small label at the top; the work's name leads here, beside its cover.
+                    Text(card.title).font(.title2.weight(.bold)).lineLimit(2)
+                    #endif
+                    if !detail.isEmpty {
+                        Text(detail.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Text(L10n.text("%lld sources", visiblePosters.count)).font(.headline)
                 }
-                Text(L10n.text("%lld sources", visiblePosters.count)).font(.headline)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            #if !os(tvOS)
+            // Only this visible copy's existing match, never a search by the group's displayed name. If it
+            // has no fresh match, choosing a source opens its normal detail lookup and the same follow action.
+            if let best = visiblePosters.first, best.video.action == nil, !best.video.isFolder,
+               TMDBLookup.applies(to: best.site) {
+                SearchFollowControl(key: TMDBMatchStore.key(source: best.site.key, video: best.video.id),
+                                    cacheOnly: true)
+            }
+            #endif
         }
     }
 
@@ -181,6 +195,106 @@ struct SearchWorkSourcesView: View {
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
+
+#if !os(tvOS)
+/// The confirmed work's name is shown alongside the action so adding it is deliberate. The multi-source page
+/// reads one current cached answer; the opened detail page supplies the existing lookup instead. Neither
+/// path starts another TMDB lookup or writes a choice or cache.
+struct SearchFollowControl: View {
+    @Environment(Store.self) private var store
+    let key: String
+    var details: TMDBMatch.Details? = nil
+    var answer: TMDBMatch.Answer? = nil
+    var cacheOnly = false
+
+    private struct Context: Equatable {
+        let key: String
+        let origin: SubscriptionImportCheck.Origin
+        let privateSession: UUID?
+        let details: TMDBMatch.Details?
+        let answer: TMDBMatch.Answer?
+        let cacheOnly: Bool
+    }
+
+    @State private var confirmed: TMDBCatalog.Item?
+    @State private var resolvedContext: Context?
+    @State private var pending: Task<Void, Never>?
+    @State private var intent: UUID?
+
+    private var context: Context {
+        Context(key: key, origin: store.importOrigin, privateSession: Incognito.shared.sessionID,
+                details: details, answer: answer, cacheOnly: cacheOnly)
+    }
+
+    var body: some View {
+        let current = context
+        VStack(alignment: .leading, spacing: 0) {
+            if resolvedContext == current, let item = confirmed {
+                let following = store.followedShows.contains(item.id)
+                Button {
+                    toggle(item, wasFollowing: following, context: current)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: following ? "calendar.badge.checkmark" : "calendar.badge.plus")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.text(following ? "Unfollow Show" : "Follow Show"))
+                            Text([item.displayName, item.year.map(String.init)].compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                }
+                .controlButton()
+                .disabled(intent != nil)
+                .accessibilityHint(L10n.text(following ? "Removes it from My Shows." : "Adds it to My Shows."))
+                .accessibilityIdentifier("search.followShow")
+            }
+        }
+        .task(id: current) {
+            cancelAction()
+            confirmed = nil
+            resolvedContext = nil
+            let item = await resolve(current)
+            guard !Task.isCancelled, context == current else { return }
+            confirmed = item
+            resolvedContext = current
+        }
+        .onChange(of: current) { _, _ in cancelAction() }
+        .onDisappear { cancelAction(); confirmed = nil; resolvedContext = nil }
+    }
+
+    private func resolve(_ context: Context) async -> TMDBCatalog.Item? {
+        let answer = context.cacheOnly ? await TMDBMatchStore.shared.answer(for: context.key) : context.answer
+        let choice = await TMDBMatchStore.shared.choice(for: context.key)
+        return SearchFollow.item(details: context.cacheOnly ? answer?.details : context.details,
+                                 choice: choice, answer: answer)
+    }
+
+    private func toggle(_ item: TMDBCatalog.Item, wasFollowing: Bool, context asked: Context) {
+        guard intent == nil else { return }
+        let id = UUID()
+        intent = id
+        pending = Task {
+            defer {
+                if intent == id { intent = nil; pending = nil }
+            }
+            let fresh = await resolve(asked)
+            guard !Task.isCancelled, intent == id, context == asked, store.importOrigin == asked.origin,
+                  Incognito.shared.sessionID == asked.privateSession, TMDBMatch.enabled else { return }
+            // Re-read the explicit choice after the tap: another page may have changed or rejected the match.
+            guard let fresh, fresh.id == item.id else { confirmed = fresh; return }
+            // Explicit following is allowed in Incognito (as on Discover); it is not browsing history.
+            guard store.followedShows.contains(item.id) == wasFollowing else { return }
+            DiscoverFollowing.toggle(fresh, in: store)
+        }
+    }
+
+    private func cancelAction() {
+        pending?.cancel()
+        pending = nil
+        intent = nil
+    }
+}
+#endif
 
 /// ✨ AI Sort on the search page: the assistant's model orders the cards (`SearchAIRanking`). Offered only when the
 /// assistant is on and connected, so it never asks anyone to set something up.

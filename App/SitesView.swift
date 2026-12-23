@@ -49,6 +49,8 @@ struct SitesView: View {
     @StoredSetting("sources.twoAcross") private var twoAcross = false
     #endif
     #if !os(tvOS)
+    /// A recommendation picker can narrow its existing source groups by kind. Never persisted or used in the Sources library.
+    @State private var kindFilter: RecommendationSourceKind?
     /// The health the list or grid is narrowed to, from a count in the summary above it (#3892); nil shows every source.
     @State private var healthFilter: SourceHealth.Status?
     /// The sources chosen while the page is selecting, by key, to search or hide together (#6827); nil when it isn't.
@@ -138,12 +140,21 @@ struct SitesView: View {
                 let all = store.sourceGroups(includeHidden: false)
                 let hiddenGroup = all.first { $0.kind == .hidden }
                 let hiddenCount = hiddenGroup?.sites.count ?? 0
-                let found: [SourceGroup] = all.filtered(by: query)
                 let limit: Set<String>? = pick == nil ? nil : Set(pickable.map(\.key)).union(hiddenWhenOpened ?? [])
-                let groups = found.limited(to: limit)
+                let eligible = all.limited(to: limit)
                     // Sources still hidden stay out of a picker, as before.
                     .filter { pick == nil || $0.kind != .hidden }
                     .filter { only == nil || $0.id == only }
+                let found = eligible.filtered(by: query)
+                #if !os(tvOS)
+                // The available kinds come from every eligible source, not the current group or search.
+                // A search without matches must not hide the filter that the viewer can clear.
+                let kinds = pick == nil ? [] : RecommendationSourceKind.available(in: eligible)
+                let activeKind = kindFilter.flatMap { kinds.contains($0) ? $0 : nil }
+                let groups = RecommendationSourceKind.filter(found, by: activeKind)
+                #else
+                let groups = found
+                #endif
                 let sites = store.orderedSites(config)
                 let visibleGroups = shown(groups)
                 ScrollViewReader { proxy in
@@ -184,6 +195,12 @@ struct SitesView: View {
                         #if !os(tvOS)
                         if pick == nil, query.isEmpty, visibleGroups.isEmpty, let entry = onlySubscription { emptySubscription(entry) }
                         #endif
+                        #if !os(tvOS)
+                        if pick != nil, visibleGroups.isEmpty {
+                            EmptyResults(symbol: "magnifyingglass", title: L10n.text("No Results"),
+                                         message: query.isEmpty ? nil : L10n.text("Try another keyword."))
+                        }
+                        #endif
                         ForEach(visibleGroups) { group in
                             groupHeader(group)
                             if !folded.contains(group.id) {
@@ -217,14 +234,28 @@ struct SitesView: View {
                 // drew nothing: the lazy stack stayed pages tall and the scroll view still far down it, below its
                 // few sources. Removing the subscription being shown did the same, falling back to the first group.
                 .onChange(of: current(groups)) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                .onChange(of: activeKind) { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                .onChange(of: kinds) { _, new in
+                    // A removed or disabled source can take the last member of a kind away.
+                    if let kindFilter, !new.contains(kindFilter) { self.kindFilter = nil }
+                }
                 // The subscription chips stay pinned above the list while it scrolls (#2364): they are the
                 // only way between groups on iPhone, iPad and Mac, and the list below them is long. tvOS
                 // keeps its folds, so it has no chips to pin. Hidden while searching, as they were in the stack.
                 .topBar {
-                    if query.isEmpty, groups.count > 1 {
-                        groupChips(groups)
-                            .padding(.horizontal, Layout.gutter).padding(.vertical, 8)
-                            .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 0) {
+                        // Separate from the group picker: type narrows the existing groups,
+                        // while the group filter still chooses their order and membership.
+                        if pick != nil, kinds.count > 1 {
+                            sourceKindChips(kinds, selection: activeKind)
+                                .padding(.horizontal, Layout.gutter).padding(.top, 8)
+                                .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                        }
+                        if query.isEmpty, groups.count > 1 {
+                            groupChips(groups)
+                                .padding(.horizontal, Layout.gutter).padding(.vertical, 8)
+                                .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                        }
                     }
                 }
                 #endif
@@ -716,6 +747,32 @@ struct SitesView: View {
                 withAnimation(.smooth(duration: 0.25)) { chosenSources = nil }
             },
         ], disabled: sites.isEmpty)
+    }
+
+    private func sourceKindChips(_ kinds: [RecommendationSourceKind], selection: RecommendationSourceKind?) -> some View {
+        let items = [SourceStrip.Item(id: "all", name: L10n.text("All"))] + kinds.map { kind in
+            SourceStrip.Item(id: kind.rawValue, name: {
+                switch kind {
+                case .api: "TVBox API"
+                case .catPaw: L10n.text("CatPaw")
+                case .javascript: "JavaScript"
+                case .python: "Python"
+                case .jar: "JAR"
+                case .cloudFiles: L10n.text("Drives & Servers")
+                case .telegram: "Telegram"
+                case .other: L10n.text("Other")
+                }
+            }())
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(L10n.text("Source Type"))
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            SourceStrip(items: items, selection: selection?.rawValue ?? "all") { id in
+                kindFilter = RecommendationSourceKind(rawValue: id)
+            }
+            .accessibilityIdentifier("sources.types")
+        }
     }
 
     /// The group the chips have chosen, or every group's matches while searching.
@@ -3173,10 +3230,11 @@ struct CategoryFilterBar: View {
 struct CatalogDestination: View {
     let video: Video
     let client: CatalogClient
+    var offersSearchFollow = false
     var body: some View {
         if let action = video.action { PluginActionPage(video: video, client: client, action: action) }
         else if video.isFolder { SiteView(site: client.site, origin: client.origin, jarURL: client.jarURL, folder: video) }
-        else { VideoDetailView(video: video, client: client) }
+        else { VideoDetailView(video: video, client: client, offersSearchFollow: offersSearchFollow) }
     }
 }
 
@@ -3884,6 +3942,8 @@ struct VideoDetailView: View {
     @State private var queuedNotice: Int?
     /// TMDB's details for the video (TMDBViews.swift). The page shows the source's own until they are in, then fades them in.
     @State private var tmdb = TMDBLookup()
+    /// Opened from global Search: the confirmed series can be added to the same My Shows list as Discover.
+    var offersSearchFollow = false
     @State private var sourceDouban: DoubanRating.Match?
     @State private var editingDouban = false
     /// Every line the source lists, in order.
@@ -4091,6 +4151,9 @@ struct VideoDetailView: View {
             }
         }
         .overlay { qualityDialog }
+        #if !os(tvOS)
+        .modifier(DiscoverToastHost(active: offersSearchFollow))
+        #endif
         #if DEBUG
         // `-qaAskQuality 1`: the first episode asks which quality to play once the page has loaded (#3068).
         .task(id: detail?.id) {
@@ -4506,6 +4569,11 @@ struct VideoDetailView: View {
         // Typing a Douban link with the Siri Remote isn't worth a button on every Apple TV page; a match made on the
         // iPhone, iPad or Mac is per device, and a source's own Douban ID works everywhere.
         #if !os(tvOS)
+        if offersSearchFollow, embed == nil, detail != nil, tmdb.phase == .matched,
+           TMDBLookup.applies(to: client.site), let details = tmdb.details, details.mediaType == .tv {
+            SearchFollowControl(key: TMDBMatchStore.key(source: client.site.key, video: video.id),
+                                details: details, answer: tmdb.answer)
+        }
         if let detail, doubanApplies(detail) {
             Button { editingDouban = true } label: { Label(L10n.text("Match Douban Title"), systemImage: "link") }
                 .accessibilityIdentifier("detail.douban.match")

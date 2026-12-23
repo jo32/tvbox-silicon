@@ -125,6 +125,43 @@ struct TMDBMatchTests {
         #expect(await reopened.choice(for: "a|1") == .work(.tv, 7, season: 2))
     }
 
+    @Test func historyReusesOnlyEligibleWatchNowMatches() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let store = TMDBMatchStore(database: LookupDatabase.open(url: folder.appending(path: "c.sqlite")), choicesURL: folder.appending(path: "p.json"))
+        let now = Date()
+        let key = TMDBMatchStore.key(source: "a", video: "1")
+        let heroKey = TMDBMatchStore.watchNowKey(for: key)
+        #expect(heroKey == "watchnow|a|1") // Existing cache rows remain readable.
+        let hero = try details(season: 1, episodes: 2, seasons: [(1, 2)])
+        let page = try details(season: 2, episodes: 3, seasons: [(2, 3)])
+        await store.save(TMDBMatch.Answer(status: .matched, match: nil, season: 1, numbering: .season,
+                                         unmatched: "", candidates: [], details: hero),
+                         for: heroKey, now: now.addingTimeInterval(-8 * 86400))
+        // Kept artwork survives lookup expiry, but never crosses source or video identities.
+        #expect(await store.watchNowMatch(for: key, allowsHeroFallback: true, now: now).details == hero)
+        #expect(await store.watchNowMatch(for: key, allowsHeroFallback: false, now: now).details == nil)
+        #expect(await store.watchNowMatch(for: "b|1", allowsHeroFallback: true, now: now).details == nil)
+        #expect(await store.watchNowMatch(for: "a|2", allowsHeroFallback: true, now: now).details == nil)
+
+        let noMatch = TMDBMatch.Answer(status: .notFound, match: nil, season: nil, numbering: .season,
+                                       unmatched: "", candidates: [], details: nil)
+        await store.save(noMatch, for: key, now: now)
+        #expect(await store.watchNowMatch(for: key, allowsHeroFallback: true, now: now).details == nil)
+        #expect(await store.watchNowMatch(for: key, allowsHeroFallback: true, now: now.addingTimeInterval(2 * 86400)).details == hero)
+        await store.save(TMDBMatch.Answer(status: .matched, match: nil, season: 2, numbering: .season,
+                                         unmatched: "", candidates: [], details: page), for: key, now: now)
+        #expect(await store.watchNowMatch(for: key, allowsHeroFallback: true, now: now).details == page)
+
+        await store.choose(.some(.none), for: key)
+        let rejected = await store.watchNowMatch(for: key, allowsHeroFallback: true, now: now)
+        #expect(rejected.choice == .some(.none))
+        #expect(rejected.details == nil)
+        await store.choose(.work(.tv, 7, season: 2), for: key)
+        let chosen = await store.watchNowMatch(for: key, allowsHeroFallback: true, now: now)
+        #expect(chosen.choice == .work(.tv, 7, season: 2))
+        #expect(chosen.details == nil)
+    }
+
     @Test func labeledAIAndShortDramasAreSkipped() {
         func request(_ title: String, remarks: String = "", category: String?) -> TMDBMatch.Request {
             var value = TMDBMatch.Request(video: Video(id: "1", name: title, remarks: remarks, category: category))

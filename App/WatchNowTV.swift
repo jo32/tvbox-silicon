@@ -698,7 +698,7 @@ struct WatchNowTVCategoryRail: View {
         // The viewer said it isn't on TMDB, or the page asked lately and TMDB has no single match: neither would this.
         if await store.choice(for: key) != nil { return nil }
         if await store.answer(for: key) != nil { return nil }
-        let own = "watchnow|" + key
+        let own = TMDBMatchStore.watchNowKey(for: key)
         if let kept = await store.kept(for: own), kept.status == .matched { return kept.details }
         if await store.answer(for: own) != nil { return nil }
         var request = TMDBMatch.Request(video: Video(id: context.videoID, name: context.videoName),
@@ -715,16 +715,18 @@ struct WatchNowTVCategoryRail: View {
         }
     }
 
-    /// The details the title's page found: the work the viewer chose for it, else a match kept on this device.
-    /// Display only, so the kept answer is read however old it is (#5456): the expiry in `answer(for:)` is for
-    /// asking again, and the page still re-asks there; a card showing last week's backdrop beats one that lost it.
+    /// The work the viewer chose, or a kept match from the title page, then the hero's own match (#8995).
+    /// Display only, so matched details remain usable however old they are (#5456); a history card may reuse
+    /// the hero's backdrop but must not trigger a new matching request itself.
     nonisolated static func knownDetails(_ context: PlaybackHistoryContext) async -> TMDBMatch.Details? {
         guard TMDBMatch.enabled else { return nil }
         let key = TMDBMatchStore.key(source: context.sourceKey, video: context.videoID)
-        switch await TMDBMatchStore.shared.choice(for: key) {
+        let known = await TMDBMatchStore.shared.watchNowMatch(
+            for: key, allowsHeroFallback: !TMDBMatch.skipsSource(key: context.sourceKey, api: ""))
+        switch known.choice {
         case .some(.none): return nil
         case .some(.work(let type, let id, let season)): return try? await TMDBMatch.details(type, id: id, season: season)
-        case nil: return await TMDBMatchStore.shared.kept(for: key)?.details
+        case nil: return known.details
         }
     }
 }
