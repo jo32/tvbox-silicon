@@ -4899,3 +4899,5 @@
 "Leave the name empty to show the server's address again." = "Leave the name empty to show the server's address again.";
 "Pause When Locked" = "Pause When Locked";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";
+"Preferred Cloud Line" = "Preferred Cloud Line";
+"On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play." = "On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play.";

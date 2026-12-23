@@ -4897,3 +4897,5 @@
 "Leave the name empty to show the server's address again." = "名稱留空則重新顯示伺服器位址。";
 "Pause When Locked" = "鎖定時暫停";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打開「鎖定時暫停」後，鎖定裝置會暫停影片，即使打開了「背景播放聲音」或「子母畫面」也一樣。裝置需要設定密碼，暫停可能在螢幕變黑後幾秒才生效。";
+"Preferred Cloud Line" = "首選網盤線路";
+"On a new video, prefer a visible line labeled with this drive. Keep the last watched line and season choices. A line that may need signing in waits for Play." = "開啟新影片時，優先選擇標記為此網盤的可見線路。保留上次觀看的線路及季選擇。可能需要登入的線路會等待手動播放。";
