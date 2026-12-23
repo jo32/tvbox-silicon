@@ -150,7 +150,7 @@ struct MobilePlayerView: View {
         Task {
             let reached = await CastController.shared.stop()
             playingOn = nil
-            if let reached, reached > 0, !session.isLive { await session.seekPlaybackAndWait(to: reached) }
+            if let reached, reached > 0, !session.isBroadcast { await session.seekPlaybackAndWait(to: reached) }
             if session.paused { session.togglePlayback() }
         }
     }
@@ -678,7 +678,7 @@ struct MobilePlayerView: View {
     }
 
     private var nowPlayingState: NowPlayingState {
-        NowPlayingState(title: channel.name, paused: session.paused, live: session.isLive, timeline: session.hasTimeline,
+        NowPlayingState(title: channel.name, paused: session.paused, live: session.isBroadcast, timeline: session.hasTimeline,
                         duration: clock.duration, speed: speed, boost: session.boost)
     }
 
@@ -1301,7 +1301,7 @@ struct MobilePlayerView: View {
     private var showsTransport: Bool { playingOn == nil && !session.loading && session.error == nil }
     /// At the top of a watch page: smaller controls, and the page has the title.
     private var inline: Bool { layout == .inline }
-    private var seekable: Bool { session.hasTimeline && !session.isLive }
+    private var seekable: Bool { session.hasTimeline && !session.isBroadcast }
 
     private var controls: some View {
         ZStack {
@@ -1538,7 +1538,7 @@ struct MobilePlayerView: View {
         state.live = session.isLive
         // While loading with no timeline yet the step buttons already work, so full screen is reachable (#2678).
         if showsTransport || (playingOn == nil && session.loading && !session.hasTimeline) {
-            state.bottom = session.isLive ? .live : session.hasTimeline ? .timeline : session.replayProgressDuration.map { .replay($0) } ?? .connecting
+            state.bottom = session.isBroadcast ? .live : session.hasTimeline ? .timeline : session.replayProgressDuration.map { .replay($0) } ?? .connecting
         }
         if state.bottom == .timeline {
             state.seek = SeekBarView.State(visible: state.visible, playing: !session.paused, marks: session.chapters.map(\.start), skipMarks: skipMarks,
@@ -1561,7 +1561,7 @@ struct MobilePlayerView: View {
             }
         }
         // The speed keeps its place while the next episode loads, too (#5364). A replay never offers it.
-        if !session.isLive && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil)) {
+        if !session.isBroadcast && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil)) {
             // A kept boost is the speed playing, so the button says that (#4622).
             state.speed = .init(chosen: speed, playing: session.boost ?? PlaybackSpeed.playable(speed, limit: session.speedLimit), boosted: session.boost != nil, limit: session.speedLimit)
         }
@@ -1769,7 +1769,7 @@ struct MobilePlayerView: View {
         let backToLive = !inline && PlayerBackToLiveButton<EmptyView>.offered(for: channel, in: store)
         // The speed keeps its place while the next episode loads, too: without it the capsule shrank for
         // the load and grew back when the timeline arrived (#5364). A replay never offers it.
-        let speeds = !session.isLive && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
+        let speeds = !session.isBroadcast && (session.hasTimeline || (session.loading && session.replayProgressDuration == nil))
         let danmaku = !inline && showsDanmakuButton
         let subtitles = !inline && showsSubtitlesButton
         let lists = next != nil || episodes || channels || guide || backToLive
@@ -1868,7 +1868,7 @@ struct MobilePlayerView: View {
 
     /// An iPhone held upright: the buttons have a row of their own under the seek bar, which leaves the time too little
     /// room beside it. A live channel has no seek bar, so its LIVE badge keeps them company.
-    private var buttonsOwnRow: Bool { upright && !inline && !session.isLive }
+    private var buttonsOwnRow: Bool { upright && !inline && !session.isBroadcast }
 
     /// Turns the picture even with Portrait Orientation Lock on, the way the system's own rotation can't. Only on a
     /// phone-sized screen: iPhone Duo's inner display (regular both ways) ignores orientations.
@@ -1949,7 +1949,7 @@ struct MobilePlayerView: View {
     }
 
     @ViewBuilder private var bottomRow: some View {
-        if session.isLive {
+        if session.isBroadcast {
             HStack {
                 Text(L10n.text("LIVE")).font(.caption.weight(.bold))
                     .padding(.horizontal, 10).padding(.vertical, 5)
@@ -3496,7 +3496,10 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         }
     }
     nonisolated func pictureInPictureControllerWillStopPictureInPicture(_ controller: AVPictureInPictureController) {
-        Task { @MainActor [weak self] in self?.state.willStop() }
+        Task { @MainActor [weak self] in
+            self?.state.willStop()
+            self?.feed?.willStop()
+        }
     }
     nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
         Task { @MainActor [weak self] in
@@ -4105,7 +4108,7 @@ struct BufferedTrack: Shape {
     func update(title: String?, session: PlaybackSession) {
         guard !targets.isEmpty, owner === session else { return }
         if let title { self.title = title }
-        let player = session.player, seekable = session.hasTimeline && !session.isLive
+        let player = session.player, seekable = session.hasTimeline && !session.isBroadcast
         let commands = MPRemoteCommandCenter.shared()
         for command in [commands.skipForwardCommand, commands.skipBackwardCommand, commands.changePlaybackPositionCommand] {
             command.isEnabled = seekable
@@ -4119,7 +4122,7 @@ struct BufferedTrack: Shape {
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: self.title,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
-            MPNowPlayingInfoPropertyIsLiveStream: session.isLive,
+            MPNowPlayingInfoPropertyIsLiveStream: session.isBroadcast,
             MPNowPlayingInfoPropertyPlaybackRate: session.paused ? 0.0 : Double(session.boost ?? rate),
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(rate),
         ]

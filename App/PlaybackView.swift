@@ -633,6 +633,10 @@ import CoreAudio
     private(set) var isLive = false
     /// The ready item has a positive, finite duration for the seek controls.
     private(set) var hasTimeline = false
+    /// Live, with no end to seek to. A live playlist can also list plain files and finished recordings: AVPlayer gives
+    /// those a length, which a broadcast never has, so they get the seek bar, skips and speeds of any video (#8898).
+    /// mpv reports a length for some broadcasts, so its word isn't taken.
+    var isBroadcast: Bool { isLive && (mpv != nil || !hasTimeline) }
     /// The programme's scheduled duration, shown as progress while its media duration is unavailable.
     private(set) var replayProgressDuration: Double?
     private(set) var canSeekReplay = false

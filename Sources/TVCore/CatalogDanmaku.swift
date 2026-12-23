@@ -130,8 +130,17 @@ private final class DanmakuXMLReader: NSObject, XMLParserDelegate {
         guard name == "d", let p = attributes else { return }
         attributes = nil
         let fields = p.split(separator: ",", omittingEmptySubsequences: false)
-        if fields.count >= 4, let time = Double(fields[0]), let mode = Int(fields[1]), let color = UInt32(fields[3]),
+        if let time = fields.first.flatMap({ Double($0) }), fields.count >= 3, let mode = Int(fields[1]), let color = Self.color(fields),
            let comment = CatalogDanmakuComment(time: time, mode: mode, color: color, text: text) { comments.append(comment) }
+    }
+    /// Bilibili's own lines are time,mode,size,color and four more. Some CatPawOpen bundles write their danmu_api's JSON
+    /// fields into the XML as they are, time,mode,color,[source]: with the source read as the color, every comment was
+    /// dropped (#8803). A line that short whose third field is no text size has its color there.
+    private static func color(_ fields: [Substring]) -> UInt32? {
+        if fields.count > 4 { return UInt32(fields[3]) }
+        guard let third = UInt32(fields[2]) else { return nil }
+        if fields.count == 4, third <= 100, let color = UInt32(fields[3]) { return color }
+        return third
     }
 }
 
