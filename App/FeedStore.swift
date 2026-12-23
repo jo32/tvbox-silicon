@@ -247,6 +247,20 @@ import TVCore
             ImportedFiles.remove(address.absoluteString)
         }
     }
+
+    /// Several feeds at once — every feed, or one OPML folder's: an OPML link can import
+    /// thousands, and removing them one by one was the only way out (#8364). The library
+    /// removes the set with one save and one change notice.
+    func remove(_ feeds: [FeedSubscription]) {
+        let addresses = Set(feeds.map(\.address))
+        guard !addresses.isEmpty else { return }
+        articles.removeAll { addresses.contains($0.feed) }
+        self.feeds.removeAll { addresses.contains($0.address) }
+        Task.detached(priority: .userInitiated) {
+            FeedLibrary.shared.remove(addresses)
+            for address in addresses { ImportedFiles.remove(address.absoluteString) }
+        }
+    }
 }
 
 /// A search on the RSS page: the saved articles that match, then what the feeds' scripts find, page by page.

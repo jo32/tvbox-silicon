@@ -368,7 +368,7 @@ struct HomeView: View {
 
     private var favorites: some View {
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
-            SectionHeader(title: L10n.text("Favorites")) { openSection(.favorites) }
+            SectionHeader(title: store.homeFavoritesTitle) { openSection(.favorites) }
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
                     ForEach(Array(store.homeFavorites.prefix(12))) { item in

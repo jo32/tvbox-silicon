@@ -193,7 +193,7 @@ struct WatchNowPhonePage: View {
             .contextMenu { jumpMenu(in: section, jump: jump) }
         case .favorites:
             if !store.homeFavorites.isEmpty {
-                WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
+                WatchNowPhoneShelf(title: store.homeFavoritesTitle, action: { openSection(.favorites) }) {
                     ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
@@ -265,6 +265,9 @@ private struct WatchNowPhoneBackdrop: View {
                                  trailer: nil, playsTrailer: false, heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover; the wide one (sideways, the Mac) as before.
                                  fitsWidth: height > width)
+                    // Faded as one picture here too: a tap on a dot let the colour through the cover's foot, a hard edge
+                    // across the page until the fade ended (#8771).
+                    .compositingGroup()
                     .id(state.selected).transition(.opacity)
             }
         }
@@ -644,7 +647,7 @@ struct WatchNowPhoneCategoryRail: View {
     let client: CatalogClient
     let seeAll: Route
     private var isIndex: Bool { (client.site.raw["indexs"]?.int ?? 0) == 1 }
-    private var key: String { WatchNowRows.key(category: category, client: client) }
+    private var key: String { WatchNowRows.key(category: category, client: client, profile: store.profile.id) }
 
     var body: some View {
         let row = store.watchNowLayout.categoryRows.rows[key]

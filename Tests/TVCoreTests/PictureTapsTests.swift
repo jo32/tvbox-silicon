@@ -210,3 +210,30 @@ import Testing
     // Every choice round-trips unnormalized.
     for choice in PlayerControlsHideDelay.choices { #expect(PlayerControlsHideDelay.normalized(choice) == choice) }
 }
+
+@Test func slidingUpGoesToTheNextEpisodeAndDownToTheOneBefore() {
+    // Far enough, at any speed; the smallest player asks for 60 points.
+    #expect(PictureSlide.goesBack(moved: -130, velocity: 0, height: 800) == false)
+    #expect(PictureSlide.goesBack(moved: 130, velocity: 0, height: 800) == true)
+    #expect(PictureSlide.goesBack(moved: -100, velocity: -100, height: 800) == nil)
+    #expect(PictureSlide.goesBack(moved: -50, velocity: 0, height: 210) == nil)
+    #expect(PictureSlide.goesBack(moved: -60, velocity: 0, height: 210) == false)
+    // A flick may be short; one flicked back goes nowhere.
+    #expect(PictureSlide.goesBack(moved: -40, velocity: -900, height: 800) == false)
+    #expect(PictureSlide.goesBack(moved: -10, velocity: -900, height: 800) == nil)
+    #expect(PictureSlide.goesBack(moved: -300, velocity: 700, height: 800) == nil)
+    #expect(PictureSlide.goesBack(moved: .nan, velocity: 0, height: 800) == nil)
+}
+
+@Test func theSlideSettingKeepsWhatWasChosenBefore() {
+    #expect(PictureSlide(levels: true, episodes: false) == .levels)
+    #expect(PictureSlide(levels: false, episodes: false) == .off)
+    for slide in PictureSlide.allCases { #expect(PictureSlide(levels: slide.setsLevels, episodes: slide.switchesEpisodes) == slide) }
+}
+
+@Test func skipSettingsEntryOnlyShowsForEnabledEligibleNonLiveVideos() {
+    #expect(PlayerButtons.offersSkipSettings(enabled: true, canSkip: true, isLive: false))
+    #expect(!PlayerButtons.offersSkipSettings(enabled: false, canSkip: true, isLive: false))
+    #expect(!PlayerButtons.offersSkipSettings(enabled: true, canSkip: false, isLive: false))
+    #expect(!PlayerButtons.offersSkipSettings(enabled: true, canSkip: true, isLive: true))
+}

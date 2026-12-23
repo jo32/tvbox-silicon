@@ -458,6 +458,7 @@
 "Use Another URL" = "使用其他地址";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "来源返回了网页而不是数据，可能已失效或拦截了应用访问。";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "订阅的插件包中没有 %@，请联系订阅维护者或换一个源。";
+"The plugin download isn't a plugin package. Its host may be offline." = "下载到的文件不是插件包，插件所在的服务器可能已失效。";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "插件下载得到的是网页而不是插件，插件所在的服务器可能已失效。";
 "Software Update" = "软件更新";
 "Check for Updates…" = "检查更新…";
@@ -541,6 +542,7 @@
 "This link didn't return a video." = "此链接未返回视频。";
 "The server stopped allowing caching to resume. Retry to start again." = "服务器不再支持断点续传。请重试以重新缓存。";
 "The server closed the connection early." = "服务器提前断开了连接。";
+"Not enough storage: %@ is free." = "存储空间不足：当前可用 %@。";
 "Not enough storage: this needs %@ more, and %@ is free." = "存储空间不足：还需要 %@，当前可用 %@。";
 "Offline Cache" = "离线缓存";
 "Delete Cached Items After" = "自动删除早于此时长的缓存";
@@ -676,6 +678,9 @@
 "Hidden Sources" = "已隐藏的源";
 "Hidden" = "已隐藏";
 "Hide or Show Sources" = "隐藏或显示源";
+"Hide or Show Sections" = "隐藏或显示栏目";
+"Switch sections off to keep them out of the tab bar and More." = "关闭栏目，使其不出现在标签栏和“更多”里。";
+"Choose the sections the tab bar and More show. Settings always stays." = "选择标签栏和“更多”里显示哪些栏目。设置始终保留。";
 "Appearance & Tab Bar" = "外观与标签栏";
 "%lld hidden" = "已隐藏 %lld 个";
 "Choose many sources at once, or a whole subscription." = "一次选择多个源，或整个订阅。";
@@ -937,6 +942,7 @@
 "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead. High and Standard ask every channel for 320 or 128 kbps lossy audio, which uses far less data." = "“无损优先”在没有渠道提供无损音频时，会播放最好的有损版本并加以标注；“仅无损”则停止播放。“高”和“标准”会让所有渠道提供 320 或 128 kbps 的有损音频，流量小得多。";
 "QQ Music" = "QQ 音乐";
 "NetEase Cloud Music" = "网易云音乐";
+"This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac." = "这台 Mac 的声音输出出了问题。请在“系统设置 › 声音”里换一个输出设备，或重新启动 Mac。";
 "Playback stopped, and no other channel could continue it." = "播放中断，其他渠道也无法继续播放。";
 "The other channel has a different version. Choose a channel to continue." = "其他渠道是另一个版本，请选择渠道继续。";
 "Live" = "现场";
@@ -1855,6 +1861,11 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "滑动或按方向键移动字幕，放好后按确认键。";
 "Gestures" = "手势";
 "Brightness and Volume" = "亮度和音量";
+"Slide Up or Down" = "上下滑动";
+"Switch Episodes" = "切换剧集";
+"With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume." = "选择“切换剧集”后，上滑播放下一集或下一个直播频道，下滑播放上一个；电影仍调节亮度和音量。";
+"This is the first episode" = "已经是第一集";
+"This is the last episode" = "已经是最后一集";
 "Video Page" = "视频详情页";
 "Play Series Automatically" = "剧集自动播放";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "开启“剧集自动播放”后，多集视频也在打开详情页时立即开始播放，从上次停下的那一集或第一集开始。";
@@ -2468,6 +2479,8 @@
 "%d Hours" = "%d 小时";
 "End of Song" = "播完这首歌";
 "End of Episode" = "播完这一集";
+"After %d Songs" = "播完 %d 首歌后";
+"After %d Episodes" = "播完 %d 集后";
 "Turn Off Sleep Timer" = "关闭定时";
 "Until %@" = "%@ 停止播放";
 "Hide or Show Live TV" = "隐藏或显示直播";
@@ -2621,7 +2634,9 @@
 "Cover Turn" = "覆盖翻页";
 "Tap to Turn Pages" = "点击翻页";
 "Tap Turn Direction" = "点击翻页方向";
+"Press and Hold to Read Aloud" = "长按开始朗读";
 "Left-Handed" = "左手";
+"Both Sides Next" = "两侧下一页";
 "Background Image" = "背景图片";
 "Custom Font" = "自定字体";
 "Choose Font…" = "选择字体…";
@@ -3239,6 +3254,11 @@
 "Trending Searches" = "热门搜索";
 "By Title" = "按影片";
 "By Source" = "按来源";
+"Remove %lld from Favorites?" = "要取消收藏这 %lld 项吗？";
+"Remove (%lld)" = "移除（%lld）";
+"Documentaries" = "纪录片";
+"Short Dramas" = "短剧";
+"By Type" = "按类型";
 "Exact Titles" = "精确匹配";
 "Fuzzy Match" = "模糊匹配";
 "No Exact Matches" = "没有精确匹配";
@@ -3665,6 +3685,8 @@
 "%@ didn't answer. Try again later." = "%@没有响应，请稍后再试。";
 "Signing in to %@ isn't available on this device yet." = "此设备暂不支持登录%@。";
 "Play Last Channel" = "播放上次的频道";
+"With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls." = "开启“按确认键打开频道列表”后，看直播时按下确认键，画面左侧会显示频道列表。轻触遥控器可显示播放控件。";
+"Select Opens the Channel List" = "按确认键打开频道列表";
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "开启“播放上次的频道”后，打开直播时会直接播放你上次看的频道（来自同一个直播列表）。";
 "No other source has this title." = "没有其他来源有这部作品。";
 "This source doesn't have this episode yet." = "这个来源还没有这一集。";
@@ -3802,6 +3824,8 @@
 "Liquid Glass" = "液态玻璃";
 "Controls Style" = "控件样式";
 "Classic draws the player's buttons without Liquid Glass." = "“经典”会去掉播放器按钮的液态玻璃效果。";
+"New Player Controls (Beta)" = "新播放器控件（测试版）";
+"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "抢先试用新的播放器控件。如果播放时 App 闪退，请关闭此开关并发送反馈。";
 "How Now Playing looks. It's also in the song's More menu." = "“正在播放”的外观。也可以在歌曲的“更多”菜单里切换。";
 "Studio (Player Style)" = "录音室";
 "Your free tries are used up." = "免费试用次数已用完。";
@@ -4209,6 +4233,10 @@
 "Articles from your feeds appear here after they refresh." = "订阅刷新后，文章会出现在这里。";
 "Mark All as Read" = "全部标为已读";
 "Remove Feed" = "移除订阅";
+"Remove All Feeds (%d)" = "移除全部订阅（%d）";
+"Remove “%@” Feeds (%d)" = "移除“%@”的订阅（%d）";
+"Remove %d feeds?" = "移除 %d 个订阅？";
+"Their saved articles and read state are removed too." = "这些订阅已保存的文章和已读状态也会一并移除。";
 "Its saved articles and read state are removed too." = "其已保存的文章和已读状态也会一并移除。";
 "Open Original Article" = "打开原文";
 "Original Article" = "原文";
@@ -4861,5 +4889,13 @@
 "Use This File" = "使用此文件";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 条会显示处理进度，较早的打开后再查看。";
+"Cover Shape" = "封面形状";
+"Landscape Covers" = "横版";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "选「横版」时，片源列表里的封面都横着显示，适合封面是视频截图的片源。「自动」按片源的设置或最先加载的几张封面决定。";
+"Rename Server" = "重命名服务器";
+"Copy Address" = "拷贝地址";
+"Leave the name empty to show the server's address again." = "名称留空则重新显示服务器地址。";
+"Pause When Locked" = "锁屏时暂停";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打开“锁屏时暂停”后，锁定设备会暂停视频，即使打开了“后台播放声音”或“画中画”也一样。设备需要设置密码，暂停可能在屏幕变黑后几秒才生效。";
 "Return to Video Page at End" = "播完返回视频详情页";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "开启「播完返回视频详情页」后，最后一集或电影播完时，播放器会关闭，回到你打开它的页面，和 Apple TV 一样。需要在播放器里开启「自动播放下一集」；关闭时播放器停在原处。";

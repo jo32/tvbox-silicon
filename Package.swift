@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "TVCore", targets: ["TVCore"]), .library(name: "WidgetData", targets: ["WidgetData"]), .executable(name: "TVBoxProbe", targets: ["TVBoxProbe"])],
     // Read Aloud's GPU voice (KokoroMLX).
     dependencies: [.package(url: "https://github.com/ml-explore/mlx-swift.git", exact: "0.33.0")],
-    targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["DexRuntime", "QuickJS", "TVMedia", "TVMPV", "SMBClient", "CArchive", "WidgetData",
+    targets: [.executableTarget(name: "TVBoxProbe", dependencies: ["TVCore"]), .target(name: "TVCore", dependencies: ["DexRuntime", "QuickJS", "TVMedia", "TVMPV", "SMBClient", "CArchive", "WidgetData", "CrashSignal",
                                                  // Read Aloud's Kokoro voice; Apple TV has no ONNX Runtime (Sources/TVCore/KokoroVoice.swift).
                                                  .target(name: "SherpaOnnx", condition: .when(platforms: [.iOS, .macOS])),
                                                  .target(name: "KokoroMLX", condition: .when(platforms: [.iOS, .macOS]))], resources: [.process("Resources"), .copy("ScriptAssets")]),
@@ -33,6 +33,8 @@ let package = Package(
                 exclude: ["LICENSE.mlx-audio-swift", "UPSTREAM.md"]),
         .target(name: "TVMPV", dependencies: ["MPV", "FFmpeg", "LibASS"], publicHeadersPath: "include", linkerSettings: [.linkedLibrary("z"), .linkedLibrary("iconv"), .linkedLibrary("c++"), .linkedFramework("AVFoundation"), .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo"), .linkedFramework("VideoToolbox"), .linkedFramework("AudioToolbox"), .linkedFramework("CoreImage"), .linkedFramework("CoreText"), .linkedFramework("Metal"), .linkedFramework("QuartzCore"), .linkedFramework("CoreFoundation"), .linkedFramework("Foundation"), .linkedFramework("UIKit", .when(platforms: [.iOS, .tvOS])), .linkedFramework("AppKit", .when(platforms: [.macOS])), .linkedFramework("CoreAudio", .when(platforms: [.macOS])), .linkedFramework("AudioUnit", .when(platforms: [.macOS]))]),
         .target(name: "TVMedia", dependencies: ["FFmpeg", "LibASS"], publicHeadersPath: "include", cSettings: [.define("NDEBUG")], linkerSettings: [.linkedLibrary("z"), .linkedLibrary("iconv"), .linkedLibrary("c++"), .linkedLibrary("hvf"), .linkedFramework("CoreText"), .linkedFramework("AudioToolbox"), .linkedFramework("VideoToolbox"), .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo"), .linkedFramework("CoreFoundation"), .linkedFramework("Foundation"), .linkedFramework("Metal")]),
+        // Where a crash was, on Apple TV, which has no MetricKit (Sources/TVCore/CrashReports.swift).
+        .target(name: "CrashSignal", path: "Sources/CrashSignal"),
         // What the widgets show (Docs/widgets.md): the only module the widget extension links, so it stays tiny.
         .target(name: "WidgetData"),
         .testTarget(name: "TVCoreTests", dependencies: ["TVCore", "WidgetData"], resources: [.copy("Fixtures")])]

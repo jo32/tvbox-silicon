@@ -509,6 +509,15 @@ enum QALaunch {
         if page == "player-stall", let url = URL(string: "http://127.0.0.1:8776/stall.m3u8") {
             store.playing = Channel(name: "卡住的直播", url: url)
         }
+        // `-qaPage player-live:<qa-server address>` plays the fifth of 30 live channels in three groups, for the channel list.
+        if let page, page.hasPrefix("player-live:") {
+            let channels = (1...30).compactMap { number in
+                URL(string: page.dropFirst(12) + "/live/\(number)/index.m3u8").map {
+                    Channel(name: "Channel \(number)", group: ["News", "Films", "Sports"][(number - 1) / 10], url: $0)
+                }
+            }
+            if channels.count == 30 { store.watch(channels[4], in: LiveLineup(title: "QA Live", channels: channels)) }
+        }
     }
 
     /// `alist` is the first server in Cloud Files, `plex` and `emby` the first of that kind; anything else (`quark`, `uc`, ...), a drive's key.
@@ -1090,16 +1099,13 @@ private struct QADanmakuSettings: View {
     }
 }
 
-/// `-qaPage danmaku-panel`: the same view at the size of the TV player's Find Danmaku tab (full width, 480 pt high),
-/// where the focused row's plate was cut off at its sides (12-03).
+/// `-qaPage danmaku-panel`: the same view where the TV player's Find Danmaku tab has it, at the foot of the screen.
 private struct QADanmakuPanel: View {
     @State private var model = CatalogDanmakuModel()
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            CatalogDanmakuSettingsView(model: model, channelName: "仙逆 · 第01集").frame(height: 480)
-                // The info panel gives its tabs no screen margins.
-                .ignoresSafeArea(edges: .horizontal)
+            CatalogDanmakuSettingsView(model: model, channelName: "仙逆 · 第01集")
         }
         .background(Color.black.ignoresSafeArea())
     }

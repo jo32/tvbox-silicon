@@ -107,6 +107,69 @@ import Testing
     #expect((plain["headers"] as? [String: Any])?["Referer"] as? String == "https://example.com/")
 }
 
+/// An `onLoadFailed` retry answers a whole new config, and it must come back whole — the same
+/// description `imageConfig` gives. Only its address and headers used to return, so the retry
+/// loaded as a plain GET and its onResponse/modifyImage never ran: an encrypted cover whose
+/// first address answered 403 stayed blank after retrying elsewhere.
+@Test func mangaImageRetryConfigComesBackWhole() async throws {
+    let key = "imageretrytest"
+    let code = """
+    class ImageRetryTest extends ComicSource {
+        name = "Image Retry Test"
+        key = "\(key)"
+        version = "1.0.0"
+        minAppVersion = "1.0.0"
+        url = ""
+        comic = {
+            onImageLoad: (url) => {
+                if (url.includes('gone')) return { onLoadFailed: async () => null }
+                return { onLoadFailed: async () => ({
+                    url: 'https://example.com/mirror.jpg',
+                    method: 'POST',
+                    data: { a: 1 },
+                    headers: { Referer: 'https://example.com/', 'X-Number': 2, 'X-Null': null },
+                    onResponse: async (bytes) => bytes,
+                    modifyImage: 'let modifyImage = (image) => image'
+                }) }
+            }
+        }
+    }
+    """
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("manga-test-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let session = try await MangaRuntime.start(key: key, code: code, revision: "", profile: folder)
+    defer { session.script.close() }
+    func ask(_ script: String) async throws -> [String: Any] {
+        let answer = await session.script.evaluate(script, within: 10)
+        return try #require(answer["value"]?.string.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] })
+    }
+    let first = try #require(try await ask("__venera.imageConfig('image', 'https://example.com/cover.jpg', '1', '1').then(JSON.stringify)")["value"] as? [String: Any])
+    #expect(first["onLoadFailed"] as? Bool == true)
+    #expect(first["onResponse"] as? Bool == false, "the failed config carries no decryption")
+    let id = try #require((first["id"] as? NSNumber)?.intValue)
+    let retry = try #require(try await ask("__venera.onLoadFailed(\(id)).then(JSON.stringify)")["value"] as? [String: Any])
+    #expect((retry["id"] as? NSNumber)?.intValue == id, "the retry config lives under the same id")
+    #expect(retry["url"] as? String == "https://example.com/mirror.jpg")
+    #expect(retry["method"] as? String == "POST", "the retry is not fetched as a plain GET")
+    #expect(retry["body"] as? String == Data(#"{"a":1}"#.utf8).base64EncodedString(), "the retry body is not dropped")
+    let headers = try #require(retry["headers"] as? [String: Any])
+    #expect(headers["Referer"] as? String == "https://example.com/")
+    #expect(headers["X-Number"] as? String == "2", "header values are stringified, as imageConfig does")
+    #expect(headers["X-Null"] == nil, "null headers are dropped, as imageConfig does")
+    #expect(retry["onResponse"] as? Bool == true, "the retry's decryption must run on its bytes")
+    #expect(retry["modifyImage"] as? Bool == true, "the retry's unscrambling must run")
+    #expect(retry["onLoadFailed"] as? Bool == false)
+    // And the callback behind the flag is the retry's, reachable under the same id.
+    let plain = Data("cover".utf8).base64EncodedString()
+    let answered = try await ask("__venera.onResponse(\(id), '\(plain)').then(JSON.stringify)")
+    #expect(answered["value"] as? String == plain)
+    // A retry that answers nothing stays nothing, not an empty config to fetch.
+    let gone = try #require(try await ask("__venera.imageConfig('image', 'https://example.com/gone.jpg', '1', '1').then(JSON.stringify)")["value"] as? [String: Any])
+    let goneID = try #require((gone["id"] as? NSNumber)?.intValue)
+    let none = try await ask("__venera.onLoadFailed(\(goneID)).then(JSON.stringify)")
+    #expect(none["value"] is NSNull, "\(none)")
+}
+
 /// One Global Search over ~150 comic sources kept ~150 script runtimes open for the life of the app, each a QuickJS heap
 /// on a thread with a 16 MB stack, and an iPad ran out of address space (#8116). Idle runtimes past the limit close,
 /// least recently used first; one a call is using never does.

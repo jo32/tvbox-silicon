@@ -187,8 +187,9 @@ public enum LocalFolders {
     static func list(_ folder: LocalFolder, path: String) async throws -> [CloudFile] {
         let root = try url(of: folder)
         return try await Task.detached {
-            if folder.isFile {
-                let values = try root.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let values = try root.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
+            // Before build 101 a picked file could be kept as a folder, which then never opened ("Not a directory").
+            if folder.isFile || values.isDirectory == false {
                 return [CloudFile(id: "/" + root.lastPathComponent, name: root.lastPathComponent, isFolder: false,
                                   size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate)]
             }
@@ -231,7 +232,8 @@ public enum LocalFolders {
 
     private static func file(_ folder: LocalFolder, path: String) async throws -> URL {
         let root = try url(of: folder)
-        let url = folder.isFile ? root : place(path, in: root)
+        let isFile = folder.isFile || (try? root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == false
+        let url = isFile ? root : place(path, in: root)
         try await download(url)
         guard FileManager.default.fileExists(atPath: url.path) else { throw TVError.unsupported(L10n.text("This file no longer exists.")) }
         return url

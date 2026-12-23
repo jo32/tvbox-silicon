@@ -187,6 +187,13 @@ extension FavoriteItem {
     /// The viewer's own folders of favorites (#1540, #1884), kept apart from `items` for the same reason.
     public internal(set) var folders: [FavoriteFolder] = []
     static let foldersKey = "favoriteFolders"
+    /// What kind of title each favorite is, by its `watchScope` (`FavoriteType`), kept apart from `items` for the same
+    /// reason. Learned on this device as titles open, so not synced.
+    public internal(set) var types: [String: FavoriteType] = [:]
+    static let typesKey = "favoriteTypes"
+    /// The folder Watch Now's Favorites row shows (#8396), by id; nil shows every favorite.
+    public internal(set) var homeFolderID: String?
+    static let homeFolderKey = "favoriteHomeFolder"
     /// Called after the viewer pins or unpins a favorite, and after a folder changes, for their own iCloud keys.
     @ObservationIgnored public var onPinsChange: (@MainActor () -> Void)?
     @ObservationIgnored public var onFoldersChange: (@MainActor () -> Void)?
@@ -242,6 +249,8 @@ extension FavoriteItem {
         if let data = Storage.data(defaults, Self.foldersKey), let saved = try? JSONDecoder().decode([FavoriteFolder].self, from: data) {
             folders = saved
         }
+        types = (defaults.dictionary(forKey: Self.typesKey) as? [String: String] ?? [:]).compactMapValues(FavoriteType.init(rawValue:))
+        homeFolderID = defaults.string(forKey: Self.homeFolderKey)
         // An Apple TV build before `Storage` saved JSON: it moves to the compressed keys once, on this first save.
         var migrated = compresses && Storage.hasJSON(defaults, [Self.storageKey, Self.ownKey, Self.widenedKey,
                                                                 Self.collectionsKey, Self.collectionOrderKey, Self.artistsKey])
@@ -314,8 +323,20 @@ extension FavoriteItem {
         else { items.insert(item, at: 0); removed = false }
         persist()
         notifyChange()
-        if let removedKey { forgetShelves(removedKey) }
+        if let removedKey { forgetShelves([removedKey]) }
         if case .music(let track) = item { Self.musicToggled?(track, !removed) }
+    }
+
+    /// Removes several favorites at once (#8922), saved and synced as one change.
+    public func remove(_ gone: [FavoriteItem]) {
+        let keys = Set(gone.map(\.key))
+        let removed = items.filter { keys.contains($0.key) }
+        guard !removed.isEmpty else { return }
+        items.removeAll { keys.contains($0.key) }
+        persist()
+        notifyChange()
+        forgetShelves(keys)
+        for case .music(let track) in removed { Self.musicToggled?(track, false) }
     }
 
     /// Drops live channels saved from removed subscriptions. `sourceID` covers favorites saved by current builds;
@@ -399,9 +420,14 @@ extension FavoriteItem {
         }
         guard changed else { return }
         let moved = Dictionary(zip(items, next).compactMap { $0.key != $1.key ? ($0.key, $1.key) : nil }, uniquingKeysWith: { first, _ in first })
+        let movedScopes = Dictionary(zip(items, next).compactMap { old, new -> (String, String)? in
+            guard let from = old.watchScope, let to = new.watchScope, from != to else { return nil }
+            return (from, to)
+        }, uniquingKeysWith: { first, _ in first })
         var seen = Set<String>()
         items = next.filter { seen.insert($0.key).inserted }
         rekeyShelves(moved)
+        rekeyTypes(movedScopes)
         persist()
         notifyChange()
     }
@@ -466,6 +492,10 @@ extension FavoriteItem {
         let kept = widened.filter { liked.contains($0.key) }
         if kept.count != widened.count { widened = kept; persistWidened() }
     }
+
+    func saveTypes() { defaults.set(types.mapValues(\.rawValue), forKey: Self.typesKey) }
+
+    func saveHomeFolder() { defaults.set(homeFolderID, forKey: Self.homeFolderKey) }
 
     func savePins() { defaults.set(pins, forKey: Self.pinsKey) }
 

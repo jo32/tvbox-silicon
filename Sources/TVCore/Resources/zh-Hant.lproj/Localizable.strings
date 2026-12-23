@@ -458,6 +458,7 @@
 "Use Another URL" = "使用其他網址";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "來源回傳了網頁而不是資料，可能已失效或阻擋了應用程式存取。";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "訂閱的外掛套件中沒有 %@，請聯絡訂閱維護者或換一個來源。";
+"The plugin download isn't a plugin package. Its host may be offline." = "下載到的檔案不是外掛套件，外掛所在的伺服器可能已失效。";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "外掛下載得到的是網頁而不是外掛，外掛所在的伺服器可能已失效。";
 "Software Update" = "軟體更新";
 "Check for Updates…" = "檢查更新…";
@@ -541,6 +542,7 @@
 "This link didn't return a video." = "此連結未傳回影片。";
 "The server stopped allowing caching to resume. Retry to start again." = "伺服器不再支援續傳。請重試以重新快取。";
 "The server closed the connection early." = "伺服器提前中斷了連線。";
+"Not enough storage: %@ is free." = "儲存空間不足：目前可用 %@。";
 "Not enough storage: this needs %@ more, and %@ is free." = "儲存空間不足：還需要 %@，目前可用 %@。";
 "Offline Cache" = "離線快取";
 "Delete Cached Items After" = "自動刪除早於此時長的快取";
@@ -676,6 +678,9 @@
 "Hidden Sources" = "已隱藏的來源";
 "Hidden" = "已隱藏";
 "Hide or Show Sources" = "隱藏或顯示來源";
+"Hide or Show Sections" = "隱藏或顯示欄目";
+"Switch sections off to keep them out of the tab bar and More." = "關閉欄目，使其不出現在標籤列和「更多」裡。";
+"Choose the sections the tab bar and More show. Settings always stays." = "選擇標籤列和「更多」裡顯示哪些欄目。設定始終保留。";
 "Appearance & Tab Bar" = "外觀與標籤列";
 "%lld hidden" = "已隱藏 %lld 個";
 "Choose many sources at once, or a whole subscription." = "一次選擇多個來源，或整個訂閱。";
@@ -937,6 +942,7 @@
 "Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead. High and Standard ask every channel for 320 or 128 kbps lossy audio, which uses far less data." = "「無損優先」在沒有渠道提供無損音訊時，會播放最好的有損版本並加以標示；「僅無損」則停止播放。「高」和「標準」會讓所有渠道提供 320 或 128 kbps 的有損音訊，流量小得多。";
 "QQ Music" = "QQ 音樂";
 "NetEase Cloud Music" = "網易雲音樂";
+"This Mac's sound output isn't working. Choose another output in System Settings › Sound, or restart the Mac." = "這台 Mac 的聲音輸出出了問題。請在「系統設定 › 聲音」裡換一個輸出裝置，或重新啟動 Mac。";
 "Playback stopped, and no other channel could continue it." = "播放中斷，其他渠道也無法繼續播放。";
 "The other channel has a different version. Choose a channel to continue." = "其他渠道是另一個版本，請選擇渠道繼續。";
 "Live" = "現場";
@@ -1852,6 +1858,11 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "滑動或按方向鍵移動字幕，放好後按確認鍵。";
 "Gestures" = "手勢";
 "Brightness and Volume" = "亮度和音量";
+"Slide Up or Down" = "上下滑動";
+"Switch Episodes" = "切換劇集";
+"With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume." = "選擇「切換劇集」後，上滑播放下一集或下一個直播頻道，下滑播放上一個；電影仍調整亮度和音量。";
+"This is the first episode" = "已經是第一集";
+"This is the last episode" = "已經是最後一集";
 "Video Page" = "影片詳情頁";
 "Play Series Automatically" = "劇集自動播放";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "開啟「劇集自動播放」後，多集影片也在打開詳情頁時立即開始播放，從上次停下的那一集或第一集開始。";
@@ -2465,6 +2476,8 @@
 "%d Hours" = "%d 小時";
 "End of Song" = "播完這首歌";
 "End of Episode" = "播完這一集";
+"After %d Songs" = "播完 %d 首歌後";
+"After %d Episodes" = "播完 %d 集後";
 "Turn Off Sleep Timer" = "關閉定時";
 "Until %@" = "%@ 停止播放";
 "Hide or Show Live TV" = "隱藏或顯示直播";
@@ -2618,7 +2631,9 @@
 "Cover Turn" = "覆蓋翻頁";
 "Tap to Turn Pages" = "點按翻頁";
 "Tap Turn Direction" = "點按翻頁方向";
+"Press and Hold to Read Aloud" = "長按開始朗讀";
 "Left-Handed" = "左手";
+"Both Sides Next" = "兩側下一頁";
 "Background Image" = "背景圖片";
 "Custom Font" = "自訂字體";
 "Choose Font…" = "選擇字體…";
@@ -3236,6 +3251,11 @@
 "Trending Searches" = "熱門搜尋";
 "By Title" = "按影片";
 "By Source" = "按來源";
+"Remove %lld from Favorites?" = "要取消收藏這 %lld 項嗎？";
+"Remove (%lld)" = "移除（%lld）";
+"Documentaries" = "紀錄片";
+"Short Dramas" = "短劇";
+"By Type" = "按類型";
 "Exact Titles" = "精確匹配";
 "Fuzzy Match" = "模糊匹配";
 "No Exact Matches" = "沒有精確匹配";
@@ -3665,6 +3685,8 @@
 "%@ didn't answer. Try again later." = "%@沒有回應，請稍後再試。";
 "Signing in to %@ isn't available on this device yet." = "此裝置暫不支援登入%@。";
 "Play Last Channel" = "播放上次的頻道";
+"With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls." = "開啟「按確認鍵打開頻道列表」後，看直播時按下確認鍵，畫面左側會顯示頻道列表。輕觸遙控器可顯示播放控制項。";
+"Select Opens the Channel List" = "按確認鍵打開頻道列表";
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "開啟「播放上次的頻道」後，打開直播時會直接播放你上次看的頻道（來自同一個直播清單）。";
 "No other source has this title." = "沒有其他來源有這部作品。";
 "This source doesn't have this episode yet." = "這個來源還沒有這一集。";
@@ -3802,6 +3824,8 @@
 "Liquid Glass" = "液態玻璃";
 "Controls Style" = "控制項樣式";
 "Classic draws the player's buttons without Liquid Glass." = "「經典」會去掉播放器按鈕的液態玻璃效果。";
+"New Player Controls (Beta)" = "新播放器控制項（測試版）";
+"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "搶先試用新的播放器控制項。如果播放時 App 閃退，請關閉此開關並傳送意見回饋。";
 "How Now Playing looks. It's also in the song's More menu." = "「正在播放」的外觀。也可以在歌曲的「更多」選單裡切換。";
 "Studio (Player Style)" = "錄音室";
 "Your free tries are used up." = "免費試用次數已用完。";
@@ -4209,6 +4233,10 @@
 "Articles from your feeds appear here after they refresh." = "訂閱重新整理後，文章會出現在這裡。";
 "Mark All as Read" = "全部標為已讀";
 "Remove Feed" = "移除訂閱";
+"Remove All Feeds (%d)" = "移除全部訂閱（%d）";
+"Remove “%@” Feeds (%d)" = "移除「%@」的訂閱（%d）";
+"Remove %d feeds?" = "移除 %d 個訂閱？";
+"Their saved articles and read state are removed too." = "這些訂閱已儲存的文章和已讀狀態也會一併移除。";
 "Its saved articles and read state are removed too." = "其已儲存的文章和已讀狀態也會一併移除。";
 "Open Original Article" = "開啟原文";
 "Original Article" = "原文";
@@ -4861,5 +4889,13 @@
 "Use This File" = "使用此檔案";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 則會顯示處理進度，較早的打開後再查看。";
+"Cover Shape" = "封面形狀";
+"Landscape Covers" = "橫版";
+"Landscape shows the covers in a source's lists wide, for sources whose covers are video stills. Automatic follows the source, or the shape of its first covers." = "選「橫版」時，來源列表裡的封面都橫著顯示，適合封面是影片截圖的來源。「自動」依來源的設定或最先載入的幾張封面決定。";
+"Rename Server" = "重新命名伺服器";
+"Copy Address" = "拷貝位址";
+"Leave the name empty to show the server's address again." = "名稱留空則重新顯示伺服器位址。";
+"Pause When Locked" = "鎖定時暫停";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打開「鎖定時暫停」後，鎖定裝置會暫停影片，即使打開了「背景播放聲音」或「子母畫面」也一樣。裝置需要設定密碼，暫停可能在螢幕變黑後幾秒才生效。";
 "Return to Video Page at End" = "播完返回影片詳情頁";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "開啟「播完返回影片詳情頁」後，最後一集或電影播完時，播放器會關閉，回到你開啟它的頁面，和 Apple TV 一樣。需要在播放器裡開啟「自動播放下一集」；關閉時播放器停在原處。";

@@ -56,6 +56,10 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     public var comicHistory: [MangaLibrary.Progress] = []
     /// Danmaku servers asked in order, addresses only: one with a private token in its path is left out.
     public var danmakuServers: [String] = []
+    /// The names given to those servers (#5546), by address; none for a server left out of `danmakuServers`. Nil in a
+    /// backup from before servers could be named, which then leaves this device's names as they are, even on Replace;
+    /// an empty dictionary is a backup made with them cleared, which Replace clears here too.
+    public var danmakuServerNames: [String: String]?
     /// The subtitle sources: the app's own by key with their switch, and added ones with their script, so one added
     /// from a file restores too. Their keys stay in the Keychain and are entered again. Nil in a backup from before
     /// they were kept (#6073), which then leaves this device's sources as they are, even on Replace.
@@ -72,7 +76,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case format, version, created, device, appVersion, profiles, settings, servers, musicSources, musicExtensions, bookLists,
              bookSwitches, comicRepositories, comicSources, livePluginSources, livePlugins, bookShelf, comicFavorites, comicHistory,
-             danmakuServers, subtitleSources, settingsKeys, parts
+             danmakuServers, danmakuServerNames, subtitleSources, settingsKeys, parts
     }
 
     /// Every field may be missing (an older document) and every list item may be unreadable (a newer build's): what can be
@@ -100,6 +104,7 @@ public struct BackupDocument: Codable, Sendable, Equatable {
         comicFavorites = c.lossy(.comicFavorites)
         comicHistory = c.lossy(.comicHistory)
         danmakuServers = c.lossy(.danmakuServers)
+        danmakuServerNames = c.contains(.danmakuServerNames) ? c.lossyMap(.danmakuServerNames) : nil
         subtitleSources = c.contains(.subtitleSources) ? c.lossy(.subtitleSources) : nil
         settingsKeys = c.contains(.settingsKeys) ? c.lossy(.settingsKeys) : nil
         parts = c.contains(.parts) ? c.lossy(.parts) : nil

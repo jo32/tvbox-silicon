@@ -1,4 +1,5 @@
 import Foundation
+import os
 import VideoToolbox
 
 /// Which engine plays a video (`Docs/mpv-player-plan.md`), picked in the player's menu and kept for the next video.
@@ -96,6 +97,22 @@ public enum DolbyVisionFEL {
     public static let key = "player.dolbyVisionFEL"
 
     public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
+
+    /// Whether both layers are to be composed: the setting is on, and this device's decoder kept up with them so far.
+    public static func composes(_ defaults: UserDefaults = .standard) -> Bool { isOn(defaults) && !gaveUp.withLock { $0 } }
+
+    /// Set once the decoder failed picture after picture with both layers (iPhone 12 and 13, #7611, #7621): the video
+    /// flickered to its end. Until the app opens again, such files play as with the setting off.
+    public static func giveUp() { gaveUp.withLock { $0 = true } }
+    private static let gaveUp = OSAllocatedUnfairLock(initialState: false)
+
+    /// Whether a line of AetherEngine's log says so: it counts the pictures its hardware decoder failed on, and writes
+    /// at the first and then every hundredth. A seek or a damaged spot costs a few, not a hundred.
+    public static func decoderFails(_ line: String) -> Bool {
+        guard line.contains("[HardwareVideoDecoder] decode callback error"),
+              let count = line.firstMatch(of: /(\d+) this session/)?.output.1 else { return false }
+        return (Int(count) ?? 0) >= 100
+    }
 
     /// Under the switch in Settings.
     public static var note: String {

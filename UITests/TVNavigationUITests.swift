@@ -83,6 +83,42 @@ final class TVNavigationUITests: XCTestCase {
 
     /// Back still closes a loading episode once the transport bar has taken focus: it shows the episode
     /// buttons, focus moves onto one, and AVKit then kept the press to itself until the picture started.
+    /// Select over a playing live channel opens the channel list on the channel playing (#8742, #6686); moving left goes to
+    /// its group, another group shows its channels, and a pick plays it. Back closes the list and keeps the player, and
+    /// up and down still change channel.
+    func testSelectOpensTheLiveChannelList() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "live", "-qaPage", "player-live:http://127.0.0.1:8776", "-qaIsolatedData", "1",
+                               "-qaSubscription", "http://127.0.0.1:8776/stall-config.json",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        func row(_ number: Int) -> XCUIElement { app.buttons["live.list.Channel \(number)"] }
+        // The clicks are offered once the picture shows and AVKit's bar has gone.
+        sleep(20)
+        remote.press(.select)
+        XCTAssertTrue(row(5).waitForExistence(timeout: 8), "Select did not open the channel list")
+        sleep(1)
+        XCTAssertTrue(row(5).hasFocus, "The list did not open on the channel playing")
+        remote.press(.menu); sleep(2)
+        XCTAssertFalse(row(5).exists, "Back did not close the list")
+        remote.press(.down); sleep(8)
+        remote.press(.select)
+        XCTAssertTrue(row(6).waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(row(6).hasFocus, "Down did not change the channel")
+        remote.press(.left); sleep(1)
+        XCTAssertTrue(app.buttons["News"].hasFocus, "Left did not go to the channel's group")
+        remote.press(.down); sleep(1)
+        XCTAssertTrue(row(11).waitForExistence(timeout: 5), "The next group did not show its channels")
+        remote.press(.right); sleep(1)
+        remote.press(.select); sleep(8)
+        XCTAssertFalse(row(11).exists, "Picking a channel did not close the list")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live.list.Channel 1' AND isSelected == true")).firstMatch
+            .waitForExistence(timeout: 8), "The picked channel is not playing")
+    }
+
     func testBackWhileAnEpisodeLoadsClosesThePlayerFromTheTransportBar() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-qaSection", "sites", "-qaPage", "play-source:qa-stream-stall", "-qaIsolatedData", "1",
@@ -775,6 +811,36 @@ final class TVNavigationUITests: XCTestCase {
         snap("after choosing")
         XCTAssertEqual(app.state, .runningForeground)
         XCTAssertFalse(panel.exists, "The Episodes tab stayed open after choosing an episode")
+    }
+
+    /// The Episodes tab of a show with one line, opened on a later episode: its tiles are drawn, and Down reaches the one playing.
+    func testPlayerEpisodesTabShowsASingleLine() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "sites", "-qaPage", "play-source:qa-standard", "-qaIsolatedData", "1",
+                               "-qaVideoID", "12", "-qaEpisodeName", "第03集",
+                               "-qaSubscription", "http://127.0.0.1:8776/config.json", "-autoPlayNextEpisode", "NO",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        func focus() -> String { focused.exists ? "\(focused.elementType.rawValue):\(focused.identifier):\(focused.label)" : "none" }
+        func snap(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot) }
+        let waiting = app.descendants(matching: .any)["player.waiting"]
+        _ = waiting.waitForExistence(timeout: 15)
+        for _ in 0..<30 where waiting.exists { sleep(1) }
+        XCTAssertFalse(waiting.exists, "The picture did not start")
+        sleep(2)
+        remote.press(.select); sleep(2)
+        let panel = app.descendants(matching: .any)["player.episodes.panel"]
+        for _ in 0..<4 where !panel.exists { remote.press(.down); sleep(2) }
+        XCTAssertTrue(panel.exists, "No Episodes tab")
+        sleep(1)
+        snap("episodes tab")
+        let tile = app.buttons["第03集"]
+        XCTAssertTrue(tile.exists, "The episode playing has no tile")
+        for _ in 0..<2 where !tile.hasFocus { remote.press(.down); sleep(1) }
+        snap("episode focused")
+        XCTAssertTrue(tile.hasFocus, "Down did not reach the episode playing: \(focus())")
     }
 
     /// Who watched a title, with the Siri Remote, against the live servers (Clayface, TMDB movie 1400940, has an audience):
