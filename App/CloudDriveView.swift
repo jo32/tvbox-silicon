@@ -391,6 +391,20 @@ struct CloudDriveView: View {
             }
             DriveTVSignInGroup(accounts: accounts)
             DriveAccessGroup()
+            if store.extrasUnlocked {
+                // The Mac's Advanced group, as a page per drive (#8755): a code to scan needs another phone, and a
+                // cookie put in Source Variables never reaches this sign-in. Guangya and Xunlei keep structured
+                // tokens only their own sign-in makes, so they have no paste page.
+                SettingsGroup(title: L10n.text("Advanced")) {
+                    ForEach(CloudProvider.shown(store).filter(\.acceptsPastedCredential)) { provider in
+                        SettingsLinkRow(symbol: "key.fill", tint: provider.tint, title: provider.name,
+                                        subtitle: L10n.text("Paste Credentials Manually")) {
+                            CloudPasteCredentialView(provider: provider) { signedIn(provider) }
+                        }
+                        .accessibilityIdentifier("cloud.paste.\(provider.rawValue)")
+                    }
+                }
+            }
             if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.rose) }
         }
         .task { reload() }
@@ -446,6 +460,63 @@ struct CloudDriveView: View {
         // The plugin keeps its own copy of a Baidu or Aliyun sign-in; it goes too.
         EmbeddedJarHost.forgetPluginSignIns(provider.pluginFiles)
         do { try updated.save(); accounts = updated; error = nil } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Pastes a drive's cookie or token instead of signing in (#8755), into the same `CloudDriveAccounts` the
+/// sign-in page and code write, so plugins and Cloud Files read it the same way and the viewer's iCloud
+/// Keychain choice for sign-ins applies to it too. The saved value is never shown back or logged; the field
+/// starts empty and is cleared on save. A page, not a sheet: a sheet on a pushed page hangs tvOS 27.
+private struct CloudPasteCredentialView: View {
+    let provider: CloudProvider
+    let saved: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var error: String?
+
+    var body: some View {
+        SettingsPage(title: provider.name, symbol: provider.symbol) {
+            SettingsGroup(title: L10n.text("Paste Credentials Manually"), footer: error) {
+                TextField(L10n.text("Paste a Cookie"), text: $text, axis: .vertical).lineLimit(3...8)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    #if os(tvOS)
+                    .padding(.horizontal, 12)
+                    #endif
+                    .accessibilityIdentifier("cloud.paste.text")
+            }
+            SettingsGroup {
+                #if os(tvOS)
+                TVSettingsAction(title: L10n.text("Save"), action: save).disabled(!canSave)
+                #else
+                Button(L10n.text("Save"), action: save).disabled(!canSave)
+                    .accessibilityIdentifier("cloud.paste.save")
+                #endif
+            }
+        }
+    }
+
+    private var value: String {
+        var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A whole header pasted from a browser's developer tools: "Cookie: name=value; …".
+        if value.lowercased().hasPrefix("cookie:") {
+            value = String(value.dropFirst("cookie:".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return value
+    }
+    private var canSave: Bool { !value.isEmpty }
+
+    private func save() {
+        do {
+            var accounts = try CloudDriveAccounts.load()
+            provider.set(value, in: &accounts)
+            try accounts.save()
+            text = ""
+            saved()
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
 #endif
@@ -573,6 +644,9 @@ enum CloudProvider: String, Identifiable, CaseIterable {
         case .xunlei: if cookie.isEmpty { accounts.xunlei = nil }
         }
     }
+    /// Whether pasting a cookie or token can stand in for signing in: every drive whose sign-in is one
+    /// string. Guangya's and Xunlei's are structured tokens only their own sign-in makes.
+    var acceptsPastedCredential: Bool { self != .guangya && self != .xunlei }
     func clear(_ accounts: inout CloudDriveAccounts) {
         set("", in: &accounts)
         if self == .uc { accounts.ucToken = "" }
