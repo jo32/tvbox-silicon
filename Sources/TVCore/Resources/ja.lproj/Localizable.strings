@@ -1181,7 +1181,7 @@
 "Name (Optional)" = "名前（省略可）";
 "User Name (Optional)" = "ユーザ名（省略可）";
 "Password (Optional)" = "パスワード（省略可）";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "このアドレスで応答する AList、WebDAV、Emby、Jellyfin、Plex、飛牛 fnOS サーバがありません。";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "このアドレスで応答する AList、WebDAV、Emby、Jellyfin、Plex、飛牛 fnOS、ZSpace Video（极影视）サーバがありません。";
 "Access Token" = "アクセストークン";
 "A Plex server doesn't take a password. Enter its access token instead." = "Plex サーバはパスワードを使いません。代わりにアクセストークンを入力してください。";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "Plex Web でアイテムを開き、「情報を取得」→「XML を表示」の順に選ぶと、表示されるアドレスにトークン（X-Plex-Token）が含まれています。";

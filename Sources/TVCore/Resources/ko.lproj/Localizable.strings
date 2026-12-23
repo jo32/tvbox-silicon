@@ -1182,7 +1182,7 @@
 "Name (Optional)" = "이름(선택 사항)";
 "User Name (Optional)" = "사용자 이름(선택 사항)";
 "Password (Optional)" = "암호(선택 사항)";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "이 주소에서 응답하는 AList, WebDAV, Emby, Jellyfin, Plex 또는 fnOS 서버가 없습니다.";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "이 주소에서 응답하는 AList, WebDAV, Emby, Jellyfin, Plex, fnOS 또는 ZSpace Video(极影视) 서버가 없습니다.";
 "Access Token" = "액세스 토큰";
 "A Plex server doesn't take a password. Enter its access token instead." = "Plex 서버는 비밀번호를 사용하지 않습니다. 대신 액세스 토큰을 입력하세요.";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "Plex Web에서 항목을 열고 '정보'에서 'XML 보기'를 선택하면 표시되는 주소에 토큰(X-Plex-Token)이 들어 있습니다.";
