@@ -1881,6 +1881,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         sync.register("episodeSkipTimes", current: { EpisodeSkipSettings.syncValues(defaults: skipDefaults) },
                       apply: { EpisodeSkipSettings.adopt($0, defaults: skipDefaults) })
         sync.register("musicSources", current: { lx.syncValues }, apply: { lx.adopt($0) })
+        // The play order itself (#8367), ranked like the pinned sources: provider IDs only, no channel keys.
+        sync.register("musicSearchOrder", current: { CloudSync.ranks(MusicSearchOrder.saved().map(\.rawValue)) },
+                      apply: { MusicSearchOrder.adopt(CloudSync.ordered($0).map(MusicProviderID.init(rawValue:))) })
         sync.register("musicExtensions", current: { extensions.syncValues }, apply: { extensions.adopt($0) })
         #if !os(tvOS)
         // Each extension's Allow for Source Variables and cookies (#7304), after the extensions so one arriving takes
@@ -1905,6 +1908,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let kinds: [(Notification.Name, [String])] = [
             (EpisodeSkipSettings.changed, ["episodeSkipTimes"]),
             (LXSourceLibrary.changed, ["musicSources"]),
+            (MusicSearchOrder.changed, ["musicSearchOrder"]),
             (MusicExtensionLibrary.changed, ["musicExtensions", "musicExtensionAccess"]),
             (MusicExtensionAccess.changed, ["musicExtensionAccess"]),
             (MangaSources.changed, ["mangaRepositories", "mangaSources"]),
