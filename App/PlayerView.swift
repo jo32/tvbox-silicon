@@ -51,6 +51,9 @@ extension PictureAspect {
         case .original: L10n.text("Original Aspect Ratio")
         case .widescreen: "16:9"
         case .standard: "4:3"
+        case .fiveFour: "5:4"
+        case .sixteenTen: "16:10"
+        case .eighteenNine: "18:9"
         }
     }
 }
