@@ -230,3 +230,10 @@ import Testing
     #expect(PictureSlide(levels: false, episodes: false) == .off)
     for slide in PictureSlide.allCases { #expect(PictureSlide(levels: slide.setsLevels, episodes: slide.switchesEpisodes) == slide) }
 }
+
+@Test func skipSettingsEntryOnlyShowsForEnabledEligibleNonLiveVideos() {
+    #expect(PlayerButtons.offersSkipSettings(enabled: true, canSkip: true, isLive: false))
+    #expect(!PlayerButtons.offersSkipSettings(enabled: false, canSkip: true, isLive: false))
+    #expect(!PlayerButtons.offersSkipSettings(enabled: true, canSkip: false, isLive: false))
+    #expect(!PlayerButtons.offersSkipSettings(enabled: true, canSkip: true, isLive: true))
+}

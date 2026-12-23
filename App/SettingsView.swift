@@ -1151,6 +1151,7 @@ struct FormSettingsView: View {
     // Settings the desktop player already obeys but this page never showed: ad skipping runs in the
     // HLS proxy, and the controls, skip buttons and held-arrow boost read the rest.
     @StoredSetting(AdSkip.key) private var skipsAds = true
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = true
     @StoredSetting(CloudflareCheckWindows.key) private var showsCloudflareChecks = true
     @StoredSetting(PlayerControlsVisibility.key) private var keepsControlsVisible = false
     @StoredSetting(PlayerControlsHideDelay.key) private var controlsHideDelay = 0.0
@@ -1544,6 +1545,12 @@ struct FormSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.hideFastLines")
                 .settingsAnchor(.playbackRow("hideFastLines"))
+                Toggle(isOn: $showsSkipButton) {
+                    FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Skip intro / outro"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.skip")
+                .settingsAnchor(.playbackRow("buttonSkip"))
                 // The desktop player's skip buttons step by this much.
                 Picker(selection: Binding(get: { SkipInterval.seconds(skipInterval) }, set: { skipInterval = $0 })) {
                     ForEach(SkipInterval.choices, id: \.self) { Text(L10n.text("%lld s", Int($0))).tag($0) }
@@ -2575,6 +2582,8 @@ private extension FormSettingsView {
             keywords: ["pip", "picture", "画中画", "小窗"])
         add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
             keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
+        add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
+            keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
             keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
@@ -2700,6 +2709,8 @@ private extension FormSettingsView {
             keywords: ["controls", "hide", "delay", "timer", "控件", "隐藏", "延迟"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
+        add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
+            keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
         add(.playbackRow("skipInterval"), title: L10n.text("Skip Interval"), section: secPlayback,
             keywords: ["skip", "seek", "interval", "快进", "快退", "间隔"])
         add(.playbackRow("holdSpeed"), title: L10n.text("Touch and Hold Speed"), section: secPlayback,
@@ -2875,6 +2886,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = true
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
@@ -3255,6 +3267,12 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.saveFrame")
                 .settingsAnchor(.playbackRow("buttonSaveFrame"))
+                Toggle(isOn: $showsSkipButton) {
+                    FormLabel(symbol: "arrow.right.to.line", tint: .mint, title: L10n.text("Skip intro / outro"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.skip")
+                .settingsAnchor(.playbackRow("buttonSkip"))
                 // The heart on a live channel's picture (#6587); off unless turned on since the player panel has it (12-18).
                 Toggle(isOn: $showsFavoriteButton) {
                     FormLabel(symbol: "heart.fill", tint: .pink, title: L10n.text("Favorite"))
