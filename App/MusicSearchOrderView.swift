@@ -379,13 +379,12 @@ struct MusicSearchOrderTVSections: View {
                     .contextMenu { MusicSearchOrderMoves(model: model, index: index, count: model.items.count) }
             }
         }
-        // Not on an EmptyView, which never appears: the list stayed empty, nothing took the focus, and Back left the app (#8758).
-        .onAppear { model.load() }
         if model.custom {
             TVSettingsSection {
                 TVSettingsAction(title: L10n.text("Reset to Recommended Order")) { model.reset() }
             }
         }
+        EmptyView().onAppear { model.load() }
     }
 }
 #endif
