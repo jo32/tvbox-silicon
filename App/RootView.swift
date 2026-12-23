@@ -1302,7 +1302,7 @@ private struct RouteStack<Root: View>: View {
 }
 
 /// A stack's path, and the one `openRoute` that pushes onto it for the stack's whole life.
-@MainActor @Observable fileprivate final class RoutePath {
+@MainActor @Observable final class RoutePath {
     var path = NavigationPath()
     @ObservationIgnored private(set) lazy var opener = RouteOpener { [weak self] in self?.path.append($0) }
 }

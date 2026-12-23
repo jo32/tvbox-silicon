@@ -931,14 +931,15 @@ struct MusicPlaylistImportSheet: View {
     var initialText = ""
     /// The sheet's own stack path. Pages opened from the import page (Open Playlist, a matched song's choices) push
     /// here, inside the sheet: the Music tab's stack underneath would show them behind the sheet (#7152).
-    @State private var path = NavigationPath()
+    @State private var stack = RoutePath()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        @Bindable var stack = self.stack
+        NavigationStack(path: $stack.path) {
             MusicPlaylistImportView(initialText: initialText, isSheet: true)
                 .routeDestinations()
         }
-        .environment(\.openRoute, RouteOpener { path.append($0) })
+        .environment(\.openRoute, stack.opener)
         #if os(iOS)
         .presentationDetents([.large])
         #elseif os(macOS)
