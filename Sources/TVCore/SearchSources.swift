@@ -194,10 +194,13 @@ import Observation
 extension SearchSources {
     /// The order a search's source list is shown in (#6214): sources with results first, most results first; then
     /// sources still waiting for their answer (`nil`), in their own order; sources that answered with nothing last.
-    /// Ties keep the order given, so the viewer's own source order and the built-in order still decide among equals.
+    /// Ties keep the order given, so the built-in order still decides among equals. While the viewer's own order
+    /// is on (`respectingCustomOrder`) the items keep it untouched (#8787): counts must not reshuffle the chips.
     /// Only the source list is ordered — the merged results (`SearchModel.matches`) keep their own order.
-    public nonisolated static func byResultCount<Element>(_ items: [Element], count: (Element) -> Int?) -> [Element] {
-        items.enumerated().sorted { lhs, rhs in
+    public nonisolated static func byResultCount<Element>(_ items: [Element], respectingCustomOrder: Bool = false,
+                                                          count: (Element) -> Int?) -> [Element] {
+        guard !respectingCustomOrder else { return items }
+        return items.enumerated().sorted { lhs, rhs in
             let leftCount = count(lhs.element), rightCount = count(rhs.element)
             let left = (group(leftCount), leftCount ?? 0), right = (group(rightCount), rightCount ?? 0)
             if left.0 != right.0 { return left.0 < right.0 }

@@ -106,6 +106,16 @@ private func source(_ key: String) -> Site {
     #expect(SearchSources.byResultCount(["a", "b", "c"]) { _ in nil } == ["a", "b", "c"])
 }
 
+/// #8787: while the viewer's custom search order is on, the source list keeps it exactly — a source placed first
+/// stays first however few results it answered with, and waiting/empty sources keep their places too.
+@Test func searchSourceListKeepsTheViewersOrderWhileCustomOrderIsOn() {
+    let counts: [(name: String, count: Int?)] = [("mine-first", 1), ("many", 12), ("waiting", nil), ("nothing", 0)]
+    #expect(SearchSources.byResultCount(counts, respectingCustomOrder: true) { $0.count }.map(\.name)
+            == ["mine-first", "many", "waiting", "nothing"])
+    #expect(SearchSources.byResultCount(counts, respectingCustomOrder: false) { $0.count }.map(\.name)
+            == ["many", "mine-first", "waiting", "nothing"])
+}
+
 /// A chip chosen in an earlier search comes back only where the page shows chips (by source) or the choice is the whole
 /// search; by title has no chips, and a kept choice hid every other source's results there (#5065, #5075, #5107).
 @Test @MainActor func aChosenSourceCarriesOverOnlyWhereThePageShowsIt() throws {
