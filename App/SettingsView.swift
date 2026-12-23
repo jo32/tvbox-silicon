@@ -2860,6 +2860,9 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
+    #if os(iOS)
+    @StoredSetting(NewPlayerControls.key) private var newPlayerControls = false
+    #endif
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
@@ -3186,6 +3189,17 @@ struct PlaybackSettingsView: View {
                     .accessibilityIdentifier("settings.loadingAnimation")
                     .settingsAnchor(.playbackRow("loadingAnimation"))
             }
+            #if os(iOS)
+            // The player's controls drawn in UIKit, off unless turned on: people try them before they replace the others.
+            SettingsGroup(footer: L10n.text("Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback.")) {
+                Toggle(isOn: $newPlayerControls) {
+                    FormLabel(symbol: "play.rectangle.fill", tint: .indigo, title: L10n.text("New Player Controls (Beta)"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.newPlayerControls")
+                .settingsAnchor(.playbackRow("newPlayerControls"))
+            }
+            #endif
             SettingsGroup(title: L10n.text("Player Buttons"), footer: L10n.text("Picture Size and Save Frame are in the player's Settings menu too.")) {
                 Toggle(isOn: $showsAirPlayButton) {
                     FormLabel(symbol: "airplayvideo", tint: .blue, title: L10n.text("AirPlay"))
