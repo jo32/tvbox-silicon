@@ -150,6 +150,17 @@ public final class NovelSources: @unchecked Sendable {
         return list
     }
 
+    /// Lists an address whose sources couldn't be downloaded now: `downloadMissing` gets them later.
+    func remember(_ address: URL, name: String? = nil) {
+        let new = lock.withLock {
+            guard !listed.contains(where: { $0.address == address }) else { return false }
+            listed.append(NovelSourceList(address: address, count: 0, updated: .distantPast, name: Self.cleaned(name)))
+            save()
+            return true
+        }
+        if new { changed() }
+    }
+
     /// The lists the last page of lists offered; adding a list leaves it here, shown as added.
     public var offers: [NovelSourceOffer] { lock.withLock { offered } }
     /// Replaces the offered lists (an empty array clears them).
@@ -188,7 +199,7 @@ public final class NovelSources: @unchecked Sendable {
         SourceSync.fetchable(address) != nil && !ImportedFiles.isMissing(address.absoluteString)
     }
 
-    private static func download(_ address: URL, http: HTTPClient = HTTPClient()) async throws -> Data {
+    static func download(_ address: URL, http: HTTPClient = HTTPClient()) async throws -> Data {
         try await http.get(address, headers: ["User-Agent": HTTPClient.subscriptionUserAgent], fresh: true, limit: HTTPClient.subscriptionLimit).0
     }
 

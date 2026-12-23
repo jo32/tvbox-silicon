@@ -3194,6 +3194,7 @@
 "Restoring…" = "복원 중…";
 "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources." = "구독 %1$lld개, 즐겨찾기 %2$lld개, 이어서 보기 항목 %3$lld개, 소스 %4$lld개를 복원했습니다.";
 "Enter the passwords of the %lld Cloud Files servers added." = "추가된 클라우드 파일 서버 %lld개의 암호를 입력하세요.";
+"Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later." = "아직 불러오지 못함: %@. 목록에는 남아 있으며 나중에 다시 시도합니다.";
 "Couldn't restore: %@" = "복원할 수 없음: %@";
 "No subscriptions with a web address yet. Subscriptions imported from files aren't listed." = "아직 웹 주소가 있는 구독이 없습니다. 파일에서 가져온 구독은 나열되지 않습니다.";
 "%lld addresses. Subscriptions imported from files aren't listed." = "주소 %lld개. 파일에서 가져온 구독은 나열되지 않습니다.";

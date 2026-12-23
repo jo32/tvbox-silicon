@@ -218,6 +218,8 @@ public struct BackupReport: Sendable, Equatable {
     public var comics = 0
     /// Sources that didn't restore, by name: their address no longer answers, or their script no longer runs.
     public var failed: [String] = []
+    /// Subscriptions and book source lists that are in this device's lists but whose address didn't answer yet, by name.
+    public var waiting: [String] = []
     /// Sign-ins added from another device (Copy from iPhone or iPad); nil when none came.
     public var signIns: Int?
     public init() {}
@@ -277,17 +279,26 @@ public enum BackupSources {
     /// their pages add them, so each runs its script once to be checked; one that fails is named in the report.
     /// Only the parts the backup holds: one sent with some left out leaves those as they are here, even on Replace.
     /// `comics`: the main profile's comic sources, where the document's own go (#7700).
-    public static func restore(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, comics: MangaSources = .shared) async {
-        if document.includes(.servers) { restoreServers(document.servers, mode: mode, report: &report) }
-        if document.includes(.musicSources) { await restoreMusic(document, mode: mode, report: &report) }
-        if document.includes(.bookSources) { await restoreBooks(document, mode: mode, report: &report) }
-        if document.includes(.comicSources) { await restoreComics(document.mainComics, into: comics, mode: mode, report: &report) }
-        if document.includes(.liveSources) { await restoreLivePlugins(document, mode: mode, report: &report) }
+    /// The Cloud Files servers aren't among them: they come first (`restoreServers`), before the sign-ins they need.
+    /// `copies`: what the sending device had already downloaded. Nothing waits without an end: a download gets
+    /// `downloadLimit` and a script `scriptLimit`, then the restore goes on without it.
+    public static func restore(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, comics: MangaSources = .shared,
+                               copies: TransferCopies = TransferCopies(), progress: RestoreProgress? = nil) async {
+        if document.includes(.musicSources) { await restoreMusic(document, mode: mode, report: &report, progress: progress) }
+        if document.includes(.bookSources) { await restoreBooks(document, mode: mode, report: &report, copies: copies, progress: progress) }
+        if document.includes(.comicSources) {
+            let others = document.profiles.reduce(0) { $0 + ($1.comics?.sources.count ?? 0) }
+            await restoreComics(document.mainComics, into: comics, mode: mode, report: &report, progress: progress, after: others)
+        }
+        if document.includes(.liveSources) { await restoreLivePlugins(document, mode: mode, report: &report, progress: progress) }
         if document.includes(.danmakuServers) { restoreDanmakuServers(document, mode: mode, report: &report) }
-        if document.includes(.subtitleSources) { await restoreSubtitleSources(document, mode: mode, report: &report) }
+        if document.includes(.subtitleSources) { await restoreSubtitleSources(document, mode: mode, report: &report, progress: progress) }
     }
 
-    static func restoreServers(_ servers: [BackupServer], mode: BackupMode, report: inout BackupReport) {
+    static let downloadLimit: Double = 30
+    static let scriptLimit: Double = 60
+
+    public static func restoreServers(_ servers: [BackupServer], mode: BackupMode, report: inout BackupReport) {
         let saved = AListServers.load()
         func same(_ a: AListServer, _ b: AListServer) -> Bool { a.address == b.address && a.root == b.root }
         let wanted = servers.map(\.server)
@@ -305,17 +316,18 @@ public enum BackupSources {
         }
     }
 
-    static func restoreMusic(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
+    static func restoreMusic(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, progress: RestoreProgress? = nil) async {
         let lx = LXSourceLibrary.shared
         var kept = Set<String>()
-        for item in document.musicSources {
+        for (index, item) in document.musicSources.enumerated() {
+            await progress?.reach(.musicSources, index)
             guard let script = await script(item) else { report.failed.append(item.name); continue }
             if let existing = lx.existing(script: script, origin: item.origin) {
                 kept.insert(existing.id)
                 continue
             }
             do {
-                let source = try await lx.add(script: script, origin: item.origin)
+                let source = try await AgentToolKit.withTimeout(scriptLimit) { try await lx.add(script: script, origin: item.origin) }
                 if !item.enabled { lx.setEnabled(source.id, false) }
                 kept.insert(source.id)
                 report.sources += 1
@@ -327,7 +339,8 @@ public enum BackupSources {
 
         let extensions = MusicExtensionLibrary.shared
         kept = []
-        for item in document.musicExtensions {
+        for (index, item) in document.musicExtensions.enumerated() {
+            await progress?.reach(.musicSources, document.musicSources.count + index)
             guard let script = await script(item) else { report.failed.append(item.name); continue }
             if let existing = extensions.existing(script: script, origin: item.origin) {
                 kept.insert(existing.id)
@@ -335,7 +348,7 @@ public enum BackupSources {
                 continue
             }
             do {
-                let added = try await extensions.add(script: script, origin: item.origin)
+                let added = try await AgentToolKit.withTimeout(scriptLimit) { try await extensions.add(script: script, origin: item.origin) }
                 if !item.enabled { extensions.setEnabled(added.id, false) }
                 kept.insert(added.id)
                 await restoreAccess(item.access, to: added.id, mode: mode, version: document.version)
@@ -344,6 +357,7 @@ public enum BackupSources {
                 report.failed.append(item.name)
             }
         }
+        await progress?.reach(.musicSources, document.musicSources.count + document.musicExtensions.count)
         if mode == .replace { for item in extensions.extensions where !kept.contains(item.id) { extensions.remove(item.id) } }
     }
 
@@ -369,21 +383,35 @@ public enum BackupSources {
         }
     }
 
-    static func restoreBooks(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, books: NovelSources = .shared) async {
+    static func restoreBooks(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, books: NovelSources = .shared,
+                             copies: TransferCopies = TransferCopies(), progress: RestoreProgress? = nil) async {
         let listed = Set(books.lists.map(\.address))
-        for list in document.bookLists where !listed.contains(list.address) {
+        for (index, list) in document.bookLists.enumerated() {
+            await progress?.reach(.bookSources, index)
+            guard !listed.contains(list.address) else { continue }
             do {
-                // A list added from a file comes back from its text in the backup; the others are downloaded again.
+                // A list added from a file comes back from its text in the backup, and one the sending device had from its
+                // copy; the others are downloaded again.
                 if let text = list.text {
                     try books.add(list.address, data: Data(text.utf8), name: list.name)
+                } else if let copy = copies.bookList(list.address), (try? books.add(list.address, data: copy, name: list.name)) != nil {
                 } else {
-                    _ = try await books.refresh(list.address, name: list.name)
+                    let data: Data
+                    do { data = try await AgentToolKit.withTimeout(downloadLimit) { try await NovelSources.download(list.address) } } catch {
+                        // A complete list is 20 MB. It goes into the lists without its sources, as from iCloud, and
+                        // `downloadMissing` gets them later.
+                        books.remember(list.address, name: list.name)
+                        report.waiting.append(list.name ?? NovelSources.title(of: list.address))
+                        continue
+                    }
+                    try books.add(list.address, data: data, name: list.name)
                 }
                 report.sources += 1
             } catch {
                 report.failed.append(list.name ?? NovelSources.title(of: list.address))
             }
         }
+        await progress?.reach(.bookSources, document.bookLists.count)
         if mode == .replace {
             let wanted = Set(document.bookLists.map(\.address))
             for list in books.lists where !wanted.contains(list.address) { books.remove(list.address) }
@@ -392,19 +420,24 @@ public enum BackupSources {
         for (on, keys) in Dictionary(grouping: document.bookSwitches, by: \.value) { books.setEnabled(on, for: keys.map(\.key)) }
     }
 
-    /// A profile's comic sources and source lists (#7700), into that profile's `comics`.
-    public static func restoreComics(_ backup: ProfileComics, into comics: MangaSources, mode: BackupMode, report: inout BackupReport) async {
+    /// A profile's comic sources and source lists (#7700), into that profile's `comics`. `earlier`: how many of other
+    /// profiles' came before, for `progress`.
+    public static func restoreComics(_ backup: ProfileComics, into comics: MangaSources, mode: BackupMode, report: inout BackupReport,
+                                     progress: RestoreProgress? = nil, after earlier: Int = 0) async {
         for repository in backup.repositories { comics.addRepository(repository.address, name: repository.name) }
         let installed = Set(comics.installed.map(\.key))
-        for item in backup.sources where !installed.contains(item.key ?? "") {
+        for (index, item) in backup.sources.enumerated() {
+            await progress?.reach(.comicSources, earlier + index)
+            guard !installed.contains(item.key ?? "") else { continue }
             guard let code = await script(item) else { report.failed.append(item.name); continue }
             do {
-                _ = try await comics.install(code: code, origin: item.origin)
+                _ = try await AgentToolKit.withTimeout(scriptLimit) { try await comics.install(code: code, origin: item.origin) }
                 report.sources += 1
             } catch {
                 report.failed.append(item.name)
             }
         }
+        await progress?.reach(.comicSources, earlier + backup.sources.count)
         if mode == .replace {
             let repositories = Set(backup.repositories.map(\.address)), keys = Set(backup.sources.compactMap(\.key))
             for repository in comics.repositories where !repositories.contains(repository) { comics.removeRepository(repository) }
@@ -412,19 +445,33 @@ public enum BackupSources {
         }
     }
 
-    static func restoreLivePlugins(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport) async {
+    static func restoreLivePlugins(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport, progress: RestoreProgress? = nil) async {
         let plugins = LivePlugins.shared
         let sources = Set(plugins.sources.map(\.url))
         for source in document.livePluginSources where !sources.contains(source.url) { plugins.addSource(source.url, name: source.name) }
-        for item in document.livePlugins where plugins.installed(item.pluginId) == nil {
-            guard let entry = item.entry else { report.failed.append(item.name); continue }
-            do {
-                try await plugins.install(entry, from: item.source)
-                report.sources += 1
-            } catch {
-                report.failed.append(item.name)
+        let missing = document.livePlugins.filter { plugins.installed($0.pluginId) == nil }
+        var done = document.livePlugins.count - missing.count
+        await progress?.reach(.liveSources, done)
+        // Side by side: one after another, a few addresses that don't answer kept the page waiting for each in turn.
+        await withTaskGroup(of: (name: String, installed: Bool).self) { group in
+            for item in missing {
+                group.addTask {
+                    guard let entry = item.entry else { return (item.name, false) }
+                    do {
+                        try await AgentToolKit.withTimeout(downloadLimit) { try await plugins.install(entry, from: item.source) }
+                        return (item.name, true)
+                    } catch { return (item.name, false) }
+                }
+            }
+            for await result in group {
+                if result.installed { report.sources += 1 } else { report.failed.append(result.name) }
+                done += 1
+                await progress?.reach(.liveSources, done)
             }
         }
+        // They came in as they finished; the platforms show in the backup's order.
+        plugins.arrange(missing.map(\.pluginId))
+        await progress?.reach(.liveSources, document.livePlugins.count)
         if mode == .replace {
             let wantedSources = Set(document.livePluginSources.map(\.url)), wanted = Set(document.livePlugins.map(\.pluginId))
             for plugin in plugins.installed where !wanted.contains(plugin.pluginId) { plugins.uninstall(plugin.pluginId) }
@@ -488,11 +535,12 @@ public enum BackupSources {
     /// The subtitle sources (#6073). One already here keeps its keys: Merge only turns it on when the backup had
     /// it on, Replace takes the backup's switch. An older backup has none and leaves this device's as they are.
     static func restoreSubtitleSources(_ document: BackupDocument, mode: BackupMode, report: inout BackupReport,
-                                       library: SubtitleSourceLibrary = .shared) async {
+                                       library: SubtitleSourceLibrary = .shared, progress: RestoreProgress? = nil) async {
         guard let backup = document.subtitleSources else { return }
         let existing = await library.items()
         var kept = Set<String>(), seen = Set<String>()
-        for item in backup {
+        for (index, item) in backup.enumerated() {
+            await progress?.reach(.subtitleSources, index)
             if let key = item.key {
                 guard seen.insert(key).inserted else { continue }
                 if let here = existing.first(where: { $0.id == key }) {
@@ -504,7 +552,7 @@ public enum BackupSources {
             }
             guard let script = await script(item) else { report.failed.append(item.name); continue }
             do {
-                let added = try await library.add(script: script, origin: item.origin)
+                let added = try await AgentToolKit.withTimeout(scriptLimit) { try await library.add(script: script, origin: item.origin) }
                 if !item.enabled { await library.setEnabled(added.id, false) }
                 kept.insert(added.id)
                 report.sources += 1
@@ -512,6 +560,7 @@ public enum BackupSources {
                 report.failed.append(item.name)
             }
         }
+        await progress?.reach(.subtitleSources, backup.count)
         if mode == .replace {
             for item in await library.items() where !item.builtIn && !kept.contains(item.id) { await library.remove(item.id) }
         }
@@ -521,7 +570,7 @@ public enum BackupSources {
     private static func script(_ item: BackupScript) async -> String? {
         if let script = item.script, !script.isEmpty { return script }
         guard let origin = item.origin, ["http", "https"].contains(origin.scheme?.lowercased() ?? ""),
-              let data = try? await HTTPClient().get(origin).0 else { return nil }
+              let data = try? await AgentToolKit.withTimeout(downloadLimit, "The download", { try await HTTPClient().get(origin).0 }) else { return nil }
         return String(data: data, encoding: .utf8)
     }
 }
