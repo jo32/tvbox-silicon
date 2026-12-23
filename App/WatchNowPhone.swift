@@ -6,6 +6,7 @@ import TVCore
 /// own cover, which tints the page, and every section below is a row of covers under a heading that opens all of it.
 struct WatchNowPhonePage: View {
     @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
     private var openSection = SectionOpener()
     let config: Subscription
     let sections: Set<HomeSection>
@@ -21,19 +22,26 @@ struct WatchNowPhonePage: View {
         return WatchNowQueue.upNext(store.visibleHistory)
     }
 
+    /// What restarts the hero's covers: its titles, or the hero turning wide or upright.
+    private struct HeroCovers: Equatable {
+        let ids: [PlaybackHistoryEntry.ID]
+        let wide: Bool
+    }
+
     var body: some View {
         let entries = upNext
         GeometryReader { proxy in
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
+            let words = DiscoverLayout.heroWords(proxy.size), leads = DiscoverLayout.heroLeads(proxy.size)
             ZStack(alignment: .top) {
-                WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight)
+                WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight, leads: leads)
                 ScrollViewReader { scroller in
                 ScrollView {
                     // As Discover: the hero stays out of the lazy stack, or its pager was built again each time it
                     // scrolled back into view.
                     VStack(alignment: .leading, spacing: 30) {
                         if !entries.isEmpty {
-                            WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: heroHeight)
+                            WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: words, leads: leads)
                         }
                         LazyVStack(alignment: .leading, spacing: 30) {
                             // A holiday's greeting and picks lead the rows while it lasts.
@@ -57,7 +65,7 @@ struct WatchNowPhonePage: View {
                     let y = min(value, heroHeight)
                     if hero.scrollY != y { hero.scrollY = y }
                     // Only crossing the hero's foot changes the bar, so scrolling doesn't evaluate the page again.
-                    let past = value > heroHeight - 140
+                    let past = value > words - 140
                     if pastHero != past { pastHero = past }
                 })
                 .scrollIndicators(.hidden)
@@ -66,7 +74,7 @@ struct WatchNowPhonePage: View {
             // As Discover: the hero from the window's top edge, not from below the toolbar.
             .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
             #endif
-            .task(id: entries.map(\.id)) { await hero.load(entries) }
+            .task(id: HeroCovers(ids: entries.map(\.id), wide: proxy.size.width > heroHeight)) { await hero.load(entries, wide: proxy.size.width > heroHeight) }
         }
         .festivalCelebration()
         #if os(macOS)
@@ -92,25 +100,29 @@ struct WatchNowPhonePage: View {
                     .accessibilityLabel(L10n.text("Search"))
                     .accessibilityIdentifier("home.search")
             }
-            // Edit Watch Now also lives at the foot of the page; up here it is found without scrolling to the
-            // end, as on Discover (#3663). Hiding sections left viewers hunting for it at a blank foot (#7378),
-            // and the reorder entry read as gone altogether (#7877).
             ToolbarItem(placement: .primaryAction) {
-                RouteLink { WatchNowEditor() } label: { MenuIcon.editWatchNow.foregroundStyle(.primary) }
-                    .accessibilityLabel(L10n.text("Edit Watch Now"))
-                    .accessibilityIdentifier("home.editToolbar")
+                WatchNowFollowingLink()
             }
-            // The history page's Clear history, where the titles actually are: the same menu, the same ask (#3520).
-            if !store.visibleHistory.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) { confirmsDelete = true }
-                    } label: {
-                        Label(L10n.text("More"), systemImage: "ellipsis")
+            // One More button for the page's own actions. Edit Watch Now also lives at the foot of the page; up here it
+            // is found without scrolling to the end (#3663, #7378, #7877). Under it, once there is history, the history
+            // page's Clear history, where the titles actually are: the same ask (#3520).
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    // Through `openRoute`: a link inside a toolbar's menu has no stack to push onto.
+                    Button(L10n.text("Edit Watch Now"), menuIcon: "slider.horizontal.3") {
+                        openRoute?(Route(page: WatchNowEditor.self) { AnyView(WatchNowEditor()) })
                     }
-                    .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: clearHistory)
-                    .accessibilityIdentifier("home.clearHistory")
+                    .accessibilityIdentifier("home.editToolbar")
+                    if !store.visibleHistory.isEmpty {
+                        Divider()
+                        Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) { confirmsDelete = true }
+                            .accessibilityIdentifier("home.clearHistory")
+                    }
+                } label: {
+                    Label(L10n.text("More"), systemImage: "ellipsis")
                 }
+                .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: clearHistory)
+                .accessibilityIdentifier("home.more")
             }
         }
         .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
@@ -236,6 +248,7 @@ private struct WatchNowPhoneBackdrop: View {
     let entries: [PlaybackHistoryEntry]
     let width: CGFloat
     let height: CGFloat
+    let leads: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -252,11 +265,11 @@ private struct WatchNowPhoneBackdrop: View {
                 let mix = position - CGFloat(first)
                 ZStack(alignment: .top) {
                     DiscoverBackdrop(paint: state.paints[entries[first].id] ?? state.paint, width: width, heroHeight: height,
-                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, fitsWidth: height > width, shadesLeading: leads)
                     // Faded as one picture, as on Discover: layer-by-layer opacity let the next colour through
                     // the cover's foot and the page under it, a seam while swiping.
                     DiscoverBackdrop(paint: state.paints[entries[next].id] ?? state.paint, width: width, heroHeight: height,
-                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, fitsWidth: height > width, shadesLeading: leads)
                         .compositingGroup().opacity(mix)
                 }
             } else {
@@ -264,7 +277,7 @@ private struct WatchNowPhoneBackdrop: View {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
                                  trailer: nil, playsTrailer: false, heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover; the wide one (sideways, the Mac) as before.
-                                 fitsWidth: height > width)
+                                 fitsWidth: height > width, shadesLeading: leads)
                     // Faded as one picture here too: a tap on a dot let the colour through the cover's foot, a hard edge
                     // across the page until the fade ended (#8771).
                     .compositingGroup()
@@ -303,6 +316,7 @@ private struct WatchNowHeroScrollFeed: ViewModifier {
 private struct WatchNowPhoneHero: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.openHistoryDetails) private var openDetails
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -315,6 +329,8 @@ private struct WatchNowPhoneHero: View {
     let state: WatchNowHeroState
     let width: CGFloat
     let height: CGFloat
+    /// The words at the lower leading corner, as Discover's hero (`DiscoverLayout.heroLeads`).
+    let leads: Bool
 
     private var selectedID: String? { state.selected ?? entries.first?.id }
 
@@ -333,7 +349,9 @@ private struct WatchNowPhoneHero: View {
                             Spacer()
                             arrow("chevron.right", label: L10n.text("Next"), to: index + 1)
                         }
-                        .padding(.horizontal, 20).opacity(hovering ? 1 : 0).animation(.easeOut(duration: 0.2), value: hovering)
+                        .padding(.horizontal, 20).padding(.bottom, leads ? HeroLeadingLogo.clearance : 0)
+                        .frame(maxHeight: .infinity, alignment: leads ? .bottom : .center)
+                        .opacity(hovering ? 1 : 0).animation(.easeOut(duration: 0.2), value: hovering)
                     }
                 }
                 .onHover { hovering = $0 }
@@ -366,17 +384,19 @@ private struct WatchNowPhoneHero: View {
     private func page(_ entry: PlaybackHistoryEntry) -> some View {
         let details = state.details[entry.id]
         let dark = state.paints[entry.id]?.isDark ?? true
-        return VStack(spacing: 0) {
+        return VStack(alignment: leads ? .leading : .center, spacing: 0) {
             Spacer(minLength: 0)
             Group {
-                if let logo = details?.logo {
+                if leads {
+                    HeroLeadingLogo(name: entry.context.videoName, logo: details?.logo).id(details?.logo)
+                } else if let logo = details?.logo {
                     TMDBArtwork(url: logo, maxPixels: 1000, fill: false).accessibilityLabel(entry.context.videoName)
                 } else {
                     Text(entry.context.videoName).font(.system(size: 34, weight: .bold))
                         .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
                 }
             }
-            .frame(width: width * 0.8, height: 120, alignment: .bottom)
+            .frame(width: leads ? nil : width * 0.8, height: leads ? nil : 120, alignment: .bottom)
             .accessibilityAddTraits(.isHeader)
             Text([EpisodeLabels.historyLabel(entry.context.episodeName, showsDetails: showsFileDetails), SourceLabel(entry.context.sourceName).text].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.system(size: 14)).lineLimit(1).padding(.top, 14)
@@ -412,14 +432,18 @@ private struct WatchNowPhoneHero: View {
             .accessibilityValue(entry.duration > 0 ? HistoryFormat.status(entry) : "")
             .accessibilityIdentifier("home.upNext.resume")
         }
-        .padding(.horizontal, 24)
+        .frame(maxWidth: leads ? 420 : nil, alignment: .leading)
+        .padding(.horizontal, leads ? DiscoverLayout.gutter : 24)
         .padding(.bottom, entries.count > 1 ? 44 : 30)
-        .frame(width: width, height: height)
+        .frame(width: width, height: height, alignment: leads ? .bottomLeading : .center)
         .contentShape(Rectangle())
         // The cover itself opens the title too, as Discover's hero does.
         .onTapGesture { resume(entry) }
-        // Long-press takes a title back out of Up Next (#5312), as a Continue Watching card's menu does.
+        // As a Continue Watching card's menu, long-press can show the page without resuming or remove the title.
         .contextMenu {
+            if let openDetails, let route = store.historyDetailsRoute(entry) {
+                Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails(route) }
+            }
             Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
                 store.removeHistory([entry.id])
             }

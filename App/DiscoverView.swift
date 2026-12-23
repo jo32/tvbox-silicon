@@ -305,7 +305,7 @@ struct DiscoverView: View {
         let current = heroState.id ?? shown.first?.key
         let stays = next.contains { $0.key == current }
         if !stays, let first = next.first, heroState.paints[first.key] == nil {
-            let (details, paint) = await DiscoverHeroBackground.warm(first)
+            let (details, paint) = await DiscoverHeroBackground.warm(first, wide: heroState.wide)
             guard !Task.isCancelled else { return }
             if let details { heroState.details[first.key] = details }
             if let paint { heroState.paints[first.key] = paint } else { heroState.failed.insert(first.key) }
@@ -322,9 +322,14 @@ struct DiscoverView: View {
         let waiting = hero.isEmpty && (!model.restored || model.loading || !model.loaded)
         GeometryReader { proxy in
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
+            #if os(tvOS)
+            let words = heroHeight, leads = false
+            #else
+            let words = DiscoverLayout.heroWords(proxy.size), leads = DiscoverLayout.heroLeads(proxy.size)
+            #endif
             ZStack(alignment: .top) {
                 if heroShown {
-                    DiscoverHeroBackground(state: heroState, items: hero, refresh: model.coverRefresh, width: proxy.size.width, height: heroHeight,
+                    DiscoverHeroBackground(state: heroState, items: hero, refresh: model.coverRefresh, width: proxy.size.width, height: heroHeight, leads: leads,
                                            // The search's cover is see-through (#2610): the trailer stops under it.
                                            active: onScreen && scenePhase == .active && !searchShown)
                 } else {
@@ -343,10 +348,10 @@ struct DiscoverView: View {
                             }
                             // The hero at the top stays out of the lazy stack: in it, the hero was thrown away whenever it
                             // scrolled off and its pager built again on the way back up, a dropped frame or two each time.
-                            if heroFirst { sectionView(.hero, width: proxy.size.width) }
+                            if heroFirst { sectionView(.hero, width: proxy.size.width, words: words, leads: leads) }
                             DiscoverRows {
                                 ForEach(heroFirst ? Array(sections.dropFirst()) : sections) { section in
-                                    sectionView(section, width: proxy.size.width)
+                                    sectionView(section, width: proxy.size.width, words: words, leads: leads)
                                 }
                                 if !model.failures.isEmpty || model.collectionsFailed {
                                     Button { Task { await model.load() } } label: {
@@ -406,7 +411,7 @@ struct DiscoverView: View {
                     // Only crossing the hero's foot changes the toolbar, so scrolling doesn't evaluate the page again.
                     // The first report can come before the page has a width (hero height 0): that isn't past the hero,
                     // and without scrolling no second report came, so the cover's toolbar items stayed hidden.
-                    let past = heroHeight > 0 && value > heroHeight - 140
+                    let past = heroHeight > 0 && value > words - 140
                     if pastHero != past { pastHero = past }
                 })
                 .scrollIndicators(.hidden)
@@ -597,14 +602,14 @@ struct DiscoverView: View {
         })
     }
 
-    @ViewBuilder private func sectionView(_ section: DiscoverSection, width: CGFloat) -> some View {
+    @ViewBuilder private func sectionView(_ section: DiscoverSection, width: CGFloat, words: CGFloat, leads: Bool) -> some View {
         switch section {
         case .hero:
             if !hero.isEmpty {
                 #if os(tvOS)
-                DiscoverHeroCarousel(items: hero, state: heroState, width: width, tvFocus: $tvFocus).padding(.bottom, -15)
+                DiscoverHeroCarousel(items: hero, state: heroState, width: width, height: words, leads: leads, tvFocus: $tvFocus).padding(.bottom, -15)
                 #else
-                DiscoverHeroCarousel(items: hero, state: heroState, width: width).padding(.bottom, -15)
+                DiscoverHeroCarousel(items: hero, state: heroState, width: width, height: words, leads: leads).padding(.bottom, -15)
                 #endif
             }
         case .douban: doubanShelves
@@ -1121,6 +1126,8 @@ struct DiscoverView: View {
     var details: [String: TMDBMatch.Details] = [:]
     var paints: [String: DiscoverPaint] = [:]
     var firstKey: String?
+    /// The hero is wider than tall, as its background last loaded the covers.
+    @ObservationIgnored var wide = false
     var pageProgress: CGFloat = 0
     var dragging = false
     var paint: DiscoverPaint? { paints[id ?? firstKey ?? ""] ?? paints[firstKey ?? ""] }
@@ -1157,6 +1164,8 @@ private struct DiscoverHeroBackground: View {
     private struct CoverRequest: Equatable {
         let items: [TMDBCatalog.Item]
         let refresh: Int
+        /// The hero turned wide or upright (an iPad window resized, a phone turned): the other picture fits it.
+        let wide: Bool
     }
 
     /// Whether the hero plays its trailer by itself (#6905).
@@ -1166,6 +1175,7 @@ private struct DiscoverHeroBackground: View {
     let refresh: Int
     let width: CGFloat
     let height: CGFloat
+    let leads: Bool
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
@@ -1177,12 +1187,12 @@ private struct DiscoverHeroBackground: View {
                 let mix = position - CGFloat(first)
                 ZStack {
                     DiscoverBackdrop(paint: state.paints[items[first].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false, fitsWidth: height > width)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width, shadesLeading: leads)
                     // Faded as one picture: an opacity on the backdrop's layers one by one (its colour, the cover, the foot's
                     // fade) let the next colour through the cover's foot three times over and through the page under it once,
                     // a seam at the hero's foot while swiping (#6577).
                     DiscoverBackdrop(paint: state.paints[items[next].key] ?? state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                     trailer: nil, playsTrailer: false, fitsWidth: height > width).compositingGroup().opacity(mix)
+                                     trailer: nil, playsTrailer: false, fitsWidth: height > width, shadesLeading: leads).compositingGroup().opacity(mix)
                 }
             } else {
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
@@ -1190,7 +1200,7 @@ private struct DiscoverHeroBackground: View {
                                  heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover from its top, as Watch Now
                                  // and a title's page do, not zoomed in by a fifth, which cut off its top and sides.
-                                 fitsWidth: height > width)
+                                 fitsWidth: height > width, shadesLeading: leads)
                 #if os(tvOS)
                     .id(state.id ?? items.first?.key)
                     .transition(.opacity)
@@ -1198,7 +1208,9 @@ private struct DiscoverHeroBackground: View {
                 #endif
             }
         }
-            .task(id: CoverRequest(items: items, refresh: refresh)) {
+            .task(id: CoverRequest(items: items, refresh: refresh, wide: width > height)) {
+                let wide = width > height
+                state.wide = wide
                 state.firstKey = items.first?.key
                 // A small bounded warm-up runs outside the main actor. Cache logos and processed
                 // covers before a swipe so the drag itself performs no image decode or network work.
@@ -1206,7 +1218,7 @@ private struct DiscoverHeroBackground: View {
                     var remaining = items.makeIterator()
                     func enqueue(_ item: TMDBCatalog.Item) {
                         group.addTask {
-                            let (details, paint) = await Self.warm(item)
+                            let (details, paint) = await Self.warm(item, wide: wide)
                             return (item.key, details, paint)
                         }
                     }
@@ -1226,7 +1238,7 @@ extension DiscoverHeroBackground {
     /// One title's details and painted cover, as the hero shows them: each platform's choice of picture.
     /// The details are kept on disk (a day before they are asked for again, three at most), so the next launch shows the
     /// title's logo and picture at once.
-    nonisolated static func warm(_ item: TMDBCatalog.Item) async -> (TMDBMatch.Details?, DiscoverPaint?) {
+    nonisolated static func warm(_ item: TMDBCatalog.Item, wide: Bool) async -> (TMDBMatch.Details?, DiscoverPaint?) {
         let key = AnswerCache.discoverKey("details.\(item.key)")
         let kept = AnswerCache.shared.kept(TMDBMatch.Details.self, for: key)
         var details = kept.flatMap { $0.age() < 86400 && $0.age() >= 0 ? $0.value : nil }
@@ -1245,7 +1257,9 @@ extension DiscoverHeroBackground {
         // whole picture shows instead of a portrait poster cropped to its middle (#6795).
         let candidates = [details?.backdrop, item.backdrop, details?.heroPoster, item.poster]
         #else
-        let candidates = [details?.heroPoster, item.poster]
+        // A wide hero (an iPad's) takes the landscape backdrop as the Mac's does: the poster, zoomed to fill it, showed
+        // only a strip of its middle, faces cut in half. An upright one shows the poster.
+        let candidates = wide ? [details?.backdrop, item.backdrop, details?.heroPoster, item.poster] : [details?.heroPoster, item.poster]
         #endif
         // A missing or failed first choice must not leave the hero on a flat colour (#4564):
         // try each cover in order, skipping repeats so a failed URL isn't fetched twice.
@@ -1264,6 +1278,8 @@ private struct DiscoverHeroCarousel: View {
     let items: [TMDBCatalog.Item]
     let state: DiscoverHeroState
     let width: CGFloat
+    let height: CGFloat
+    let leads: Bool
     #if os(macOS)
     @State private var hovering = false
     @Environment(\.openRoute) private var openRoute
@@ -1272,14 +1288,13 @@ private struct DiscoverHeroCarousel: View {
     var tvFocus: FocusState<DiscoverTVFocus?>.Binding
     #endif
     var body: some View {
-        let height = DiscoverLayout.heroHeight(width)
         let selectedID = state.id ?? items.first?.key
         ZStack(alignment: .bottom) {
             #if os(tvOS)
             DiscoverTVHeroPager(items: items, details: state.details, selection: Binding(get: { selectedID }, set: { state.id = $0 }), focus: tvFocus)
                 .frame(width: width, height: height)
             #elseif os(iOS)
-            DiscoverNativeHeroPager(items: items, details: state.details, dark: state.paint?.isDark ?? true, selection: Binding(get: { selectedID }, set: { state.id = $0 }),
+            DiscoverNativeHeroPager(items: items, details: state.details, dark: state.paint?.isDark ?? true, leads: leads, selection: Binding(get: { selectedID }, set: { state.id = $0 }),
                                     progress: { state.pageProgress = $0 }, dragging: { state.dragging = $0 })
             #elseif os(macOS)
             // One title at a time: in the split view's detail a horizontal scroll view takes the sidebar's width as
@@ -1292,7 +1307,7 @@ private struct DiscoverHeroCarousel: View {
                     let item = items[index]
                     openRoute?(Route { AnyView(DiscoverDetailView(item: item)) })
                 } label: {
-                    DiscoverHero(item: items[index], details: state.details[items[index].key])
+                    DiscoverHero(item: items[index], details: state.details[items[index].key], leads: leads)
                         .frame(width: width, height: height)
                 }
                 .buttonStyle(.plain).id(items[index].key).transition(.opacity)
@@ -1301,7 +1316,7 @@ private struct DiscoverHeroCarousel: View {
                     heroArrow("chevron.left", label: L10n.text("Previous"), to: index - 1)
                     Spacer()
                     heroArrow("chevron.right", label: L10n.text("Next"), to: index + 1)
-                }.padding(.horizontal, 20).opacity(hovering ? 1 : 0).animation(.easeOut(duration: 0.2), value: hovering)
+                }.padding(.horizontal, 20).padding(.bottom, leads ? HeroLeadingLogo.clearance : 0).frame(maxHeight: .infinity, alignment: leads ? .bottom : .center).opacity(hovering ? 1 : 0).animation(.easeOut(duration: 0.2), value: hovering)
             }
             .onHover { hovering = $0 }
             #else
@@ -1309,7 +1324,7 @@ private struct DiscoverHeroCarousel: View {
                 LazyHStack(spacing: 0) {
                     ForEach(items, id: \.key) { item in
                         RouteLink { DiscoverDetailView(item: item) } label: {
-                            DiscoverHero(item: item, details: state.details[item.key])
+                            DiscoverHero(item: item, details: state.details[item.key], leads: leads)
                                 .frame(width: width, height: height)
                         }
                         .buttonStyle(.plain).id(item.key)
@@ -1375,6 +1390,7 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
     let items: [TMDBCatalog.Item]
     let details: [String: TMDBMatch.Details]
     let dark: Bool
+    let leads: Bool
     @Binding var selection: String?
     let progress: (CGFloat) -> Void
     let dragging: (Bool) -> Void
@@ -1398,7 +1414,7 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
     func updateUIView(_ view: UICollectionView, context: Context) {
         let previous = context.coordinator.parent
         context.coordinator.parent = self
-        if previous.items != items || previous.details != details || previous.dark != dark { context.coordinator.needsReload = true }
+        if previous.items != items || previous.details != details || previous.dark != dark || previous.leads != leads { context.coordinator.needsReload = true }
         guard !view.isDragging, !view.isDecelerating else { return }
         if context.coordinator.needsReload { context.coordinator.needsReload = false; view.reloadData() }
         if let selection, let index = items.firstIndex(where: { $0.key == selection }), view.bounds.width > 0 {
@@ -1428,11 +1444,11 @@ private struct DiscoverNativeHeroPager: UIViewRepresentable {
             let item = parent.items[indexPath.item]
             let details = parent.details[item.key]
             let open = parent.openRoute
-            let dark = parent.dark
+            let dark = parent.dark, leads = parent.leads
             cell.backgroundColor = .clear
             cell.contentConfiguration = UIHostingConfiguration {
                 Button { open?(Route { AnyView(DiscoverDetailView(item: item)) }) } label: {
-                    DiscoverHero(item: item, details: details).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    DiscoverHero(item: item, details: details, leads: leads).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }.buttonStyle(.plain).foregroundStyle(dark ? Color.white : Color.black)
                     .accessibilityIdentifier("discover.hero.\(item.key)")
             }.margins(.all, 0)
@@ -1641,10 +1657,13 @@ struct DiscoverScrollObserver: ViewModifier {
 private struct DiscoverHeroLogo: View {
     let item: TMDBCatalog.Item
     let logo: URL?
+    var leads = false
     @State private var failed = false
     var body: some View {
         Group {
-            if let logo, !failed {
+            if leads {
+                HeroLeadingLogo(name: item.displayName, logo: logo)
+            } else if let logo, !failed {
                 TMDBArtwork(url: logo, maxPixels: 1000, fill: false, onFailure: { failed = true })
                     .accessibilityLabel(item.name)
             } else {
@@ -1655,10 +1674,62 @@ private struct DiscoverHeroLogo: View {
     }
 }
 
+/// A hero's title at its leading edge: the logo as large as fits the box, against its leading and bottom edges, or the name.
+struct HeroLeadingLogo: View {
+    let name: String
+    let logo: URL?
+    var box = CGSize(width: 340, height: 110)
+    /// Where the Mac's arrows stand at the picture's sides: just above the tallest logo and the words under it.
+    static let clearance: CGFloat = 276
+    @State private var aspect: CGFloat?
+    @State private var failed = false
+    var body: some View {
+        if let logo, !failed {
+            // Known at once for a logo already decoded, so a page that comes back doesn't blink.
+            let known = aspect ?? TMDBArtwork.cached(logo).map { CGFloat($0.width) / CGFloat(max($0.height, 1)) }
+            let shape = max(known ?? 3, 0.4), width = min(box.width, box.height * shape)
+            TMDBArtwork(url: logo, maxPixels: 1000, fill: false, aspect: $aspect, onFailure: { failed = true })
+                .frame(width: width, height: width / shape)
+                .opacity(known == nil ? 0 : 1)
+                .accessibilityLabel(name)
+        } else {
+            Text(name).font(.system(size: 40, weight: .bold)).multilineTextAlignment(.leading).lineLimit(2).minimumScaleFactor(0.6)
+        }
+    }
+}
+
 private struct DiscoverHero: View {
     let item: TMDBCatalog.Item
     let details: TMDBMatch.Details?
+    let leads: Bool
+    private var facts: String {
+        [details?.genres.prefix(2).joined(separator: " / ") ?? item.genreNames,
+         details?.date ?? item.year.map(String.init) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
     var body: some View {
+        if leads { leading } else { centred }
+    }
+
+    /// On the Mac and an iPad in landscape: a column at the lower leading corner, in line with the rows under it.
+    private var leading: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer(minLength: 0)
+            DiscoverHeroLogo(item: item, logo: details?.logo, leads: true)
+                .id("\(item.key)-\(details?.logo?.absoluteString ?? "text")")
+                .padding(.bottom, 14)
+            Text(facts).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            Text("「\(item.displayName)」" + item.displayOverview).font(.system(size: 14)).lineSpacing(2).lineLimit(2).multilineTextAlignment(.leading)
+                .opacity(0.9).padding(.top, 6)
+            CatalogRatings(item: item.addingRatings(details?.ratings), size: 15, onPicture: true).frame(height: 24).padding(.top, 8)
+        }
+        .frame(maxWidth: 420, alignment: .leading)
+        .padding(.horizontal, DiscoverLayout.gutter).padding(.bottom, 42)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var centred: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
@@ -1666,8 +1737,7 @@ private struct DiscoverHero: View {
                     .id("\(item.key)-\(details?.logo?.absoluteString ?? "text")")
                 .frame(width: proxy.size.width * 0.8, height: 145, alignment: .bottom)
                 .padding(.bottom, 15)
-                Text([details?.genres.prefix(2).joined(separator: " / ") ?? item.genreNames,
-                      details?.date ?? item.year.map(String.init) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text(facts)
                     .font(.system(size: 14)).lineLimit(1).frame(height: 17)
                 Text("「\(item.displayName)」" + item.displayOverview)
                     .font(.system(size: 12)).lineLimit(2).multilineTextAlignment(.center)

@@ -1149,6 +1149,7 @@ struct FormSettingsView: View {
     @StoredSetting(LiveLineIndex.enabledKey) private var mergesPlaylists = false
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
+    @StoredSetting(PlaybackEndReturn.key) private var returnsToPageAtEnd = PlaybackEndReturn.standard
     @AppStorage(MacPlayerWindowSize.key) private var playerWindowSize = MacPlayerWindowSize.keep.rawValue
     #if os(macOS)
     /// Hold ⌘Q to Quit (#6078): off unless turned on.
@@ -1156,6 +1157,7 @@ struct FormSettingsView: View {
     #endif
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -1449,6 +1451,14 @@ struct FormSettingsView: View {
                 }
                 .settingsSwitch()
                 .settingsAnchor(.playbackRow("networkSpeed"))
+                // Off, the line comes and goes with the controls (#7642).
+                if showsNetworkSpeed {
+                    Toggle(isOn: $alwaysShowsNetworkSpeed) {
+                        FormLabel(symbol: "pin.fill", tint: .orange, title: L10n.text("Always Show"))
+                    }
+                    .settingsSwitch()
+                    .settingsAnchor(.playbackRow("networkSpeedAlways"))
+                }
                 // Minutes of the playing video read ahead to storage, never memory (#7218, #6700, #1522, #6231).
                 Picker(selection: $bufferAhead) {
                     ForEach(BufferAhead.choices, id: \.self) { Text(BufferAhead.label($0)).tag($0) }
@@ -1475,6 +1485,14 @@ struct FormSettingsView: View {
                 .disabled(!autoPlays)
                 .accessibilityIdentifier("settings.watchAutoPlaySeries")
                 .settingsAnchor(.playbackRow("autoPlaySeries"))
+                // The last episode or a film ended: the player window closes, as Apple TV's player does (#1827, #8293).
+                Toggle(isOn: $returnsToPageAtEnd) {
+                    FormLabel(symbol: "arrow.uturn.backward", tint: .teal, title: L10n.text("Return to Video Page at End"),
+                              subtitle: PlaybackEndReturn.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.returnsToPageAtEnd")
+                .settingsAnchor(.playbackRow("returnsAtEnd"))
                 // Live TV opens on the channel watched last (#3985).
                 Toggle(isOn: $playsLastChannel) {
                     FormLabel(symbol: "dot.radiowaves.left.and.right", tint: .red, title: L10n.text("Play Last Channel"), subtitle: L10n.text("With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist."))
@@ -2604,6 +2622,8 @@ private extension FormSettingsView {
             keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
         add(.playbackRow("fullScreen"), title: L10n.text("Start in Full Screen"), section: secPlayback,
             keywords: ["full", "screen", "全屏", "启动"])
+        add(.playbackRow("returnsAtEnd"), title: L10n.text("Return to Video Page at End"), section: secPlayback,
+            subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
         add(.playbackRow("liveLastChannel"), title: L10n.text("Play Last Channel"), section: secPlayback,
             keywords: ["live", "channel", "last", "resume", "直播", "频道", "上次", "自动播放"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
@@ -2618,6 +2638,8 @@ private extension FormSettingsView {
             keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
             keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
+        add(.playbackRow("buttonAudio"), title: L10n.text("Audio"), section: secPlayback,
+            keywords: ["audio", "track", "language", "button", "音轨", "音频", "按钮", "配音"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
             keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
@@ -2732,6 +2754,8 @@ private extension FormSettingsView {
             keywords: ["auto", "play", "next", "自动", "播放", "下一集"])
         add(.playbackRow("autoPlaySeries"), title: L10n.text("Play Series Automatically"), section: secPlayback,
             keywords: ["auto", "play", "series", "episode", "自动", "播放", "剧集", "选集"])
+        add(.playbackRow("returnsAtEnd"), title: L10n.text("Return to Video Page at End"), section: secPlayback,
+            subtitle: PlaybackEndReturn.note, keywords: ["end", "finish", "return", "back", "detail", "page", "last episode", "播完", "结束", "返回", "详情页", "最后一集", "播放完毕"])
         add(.playbackRow("liveOnAirBadges"), title: L10n.text("On-Air Badges"), section: secPlayback,
             subtitle: L10n.text("With On-Air Badges on, favorited live rooms show whether they are broadcasting."), keywords: ["live", "on air", "off air", "badge", "favorites", "broadcasting", "直播", "开播", "未开播", "收藏"])
         add(.startSpeed, title: L10n.text("Start Speed"), section: secPlayback,
@@ -2911,7 +2935,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     #if os(iOS)
-    @StoredSetting(NewPlayerControls.key) private var newPlayerControls = false
+    @StoredSetting(NewPlayerControls.key) private var newPlayerControls = NewPlayerControls.standard
     #endif
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
@@ -2929,6 +2953,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
     #endif
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
+    @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
@@ -2943,6 +2968,7 @@ struct PlaybackSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveStatusProbe.enabledKey) private var showsOnAirBadges = true
@@ -2952,6 +2978,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PageAutoPlay.key) private var autoPlays = PageAutoPlay.standard
     @StoredSetting(PageAutoPlay.seriesKey) private var autoPlaysSeries = PageAutoPlay.seriesStandard
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
+    @StoredSetting(PlaybackEndReturn.key) private var returnsToPageAtEnd = PlaybackEndReturn.standard
     @StoredSetting(DownloadPortraitPlayback.key) private var portraitOfflinePlayback = false
     @StoredSetting(FullScreenOrientation.key) private var fullScreenOrientation = FullScreenOrientation.standard.rawValue
     @StoredSetting(QualityDefault.key) private var qualityDefault = QualityDefault.standard.rawValue
@@ -3113,8 +3140,17 @@ struct PlaybackSettingsView: View {
                 .accessibilityIdentifier("settings.bufferAhead")
                 .settingsAnchor(.playbackRow("bufferAhead"))
             }
-            // The iPhone's video page, with the player at its top (#885, #1065); iPad's player opens full screen.
-            if UIDevice.current.userInterfaceIdiom == .phone {
+            // The last episode or a film ended: back to the video's page, as Apple TV does (#1827, #8293).
+            SettingsGroup(footer: PlaybackEndReturn.note) {
+                Toggle(isOn: $returnsToPageAtEnd) {
+                    FormLabel(symbol: "arrow.uturn.backward", tint: .teal, title: L10n.text("Return to Video Page at End"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.returnsToPageAtEnd")
+                .settingsAnchor(.playbackRow("returnsAtEnd"))
+            }
+            // The iPhone's and iPad's video page, with the player on it (#885, #1065, #1168).
+            if UIDevice.current.userInterfaceIdiom == .phone || WatchPage.playsOnPad {
                 SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens. With Start in Full Screen on, a video fills the screen as soon as it starts on its page.") + " " + L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.")) {
                     Toggle(isOn: $autoPlays) {
                         FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"))
@@ -3135,24 +3171,6 @@ struct PlaybackSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.watchFullScreen")
                     .settingsAnchor(.playbackRow("fullScreen"))
-                }
-            }
-            else if WatchPage.autoPlaysOnPad {
-                // iPad's page opens the player full screen, so only Play Automatically applies (#1168).
-                SettingsGroup(title: L10n.text("Video Page"), footer: L10n.text("With Play Automatically on, a video of one episode starts as soon as its page opens.") + " " + L10n.text("With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.")) {
-                    Toggle(isOn: $autoPlays) {
-                        FormLabel(symbol: "play.fill", tint: .pink, title: L10n.text("Play Automatically"))
-                    }
-                    .settingsSwitch()
-                    .accessibilityIdentifier("settings.watchAutoPlay")
-                    .settingsAnchor(.playbackRow("autoPlay"))
-                    Toggle(isOn: $autoPlaysSeries) {
-                        FormLabel(symbol: "play.rectangle.on.rectangle.fill", tint: .pink, title: L10n.text("Play Series Automatically"))
-                    }
-                    .settingsSwitch()
-                    .disabled(!autoPlays)
-                    .accessibilityIdentifier("settings.watchAutoPlaySeries")
-                    .settingsAnchor(.playbackRow("autoPlaySeries"))
                 }
             }
             // Live TV opens on the channel watched last, skipping the playlist and the channel list (#3985).
@@ -3270,8 +3288,8 @@ struct PlaybackSettingsView: View {
                     .settingsAnchor(.playbackRow("loadingAnimation"))
             }
             #if os(iOS)
-            // The player's controls drawn in UIKit, off unless turned on: people try them before they replace the others.
-            SettingsGroup(footer: L10n.text("Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback.")) {
+            // The player's controls drawn in UIKit, on unless turned off: the previous ones stay for anyone they fail.
+            SettingsGroup(footer: L10n.text("If the app closes while playing, turn this off to go back to the previous controls, and send feedback.")) {
                 Toggle(isOn: $newPlayerControls) {
                     FormLabel(symbol: "play.rectangle.fill", tint: .indigo, title: L10n.text("New Player Controls (Beta)"))
                 }
@@ -3334,6 +3352,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.skip")
                 .settingsAnchor(.playbackRow("buttonSkip"))
+                // Shows only while a video has several audio tracks (#8974).
+                Toggle(isOn: $showsAudioButton) {
+                    FormLabel(symbol: "speaker.wave.2", tint: .pink, title: L10n.text("Audio"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.audio")
+                .settingsAnchor(.playbackRow("buttonAudio"))
                 // The heart on a live channel's picture (#6587); off unless turned on since the player panel has it (12-18).
                 Toggle(isOn: $showsFavoriteButton) {
                     FormLabel(symbol: "heart.fill", tint: .pink, title: L10n.text("Favorite"))
@@ -3374,6 +3399,15 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.networkSpeed")
                 .settingsAnchor(.playbackRow("networkSpeed"))
+                // Off, the line comes and goes with the controls (#7642).
+                if showsNetworkSpeed {
+                    Toggle(isOn: $alwaysShowsNetworkSpeed) {
+                        FormLabel(symbol: "pin.fill", tint: .orange, title: L10n.text("Always Show"))
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.networkSpeedAlways")
+                    .settingsAnchor(.playbackRow("networkSpeedAlways"))
+                }
                 // On unless turned off (#1534): the tags were always there, and some find them clutter.
                 Toggle(isOn: $showsTags) {
                     FormLabel(symbol: "tag.fill", tint: .blue, title: L10n.text("Show Video Tags"))
@@ -4657,6 +4691,7 @@ struct TVSettingsView: View {
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(PlaybackInfoHide.key) private var infoHideAfter = 0.0
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(BufferAhead.key) private var bufferAhead = 0
     @StoredSetting(LastLiveChannel.resumeKey) private var playsLastChannel = false
     @StoredSetting(LiveChannelZap.selectKey) private var selectOpensChannels = true
@@ -4850,6 +4885,11 @@ struct TVSettingsView: View {
                 // Just the speed, apart from the full info (#2261, #6831).
                 TVSettingsToggle(title: L10n.text("Show Network Speed"), isOn: $showsNetworkSpeed)
                     .accessibilityIdentifier("settings.networkSpeed")
+                // Off, the line comes and goes with the transport bar (#7642).
+                if showsNetworkSpeed {
+                    TVSettingsToggle(title: L10n.text("Always Show"), isOn: $alwaysShowsNetworkSpeed)
+                        .accessibilityIdentifier("settings.networkSpeedAlways")
+                }
                 TVSettingsToggle(title: L10n.text("Show Video Tags"), isOn: $showsTags)
                     .accessibilityIdentifier("settings.videoTags")
                 if showsTags {

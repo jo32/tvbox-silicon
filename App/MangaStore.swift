@@ -180,13 +180,13 @@ import TVCore
     /// A backup's comics into a profile: its shelf with `.comics` picked, its sources with `.comicSources`. The open
     /// profile's through this store, so they show at once (and the main profile's go up to iCloud).
     func restore(_ comics: ProfileComics, into other: MangaProfileStorage, mode: BackupMode, parts: Set<BackupPart>,
-                 report: inout BackupReport) async {
+                 report: inout BackupReport, progress: RestoreProgress? = nil, after earlier: Int = 0) async {
         if parts.contains(.comics) {
             if other == storage { restoreShelf(favorites: comics.favorites, history: comics.history, mode: mode) }
             else { MangaProfileLibrary(other).restoreShelf(comics, mode: mode) }
         }
         if parts.contains(.comicSources) {
-            await BackupSources.restoreComics(comics, into: sources(of: other), mode: mode, report: &report)
+            await BackupSources.restoreComics(comics, into: sources(of: other), mode: mode, report: &report, progress: progress, after: earlier)
             if other == storage { reloadSources() }
         }
     }

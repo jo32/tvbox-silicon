@@ -1182,7 +1182,7 @@
 "Name (Optional)" = "이름(선택 사항)";
 "User Name (Optional)" = "사용자 이름(선택 사항)";
 "Password (Optional)" = "암호(선택 사항)";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "이 주소에서 응답하는 AList, WebDAV, Emby, Jellyfin, Plex 또는 fnOS 서버가 없습니다.";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "이 주소에서 응답하는 AList, WebDAV, Emby, Jellyfin, Plex, fnOS 또는 ZSpace Video(极影视) 서버가 없습니다.";
 "Access Token" = "액세스 토큰";
 "A Plex server doesn't take a password. Enter its access token instead." = "Plex 서버는 비밀번호를 사용하지 않습니다. 대신 액세스 토큰을 입력하세요.";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "Plex Web에서 항목을 열고 '정보'에서 'XML 보기'를 선택하면 표시되는 주소에 토큰(X-Plex-Token)이 들어 있습니다.";
@@ -3194,6 +3194,7 @@
 "Restoring…" = "복원 중…";
 "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources." = "구독 %1$lld개, 즐겨찾기 %2$lld개, 이어서 보기 항목 %3$lld개, 소스 %4$lld개를 복원했습니다.";
 "Enter the passwords of the %lld Cloud Files servers added." = "추가된 클라우드 파일 서버 %lld개의 암호를 입력하세요.";
+"Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later." = "아직 불러오지 못함: %@. 목록에는 남아 있으며 나중에 다시 시도합니다.";
 "Couldn't restore: %@" = "복원할 수 없음: %@";
 "No subscriptions with a web address yet. Subscriptions imported from files aren't listed." = "아직 웹 주소가 있는 구독이 없습니다. 파일에서 가져온 구독은 나열되지 않습니다.";
 "%lld addresses. Subscriptions imported from files aren't listed." = "주소 %lld개. 파일에서 가져온 구독은 나열되지 않습니다.";
@@ -3820,7 +3821,7 @@
 "Controls Style" = "컨트롤 스타일";
 "Classic draws the player's buttons without Liquid Glass." = "클래식은 플레이어 버튼을 Liquid Glass 없이 표시합니다.";
 "New Player Controls (Beta)" = "새 플레이어 컨트롤(베타)";
-"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "기본으로 바뀌기 전에 새 플레이어 컨트롤을 먼저 사용해 보세요. 재생 중 앱이 종료되면 이 설정을 끄고 피드백을 보내 주세요.";
+"If the app closes while playing, turn this off to go back to the previous controls, and send feedback." = "재생 중에 앱이 종료되면 이 설정을 꺼서 이전 컨트롤로 돌아가고 피드백을 보내 주세요.";
 "How Now Playing looks. It's also in the song's More menu." = "지금 재생 중 화면의 모양입니다. 곡의 더 보기 메뉴에서도 바꿀 수 있습니다.";
 "Studio (Player Style)" = "스튜디오";
 "Your free tries are used up." = "무료 체험 횟수를 모두 사용했습니다.";
@@ -4299,8 +4300,13 @@
 "Show Who Watched on Title Pages" = "작품 페이지에 시청한 사람 표시";
 "Turn off Show Who Watched on Title Pages to hide them on a title's own page too." = "‘작품 페이지에 시청한 사람 표시’를 끄면 작품 페이지에서도 숨겨집니다.";
 "Plugin Cache" = "플러그인 캐시";
-"Prepared plugins & sign-ins — kept: %@" = "준비된 플러그인과 로그인(유지): %@";
-"Plugin packages downloaded for your sources, and files left by plugins that have stopped. Packages download again when a source next needs them. Running and prepared plugins, music sources and sign-ins are kept." = "소스용으로 다운로드한 플러그인 패키지와 멈춘 플러그인이 남긴 파일입니다. 패키지는 다음에 소스가 필요할 때 다시 다운로드합니다. 실행 중이거나 준비된 플러그인, 음악 소스, 로그인은 유지됩니다.";
+"Plugin sign-ins & data — kept: %@" = "플러그인 로그인 및 데이터(유지): %@";
+"Plugin packages download again when a source next needs them. Prepared plugins are what your sources run from: after clearing them, each source takes longer to open the first time. Music sources and sign-ins are kept." = "플러그인 패키지는 다음에 소스가 필요할 때 다시 다운로드합니다. 준비된 플러그인은 소스가 실행될 때 쓰는 파일입니다. 지우면 각 소스를 처음 열 때 더 오래 걸립니다. 음악 소스와 로그인은 유지됩니다.";
+"Prepared plugins: %@" = "준비된 플러그인: %@";
+"In use, cleared when the app next opens: %@" = "사용 중, 다음에 앱을 열 때 지움: %@";
+"Clear prepared plugins" = "준비된 플러그인 지우기";
+"Clear the prepared plugins?" = "준비된 플러그인을 지울까요?";
+"Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept." = "다음에 각 소스를 열 때 플러그인을 다시 준비하며 몇 분 걸릴 수 있습니다. 사용 중인 플러그인은 다음에 앱을 열 때 지워집니다. 로그인은 유지됩니다.";
 "Clear plugin cache" = "플러그인 캐시 지우기";
 "Clear the plugin cache?" = "플러그인 캐시를 지울까요?";
 "Turned Off" = "꺼짐";
@@ -4908,3 +4914,7 @@
 "Mini Progress Bar" = "미니 진행 막대";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "컨트롤이 숨겨져 있는 동안 화면 아래의 가는 선으로 재생 위치를 표시합니다.";
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
+"Return to Video Page at End" = "재생이 끝나면 비디오 페이지로 돌아가기";
+"With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";
+"Source Type" = "소스 유형";
+"CatPaw" = "CatPaw";

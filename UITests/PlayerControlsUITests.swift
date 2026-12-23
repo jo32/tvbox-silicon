@@ -10,7 +10,7 @@ final class PlayerControlsUITests: XCTestCase {
         // The app itself, built before (Scripts/test-player-ui.sh), not a copy made for the tests.
         let app = ProcessInfo.processInfo.environment["PLAYER_APP"].map { XCUIApplication(bundleIdentifier: $0) } ?? XCUIApplication()
         app.launchArguments = ["-qaSection", "downloads", "-qaIsolatedData", "1", "-qaVersion", "999.0", "-updates.announcedVersion", "999.0",
-                               "-qaPlayURL", "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")/clip.mp4", "-qaPlaybackProbe", "1", "-danmakuEnabled", "0", "-player.newControls", "1",
+                               "-qaPlayURL", "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")/clip.mp4", "-qaPlaybackProbe", "1", "-danmakuEnabled", "0",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + more
         if !playing, let link = app.launchArguments.firstIndex(of: "-qaPlayURL") { app.launchArguments.removeSubrange(link...link + 1) }
         app.launch()
@@ -31,6 +31,7 @@ final class PlayerControlsUITests: XCTestCase {
         let app = launch(["-qaPlayerControls", "1"])
         let play = app.buttons["player.playPause"]
         wait("plays") { self.position(app) > 1 }
+        XCTAssertFalse(app.buttons["player.audio"].exists, "The single-track test clip must not offer an Audio shortcut")
         play.tap()
         wait("pauses") { self.value(app, "paused") == "true" }
 
@@ -108,7 +109,9 @@ final class PlayerControlsUITests: XCTestCase {
     /// used to cover the episodes button.
     @MainActor func testPortraitBottomRowDoesNotOverlap() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
-        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
+        // The clip is wide, which Automatic turns sideways in Full Screen.
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1",
+                          "-player.fullScreenOrientation", "portrait"], playing: false)
         XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
         if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
@@ -131,6 +134,25 @@ final class PlayerControlsUITests: XCTestCase {
                                      "\(left.identifier) overlaps \(right.identifier)")
         }
         XCTAssertTrue(app.buttons["player.episodes"].isHittable, "the episodes button isn't covered")
+    }
+
+    /// Holding the More tab lists its pages (#6509); a tap on one opens it. Another tab's hold does nothing.
+    @MainActor func testHoldingMoreListsItsPages() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = launch(playing: false)
+        let more = app.tabBars.buttons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 3) { app.alerts.firstMatch.buttons["OK"].tap() }
+        let items = app.collectionViews.buttons
+        app.tabBars.buttons.element(boundBy: 0).press(forDuration: 1.2)
+        XCTAssertFalse(items["Settings"].waitForExistence(timeout: 2), "only More has the menu")
+        more.press(forDuration: 1.2)
+        let settings = items["Settings"].firstMatch
+        let shown = settings.waitForExistence(timeout: 5)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "more-menu"; shot.lifetime = .keepAlways; add(shot)
+        XCTAssertTrue(shown, "the menu lists More's pages")
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "the page opens")
     }
 
     /// The small player at the top of a watch page, full screen and back (the project's local server's own source).

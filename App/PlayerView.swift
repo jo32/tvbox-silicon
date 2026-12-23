@@ -153,6 +153,7 @@ struct PlaybackView: View {
     #if os(tvOS)
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var playbackSpeed: Float { session.chosenSpeed }
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
@@ -274,8 +275,10 @@ struct PlaybackView: View {
             }
             .animation(.smooth(duration: 0.25), value: session.playerNotice)
             .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
-            // The network speed line (#2261): in the title-safe corner across from the info panel, with or without the bar.
-            if showsNetworkSpeed && session.error == nil {
+            // The network speed line (#2261): in the title-safe corner across from the info panel, with the bar, and
+            // without it too unless Always Show is off (#7642), when it goes with the bar.
+            if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
+                                          controls: transportBar.visible) && session.error == nil {
                 PlaybackSpeedReadout(session: session)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
@@ -299,7 +302,8 @@ struct PlaybackView: View {
             #elseif os(iOS)
             MobilePlayerView(channel: channel, session: session, pip: pip, showsDanmaku: $showsDanmaku, upscalesVideo: $upscalesVideo, smoothsVideo: $smoothsVideo,
                              waiting: waitContent, chromeVisible: chromeVisible, toggleChrome: toggleChrome, poke: poke, hold: holdChrome,
-                             close: exit, layout: playerLayout, toggleFullScreen: watch.map { _ in toggleFullScreen })
+                             close: exit, layout: playerLayout, toggleFullScreen: watch.map { _ in toggleFullScreen },
+                             stopsInline: watch?.stops == true)
             #else
             NativePlayerView(player: session.player, comments: session.danmaku, showsDanmaku: $showsDanmaku, opacity: session.danmakuOpacity, revision: session.danmakuRevision,
                              subtitles: session.subtitles).ignoresSafeArea()
@@ -514,7 +518,7 @@ struct PlaybackView: View {
             }
             // Unfolding iPhone Duo replaces the watch page with the regular detail page: hand the live session over
             // to the full-screen cover so playback never stops (#1967, #1528, #2103).
-            if watch != nil, WatchPage.isLargeDisplay, store.playing == channel, session.error == nil,
+            if watch != nil, WatchPage.unfolded, store.playing == channel, session.error == nil,
                !FloatingPlayback.shared.holds(session) {
                 PlaybackHandoff.shared.park(channel, session: session, pip: pip)
             }
@@ -3371,6 +3375,7 @@ private struct DesktopPlaybackView: View {
     @State private var showsGuide = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     /// Devices with Yingxia open, for the Play On button; and the one the video was sent to.
     @State private var tvBrowser = PlayOnBrowser()
     @State private var playingOn: String?
@@ -3484,7 +3489,8 @@ private struct DesktopPlaybackView: View {
                 // The network speed line (#2261): the top corner across from the info panel, under the buttons while they show.
                 // With the controls hidden and Always Show keeping the time and battery in that corner, it sits under
                 // them instead of on them, as on iPhone (#7944).
-                if showsNetworkSpeed && session.error == nil && playingOn == nil {
+                if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
+                                              controls: showsChrome) && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
                         .padding(.trailing, 16)
                         .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !pip.active) ? 60 : 16)
@@ -3984,6 +3990,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
@@ -4033,6 +4040,9 @@ private struct DesktopOptionsMenu: View, Equatable {
         Toggle(L10n.text("Float on Top"), isOn: $floats)
         Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
         Toggle(L10n.text("Show Network Speed"), isOn: $showsNetworkSpeed)
+        if showsNetworkSpeed {
+            Toggle(L10n.text("Always Show"), isOn: $alwaysShowsNetworkSpeed)
+        }
         Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
         // Only in full screen, where the menu bar's clock and battery are hidden (#3327).
         Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)
@@ -4468,13 +4478,18 @@ extension Store {
         guard channel.replay == nil, let store, store.autoPlayNext else { return }
         let file = store.nextFile(after: channel)
         let next = store.nextEpisode(after: channel)
+        // Apple TV always returns to the detail page at the end (#8293); iPhone, iPad and the Mac with Return to Video
+        // Page at End on (#1827).
         #if os(tvOS)
-        let leaves = session?.isLive == false && store.playing == channel && store.catalog(for: channel).map { catalog in
+        let returns = true
+        #else
+        let returns = PlaybackEndReturn.isOn()
+        #endif
+        let episodeOfPage = store.catalog(for: channel).map { catalog in
             channel.historyContext?.episode(in: catalog.playlist.episodes) != nil
         } == true
-        #else
-        let leaves = false
-        #endif
+        let leaves = PlaybackEndReturn.leaves(returnsAtEnd: returns, live: session?.isLive, stillPlaying: store.playing == channel,
+                                              episodeOfPage: episodeOfPage)
         // A video playlist played in order (#6024) goes on to its next entry once this one is done.
         let playlist = store.videoPlaylists.step(afterEnding: channel.historyContext, hasNextEpisode: next != nil,
                                                  isPlayable: { store.playsInPlaylist($0) })
@@ -4483,7 +4498,8 @@ extension Store {
         case .nextFile: if let file { store.playing = file }
         case .nextEpisode: if let next { store.selectEpisode(next, from: channel) }
         case .nextInPlaylist: if case .next(let item) = playlist { store.playPlaylistEntry(item) }
-        // Apple TV: the last episode ended, so return to the page the player opened from (the detail page, #8293).
+        // The last episode ended, so return to the page the player opened from (the detail page): Apple TV (#8293), or
+        // another player with Return to Video Page at End on (#1827). An iPhone watch page shows its cover again.
         case .exit: store.playing = nil
         case .stay: break
         }

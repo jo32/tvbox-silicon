@@ -16,6 +16,17 @@ import AppKit
 /// Add to Up Next, unfavourite, unlock, ...) are left out on purpose and stay SF.
 enum MenuIcon {
     static let kubai: [String: String] = [
+        // The app's sections, in the More tab's shortcut menu (#6509).
+        "play.rectangle.fill": "rectangle-horizontal-play",
+        "safari.fill": "compass",
+        "book.fill": "book-open-text",
+        "text.book.closed.fill": "book",
+        "dot.radiowaves.up.forward": "rss",
+        "square.grid.2x2.fill": "layout-grid",
+        "folder.fill": "folder",
+        "heart.fill": "heart",
+        "megaphone.fill": "megaphone",
+        "gift.fill": "gift",
         "airplay.video": "airplay",
         "film.stack": "film",
         "antenna.radiowaves.left.and.right": "radio-tower",

@@ -176,6 +176,8 @@ public enum PlayerButtons {
     /// A direct entry to setting intro/outro times for eligible videos (#8933, #8719). Off unless turned on, as
     /// the other pinned buttons are: the options have it anyway.
     public static let skipKey = "player.button.skip"
+    /// The Audio page in one tap while a video has several tracks (#8974). Off unless turned on, as the others are.
+    public static let audioKey = "player.button.audio"
 
     public static func offersSkipSettings(enabled: Bool, canSkip: Bool, isLive: Bool) -> Bool {
         enabled && canSkip && !isLive

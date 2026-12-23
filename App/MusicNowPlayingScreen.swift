@@ -12,6 +12,7 @@ import TVCore
 struct MusicNowPlayingScreen: View {
     enum Panel: Hashable { case lyrics, queue }
     @Environment(Store.self) private var store
+    @Environment(\.nowPlayingCoversScreen) private var coversScreen
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var panel: Panel?
@@ -26,6 +27,7 @@ struct MusicNowPlayingScreen: View {
     @State private var showsChannels = false
     @State private var showsSongInfo = false
     @State private var showsSkip = false
+    @State private var showsSpeed = false
     @State private var showsLyricsPicker = false
     /// Music Settings › Lyrics, from the song's menu (#4604): the face, size and colours of the lyrics.
     @State private var showsLyricsLook = false
@@ -48,20 +50,20 @@ struct MusicNowPlayingScreen: View {
             // own label is, and the dots alone are some 17 by 4 points, so most taps on the button did nothing (#5124, #4969).
             if MusicSkinAccess.shared.showing == .studio && !sideways {
                 MusicStudioPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).frame(width: 36, height: 36).contentShape(.rect) },
-                                 close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
+                                 close: coversScreen ? { music.presentsPlayer = false } : nil)
                     .presentationDragIndicator(.visible)
             } else if MusicSkinAccess.shared.showing == .turntable {
-                // The close button always: swipes are disabled here (they turn the deck), so in a sheet
-                // (iPad, iPhone before iOS 26) without it there is no way out but Stop or switching style (#5124).
+                // The close button always: swipes on the stage turn the deck instead of dismissing it, so in a
+                // sheet there would be no way out but Stop or switching style without the button (#5124).
                 MusicTurntableNowPlaying(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 40, height: 40).contentShape(.rect) },
                                          close: { music.presentsPlayer = false })
-                    .preferredColorScheme(Self.coversScreen ? .dark : nil)
+                    .preferredColorScheme(coversScreen ? .dark : nil)
                     // Swipes turn the deck and run the shelf: a swipe down mustn't close the player too. The chevron does.
                     .interactiveDismissDisabled()
                     .nowPlayingSheetGround { Color.black }
             } else if MusicSkinAccess.shared.showing == .glass && !sideways {
                 MusicGlassPhone(menu: moreMenu(music) { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 34).contentShape(.rect) },
-                                close: Self.coversScreen ? { music.presentsPlayer = false } : nil)
+                                close: coversScreen ? { music.presentsPlayer = false } : nil)
                     .presentationDragIndicator(.visible)
             } else {
                 standard(music)
@@ -84,6 +86,7 @@ struct MusicNowPlayingScreen: View {
         // every update, so this page was read again without end, frozen with its memory climbing until the system
         // stopped the app (#1813, #1215).
         .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
+        .onChange(of: music.offersSpeed) { _, offered in if !offered { showsSpeed = false } }
         .musicVideoLookup(music.track, into: $video)
         #if DEBUG
         .onAppear {
@@ -121,6 +124,7 @@ struct MusicNowPlayingScreen: View {
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
         .sheet(isPresented: $showsSound) { MusicSoundView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
+        .sheet(isPresented: $showsSpeed) { MusicListeningSpeedSheet(music: music) }
     }
 
     /// The cover, the song and its controls on the cover's blurred colours, as Music lays them out.
@@ -145,7 +149,7 @@ struct MusicNowPlayingScreen: View {
                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lyricsControls = $0 }
                             .modifier(MusicChromeFade(hidden: lyricsAlone))
                     }
-                    .padding(.top, Self.panelTop).padding(.bottom, 6)
+                    .padding(.top, panelTop).padding(.bottom, 6)
                 }
                 .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { lyricsInsets = $0 }
             } else {
@@ -180,12 +184,12 @@ struct MusicNowPlayingScreen: View {
         // sheet form has no such button.
         // Full-height lyrics carry that padding on their title and controls instead.
         .padding(.horizontal, 28)
-        .padding(.top, fullLyrics ? 0 : sideways || panel != nil ? Self.panelTop : 30)
+        .padding(.top, fullLyrics ? 0 : sideways || panel != nil ? panelTop : 30)
         .padding(.bottom, fullLyrics ? 0 : 6)
         .foregroundStyle(.white)
         .tint(.white)
         .overlay(alignment: .top) {
-            if Self.coversScreen {
+            if coversScreen {
                 // The grabber closes, and it is the only thing that does (#6645): the chevron beside it closed the
                 // same screen, a finger's width apart, and the sheet form this layout replaces keeps its grabber
                 // alone. The tap is on the grabber's own row, wide enough for a thumb.
@@ -204,7 +208,7 @@ struct MusicNowPlayingScreen: View {
         .background { MusicArtworkBackdrop(url: music.track?.artwork, tint: tint, playing: music.isPlaying).ignoresSafeArea() }
         .environment(\.colorScheme, .dark)
         // Full screen, the status bar is over this backdrop, so it is drawn light.
-        .preferredColorScheme(Self.coversScreen ? .dark : nil)
+        .preferredColorScheme(coversScreen ? .dark : nil)
         .presentationDragIndicator(.visible)
         .nowPlayingSheetGround { backdrop }
     }
@@ -217,9 +221,9 @@ struct MusicNowPlayingScreen: View {
     /// stay between the title and them.
     private var fullLyrics: Bool { lyricsAutoHide && !sideways && panel == .lyrics }
     /// Over the title or a sideways cover: clear of the close button's row where there is one.
-    private static var panelTop: CGFloat { coversScreen ? 56 : 30 }
+    private var panelTop: CGFloat { coversScreen ? 56 : 30 }
     /// How far the title reaches down, and the controls up, over full-height lyrics.
-    private var lyricsTop: CGFloat { lyricsInsets.top + Self.panelTop + lyricsHeader }
+    private var lyricsTop: CGFloat { lyricsInsets.top + panelTop + lyricsHeader }
     private var lyricsBottom: CGFloat { lyricsInsets.bottom + 6 + lyricsControls }
 
     /// Full-height lyrics fade out behind the title and controls while those show.
@@ -337,13 +341,12 @@ struct MusicNowPlayingScreen: View {
     /// An iPhone on iOS 26 and later shows Now Playing over the whole screen, as Music does (`musicNowPlaying`).
     /// As a sheet there, the page behind showed around its corners: a light edge at the bottom ones (#797), and light
     /// wedges beside the top ones in the light appearance (#1153).
-    static let coversScreen: Bool = {
+    static let phoneCoversScreen: Bool = {
         if #available(iOS 26, *) { UIDevice.current.userInterfaceIdiom == .phone } else { false }
     }()
     static let zoomSource = "music.nowPlaying"
 
-    /// The speeds an audiobook offers, as the video player's (#2540).
-    fileprivate static let audiobookSpeeds: [Double] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+    /// A short label for the listening rate, including fine 0.05× steps (#4864).
     fileprivate static func speedLabel(_ speed: Double) -> String {
         speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
@@ -459,11 +462,9 @@ struct MusicNowPlayingScreen: View {
             // Listening chapters play faster or slower (#2540); songs have no speed.
             if music.offersSpeed {
                 Menu(L10n.text("Playback Speed")) {
-                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                        ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
-                    }
-                    .pickerStyle(.inline)
+                    MusicSpeedChoices(music: music) { showsSpeed = true }
                 }
+                .accessibilityIdentifier("music.speedMenu")
             }
             if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
             // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
@@ -504,7 +505,7 @@ struct MusicNowPlayingScreen: View {
             Spacer(minLength: 0)
             // An audiobook's speed, one tap away instead of two levels into the song's menu (#5675).
             if music.offersSpeed {
-                MusicSpeedButton(music: music)
+                MusicSpeedButton(music: music) { showsSpeed = true }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
             }
         }
@@ -617,21 +618,34 @@ struct MusicRepeatPicker: View {
     }
 }
 
-/// The speed a book is playing at, beside the repeat button: a tap lists the speeds with the one in use ticked,
-/// rather than the song menu's two levels (#5675). Off 1× it lights, so a chapter left fast is noticed.
+/// The usual speeds with the one in use ticked, then the fine steps' panel, as the video player's speed menu has (#4864).
+private struct MusicSpeedChoices: View {
+    let music: MusicPlaybackSession
+    let openFine: () -> Void
+    var body: some View {
+        Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
+            ForEach(MusicListeningSpeed.presets, id: \.self) { Text(MusicNowPlayingScreen.speedLabel($0)).tag($0) }
+            // A fine speed in use is listed too, so the menu always shows a tick.
+            if !MusicListeningSpeed.presets.contains(music.audiobookSpeed) {
+                Text(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed)).tag(music.audiobookSpeed)
+            }
+        }
+        .pickerStyle(.inline)
+        Button(action: openFine) { Label(L10n.text("Fine Playback Speed…"), menuIcon: "slider.vertical.3") }
+            .accessibilityIdentifier("music.fineSpeed")
+    }
+}
+
+/// The speed a book is playing at, beside the repeat button: a tap lists the speeds (#5675).
+/// Off 1× it lights, so a chapter left fast is noticed.
 private struct MusicSpeedButton: View {
     let music: MusicPlaybackSession
-    private var changed: Bool { music.audiobookSpeed != 1 }
+    let open: () -> Void
+    private var changed: Bool { music.audiobookSpeed != MusicListeningSpeed.standard }
 
     var body: some View {
         Menu {
-            Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed },
-                                                                  set: { music.setAudiobookSpeed($0) })) {
-                ForEach(MusicNowPlayingScreen.audiobookSpeeds, id: \.self) { speed in
-                    Text(MusicNowPlayingScreen.speedLabel(speed)).tag(speed)
-                }
-            }
-            .pickerStyle(.inline)
+            MusicSpeedChoices(music: music, openFine: open)
         } label: {
             Text(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
                 .font(.caption.weight(.semibold)).monospacedDigit()
@@ -645,6 +659,63 @@ private struct MusicSpeedButton: View {
         .accessibilityLabel(L10n.text("Playback Speed"))
         .accessibilityValue(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
         .accessibilityIdentifier("music.speedBadge")
+    }
+}
+
+/// Both Now Playing's speed badge and its menu reach the same control, with the old presets kept for quick changes.
+private struct MusicListeningSpeedSheet: View {
+    let music: MusicPlaybackSession
+    @Environment(\.dismiss) private var dismiss
+
+    private var speed: Binding<Double> {
+        Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    Text(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
+                        .font(.largeTitle.weight(.semibold)).monospacedDigit()
+                        .accessibilityHidden(true)
+                    HStack {
+                        Slider(value: speed, in: MusicListeningSpeed.range, step: MusicListeningSpeed.step)
+                            .accessibilityLabel(L10n.text("Playback Speed"))
+                            .accessibilityValue(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
+                            .accessibilityIdentifier("music.speedSlider")
+                        Stepper(L10n.text("Playback Speed"), value: speed, in: MusicListeningSpeed.range,
+                                step: MusicListeningSpeed.step)
+                            .labelsHidden().fixedSize()
+                            .accessibilityValue(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
+                            .accessibilityIdentifier("music.speedStepper")
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76))]) {
+                        ForEach(MusicListeningSpeed.presets, id: \.self) { preset in
+                            let selected = music.audiobookSpeed == preset
+                            Button { music.setAudiobookSpeed(preset) } label: {
+                                Text(MusicNowPlayingScreen.speedLabel(preset))
+                                    .font(.body.monospacedDigit().weight(selected ? .semibold : .regular))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(.primary.opacity(selected ? 0.14 : 0.05), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }
+                .padding()
+                .disabled(!music.offersSpeed)
+            }
+            .navigationTitle(L10n.text("Playback Speed"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -839,18 +910,38 @@ struct MusicRoutePicker: UIViewRepresentable {
 extension EnvironmentValues {
     /// Where Now Playing zooms out of and back into on an iPhone: the mini player (`musicNowPlaying`).
     @Entry var nowPlayingZoom: Namespace.ID? = nil
+    /// Presentation shape, fixed at the start of this opening even if the viewer changes player styles.
+    @Entry var nowPlayingCoversScreen: Bool = false
 }
 
 extension View {
-    /// Now Playing over the app. An iPhone on iOS 26 and later shows it full screen, as Music does: it zooms out of the
-    /// mini player and a swipe down puts it back. Elsewhere it is a sheet, which swiping down closes too.
-    @ViewBuilder func musicNowPlaying(isPresented: Binding<Bool>, zoom: Namespace.ID) -> some View {
-        if #available(iOS 26, *), MusicNowPlayingScreen.coversScreen {
+    /// An iPhone on iOS 26 still zooms out of the mini player. On iPad Turntable opens full screen (#5167),
+    /// while other styles keep their page-sized sheet. The two iPad presentations are attached throughout:
+    /// changing style inside one doesn't dismiss it or present the other until the next opening.
+    @ViewBuilder func musicNowPlaying(isPresented: Binding<Bool>, zoom: Namespace.ID, store: Store) -> some View {
+        if #available(iOS 26, *), MusicNowPlayingScreen.phoneCoversScreen {
             fullScreenCover(isPresented: isPresented) {
                 MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                    .environment(\.nowPlayingCoversScreen, true)
                     .navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom))
             }
             .environment(\.nowPlayingZoom, zoom)
+        } else if UIDevice.current.userInterfaceIdiom == .pad {
+            let turntable = MusicSkinAccess.shared.openingSkin == .turntable
+            fullScreenCover(isPresented: Binding(
+                get: { isPresented.wrappedValue && turntable },
+                set: { if turntable && MusicSkinAccess.shared.openingSkin == .turntable { isPresented.wrappedValue = $0 } }
+            )) {
+                MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                    .environment(\.nowPlayingCoversScreen, true)
+                    .environment(store)
+            }
+            .sheet(isPresented: Binding(
+                get: { isPresented.wrappedValue && !turntable },
+                set: { if !turntable && MusicSkinAccess.shared.openingSkin != .turntable { isPresented.wrappedValue = $0 } }
+            )) {
+                MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize()
+            }
         } else {
             sheet(isPresented: isPresented) { MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize() }
         }
@@ -924,6 +1015,7 @@ private struct MusicNowPlayingWait: View {
     let sideways: Bool
     @Environment(Store.self) private var store
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.nowPlayingCoversScreen) private var coversScreen
     @State private var tint = Color(white: 0.24)
 
     /// Sideways, Glass and Studio show the standard layout (MusicNowPlayingScreen).
@@ -942,7 +1034,7 @@ private struct MusicNowPlayingWait: View {
                 BreathingField(pattern: .current).ignoresSafeArea()
             }
         }
-        .preferredColorScheme(MusicNowPlayingScreen.coversScreen && shown != .studio ? .dark : nil)
+        .preferredColorScheme(coversScreen && shown != .studio ? .dark : nil)
         .task(id: store.music.track?.artwork) {
             // The colour the standard player's ground starts from, when the cover gives one in time.
             guard shown == .standard, let url = store.music.track?.artwork, let color = await PosterPalette.average(url) else { return }
