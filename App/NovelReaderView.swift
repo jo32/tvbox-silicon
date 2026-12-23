@@ -724,6 +724,9 @@ struct NovelReaderView: View {
     /// A press on the page that already started Read Aloud, until the finger lifts.
     @State private var pressStarted = false
     @State private var chrome = true
+    /// Until the reader has dismissed the controls once themselves (#8746), opening a book leaves them up:
+    /// auto-hiding after 1.5 s left a first reader with no visible way out, and nothing says a tap brings them back.
+    @StoredSetting("novel.chromeDismissed") private var chromeDismissed = false
     @State private var panel: Panel?
     /// The reader's size, used only to locate the trailing and bottom edges for back gestures.
     @State private var readerSize: CGSize = .zero
@@ -948,6 +951,7 @@ struct NovelReaderView: View {
         .task(id: "\(String(describing: readAloud.current))-\(readAloud.phase == .playing)-\(readAloud.rate)") { await turnWithinSentence() }
         .onChange(of: chrome) { _, shown in
             if shown, panel == nil, readAloud.isReading(model) { panel = .listen }
+            if !shown { chromeDismissed = true }
         }
         .onChange(of: store.font) { _, font in fonts.prepare(font) }
         .task { await store.loadBackground() }
@@ -1010,7 +1014,8 @@ struct NovelReaderView: View {
             }
             if UserDefaults.standard.bool(forKey: "qaNovelChrome") || panel != nil { return }
             #endif
-            withAnimation(.smooth) { chrome = false }
+            // A reader who has never dismissed the controls keeps them until their own tap does (#8746).
+            if chromeDismissed { withAnimation(.smooth) { chrome = false } }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.save(force: true) }
