@@ -725,6 +725,10 @@ struct NovelReaderView: View {
     @State private var pressStarted = false
     @State private var chrome = true
     @State private var panel: Panel?
+    #if os(iOS)
+    /// How far the open panel has been pulled down by its grabber; past the threshold it closes (#8790).
+    @State private var panelDrag: CGFloat = 0
+    #endif
     /// The reader's size, used only to locate the trailing and bottom edges for back gestures.
     @State private var readerSize: CGSize = .zero
     @State private var showContents = false
@@ -1794,19 +1798,30 @@ struct NovelReaderView: View {
 
     private var bottomPanel: some View {
         VStack(spacing: 16) {
+            #if os(iOS)
+            if panel != nil { panelGrabber }
+            #endif
             switch panel {
-            case .text: textSettings
+            case .text:
+                // As Theme below: the text options outgrew the screen (font, spacing, margins, script,
+                // page turn, swipe-back, tap zones, fonts), so unbounded the panel covered most of the
+                // page and left nowhere to tap to close it, and a downward drag did nothing (#8790).
+                // Cap it at the same height and scroll the rest, so both panels open the same way.
+                ScrollView { textSettings }
+                    #if os(iOS)
+                    .scrollIndicators(.hidden)
+                    #endif
+                    .frame(maxHeight: panelMaxHeight)
             case .theme:
                 // The theme options (two swatch grids, colour rows and the background picker) are far taller
                 // than the text ones. Unbounded, the panel filled the screen, hid the page and the text jumped
-                // as options changed (#4493, #4759). Cap it near the text panel's height and scroll the rest,
-                // so both panels open the same way and the page stays put.
+                // as options changed (#4493, #4759). Cap it and scroll the rest, so the page stays put.
                 ScrollView { themeSettings }
                     #if os(iOS)
                     // The indicator otherwise runs over the switch and the photo picker while scrolling.
                     .scrollIndicators(.hidden)
                     #endif
-                    .frame(maxHeight: themePanelMaxHeight)
+                    .frame(maxHeight: panelMaxHeight)
             case .listen: NovelReadAloudPanel(model: model, text: colors.text, start: startReading)
             case nil: EmptyView()
             }
@@ -1846,17 +1861,46 @@ struct NovelReaderView: View {
         .frame(maxWidth: panelWidth)
         .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
         .padding(.horizontal, 12).padding(.bottom, 6)
+        #if os(iOS)
+        .offset(y: panelDrag)
+        #endif
         .animation(.smooth(duration: 0.25), value: panel)
     }
+
+    #if os(iOS)
+    /// The sheet-style grabber over an open panel: pull it down to close the panel, as a sheet is
+    /// dismissed (#8790). The gesture lives on the grabber alone, so it never fights the panel's
+    /// sliders, toggles or its own scrolling; a short pull springs back.
+    private var panelGrabber: some View {
+        Capsule()
+            .fill(colors.text.opacity(0.35))
+            .frame(width: 40, height: 5)
+            .frame(maxWidth: .infinity, minHeight: 24)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { value in panelDrag = max(0, value.translation.height) }
+                .onEnded { value in
+                    if value.translation.height > 80 || value.predictedEndTranslation.height > 160 {
+                        withAnimation(.smooth(duration: 0.25)) { panel = nil; panelDrag = 0 }
+                    } else {
+                        withAnimation(.smooth(duration: 0.25)) { panelDrag = 0 }
+                    }
+                })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.text("Close"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { withAnimation(.smooth(duration: 0.25)) { panel = nil } }
+    }
+    #endif
 
     #if os(tvOS)
     private let panelWidth: CGFloat = 1500
     private let tabSpacing: CGFloat = 18
-    private let themePanelMaxHeight: CGFloat = 560
+    private let panelMaxHeight: CGFloat = 560
     #else
     private let panelWidth: CGFloat = 560
     private let tabSpacing: CGFloat = 6
-    private let themePanelMaxHeight: CGFloat = 470
+    private let panelMaxHeight: CGFloat = 470
     #endif
 
     private func toggle(_ next: Panel) { withAnimation(.smooth(duration: 0.25)) { panel = panel == next ? nil : next } }
