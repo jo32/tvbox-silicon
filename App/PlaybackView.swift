@@ -3689,7 +3689,15 @@ import CoreAudio
         }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, self.generation == activeGeneration else { return }
+                guard let self else { return }
+                // The queue may already have moved on to the next episode (its generation replaced
+                // this one) before this lands. The episode still played to its end, so an item-count
+                // timer counts it down; but never fires here, or it would stop the episode that
+                // followed. A manual skip never posts this, so it never counts.
+                guard self.generation == activeGeneration else {
+                    if !SleepTimer.shared.endsWithItem { _ = SleepTimer.shared.itemEnded() }
+                    return
+                }
                 // Sleep Timer, End of Episode: stop here; a queued next episode waits for Play.
                 if SleepTimer.shared.endsWithItem {
                     self.saveHistory(completed: true); self.scrobble(.ended)
@@ -3697,6 +3705,8 @@ import CoreAudio
                     return
                 }
                 if self.sleepFadeRevision != nil { self.saveHistory(completed: true); self.scrobble(.ended); return }
+                // Played to its end with items still to go: count it down, then move on as usual.
+                _ = SleepTimer.shared.itemEnded()
                 // The queue plays the next episode by itself; `queueMoved` takes over from here.
                 if self.upcoming != nil { return }
                 self.saveHistory(completed: true); self.scrobble(.ended)
@@ -5604,6 +5614,8 @@ extension PlaybackSession {
             self.saveHistory(completed: true)
             if SleepTimer.shared.endsWithItem { _ = SleepTimer.shared.itemEnded(); return }
             if self.sleepFadeRevision != nil { return }
+            // Played to its end with items still to go: count it down, then move on as usual.
+            _ = SleepTimer.shared.itemEnded()
             if self.looping { self.restartSkipPass(); playback.seek(to: 0); playback.play() } else { self.onPlaybackEnded?() }
         }
         playback.onFailure = { [weak self] message in

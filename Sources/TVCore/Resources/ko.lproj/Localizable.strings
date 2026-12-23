@@ -2465,6 +2465,8 @@
 "%d Hours" = "%d시간";
 "End of Song" = "노래가 끝날 때";
 "End of Episode" = "회차가 끝날 때";
+"After %d Songs" = "%d곡 후";
+"After %d Episodes" = "%d회차 후";
 "Turn Off Sleep Timer" = "잠자기 타이머 끄기";
 "Until %@" = "%@까지";
 "Hide or Show Live TV" = "라이브 TV 표시 또는 숨기기";

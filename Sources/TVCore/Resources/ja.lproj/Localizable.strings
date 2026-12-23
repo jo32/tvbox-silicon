@@ -2465,6 +2465,8 @@
 "%d Hours" = "%d 時間";
 "End of Song" = "この曲の終わり";
 "End of Episode" = "このエピソードの終わり";
+"After %d Songs" = "%d 曲の後";
+"After %d Episodes" = "%d エピソードの後";
 "Turn Off Sleep Timer" = "スリープタイマーをオフ";
 "Until %@" = "%@ に停止";
 "Hide or Show Live TV" = "ライブ TV の表示・非表示";
