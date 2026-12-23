@@ -1646,6 +1646,19 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         rebuildSubscription()
     }
 
+    /// Moves a subscription to the front or the back of the ones the page shows, in one tap: with a few
+    /// hundred groups, stepping one place at a time never gets a new one to the front (#5008, #6648).
+    /// The same shown-list mapping as the one-place move, so a group with no chip (turned off, or all
+    /// its sources hidden) keeps its place in the full order.
+    func moveSourceGroup(_ address: String, toFront: Bool, includeHidden: Bool) {
+        let shown = shownSubscriptions(includeHidden: includeHidden)
+        let next = SubscriptionOrder.moving(address, toFront: toFront, in: shown)
+        guard next != shown else { return }
+        subscriptions = SubscriptionOrder.applying(displayed: next, to: subscriptions)
+        saveSubscriptionList()
+        rebuildSubscription()
+    }
+
     /// Fetches subscriptions side by side, keeps what arrives, and shows the merged result. A
     /// subscription that turns out to be a directory is replaced by the ones it lists, switched off.
     /// Returns the entries that failed, each with why; their last copies stay.
