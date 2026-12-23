@@ -521,15 +521,30 @@ struct TabBarEditorPage: View {
 
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
-            TabBarEditor(tabs: PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections),
-                         slots: slots) { tabs in
+            // The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
+            // (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
+            // Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
+            var initial = Festivals.shared.placing(
+                PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections))
+            if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
+                initial.more.append(.festival)
+            }
+            let wasInMore = initial.more.contains(.festival)
+            return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
+                if let index = tabs.bar.firstIndex(of: .festival) {
+                    Festivals.shared.placement = index == 0 ? .first : .last
+                } else if tabs.more.contains(.festival), !wasInMore {
+                    Festivals.shared.placement = .more
+                }
                 // A bar left shorter than this screen's places stays that short (#3488).
                 var tabs = tabs
                 tabs.trimmed = tabs.bar.count < slots
                 storedTabs = tabs.stored
-            }
+            })
         } else {
-            TabBarEditor(sidebar: PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)) { storedTabs = $0.stored }
+            return AnyView(TabBarEditor(
+                sidebar: Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+            ) { storedTabs = $0.stored })
         }
     }
 }
