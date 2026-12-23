@@ -136,6 +136,25 @@ final class PlayerControlsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["player.episodes"].isHittable, "the episodes button isn't covered")
     }
 
+    /// Holding the More tab lists its pages (#6509); a tap on one opens it. Another tab's hold does nothing.
+    @MainActor func testHoldingMoreListsItsPages() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = launch(playing: false)
+        let more = app.tabBars.buttons["More"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 3) { app.alerts.firstMatch.buttons["OK"].tap() }
+        let items = app.collectionViews.buttons
+        app.tabBars.buttons.element(boundBy: 0).press(forDuration: 1.2)
+        XCTAssertFalse(items["Settings"].waitForExistence(timeout: 2), "only More has the menu")
+        more.press(forDuration: 1.2)
+        let settings = items["Settings"].firstMatch
+        let shown = settings.waitForExistence(timeout: 5)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "more-menu"; shot.lifetime = .keepAlways; add(shot)
+        XCTAssertTrue(shown, "the menu lists More's pages")
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10), "the page opens")
+    }
+
     /// The small player at the top of a watch page, full screen and back (the project's local server's own source).
     @MainActor func testWatchPage() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
