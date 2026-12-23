@@ -168,9 +168,13 @@ final class PlayerControlsUITests: XCTestCase {
                               "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
             XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
             if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+            // The page may still be loading at the first tap.
             let full = app.buttons["player.fullScreen"]
-            XCTAssertTrue(full.waitForExistence(timeout: 20))
+            for _ in 0..<5 where !full.exists {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+                _ = full.waitForExistence(timeout: 4)
+            }
+            XCTAssertTrue(full.exists)
             full.tap()
             wait("full screen") { app.buttons["player.lock"].exists && app.buttons["player.lock"].isHittable }
             func plays(_ number: Int) -> Bool {
@@ -183,9 +187,9 @@ final class PlayerControlsUITests: XCTestCase {
             func showControls() {
                 if !app.buttons["player.lock"].isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
             }
-            // The second launch goes on at the episode watched last.
+            // A later launch goes on at the episode watched last.
             var first = 1
-            wait("an episode plays, controls \(controls)") { showControls(); first = plays(2) ? 2 : 1; return plays(first) }
+            wait("an episode plays, controls \(controls)") { showControls(); first = (1...9).first(where: plays) ?? 0; return first > 0 }
             slide(from: 0.4, to: 0.36)
             Thread.sleep(forTimeInterval: 1)
             wait("a short slide stays, controls \(controls)") { showControls(); return plays(first) }
