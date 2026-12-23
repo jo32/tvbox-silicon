@@ -2587,6 +2587,11 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
             wirePiP()
         }
         target.title = channel.name
+        target.seekHUD.hide()
+        session.onRelativeSeek = { [weak target] start, end, duration in
+            guard let target, target.isVisible else { return }
+            target.seekHUD.show(from: start, to: end, duration: duration)
+        }
         // The next episode updates the view in place: a new one would rebuild the player view, a flash between episodes.
         let root = DesktopPlaybackRoot(channel: channel, session: session, pip: pip, window: target, store: store)
         if let host = target.contentView as? DesktopHostingView<DesktopPlaybackRoot> { host.rootView = root }
@@ -2673,6 +2678,8 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         pip.reset()
         session.stop()
         window?.volumeHUD.hide()
+        window?.seekHUD.hide()
+        session.onRelativeSeek = nil
         window?.contentView = nil
         window = nil
         let callback = onClose
@@ -2684,6 +2691,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
 @MainActor final class PlaybackWindow: NSWindow {
     weak var session: PlaybackSession?
     let volumeHUD = DesktopVolumeHUD()
+    let seekHUD = DesktopSeekHUD()
 
     private var scroll = ScrollAxisLock()
     /// The second click of a double-click went to full screen: its mouse-up is not passed on either.
@@ -2777,6 +2785,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
         guard seconds != 0 else { return }
         let start = swipeTarget ?? session.currentSeconds
         let target = min(max(0, (start.isFinite ? start : 0) + seconds), duration)
+        seekHUD.hide()
         swipeTarget = target
         session.seekPlayback(to: target, tolerance: 0.5)
         swipeEnd?.cancel()
@@ -2815,6 +2824,7 @@ enum MacPlayerWindowSize: String, CaseIterable, Sendable {
     /// The key-up goes to whichever window is key by then, so a hold ends here.
     override func resignKey() {
         arrowReleased(skips: false)
+        seekHUD.hide()
         super.resignKey()
     }
 
@@ -3211,6 +3221,63 @@ private struct DesktopVolumeLabel: View {
     }
 }
 
+/// Mirrors the volume capsule but stays visible even while the transport buttons are showing: a click on those
+/// buttons must receive the same feedback as a quiet arrow-key skip.
+@MainActor @Observable final class DesktopSeekHUD {
+    private(set) var sample: SeekFeedback.Sample?
+    @ObservationIgnored private var feedback = SeekFeedback()
+    @ObservationIgnored private var hideTask: Task<Void, Never>?
+
+    func show(from start: Double, to target: Double, duration: Double) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let next = feedback.record(from: start, to: target, duration: duration, at: now) else { hide(); return }
+        withAnimation(.easeOut(duration: 0.15)) { sample = next }
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(SeekFeedback.interval))
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+
+    func hide() {
+        hideTask?.cancel()
+        hideTask = nil
+        feedback.reset()
+        if sample != nil { withAnimation(.easeOut(duration: 0.25)) { sample = nil } }
+    }
+}
+
+private struct DesktopSeekLabel: View {
+    let hud: DesktopSeekHUD
+    let volume: DesktopVolumeHUD
+    let session: PlaybackSession
+    let saver: FrameSaver
+
+    var body: some View {
+        if let sample = hud.sample {
+            HStack(spacing: 8) {
+                Image(systemName: sample.delta < 0 ? "gobackward" : "goforward")
+                Text(sample.text).monospacedDigit()
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .playerSurface(.regular, in: Capsule(), backed: true)
+            .environment(\.colorScheme, .dark)
+            // Under the same notices as volume, and below the volume pill when both are visible.
+            .padding(.top, (session.boost == nil ? 56 : 104) + (saver.outcome == nil ? 0 : 72) + (volume.visible ? 48 : 0))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.text("Playback Position"))
+            .accessibilityValue(Text(sample.text))
+            .accessibilityIdentifier("player.seekFeedback")
+        }
+    }
+}
+
 private struct DesktopPlaybackRoot: View {
     let channel: Channel
     let session: PlaybackSession
@@ -3353,6 +3420,9 @@ private struct DesktopPlaybackView: View {
                 }
                 .animation(.easeOut(duration: 0.2), value: showsChrome)
                 DesktopVolumeLabel(hud: window.volumeHUD, session: session, saver: frames)
+                if !pip.active, playingOn == nil, session.error == nil, !session.loading, seekable {
+                    DesktopSeekLabel(hud: window.seekHUD, volume: window.volumeHUD, session: session, saver: frames)
+                }
                 FrameSaverNotice(saver: frames, top: 60)
                 // Under the top row of buttons, and with them: it goes when they do, so the picture is the viewer's
                 // again (#1446).
@@ -3458,8 +3528,12 @@ private struct DesktopPlaybackView: View {
         .onChange(of: session.boost != nil) { _, boosting in if boosting { idle.hide() } }
         // The seek bar follows whichever engine plays (`MPVPlayback`).
         .onChange(of: session.mpv.map(ObjectIdentifier.init)) { _, _ in
+            window.seekHUD.hide()
             if let mpv = session.mpv { clock.attach(mpv) } else { clock.attach(session.player) }
         }
+        .onChange(of: showsTransport) { _, shown in if !shown { window.seekHUD.hide() } }
+        .onChange(of: seekable) { _, shown in if !shown { window.seekHUD.hide() } }
+        .onChange(of: scrubbing) { _, held in if held { window.seekHUD.hide() } }
         .onAppear {
             floats = window.level == .floating; idle.attach(window); window.volumeHUD.setChromeVisible(showsChrome); tvBrowser.start(); CastController.shared.refresh()
             fullScreen = window.styleMask.contains(.fullScreen)
