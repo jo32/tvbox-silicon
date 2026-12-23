@@ -742,11 +742,20 @@ struct SitesView: View {
                 return AnyView(SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) })
             }
             return AnyView(Group {
+                // One place at a time, or straight to an end: a new group at the back of a few hundred
+                // chips otherwise takes a few hundred taps to bring forward (#5008, #6648). The ends
+                // only show where they move further than the one-place buttons beside them.
+                if let index, index > 1 {
+                    Button(L10n.text("Move to Top")) { store.moveSourceGroup(id, toFront: true, includeHidden: false) }
+                }
                 if let index, index > 0 {
                     Button(L10n.text("Move Left")) { store.moveSourceGroup(id, by: -1, includeHidden: false) }
                 }
                 if let index, index < subscriptions.count - 1 {
                     Button(L10n.text("Move Right")) { store.moveSourceGroup(id, by: 1, includeHidden: false) }
+                }
+                if let index, index < subscriptions.count - 2 {
+                    Button(L10n.text("Move to Bottom")) { store.moveSourceGroup(id, toFront: false, includeHidden: false) }
                 }
             })
         })
