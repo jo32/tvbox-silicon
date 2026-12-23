@@ -1671,6 +1671,10 @@ struct FormSettingsView: View {
                     }
                 } header: {
                     Text(L10n.text("Picture"))
+                } footer: {
+                    #if !os(tvOS)
+                    EnhancementPausedNote()
+                    #endif
                 }
             }
             #endif
@@ -3459,6 +3463,7 @@ struct PlaybackSettingsView: View {
                         .settingsAnchor(.playbackRow("hdr"))
                         if convertsToHDR { HDRStrengthPicker().settingsAnchor(.playbackRow("hdrStrength")) }
                     }
+                    EnhancementPausedNote().font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
