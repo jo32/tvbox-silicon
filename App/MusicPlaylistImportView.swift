@@ -149,7 +149,10 @@ import UniformTypeIdentifiers
 /// The page: what to import, then the review.
 struct MusicPlaylistImportView: View {
     var initialText = ""
+    /// Shown in a sheet (#7152) rather than pushed as a page: adds a Done button to close it.
+    var isSheet = false
     @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var session = MusicPlaylistImportSession()
     @State private var filter: MusicImportMatchState?
@@ -179,6 +182,16 @@ struct MusicPlaylistImportView: View {
     #endif
 
     static var title: String { L10n.text("Import Playlist") }
+
+    #if !os(tvOS)
+    /// The sheet's close button; the pushed page uses the stack's Back button instead (#7152).
+    @ToolbarContentBuilder private var sheetDoneButton: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(L10n.text("Done")) { dismiss() }
+                .accessibilityIdentifier("music.import.done")
+        }
+    }
+    #endif
 
     #if !os(tvOS)
     /// The types Choose File offers (#8533): Excel workbooks, CSV and TSV tables, plain lists.
@@ -214,6 +227,9 @@ struct MusicPlaylistImportView: View {
         #if os(macOS)
         .toolbar(removing: .title)
         #endif
+        #if !os(tvOS)
+        .toolbar { if isSheet { sheetDoneButton } }
+        #endif
         .musicPlayerInset()
         // Never listens in the background; iOS and tvOS would take the socket back anyway.
         .onChange(of: scenePhase) { _, phase in
@@ -221,6 +237,8 @@ struct MusicPlaylistImportView: View {
         }
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
+        // In the sheet (full screen on Apple TV), the remote's Menu button closes it (#7152).
+        .onExitCommand { if isSheet { dismiss() } }
         .onChange(of: focusTarget) { _, target in
             Task { try? await Task.sleep(for: .milliseconds(150)); focus = target }
         }
@@ -887,46 +905,81 @@ struct MusicImportChoiceView: View {
     }
 }
 
-/// "Import Playlist", a button that opens the page.
+/// "Import Playlist", a button that opens the import sheet (#7152) rather than pushing a page for a short task.
+/// Apple TV shows the sheet full screen, as its other sheets are.
 struct MusicImportPlaylistLink: View {
     var titled = true
+    @State private var showsImport = false
 
-    var body: some View {
-        RouteLink { MusicPlaylistImportView() } label: { Label(MusicPlaylistImportView.title, systemImage: "square.and.arrow.down") }
+    private var label: some View {
+        Label(MusicPlaylistImportView.title, systemImage: "square.and.arrow.down")
             .labelStyle(TitledLabelStyle(titled: titled))
             .controlButton()
             .accessibilityIdentifier("music.import")
+    }
+
+    var body: some View {
+        Button { showsImport = true } label: { label }
+            .musicImportSheet(isPresented: $showsImport)
+    }
+}
+
+/// Import Playlist in a sheet (#7152): its own navigation stack gives it a title and a Done button, and a Mac sheet
+/// gets a sensible size like the app's other sheets. Apple TV shows it full screen, as its other sheets are.
+struct MusicPlaylistImportSheet: View {
+    var initialText = ""
+    var body: some View {
+        NavigationStack {
+            MusicPlaylistImportView(initialText: initialText, isSheet: true)
+        }
+        #if os(iOS)
+        .presentationDetents([.large])
+        #elseif os(macOS)
+        .frame(minWidth: 560, idealWidth: 680, minHeight: 520, idealHeight: 680)
+        #endif
+    }
+}
+
+extension View {
+    /// Import Playlist as a sheet, or full screen on Apple TV where sheets are full screen anyway (#7152).
+    @ViewBuilder func musicImportSheet(isPresented: Binding<Bool>, initialText: String = "") -> some View {
+        #if os(tvOS)
+        fullScreenCover(isPresented: isPresented) { MusicPlaylistImportSheet(initialText: initialText) }
+        #else
+        sheet(isPresented: isPresented) { MusicPlaylistImportSheet(initialText: initialText) }
+        #endif
     }
 }
 
 /// Shown above Music's search results while the field holds a playlist link or several lines of songs.
 struct MusicImportSuggestion: View {
     let text: String
+    @State private var showsImport = false
 
     var body: some View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let link = MusicPlaylistLinks.find(in: trimmed)
         if link != nil || trimmed.contains("\n") {
-            RouteLink { MusicPlaylistImportView(initialText: trimmed) } label: {
-                HStack(spacing: MusicLayout.gap) {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: MusicLayout.art * 0.38, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: MusicLayout.art, height: MusicLayout.art)
-                        .background(Brand.accent.gradient, in: RoundedRectangle(cornerRadius: MusicLayout.art * 0.3, style: .continuous))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(MusicPlaylistImportView.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
-                        Text(link.map { L10n.text("%@ playlist", $0.service.name) } ?? L10n.text("A list of songs"))
-                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
+            let row = HStack(spacing: MusicLayout.gap) {
+                Image(systemName: "square.and.arrow.down")
+                    .font(.system(size: MusicLayout.art * 0.38, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: MusicLayout.art, height: MusicLayout.art)
+                    .background(Brand.accent.gradient, in: RoundedRectangle(cornerRadius: MusicLayout.art * 0.3, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(MusicPlaylistImportView.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
+                    Text(link.map { L10n.text("%@ playlist", $0.service.name) } ?? L10n.text("A list of songs"))
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .padding(.vertical, 6)
-                .contentShape(Rectangle())
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
             }
-            .glassRow()
-            .accessibilityIdentifier("music.import.suggestion")
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+            Button { showsImport = true } label: { row }
+                .glassRow()
+                .accessibilityIdentifier("music.import.suggestion")
+                .musicImportSheet(isPresented: $showsImport, initialText: trimmed)
         }
     }
 }
