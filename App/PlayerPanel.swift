@@ -94,6 +94,24 @@ struct PlayerPanel: View {
     }
 
     var body: some View {
+        Group {
+            if docked {
+                // Measure the card itself, before the Form applies the safe area of its current position.
+                // As the card slides over the screen's edge, the Form's usable width changes even when
+                // its enclosing card has not. Size the grid from that card, not from the moving List.
+                GeometryReader { geometry in
+                    panelBody(tileWidth: PlayerPanelLayout.tileWidth(panelWidth: geometry.size.width))
+                }
+            } else {
+                panelBody(tileWidth: nil)
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: page)
+        .environment(\.colorScheme, .dark)
+        .accessibilityIdentifier("player.panel")
+    }
+
+    private func panelBody(tileWidth: CGFloat?) -> some View {
         VStack(spacing: 0) {
             header
             ZStack {
@@ -101,15 +119,12 @@ struct PlayerPanel: View {
                     content(page).id(page)
                         .transition(.asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing)))
                 } else {
-                    root.transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .leading)))
+                    root(tileWidth: tileWidth).transition(.asymmetric(insertion: .move(edge: .leading), removal: .move(edge: .leading)))
                 }
             }
             .frame(maxHeight: .infinity)
             .clipped()
         }
-        .animation(.smooth(duration: 0.3), value: page)
-        .environment(\.colorScheme, .dark)
-        .accessibilityIdentifier("player.panel")
     }
 
     // MARK: Header
@@ -143,14 +158,19 @@ struct PlayerPanel: View {
 
     // MARK: Root
 
-    private var root: some View {
-        form {
+    private func root(tileWidth: CGFloat?) -> some View {
+        let columns = tileWidth.map {
+            Array(repeating: GridItem(.flexible(), spacing: PlayerPanelLayout.tileSpacing, alignment: .top),
+                  count: PlayerPanelLayout.tileColumns(contentWidth: $0))
+        } ?? [GridItem(.adaptive(minimum: PlayerPanelLayout.minimumTileWidth), spacing: PlayerPanelLayout.tileSpacing, alignment: .top)]
+        return form {
             // The tiles are the rows' section header, not a row: a grouped list masks its rows to the card's rounded
             // corners, which cut into the tiles at the grid's corners.
             Section { rows } header: {
-                // Four across where the panel is wide enough (a docked panel is), else three; left-aligned.
+                // Fixed columns on a docked card, adaptive columns in the sheet.
                 VStack(alignment: .leading, spacing: 10) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) { tiles }
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: PlayerPanelLayout.tileSpacing) { tiles }
+                        .frame(maxWidth: tileWidth ?? .infinity, alignment: .leading)
                     // By the Smooth Motion tile, which stays bright while Low Power Mode pauses it.
                     EnhancementPausedNote().font(.footnote).foregroundStyle(Color.white.opacity(0.85))
                 }
@@ -467,7 +487,7 @@ struct PlayerPanel: View {
     }
 
     /// The header's and the lists' inset from the panel's sides, so the tiles and rows line up under the title.
-    static let inset: CGFloat = 16
+    static let inset = PlayerPanelLayout.inset
 
     /// A page's list: on the glass when docked, its rows a light veil over it; in a sheet, the sheet's own grouped list.
     /// Inset from the panel's sides as the header is, rows, their backgrounds and separators included.
