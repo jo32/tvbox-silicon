@@ -167,6 +167,23 @@ struct SourcesLibraryView: View {
     /// How the Subscriptions section orders its cards (#7955); a display choice, never the merge order in the store.
     @StoredSetting(Self.subscriptionSortKey) private var subscriptionSort = SubscriptionDisplaySort.custom.rawValue
     static let subscriptionSortKey = "sources.subscriptionSort"
+    // Display choices only, in this profile's defaults. Subscription priority and source configuration are untouched.
+    @StoredSetting("sources.foldedSubscriptions.v1", store: Profiles.shared.currentDefaults) private var foldsSubscriptions = false
+    @StoredSetting("sources.foldedSubscriptionShelf.v1", store: Profiles.shared.currentDefaults) private var foldsSubscriptionShelf = false
+    @StoredSetting("sources.foldedMusic.v1", store: Profiles.shared.currentDefaults) private var foldsMusic = false
+    private var subscriptionsAreFolded: Bool {
+        foldsSubscriptions && store.subscriptions.count > FoldedSourcePreview.limit && !selecting && filter != .off && page != .off
+    }
+    private var shelfIsFolded: Bool {
+        foldsSubscriptionShelf && store.subscriptions.count > FoldedSourcePreview.limit
+    }
+    private var previewingSubscriptions: Bool {
+        #if os(tvOS)
+        subscriptionsAreFolded
+        #else
+        page == nil ? shelfIsFolded : subscriptionsAreFolded
+        #endif
+    }
     private var subscriptionOrder: SubscriptionDisplaySort {
         SubscriptionDisplaySort(rawValue: subscriptionSort) ?? .custom
     }
@@ -634,6 +651,27 @@ struct SourcesLibraryView: View {
         .prefix(Self.shelfCount).map(\.1)
     }
 
+    /// Use only enabled subscriptions for the compact preview (#2938). Unknown dates keep the stored order.
+    private func foldedSubscriptions(_ subscriptions: [SubscriptionEntry]) -> [SubscriptionEntry] {
+        FoldedSourcePreview.active(subscriptions, enabled: { $0.enabled }) { entry in
+            store.documents[entry.address].flatMap { subscriptionUses[$0.origin.absoluteString] } ?? subscriptionUses[entry.address]
+        }
+    }
+
+    private func foldButton(folded: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(L10n.text(folded ? "Show All" : "Collapse"), systemImage: folded ? "chevron.down" : "chevron.up")
+                .labelStyle(.iconOnly)
+                .font(LibraryFont.subheadline.weight(.semibold))
+        }
+        .buttonStyle(.borderless)
+        #if !os(tvOS)
+        .help(L10n.text(folded ? "Show All" : "Collapse"))
+        #endif
+        .accessibilityLabel(L10n.text(folded ? "Show All" : "Collapse"))
+        .accessibilityIdentifier(id)
+    }
+
     /// The first subscriptions as cover cards on a shelf that scrolls sideways (lazily), under a header with See All and,
     /// while some are off, the way to them.
     @ViewBuilder private var overviewSubscriptions: some View {
@@ -647,21 +685,25 @@ struct SourcesLibraryView: View {
         } else {
             let groups = store.sourceGroups(includeHidden: false)
             let size = OverviewMetrics.cover(roomy: overviewRoomy)
+            let eligible = unhidden(subscriptions, groups: groups)
+            let shown = shelfIsFolded ? foldedSubscriptions(eligible) : shelfSubscriptions(eligible)
             VStack(alignment: .leading, spacing: 12) {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
-                        ForEach(shelfSubscriptions(unhidden(subscriptions, groups: groups)), id: \.address) { entry in
-                            shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
+                if !shown.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
+                            ForEach(shown, id: \.address) { entry in
+                                shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
+                            }
                         }
+                        // Room for a pressed card's shadow and scale.
+                        .padding(.vertical, 6)
                     }
-                    // Room for a pressed card's shadow and scale.
-                    .padding(.vertical, 6)
+                    // The shelf runs on past the page's margin, as a shelf in Music does.
+                    .scrollClipDisabled()
+                    .frame(height: size.height + 12)
+                    .padding(.vertical, -6)
                 }
-                // The shelf runs on past the page's margin, as a shelf in Music does.
-                .scrollClipDisabled()
-                .frame(height: size.height + 12)
-                .padding(.vertical, -6)
             }
         }
     }
@@ -669,8 +711,11 @@ struct SourcesLibraryView: View {
     private func shelfHeader(off: Int, seeAll: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             // The shelf goes by what was used last, not by the order set in See All (#8627).
-            Text(L10n.text(store.subscriptions.isEmpty ? "Subscriptions" : "Recent Subscriptions")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
+            Text(L10n.text(store.subscriptions.isEmpty || shelfIsFolded ? "Subscriptions" : "Recent Subscriptions")).font(OverviewMetrics.heading).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
+            if store.subscriptions.count > FoldedSourcePreview.limit {
+                foldButton(folded: shelfIsFolded, id: "sources.shelf.fold") { foldsSubscriptionShelf.toggle() }
+            }
             if off > 0 {
                 // The subscriptions the viewer switched off, gathered to turn back on (#6443).
                 RouteLink { SourcesLibraryView(page: .off) } label: {
@@ -824,11 +869,16 @@ struct SourcesLibraryView: View {
         let off = filter == .off || page == .off
         let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
         // Only the display order changes (#7955): `store.subscriptions` itself stays in its merge order.
-        let shown = subscriptionOrder.sorted(subscriptions) { store.subscriptionErrors[$0.address] != nil }
-        // Selecting, the header has Select All and Done in place of Refresh All and Add.
+        let shown = subscriptionsAreFolded ? foldedSubscriptions(subscriptions) : subscriptionOrder.sorted(subscriptions) { store.subscriptionErrors[$0.address] != nil }
+        // Selecting always expands the list. The header keeps the ordinary sort, add, refresh and selection controls.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
                        count: subscriptions.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
-                       headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(subscriptionSortControl)) {
+                       headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(HStack(spacing: 10) {
+                           if !off && subscriptions.count > FoldedSourcePreview.limit {
+                               foldButton(folded: subscriptionsAreFolded, id: "sources.subscriptions.fold") { foldsSubscriptions.toggle() }
+                           }
+                           subscriptionSortControl.disabled(subscriptionsAreFolded)
+                       })) {
             subscriptionContent(off: off, subscriptions: shown, groups: groups, collections: collections)
         }
     }
@@ -1014,7 +1064,7 @@ struct SourcesLibraryView: View {
         .contextMenu { DeferredMenuItems { subscriptionMenu(entry) } }
         #if !os(tvOS)
         // Sorted by name or status, a card moved would change the merge order and stay where it is.
-        .modifier(SubscriptionReordering(address: entry.address, on: subscriptionOrder == .custom, target: $subscriptionDropTarget) {
+        .modifier(SubscriptionReordering(address: entry.address, on: subscriptionOrder == .custom && !previewingSubscriptions, target: $subscriptionDropTarget) {
             store.moveSubscription(address: $0, toAddress: entry.address)
         })
         #endif
@@ -1050,7 +1100,7 @@ struct SourcesLibraryView: View {
             #endif
             #if !os(tvOS)
             // Reorder from where the subscription sits (#5171); Apple TV does this on its own page.
-            if subscriptionOrder == .custom, let index = store.subscriptions.firstIndex(where: { $0.address == entry.address }) {
+            if subscriptionOrder == .custom, !previewingSubscriptions, let index = store.subscriptions.firstIndex(where: { $0.address == entry.address }) {
                 // Straight to an end as well as one place: a new subscription at the back of a long
                 // list otherwise takes a tap per place to bring forward (#5008, #6648). The ends only
                 // show where they move further than the one-place buttons, as on Apple TV's page.
@@ -1413,9 +1463,18 @@ struct SourcesLibraryView: View {
     private var musicSection: some View {
         let _ = store.sourceKindsRevision
         let count = (CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
-        return LibrarySection(id: "music", title: L10n.text("Music"), count: count) {
+        let kinds = MusicSourceKind.shown
+        let options = kinds.filter { $0 != .order }
+        let enabled = FoldedSourcePreview.active(options, enabled: musicKindIsConfigured) { _ in nil }
+        // A kind is not itself a played song or provider. Keep the order editor and preview configured kinds;
+        // if none is configured, leave the first setup routes to hand. Do not infer a provider from shared history.
+        let folded = foldsMusic && options.count > FoldedSourcePreview.limit
+        let shown: [MusicSourceKind] = folded ? [.order] + (enabled.isEmpty ? Array(options.prefix(FoldedSourcePreview.limit)) : enabled) : kinds
+        return LibrarySection(id: "music", title: L10n.text("Music"), count: count,
+                              headerMenu: options.count > FoldedSourcePreview.limit ? AnyView(
+                                foldButton(folded: folded, id: "sources.music.fold") { foldsMusic.toggle() }) : nil) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
-                ForEach(MusicSourceKind.shown) { kind in
+                ForEach(shown) { kind in
                     RouteLink { MusicSourcesPage(kind: kind) } label: {
                         LibraryRow(symbol: kind.icon, tint: kind.tint, title: kind.title, value: musicValue(kind))
                     }
@@ -1423,6 +1482,18 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.music." + kind.rawValue)
                 }
             }
+        }
+    }
+
+    private func musicKindIsConfigured(_ kind: MusicSourceKind) -> Bool {
+        switch kind {
+        case .order: return false
+        case .channels: return CloudMusic.current?.channels.contains { !store.music.preferences.disabled.contains($0.id) } ?? false
+        case .lx: return store.lxSources.contains(where: \.enabled)
+        case .extensions: return musicExtensions.contains(where: \.enabled)
+        case .spiders: return !MusicSpiders.shared.all.isEmpty
+        case .servers: return !MusicOwnModel.shared.servers.isEmpty
+        case .local: return MusicOwnModel.shared.localSongs > 0
         }
     }
 

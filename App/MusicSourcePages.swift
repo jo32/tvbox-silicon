@@ -82,6 +82,18 @@ struct SourceMediaKindMenu: View {
 /// the Music page, and a fallback for songs the channels can't play. Sources named like music ones are suggested.
 struct MusicSpiderSourcesSection: View {
     @Environment(Store.self) private var store
+    @StoredSetting("sources.foldedMusicSpiders.v1", store: Profiles.shared.currentDefaults) private var folded = false
+
+    /// The profile's existing playback history can identify a source by its exact origin and key. The shared Music
+    /// library does not tell which provider resolved each catalog song; do not infer it or record anything new.
+    private func preview(_ rows: [MusicSpiderRows.Row]) -> [MusicSpiderRows.Row] {
+        var dates: [String: Date] = [:]
+        for entry in store.playbackHistory.entries {
+            let id = SourceMediaKinds.id(origin: entry.context.origin, sourceKey: entry.context.sourceKey)
+            if dates[id].map({ $0 < entry.updatedAt }) ?? true { dates[id] = entry.updatedAt }
+        }
+        return FoldedSourcePreview.active(rows, enabled: { _ in true }) { dates[$0.id] }
+    }
 
     static var note: String {
         L10n.text("A source marked as a music source plays in the music player, its songs show in Music search and its charts on the Music page, and it plays songs the channels and LX Music sources can't. Touch and hold any source on the Sources page and choose Use As.")
@@ -103,7 +115,18 @@ struct MusicSpiderSourcesSection: View {
             #endif
         } else {
             SettingsGroup(title: L10n.text("Music Sources"), footer: rows.suggested.isEmpty ? Self.note : nil) {
-                ForEach(rows.marked) { row in markedRow(row) }
+                ForEach(folded && rows.marked.count > FoldedSourcePreview.limit ? preview(rows.marked) : rows.marked) { row in markedRow(row) }
+                if rows.marked.count > FoldedSourcePreview.limit {
+                    #if os(tvOS)
+                    TVSettingsAction(title: L10n.text(folded ? "Show All" : "Collapse")) { folded.toggle() }
+                        .accessibilityIdentifier("music.spiders.fold")
+                    #else
+                    Button { folded.toggle() } label: {
+                        Label(L10n.text(folded ? "Show All" : "Collapse"), systemImage: folded ? "chevron.down" : "chevron.up")
+                    }
+                    .accessibilityIdentifier("music.spiders.fold")
+                    #endif
+                }
             }
         }
         if !rows.suggested.isEmpty {
