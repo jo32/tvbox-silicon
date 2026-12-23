@@ -1856,6 +1856,11 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "Swipe or press the arrows to move the subtitle. Press Select when it's in place.";
 "Gestures" = "Gestures";
 "Brightness and Volume" = "Brightness and Volume";
+"Slide Up or Down" = "Slide Up or Down";
+"Switch Episodes" = "Switch Episodes";
+"With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume." = "With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume.";
+"This is the first episode" = "This is the first episode";
+"This is the last episode" = "This is the last episode";
 "Video Page" = "Video Page";
 "Play Series Automatically" = "Play Series Automatically";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode.";
