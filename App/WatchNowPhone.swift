@@ -92,6 +92,9 @@ struct WatchNowPhonePage: View {
                     .accessibilityLabel(L10n.text("Search"))
                     .accessibilityIdentifier("home.search")
             }
+            ToolbarItem(placement: .primaryAction) {
+                WatchNowFollowingLink()
+            }
             // Edit Watch Now also lives at the foot of the page; up here it is found without scrolling to the
             // end, as on Discover (#3663). Hiding sections left viewers hunting for it at a blank foot (#7378),
             // and the reorder entry read as gone altogether (#7877).
