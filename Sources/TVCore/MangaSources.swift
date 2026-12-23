@@ -397,7 +397,7 @@ public final class MangaSources: @unchecked Sendable {
         var listings: [String: [MangaRepositoryEntry]] = [:]
         var unavailable = Set<URL>()
         var failures: [SourceRefresh.Failure] = []
-        for url in repositories where SourceSync.fetchable(url) != nil && due.contains(where: { $0.repository == nil || $0.repository == url }) {
+        for url in repositories where NovelSources.refreshable(url) && due.contains(where: { $0.repository == nil || $0.repository == url }) {
             guard !Task.isCancelled, root == profile else { return [] }
             do {
                 for entry in try await entries(of: url, http: http) where entry.installable {
