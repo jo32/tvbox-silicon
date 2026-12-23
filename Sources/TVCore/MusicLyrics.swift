@@ -103,6 +103,9 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         let (timed, plain, offset) = lines(of: lrc)
         if timed.isEmpty {
             let text = plain.filter { !$0.isEmpty }
+            // A catalog that answers with JSON credit records instead of a lyric sheet has no words to show;
+            // the raw JSON must never surface as unsynced lyrics (#8804).
+            guard !Self.isJSONPayload(text) else { return nil }
             return text.isEmpty || isPlaceholderOnly(text) ? nil
                 : MusicLyrics(lines: text.map { MusicLyricLine(time: 0, text: $0) }, synced: false, platform: platform)
         }
@@ -176,6 +179,19 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
         String(text.unicodeScalars.filter {
             !CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters).contains($0)
         })
+    }
+
+    /// A JSON document or a run of JSON credit records, as some catalogs send for songs with no lyrics.
+    private static func isJSONPayload(_ lines: [String]) -> Bool {
+        guard let first = lines.first?.trimmingCharacters(in: .whitespaces),
+              first.hasPrefix("{") || first.hasPrefix("[") else { return false }
+        let joined = lines.joined(separator: "\n")
+        if (try? JSONSerialization.jsonObject(with: Data(joined.utf8))) != nil { return true }
+        return lines.allSatisfy { row in
+            let trimmed = row.trimmingCharacters(in: .whitespaces)
+            return (trimmed.hasPrefix("{") || trimmed.hasPrefix("[")) &&
+                (try? JSONSerialization.jsonObject(with: Data(trimmed.utf8))) != nil
+        }
     }
 
     private static func lines(of lrc: String) -> (timed: [(time: Double, text: String)], plain: [String], offset: Double) {
