@@ -145,6 +145,9 @@ static void nativeExitHook(void) {
 // without the faulting frame (815fe35ec381, ce435f5f1cfd). The handlers from before the JVM go back, so a fault ends
 // the app as it would without the JVM, and its crash report shows where it happened. The JVM loses nothing: its
 // handler never got past that abort for any signal (Zero checks stack depth and null references in code, not by faults).
+// The Mac test of this bridge runs on HotSpot, which does stop its threads by faults on a page it protects: without its
+// handlers a run now and then ended in a bus error.
+#if TARGET_OS_IOS || TARGET_OS_TV
 static const int faultSignals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP};
 enum { faultSignalCount = sizeof(faultSignals) / sizeof(faultSignals[0]) };
 static void leaveFaultsToTheSystem(const struct sigaction *before) {
@@ -158,6 +161,7 @@ static void leaveFaultsToTheSystem(const struct sigaction *before) {
         }
     }
 }
+#endif
 
 // On a memory warning, idle plugin runtimes and sources are closed and the freed heap returned.
 static void watchMemoryPressure(const char *resourcePath) {
@@ -181,6 +185,15 @@ void TVAppleRuntimeTrimIfStarted(const char *resourcePath) {
     BOOL running = runtimeVM != NULL && requestMethod != NULL && !failed;
     pthread_mutex_unlock(&startLock);
     if (running) free(TVAppleRuntimeRequest(resourcePath, "{\"command\":\"trim\"}"));
+}
+
+// Suspension can invalidate listening sockets while the JVM stays alive. Rebuild the host
+// proxies when the app returns; a runtime that never started stays unstarted.
+void TVAppleRuntimeRecoverListenersIfStarted(const char *resourcePath) {
+    pthread_mutex_lock(&startLock);
+    BOOL running = runtimeVM != NULL && requestMethod != NULL && !failed;
+    pthread_mutex_unlock(&startLock);
+    if (running) free(TVAppleRuntimeRequest(resourcePath, "{\"command\":\"recoverListeners\"}"));
 }
 
 char *TVAppleRuntimeRequest(const char *resourcePath, const char *requestJSON) {
@@ -249,11 +262,15 @@ char *TVAppleRuntimeRequest(const char *resourcePath, const char *requestJSON) {
             options[arguments.count]=(JavaVMOption){.optionString="abort",.extraInfo=(void *)abortHook};
             options[arguments.count + 1]=(JavaVMOption){.optionString="exit",.extraInfo=(void *)exitHook};
             JavaVMInitArgs init={.version=JNI_VERSION_1_8,.nOptions=(jint)arguments.count + 2,.options=options,.ignoreUnrecognized=JNI_FALSE};
+#if TARGET_OS_IOS || TARGET_OS_TV
             struct sigaction beforeVM[faultSignalCount];
             for (int i = 0; i < faultSignalCount; i++) sigaction(faultSignals[i], NULL, &beforeVM[i]);
+#endif
             jint status=JNI_CreateJavaVM(&runtimeVM,(void **)&env,&init);
             if (status != JNI_OK) { runtimeVM=NULL; failed=YES; pthread_mutex_unlock(&startLock); return failure("Could not start the embedded Java runtime."); }
+#if TARGET_OS_IOS || TARGET_OS_TV
             leaveFaultsToTheSystem(beforeVM);
+#endif
             // The JVM handles SIGPIPE and SIGXFSZ only to ignore them, but its handler first reads the
             // signal's pc, which Zero cannot do, so it aborts the app instead. A write to a closed
             // socket raises SIGPIPE (the player leaving the media proxy mid-stream); ignore both here

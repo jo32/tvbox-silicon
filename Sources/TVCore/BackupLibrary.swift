@@ -253,6 +253,7 @@ public enum BackupSources {
         document.livePlugins = LivePlugins.shared.installed.map(BackupLivePlugin.init)
         // A self-hosted server's private token sits in its path; like every other secret it stays out of the file.
         document.danmakuServers = DanmakuService.servers().filter { !DanmakuService.carriesToken($0) }
+        document.danmakuServerNames = danmakuServerNames(for: document.danmakuServers)
         document.subtitleSources = await subtitleScripts(of: .shared)
     }
 
@@ -437,12 +438,50 @@ public enum BackupSources {
         let backup = document.danmakuServers.compactMap(DanmakuService.canonical)
         let local = DanmakuService.servers()
         let merged = BackupMerge.apply(mode, local: local, backup: backup, key: { $0 })
-        guard merged != local else { return }
-        do {
-            try DanmakuService.save(servers: merged)
-            report.sources += merged.filter { !local.contains($0) }.count
-        } catch {
-            Diagnostics.shared.failure("backup", "restore danmaku servers", error)
+        if merged != local {
+            do {
+                try DanmakuService.save(servers: merged)
+                report.sources += merged.filter { !local.contains($0) }.count
+            } catch {
+                Diagnostics.shared.failure("backup", "restore danmaku servers", error)
+                return
+            }
+        }
+        restoreDanmakuServerNames(document.danmakuServerNames, servers: backup, mode: mode)
+    }
+
+    /// The names of the servers going into a backup (#5546): only for those listed, so a server left out for its token
+    /// leaves its name out too.
+    static func danmakuServerNames(for servers: [String], defaults: UserDefaults = .standard) -> [String: String] {
+        let listed = Set(servers.compactMap(DanmakuService.canonical))
+        return DanmakuService.names(defaults: defaults).filter { listed.contains($0.key) }
+    }
+
+    /// Names from a backup for the servers it lists (#5546). Only those servers are touched: a server this device has
+    /// that the backup doesn't list, such as one whose path holds a token, keeps its name. Merge keeps a name given on
+    /// this device and fills an unnamed one from the backup; Replace takes the backup's names, and clears the name of a
+    /// listed server the backup has no name for, since that backup was made with it cleared. A backup from before
+    /// servers could be named has none at all (`nil`), and leaves this device's names as they are, even on Replace.
+    static func restoreDanmakuServerNames(_ backup: [String: String]?, servers: [String], mode: BackupMode,
+                                          defaults: UserDefaults = .standard) {
+        guard let backup else { return }
+        var given: [String: String] = [:]
+        for (address, name) in backup {
+            guard let key = DanmakuService.canonical(address) else { continue }
+            given[key] = name
+        }
+        // Only the non-private servers the backup lists: a private server's token never goes into a backup, so
+        // neither its name nor any other server the backup doesn't list is touched here.
+        let included = Set(servers.compactMap(DanmakuService.canonical).filter { !DanmakuService.carriesToken($0) })
+        let here = DanmakuService.names(defaults: defaults)
+        for key in included.sorted() {
+            switch mode {
+            case .merge:
+                guard here[key] == nil, let name = given[key] else { continue }
+                DanmakuService.rename(key, to: name, defaults: defaults)
+            case .replace:
+                DanmakuService.rename(key, to: given[key] ?? "", defaults: defaults)
+            }
         }
     }
 

@@ -30,6 +30,7 @@ struct PlayerControlsState: Equatable {
     var favorite: Favorite?
     var pip: Pip?
     var settingsFilled = false
+    var skipSettings = false
     /// Play and skip show.
     var transport = false
     var paused = false
@@ -41,6 +42,8 @@ struct PlayerControlsState: Equatable {
     var next: Next?
     var episodes = false, channels = false, guide = false, backToLive = false, live = false
     var danmaku: Bool?, subtitles: Bool?
+    /// The video is muted (Start Muted, or the keyboard): its button stands with the choices until tapped (#8716, #7062).
+    var muted = false
     var speed: Speed?
     /// Turned sideways now; nil where the player doesn't turn.
     var rotated: Bool?
@@ -54,7 +57,8 @@ struct PlayerControlsState: Equatable {
 
 @MainActor struct PlayerControlsActions {
     var close = {}, keep = {}, settings = {}, pickFill = {}, favorite = {}, pip = {}, playPause = {}, next = {}, episodes = {}, channels = {}
-    var guide = {}, backToLive = {}, danmaku = {}, danmakuPanel = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}
+    var guide = {}, backToLive = {}, danmaku = {}, danmakuPanel = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
+    var skipSettings = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
     var skip: (Double) -> Void = { _ in }
     var hold: (Bool) -> Void = { _ in }
@@ -386,6 +390,7 @@ final class PlayerControlsController: UIViewController {
     private let favorite = PlayerButton(.bar(reach: 0), grouped: true, id: "player.favorite")
     private let pip = PlayerButton(.bar(reach: 0), grouped: true, id: "player.pip")
     private let settings = PlayerButton(.bar(reach: 0), grouped: true, id: "player.options")
+    private let skipSettings = PlayerButton(.bar(reach: 0), grouped: true, id: "player.skipButton")
     private var play = PlayerButton(.round(68), id: "player.playPause")
     private var backward = PlayerButton(.round(52)), forward = PlayerButton(.round(52))
     private let lists = PlayerButtonGroup(), choices = PlayerButtonGroup()
@@ -394,6 +399,7 @@ final class PlayerControlsController: UIViewController {
     private let channels = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.channels")
     private let guide = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.guide")
     private let backToLive = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.backToLive")
+    private let mute = PlayerButton(.round(36), grouped: true, id: "player.unmute")
     private let danmaku = PlayerButton(.round(36), grouped: true, id: "player.danmaku")
     private let subtitles = PlayerButton(.round(36), grouped: true, id: "player.subtitlesMenu")
     private let speed = PlayerButton(.label(minimum: 36, inset: 6), grouped: true, id: "player.speed")
@@ -472,12 +478,14 @@ final class PlayerControlsController: UIViewController {
         on(fill) { $0.pickFill() }
         on(favorite) { $0.favorite() }
         on(pip) { $0.pip() }
+        on(skipSettings) { $0.skipSettings() }
         settings.tapped = { [weak self] in self?.actions.settings() }
         on(nextButton) { $0.next() }
         on(episodes) { $0.episodes() }
         on(channels) { $0.channels() }
         on(guide) { $0.guide() }
         on(backToLive) { $0.backToLive() }
+        on(mute) { $0.unmute() }
         on(danmaku) { $0.danmaku() }
         on(subtitles) { $0.subtitles() }
         on(rotate) { $0.rotate() }
@@ -508,11 +516,13 @@ final class PlayerControlsController: UIViewController {
         aspect.set(symbol: "aspectratio"); aspect.accessibilityLabel = L10n.text("Picture Aspect Ratio")
         pip.accessibilityLabel = L10n.text("Picture in Picture")
         settings.accessibilityLabel = L10n.text("Settings")
+        skipSettings.set(symbol: "arrow.right.to.line"); skipSettings.accessibilityLabel = L10n.text("Skip intro / outro")
         nextButton.set(symbol: "forward.end.fill")
         episodes.accessibilityLabel = L10n.text("Episodes")
         channels.accessibilityLabel = L10n.text("Channel List")
         guide.accessibilityLabel = L10n.text("Program Guide")
         backToLive.accessibilityLabel = L10n.text("Back to Live")
+        mute.set(symbol: "speaker.slash.fill"); mute.accessibilityLabel = L10n.text("Unmute")
         danmaku.set(symbol: DanmakuPreference.symbol); danmaku.accessibilityLabel = L10n.text("Show Danmaku")
         subtitles.accessibilityLabel = L10n.text("Subtitles")
         speed.accessibilityLabel = L10n.text("Playback Speed")
@@ -607,6 +617,7 @@ final class PlayerControlsController: UIViewController {
         }
         if let value = s.pip { pip.set(symbol: value.active ? "pip.exit" : "pip.enter"); pip.isEnabled = value.canStart; bar.append(pip) }
         settings.set(symbol: s.settingsFilled ? "gearshape.fill" : "gearshape")
+        if s.skipSettings { bar.append(skipSettings) }
         bar.append(settings)
         toolbar.set(bar, classic: s.classic)
 
@@ -640,6 +651,7 @@ final class PlayerControlsController: UIViewController {
         if s.channels { name(channels, PlayerChannelsSheet.symbol, tight ? nil : L10n.text("Channel List")); list.append(channels) }
         if s.guide { name(guide, PlayerGuideSheet.symbol, tight ? nil : L10n.text("Program Guide")); list.append(guide) }
         if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", L10n.text("Back to Live")); list.append(backToLive) }
+        if s.muted { choice.append(mute) }
         if let on = s.danmaku { danmaku.set(crossed: !on); danmaku.accessibilityValue = L10n.text(on ? "On" : "Off"); choice.append(danmaku) }
         if let on = s.subtitles { subtitles.set(symbol: on ? "captions.bubble.fill" : "captions.bubble"); choice.append(subtitles) }
         if let value = s.speed { setSpeed(value); choice.append(speed) }

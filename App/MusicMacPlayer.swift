@@ -9,7 +9,6 @@ import TVCore
 struct MusicMacBar: View {
     @Environment(Store.self) private var store
     @Environment(\.openWindow) private var openWindow
-    @State private var showsVolume = false
     @State private var showsChannels = false
     @State private var showsLyricsPicker = false
     @State private var showsSongInfo = false
@@ -44,8 +43,7 @@ struct MusicMacBar: View {
                 MusicMacButton(symbol: "quote.bubble", label: "Lyrics", size: 13) { open(.lyrics) }
                 MusicMacButton(symbol: "list.bullet", label: "Up Next", size: 13) { open(.queue) }
                 MusicMacRoutePicker(player: music.player).frame(width: 30, height: 30).help(L10n.text("AirPlay"))
-                MusicMacButton(symbol: MusicMacVolume.symbol(music.volume), label: "Volume", size: 13) { showsVolume.toggle() }
-                    .popover(isPresented: $showsVolume, arrowEdge: .top) { MusicMacVolume().frame(width: 200).padding(14) }
+                MusicMacVolumeButton()
                 MusicMacButton(symbol: "pip.enter", label: "Mini Player", size: 13) { openWindow(id: MusicMacMiniPlayer.windowID) }
             }
         }
@@ -257,8 +255,9 @@ private struct MusicMacWindowControls: View {
             MusicMacRoutePicker(player: store.music.player, color: scheme == .dark ? .white : .black)
                 .id(scheme)
                 .frame(width: 20, height: 20).help(L10n.text("AirPlay"))
-            // Glass and Studio have their own volume in the player.
-            if skin == .standard || skin == .turntable { MusicMacVolume().frame(width: 140) }
+            // Glass and Studio have their own volume in the player; the standard and turntable skins show the
+            // same speaker button that opens a slider as the bar at the foot does (#7699).
+            if skin == .standard || skin == .turntable { MusicMacVolumeButton() }
             Divider().frame(height: 16)
             Button { store.music.presentsPlayer = false } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 22, height: 22).contentShape(.rect)
@@ -449,6 +448,21 @@ struct MusicMacMenu: View {
         // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
         .environment(\.openRoute, .underNowPlaying(store))
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
+    }
+}
+
+/// A speaker button that shows the volume slider over it only while asked for (#7699): the player bar at the
+/// window's foot and Now Playing's top-right controls both use it, so a volume bar no longer sits permanently on
+/// screen in the standard and turntable skins.
+struct MusicMacVolumeButton: View {
+    @Environment(Store.self) private var store
+    var size: CGFloat = 13
+    @State private var showsVolume = false
+
+    var body: some View {
+        MusicMacButton(symbol: MusicMacVolume.symbol(store.music.volume), label: "Volume", size: size) { showsVolume.toggle() }
+            .popover(isPresented: $showsVolume, arrowEdge: .top) { MusicMacVolume().frame(width: 200).padding(14) }
+            .accessibilityValue("\(Int((store.music.volume * 100).rounded()))%")
     }
 }
 

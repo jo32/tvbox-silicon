@@ -43,11 +43,54 @@ extension Store {
     struct Home { var items: [Recommendation]; var categories: [TVCore.Category]; var failed: Bool; var date: Date }
     private(set) var homes: [String: Home] = [:]
     @ObservationIgnored private var loading: Set<String> = []
+    @ObservationIgnored private let answers: AnswerCache?
+    private let profile: String
+    @ObservationIgnored private var restoring: Task<Void, Never>?
+    private var restored = false
+    /// Kept home keys in write order, oldest first.
+    @ObservationIgnored private var index: [String] = []
 
-    static func key(_ client: CatalogClient) -> String { "\(client.origin)|\(client.site.key)" }
+    /// `answers: nil` for tests and QA's isolated data, which keep nothing on disk.
+    init(answers: AnswerCache? = nil, profile: String = Profile.mainID) {
+        self.answers = answers; self.profile = profile
+    }
+
+    /// The origin in a client's address may carry a signature, so it is hashed before it enters a home key or the
+    /// on-disk index. Including `profile` keeps one profile's homes apart from another's.
+    static func key(_ client: CatalogClient, profile: String = Profile.mainID) -> String {
+        AnswerCache.watchNowHomeKey(profile, AnswerCache.key(AnswerCache.watchNowOrigin(client.origin.absoluteString), client.site.key))
+    }
+
+    /// Reads the kept homes of this profile once, shared by the app's preload and the page's own loads.
+    func restore() async {
+        guard let answers, !restored else { return }
+        if let restoring { return await restoring.value }
+        let task = Task { await read() }
+        restoring = task
+        await task.value
+    }
+    private func read() async {
+        guard let answers else { return }
+        let indexKey = AnswerCache.watchNowHomesIndex(profile)
+        let keys = await Task.detached(priority: .userInitiated) { answers.kept([String].self, for: indexKey)?.value ?? [] }.value
+        index = keys
+        for key in keys {
+            guard !Task.isCancelled else { break }
+            let kept = await Task.detached(priority: .userInitiated) { answers.kept(RecommendationHome.self, for: key) }.value
+            if let kept, homes[key] == nil {
+                homes[key] = Home(items: kept.value.items, categories: kept.value.categories, failed: false, date: kept.fetched)
+                await Task.yield()
+            }
+        }
+        restored = true
+        restoring = nil
+    }
 
     func load(_ client: CatalogClient) {
-        let key = Self.key(client)
+        Task { await restore(); loadRestored(client) }
+    }
+    private func loadRestored(_ client: CatalogClient) {
+        let key = Self.key(client, profile: profile)
         // A failed load asks again the next time the row shows, not after ten minutes: the script runtime stopped while the
         // app was away failed every source row at once, and they said "nothing to show" though the sources worked (#4609).
         if let home = homes[key], !home.failed, Date().timeIntervalSince(home.date) < 600 { return }
@@ -56,14 +99,41 @@ extension Store {
             defer { loading.remove(key) }
             do {
                 let page = try await PluginQueue.retrying { try await client.recommendationPage() }
-                homes[key] = Home(items: page.items, categories: page.categories, failed: false, date: Date())
+                let date = Date()
+                homes[key] = Home(items: page.items, categories: page.categories, failed: false, date: date)
+                keep(key, home: RecommendationHome(items: page.items, categories: page.categories), date: date)
             } catch {
                 Diagnostics.shared.failure("catalog", "watch now home \(client.reportContext)", error)
                 // Keep covers already shown.
                 if homes[key]?.items.isEmpty ?? true { homes[key] = Home(items: [], categories: [], failed: true, date: Date()) } else { homes[key]?.date = Date() }
             }
-            if homes.count > 30, let oldest = homes.min(by: { $0.value.date < $1.value.date })?.key { homes[oldest] = nil }
+            if homes.count > 30, let oldest = homes.min(by: { $0.value.date < $1.value.date })?.key {
+                homes[oldest] = nil
+                evict(oldest)
+            }
         }
+    }
+
+    private func keep(_ key: String, home: RecommendationHome, date: Date) {
+        guard let answers else { return }
+        index.removeAll { $0 == key }
+        index.append(key)
+        while index.count > 30, let oldest = index.first {
+            index.removeFirst()
+            homes[oldest] = nil
+            evict(oldest)
+        }
+        let current = index, profile = profile
+        AnswerCache.watchNowWriter.async {
+            answers.store(home, for: key, fetched: date)
+            answers.store(current, for: AnswerCache.watchNowHomesIndex(profile))
+        }
+    }
+
+    private func evict(_ key: String) {
+        guard let answers else { return }
+        index.removeAll { $0 == key }
+        AnswerCache.watchNowWriter.async { answers.remove(key) }
     }
 
     /// The source's page, opening on the picks already shown, as the Recommendations row's source does.
@@ -90,7 +160,7 @@ struct WatchNowTVSourceRail: View {
 
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
-        let home = store.watchNowHomes.homes[WatchNowHomes.key(client)]
+        let home = store.watchNowHomes.homes[WatchNowHomes.key(client, profile: store.profile.id)]
         let page = WatchNowHomes.page(site, config: config, home: home)
         Group {
             if let home, home.items.isEmpty, let first = home.categories.first {
@@ -124,7 +194,7 @@ struct WatchNowTVSourceRail: View {
             }
         }
         .accessibilityIdentifier("home.source." + site.key)
-        .task(id: store.profile.id + WatchNowHomes.key(client)) { store.watchNowHomes.load(client) }
+        .task(id: store.profile.id + WatchNowHomes.key(client, profile: store.profile.id)) { store.watchNowHomes.load(client) }
     }
 }
 #else
@@ -136,7 +206,7 @@ struct WatchNowPhoneSourceRail: View {
 
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
-        let home = store.watchNowHomes.homes[WatchNowHomes.key(client)]
+        let home = store.watchNowHomes.homes[WatchNowHomes.key(client, profile: store.profile.id)]
         let page = WatchNowHomes.page(site, config: config, home: home)
         Group {
             if let home, home.items.isEmpty, let first = home.categories.first {
@@ -164,7 +234,7 @@ struct WatchNowPhoneSourceRail: View {
             }
         }
         .accessibilityIdentifier("home.source." + site.key)
-        .task(id: store.profile.id + WatchNowHomes.key(client)) { store.watchNowHomes.load(client) }
+        .task(id: store.profile.id + WatchNowHomes.key(client, profile: store.profile.id)) { store.watchNowHomes.load(client) }
     }
 }
 #endif
@@ -178,7 +248,7 @@ struct WatchNowClassicSourceRow: View {
 
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
-        let home = store.watchNowHomes.homes[WatchNowHomes.key(client)]
+        let home = store.watchNowHomes.homes[WatchNowHomes.key(client, profile: store.profile.id)]
         VStack(alignment: .leading, spacing: Layout.headerSpacing) {
             SectionHeader(title: site.name) { openRoute?(WatchNowHomes.page(site, config: config, home: home)) }
             if let home, !home.items.isEmpty {
@@ -205,7 +275,7 @@ struct WatchNowClassicSourceRow: View {
             }
         }
         .accessibilityIdentifier("home.source." + site.key)
-        .task(id: store.profile.id + WatchNowHomes.key(client)) { store.watchNowHomes.load(client) }
+        .task(id: store.profile.id + WatchNowHomes.key(client, profile: store.profile.id)) { store.watchNowHomes.load(client) }
     }
 }
 
@@ -220,7 +290,7 @@ struct WatchNowCustomRow: View {
 
     var body: some View {
         let client = CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
-        let key = WatchNowHomes.key(client)
+        let key = WatchNowHomes.key(client, profile: store.profile.id)
         Group {
             if let category = store.watchNowHomes.homes[key]?.categories.first(where: { $0.id == custom.value }) {
                 let page = Route {
@@ -254,7 +324,7 @@ struct WatchNowClassicCustomRow: View {
     let page: Route
 
     var body: some View {
-        let key = WatchNowRows.key(category: category, client: client)
+        let key = WatchNowRows.key(category: category, client: client, profile: store.profile.id)
         let row = store.watchNowLayout.categoryRows.rows[key]
         Group {
             if let row, row.videos.isEmpty {

@@ -637,14 +637,21 @@ struct NovelSourcePicker: View {
     private var all: [NovelBook] {
         var seen = Set<String>()
         let unique = ([book] + alternatives + found).filter { seen.insert($0.sourceKey).inserted }
-        guard !query.isEmpty else { return unique }
-        // The rows show the source's name and the book's author, so match what is on screen as well as
-        // the book's title from that source.
-        return unique.filter { other in
-            store.name(of: other.sourceKey).localizedCaseInsensitiveContains(query)
-                || other.name.localizedCaseInsensitiveContains(query)
-                || other.author.localizedCaseInsensitiveContains(query)
+        let matched: [NovelBook]
+        if query.isEmpty {
+            matched = unique
+        } else {
+            // The rows show the source's name and the book's author, so match what is on screen as well as
+            // the book's title from that source.
+            matched = unique.filter { other in
+                store.name(of: other.sourceKey).localizedCaseInsensitiveContains(query)
+                    || other.name.localizedCaseInsensitiveContains(query)
+                    || other.author.localizedCaseInsensitiveContains(query)
+            }
         }
+        // The book's pinned sources lead, in pin order (#4600). Filtering and sorting happen on copies, so the
+        // current, alternatives and found lists keep their own order for picking.
+        return store.sourcePins.ordered(matched, for: book)
     }
 
     var body: some View {
@@ -668,16 +675,24 @@ struct NovelSourcePicker: View {
                 TVSettingsColumns {
                     ForEach(all) { other in
                         let current = other.sourceKey == book.sourceKey
+                        let pinned = store.sourcePins.isPinned(other.sourceKey, for: book)
                         Button {
                             pick(other)
                             dismiss()
                         } label: {
                             TVSettingsRowLabel(title: store.name(of: other.sourceKey),
                                                detail: other.lastChapter.isEmpty ? nil : L10n.text("Latest: %@", other.lastChapter),
-                                               value: current ? "✓" : nil)
+                                               value: current ? "✓" : nil) {
+                                if pinned { Image(systemName: "pin.fill").font(.system(size: 22)) }
+                            }
                         }
                         .glassRow()
                         .accessibilityAddTraits(current ? .isSelected : [])
+                        .contextMenu {
+                            Button { store.sourcePins.toggle(other.sourceKey, for: book) } label: {
+                                Label(L10n.text(pinned ? "Unpin" : "Pin to Top"), systemImage: pinned ? "pin.slash" : "pin")
+                            }
+                        }
                     }
                 }
                 if all.isEmpty && !query.isEmpty {
@@ -700,14 +715,33 @@ struct NovelSourcePicker: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 ForEach(all) { other in
-                    Button {
-                        pick(other)
-                        dismiss()
-                    } label: {
-                        NovelRow(symbol: other.sourceKey == book.sourceKey ? "checkmark.circle.fill" : "circle", title: store.name(of: other.sourceKey),
-                                 detail: other.author, note: other.lastChapter.isEmpty ? nil : L10n.text("Latest: %@", other.lastChapter))
+                    let pinned = store.sourcePins.isPinned(other.sourceKey, for: book)
+                    HStack(spacing: 6) {
+                        Button {
+                            pick(other)
+                            dismiss()
+                        } label: {
+                            NovelRow(symbol: other.sourceKey == book.sourceKey ? "checkmark.circle.fill" : "circle", title: store.name(of: other.sourceKey),
+                                     detail: other.author, note: other.lastChapter.isEmpty ? nil : L10n.text("Latest: %@", other.lastChapter))
+                        }
+                        .novelRowButton()
+                        // Pinned sources stay at the top of this book's list (#4600); its own button leaves the row
+                        // free to open the source as before.
+                        Button {
+                            store.sourcePins.toggle(other.sourceKey, for: book)
+                        } label: {
+                            Image(systemName: pinned ? "pin.fill" : "pin")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(pinned ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
+                                .frame(width: 36, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(L10n.text(pinned ? "Unpin" : "Pin to Top"))
+                        .accessibilityLabel(L10n.text(pinned ? "Unpin" : "Pin to Top"))
+                        .accessibilityAddTraits(pinned ? .isSelected : [])
+                        .accessibilityIdentifier("novel.source.pin." + other.sourceKey)
                     }
-                    .novelRowButton()
                 }
                 if all.isEmpty && !query.isEmpty {
                     Text(L10n.text("No Matching Sources")).foregroundStyle(.secondary)

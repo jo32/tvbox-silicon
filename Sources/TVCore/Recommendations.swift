@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Observation
 
-public struct PosterResource: Hashable, Sendable {
+public struct PosterResource: Hashable, Sendable, Codable {
     public let url: URL
     public let headers: [String: String]
     public static func artworkScope(_ url: URL) -> String { "artwork:" + url.absoluteString }
@@ -75,8 +75,8 @@ public struct PosterResource: Hashable, Sendable {
     }
 }
 
-public struct Recommendation: Identifiable, Hashable, Sendable {
-    public enum Destination: Hashable, Sendable {
+public struct Recommendation: Identifiable, Hashable, Sendable, Codable {
+    public enum Destination: Hashable, Sendable, Codable {
         case search(String)
         case detail(Video)
     }
@@ -104,6 +104,16 @@ public struct Recommendation: Identifiable, Hashable, Sendable {
     }
 }
 
+/// A source's home as kept on disk for Watch Now (#8845): its picks and its categories, shared by the Recommendations
+/// row (`RecommendationModel`) and the added source rows (`WatchNowHomes`).
+public struct RecommendationHome: Codable, Sendable {
+    public let items: [Recommendation]
+    public let categories: [Category]
+    public init(items: [Recommendation], categories: [Category]) {
+        self.items = items; self.categories = categories
+    }
+}
+
 @MainActor @Observable public final class RecommendationModel {
     public private(set) var items: [Recommendation] = []
     /// The source's own categories, browsable beside its recommendations.
@@ -122,30 +132,69 @@ public struct Recommendation: Identifiable, Hashable, Sendable {
     private var cache: [String: Cached] = [:]
     private var identity: String?
     private var generation = UUID()
-    public init() {}
+    @ObservationIgnored private let answers: AnswerCache?
+    @ObservationIgnored private var restoring: Task<Void, Never>?
+    private var restored = false
+
+    /// `answers: nil` for tests and QA's isolated data, which keep nothing on disk.
+    public init(answers: AnswerCache? = nil) { self.answers = answers }
+
+    /// Reads the kept homes once, shared by the app's preload and the page's own loads. Each home enters the in-memory
+    /// cache as it is decoded, so the page can show it at once while older ones refresh in the background.
+    public func restore(_ keys: [String]) async {
+        guard let answers, !restored, !keys.isEmpty else { return }
+        if let restoring { return await restoring.value }
+        let task = Task { await read(keys) }
+        restoring = task
+        await task.value
+    }
+    private func read(_ keys: [String]) async {
+        guard let answers else { return }
+        // A subscription may list one source key twice.
+        let kept = await Task.detached(priority: .userInitiated) {
+            Dictionary(keys.compactMap { key in answers.kept(RecommendationHome.self, for: key).map { (key, $0) } },
+                       uniquingKeysWith: { first, _ in first })
+        }.value
+        // `reset()` came while the disk was read: these are the previous subscription's.
+        guard !Task.isCancelled else { return }
+        // Only into the cache: which source the page opens on is `load`'s to say.
+        for (key, answer) in kept where cache[key] == nil {
+            cache[key] = Cached(items: answer.value.items, categories: answer.value.categories, date: answer.fetched)
+        }
+        restored = true
+        restoring = nil
+    }
 
     public func reset() {
         // An empty model counts no reset, so a view that resets it for want of a source doesn't load again and again.
         if identity != nil || busy { resets += 1 }
+        restoring?.cancel(); restoring = nil; restored = false
         generation = UUID(); identity = nil; cache = [:]
         items = []; categories = []; site = nil; busy = false; error = nil
     }
 
     public func load(client: CatalogClient, subscriptionDate: Date, force: Bool = false) async {
-        let key = "\(client.origin)|\(subscriptionDate.timeIntervalSince1970)|\(client.site.key)"
+        let key = AnswerCache.watchNowRecommendationsKey(client.origin.absoluteString, subscriptionDate: subscriptionDate, site: client.site.key)
         let token = UUID(); generation = token
         if identity != key { items = []; categories = [] }
-        identity = key; site = client.site; error = nil
-        if !force, let cached = cache[key], Date().timeIntervalSince(cached.date) < 600 {
-            items = cached.items; categories = cached.categories; busy = false; return
+        identity = key; site = client.site; error = nil; busy = true
+        await restore([key])
+        // Reset, or another load, while the disk was read.
+        guard generation == token else { return }
+        guard !Task.isCancelled else { busy = false; return }
+        if let cached = cache[key] {
+            // An older home shows too, until the source answers.
+            items = cached.items; categories = cached.categories
+            if !force, Date().timeIntervalSince(cached.date) < 600 { busy = false; return }
         }
-        busy = true
         do {
             let result = try await client.recommendationPage()
             try Task.checkCancellation()
             guard generation == token else { return }
             items = result.items; categories = result.categories; busy = false
-            cache[key] = Cached(items: result.items, categories: result.categories, date: Date())
+            let date = Date()
+            cache[key] = Cached(items: result.items, categories: result.categories, date: date)
+            keep(RecommendationHome(items: result.items, categories: result.categories), for: key, fetched: date)
             if cache.count > 4, let oldest = cache.min(by: { $0.value.date < $1.value.date })?.key { cache[oldest] = nil }
         } catch {
             guard generation == token else { return }
@@ -154,5 +203,10 @@ public struct Recommendation: Identifiable, Hashable, Sendable {
             Diagnostics.shared.failure("catalog", "recommendations \(client.reportContext)", error)
             self.error = error.localizedDescription
         }
+    }
+
+    private func keep(_ home: RecommendationHome, for key: String, fetched: Date) {
+        guard let answers else { return }
+        Task.detached { answers.store(home, for: key, fetched: fetched) }
     }
 }

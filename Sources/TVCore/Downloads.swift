@@ -266,7 +266,7 @@ public struct DownloadItem: Codable, Identifiable, Hashable, Sendable {
     private static func makeSession(wifiOnly: Bool) -> URLSession {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
-        configuration.httpMaximumConnectionsPerHost = 8
+        configuration.httpMaximumConnectionsPerHost = max(8, CloudDevice.maxConnections + 2)
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.urlCache = nil
         // With waitsForConnectivity, a cellular ban holds the transfer until Wi-Fi appears instead of

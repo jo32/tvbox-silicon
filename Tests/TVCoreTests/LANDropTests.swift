@@ -183,8 +183,17 @@ private func exchange(_ port: UInt16, _ bytes: Data) async throws -> String {
     let answer = OneShot<String>()
     return try await withCheckedThrowingContinuation { continuation in
         answer.set(continuation)
-        connection.stateUpdateHandler = { state in if case .failed(let error) = state { answer.resume(.failure(error)) } }
+        connection.stateUpdateHandler = { state in
+            switch state {
+            // A server that has stopped can leave the connection waiting for good, and the whole test run with it.
+            case .failed(let error), .waiting(let error): connection.cancel(); answer.resume(.failure(error))
+            default: break
+            }
+        }
         connection.start(queue: .global())
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) {
+            connection.cancel(); answer.resume(.failure(URLError(.timedOut)))
+        }
         connection.send(content: bytes, completion: .contentProcessed { _ in })
         @Sendable func read(_ buffer: Data) {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in

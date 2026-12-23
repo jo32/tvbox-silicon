@@ -267,8 +267,9 @@ import TVCore
                 guard context.isAvailable(.music) else { return nil }
                 fields["kind"] = .str("music"); fields["artists"] = .text(track.artists.joined(separator: ", "))
                 context.tracks[track.id] = track
-            case .cloud:
+            case .cloud(let file):
                 fields["kind"] = .str("cloud")
+                if file.isFolder == true { fields["is_folder"] = .bool(true) }
             }
             if let kind, fields["kind"] != .str(kind) { return nil }
             // Videos and episodes get a cover card; tapping it plays the favorite.
@@ -385,6 +386,7 @@ import TVCore
             store.play(episode)
             return try await VideoTools.started(store, title: title(item))
         case .cloud(let file):
+            guard file.isFolder != true else { throw AgentToolError("This favorite is a folder, not a playable file. Open it from Favorites.") }
             store.play(file)
             return try await VideoTools.started(store, title: file.fileName)
         case .live(let channel):

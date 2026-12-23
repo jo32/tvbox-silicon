@@ -15,7 +15,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     /// Incognito mode (#3021): listed with the sections, as the owner asked, but a switch rather than a page. Choosing
     /// it turns `Incognito` on or off where the viewer is.
     case incognito = "Incognito"
-    /// The holiday on now (App/Festivals.swift): a tab only while one lasts, first unless Holiday Page says otherwise,
+    /// The holiday on now (App/Festivals.swift): a tab only while one lasts, in More unless Holiday Page says otherwise,
     /// and never in a saved order.
     case festival = "Holidays"
     var id: String { rawValue }
@@ -644,6 +644,8 @@ struct RootView: View {
     // tvOS tab bars have no badges; there the launch sheet and Settings carry the news.
     private func tabBadge(_ item: AppSection) -> Text? {
         if item == .incognito { return Incognito.shared.isOn ? Text(L10n.text("On")) : nil }
+        // A new holiday whose tab is inside More, until its page is opened.
+        if item == .more, phoneTabs, Festivals.shared.isNew, inMore.contains(.festival) { return Text(L10n.text("New")) }
         return showsUpdateBadge(item) && !updates.available.isEmpty ? Text(L10n.text("New")) : nil
     }
 
@@ -880,10 +882,10 @@ private struct MacSidebar: View {
         if UserDefaults.standard.bool(forKey: "qaAllSections") { return groups.map { (title: $0.title, items: $0.items.filter { $0 != .files }) } }
         #endif
         let shown = groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
-        // The Holidays tab leads Browse, or ends Library, while a holiday lasts.
+        // The Holidays tab ends Library, or leads Browse, while a holiday lasts.
         switch Festivals.shared.tab {
         case .first: return [(title: shown[0].title, items: [.festival] + shown[0].items), shown[1]]
-        case .last: return [shown[0], (title: shown[1].title, items: shown[1].items + [.festival])]
+        case .last, .more: return [shown[0], (title: shown[1].title, items: shown[1].items + [.festival])]
         default: return shown
         }
     }
@@ -1275,7 +1277,7 @@ private struct RouteStack<Root: View>: View {
 }
 
 /// A stack's path, and the one `openRoute` that pushes onto it for the stack's whole life.
-@MainActor @Observable fileprivate final class RoutePath {
+@MainActor @Observable final class RoutePath {
     var path = NavigationPath()
     @ObservationIgnored private(set) lazy var opener = RouteOpener { [weak self] in self?.path.append($0) }
 }
