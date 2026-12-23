@@ -175,15 +175,18 @@ public struct RecommendationHome: Codable, Sendable {
 
     public func load(client: CatalogClient, subscriptionDate: Date, force: Bool = false) async {
         let key = AnswerCache.watchNowRecommendationsKey(client.origin.absoluteString, subscriptionDate: subscriptionDate, site: client.site.key)
-        await restore([key])
-        guard !Task.isCancelled else { return }
         let token = UUID(); generation = token
         if identity != key { items = []; categories = [] }
-        identity = key; site = client.site; error = nil
-        if !force, let cached = cache[key], Date().timeIntervalSince(cached.date) < 600 {
-            items = cached.items; categories = cached.categories; busy = false; return
+        identity = key; site = client.site; error = nil; busy = true
+        await restore([key])
+        // Reset, or another load, while the disk was read.
+        guard generation == token else { return }
+        guard !Task.isCancelled else { busy = false; return }
+        if let cached = cache[key] {
+            // An older home shows too, until the source answers.
+            items = cached.items; categories = cached.categories
+            if !force, Date().timeIntervalSince(cached.date) < 600 { busy = false; return }
         }
-        busy = true
         do {
             let result = try await client.recommendationPage()
             try Task.checkCancellation()
@@ -198,8 +201,7 @@ public struct RecommendationHome: Codable, Sendable {
             busy = false
             guard !Task.isCancelled else { return }
             Diagnostics.shared.failure("catalog", "recommendations \(client.reportContext)", error)
-            // A kept home stays on screen; only a page with nothing to show gets an error message.
-            if items.isEmpty && categories.isEmpty { self.error = error.localizedDescription }
+            self.error = error.localizedDescription
         }
     }
 

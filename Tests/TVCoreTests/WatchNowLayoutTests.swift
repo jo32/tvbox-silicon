@@ -422,4 +422,14 @@ private func settle(_ check: @MainActor () -> Bool) async {
     #expect(model.categories.map(\.id) == ["1"])
     #expect(!model.busy)
     #expect(model.error == nil)
+
+    // An hour old: still shown at once, while the source is asked again.
+    #expect(answers.store(home, for: key, fetched: date.addingTimeInterval(-3600)))
+    let later = RecommendationModel(answers: answers)
+    let load = Task { await later.load(client: client, subscriptionDate: date) }
+    await settle { !later.items.isEmpty }
+    #expect(later.items.map(\.name) == ["Title"])
+    load.cancel()
+    await load.value
+    #expect(!later.busy)
 }
