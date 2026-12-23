@@ -19,6 +19,11 @@ import TVCore
     var sourceAlternatives: [String: [NovelBook]] = NovelLibrary.load("found-sources.json", as: [String: [NovelBook]].self) ?? [:] {
         didSet { saveAlternatives() }
     }
+    /// The source keys pinned to the top of each book's Change Source list (#4600), by the book's match: kept apart
+    /// from `found-sources.json` so the found lists keep their shape, and kept for a book not on the shelf too.
+    var sourcePins: NovelSourcePins = NovelLibrary.load("pinned-sources.json", as: NovelSourcePins.self) ?? NovelSourcePins() {
+        didSet { savePins() }
+    }
     /// The group search is limited to (nil: every source that is on). Big lists hold thousands of sources.
     var searchGroup: String? {
         didSet { UserDefaults.standard.set(searchGroup, forKey: "novel.searchGroup"); recomputeScope() }
@@ -480,6 +485,12 @@ import TVCore
         let kept = sourceAlternatives.filter { matches.contains($0.key) }
             .mapValues { books in books.prefix(60).map { book in var book = book; book.intro = ""; return book } }
         Self.shelfWriter.async { NovelLibrary.save(kept, as: "found-sources.json") }
+    }
+
+    /// Saves the viewer's pinned sources for each book (#4600) on the same serial writer as the shelf.
+    private func savePins() {
+        let snapshot = sourcePins
+        Self.shelfWriter.async { NovelLibrary.save(snapshot, as: "pinned-sources.json") }
     }
 
     private func writeShelf(deferred: Bool = false) {
