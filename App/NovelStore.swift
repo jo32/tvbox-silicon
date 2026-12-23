@@ -281,6 +281,12 @@ import TVCore
         reloadSources()
     }
     func removeList(_ url: URL) { NovelSources.shared.remove(url); reloadSources() }
+    /// Deletes individual sources from their lists and forgets their last check (#8840).
+    func removeSources(keys: Set<String>) {
+        guard NovelSources.shared.remove(keys: keys) > 0 else { return }
+        NovelSourceHealthStore.shared.forget(keys: Array(keys))
+        reloadSources()
+    }
     /// A list's name in rows and titles: the viewer's own (#1099), else what its address gives.
     func title(of url: URL) -> String { lists.first { $0.address == url }.map(NovelSources.title(of:)) ?? NovelSources.title(of: url) }
     func renameList(_ url: URL, to name: String) {

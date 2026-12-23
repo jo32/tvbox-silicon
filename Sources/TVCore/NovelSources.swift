@@ -217,6 +217,33 @@ public final class NovelSources: @unchecked Sendable {
         changed()
     }
 
+    /// Removes individual sources from every list, keeping the lists themselves. A source deleted here is remembered
+    /// as off in `switches`, so refreshing its list later brings the file back but does not turn the dead source back
+    /// on in Search. Returns how many distinct sources were removed (#8840).
+    @discardableResult
+    public func remove(keys: Set<String>) -> Int {
+        guard !keys.isEmpty else { return 0 }
+        return lock.withLock {
+            var removed = Set<String>()
+            for (address, list) in sourcesByList {
+                let present = Set(list.map(\.key))
+                let gone = keys.intersection(present)
+                guard !gone.isEmpty else { continue }
+                removed.formUnion(gone)
+                let kept = list.filter { !gone.contains($0.key) }
+                sourcesByList[address] = kept
+                let data = Data(("[" + kept.map(\.json).joined(separator: ",") + "]").utf8)
+                try? data.write(to: file(address), options: .atomic)
+                if let index = listed.firstIndex(where: { $0.address == address }) { listed[index].count = kept.count }
+            }
+            guard !removed.isEmpty else { return 0 }
+            for key in removed { switches[key] = false }
+            save()
+            changed()
+            return removed.count
+        }
+    }
+
     /// Writes the lists; callers hold `lock`.
     func save() {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

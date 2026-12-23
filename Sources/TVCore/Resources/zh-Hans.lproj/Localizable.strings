@@ -1,8 +1,26 @@
+"%lld valid · %lld invalid · %lld not checked" = "%lld 个有效 · %lld 个失效 · %lld 个未检测";
+"Availability" = "可用性";
+"Check All Sources" = "检测全部书源";
+"Check and clean up" = "检测并清理失效源";
+"Check stopped after %lld sources." = "已检测 %lld 个书源后停止。";
+"Checked %lld of %lld sources" = "已检测 %lld / %lld 个书源";
+"Checked %lld sources: %lld valid, %lld invalid." = "已检测 %lld 个书源：%lld 个有效，%lld 个失效。";
+"Checked at %@" = "检测于 %@";
+"Checking searches every source with a short probe word. Only sources that can be searched are checked; results are saved on this device." = "检测会向每个支持搜索的书源发起一次简短试探搜索，结果保存在本机。";
+"Delete %lld invalid book sources?" = "删除 %lld 个失效书源？";
+"Delete Invalid Sources" = "删除失效书源";
+"Deleted sources are removed from their lists and turned off, so refreshing a list will not switch them back on." = "删除的书源会从列表中移除并保持关闭，因此刷新列表后不会重新开启。";
+"Invalid" = "失效";
+"No reason given." = "未提供原因。";
+"No searchable book sources to check." = "没有可检测的书源。";
+"Removed %lld book sources." = "已删除 %lld 个书源。";
 // Shared UI and user-facing errors. English is the source language.
 "Select Single-Source Subscriptions" = "选择单一来源订阅";
 "Add Sources…" = "添加来源…";
 "Add Sources to %@" = "添加来源到%@";
+"Source Manager" = "书源管理";
 "No sources available" = "没有可添加的来源";
+"Stop Check" = "停止检测";
 "Sources in another group will be moved. Hidden sources stay hidden." = "其他分组中的来源会被移动；隐藏的来源仍会保持隐藏。";
 "These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "这些来源已经在这个分组里，只是现在都不能显示——订阅可能已关闭，或来源已被隐藏。它们会保留在分组里，订阅重新开启后就会在这里显示。";
 "Sources already in this group aren't listed here." = "已经在这个分组里的来源不会列在这里。";
@@ -11,6 +29,9 @@
 "Add Komga Server" = "添加 Komga 服务器";
 "A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "Komga 服务器的资料库成为分类，系列成为漫画。未写协议的地址使用 HTTPS；http:// 地址会以未加密方式发送账号。账号留空则用 API 密钥作密码。账号保存在钥匙串中，仅供此档案与此服务器使用。";
 "The Komga server did not accept this account. Check the user name and password, or the API key." = "Komga 服务器未接受此账号。请检查用户名和密码，或 API 密钥。";
+"Turn Off Invalid Sources" = "关闭失效书源";
+"Turned off %lld invalid book sources." = "已关闭 %lld 个失效书源。";
+"Valid" = "有效";
 "This folder has no videos Apple devices can play." = "此文件夹中没有 Apple 设备可以播放的视频。";
 "Yingxia" = "映匣";
 "Yingxia / TVBOX" = "映匣 / TVBOX";
