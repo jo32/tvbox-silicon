@@ -166,8 +166,13 @@ async function probeImage(url, caller, comicId, chapter) {
         if (!/^https?:\/\//i.test(target)) return { media: `non-HTTP image ${target.slice(0, 40)}` };
         let answer = await fetchImage({ url: target, method: config?.method, headers: config?.headers, bodyBase64: config?.body ?? undefined });
         if (!succeeded(answer) && config?.onLoadFailed) {
+            // The retry answers a whole config, like the first ask: load it with its own
+            // method and body, and let its onResponse flag decide below.
             const retry = await caller.invoke(`__venera.onLoadFailed(${config.id})`);
-            if (retry?.url) answer = await fetchImage({ url: text(retry.url), headers: retry.headers });
+            if (retry?.url) {
+                config = retry;
+                answer = await fetchImage({ url: text(retry.url), method: retry.method, headers: retry.headers, bodyBase64: retry.body ?? undefined });
+            }
         }
         if (!succeeded(answer)) return { error: answer.failed || `image HTTP ${answer.code}` };
         let base64 = answer.base64 ?? '';
