@@ -3,6 +3,9 @@ import TVCore
 #if !os(tvOS)
 import WebKit
 #endif
+#if os(iOS)
+import UIKit
+#endif
 
 /// The Douyin account, which Douyin requires for live search. Douyin signs in only on its own web
 /// page: iPhone, iPad and Mac open it in a web view, and Apple TV, which has no web view, shows a
@@ -55,7 +58,7 @@ struct DouyinAccountView: View {
         }
         .task(id: attempt) { await run() }
         #if !os(tvOS)
-        .sheet(isPresented: $signingIn) { DouyinLoginView { account = $0 } }
+        .douyinLogin(isPresented: $signingIn) { account = $0 }
         #endif
     }
 
@@ -162,14 +165,41 @@ struct DouyinSignInBanner: View {
 }
 
 #if !os(tvOS)
+#if os(iOS)
+/// Use the whole available window on iPad, not its narrow default form sheet (#9018).
+/// The desktop sign-in dialog can be wider than that sheet, with the QR option clipped.
+@MainActor private var douyinLoginUsesFullScreen: Bool {
+    UIDevice.current.userInterfaceIdiom == .pad && !ProcessInfo.processInfo.isiOSAppOnMac
+}
+#endif
+
+private extension View {
+    @MainActor @ViewBuilder func douyinLogin(isPresented: Binding<Bool>, signedIn: @escaping (DouyinAccount) -> Void) -> some View {
+        #if os(iOS)
+        if douyinLoginUsesFullScreen {
+            fullScreenCover(isPresented: isPresented) { DouyinLoginView(signedIn: signedIn) }
+        } else {
+            sheet(isPresented: isPresented) { DouyinLoginView(signedIn: signedIn) }
+        }
+        #else
+        sheet(isPresented: isPresented) { DouyinLoginView(signedIn: signedIn) }
+        #endif
+    }
+}
+
 /// Douyin's own sign-in, in a private web view. Signing in is detected from the session cookie,
-/// so the sheet closes by itself once Douyin has signed the account in.
+/// so the presentation closes by itself once Douyin has signed the account in.
 struct DouyinLoginView: View {
     let signedIn: (DouyinAccount) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var webView: WKWebView = {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        #if os(iOS)
+        // In a narrow iPad multitasking window, let the viewer zoom the desktop sign-in page
+        // even if its viewport forbids scaling. This does not change the page or its cookies.
+        if douyinLoginUsesFullScreen { configuration.ignoresViewportScaleLimits = true }
+        #endif
         let view = WKWebView(frame: .zero, configuration: configuration)
         // The desktop page offers text-message and code sign-in; the phone page sends people to the app.
         view.customUserAgent = DouyinAccount.userAgent
@@ -303,7 +333,7 @@ struct DouyinHandoffView: View {
             .frame(maxWidth: 480)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } } }
         }
-        .sheet(isPresented: $signingIn) { DouyinLoginView { account = $0 } }
+        .douyinLogin(isPresented: $signingIn) { account = $0 }
     }
 
     private var message: String {
