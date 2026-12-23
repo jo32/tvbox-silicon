@@ -27,6 +27,20 @@ import Foundation
         var size: Int64
         /// When it last played: the oldest go first.
         var used: Date
+        /// When the channels were asked for lossless and this lossy file was the best they had; nil when lossless wasn't
+        /// asked for, and in entries saved before this was kept.
+        var bestLossy: Date? = nil
+    }
+
+    /// How long a lossy copy stands in for lossless after the channels had none: until then playing the song again
+    /// starts at once instead of asking every channel again (#7855); after it they are asked once more.
+    static let bestLossyLasts: TimeInterval = 7 * 86400
+
+    /// Whether the kept file is good enough for `preference`.
+    private static func serves(_ entry: Entry, _ preference: MusicQualityPreference, now: Date = Date()) -> Bool {
+        guard preference.wantsLossless, !entry.probe.format.isLossless else { return true }
+        guard preference == .losslessPreferred, let found = entry.bestLossy else { return false }
+        return now.timeIntervalSince(found) < bestLossyLasts
     }
 
     public nonisolated static var defaultRoot: URL { URL.cachesDirectory.appending(path: "YingxiaMusic-v1", directoryHint: .isDirectory) }
@@ -68,7 +82,8 @@ import Foundation
     public var count: Int { entries.count }
 
     /// The kept song as its channel, when it is here and good enough for `preference`: a lossy copy doesn't stand in
-    /// for lossless the listener asked for unless `anyQuality` (no channel could play it, as when offline).
+    /// for lossless the listener asked for unless the channels had nothing better lately (`bestLossy`), or `anyQuality`
+    /// (no channel could play it, as when offline).
     public func selection(for track: MusicTrack, preference: MusicQualityPreference, anyQuality: Bool = false) -> MusicPlaybackSelection? {
         guard let entry = entries[track.id] else { return nil }
         let file = root.appending(path: entry.file)
@@ -77,7 +92,7 @@ import Foundation
             save()
             return nil
         }
-        guard anyQuality || !preference.wantsLossless || entry.probe.format.isLossless else { return nil }
+        guard anyQuality || Self.serves(entry, preference) else { return nil }
         entries[track.id]?.used = Date()
         save()
         return MusicPlaybackSelection(track: track, candidate: entry.candidate, stream: ResolvedMusicStream(url: file), probe: entry.probe,
@@ -87,13 +102,19 @@ import Foundation
     /// Whether `selection(for:preference:)` has the song, without counting it as played.
     public func has(_ track: MusicTrack, preference: MusicQualityPreference) -> Bool {
         guard let entry = entries[track.id] else { return false }
-        return !preference.wantsLossless || entry.probe.format.isLossless
+        return Self.serves(entry, preference)
     }
 
     /// Fetches the song `selection` plays into the cache, unless it is there already, kept for offline, or not a song
     /// this cache keeps. Fails quietly: the song just isn't kept.
     public func keep(_ selection: MusicPlaybackSelection) {
         let track = selection.track, id = track.id
+        // The channels had nothing better again: the copy already here stands in for lossless from now.
+        let bestLossy = selection.degraded && !selection.stream.url.isFileURL ? Date() : nil
+        if let bestLossy, let entry = entries[id], !entry.probe.format.isLossless {
+            entries[id]?.bestLossy = bestLossy
+            save()
+        }
         guard megabytes > 0, !track.isOwn, track.source == nil, job?.id != id,
               let fileExtension = selection.precacheExtension,
               entries[id] == nil || selection.probe.format.isLossless && entries[id]?.probe.format.isLossless == false,
@@ -121,7 +142,7 @@ import Foundation
                 if kept != nil { try? FileManager.default.removeItem(at: root.appending(path: name)) }
                 return
             }
-            self.entries[id] = Entry(file: name, candidate: candidate, probe: probe, size: kept, used: Date())
+            self.entries[id] = Entry(file: name, candidate: candidate, probe: probe, size: kept, used: Date(), bestLossy: bestLossy)
             self.evict()
             self.save()
             Diagnostics.shared.record(.info, "music", "song kept in the cache: \(kept >> 10) KB, \(probe.format.label)")
