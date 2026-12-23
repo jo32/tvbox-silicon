@@ -4,6 +4,7 @@
 # so a stale copy ships the old native code. Runtime/AppleRuntime/runtime-version goes up whenever a change
 # needs Scripts/package-apple-runtime.sh to run again; packaging copies it next to the library.
 # 2: Unicorn's translation buffer capped at 32 MB per engine (issue #563: 1 GiB each quit 3 GB iPads).
+# 3: Restore iOS listen sockets that accept would otherwise spin on after suspension.
 # Usage: Scripts/check-apple-runtime.sh build/AppleRuntime/<platform>
 set -euo pipefail
 want=$(cat "$(dirname "$0")/../Runtime/AppleRuntime/runtime-version")
