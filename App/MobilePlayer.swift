@@ -917,7 +917,8 @@ struct MobilePlayerView: View {
             } else if leveling, var level {
                 level.value = PictureLevel.value(from: level.start, moved: moved.height, height: size.height)
                 self.level = level
-                if level.volume { systemVolume.set(level.value) } else { screen?.brightness = CGFloat(level.value); PlayerBrightness.choose(level.value) }
+                // Sliding the volume asks for sound, as the keyboard's volume keys do: a muted video unmutes (#8716).
+                if level.volume { systemVolume.set(level.value); session.player.isMuted = false } else { screen?.brightness = CGFloat(level.value); PlayerBrightness.choose(level.value) }
             }
         case .ended:
             if swipeStart != nil {
@@ -1232,6 +1233,7 @@ struct MobilePlayerView: View {
         state.settingsFilled = pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR)
         state.transport = showsTransport
         state.paused = session.paused
+        state.muted = session.muted
         // Without skip buttons where two taps on a side already skip (#2061).
         state.skipStep = seekable && !tapsSkip ? SkipInterval.seconds(skipInterval) : nil
         state.showsTags = showsTags
@@ -1291,6 +1293,7 @@ struct MobilePlayerView: View {
         actions.channels = { showsChannels = true }
         actions.guide = { showsGuide = true }
         actions.backToLive = { if let live = store.liveChannel(for: channel) { store.playing = live } }
+        actions.unmute = { session.player.isMuted = false }
         actions.danmaku = { showsDanmaku.toggle() }
         actions.danmakuPanel = { openPanel(.danmaku) }
         actions.subtitles = { openPanel(.subtitles) }
