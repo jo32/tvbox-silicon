@@ -337,11 +337,17 @@ private final class ControlsRootView: UIView {
         let hit = super.hitTest(point, with: event)
         guard hit === self || hit === shared || hit === shared?.contentView else { return hit }
         if #available(iOS 26, *) { return nil }
-        guard !asking, let host = superview, let under = host.superview, host.isUserInteractionEnabled else { return nil }
+        // Before iOS 26 SwiftUI's own host of a UIKit view keeps every touch its view doesn't want, so a tap on the
+        // picture never reached it. Ask the views beside that host, rather than calling `under.hitTest`: `under` is
+        // already walking this very touch down to us, and re-entering its hitTest while disabling `host` mid-traversal
+        // crashed on iOS 18 with EXC_BAD_ACCESS on a tap on the picture (#8796, #8792, #8782).
+        guard !asking, let host = superview, let under = host.superview else { return nil }
         asking = true
-        host.isUserInteractionEnabled = false
-        defer { host.isUserInteractionEnabled = true; asking = false }
-        return under.hitTest(convert(point, to: under), with: event)
+        defer { asking = false }
+        for sibling in under.subviews.reversed() where sibling !== host {
+            if let hit = sibling.hitTest(convert(point, to: sibling), with: event) { return hit }
+        }
+        return nil
     }
 }
 
