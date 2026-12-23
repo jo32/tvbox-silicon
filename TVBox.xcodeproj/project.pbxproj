@@ -116,6 +116,7 @@
 		1CAC69ACFB8224802F9BFF18 /* StateViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB900D01D10F44A858FB96D1 /* StateViews.swift */; };
 		1CED5A50471CBA366824F66D /* PictureInPictureFeeds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54721DBEBBBB7C0C801F06B9 /* PictureInPictureFeeds.swift */; };
 		1D206EDCE9B6412346BCC150 /* DouyinAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7347843C885A97DFE397DD /* DouyinAccountView.swift */; };
+		1D69D6265C48D4ADE1C9C247 /* RatingLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C191889B97250E7A589D1218 /* RatingLinks.swift */; };
 		1D7F897B4D1C1B496DE3D4A7 /* RefreshFailures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE66AD6EA902D54340F0398 /* RefreshFailures.swift */; };
 		1D82C5470FDA73053EAD6398 /* CloudFilesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A0D2EAF4F07329DAB40B97D /* CloudFilesView.swift */; };
 		1D9F55E8F4446D174D346871 /* DiscoverPersonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51267CBBD9E8D192777FB1BA /* DiscoverPersonView.swift */; };
@@ -644,6 +645,7 @@
 		9A844C42269252694B38D7A5 /* DiscoverCommented.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8822CBAA3E757650027B5330 /* DiscoverCommented.swift */; };
 		9AAF8720582AACFB87882AEB /* CloudComicViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00A7F29B95E4E662ABCDC94B /* CloudComicViews.swift */; };
 		9AD1AE51475719ED2DE59664 /* libffi.txt in Resources */ = {isa = PBXBuildFile; fileRef = 06D9469858E5C5A118DED875 /* libffi.txt */; };
+		9BEA364408029726313B4EA1 /* RatingLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C191889B97250E7A589D1218 /* RatingLinks.swift */; };
 		9CB04426B553A005BE74B1B8 /* AppIcons.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5194EB255D269658DD7A81E3 /* AppIcons.xcassets */; };
 		9D62BEAABE260EEE22496F44 /* MPVPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10A9BDBB5F2ADC03DBEE5891 /* MPVPlayback.swift */; };
 		9D695241F4A54C5335B16668 /* DiscoverTVLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA3D261D268813DF5C90B82 /* DiscoverTVLayout.swift */; };
@@ -871,6 +873,7 @@
 		D9EDBCF433E81FCBFCB5172E /* AppAgentTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2F12721B869BDEF097E482F /* AppAgentTools.swift */; };
 		DA89C57B52F8C8FF97E87600 /* MediaBadgeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4F8CACD4EF5F02FF77528D /* MediaBadgeViews.swift */; };
 		DA8C1C5A565A05C1E3370C26 /* NovelTypesetter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C204B56A5D9FB9E63F4671 /* NovelTypesetter.swift */; };
+		DB22F241B321BA6D3740F93C /* RatingLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C191889B97250E7A589D1218 /* RatingLinks.swift */; };
 		DB55B4EA2085691230ACCE09 /* Capstone-LLVM.txt in Resources */ = {isa = PBXBuildFile; fileRef = 08B7C43C763200E67A22E365 /* Capstone-LLVM.txt */; };
 		DB6B2ABC52A5A3F6273DAA08 /* SourcesLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 986586832C0B08AE1663EDAD /* SourcesLibraryView.swift */; };
 		DBC3CE787002095C1BA56C84 /* BilibiliCastController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7B1CEF969E4F3D3301A8D61 /* BilibiliCastController.swift */; };
@@ -1405,6 +1408,7 @@
 		BF5733BA144503E76421BCFD /* MusicTVPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicTVPlayer.swift; sourceTree = "<group>"; };
 		C05256E7BDC34745BDE22193 /* MangaStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaStore.swift; sourceTree = "<group>"; };
 		C093554D3863FDB5D2E832B5 /* CatalogDanmakuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogDanmakuView.swift; sourceTree = "<group>"; };
+		C191889B97250E7A589D1218 /* RatingLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingLinks.swift; sourceTree = "<group>"; };
 		C23087C7F29C184C099A7313 /* CloudflareSolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudflareSolver.swift; sourceTree = "<group>"; };
 		C2F12721B869BDEF097E482F /* AppAgentTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAgentTools.swift; sourceTree = "<group>"; };
 		C3F4B05EFEA87ADFB35ACD57 /* PointsGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointsGuideView.swift; sourceTree = "<group>"; };
@@ -1794,6 +1798,7 @@
 				252736119A397302F14C9EFF /* ProTestFlightView.swift */,
 				8B842401113B0BDFA7B532B4 /* QALaunch.swift */,
 				8B66D8197BC4B3837E60DB35 /* RatingBadges.swift */,
+				C191889B97250E7A589D1218 /* RatingLinks.swift */,
 				3C899A511017C2ADF63B0A3E /* RecommendationShare.swift */,
 				5AE66AD6EA902D54340F0398 /* RefreshFailures.swift */,
 				9C911ACB6C027C8F9A096409 /* RootView.swift */,
@@ -2867,6 +2872,7 @@
 				8F8F8550D3703EBC54FA127C /* ProgrammeCatchupView.swift in Sources */,
 				DF010807CD40F2180FDE6793 /* QALaunch.swift in Sources */,
 				23F04F0AF6E01052AA02C8EE /* RatingBadges.swift in Sources */,
+				DB22F241B321BA6D3740F93C /* RatingLinks.swift in Sources */,
 				E53FB492B56A64BB34B1F593 /* RecommendationShare.swift in Sources */,
 				D133816FD7E3D8D169BE0712 /* RefreshFailures.swift in Sources */,
 				3BD1DFEF3A75B43935EB2185 /* RootView.swift in Sources */,
@@ -3192,6 +3198,7 @@
 				23657DC0BA725D9A98471E15 /* ProgrammeCatchupView.swift in Sources */,
 				0AF3C56A9798DD0C68EC63D8 /* QALaunch.swift in Sources */,
 				EAC19EA571F9E4B0601103C9 /* RatingBadges.swift in Sources */,
+				9BEA364408029726313B4EA1 /* RatingLinks.swift in Sources */,
 				729293606194F8648B0363AA /* RecommendationShare.swift in Sources */,
 				AABB5BE6659743C107FC179E /* RefreshFailures.swift in Sources */,
 				8F795717D0D0DC2F6996B47A /* RootView.swift in Sources */,
@@ -3480,6 +3487,7 @@
 				A36BCB45D899FBD447B78892 /* ProgrammeCatchupView.swift in Sources */,
 				C715A188F36F0CC004231464 /* QALaunch.swift in Sources */,
 				8C0F20617845AF9318155042 /* RatingBadges.swift in Sources */,
+				1D69D6265C48D4ADE1C9C247 /* RatingLinks.swift in Sources */,
 				AEDD40357D55EFB5985C65C0 /* RecommendationShare.swift in Sources */,
 				1D7F897B4D1C1B496DE3D4A7 /* RefreshFailures.swift in Sources */,
 				BC4E3C9C3181FF25AA7E06F9 /* RootView.swift in Sources */,

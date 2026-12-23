@@ -943,6 +943,14 @@ struct SourcesLibraryView: View {
             #if !os(tvOS)
             // Reorder from where the subscription sits (#5171); Apple TV does this on its own page.
             if let index = store.subscriptions.firstIndex(where: { $0.address == entry.address }) {
+                // Straight to an end as well as one place: a new subscription at the back of a long
+                // list otherwise takes a tap per place to bring forward (#5008, #6648). The ends only
+                // show where they move further than the one-place buttons, as on Apple TV's page.
+                if index > 1 {
+                    Button { store.moveSubscription(entry, toTop: true) } label: {
+                        Label(L10n.text("Move to Top"), menuIcon: "arrow.up.to.line")
+                    }
+                }
                 Button { store.moveSubscription(entry, by: -1) } label: {
                     Label(L10n.text("Move Up"), menuIcon: "arrow.up")
                 }
@@ -951,6 +959,11 @@ struct SourcesLibraryView: View {
                     Label(L10n.text("Move Down"), menuIcon: "arrow.down")
                 }
                 .disabled(index == store.subscriptions.count - 1)
+                if index < store.subscriptions.count - 2 {
+                    Button { store.moveSubscription(entry, toTop: false) } label: {
+                        Label(L10n.text("Move to Bottom"), menuIcon: "arrow.down.to.line")
+                    }
+                }
             }
             #endif
             Button(role: .destructive) { removing = entry } label: { Label(L10n.text("Remove"), menuIcon: "trash") }
