@@ -6,6 +6,7 @@ import TVCore
 /// own cover, which tints the page, and every section below is a row of covers under a heading that opens all of it.
 struct WatchNowPhonePage: View {
     @Environment(Store.self) private var store
+    @Environment(\.openRoute) private var openRoute
     private var openSection = SectionOpener()
     let config: Subscription
     let sections: Set<HomeSection>
@@ -102,25 +103,26 @@ struct WatchNowPhonePage: View {
             ToolbarItem(placement: .primaryAction) {
                 WatchNowFollowingLink()
             }
-            // Edit Watch Now also lives at the foot of the page; up here it is found without scrolling to the
-            // end, as on Discover (#3663). Hiding sections left viewers hunting for it at a blank foot (#7378),
-            // and the reorder entry read as gone altogether (#7877).
+            // One More button for the page's own actions. Edit Watch Now also lives at the foot of the page; up here it
+            // is found without scrolling to the end (#3663, #7378, #7877). Under it, once there is history, the history
+            // page's Clear history, where the titles actually are: the same ask (#3520).
             ToolbarItem(placement: .primaryAction) {
-                RouteLink { WatchNowEditor() } label: { MenuIcon.editWatchNow.foregroundStyle(.primary) }
-                    .accessibilityLabel(L10n.text("Edit Watch Now"))
-                    .accessibilityIdentifier("home.editToolbar")
-            }
-            // The history page's Clear history, where the titles actually are: the same menu, the same ask (#3520).
-            if !store.visibleHistory.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    Menu {
-                        Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) { confirmsDelete = true }
-                    } label: {
-                        Label(L10n.text("More"), systemImage: "ellipsis")
+                Menu {
+                    // Through `openRoute`: a link inside a toolbar's menu has no stack to push onto.
+                    Button(L10n.text("Edit Watch Now"), menuIcon: "slider.horizontal.3") {
+                        openRoute?(Route(page: WatchNowEditor.self) { AnyView(WatchNowEditor()) })
                     }
-                    .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: clearHistory)
-                    .accessibilityIdentifier("home.clearHistory")
+                    .accessibilityIdentifier("home.editToolbar")
+                    if !store.visibleHistory.isEmpty {
+                        Divider()
+                        Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) { confirmsDelete = true }
+                            .accessibilityIdentifier("home.clearHistory")
+                    }
+                } label: {
+                    Label(L10n.text("More"), systemImage: "ellipsis")
                 }
+                .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: clearHistory)
+                .accessibilityIdentifier("home.more")
             }
         }
         .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
