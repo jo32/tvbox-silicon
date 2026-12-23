@@ -236,7 +236,8 @@ final class RelaySession: @unchecked Sendable {
     /// from the copy at once and the rest passes through from the source. A single file (`requiresRanges`) is
     /// copied only when its server answers `bytes=0-` with a 206 naming the whole file: the rest is fetched by
     /// range behind the copy, and a server that ignores ranges would re-send the file from the start for every
-    /// tail and seek, so it is left to play as it did, with no copy. A playlist segment is copied up to
+    /// tail and seek, so it is left to play as it did, with no copy, unless all of it fits in `prefix` (a song) and
+    /// nothing is left to fetch. A playlist segment is copied up to
     /// `prefix` whatever its server does with ranges; the rest passes through. False when the route isn't a
     /// single file a copy can be made of.
     func precache(_ url: URL, prefix: Int64, requiresRanges: Bool = false) async -> Bool {
@@ -252,7 +253,7 @@ final class RelaySession: @unchecked Sendable {
         // The length must be known either way: `answer` names it to the player before the copy's bytes, and
         // a copy stopped at `prefix` cannot learn it by arriving.
         guard (200..<300).contains(upstream.status), !type.contains("mpegurl"), !type.hasPrefix("text/"),
-              upstream.length > 0, upstream.status != 206 || whole, !requiresRanges || whole else {
+              upstream.length > 0, upstream.status != 206 || whole, !requiresRanges || whole || upstream.length <= prefix else {
             upstream.close()
             return false
         }

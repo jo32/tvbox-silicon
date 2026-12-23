@@ -262,7 +262,7 @@ import Testing
         for (path, expected) in [("file/4f2a9c", "mp4"), ("cover.image", "mp4"), ("E01.mkv", "mkv"), ("blob", "ts"), ("spider/proxy/9c1e", "mkv")] {
             let precache = StreamPrecache()
             let link = source.url.appending(path: path)
-            await precache.warm(link, headers: [:], megabytes: 1)
+            await precache.warm(link, headers: [:], megabytes: 4)
             let local = try #require(await precache.served(link), "no copy of \(path)")
             #expect(local.pathExtension == expected, "\(path) served as \(local.lastPathComponent)")
         }
@@ -270,6 +270,16 @@ import Testing
         #expect(StreamPrecache.sniffedExtension(.audio("audio/flac")) == "flac")
         #expect(StreamPrecache.sniffedExtension(.repackage) == "mkv")
         #expect(StreamPrecache.sniffedExtension(.unknown) == nil)
+    }
+
+    /// A server that ignores byte ranges sends the whole file for every span: a long file is not copied from it.
+    @Test func aLongFileOfAServerWithoutRangesIsNotCopied() async throws {
+        let source = try await PrecacheOrigin.start(routes: ["/long": .data(Data(count: 2 << 20), "application/octet-stream")])
+        defer { source.stop() }
+        let precache = StreamPrecache()
+        let link = source.url.appending(path: "long")
+        await precache.warm(link, headers: [:], megabytes: 1)
+        #expect(await precache.served(link) == nil)
     }
 
     /// #4166: without Skip Intro / Outro or an outro time, the next episode's beginning is fetched at the chosen
