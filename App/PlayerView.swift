@@ -153,6 +153,7 @@ struct PlaybackView: View {
     #if os(tvOS)
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var playbackSpeed: Float { session.chosenSpeed }
     /// Picture › Fill Screen, kept like the iPhone's Fit and Fill (#3737): a choice held only by this screen went back to
@@ -274,8 +275,10 @@ struct PlaybackView: View {
             }
             .animation(.smooth(duration: 0.25), value: session.playerNotice)
             .animation(.easeInOut(duration: 0.3), value: transportBar.visible)
-            // The network speed line (#2261): in the title-safe corner across from the info panel, with or without the bar.
-            if showsNetworkSpeed && session.error == nil {
+            // The network speed line (#2261): in the title-safe corner across from the info panel, with the bar, and
+            // without it too unless Always Show is off (#7642), when it goes with the bar.
+            if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
+                                          controls: transportBar.visible) && session.error == nil {
                 PlaybackSpeedReadout(session: session)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
@@ -3371,6 +3374,7 @@ private struct DesktopPlaybackView: View {
     @State private var showsGuide = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     /// Devices with Yingxia open, for the Play On button; and the one the video was sent to.
     @State private var tvBrowser = PlayOnBrowser()
     @State private var playingOn: String?
@@ -3484,7 +3488,8 @@ private struct DesktopPlaybackView: View {
                 // The network speed line (#2261): the top corner across from the info panel, under the buttons while they show.
                 // With the controls hidden and Always Show keeping the time and battery in that corner, it sits under
                 // them instead of on them, as on iPhone (#7944).
-                if showsNetworkSpeed && session.error == nil && playingOn == nil {
+                if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
+                                              controls: showsChrome) && session.error == nil && playingOn == nil {
                     PlaybackSpeedReadout(session: session)
                         .padding(.trailing, 16)
                         .padding(.top, showsChrome || (fullScreen && showsStatus && alwaysShowsStatus && !pip.active) ? 60 : 16)
@@ -3984,6 +3989,7 @@ private struct DesktopOptionsMenu: View, Equatable {
     @AppStorage(VideoEnhancement.hdrKey) private var convertsToHDR = false
     @AppStorage(PlaybackInfo.key) private var showsPlaybackInfo = false
     @StoredSetting(NetworkSpeedReadout.key) private var showsNetworkSpeed = false
+    @StoredSetting(NetworkSpeedReadout.alwaysKey) private var alwaysShowsNetworkSpeed = NetworkSpeedReadout.alwaysStandard
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PlayerStatusBadge.macKey) private var showsStatus = false
     @StoredSetting(BatteryPercentage.key) private var batteryPercentage = false
@@ -4033,6 +4039,9 @@ private struct DesktopOptionsMenu: View, Equatable {
         Toggle(L10n.text("Float on Top"), isOn: $floats)
         Toggle(L10n.text("Show Video Info"), isOn: $showsPlaybackInfo)
         Toggle(L10n.text("Show Network Speed"), isOn: $showsNetworkSpeed)
+        if showsNetworkSpeed {
+            Toggle(L10n.text("Always Show"), isOn: $alwaysShowsNetworkSpeed)
+        }
         Toggle(L10n.text("Show Video Tags"), isOn: $showsTags)
         // Only in full screen, where the menu bar's clock and battery are hidden (#3327).
         Toggle(L10n.text("Show Time and Battery in Full Screen"), isOn: $showsStatus)

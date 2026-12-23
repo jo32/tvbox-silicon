@@ -314,6 +314,16 @@ public struct PlaybackInfo: Equatable, Sendable {
 /// a corner of the player, apart from the full Video Info. Off unless turned on.
 public enum NetworkSpeedReadout {
     public static let key = "player.networkSpeed"
+    /// Always Show, under Show Network Speed (#7642): on, the line stays on the picture as it always has;
+    /// off, it comes and goes with the controls, as the time, battery and Video Info do. On unless
+    /// turned off, so turning the line on keeps meaning what it meant before the choice existed.
+    public static let alwaysKey = "player.networkSpeedAlways"
+    public static let alwaysStandard = true
+
+    /// Whether the line is on the picture: shown, and either kept there or the controls are up.
+    public static func shows(shown: Bool, always: Bool, controls: Bool) -> Bool {
+        shown && (always || controls)
+    }
 
     /// "Bitrate 4.2 Mb/s · Download 1.3 MB/s", from what the player measures: nil until there is something to show.
     public static func text(bitrate: Double?, download: Double?, language: String? = nil) -> String? {
