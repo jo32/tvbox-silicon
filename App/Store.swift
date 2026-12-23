@@ -304,7 +304,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let shown = sidebarLayout.shown(hiding: hiddenSections)
         return launchSection.flatMap { shown.contains($0) ? $0 : nil } ?? (shown.contains(.home) ? .home : shown.first ?? .settings)
         #else
-        return launchSection.flatMap { hiddenSections.contains($0) ? nil : $0 } ?? .home
+        // Nor one switched off in Hide or Show Sections (#8740): then the first browsable section still shown —
+        // Watch Now, as before, unless it is hidden too — and Settings when every one of them is, as on Apple TV.
+        if let launch = launchSection, !hiddenSections.contains(launch) { return launch }
+        return AppSection.launchChoices.first { !hiddenSections.contains($0) } ?? .settings
         #endif
     }
     #if os(tvOS)
@@ -336,7 +339,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// is subscribed (added with Add Subscription, like any other). Music shows once an LX Music source is
     /// added, as Manga and Novels do with theirs: the sources page lets anyone add one, and without the
     /// section there is nowhere to play it from (#7209).
-    var hiddenSections: [AppSection] {
+    var automaticHiddenSections: [AppSection] {
         // Cloud Files is part of Sources now: a signed-in drive's tile there opens its files. The section stays so saved
         // tab orders and launch pages still read; it is never listed.
         var hidden: [AppSection] = extrasUnlocked || !lxSources.isEmpty ? [.files] : [.music, .files]
@@ -349,6 +352,25 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // RSS is on the Sources page now (Sources › RSS); like Cloud Files, the section stays only so saved values read.
         hidden.append(.rss)
         return hidden
+    }
+    /// The sections hidden everywhere: the app's own (`automaticHiddenSections`) and the ones the viewer switched
+    /// off in Settings › Appearance & Tab Bar › Hide or Show Sections on iOS (#8740). The tab order keeps them,
+    /// so one switched back on returns to the place it had.
+    var hiddenSections: [AppSection] {
+        automaticHiddenSections + userHiddenSections.filter { !automaticHiddenSections.contains($0) }
+    }
+    /// Where the viewer's own section switches are kept: comma-separated `AppSection` raw values, per device as the
+    /// phone's tab order is — a Mac or Apple TV layout is unlike the phone's, and Apple TV has its own in Settings ›
+    /// Sidebar. Not backed up, as the tab order isn't.
+    static let userHiddenSectionsKey = "hiddenAppSections"
+    /// Sections the viewer switched off (#8740). Settings can't be one: without it the page itself is unreachable.
+    /// The key is written only on iOS, where the switches are; everywhere else the set stays empty.
+    var userHiddenSections: Set<AppSection> = Set((UserDefaults.standard.string(forKey: Store.userHiddenSectionsKey) ?? "")
+        .split(separator: ",").compactMap { AppSection(rawValue: String($0)) }).subtracting([.settings]) {
+        didSet {
+            let sections = userHiddenSections.subtracting([.settings])
+            UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
+        }
     }
     /// The open profile's defaults: the main defaults for the main profile.
     private var defaults: UserDefaults

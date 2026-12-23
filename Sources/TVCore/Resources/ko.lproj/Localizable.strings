@@ -679,6 +679,9 @@
 "Hidden Sources" = "숨긴 소스";
 "Hidden" = "숨겨짐";
 "Hide or Show Sources" = "소스 표시 또는 숨기기";
+"Hide or Show Sections" = "섹션 표시 또는 숨기기";
+"Switch sections off to keep them out of the tab bar and More." = "섹션을 끄면 탭 바와 더 보기에 표시되지 않습니다.";
+"Choose the sections the tab bar and More show. Settings always stays." = "탭 바와 더 보기에 표시할 섹션을 선택합니다. 설정은 항상 표시됩니다.";
 "Appearance & Tab Bar" = "모양 및 탭 막대";
 "%lld hidden" = "%lld개 숨겨짐";
 "Choose many sources at once, or a whole subscription." = "여러 소스를 한 번에 선택하거나 구독 전체를 선택하세요.";
