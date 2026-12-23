@@ -4028,7 +4028,22 @@ struct SubscriptionDetailView: View {
                 else if let changeNotice { Text(changeNotice).foregroundStyle(.green) }
                 else if let failure { Text(L10n.text("Couldn't refresh: %@", failure)) }
                 else if let copy { Text(L10n.text("Sources: %lld · Live playlists: %lld", copy.sites.count, copy.lives.count)) }
+                else { Text(L10n.text("Not loaded yet")) }
             }
+            #if !os(tvOS)
+            // The cached copy contains the subscription's own sources, even if this subscription is off or a source
+            // is hidden. The merged subscription (and its source count) deliberately omits some of those sources.
+            if let copy, !copy.sites.isEmpty {
+                let sources = SubscriptionSourceVisibility.sources(in: copy)
+                let origin = store.importOrigin
+                Section {
+                    FormLink(symbol: "eye", tint: .blue, title: L10n.text("Source Visibility"), value: L10n.text("%lld sources", sources.count)) {
+                        SubscriptionSourceVisibilityView(address: current.address, owner: origin)
+                    }
+                    .accessibilityIdentifier("subscription.sourceVisibility")
+                }
+            }
+            #endif
             // A live subscription's playlists open their channels from here (#6580): after subscribing, watching meant
             // a trip to the Live tab, which is not even on the tab bar when the viewer hid it.
             if let lives = copy?.lives, !lives.isEmpty {
@@ -4110,6 +4125,82 @@ struct SubscriptionDetailView: View {
         }
     }
 }
+
+#if !os(tvOS)
+/// Edit the existing hide choices for one cached subscription. This does not change its on/off switch, its
+/// priority over duplicates, or the document it fetched. Filters and pages are local to the open view.
+private struct SubscriptionSourceVisibilityView: View {
+    @Environment(Store.self) private var store
+    let address: String
+    let owner: SubscriptionImportCheck.Origin
+    @State private var filter = ""
+    @State private var page = 0
+
+    var body: some View {
+        Form { Group {
+            if store.importOrigin == owner, let entry = store.subscriptions.first(where: { $0.address == address }),
+               let copy = store.documents[address] {
+                let sources = SubscriptionSourceVisibility.sources(in: copy).map { site in
+                    store.sourceAliases.alias(for: site, origin: copy.origin).map { site.aliased($0) } ?? site
+                }
+                let matches = sources.filter {
+                    filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter)
+                        || $0.subscriptionName.localizedCaseInsensitiveContains(filter)
+                        || $0.sourceKey.localizedCaseInsensitiveContains(filter)
+                }
+                let slice = SubscriptionSourceVisibility.page(of: matches, index: page)
+                Section {
+                    if !entry.enabled { Text(L10n.text("Off")).foregroundStyle(.secondary) }
+                    if matches.isEmpty { Text(L10n.text("No Results")).foregroundStyle(.secondary) }
+                    if slice.count > 1 {
+                        HStack {
+                            Button(L10n.text("Previous")) { page = slice.index - 1 }.disabled(slice.index == 0)
+                            Spacer()
+                            Text(L10n.text("%lld of %lld pages", slice.index + 1, slice.count)).foregroundStyle(.secondary)
+                            Spacer()
+                            Button(L10n.text("Next")) { page = slice.index + 1 }.disabled(slice.index + 1 == slice.count)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    ForEach(slice.sites, id: \.sourceKey) { site in
+                        Toggle(isOn: Binding(get: {
+                            !store.hiddenSources.contains(site, origin: copy.origin)
+                        }, set: { shown in
+                            setShown(shown, site: site, copy: copy)
+                        })) {
+                            Text(site.name)
+                        }
+                        .settingsSwitch()
+                        .disabled(store.importing)
+                        .accessibilityIdentifier("subscription.sourceVisibility." + SourceLists.accessibilityID(SourceFolders.key(site, origin: copy.origin)))
+                    }
+                } header: {
+                    Text(L10n.text("%lld of %lld", matches.count, sources.count))
+                } footer: {
+                    Text(L10n.text("Only browsable sources from the saved subscription are listed. Visibility choices apply when this subscription is on. Hidden sources stay out of Watch Now and search but remain in Hidden Sources."))
+                }
+            } else {
+                Text(L10n.text("Not loaded yet")).foregroundStyle(.secondary)
+            }
+        }.settingsRows() }
+        .settingsForm(L10n.text("Source Visibility"))
+        .pageSearchable(text: $filter, prompt: L10n.text("Filter Sources"))
+        .onChange(of: filter) { _, _ in page = 0 }
+    }
+
+    private func setShown(_ shown: Bool, site: Site, copy: Subscription) {
+        // A tap delivered just after switching profiles, removing the subscription, or refreshing to a new
+        // document must not hide an identically-named source belonging to another opening or origin.
+        guard store.importOrigin == owner, !store.importing,
+              store.subscriptions.contains(where: { $0.address == address }),
+              let current = store.documents[address], current.origin == copy.origin, current.importedAt == copy.importedAt,
+              let fresh = current.sites.first(where: {
+                  $0.sourceKey == site.sourceKey && $0.origin(or: current.origin) == current.origin
+              }), !fresh.hidden, fresh.canBrowse(jarURL: current.spiderURL) else { return }
+        store.hiddenSources.setHidden([fresh], origin: current.origin, hidden: !shown)
+    }
+}
+#endif
 
 /// Removing many subscriptions at once: tick them, or take all or the switched-off ones, then remove.
 /// The subscriptions in their order, to drag into another (#1184). When two have the same source, the higher one's is used.
