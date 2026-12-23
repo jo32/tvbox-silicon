@@ -121,7 +121,7 @@ struct NovelPageKey: Equatable {
     @ObservationIgnored private var fetched: [Int: NovelContent] = [:]
     /// Chapter titles in the picked script, made on first use; the chapters themselves keep the source's titles,
     /// which finding a chapter in another source matches on.
-    @ObservationIgnored private var displayTitles: (script: NovelScript, titles: [String])?
+    @ObservationIgnored private var displayTitles: (key: (script: NovelScript, rules: [NovelPurifyRule]), titles: [String])?
     private(set) var failure: String?
     private(set) var nextFailure: String?
     /// A neighbouring chapter being fetched for a page turn.
@@ -180,12 +180,19 @@ struct NovelPageKey: Equatable {
         return lines[at].chapter
     }
     var currentTitle: String { title(of: currentChapter) }
-    /// A chapter's title as the reader shows it, in the picked script.
+    /// A chapter's title as the reader shows it, in the picked script with any title-target purify rules applied.
+    /// The source's `chapters` themselves are never changed, so finding a chapter in another source still matches.
     func title(of index: Int) -> String {
         guard chapters.indices.contains(index) else { return "" }
         let script = NovelStore.shared.script
-        guard script != .original else { return chapters[index].title }
-        if displayTitles?.script != script { displayTitles = (script, script.convert(chapters.map(\.title))) }
+        let rules = NovelPurifyStore.shared.snapshot().filter { $0.enabled && $0.appliesToTitle && $0.scopeMatches(book) }
+        guard script != .original || !rules.isEmpty else { return chapters[index].title }
+        let key = (script, rules)
+        if displayTitles?.key != key {
+            let converted = script == .original ? chapters.map(\.title) : script.convert(chapters.map(\.title))
+            let purified = rules.isEmpty ? converted : converted.map { NovelPurifyEngine.apply($0, rules: rules).text }
+            displayTitles = (key, purified)
+        }
         return displayTitles?.titles[index] ?? chapters[index].title
     }
     /// The chapters with their titles in the picked script, for the table of contents.
@@ -227,7 +234,10 @@ struct NovelPageKey: Equatable {
         if refresh { paged[index] = nil }
         lineStarts[index] = nil
         fetched[index] = source
-        let content = NovelStore.shared.script.convert(source)
+        // Rules run on the reader's copy only, in order, after the script conversion; `fetched` keeps the
+        // unmodified source so turning a rule off or editing it repurifies the chapter on the next pass.
+        let content = NovelPurifyEngine.apply(NovelStore.shared.script.convert(source),
+                                              rules: NovelPurifyStore.shared.snapshot(), book: book)
         contents[index] = content
         // Keep the chapters around the reader and around the one just loaded; drop the far ones. (Measuring from the
         // reader alone dropped a chapter opened far away, e.g. from the slider, the moment it arrived: the reader then
@@ -244,7 +254,11 @@ struct NovelPageKey: Equatable {
     /// layout's lines made again, keeping the line at the top. Called as the choice changes, before the next frame.
     func reconvert() {
         let script = NovelStore.shared.script
-        for (index, source) in fetched { contents[index] = script.convert(source) }
+        let rules = NovelPurifyStore.shared.snapshot()
+        for (index, source) in fetched {
+            contents[index] = NovelPurifyEngine.apply(script.convert(source), rules: rules, book: book)
+        }
+        displayTitles = nil
         paged = [:]; pagedKey = nil; lineStarts = [:]
         guard !loaded.isEmpty else { return }
         var existing: [Int: [NovelLine]] = [:]
@@ -730,6 +744,7 @@ struct NovelReaderView: View {
     @State private var showContents = false
     @State private var showsSources = false
     @State private var showDownload = false
+    @State private var showsPurify = false
     @State private var refreshingChapter = false
     /// The contents sheet's tab: it opens on the one used last.
     @State private var contentsShowsBookmarks = false
@@ -938,6 +953,14 @@ struct NovelReaderView: View {
                                close: { showDownload = false })
             #if os(macOS)
             .frame(width: 500, height: 620)
+            #elseif !os(tvOS)
+            .presentationBackground(colors.background)
+            #endif
+        }
+        .tvFullScreen(isPresented: $showsPurify) {
+            NovelPurifyRulesView { model.reconvert() }
+            #if os(macOS)
+            .frame(minWidth: 520, minHeight: 620)
             #elseif !os(tvOS)
             .presentationBackground(colors.background)
             #endif
@@ -1737,6 +1760,10 @@ struct NovelReaderView: View {
                 .buttonStyle(NovelRoundButtonStyle(size: 40))
                 .disabled(refreshingChapter || model.here == nil)
                 .accessibilityLabel(L10n.text("Reload"))
+                Button { showsPurify = true } label: { Image(systemName: "wand.and.stars") }
+                    .buttonStyle(NovelRoundButtonStyle(size: 40))
+                    .accessibilityLabel(L10n.text("Replace & Purify"))
+                    .accessibilityIdentifier("novel.reader.purify")
                 Button { showsSources = true } label: {
                     if switching { ProgressView().appControlSize(.small) } else { Image(systemName: "arrow.left.arrow.right") }
                 }
@@ -2125,6 +2152,10 @@ struct NovelReaderView: View {
                         .accessibilityAddTraits(store.script == script ? .isSelected : [])
                     }
                 }
+                TVSettingsSection(title: L10n.text("Replace & Purify")) {
+                    TVSettingsAction(title: L10n.text("Manage Rules"),
+                                     value: "\(NovelPurifyStore.shared.snapshot().count)") { showsPurify = true }
+                }
                 TVSettingsSection(title: L10n.text("Dialogue Highlight"),
                                   footer: highlight ? L10n.text("Select a color to change it. Press and hold one to remove it.") : nil) {
                     TVSettingsToggle(title: L10n.text("Dialogue Highlight"), isOn: Binding(
@@ -2402,6 +2433,17 @@ struct NovelReaderView: View {
                 Text(L10n.text("Traditional")).tag(NovelScript.traditional)
                 Text(L10n.text("Simplified")).tag(NovelScript.simplified)
             }
+            Button { showsPurify = true } label: {
+                HStack(spacing: 12) {
+                    settingLabel(L10n.text("Replace & Purify"))
+                    Spacer(minLength: 0)
+                    Text(L10n.text("%lld rules", NovelPurifyStore.shared.snapshot().count))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("novel.reader.purifySettings")
             #if os(iOS)
             // #1437, #1452: pages curl over as in Books, or slide. The five modes share one saved choice;
             // a menu keeps all of them readable where two segments used to sit.
