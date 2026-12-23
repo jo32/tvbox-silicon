@@ -514,6 +514,13 @@ struct RootView: View {
             }
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
+            // A new tab view for each tab set, as on iOS 17 below. SwiftUI keeps the tabs not opened yet on one placeholder
+            // page, so a tab that joined the bar while the app ran (the Holidays tab, or one from Edit Tab Bar) could share
+            // it with another: it drew that tab's icon (two Sources icons, tg 40148), or the app stopped ("UIViewController
+            // cannot be shared between multiple UITab", report c074ce5803ae). Pages pushed on a tab stay: their stacks are
+            // kept outside the tab view. Phones only: an iPad's tabs also change with every resize between its sidebar
+            // and the phone's bar.
+            .id(UIDevice.current.userInterfaceIdiom == .phone ? tabs : [])
             .tabViewCustomization(topBarCustomization)
             .modifier(TabBarTint())
             // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117). SwiftUI can't read
