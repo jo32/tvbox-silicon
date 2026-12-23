@@ -356,8 +356,13 @@ public actor MangaImages {
         }
         defer { if let config { Task { await runtime.release(source, config: config.id) } } }
         var (data, response) = try await MangaHTTP.data(request, maximumBytes: maximumBytes)
-        if !(200..<300).contains(response.statusCode), let config, config.onLoadFailed, let retry = await runtime.retryRequest(source, config: config.id) {
-            (data, response) = try await MangaHTTP.data(retry, maximumBytes: maximumBytes)
+        if !(200..<300).contains(response.statusCode), let failed = config, failed.onLoadFailed,
+           var retry = await runtime.retryConfig(source, config: failed.id) {
+            // The retry config takes over whole — its request (method and body included)
+            // and its onResponse/modifyImage below, not the failed config's flags.
+            retry.request.isolatedCookies = request.isolatedCookies
+            config = retry
+            (data, response) = try await MangaHTTP.data(retry.request, maximumBytes: maximumBytes)
         }
         guard (200..<300).contains(response.statusCode) else { throw TVError.http(response.statusCode) }
         try Task.checkCancellation()
