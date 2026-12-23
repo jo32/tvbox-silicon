@@ -381,12 +381,16 @@ struct BilibiliActionBar: View {
                 #if !os(tvOS)
                 if let url = BilibiliAPI.pageURL(bvid: bvid) {
                     ShareLink(item: url) {
+                        #if os(iOS)
+                        WatchPlateLabel(symbol: "square.and.arrow.up", caption: L10n.text("Share"))
+                        #else
                         VStack(spacing: 4) {
                             Image(systemName: "square.and.arrow.up").font(.title3)
                             Text(L10n.text("Share")).font(.caption).lineLimit(1)
                         }
                         .frame(minWidth: 56).padding(.vertical, 6).padding(.horizontal, 4)
                         .contentShape(Rectangle())
+                        #endif
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("bilibili.share")
@@ -431,13 +435,19 @@ struct BilibiliActionBar: View {
 
     private func action(_ symbol: String, on: Bool, count: Int?, title: String, _ run: @escaping @MainActor () async -> Void) -> some View {
         Button { Task { await run() } } label: {
+            let caption = count.map { $0 > 0 ? BilibiliAPI.count($0) : title } ?? title
+            #if os(iOS)
+            // The iPad's row: the same glass plates as the iPhone's Bilibili page.
+            WatchPlateLabel(symbol: symbol, caption: caption, on: on, tint: BilibiliMark.pink)
+            #else
             VStack(spacing: 4) {
                 Image(systemName: on ? symbol + ".fill" : symbol).font(.title3)
                     .foregroundStyle(on ? AnyShapeStyle(BilibiliMark.pink) : AnyShapeStyle(.primary))
-                Text(count.map { $0 > 0 ? BilibiliAPI.count($0) : title } ?? title).font(.caption).monospacedDigit().lineLimit(1)
+                Text(caption).font(.caption).monospacedDigit().lineLimit(1)
             }
             .frame(minWidth: 56).padding(.vertical, 6).padding(.horizontal, 4)
             .contentShape(Rectangle())
+            #endif
         }
         #if os(tvOS)
         .controlButton()
