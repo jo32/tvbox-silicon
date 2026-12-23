@@ -136,6 +136,15 @@ import Testing
         }
     }
 
+    /// An EPUB whose one XHTML file is the whole book is cut as a TXT one is (#8735).
+    @Test func epubOfOneLongFileIsCutIntoParts() throws {
+        let line = String(repeating: "字", count: 1000)
+        let body = Array(repeating: "<p>\(line)</p>", count: 95).joined()
+        let book = try NovelLocalBook.parse(name: "whole.epub", data: epub(chapters: [("全书", body), ("尾声", "完")]))
+        #expect(book.chapters.count == 4)
+        #expect(book.chapters.flatMap(\.paragraphs).count == 96)
+    }
+
     // MARK: HTML
 
     @Test func htmlStripsTagsAndEntities() {
@@ -297,10 +306,4 @@ private enum ZipStored {
     #expect(pieces.count > 1)
     #expect(pieces.dropLast().allSatisfy { $0.hasSuffix("。") })
     #expect(pieces.joined() == sentences)
-
-    // An EPUB whose one XHTML file is the whole book is cut the same way.
-    let body = Array(repeating: "<p>\(line)</p>", count: 95).joined()
-    let wholeBook = try NovelLocalBook.parse(name: "whole.epub", data: epub(chapters: [("全书", body)]))
-    #expect(wholeBook.chapters.count == 3)
-    #expect(wholeBook.chapters.flatMap(\.paragraphs).count == 95)
 }
