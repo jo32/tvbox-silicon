@@ -768,7 +768,9 @@ private struct TabIconPicker: View {
 
 private struct LiveTabBarPreview: View {
     let model: TabBarPreviewModel
-    var body: some View { TabBarPreview(bar: model.bar) }
+    let slots: Int
+    /// With the Holidays tab while one is on, as the real bar has it: a full bar's last tab is then in More (#8957).
+    var body: some View { TabBarPreview(bar: Festivals.shared.placing(PhoneTabs(bar: model.bar, more: []), slots: slots).bar) }
 }
 
 /// Real two-section `UICollectionView` list for editing the phone's tab bar and More sections.
@@ -857,9 +859,9 @@ private struct TabBarCollectionView: UIViewControllerRepresentable {
         }
 
         func configure(_ collectionView: UICollectionView) {
-            let previewReg = UICollectionView.CellRegistration<UICollectionViewListCell, Void> { [previewModel] cell, _, _ in
+            let previewReg = UICollectionView.CellRegistration<UICollectionViewListCell, Void> { [previewModel, slots = parent.slots] cell, _, _ in
                 cell.contentConfiguration = UIHostingConfiguration {
-                    LiveTabBarPreview(model: previewModel)
+                    LiveTabBarPreview(model: previewModel, slots: slots)
                 }
                 .margins(.horizontal, 0)
                 .margins(.vertical, 4)
