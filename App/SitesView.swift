@@ -6774,14 +6774,45 @@ private struct PadPlayerHold: UIViewControllerRepresentable {
             }
             guard #available(iOS 18.0, *) else { return }
             if fullScreen {
-                guard tabs == nil, let bar = tabBarController, bar.mode != .tabBar, !bar.sidebar.isHidden else { return }
+                guard tabs == nil, let bar = tabBarController, bar.mode != .tabBar else { return }
+                // Still owed from a Full Screen that ended in portrait: this one owes it now.
+                let owed = bar.view.subviews.compactMap { $0 as? SidebarReturn }
+                owed.forEach { $0.removeFromSuperview() }
+                guard !owed.isEmpty || !bar.sidebar.isHidden else { return }
                 tabs = bar
                 AdaptableTabPlacement.sidebarSteppedAside = true
                 bar.sidebar.isHidden = true
             } else if let bar = tabs {
                 tabs = nil
+                let owed = SidebarReturn(frame: bar.view.bounds)
+                owed.tabs = bar
+                bar.view.insertSubview(owed, at: 0)
+                owed.setNeedsLayout()
+            }
+        }
+    }
+
+    /// Brings the sidebar back after Full Screen, once there is room beside it: in portrait it would open over the page,
+    /// so it waits there for the iPad to be turned, even after the page is left.
+    @available(iOS 18.0, *)
+    private final class SidebarReturn: UIView {
+        weak var tabs: UITabBarController?
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            isUserInteractionEnabled = false
+            isAccessibilityElement = false
+        }
+        required init?(coder: NSCoder) { nil }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard bounds.width > bounds.height else { return }
+            // Not in the middle of the turn's own layout.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, superview != nil, bounds.width > bounds.height else { return }
+                removeFromSuperview()
                 AdaptableTabPlacement.sidebarSteppedAside = false
-                bar.sidebar.isHidden = false
+                tabs?.sidebar.isHidden = false
             }
         }
     }
