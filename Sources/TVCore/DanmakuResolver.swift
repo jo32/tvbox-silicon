@@ -95,6 +95,8 @@ public struct DanmakuResolver: Sendable {
     /// played used to poison the next episode too, which showed "service unavailable" without ever asking
     /// the server again, even though a hand retry (which clears the pause) matched fine.
     static let serverPause: TimeInterval = 600
+    /// How long dmku has before the backup is asked for the same page as well.
+    var pageServerWait: Duration = .seconds(4)
     private static func pauseKey(_ server: URL) -> String { "danmaku-server-down|" + server.absoluteString }
     /// The page a server failed on, or "" when the pause marker has no page (written before this scoping);
     /// nil when the server isn't paused.
@@ -561,33 +563,41 @@ public struct DanmakuResolver: Sendable {
             return stage == "comments" ? Outcome(mapping: mapping, unreachable: true) : Outcome()
         }
     }
-    /// An official page's comments: dmku first; the backup only when dmku fails or has no comments for the page.
+    /// An official page's comments: dmku first; the backup when dmku fails, has no comments for the page, or hasn't
+    /// answered within `pageServerWait`. It took about 20 s to fail on every page, with no comments until then (#8908).
     private func pageComments(_ safe: URL, provider: String, ticket: MediaCache.Ticket) async throws -> (comments: [CatalogDanmakuComment], server: String) {
-        var servers = [("dmku", dmkuServer, [URLQueryItem(name: "ac", value: "dm"), .init(name: "url", value: safe.absoluteString)])]
+        var servers = [(name: "dmku", server: dmkuServer, query: [URLQueryItem(name: "ac", value: "dm"), .init(name: "url", value: safe.absoluteString)])]
         if let backupServer {
             servers.append((backupServer.host() ?? "backup", backupServer, [.init(name: "type", value: "json"), .init(name: "id", value: safe.absoluteString)]))
         }
-        var comments: [CatalogDanmakuComment] = [], source = "dmku", failure: Error = URLError(.cannotConnectToHost), answered = false
-        for (name, server, query) in servers {
-            // A server that just failed is skipped for a while, and the next one asked at once — but only
-            // for the page it failed on, so a new episode asks it again (#3473).
-            if let paused = pausedPage(server), paused.isEmpty || paused == safe.absoluteString {
-                Diagnostics.shared.record(.debug, "danmaku", "provider=\(provider) server=\(name) skipped=paused")
-                continue
-            }
+        // A server that just failed is skipped for a while, and the next one asked at once — but only
+        // for the page it failed on, so a new episode asks it again (#3473).
+        let asked = servers.filter { entry in
+            guard let paused = pausedPage(entry.server), paused.isEmpty || paused == safe.absoluteString else { return true }
+            Diagnostics.shared.record(.debug, "danmaku", "provider=\(provider) server=\(entry.name) skipped=paused")
+            return false
+        }
+        let answers = try await DanmakuHedge.ask(asked.count, every: pageServerWait) { index -> (name: String, result: Result<[CatalogDanmakuComment], Error>) in
+            let (name, server, query) = asked[index]
             var url = URLComponents(url: server, resolvingAgainstBaseURL: false)!
             url.queryItems = query
             do {
-                comments = try CatalogDanmakuParser.parse(await http.send(URLRequest(url: url.url!, timeoutInterval: 35)))
-                source = name; answered = true
-                if !comments.isEmpty { break }
+                return (name, .success(try CatalogDanmakuParser.parse(await http.send(URLRequest(url: url.url!, timeoutInterval: 35)))))
             } catch {
-                if error is CancellationError { throw error }
-                failure = error
-                if Self.serverFailed(error), !Task.isCancelled {
+                // Given up for the other server's answer, or the viewer left: not the server's failure.
+                try Self.checkCancellation(error)
+                if Self.serverFailed(error) {
                     cache.store(Data(safe.absoluteString.utf8), for: Self.pauseKey(server), kind: .lookup, ttl: Self.serverPause, ticket: ticket)
                 }
                 Diagnostics.shared.record(.debug, "danmaku", "provider=\(provider) server=\(name) failed=\((error as NSError).domain):\((error as NSError).code)")
+                return (name, .failure(error))
+            }
+        } accepts: { answer in (try? answer.result.get())?.isEmpty == false }
+        var comments: [CatalogDanmakuComment] = [], source = "dmku", failure: Error = URLError(.cannotConnectToHost), answered = false
+        for answer in answers {
+            switch answer.result {
+            case .success(let found): comments = found; source = answer.name; answered = true
+            case .failure(let error): failure = error
             }
         }
         if !answered { throw failure }
@@ -623,10 +633,50 @@ public struct DanmakuResolver: Sendable {
     }
 }
 
+/// Asks servers in order, without letting a slow one hold up the next.
+enum DanmakuHedge {
+    private enum Event<Answer: Sendable>: Sendable { case answer(Int, Answer), waited(Int) }
+
+    /// The answers in the order they came, ending with the first that `accepts` takes, if any. The next server is asked
+    /// when the one before it has answered without that, or after `wait` when `early` allows it to be asked by then.
+    static func ask<Answer: Sendable>(_ count: Int, every wait: Duration, early: @escaping @Sendable (Int) -> Bool = { _ in true },
+                                      _ ask: @escaping @Sendable (Int) async throws -> Answer,
+                                      accepts: @Sendable (Answer) -> Bool) async throws -> [Answer] {
+        guard count > 0 else { return [] }
+        return try await withThrowingTaskGroup(of: Event<Answer>.self) { group in
+            var answers: [Answer] = [], started = 0
+            func start() {
+                let index = started
+                started += 1
+                group.addTask { .answer(index, try await ask(index)) }
+                if started < count, early(started) {
+                    group.addTask { try? await Task.sleep(for: wait); return .waited(index) }
+                }
+            }
+            start()
+            while let event = try await group.next() {
+                try Task.checkCancellation()
+                switch event {
+                case .answer(_, let answer):
+                    answers.append(answer)
+                    if accepts(answer) || answers.count == count { group.cancelAll(); return answers }
+                    // Nothing is left running, or the newest one said no: go on at once.
+                    if started < count, answers.count == started || early(started) { start() }
+                case .waited(let index):
+                    if index == started - 1, started < count { start() }
+                }
+            }
+            return answers
+        }
+    }
+}
+
 /// The viewer's danmaku servers in order (#1408): each is asked until one has comments. Each keeps its own caches and
 /// matches; a show picked by hand on one of them asks that one first, so its next episodes follow the pick.
 public struct DanmakuChain: Sendable {
     public let resolvers: [DanmakuResolver]
+    /// How long a server has before the next one is asked as well.
+    var serverWait: Duration = .seconds(6)
     public init(_ resolvers: [DanmakuResolver]) { self.resolvers = resolvers.isEmpty ? [DanmakuResolver()] : resolvers }
     public var primary: DanmakuResolver { resolvers[0] }
     public func hasPick(for context: PlaybackHistoryContext) -> Bool { resolvers.contains { $0.hasPick(for: context) } }
@@ -650,13 +700,14 @@ public struct DanmakuChain: Sendable {
                 return result
             }
         }
-        var unavailable = false
-        for resolver in ordered {
-            try Task.checkCancellation()
-            let result = try await resolver.resolve(context, ticket: ticket, savedOnly: savedOnly, lookup: lookup)
-            if !result.comments.isEmpty || resolvers.count == 1 { return result }
-            unavailable = unavailable || result.state == "unavailable"
-        }
+        // In the viewer's order, but a slow server doesn't hold up the ones after it: three asked one by one took a
+        // minute (#8908). A show picked by hand waits for its own server, and the built-in services, whose requests are
+        // few and shared by every install, wait for the viewer's servers to finish.
+        let answers = try await DanmakuHedge.ask(ordered.count, every: serverWait, early: { picked.isEmpty && !savedOnly && ordered[$0].isCustomServer }) {
+            try await ordered[$0].resolve(context, ticket: ticket, savedOnly: savedOnly, lookup: lookup)
+        } accepts: { !$0.comments.isEmpty }
+        if let last = answers.last, !last.comments.isEmpty || resolvers.count == 1 { return last }
+        let unavailable = answers.contains { $0.state == "unavailable" }
         return AutomaticDanmakuResult(comments: [], track: "", source: "", state: unavailable ? "unavailable" : "unmatched")
     }
 }
