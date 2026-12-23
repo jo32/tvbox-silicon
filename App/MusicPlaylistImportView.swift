@@ -237,8 +237,9 @@ struct MusicPlaylistImportView: View {
         }
         #if os(tvOS)
         .onPlayPauseCommand { store.music.toggle() }
-        // In the sheet (full screen on Apple TV), the remote's Menu button closes it (#7152).
-        .onExitCommand { if isSheet { dismiss() } }
+        // In the sheet (full screen on Apple TV), the remote's Menu button closes it (#7152). Installed only in
+        // the sheet: on a pushed page a handler would swallow the remote's Back.
+        .onExitCommand(perform: isSheet ? { dismiss() } : nil)
         .onChange(of: focusTarget) { _, target in
             Task { try? await Task.sleep(for: .milliseconds(150)); focus = target }
         }
@@ -928,10 +929,16 @@ struct MusicImportPlaylistLink: View {
 /// gets a sensible size like the app's other sheets. Apple TV shows it full screen, as its other sheets are.
 struct MusicPlaylistImportSheet: View {
     var initialText = ""
+    /// The sheet's own stack path. Pages opened from the import page (Open Playlist, a matched song's choices) push
+    /// here, inside the sheet: the Music tab's stack underneath would show them behind the sheet (#7152).
+    @State private var path = NavigationPath()
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             MusicPlaylistImportView(initialText: initialText, isSheet: true)
+                .routeDestinations()
         }
+        .environment(\.openRoute, RouteOpener { path.append($0) })
         #if os(iOS)
         .presentationDetents([.large])
         #elseif os(macOS)
