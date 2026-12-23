@@ -2000,7 +2000,7 @@ struct RecommendationsView: View {
             if model.busy, let site {
                 LoadingCard { .source(site, origin: config.origin, title: L10n.text("Loading recommendations…")) }
             }
-            if model.busy && model.items.isEmpty { PosterSkeletonGrid() }
+            if model.busy && model.items.isEmpty { PosterSkeletonGrid(landscape: site.map { expectsVideoTiles($0, category: nil) } ?? false) }
             if let error = model.error {
                 Text(error).foregroundStyle(.secondary)
                 Button(L10n.text("Retry")) { forceRefresh = true; revision += 1 }
@@ -2022,7 +2022,8 @@ struct RecommendationsView: View {
                     Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
                 }
                 let shape = coverShapeChoice.shape(loadedSite.coverRatio ?? covers.sampled)
-                LazyVGrid(columns: Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+                let tiles = showsVideoTiles(loadedSite, first: model.items.first.flatMap { if case .detail(let video) = $0.destination { video } else { nil } })
+                LazyVGrid(columns: tiles ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                     ForEach(model.items) { item in
                         let cover = PosterCard(recommendation: item, shape: shape, measured: measure(item.id, listed: model.items.count))
                         switch item.destination {
@@ -2031,7 +2032,7 @@ struct RecommendationsView: View {
                         case .detail(let video):
                             RouteLink {
                                 CatalogDestination(video: video, client: CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL))
-                            } label: { cover }.cardButton()
+                            } label: { if tiles { BilibiliVideoTile(video: video, width: nil) } else { cover } }.cardButton()
                         }
                     }
                 }
@@ -2265,10 +2266,28 @@ struct RecommendationsView: View {
         return { aspect in covers.add(aspect, id: id, listed: listed, key: key) }
     }
 
+    /// Bilibili's videos keep their own 16:9 here too, as on its page (`SiteContentView.showsBilibiliTiles`); its anime
+    /// and films, whose covers are posters, stay posters.
+    private func showsVideoTiles(_ site: Site, first: Video?) -> Bool {
+        #if os(tvOS)
+        false
+        #else
+        site.isBilibili && first.map { BilibiliAPI.isVideo($0.id) } == true
+        #endif
+    }
+    /// What the loading tiles stand in for, before the list says.
+    private func expectsVideoTiles(_ site: Site, category: String?) -> Bool {
+        #if os(tvOS)
+        false
+        #else
+        site.isBilibili && !BilibiliAPI.listsPosters(category: category ?? "")
+        #endif
+    }
+
     @ViewBuilder private func categoryContent(_ loadedSite: Site) -> some View {
         let client = CatalogClient(site: loadedSite, origin: config.origin, jarURL: config.spiderURL)
         let isIndex = (loadedSite.raw["indexs"]?.int ?? 0) == 1
-        if browser.busy && browser.videos.isEmpty { PosterSkeletonGrid() }
+        if browser.busy && browser.videos.isEmpty { PosterSkeletonGrid(landscape: expectsVideoTiles(loadedSite, category: category)) }
         if let error = browser.error {
             Text(error).foregroundStyle(.secondary)
             Button(L10n.text("Retry")) { Task { await browser.load(browser.request, client: client) } }
@@ -2278,7 +2297,8 @@ struct RecommendationsView: View {
                 Text(L10n.text("Choose a title to find it across your sources.")).font(.subheadline).foregroundStyle(.secondary)
             }
             let shape = categoryShape(loadedSite)
-            LazyVGrid(columns: Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+            let tiles = showsVideoTiles(loadedSite, first: browser.videos.first)
+            LazyVGrid(columns: tiles ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                 ForEach(browser.videos) { video in
                     let cover = PosterCard(video: video, shape: shape, measured: measure(video.id, listed: browser.videos.count))
                     Group {
@@ -2286,7 +2306,9 @@ struct RecommendationsView: View {
                         if isIndex && video.namesTitle {
                             Button { store.searchVideos(video.name) } label: { cover }.cardButton()
                         } else {
-                            RouteLink { CatalogDestination(video: video, client: client) } label: { cover }.cardButton()
+                            RouteLink { CatalogDestination(video: video, client: client) } label: {
+                                if tiles { BilibiliVideoTile(video: video, width: nil) } else { cover }
+                            }.cardButton()
                         }
                     }
                     .onAppear {

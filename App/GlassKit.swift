@@ -2145,11 +2145,14 @@ struct SkeletonBlock: View {
 
 struct PosterSkeletonGrid: View {
     var count = 12
+    /// Standing in for 16:9 tiles (`BilibiliVideoTile`) rather than posters.
+    var landscape = false
     var body: some View {
-        LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 10) {
-                    Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit).overlay { SkeletonBlock(cornerRadius: 20) }
+                    Color.clear.aspectRatio(landscape ? 16.0 / 9.0 : 2.0 / 3.0, contentMode: .fit)
+                        .overlay { SkeletonBlock(cornerRadius: landscape ? 12 : 20) }
                     SkeletonBlock(cornerRadius: 6).frame(height: 14)
                     SkeletonBlock(cornerRadius: 6).frame(width: 70, height: 12)
                 }

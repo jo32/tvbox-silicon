@@ -18,6 +18,8 @@ struct PlayerControlsState: Equatable {
     enum Bottom: Equatable { case none, live, timeline, replay(Double), connecting }
 
     var shown = false, locked = false, lockFlash = false, docked = false
+    /// Inline in an iPad's page: the first button stops the video, instead of going back.
+    var stops = false
     var inline = false, upright = false, landscapePhone = false, classic = false, lockOnRight = false
     /// The seek bar is held: what stands around the frame above it makes way.
     var scrubbing = false
@@ -515,7 +517,6 @@ final class PlayerControlsController: UIViewController {
         danmaku.accessibilityCustomActions = [UIAccessibilityCustomAction(name: L10n.text("Danmaku Settings…")) { [weak self] _ in
             self?.actions.danmakuPanel(); return true
         }]
-        back.set(symbol: "chevron.backward"); back.accessibilityLabel = L10n.text("Back")
         fill.accessibilityLabel = L10n.text("Picture Size")
         aspect.set(symbol: "aspectratio"); aspect.accessibilityLabel = L10n.text("Picture Aspect Ratio")
         pip.accessibilityLabel = L10n.text("Picture in Picture")
@@ -606,6 +607,7 @@ final class PlayerControlsController: UIViewController {
         titleView.apply(name: s.title, shown: s.visible, still: UIAccessibility.isReduceMotionEnabled,
                         rightToLeft: view.effectiveUserInterfaceLayoutDirection == .rightToLeft)
         titleView.accessibilityLabel = s.title
+        back.set(symbol: s.stops ? "xmark" : "chevron.backward"); back.accessibilityLabel = L10n.text(s.stops ? "Stop" : "Back")
         titleView.isHidden = s.inline
 
         var bar: [UIView] = []

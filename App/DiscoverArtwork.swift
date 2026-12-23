@@ -250,6 +250,8 @@ struct DiscoverBackdrop: View {
     /// Watch Now's portrait hero on iPhone: the cover as wide as the page from its top, as a title's page shows its poster,
     /// rather than filling the box zoomed in by a fifth, which cut off the top of the picture and its sides.
     var fitsWidth = false
+    /// The hero's words stand at the lower leading corner (`DiscoverLayout.heroLeads`): the page's colour gathers there.
+    var shadesLeading = false
     @State private var videoReady = false
     var body: some View {
         #if os(tvOS)
@@ -413,6 +415,15 @@ struct DiscoverBackdrop: View {
             }
                 .offset(y: -max(0, scrollY) * 0.78)
                 .opacity(max(0, 1 - max(0, scrollY) / (heroHeight * 0.35)))
+                .allowsHitTesting(false)
+        }
+        if usesPosterTint, shadesLeading, let color = paint?.color {
+            EllipticalGradient(stops: [.init(color: color.opacity(0.85), location: 0), .init(color: color.opacity(0.6), location: 0.4),
+                                       .init(color: color.opacity(0), location: 1)],
+                               center: UnitPoint(x: leadingInset / max(artWidth, 1), y: 0.85), startRadiusFraction: 0, endRadiusFraction: 0.62)
+                .frame(width: artWidth, height: heroHeight)
+                .offset(y: -max(0, scrollY) * 0.78)
+                .opacity(max(0, 1 - max(0, scrollY) / heroHeight))
                 .allowsHitTesting(false)
         }
     }

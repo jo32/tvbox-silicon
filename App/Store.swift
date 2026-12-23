@@ -1069,12 +1069,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         Task { await PluginLocator.shared.use(archives) }
     }
     /// Refetches enabled subscriptions whose cached copy is gone.
-    func restoreSubscription() async {
+    func restoreSubscription(limit: Double? = nil, arrived: ((Int) -> Void)? = nil) async {
         let missing = subscriptions.filter { $0.enabled && documents[$0.address] == nil }
         guard !missing.isEmpty, !importing else { return }
         importing = true
         defer { importing = false }
-        await fetch(missing)
+        await fetch(missing, limit: limit, arrived: arrived)
     }
     /// `restoreSubscription` once no import, refresh or restore is running: its guard drops a call made meanwhile, so a
     /// file or subscription an iCloud merge brought while the launch restore still fetched stayed unloaded until the
@@ -1694,9 +1694,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
 
     /// Fetches subscriptions side by side, keeps what arrives, and shows the merged result. A
     /// subscription that turns out to be a directory is replaced by the ones it lists, switched off.
-    /// Returns the entries that failed, each with why; their last copies stay.
+    /// Returns the entries that failed, each with why; their last copies stay. With a `limit` in seconds, one that takes
+    /// longer fails; `arrived` hears how many are done.
     @discardableResult
-    private func fetch(_ entries: [SubscriptionEntry]) async -> [SourceRefresh.Failure] {
+    private func fetch(_ entries: [SubscriptionEntry], limit: Double? = nil, arrived: ((Int) -> Void)? = nil) async -> [SourceRefresh.Failure] {
         // A file added on another device has no copy here to read. Its row says so; it is not fetched, counted or
         // reported as a failed refresh (#842).
         let entries = entries.filter { entry in
@@ -1708,12 +1709,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let results = await withTaskGroup(of: (SubscriptionEntry, Result<SubscriptionImport, any Error>).self) { group in
             for entry in entries {
                 group.addTask {
-                    do { return (entry, .success(try await http.subscriptionImport(WebAddress.resolve(entry.address), fresh: true))) }
+                    do {
+                        let url = try WebAddress.resolve(entry.address)
+                        guard let limit else { return (entry, .success(try await http.subscriptionImport(url, fresh: true))) }
+                        return (entry, .success(try await AgentToolKit.withTimeout(limit) { try await http.subscriptionImport(url, fresh: true) }))
+                    } catch is AgentToolError { return (entry, .failure(URLError(.timedOut))) }
                     catch { return (entry, .failure(error)) }
                 }
             }
             var all: [(SubscriptionEntry, Result<SubscriptionImport, any Error>)] = []
-            for await result in group { all.append(result) }
+            for await result in group { all.append(result); arrived?(all.count) }
             return all
         }
         var failures: [SourceRefresh.Failure] = []
@@ -2160,8 +2165,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     /// Restores a backup: each profile into the one with its id (the main profile is always here), else one with its name,
-    /// else a new one; then the app's sources and servers. The open profile's new subscriptions load before it returns.
-    func restoreBackup(_ document: BackupDocument, mode: BackupMode) async -> BackupReport {
+    /// else a new one; then the app's sources and servers. The open profile's new subscriptions load before it returns,
+    /// from `copies` when the sending device had them. `signIns` go in before anything slow, so leaving halfway keeps them.
+    func restoreBackup(_ document: BackupDocument, mode: BackupMode, signIns: [TransferSignIn] = [], copies: TransferCopies = TransferCopies(),
+                       progress: RestoreProgress? = nil) async -> BackupReport {
         var report = BackupReport()
         Diagnostics.shared.record(.info, "backup", "restore mode=\(mode.rawValue) profiles=\(document.profiles.count) version=\(document.version) parts=\(document.parts?.count ?? -1)")
         // Copy from iPhone or iPad can leave parts out: those stay as they are here, even on Replace.
@@ -2175,6 +2182,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             BackupSettings.write(settings, to: .standard, keys: Self.backupSettings, mode: mode, covered: covered)
             // The colour theme is read once into ColorThemes; the restored choice shows at once, not at the next launch.
             ColorThemes.shared.reloadChoice()
+        }
+        if parts.contains(.servers) { BackupSources.restoreServers(document.servers, mode: mode, report: &report) }
+        if !signIns.isEmpty {
+            // After the servers, which these may hold passwords for.
+            let outcome = SignInTransfer.apply(signIns, mode: mode)
+            report.signIns = outcome.added
+            report.servers = max(0, report.servers - outcome.serverPasswords)
         }
         // Other profiles' own comics (#7714, #7700), restored once their libraries are.
         var profileComics: [(Profile, ProfileComics)] = []
@@ -2218,15 +2232,43 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // Comics are each profile's (#7714, #7700): the document's own are the main profile's, whichever is open.
         let manga = MangaStore.shared
         await manga.restore(document.mainComics, into: .main, mode: mode, parts: parts.intersection([.comics]), report: &report)
+        var comicSources = 0
         for (target, comics) in profileComics {
             await manga.restore(comics, into: Profiles.shared.mangaStorage(for: target), mode: mode,
-                                parts: parts.intersection([.comics, .comicSources]), report: &report)
+                                parts: parts.intersection([.comics, .comicSources]), report: &report, progress: progress, after: comicSources)
+            comicSources += comics.sources.count
         }
         if parts.contains(.comics) { report.comics = document.summary.comics }
-        await restoreSubscription()
-        await BackupSources.restore(document, mode: mode, report: &report, comics: manga.sources(of: .main))
-        Diagnostics.shared.record(.info, "backup", "restored sources=\(report.sources) failed=\(report.failed.count)")
+        if parts.contains(.subscriptions) { await loadRestored(document, copies: copies, report: &report, progress: progress) }
+        await BackupSources.restore(document, mode: mode, report: &report, comics: manga.sources(of: .main), copies: copies, progress: progress)
+        Diagnostics.shared.record(.info, "backup", "restored sources=\(report.sources) failed=\(report.failed.count) waiting=\(report.waiting.count) copies=\(copies.count)")
+        if !report.waiting.isEmpty {
+            // What didn't answer in time gets another try once the page is done.
+            Task {
+                await restoreSubscriptionWhenIdle()
+                await NovelSources.shared.downloadMissing(after: 0)
+            }
+        }
         return report
+    }
+
+    /// Loads the open profile's restored subscriptions: from the sending device's copies, then the rest from their
+    /// addresses, each with `BackupSources.downloadLimit`. One that doesn't answer stays in the list and is named.
+    private func loadRestored(_ document: BackupDocument, copies: TransferCopies, report: inout BackupReport, progress: RestoreProgress?) async {
+        var kept = false
+        for entry in subscriptions where entry.enabled && documents[entry.address] == nil {
+            guard let copy = copies.subscription(entry.address) else { continue }
+            keep(copy, for: entry)
+            kept = true
+        }
+        if kept { rebuildSubscription(resetting: false) }
+        let enabled = subscriptions.filter(\.enabled)
+        let loaded = enabled.filter { documents[$0.address] != nil }.count
+        progress?.expect(.subscriptions, enabled.count)
+        progress?.reach(.subscriptions, loaded)
+        await restoreSubscription(limit: BackupSources.downloadLimit) { progress?.reach(.subscriptions, loaded + $0) }
+        let restored = Set(document.profiles.flatMap(\.subscriptions).map(\.address))
+        report.waiting += subscriptions.filter { $0.enabled && restored.contains($0.address) && documents[$0.address] == nil }.map(\.title)
     }
 
     /// The open profile's subscription list after a restore: the ones it no longer lists go with their copies, as when

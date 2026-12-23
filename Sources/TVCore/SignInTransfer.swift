@@ -50,31 +50,47 @@ public enum SignInTransfer {
     private struct Payload: Codable {
         var version: Int
         var signIns: [TransferSignIn]
+        /// From 1.8.64 on; an older screen doesn't read it and downloads as before.
+        var copies: TransferCopies?
     }
 
     /// The sign-ins sealed for the screen `link` names, as base64 text.
-    public static func seal(_ items: [TransferSignIn], key: Data, link: BackupTransferLink) throws -> String {
-        let plain = try JSONEncoder().encode(Payload(version: version, signIns: items))
+    public static func seal(_ items: [TransferSignIn], copies: TransferCopies = TransferCopies(), key: Data, link: BackupTransferLink) throws -> String {
+        let plain = try JSONEncoder().encode(Payload(version: version, signIns: items, copies: copies.isEmpty ? nil : copies))
         return try ChaChaPoly.seal(plain, using: SymmetricKey(data: key), authenticating: link.associatedData).combined.base64EncodedString()
     }
 
     /// Opens what `seal` made; throws for another key, another screen or code, or a changed byte.
     public static func open(_ text: String, key: Data, link: BackupTransferLink) throws -> [TransferSignIn] {
-        guard key.count == 32, let data = Data(base64Encoded: text) else { throw CryptoKitError.authenticationFailure }
-        let plain = try ChaChaPoly.open(ChaChaPoly.SealedBox(combined: data), using: SymmetricKey(data: key), authenticating: link.associatedData)
-        return try JSONDecoder().decode(Payload.self, from: plain).signIns
+        try openAll(text, key: key, link: link).signIns
     }
 
-    /// What the sending device posts: the backup's bytes, with the sign-ins sealed beside it when there are any and the
-    /// link has a key (an older receiving screen's has none, and gets none).
-    public static func body(_ document: BackupDocument, signIns: [TransferSignIn], link: BackupTransferLink) throws -> Data {
+    /// The sign-ins and the copies beside them.
+    public static func openAll(_ text: String, key: Data, link: BackupTransferLink) throws -> (signIns: [TransferSignIn], copies: TransferCopies) {
+        guard key.count == 32, let data = Data(base64Encoded: text) else { throw CryptoKitError.authenticationFailure }
+        let plain = try ChaChaPoly.open(ChaChaPoly.SealedBox(combined: data), using: SymmetricKey(data: key), authenticating: link.associatedData)
+        let payload = try JSONDecoder().decode(Payload.self, from: plain)
+        return (payload.signIns, payload.copies ?? TransferCopies())
+    }
+
+    /// What the sending device posts: the backup's bytes, with the sign-ins and copies sealed beside it when there are any
+    /// and the link has a key (an older receiving screen's has none, and gets none). Copies that would make it larger than
+    /// the screen takes stay behind: it downloads those itself.
+    public static func body(_ document: BackupDocument, signIns: [TransferSignIn], copies: TransferCopies = TransferCopies(),
+                            link: BackupTransferLink) throws -> Data {
+        try body(document, signIns: signIns, copies: copies, link: link, limit: LANDrop.backupLimit)
+    }
+
+    static func body(_ document: BackupDocument, signIns: [TransferSignIn], copies: TransferCopies, link: BackupTransferLink, limit: Int) throws -> Data {
         let backup = try document.encoded()
-        guard let key = link.key, !signIns.isEmpty else { return backup }
+        guard let key = link.key, !signIns.isEmpty || !copies.isEmpty else { return backup }
         guard case .object(var fields) = try JSONDecoder().decode(JSONValue.self, from: backup) else { throw BackupError.notABackup }
-        fields[field] = .string(try seal(signIns, key: key, link: link))
+        fields[field] = .string(try seal(signIns, copies: copies, key: key, link: link))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(JSONValue.object(fields))
+        let whole = try encoder.encode(JSONValue.object(fields))
+        guard whole.count > limit, !copies.isEmpty else { return whole }
+        return try body(document, signIns: signIns, copies: TransferCopies(), link: link, limit: limit)
     }
 
     /// The sealed sign-ins in a posted backup, if it has them.

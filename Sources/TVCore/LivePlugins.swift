@@ -184,6 +184,15 @@ public final class LivePlugins: @unchecked Sendable {
         Diagnostics.shared.record(.info, "plugins", "installed \(entry.pluginId) \(record.version)")
     }
 
+    /// Puts these installed plugins in this order, after the others.
+    func arrange(_ ids: [String]) {
+        guard ids.count > 1 else { return }
+        update { saved in
+            let moved = ids.compactMap { id in saved.installed.first { $0.pluginId == id } }
+            saved.installed = saved.installed.filter { !ids.contains($0.pluginId) } + moved
+        }
+    }
+
     public func uninstall(_ id: String) {
         defaults.removeObject(forKey: checkKey(id))
         update { $0.installed.removeAll { $0.pluginId == id } }

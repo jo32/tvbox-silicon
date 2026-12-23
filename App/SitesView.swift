@@ -2638,7 +2638,7 @@ private struct SiteContentView: View {
                         if browser.busy {
                             LoadingCard { .source(site, origin: origin, title: L10n.text("Loading source content…")) }
                         }
-                        if initialLoading { PosterSkeletonGrid().loadingFocus { dismiss() } }
+                        if initialLoading { PosterSkeletonGrid(landscape: expectsBilibiliTiles).loadingFocus { dismiss() } }
                         if let error = browser.error {
                             let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Try again, or choose another source to keep watching."))
                             // A drive that refused its saved sign-in says so and leads to signing in again (#8208); a
@@ -2665,7 +2665,7 @@ private struct SiteContentView: View {
                         if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil { EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching.")) }
                         let landscape = showsBilibiliTiles
                         let shape = coverShape
-                        LazyVGrid(columns: landscape ? Self.bilibiliColumns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+                        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                             ForEach(browser.videos) { video in
                                 Group {
                                     // An index source (a ranking or list site) names titles; other sources play them. Its
@@ -3860,6 +3860,8 @@ struct VideoDetailView: View {
     @StoredSetting(WatchPage.fullScreenKey) private var startsFullScreen = false
     /// Playback began on the page with Start in Full Screen on: Full Screen once the picture shows.
     @State private var fullScreenOnStart = false
+    /// iPad: the page's room, inside the safe area (`padPage`).
+    @State private var padSize = CGSize.zero
     /// The source's config center, open in the app (`ConfigCenterView`).
     @State private var showsConfigCenter = false
     #endif
@@ -3960,11 +3962,11 @@ struct VideoDetailView: View {
         let flag = activeFlag
         return (detail?.episodes ?? []).filter { $0.flag == flag }
     }
-    /// A page with no player of its own, where Play Automatically opens the player as Play would: iPad's (#1168), the
-    /// Mac's and Apple TV's (#6671). Not the iPad app on a Mac, whose page stays as the Mac app's.
+    /// Where Play Automatically presses the page's Play, once per visit: iPad (#1168), whose video then plays in the page,
+    /// the Mac and Apple TV (#6671), whose player opens. Not the iPad app on a Mac, whose page stays as the Mac app's.
     private var autoPlayOpensPlayer: Bool {
         #if os(iOS)
-        WatchPage.autoPlaysOnPad && !watchLayout
+        showsPadPage
         #else
         true
         #endif
@@ -4008,7 +4010,7 @@ struct VideoDetailView: View {
             // Boxed, as `watchEpisodes` below: unoptimized, each modifier under this Group kept a copy of the whole page's
             // type on the stack (290 KB for this getter alone), and turning the phone (which swaps these two) or opening a
             // title ran a Debug build past the iPhone's 1 MB main-thread stack (12-18; #3849, #4241).
-            if watchLayout { AnyView(watchBody) } else { AnyView(pageBody) }
+            if watchLayout { AnyView(watchBody) } else if showsPadPage { AnyView(padPage) } else { AnyView(pageBody) }
             #elseif os(tvOS)
             if showsBilibiliTVPage { bilibiliTVPage } else if showsTVLoadingHero { tvLoadingHero } else { tvDetailPage }
             #else
@@ -4050,7 +4052,11 @@ struct VideoDetailView: View {
         .onChange(of: showsMediaBadges) { _, _ in if let episodes = detail?.episodes { Task { await workOutEpisodeInfo(episodes) } } }
         // Apple TV's Bilibili video page sets its title in its hero; a bar over it only repeated it.
         // Apple TV's pages set their title in their hero; a bar over it only repeated it.
-        .screenTitle(video.displayName, shown: false).task {
+        .screenTitle(video.displayName, shown: false)
+        #if os(iOS)
+        .modifier(PadPageTitle(hidden: showsPadPage))
+        #endif
+        .task {
             store.searchModel.suspend()
             #if os(iOS)
             // From Continue Watching the watch page resumes at once, resolving its own details. Where the title was
@@ -4078,7 +4084,7 @@ struct VideoDetailView: View {
                 playWatchCover()
             }
             #endif
-            // A page with no player of its own (iPad, the Mac, Apple TV) opens the episode in the player, as Play would,
+            // iPad, the Mac and Apple TV start the episode as Play would (`autoPlayOpensPlayer`),
             // once per visit to the page (#1168, #6671); a series too, with Play Series Automatically (#6535).
             if autoPlayOpensPlayer, startsByItself, !autoPlayed, store.resumingHistoryID == nil, store.playing == nil, let detail,
                let first = PageAutoPlay.episode(history: watchHistory, line: activeEpisodes, all: detail.episodes) {
@@ -4294,7 +4300,15 @@ struct VideoDetailView: View {
 
     private var isWatchPage: Bool {
         #if os(iOS)
-        watchLayout
+        watchLayout || showsPadPage
+        #else
+        false
+        #endif
+    }
+    /// iPad in landscape: the player and the video's details at the left, episodes and recommendations at the right.
+    private var splitsPage: Bool {
+        #if os(iOS)
+        showsPadPage && padSize.width > padSize.height && padSize.width >= 760
         #else
         false
         #endif
@@ -4644,7 +4658,8 @@ struct VideoDetailView: View {
                 #endif
                 if !details.genres.isEmpty { TMDBGenreRow(details: details) }
                 TMDBInfoGrid(details: details, studiosShown: studiosShown)
-                if let related = details.recommendations, !related.isEmpty {
+                // Beside the page's details on an iPad in landscape (`padSide`).
+                if !splitsPage, let related = details.recommendations, !related.isEmpty {
                     TMDBRelatedRow(titles: related)
                 }
                 TMDBFooter(lookup: tmdb, title: currentVideo().name)
@@ -5140,7 +5155,7 @@ struct VideoDetailView: View {
         // episode numbers, so its stills fade into the same tiles instead of chips turning into tiles.
         let stills = tmdb.episodes(items)
         let showsStills = items.count > 1 && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending && items.count <= 60))
-        let columns = showsStills ? [GridItem(.adaptive(minimum: TMDBMetrics.episodeTile), spacing: TMDBMetrics.spacing, alignment: .top)]
+        let columns = showsStills ? [GridItem(.adaptive(minimum: splitsPage ? 140 : TMDBMetrics.episodeTile), spacing: TMDBMetrics.spacing, alignment: .top)]
             : longNames ? rowColumns : [GridItem(.adaptive(minimum: episodeMin), spacing: 8)]
         // The episode playing, else the one watched last, so it reads as the current one in the grid (#2572).
         // As in watchedFlag: watchChannel only exists off tvOS, and only iOS reads it here.
@@ -5507,7 +5522,7 @@ struct VideoDetailView: View {
         }
         .onDisappear {
             UIDevice.current.endGeneratingDeviceOrientationNotifications()
-            let unfolded = WatchPage.isLargeDisplay
+            let unfolded = WatchPage.unfolded
             // Leaving the page ends its playback, as the full-screen player's Back does. Unfolding iPhone Duo to its
             // inner display hands playback over to the full-screen cover instead (#1967, #1528, #2103).
             if !unfolded, watchChannel != nil { store.playing = nil }
@@ -5559,6 +5574,104 @@ struct VideoDetailView: View {
         }
     }
 
+    // MARK: iPad watch page
+
+    private var showsPadPage: Bool { WatchPage.playsOnPad && !watchLayout }
+
+    /// The iPhone's watch page with an iPad's room. In landscape the player and what the video is about stand at the left,
+    /// and what to watch next at the right, each scrolling by itself; in portrait the player goes across the top. The
+    /// player stays in view as the page scrolls, and Full Screen grows the same player over everything.
+    private var padPage: some View {
+        let margin: CGFloat = 20, size = padSize, split = splitsPage
+        // 16:9, leaving the details at least two fifths of the height.
+        let widest = split ? size.width - margin * 3 - min(max(size.width * 0.31, 260), 420) : size.width - margin * 2
+        let width = max(min(widest, size.height * (split ? 0.62 : 0.5) * 16 / 9), 160), height = width * 9 / 16
+        let left = split ? margin : (size.width - width) / 2
+        return ZStack(alignment: .topLeading) {
+            Color.clear.onGeometryChange(for: CGSize.self) { $0.size } action: { padSize = $0 }
+            if !fullScreen, size.width > 0 {
+                HStack(alignment: .top, spacing: margin) {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: height)
+                        ScrollView { AnyView(watchDetails.padding(.top, 16).padding(.bottom, 24)) }
+                            .scrollIndicators(.never)
+                            .modifier(WatchDetailsFade())
+                    }
+                    .frame(width: split ? width : nil)
+                    if split { padSide }
+                }
+                .padding(.horizontal, margin)
+            }
+            watchPlayer
+                .frame(width: fullScreen ? nil : width, height: fullScreen ? nil : height)
+                .frame(maxWidth: fullScreen ? .infinity : nil, maxHeight: fullScreen ? .infinity : nil)
+                .clipShape(PadPlayerShape(fullScreen: fullScreen))
+                .padding(.leading, fullScreen ? 0 : left)
+        }
+        .background { if fullScreen { Color.black.ignoresSafeArea() } }
+        .toolbar(fullScreen ? .hidden : .automatic, for: .navigationBar)
+        .toolbar(fullScreen ? .hidden : .automatic, for: .tabBar)
+        .background { PadPlayerHold(playing: watchChannel != nil, fullScreen: fullScreen) }
+        .onAppear { store.watchPageScopes.formUnion(watchScopes) }
+        .onChange(of: watchScopes) { old, new in
+            store.watchPageScopes.subtract(old.subtracting(new)); store.watchPageScopes.formUnion(new)
+        }
+        // Leaving the page ends its playback, as on the iPhone.
+        .onDisappear {
+            if watchChannel != nil { store.playing = nil }
+            store.watchPageScopes.subtract(watchScopes)
+            store.watchPageScopes.subtract(store.switchedSourceScopes.filter { watchScopes.contains($0.value) }.map(\.key))
+            fullScreen = false
+        }
+        .onChange(of: watchChannel == nil) { _, ended in
+            playerStarted = false
+            if ended { playerSession = nil; fullScreen = false } else { fullScreenOnStart = startsFullScreen && !fullScreen }
+        }
+        .onChange(of: playerStarted) { _, started in
+            guard started, fullScreenOnStart else { return }
+            fullScreenOnStart = false
+            if !fullScreen, let session = playerSession, session.error == nil { setFullScreen(landscape: false) }
+        }
+    }
+
+    /// What to watch next: the episodes, opened at the current one, then what Bilibili or TMDB recommends.
+    private var padSide: some View {
+        let bilibili = client.site.isBilibili && BilibiliAPI.isVideo(video.id)
+        return ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    // A Bilibili video of one part has nothing to choose.
+                    if detail != nil {
+                        if !bilibili || activeEpisodes.count > 1 || flags.count > 1 { AnyView(episodePanel) }
+                    } else if !bilibili, error == nil {
+                        DetailSkeleton()
+                    }
+                    if bilibili {
+                        BilibiliRelatedList(bvid: video.id, client: client)
+                    } else if let related = tmdb.details?.recommendations, !related.isEmpty {
+                        TMDBRelatedGrid(titles: related).transition(.opacity)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 24)
+            }
+            .scrollIndicators(.never)
+            .task(id: detail?.id) {
+                guard let current = currentEpisodeID, let place = shownOrder(activeEpisodes).firstIndex(where: { $0.id == current }), place > 8 else { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled { reader.scrollTo(current, anchor: .center) }
+            }
+        }
+        .environment(\.glassControls, true)
+    }
+
+    /// The X on the page's player: the video, or the wait for it, ends and the cover is back.
+    private func stopPadPlayer() {
+        requestTask?.cancel()
+        store.cancelEpisodeSelection()
+        if watchChannel != nil { store.playing = nil }
+    }
+
     #if DEBUG
     @MainActor private static var qaOpenedAll = false
     #endif
@@ -5569,7 +5682,8 @@ struct VideoDetailView: View {
         let covered = watchChannel == nil || (!playerStarted && !fullScreen)
         ZStack {
             if let channel = watchChannel {
-                PlaybackView(channel: channel, watch: WatchPlayback(fullScreen: fullScreen, toggleFullScreen: setFullScreen, leave: { dismiss() },
+                PlaybackView(channel: channel, watch: WatchPlayback(fullScreen: fullScreen, toggleFullScreen: setFullScreen,
+                                                                    leave: { if showsPadPage { stopPadPlayer() } else { dismiss() } }, stops: showsPadPage,
                                                                     started: { playerStarted = $0 }, opened: { playerSession = $0 }))
             }
             if covered { watchCover.transition(.opacity) }
@@ -5592,6 +5706,7 @@ struct VideoDetailView: View {
         // Full Screen the turning opened.
         if !entering { turnedFullScreen = false }
         withAnimation(.smooth(duration: 0.3)) { fullScreen = entering }
+        guard PlayerOrientation.available else { return }
         // A landscape picture turns the phone; a portrait one fills the screen upright (or as Settings' Full Screen
         // Orientation says, #6813).
         if !entering { PlayerOrientation.set(landscape: false) } else if landscape { PlayerOrientation.set(landscape: true) }
@@ -5649,11 +5764,19 @@ struct VideoDetailView: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                // Always there, while an episode starts too: hidden until a tap, Back took two (#801).
-                Button { dismiss() } label: { Image(systemName: "chevron.backward").font(.headline).frame(width: 22, height: 22) }
-                    .chromeButton()
-                    .accessibilityLabel(L10n.text("Back"))
-                    .padding(8)
+                // Always there, while an episode starts too: hidden until a tap, Back took two (#801). An iPad's page
+                // has the navigation bar's Back, so its player only offers to stop what is starting.
+                if !showsPadPage {
+                    Button { dismiss() } label: { Image(systemName: "chevron.backward").font(.headline).frame(width: 22, height: 22) }
+                        .chromeButton()
+                        .accessibilityLabel(L10n.text("Back"))
+                        .padding(8)
+                } else if watchChannel != nil || loadingEpisode != nil {
+                    Button { stopPadPlayer() } label: { Image(systemName: "xmark").font(.headline).frame(width: 22, height: 22) }
+                        .chromeButton()
+                        .accessibilityLabel(L10n.text("Stop"))
+                        .padding(8)
+                }
             }
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)
@@ -5669,11 +5792,12 @@ struct VideoDetailView: View {
                 BilibiliPhoneVideoPage(bvid: video.id, title: currentVideo().name, synopsis: detail.map(synopsisText) ?? "",
                                        creator: bilibiliCreator, client: client, saved: saved,
                                        toggleSaved: { store.favorites.toggle(videoFavorite()) },
-                                       download: detail?.episodes.isEmpty == false ? { choosingDownloads = true } : nil) {
+                                       download: detail?.episodes.isEmpty == false ? { choosingDownloads = true } : nil,
+                                       showsRelated: !splitsPage) {
                     playbackBanner
                     if detail == nil, let error { errorCard(error) }
                 } parts: {
-                    watchEpisodes
+                    if !splitsPage { watchEpisodes }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
@@ -5692,7 +5816,7 @@ struct VideoDetailView: View {
                 tmdbStatus
                 if let detail { watchSynopsis(detail) }
                 if detail != nil {
-                    watchEpisodes
+                    if !splitsPage { watchEpisodes }
                     tmdbExtras.padding(.top, 6)
                 } else if let error {
                     errorCard(error)
@@ -6098,36 +6222,59 @@ extension VideoDetailView {
                                 showsOverview: embed != nil, watch: watch)
                     .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge().padding(4) } }
             } else {
-            HStack(spacing: 6) {
-                if loadingEpisode == episode.id { ProgressView().appControlSize(.small) }
-                else if watch.isWatched { WatchedCheck() }
-                VStack(alignment: compact ? .center : .leading, spacing: 1) {
-                    // With the small line under it, a long name keeps to one line so the card keeps its height.
-                    // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
-                    // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
-                    // (#3574; same trick as poster titles, #3244).
-                    Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
-                        .multilineTextAlignment(compact ? .center : .leading)
-                    if let detail { EpisodeFileDetail(detail: detail) }
+                let alignment: Alignment = compact ? .center : .leading
+                let title = HStack(spacing: 6) {
+                    if loadingEpisode == episode.id { ProgressView().appControlSize(.small) }
+                    else if watch.isWatched { WatchedCheck() }
+                    VStack(alignment: compact ? .center : .leading, spacing: 1) {
+                        // With the small line under it, a long name keeps to one line so the card keeps its height.
+                        // Cut in the middle, not at the tail: drive filenames share a long common head and differ at
+                        // the tail ("2026.09.04-花少世界…第1期上"), so tail truncation made episodes indistinguishable
+                        // (#3574; same trick as poster titles, #3244).
+                        Text(episodeTitle(episode)).lineLimit(compact || detail != nil ? 1 : 2).truncationMode(.middle)
+                            .multilineTextAlignment(compact ? .center : .leading)
+                        if let detail { EpisodeFileDetail(detail: detail) }
+                    }
+                    .opacity(watch.isWatched && !current ? 0.6 : 1)
                 }
-                .opacity(watch.isWatched && !current ? 0.6 : 1)
-            }
-            .font(.subheadline.weight(current ? .semibold : .regular))
-            .foregroundStyle(current ? Brand.onAccent : Color.primary)
-            .tint(current ? Brand.onAccent : nil)
-            .padding(.horizontal, compact ? 8 : 12)
-            .frame(width: fill ? nil : tile ?? 150, height: compact ? 44 : 54, alignment: compact ? .center : .leading)
-            .overlay(alignment: .bottom) {
-                if let progress = watch.progress {
-                    EpisodeProgressLine(progress: progress).foregroundStyle(current ? Brand.onAccent : Color.primary)
-                        .padding(.horizontal, compact ? 8 : 12).padding(.bottom, 5)
+                .font(.subheadline.weight(current ? .semibold : .regular))
+                .foregroundStyle(current ? Brand.onAccent : Color.primary)
+                .tint(current ? Brand.onAccent : nil)
+                .padding(.horizontal, compact ? 8 : 12)
+                let progressLine = Group {
+                    if let progress = watch.progress {
+                        EpisodeProgressLine(progress: progress).foregroundStyle(current ? Brand.onAccent : Color.primary)
+                            .padding(.horizontal, compact ? 8 : 12).padding(.bottom, 5)
+                    }
                 }
-            }
-            .frame(maxWidth: fill ? .infinity : nil, alignment: compact ? .center : .leading)
-            .glassOrFill(current ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive(),
-                         current ? Brand.accent : Color.primary.opacity(0.06), in: shape)
-            .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge() } }
-            .contentShape(shape)
+                let glass = current ? GlassStyle.regular.tint(Brand.accent).interactive() : .regular.interactive()
+                let fillColor = current ? Brand.accent : Color.primary.opacity(0.06)
+                #if os(iOS)
+                let fixedLongRail = UIDevice.current.userInterfaceIdiom == .phone && !compact && !fill
+                #else
+                let fixedLongRail = false
+                #endif
+                Group {
+                    if fixedLongRail {
+                        // The plain long-name rail card owns its fixed layout, rather than deriving the glass
+                        // from its title's layout. Anchor the watched check and both title lines to the same
+                        // finite tile even when the unclipped horizontal strip moves (#9013).
+                        Color.clear.frame(width: 150, height: 54)
+                            .glassOrFill(glass, fillColor, in: shape)
+                            .overlay(alignment: .leading) {
+                                title.frame(width: 150, height: 54, alignment: .leading)
+                                    .clipped()
+                            }
+                            .overlay(alignment: .bottom) { progressLine }
+                    } else {
+                        title.frame(width: fill ? nil : tile ?? 150, height: compact ? 44 : 54, alignment: alignment)
+                            .overlay(alignment: .bottom) { progressLine }
+                            .frame(maxWidth: fill ? .infinity : nil, alignment: alignment)
+                            .glassOrFill(glass, fillColor, in: shape)
+                    }
+                }
+                .overlay(alignment: .topTrailing) { if saved?.status == .completed { DownloadedBadge() } }
+                .contentShape(shape)
             }
         }
         .buttonStyle(.plain)
@@ -6563,10 +6710,111 @@ enum WatchPage {
         return traits.horizontalSizeClass == .regular && traits.verticalSizeClass == .regular
     }
 
-    /// iPad, where Play Automatically opens the player full screen (#1168). Not the iPad app on a Mac, whose page
+    /// iPhone Duo opened to its inner display, where the watch page gives way to the regular one. An iPad's display is
+    /// large too, but its page keeps its own player.
+    @MainActor static var unfolded: Bool { UIDevice.current.userInterfaceIdiom == .phone && isLargeDisplay }
+
+    /// iPad, whose page is a watch page of its own (`VideoDetailView.padPage`). Not the iPad app on a Mac, whose page
     /// stays as the Mac app's.
-    @MainActor static var autoPlaysOnPad: Bool {
+    @MainActor static var playsOnPad: Bool {
         UIDevice.current.userInterfaceIdiom == .pad && !ProcessInfo.processInfo.isiOSAppOnMac
+    }
+}
+
+/// The page prints the title under its player; the bar over it only repeated it, on a line of its own under the tab bar.
+private struct PadPageTitle: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), hidden { content.toolbar(removing: .title) } else { content }
+    }
+}
+
+/// Round corners in the page; nothing cut in Full Screen, where the picture reaches past the safe area.
+private struct PadPlayerShape: Shape {
+    let fullScreen: Bool
+    func path(in rect: CGRect) -> Path {
+        fullScreen ? Path(rect.insetBy(dx: -500, dy: -500)) : Path(roundedRect: rect, cornerRadius: 16, style: .continuous)
+    }
+}
+
+/// While an iPad page plays its video: iOS 26's swipe back from anywhere on the page is off, or sliding over the picture
+/// to seek would leave the page. In Full Screen the edge's swipe is off as well, and the sidebar steps aside.
+private struct PadPlayerHold: UIViewControllerRepresentable {
+    let playing: Bool
+    let fullScreen: Bool
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) { controller.hold(playing: playing, fullScreen: fullScreen) }
+    static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.hold(playing: false, fullScreen: false) }
+
+    final class Controller: UIViewController {
+        private var playing = false, fullScreen = false
+        private weak var held: UINavigationController?
+        private weak var tabs: UITabBarController?
+
+        func hold(playing: Bool, fullScreen: Bool) {
+            guard playing != self.playing || fullScreen != self.fullScreen else { return }
+            self.playing = playing; self.fullScreen = fullScreen
+            apply(playing: playing, fullScreen: fullScreen)
+        }
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            apply(playing: playing, fullScreen: fullScreen)
+        }
+        /// The next page gets the system's own swipes and the sidebar back.
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            apply(playing: false, fullScreen: false)
+        }
+
+        private func apply(playing: Bool, fullScreen: Bool) {
+            if let stack = navigationController ?? held {
+                held = stack
+                stack.interactivePopGestureRecognizer?.isEnabled = !fullScreen
+                if #available(iOS 26.0, *) { stack.interactiveContentPopGestureRecognizer?.isEnabled = !playing }
+            }
+            guard #available(iOS 18.0, *) else { return }
+            if fullScreen {
+                guard tabs == nil, let bar = tabBarController, bar.mode != .tabBar else { return }
+                // Still owed from a Full Screen that ended in portrait: this one owes it now.
+                let owed = bar.view.subviews.compactMap { $0 as? SidebarReturn }
+                owed.forEach { $0.removeFromSuperview() }
+                guard !owed.isEmpty || !bar.sidebar.isHidden else { return }
+                tabs = bar
+                AdaptableTabPlacement.sidebarSteppedAside = true
+                bar.sidebar.isHidden = true
+            } else if let bar = tabs {
+                tabs = nil
+                let owed = SidebarReturn(frame: bar.view.bounds)
+                owed.tabs = bar
+                bar.view.insertSubview(owed, at: 0)
+                owed.setNeedsLayout()
+            }
+        }
+    }
+
+    /// Brings the sidebar back after Full Screen, once there is room beside it: in portrait it would open over the page,
+    /// so it waits there for the iPad to be turned, even after the page is left.
+    @available(iOS 18.0, *)
+    private final class SidebarReturn: UIView {
+        weak var tabs: UITabBarController?
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            isUserInteractionEnabled = false
+            isAccessibilityElement = false
+        }
+        required init?(coder: NSCoder) { nil }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard bounds.width > bounds.height else { return }
+            // Not in the middle of the turn's own layout.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, superview != nil, bounds.width > bounds.height else { return }
+                removeFromSuperview()
+                AdaptableTabPlacement.sidebarSteppedAside = false
+                tabs?.sidebar.isHidden = false
+            }
+        }
     }
 }
 
@@ -7186,11 +7434,12 @@ extension SiteContentView {
         #endif
     }
 
-    static var bilibiliColumns: [GridItem] {
-        #if os(macOS)
-        [GridItem(.adaptive(minimum: 220), spacing: 18, alignment: .top)]
+    /// What the loading tiles stand in for, before the list says.
+    var expectsBilibiliTiles: Bool {
+        #if os(tvOS)
+        false
         #else
-        [GridItem(.adaptive(minimum: 160), spacing: DiscoverLayout.spacing, alignment: .top)]
+        site.landscapeCovers || site.isBilibili && !BilibiliAPI.listsPosters(category: browser.category)
         #endif
     }
 

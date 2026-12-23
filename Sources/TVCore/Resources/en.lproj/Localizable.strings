@@ -3197,6 +3197,7 @@
 "Restoring…" = "Restoring…";
 "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources." = "Restored %1$lld subscriptions, %2$lld favorites, %3$lld Continue Watching items and %4$lld sources.";
 "Enter the passwords of the %lld Cloud Files servers added." = "Enter the passwords of the %lld Cloud Files servers added.";
+"Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later." = "Not loaded yet: %@. They stay in your lists, and Yingxia tries them again later.";
 "Couldn't restore: %@" = "Couldn't restore: %@";
 "No subscriptions with a web address yet. Subscriptions imported from files aren't listed." = "No subscriptions with a web address yet. Subscriptions imported from files aren't listed.";
 "%lld addresses. Subscriptions imported from files aren't listed." = "%lld addresses. Subscriptions imported from files aren't listed.";
