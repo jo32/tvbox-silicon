@@ -80,8 +80,8 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
-    /// Settings › Playback › New Player Controls: the UIKit controls (`PlayerControlsController`), off unless turned on.
-    @StoredSetting(NewPlayerControls.key) private var newControls = false
+    /// Settings › Playback › New Player Controls: the UIKit controls (`PlayerControlsController`), on unless turned off.
+    @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }

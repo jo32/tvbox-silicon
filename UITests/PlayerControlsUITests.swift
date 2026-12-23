@@ -10,7 +10,7 @@ final class PlayerControlsUITests: XCTestCase {
         // The app itself, built before (Scripts/test-player-ui.sh), not a copy made for the tests.
         let app = ProcessInfo.processInfo.environment["PLAYER_APP"].map { XCUIApplication(bundleIdentifier: $0) } ?? XCUIApplication()
         app.launchArguments = ["-qaSection", "downloads", "-qaIsolatedData", "1", "-qaVersion", "999.0", "-updates.announcedVersion", "999.0",
-                               "-qaPlayURL", "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")/clip.mp4", "-qaPlaybackProbe", "1", "-danmakuEnabled", "0", "-player.newControls", "1",
+                               "-qaPlayURL", "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")/clip.mp4", "-qaPlaybackProbe", "1", "-danmakuEnabled", "0",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + more
         if !playing, let link = app.launchArguments.firstIndex(of: "-qaPlayURL") { app.launchArguments.removeSubrange(link...link + 1) }
         app.launch()
@@ -108,7 +108,9 @@ final class PlayerControlsUITests: XCTestCase {
     /// used to cover the episodes button.
     @MainActor func testPortraitBottomRowDoesNotOverlap() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
-        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
+        // The clip is wide, which Automatic turns sideways in Full Screen.
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1",
+                          "-player.fullScreenOrientation", "portrait"], playing: false)
         XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
         if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()

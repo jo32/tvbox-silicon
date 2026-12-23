@@ -362,7 +362,7 @@ import TVCore
                           keywords: ["controls", "buttons", "liquid glass", "classic", "控件", "按钮", "液态玻璃", "经典"]))
         #endif
         #if os(iOS)
-        list.append(flag("new_player_controls", NewPlayerControls.key, "New Player Controls (Beta)", page: playback, standard: false,
+        list.append(flag("new_player_controls", NewPlayerControls.key, "New Player Controls (Beta)", page: playback, standard: NewPlayerControls.standard,
                          anchor: "playback",
                          keywords: ["new player", "uikit", "beta", "controls", "新播放器", "测试", "控件"]))
         #endif

@@ -129,10 +129,11 @@ private struct ChromeGroupSurface: ViewModifier {
 }
 #endif
 
-/// Settings › Playback › New Player Controls (iPhone and iPad): the controls drawn in UIKit, tried by those who turn them on
-/// while the previous ones stay the default. In 1.8.62, for everyone, they crashed on iOS 18.
+/// Settings › Playback › New Player Controls (iPhone and iPad): the controls drawn in UIKit. On unless turned off (owner,
+/// 12-23); the previous ones are kept for whoever turns them off. In 1.8.62, before the switch, they crashed on iOS 18.
 enum NewPlayerControls {
     static let key = "player.newControls"
+    static let standard = true
     /// Before iOS 26 the new controls take the picture's touches themselves (`ControlsRootView`).
     static var ownsPicture: Bool { if #available(iOS 26, *) { false } else { true } }
 }
