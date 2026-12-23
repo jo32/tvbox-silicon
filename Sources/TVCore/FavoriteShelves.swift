@@ -26,6 +26,8 @@ public enum FavoriteSort: String, CaseIterable, Sendable, Identifiable {
     case watched
     /// By source, so each source's favorites sit together under its name.
     case source
+    /// By what kind of title it is: series, movies, anime… (`FavoriteType`).
+    case type
 
     public var id: String { rawValue }
     /// Where the page keeps the choice.
@@ -90,7 +92,8 @@ extension Favorites {
         let rest = Array(items.enumerated().filter { pinRank[$0.element.key] == nil })
         let ordered: [(offset: Int, element: FavoriteItem)]
         switch sort {
-        case .added:
+        // By type, the page splits the list into its groups (`FavoriteTypeGroup`), each newest first.
+        case .added, .type:
             ordered = rest
         case .name:
             ordered = rest.sorted { lhs, rhs in
@@ -184,6 +187,7 @@ extension Favorites {
     public func deleteFolder(_ id: String) {
         let next = folders.filter { $0.id != id }
         guard next.count != folders.count else { return }
+        if homeFolderID == id { setHomeFolder(nil) }
         commitFolders(next)
     }
 
@@ -199,6 +203,44 @@ extension Favorites {
             next[index].keys.removeAll { $0 == item.key }
         }
         commitFolders(next)
+    }
+
+    /// Adds several favorites to the folder `id` at once (#8885), after the ones already in it.
+    public func add(_ items: [FavoriteItem], toFolder id: String) {
+        guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        var seen = Set(folders[index].keys)
+        let added = items.map(\.key).filter { seen.insert($0).inserted }
+        guard !added.isEmpty else { return }
+        var next = folders
+        next[index].keys += added
+        commitFolders(next)
+    }
+
+    /// Takes several favorites out of the folder `id` at once. They stay favorites.
+    public func take(_ items: [FavoriteItem], outOfFolder id: String) {
+        guard let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        let gone = Set(items.map(\.key))
+        guard folders[index].keys.contains(where: gone.contains) else { return }
+        var next = folders
+        next[index].keys.removeAll(where: gone.contains)
+        commitFolders(next)
+    }
+
+    /// The folder Watch Now's Favorites row shows, while it exists.
+    public var homeFolder: FavoriteFolder? { homeFolderID.flatMap { folder(id: $0) } }
+
+    /// Has Watch Now's Favorites row show the folder `id`, or every favorite (nil).
+    public func setHomeFolder(_ id: String?) {
+        guard homeFolderID != id else { return }
+        homeFolderID = id
+        saveHomeFolder()
+    }
+
+    /// What of `items` Watch Now's Favorites row shows: the chosen folder's, or all of them when that would be nothing.
+    public nonisolated static func home(_ items: [FavoriteItem], folder: FavoriteFolder?) -> [FavoriteItem] {
+        guard let keys = folder.map({ Set($0.keys) }) else { return items }
+        let kept = items.filter { keys.contains($0.key) }
+        return kept.isEmpty ? items : kept
     }
 
     /// A name no folder has yet: `base`, else `base 2`, `base 3`…
@@ -268,10 +310,10 @@ extension Favorites {
     }
 
     /// An unliked favorite leaves its pin and its folders, so liking it again later starts afresh.
-    func forgetShelves(_ key: String) {
-        if pins.contains(key) { commitPins(pins.filter { $0 != key }) }
-        guard folders.contains(where: { $0.keys.contains(key) }) else { return }
-        commitFolders(folders.map { folder in var folder = folder; folder.keys.removeAll { $0 == key }; return folder })
+    func forgetShelves(_ gone: Set<String>) {
+        if pins.contains(where: gone.contains) { commitPins(pins.filter { !gone.contains($0) }) }
+        guard folders.contains(where: { $0.keys.contains(where: gone.contains) }) else { return }
+        commitFolders(folders.map { folder in var folder = folder; folder.keys.removeAll(where: gone.contains); return folder })
     }
 
     private func commitPins(_ next: [String]) {

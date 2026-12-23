@@ -1863,7 +1863,7 @@
 "Brightness and Volume" = "Brightness and Volume";
 "Slide Up or Down" = "Slide Up or Down";
 "Switch Episodes" = "Switch Episodes";
-"With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume." = "With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume.";
+"With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume." = "With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume.";
 "This is the first episode" = "This is the first episode";
 "This is the last episode" = "This is the last episode";
 "Video Page" = "Video Page";
@@ -3254,6 +3254,11 @@
 "Trending Searches" = "Trending Searches";
 "By Title" = "By Title";
 "By Source" = "By Source";
+"Remove %lld from Favorites?" = "Remove %lld from Favorites?";
+"Remove (%lld)" = "Remove (%lld)";
+"Documentaries" = "Documentaries";
+"Short Dramas" = "Short Dramas";
+"By Type" = "By Type";
 "Exact Titles" = "Exact Titles";
 "Fuzzy Match" = "Fuzzy Match";
 "No Exact Matches" = "No Exact Matches";
@@ -3674,6 +3679,8 @@
 "%@ didn't answer. Try again later." = "%@ didn't answer. Try again later.";
 "Signing in to %@ isn't available on this device yet." = "Signing in to %@ isn't available on this device yet.";
 "Play Last Channel" = "Play Last Channel";
+"With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls." = "With Select Opens the Channel List on, clicking Select while a live channel plays shows its channels at the left of the picture. Touch the remote to see the playback controls.";
+"Select Opens the Channel List" = "Select Opens the Channel List";
 "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist." = "With Play Last Channel on, opening Live TV plays the channel you watched last, from the same playlist.";
 "No other source has this title." = "No other source has this title.";
 "This source doesn't have this episode yet." = "This source doesn't have this episode yet.";
