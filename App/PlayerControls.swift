@@ -30,6 +30,7 @@ struct PlayerControlsState: Equatable {
     var favorite: Favorite?
     var pip: Pip?
     var settingsFilled = false
+    var skipSettings = false
     /// Play and skip show.
     var transport = false
     var paused = false
@@ -57,6 +58,7 @@ struct PlayerControlsState: Equatable {
 @MainActor struct PlayerControlsActions {
     var close = {}, keep = {}, settings = {}, pickFill = {}, favorite = {}, pip = {}, playPause = {}, next = {}, episodes = {}, channels = {}
     var guide = {}, backToLive = {}, danmaku = {}, danmakuPanel = {}, subtitles = {}, rotate = {}, fullScreen = {}, lock = {}, saveFrame = {}, sought = {}, unmute = {}
+    var skipSettings = {}
     var pickAspect: (PictureAspect) -> Void = { _ in }
     var skip: (Double) -> Void = { _ in }
     var hold: (Bool) -> Void = { _ in }
@@ -388,6 +390,7 @@ final class PlayerControlsController: UIViewController {
     private let favorite = PlayerButton(.bar(reach: 0), grouped: true, id: "player.favorite")
     private let pip = PlayerButton(.bar(reach: 0), grouped: true, id: "player.pip")
     private let settings = PlayerButton(.bar(reach: 0), grouped: true, id: "player.options")
+    private let skipSettings = PlayerButton(.bar(reach: 0), grouped: true, id: "player.skipButton")
     private var play = PlayerButton(.round(68), id: "player.playPause")
     private var backward = PlayerButton(.round(52)), forward = PlayerButton(.round(52))
     private let lists = PlayerButtonGroup(), choices = PlayerButtonGroup()
@@ -475,6 +478,7 @@ final class PlayerControlsController: UIViewController {
         on(fill) { $0.pickFill() }
         on(favorite) { $0.favorite() }
         on(pip) { $0.pip() }
+        on(skipSettings) { $0.skipSettings() }
         settings.tapped = { [weak self] in self?.actions.settings() }
         on(nextButton) { $0.next() }
         on(episodes) { $0.episodes() }
@@ -512,6 +516,7 @@ final class PlayerControlsController: UIViewController {
         aspect.set(symbol: "aspectratio"); aspect.accessibilityLabel = L10n.text("Picture Aspect Ratio")
         pip.accessibilityLabel = L10n.text("Picture in Picture")
         settings.accessibilityLabel = L10n.text("Settings")
+        skipSettings.set(symbol: "arrow.right.to.line"); skipSettings.accessibilityLabel = L10n.text("Skip intro / outro")
         nextButton.set(symbol: "forward.end.fill")
         episodes.accessibilityLabel = L10n.text("Episodes")
         channels.accessibilityLabel = L10n.text("Channel List")
@@ -612,6 +617,7 @@ final class PlayerControlsController: UIViewController {
         }
         if let value = s.pip { pip.set(symbol: value.active ? "pip.exit" : "pip.enter"); pip.isEnabled = value.canStart; bar.append(pip) }
         settings.set(symbol: s.settingsFilled ? "gearshape.fill" : "gearshape")
+        if s.skipSettings { bar.append(skipSettings) }
         bar.append(settings)
         toolbar.set(bar, classic: s.classic)
 
