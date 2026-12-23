@@ -974,6 +974,8 @@ struct NovelDownloadSheet: View {
     @MainActor private var selectable: Set<Int> { Set(candidates.map(\.index)).subtracting(offline) }
     /// Whether every selectable chapter is ticked: the one button then offers Deselect All (#4247).
     @MainActor private var allSelected: Bool { !selectable.isEmpty && selected.isSuperset(of: selectable) }
+    /// The ticked chapters not yet on disk: what the Download button counts and submits (#4247).
+    @MainActor private var toDownload: Set<Int> { selected.subtracting(offline) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1009,10 +1011,10 @@ struct NovelDownloadSheet: View {
                     } else {
                         // The sheet's text colour is the reader's: on the prominent button's accent fill
                         // it can be the same darkness as the fill, so the label takes the on-accent colour.
-                        Text(L10n.text("Download %lld Chapters", selected.count)).foregroundStyle(Brand.onAccent)
+                        Text(L10n.text("Download %lld Chapters", toDownload.count)).foregroundStyle(Brand.onAccent)
                     }
                 }
-                .disabled(downloading || selected.isEmpty)
+                .disabled(downloading || toDownload.isEmpty)
                 .buttonStyle(.borderedProminent)
                 .tint(Brand.accent)
             }
@@ -1020,7 +1022,15 @@ struct NovelDownloadSheet: View {
         }
         .background(colors.background)
         .foregroundStyle(colors.text)
-        .task(id: candidates.count) { offline = await savedChapters() }
+        .task(id: candidates.count) { await loadOffline() }
+    }
+
+    /// Notes which chapters are on disk and drops them from the selection (#4247): the read is asynchronous, so
+    /// Select All can run first, while `offline` is empty and would tick the saved chapters too.
+    @MainActor private func loadOffline() async {
+        let saved = await savedChapters()
+        offline = saved
+        selected.subtract(saved)
     }
 
     @MainActor private func row(_ chapter: NovelChapter) -> some View {
@@ -1058,9 +1068,10 @@ struct NovelDownloadSheet: View {
     }
 
     @MainActor private func download() {
-        guard !downloading, !selected.isEmpty else { return }
+        let indexes = Array(toDownload).sorted()
+        guard !downloading, !indexes.isEmpty else { return }
         downloading = true
-        let book = model.book, chapters = model.displayChapters, indexes = Array(selected).sorted()
+        let book = model.book, chapters = model.displayChapters
         Task { @MainActor in
             _ = await NovelBooks.shared.downloadChapters(book, chapters: chapters, indexes)
             let saved = await savedChapters()
