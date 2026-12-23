@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.63",
+          "buildVersion": "102",
+          "date": "2026-12-23",
+          "localizedDescription": "• 修复：触碰播放器时闪退\n• 滑动后封面正常显示\n• 漫画：Komga、本地漫画文件和仿真翻页\n• 小说显示插图，朗读不再停顿\n• 视频播放列表\n• RSS 支持脚本、分类和搜索\n• 从文件导入歌曲\n• 搜索和设置更随心\n• 弹幕和字幕更准确\n• 播放、来源和其他修复\n\n• Fixed: Crash When Touching the Player\n• Covers Load Again After Scrolling\n• Comics: Komga, Your Own Files and Page Curl\n• Novels with Pictures, and Read Aloud Without Pauses\n• Playlists for Videos\n• RSS from Scripts, with Categories and Search\n• Import Songs from a File\n• Search and Settings, Your Way\n• Danmaku and Subtitles That Match\n• Playback, Sources and Other Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.63/Yingxia-1.8.63-ios.ipa",
+          "size": 260469973,
+          "sha256": "aadcad583b5c9e51299dc361d6e1cead3527896bcf3ad7253312eefc32c9725e",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.61",
           "buildVersion": "100",
           "date": "2026-12-22",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.57/Yingxia-1.8.57-ios.ipa",
           "size": 250325534,
           "sha256": "e3134106716826e7f0254096349f358f11996f204b049dcf05883a4c0f49574b",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.56",
-          "buildVersion": "95",
-          "date": "2026-12-19",
-          "localizedDescription": "• 影片推荐语和全新推荐页\n• “现在观看”显示 TMDB 横幅\n• 更省内存，更少闪退\n• 点播源页面不再卡死\n• mpv 和 AetherEngine 也能播 HLS 和 MP4\n• 每个用户有自己的漫画\n• 网盘\n• 刷新 B 站推荐\n• 播放修复\n• 音乐：前往歌手和专辑\n• 其他修复\n\n• Notes on a Title and a New Recommend Page\n• Watch Now Shows TMDB Art\n• Less Memory, Fewer Quits\n• Sources Page No Longer Freezes\n• mpv and AetherEngine Play HLS and MP4\n• Comics for Each Profile\n• Cloud Drives\n• Refresh Bilibili Recommendations\n• Playback Fixes\n• Music: Go to Artist and Album\n• Other Fixes",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.56/Yingxia-1.8.56-ios.ipa",
-          "size": 250201118,
-          "sha256": "f459d8e5569e732cd3229f69573d9c556f4ce6c0214cb86bea66d11f20e6ba7e",
           "minOSVersion": "17.0"
         }
       ],
