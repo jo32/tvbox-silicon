@@ -115,3 +115,28 @@ private let schema = [Database.Migration(1, sql: "CREATE TABLE items(id INTEGER 
     // The viewer's own data is never started afresh.
     #expect(try await !survives(disposable: false))
 }
+
+/// Whatever part of a cache database goes (one of its three files, or the whole folder), it works again at once. With only
+/// the log or the shared memory gone, or the file but not those, opening it again was refused for good (builds 101 and 102).
+@Test(.timeLimit(.minutes(1)), arguments: [[""], ["-wal"], ["-shm"], ["-wal", "-shm"], ["", "-wal"], ["", "-shm"], ["", "-wal", "-shm"], nil])
+func databaseWorksAgainWhateverPartOfItWasDeleted(_ lost: [String]?) async throws {
+    let url = temporaryDatabaseURL(), folder = url.deletingLastPathComponent()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let database = try Database(url: url, disposable: true, migrations: schema)
+    try database.write { try $0.execute("INSERT INTO items(name) VALUES (?)", ["old"]) }
+    if let lost { for suffix in lost { try FileManager.default.removeItem(atPath: url.path + suffix) } }
+    else { try FileManager.default.removeItem(at: folder) }
+    // SQLite hears of the deletion a moment later: a call before that may still use the lost file.
+    var failures = 0
+    for _ in 0..<10 {
+        try await Task.sleep(for: .milliseconds(30))
+        do {
+            _ = try database.read { try $0.scalar("SELECT COUNT(*) FROM items") }
+            try database.write { try $0.execute("INSERT INTO items(name) VALUES (?)", ["new"]) }
+        } catch { failures += 1 }
+    }
+    // The call that finds out may fail; those after it don't.
+    #expect(failures <= 1)
+    #expect(try database.read { try $0.scalar("SELECT COUNT(*) FROM items WHERE name = 'new'") } ?? 0 >= 9)
+    #expect(FileManager.default.fileExists(atPath: url.path))
+}
