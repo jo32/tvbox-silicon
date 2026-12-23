@@ -10,7 +10,7 @@ final class PlayerControlsUITests: XCTestCase {
         // The app itself, built before (Scripts/test-player-ui.sh), not a copy made for the tests.
         let app = ProcessInfo.processInfo.environment["PLAYER_APP"].map { XCUIApplication(bundleIdentifier: $0) } ?? XCUIApplication()
         app.launchArguments = ["-qaSection", "downloads", "-qaIsolatedData", "1", "-qaVersion", "999.0", "-updates.announcedVersion", "999.0",
-                               "-qaPlayURL", "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")/clip.mp4", "-qaPlaybackProbe", "1", "-danmakuEnabled", "0", "-player.newControls", "1",
+                               "-qaPlayURL", "http://127.0.0.1:\(ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")/clip.mp4", "-qaPlaybackProbe", "1", "-danmakuEnabled", "0",
                                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + more
         if !playing, let link = app.launchArguments.firstIndex(of: "-qaPlayURL") { app.launchArguments.removeSubrange(link...link + 1) }
         app.launch()
@@ -31,6 +31,7 @@ final class PlayerControlsUITests: XCTestCase {
         let app = launch(["-qaPlayerControls", "1"])
         let play = app.buttons["player.playPause"]
         wait("plays") { self.position(app) > 1 }
+        XCTAssertFalse(app.buttons["player.audio"].exists, "The single-track test clip must not offer an Audio shortcut")
         play.tap()
         wait("pauses") { self.value(app, "paused") == "true" }
 
@@ -108,7 +109,9 @@ final class PlayerControlsUITests: XCTestCase {
     /// used to cover the episodes button.
     @MainActor func testPortraitBottomRowDoesNotOverlap() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
-        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
+        // The clip is wide, which Automatic turns sideways in Full Screen.
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1",
+                          "-player.fullScreenOrientation", "portrait"], playing: false)
         XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
         if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
@@ -199,6 +202,104 @@ final class PlayerControlsUITests: XCTestCase {
             wait("down plays the one before, controls \(controls)", 20) { showControls(); return plays(first) }
             app.terminate()
         }
+    }
+
+    /// The channel list on a phone (#7302, #8729): held upright it opens under the picture with the groups beside the
+    /// channels; held sideways it sits at the picture's side and stays open as channels are picked. With Switch Episodes,
+    /// a slide up plays the next channel (#8343).
+    @MainActor func testLiveChannelList() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        XCUIDevice.shared.orientation = .portrait
+        let app = launch(["-qaSection", "live", "-qaPage", "player-live:" + server, "-player.slidesEpisodes", "1"], playing: false)
+        let list = app.buttons["player.channels"].firstMatch
+        func openList() {
+            for _ in 0..<6 where !(list.exists && list.isHittable) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)).tap()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            XCTAssertTrue(list.exists); list.tap()
+        }
+        func channel(_ number: Int) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Channel \(number)")).firstMatch
+        }
+        func plays(_ number: Int) -> Bool { channel(number).exists && channel(number).isSelected }
+        let films = app.buttons["player.channels.group.Films"]
+        Thread.sleep(forTimeInterval: 6)
+        let turned = app.frame.width > app.frame.height
+        if turned { XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 2) }
+        openList()
+        wait("the list opens on the playing channel") { films.exists && plays(5) }
+        if app.frame.height > app.frame.width {
+            XCTAssertGreaterThan(app.navigationBars.firstMatch.frame.minY, app.frame.height * 0.55, "The list covers the picture")
+        }
+        films.tap()
+        wait("the group's channels") { channel(12).exists && channel(12).isHittable }
+        channel(12).tap()
+        wait("a pick closes the sheet") { !films.exists }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 3)
+        openList()
+        let close = app.buttons["player.channels.close"]
+        wait("docked") { close.exists && close.isHittable && plays(12) }
+        XCTAssertGreaterThan(films.frame.minX, app.frame.width * 0.45, "The list covers the picture")
+        channel(13).tap()
+        wait("it stays open and marks the new channel") { close.exists && plays(13) }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        wait("a tap on the picture closes it") { !close.exists }
+        Thread.sleep(forTimeInterval: 5)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.25)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 4)
+        openList()
+        wait("a slide up played the next channel") { plays(14) }
+        app.terminate()
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    /// Selecting on the Favorites page (#8922, #8885): a tap ticks a card instead of opening it, the ticked ones go in a
+    /// new folder together, and Remove takes them all off after asking. Not the player's, but its script has the server.
+    @MainActor func testFavoritesSelectTogether() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        let app = launch(["-qaSubscription", server + "/config.json", "-qaSection", "favorites",
+                          "-qaSeedFavorites", "qa-standard:1,qa-standard:2,qa-standard:3"], playing: false)
+        let options = app.buttons["favorites.options"].firstMatch
+        XCTAssertTrue(options.waitForExistence(timeout: 40))
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'favorites.select.'"))
+        let menuRow = app.buttons["favorites.select"].firstMatch
+        func select() {
+            // The start-up notice can come late and take the tap.
+            for _ in 0..<4 where !menuRow.exists {
+                if app.alerts.buttons["OK"].exists { app.alerts.buttons["OK"].tap() }
+                options.tap()
+                _ = menuRow.waitForExistence(timeout: 3)
+            }
+            XCTAssertTrue(app.buttons["favorites.select"].firstMatch.waitForExistence(timeout: 5))
+            app.buttons["favorites.select"].firstMatch.tap()
+        }
+        select()
+        wait("the cards can be ticked") { cards.count == 3 }
+        let folder = app.buttons["favorites.selected.folder"].firstMatch
+        XCTAssertFalse(folder.isEnabled)
+        cards.element(boundBy: 0).tap(); cards.element(boundBy: 1).tap()
+        wait("two are ticked") { cards.element(boundBy: 0).isSelected && cards.element(boundBy: 1).isSelected && folder.isEnabled }
+        folder.tap()
+        XCTAssertTrue(app.buttons["New Folder\u{2026}"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["New Folder\u{2026}"].firstMatch.tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText("Together")
+        app.alerts.buttons["Create"].tap()
+        wait("done selecting") { cards.count == 0 && options.exists }
+        app.buttons["favorites.folder.Together"].firstMatch.tap()
+        select()
+        wait("the folder has both") { cards.count == 2 }
+        app.buttons["favorites.selectAll"].firstMatch.tap()
+        app.buttons["favorites.selected.remove"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Remove from Favorites"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Remove from Favorites"].firstMatch.tap()
+        wait("the folder is empty") { cards.count == 0 && app.staticTexts["No Favorites in This Folder"].exists }
+        app.terminate()
     }
 }
 #endif

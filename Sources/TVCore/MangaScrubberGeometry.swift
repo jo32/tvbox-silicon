@@ -6,6 +6,17 @@ public enum MangaScrubberGeometry {
     /// A thumb shorter than this is hard to grab on a long comic.
     public static let minimumThumb: Double = 40
 
+    /// Widths of the painted bar and its separate touch strip. The strip reaches the outer edge so the indicator
+    /// doesn't sit inboard over text (#8969). A drag or hover has a larger target/indicator; normal hand scrolling
+    /// uses a thinner strip. Even a narrow viewport keeps the whole drawing inside its touch strip.
+    public static func edgeLayout(width: Double, active: Bool) -> (hitWidth: Double, trackWidth: Double, thumbWidth: Double, inset: Double) {
+        let hitWidth = min(max(0, width), active ? 24 : 18)
+        let inset = min(2, hitWidth / 3)
+        let thumbWidth = min(hitWidth - inset, active ? 8 : 3)
+        let trackWidth = min(thumbWidth, active ? 4 : 1)
+        return (hitWidth, trackWidth, thumbWidth, inset)
+    }
+
     /// The thumb is the viewport/content share of the viewport, never below `minimumThumb`.
     public static func thumbHeight(viewport: Double, content: Double) -> Double {
         guard content > viewport, viewport > 0 else { return minimumThumb }

@@ -21,6 +21,12 @@ struct WatchNowPhonePage: View {
         return WatchNowQueue.upNext(store.visibleHistory)
     }
 
+    /// What restarts the hero's covers: its titles, or the hero turning wide or upright.
+    private struct HeroCovers: Equatable {
+        let ids: [PlaybackHistoryEntry.ID]
+        let wide: Bool
+    }
+
     var body: some View {
         let entries = upNext
         GeometryReader { proxy in
@@ -66,7 +72,7 @@ struct WatchNowPhonePage: View {
             // As Discover: the hero from the window's top edge, not from below the toolbar.
             .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
             #endif
-            .task(id: entries.map(\.id)) { await hero.load(entries) }
+            .task(id: HeroCovers(ids: entries.map(\.id), wide: proxy.size.width > heroHeight)) { await hero.load(entries, wide: proxy.size.width > heroHeight) }
         }
         .festivalCelebration()
         #if os(macOS)
@@ -91,6 +97,9 @@ struct WatchNowPhonePage: View {
                     .help(L10n.text("Search"))
                     .accessibilityLabel(L10n.text("Search"))
                     .accessibilityIdentifier("home.search")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                WatchNowFollowingLink()
             }
             // Edit Watch Now also lives at the foot of the page; up here it is found without scrolling to the
             // end, as on Discover (#3663). Hiding sections left viewers hunting for it at a blank foot (#7378),
@@ -193,7 +202,7 @@ struct WatchNowPhonePage: View {
             .contextMenu { jumpMenu(in: section, jump: jump) }
         case .favorites:
             if !store.homeFavorites.isEmpty {
-                WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
+                WatchNowPhoneShelf(title: store.homeFavoritesTitle, action: { openSection(.favorites) }) {
                     ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
@@ -303,6 +312,7 @@ private struct WatchNowHeroScrollFeed: ViewModifier {
 private struct WatchNowPhoneHero: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.openHistoryDetails) private var openDetails
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -418,8 +428,11 @@ private struct WatchNowPhoneHero: View {
         .contentShape(Rectangle())
         // The cover itself opens the title too, as Discover's hero does.
         .onTapGesture { resume(entry) }
-        // Long-press takes a title back out of Up Next (#5312), as a Continue Watching card's menu does.
+        // As a Continue Watching card's menu, long-press can show the page without resuming or remove the title.
         .contextMenu {
+            if let openDetails, let route = store.historyDetailsRoute(entry) {
+                Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails(route) }
+            }
             Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
                 store.removeHistory([entry.id])
             }
@@ -587,7 +600,7 @@ private struct WatchNowPhoneFavorite: View {
                 RouteLink { VideoDetailView(video: listing, client: client) } label: { cover }
                     .tmdbCardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             } else {
-                Button { store.reportMissingFavoriteSource() } label: { cover }
+                Button { store.searchMissingFavoriteSource(video.videoName) } label: { cover }
                     .tmdbCardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             }
         case .episode(let episode):
@@ -605,10 +618,14 @@ private struct WatchNowPhoneFavorite: View {
                 PosterImage(url: track.artwork, symbol: "music.note")
             }
         case .cloud(let file):
-            let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
-            plate(title: file.fileName, detail: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey, action: { store.play(file) }) {
-                Image(systemName: cloud.symbol).font(.system(size: 40, weight: .medium)).foregroundStyle(cloud.tint)
+            let cloud = file.cloudFile
+            FavoriteCloudOpener(file: file) {
+                plateLabel(title: file.fileName, detail: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey) {
+                    Image(systemName: cloud.symbol).font(.system(size: 40, weight: .medium)).foregroundStyle(cloud.tint)
+                }
             }
+            .tmdbCardButton()
+            .contextMenu { FavoriteMenuButton(item: item, name: name) }
         }
     }
 
@@ -623,19 +640,21 @@ private struct WatchNowPhoneFavorite: View {
     }
 
     private func plate<Art: View>(title: String, detail: String, action: @escaping () -> Void, @ViewBuilder art: () -> Art) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.08))
-                    .aspectRatio(2.0 / 3, contentMode: .fit)
-                    .overlay { art() }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                WatchNowPhoneCaption(title: title, detail: detail)
-            }
-            .frame(width: WatchNowPhoneCover.width)
-            .accessibilityElement(children: .combine)
+        Button(action: action) { plateLabel(title: title, detail: detail, art: art) }
+            .tmdbCardButton()
+            .contextMenu { FavoriteMenuButton(item: item, name: name) }
+    }
+
+    private func plateLabel<Art: View>(title: String, detail: String, @ViewBuilder art: () -> Art) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.08))
+                .aspectRatio(2.0 / 3, contentMode: .fit)
+                .overlay { art() }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            WatchNowPhoneCaption(title: title, detail: detail)
         }
-        .tmdbCardButton()
-        .contextMenu { FavoriteMenuButton(item: item, name: name) }
+        .frame(width: WatchNowPhoneCover.width)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -80,8 +80,8 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
-    /// Settings › Playback › New Player Controls: the UIKit controls (`PlayerControlsController`), off unless turned on.
-    @StoredSetting(NewPlayerControls.key) private var newControls = false
+    /// Settings › Playback › New Player Controls: the UIKit controls (`PlayerControlsController`), on unless turned off.
+    @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
     @StoredSetting(SkipInterval.key) private var skipInterval = SkipInterval.standard
     /// The speed picked for this title (#3813), which the session can change as an episode begins.
     private var speed: Float { session.chosenSpeed }
@@ -213,6 +213,9 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
+    @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
+    @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
+    @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -427,13 +430,27 @@ struct MobilePlayerView: View {
                     .transaction { $0.animation = nil }
                     .background {
                         // Esc closes the panel while it is open (`PlayerPanel`), not the player under it.
-                        Button("", action: close).keyboardShortcut(showsPanel ? nil : .cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+                        Button("", action: close).keyboardShortcut(showsPanel || panelDocked ? nil : .cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
                     }
             } else {
                 controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
                     .opacity(chromeVisible && !locked && !panelDocked ? 1 : 0).allowsHitTesting(!locked && !panelDocked)
                 if !inline && !panelDocked { lockButton }
                 if !inline && !panelDocked && showsSaveFrameButton { saveFrameButton }
+            }
+            // With the controls hidden, a mini progress bar along the bottom edge, so playback and buffering
+            // stay readable over the bare picture (#8240, #7799). It stands over both sets of controls, so
+            // the previous player and the new one (Beta) behave the same; a slide across the picture brings
+            // its own slim bar instead, and live, casting, PiP and a watch page keep the edge clear.
+            if showsMiniProgress && !inline && !panelDocked && !pip.active && playingOn == nil && seekable && showsTransport
+                && (!chromeVisible || locked) && swipeStart == nil && !scrubbingBar {
+                MiniProgressBar(clock: clock, playing: !session.paused)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .playerBleed(true, edges: [.horizontal, .bottom])
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+                    .animation(.easeInOut(duration: 0.3), value: chromeVisible)
             }
             // Over everything, under the top row while it shows: the subtitles at the bottom stay in view.
             Group {
@@ -445,9 +462,15 @@ struct MobilePlayerView: View {
             }
             .animation(.snappy(duration: 0.3), value: showsSync)
             // The player panel docked beside the picture (`PlayerPanel`); upright and on a watch page it is a sheet.
-            if panelDocked {
+            if showsPanel && !panelInSheet {
                 PlayerPanelBackdrop(close: closePanel).transition(.opacity)
                 PlayerPanelDock(close: closePanel) { panel(docked: true) }
+                    .transition(.move(edge: .trailing))
+            }
+            // The live channels in the same place (#7302): in landscape their sheet covered the whole picture.
+            if showsChannels && !panelInSheet {
+                PlayerPanelBackdrop(close: closeChannels).transition(.opacity)
+                PlayerPanelDock(close: closeChannels) { PlayerChannelsSheet(channel: channel, session: session, undock: closeChannels) }
                     .transition(.move(edge: .trailing))
             }
         }
@@ -573,7 +596,7 @@ struct MobilePlayerView: View {
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
         .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
         .playerSourcesSheet(isPresented: $showsSources, channel: channel)
-        .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
+        .playerChannelsSheet(isPresented: Binding(get: { showsChannels && panelInSheet }, set: { if !$0 { showsChannels = false } }), channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
         #if DEBUG
         // `-qaPlayerGuide <seconds>` opens the program guide that long after each channel starts, for screenshots (#4170).
@@ -986,19 +1009,19 @@ struct MobilePlayerView: View {
         var back: Bool
         /// The episode it goes to; nil past the first or the last one.
         var name: String?
+        /// A live channel rather than an episode.
+        var channel = false
         /// Letting go now goes there.
         var ready: Bool
     }
 
-    /// The episode, or the file of a drive's folder, before or after this one; not a live channel.
-    private func episodeStep(back: Bool) -> PlayerStep? {
-        store.step(back: back, from: channel, session: session).flatMap { $0.channel ? nil : $0 }
-    }
+    /// The episode, the file of a drive's folder or the live channel (#8343) before or after this one.
+    private func episodeStep(back: Bool) -> PlayerStep? { store.step(back: back, from: channel, session: session) }
 
     private func slideEpisode(moved: CGFloat, velocity: CGFloat, height: CGFloat) {
         guard abs(moved) >= 12 else { return withAnimation(.easeOut(duration: 0.15)) { episodeSlide = nil } }
         let back = moved > 0, step = episodeStep(back: back)
-        let slide = EpisodeSlide(back: back, name: step?.name,
+        let slide = EpisodeSlide(back: back, name: step?.name, channel: step?.channel == true,
                                  ready: step?.busy == false && PictureSlide.goesBack(moved: moved, velocity: velocity, height: height) == back)
         if slide != episodeSlide { withAnimation(.easeOut(duration: 0.15)) { episodeSlide = slide } }
     }
@@ -1013,10 +1036,11 @@ struct MobilePlayerView: View {
         if let episodeSlide {
             VStack(spacing: 3) {
                 Label(L10n.text(episodeSlide.name == nil ? (episodeSlide.back ? "This is the first episode" : "This is the last episode")
+                                : episodeSlide.channel ? (episodeSlide.back ? "Previous Channel" : "Next Channel")
                                 : episodeSlide.back ? "Previous Episode" : "Next Episode"),
                       systemImage: episodeSlide.back ? "chevron.down" : "chevron.up")
                     .font(.subheadline.weight(.semibold))
-                if let name = episodeSlide.name { Text(EpisodeRow.title(name)).font(.caption).lineLimit(1) }
+                if let name = episodeSlide.name { Text(episodeSlide.channel ? name : EpisodeRow.title(name)).font(.caption).lineLimit(1) }
             }
             .foregroundStyle(.white)
             .opacity(episodeSlide.ready ? 1 : 0.6)
@@ -1427,7 +1451,7 @@ struct MobilePlayerView: View {
                     .accessibilityLabel(L10n.text("Back"))
                     .accessibilityIdentifier("player.close")
                 Spacer(minLength: 0)
-                toolbar.chromeGroup()
+                toolbar(audio: false).chromeGroup()
             }
             .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         } else {
@@ -1436,14 +1460,14 @@ struct MobilePlayerView: View {
     }
 
     private var screenTopRow: some View {
-        PlayerTopBar {
+        PlayerTopBar(fitsButtons: offersAudioButton) {
             // The way out takes a touch that only comes near it (#1149): 64 points around its 44-point circle.
             Button(action: close) { Image(systemName: "chevron.backward").font(.playerGlyph).frame(width: 24, height: 24) }
                 .chromeButton(reach: 10)
                 .accessibilityLabel(L10n.text("Back"))
                 .accessibilityIdentifier("player.close")
                 // Esc closes the panel while it is open (`PlayerPanel`), not the player under it.
-                .keyboardShortcut(showsPanel ? nil : .cancelAction)
+                .keyboardShortcut(showsPanel || panelDocked ? nil : .cancelAction)
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
@@ -1463,10 +1487,27 @@ struct MobilePlayerView: View {
     private var showsFavorite: Bool { session.isLive && showsFavoriteButton }
 
     /// The full-screen buttons in their capsule, after the time and battery where they show.
-    private var screenButtons: some View {
+    @ViewBuilder private var screenButtons: some View {
+        if offersAudioButton {
+            ViewThatFits(in: .horizontal) {
+                screenButtonsGroup(audio: true).fixedSize()
+                // All optional buttons can fill a narrow split-view player. Keep the Audio shortcut reachable on
+                // a second line instead of clipping the toolbar or shrinking existing tap targets (#8974).
+                VStack(alignment: .trailing, spacing: 8) {
+                    screenButtonsGroup(audio: false)
+                    audioButton
+                }
+                .fixedSize()
+            }
+        } else {
+            screenButtonsGroup(audio: false)
+        }
+    }
+
+    private func screenButtonsGroup(audio: Bool) -> some View {
         HStack(spacing: 0) {
             if statusBadge { PlayerStatusBadge() }
-            toolbar
+            toolbar(audio: audio)
         }
         .chromeGroup()
     }
@@ -1499,7 +1540,7 @@ struct MobilePlayerView: View {
     ///
     /// Boxed, with its larger groups boxed inside: as one type, the row's buttons made a generic type deep enough that a
     /// Debug build on an iPhone ran out of its 1 MB main-thread stack building it, and playing anything crashed.
-    private var toolbar: AnyView {
+    private func toolbar(audio: Bool) -> AnyView {
         AnyView(HStack(spacing: 0) {
             // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay. Hiding the AirPlay button
             // (#3358) leaves that menu: it is how a video reaches those devices.
@@ -1560,8 +1601,26 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Picture in Picture"))
                 .accessibilityIdentifier("player.pip")
             }
+            if offersSkipButton {
+                Button { showsSkip = true } label: {
+                    Image(systemName: "arrow.right.to.line").font(.playerGlyph).frame(width: 24, height: 24)
+                }
+                .chromeButton()
+                .accessibilityLabel(L10n.text("Skip intro / outro"))
+                .accessibilityIdentifier("player.skipButton")
+            }
+            if audio { audioButton }
             settingsButton
         })
+    }
+
+    private var audioButton: some View {
+        Button { openPanel(.audio) } label: {
+            Image(systemName: "speaker.wave.2").font(.playerGlyph).frame(width: 24, height: 24)
+        }
+        .chromeButton()
+        .accessibilityLabel(L10n.text("Audio"))
+        .accessibilityIdentifier("player.audio")
     }
 
     /// Opens the player panel. Filled while Sharper Picture, Smooth Motion or SDR to HDR is on, as the gear was.
@@ -1592,6 +1651,15 @@ struct MobilePlayerView: View {
     }
 
     private var statusShown: Bool { showsStatus && !inline }
+    /// A settings action belongs next to the gear, rather than widening the crowded seek row.
+    private var offersSkipButton: Bool {
+        !inline && PlayerButtons.offersSkipSettings(enabled: showsSkipButton, canSkip: session.canSkip, isLive: session.isLive)
+    }
+
+    /// The direct route to the same Audio page as Settings, only while it actually has multiple tracks (#8974);
+    /// off unless turned on in Settings › Playback › Player Buttons.
+    private var offersAudioButton: Bool { showsAudioButton && !inline && playingOn == nil && PlayerAudioPicker.offered(session) }
+
     /// What the controls show (`PlayerControlsController`, UIKit).
     private var controlsState: PlayerControlsState {
         var state = PlayerControlsState()
@@ -1612,6 +1680,8 @@ struct MobilePlayerView: View {
         }
         if session.isLive && showsFavoriteButton { state.favorite = .init(on: store.isFavorite(channel), channel: channel.name) }
         if pip.supported && allowsPictureInPicture { state.pip = .init(active: pip.active, canStart: pip.canStart) }
+        state.skipSettings = offersSkipButton
+        state.audio = offersAudioButton
         // Filled while Sharper Picture, Smooth Motion or SDR to HDR is on.
         state.settingsFilled = pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR)
         state.transport = showsTransport
@@ -1665,6 +1735,8 @@ struct MobilePlayerView: View {
         actions.close = close
         actions.keep = keepChrome
         actions.settings = { openPanel() }
+        actions.skipSettings = { showsSkip = true }
+        actions.audio = { openPanel(.audio) }
         actions.pickFill = { pickVideoFill(videoFill.nextSize) }
         actions.pickAspect = pickPictureAspect
         actions.favorite = { store.toggleFavorite(channel) }
@@ -1673,7 +1745,7 @@ struct MobilePlayerView: View {
         actions.skip = { session.skip($0); sought() }
         actions.next = { store.step(back: false, from: channel, session: session)?.go() }
         actions.episodes = { showsEpisodes = true }
-        actions.channels = { showsChannels = true }
+        actions.channels = { withAnimation(.snappy(duration: 0.3)) { showsChannels = true } }
         actions.guide = { showsGuide = true }
         actions.backToLive = { if let live = store.liveChannel(for: channel) { store.playing = live } }
         actions.unmute = { session.player.isMuted = false }
@@ -1763,8 +1835,10 @@ struct MobilePlayerView: View {
     /// Docked beside the picture on an iPad and an iPhone held sideways; a sheet on an iPhone held upright and under a
     /// watch page's player, which are too narrow for the picture and the panel side by side.
     private var panelInSheet: Bool { inline || upright }
-    /// Docked and open: the controls hide behind it and take no taps.
-    private var panelDocked: Bool { showsPanel && !panelInSheet }
+    /// The panel or the channel list docked and open: the controls hide behind it and take no taps.
+    private var panelDocked: Bool { (showsPanel || showsChannels) && !panelInSheet }
+
+    private func closeChannels() { withAnimation(.snappy(duration: 0.3)) { showsChannels = false } }
 
     private func openPanel(_ page: PlayerPanelPage? = nil) {
         cancelPendingTap()
@@ -1887,7 +1961,7 @@ struct MobilePlayerView: View {
                             .buttonStyle(.plain)
                         }
                         if channels {
-                            PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels) {
+                            PlayerChannelsButton(channel: channel, session: session, isPresented: $showsChannels.animation(.snappy(duration: 0.3))) {
                                 HStack(spacing: 6) {
                                     Image(systemName: PlayerChannelsSheet.symbol)
                                     if !tight { Text(L10n.text("Channel List")) }
@@ -2605,6 +2679,39 @@ struct SlideScrubBar: View {
     }
 }
 
+/// The mini progress bar along the bottom edge while the controls are hidden (#8240, #7799): the seek bar's
+/// colours without its handle or time — what has played in white, what is buffered paler behind it. It
+/// follows the clock as the seek bar does, drawn each time the fill moves about half a point and not at
+/// all while paused, so a hidden-controls film costs no per-frame work.
+struct MiniProgressBar: View {
+    let clock: PlayerClock
+    let playing: Bool
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: SeekBar<EmptyView>.frameInterval(duration: clock.duration, width: width),
+                                paused: !playing)) { _ in
+            bar(playing ? clock.currentPosition : clock.position)
+        }
+    }
+
+    private func bar(_ position: Double) -> some View {
+        // From the width layout actually gives it, not the remembered one, as the seek bar's fill is (#6350).
+        GeometryReader { proxy in
+            let duration = clock.duration
+            let value = min(max(0, position), max(0, duration))
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.white.opacity(0.25))
+                BufferedTrack(ranges: clock.bufferedRanges, duration: duration).fill(.white.opacity(0.65))
+                Rectangle().fill(.white)
+                    .frame(width: duration > 0 ? proxy.size.width * value / duration : 0)
+            }
+        }
+        .frame(height: 3)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
 #endif
 
 #if os(iOS)
@@ -2692,6 +2799,7 @@ private struct PlayerTopBar: SwiftUI.Layout {
     var spacing: CGFloat = 12
     var rowSpacing: CGFloat = 10
     var minimumTitle: CGFloat = 160
+    var fitsButtons = false
 
     private enum Arrangement { case oneRow, titleBelow, buttonsAlone }
 
@@ -2702,8 +2810,9 @@ private struct PlayerTopBar: SwiftUI.Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
         guard subviews.count == 3 else { return .zero }
-        let back = subviews[0].sizeThatFits(.unspecified), buttons = subviews[2].sizeThatFits(.unspecified)
-        let width = proposal.width ?? back.width + subviews[1].sizeThatFits(.unspecified).width + buttons.width + 2 * spacing
+        let back = subviews[0].sizeThatFits(.unspecified)
+        let width = proposal.width ?? back.width + subviews[1].sizeThatFits(.unspecified).width + subviews[2].sizeThatFits(.unspecified).width + 2 * spacing
+        let buttons = subviews[2].sizeThatFits(fitsButtons ? ProposedViewSize(width: width, height: nil) : .unspecified)
         func title(_ room: CGFloat) -> CGSize { subviews[1].sizeThatFits(ProposedViewSize(width: room, height: nil)) }
         switch arrangement(width, back: back, buttons: buttons) {
         case .oneRow:
@@ -2718,7 +2827,8 @@ private struct PlayerTopBar: SwiftUI.Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
         guard subviews.count == 3 else { return }
-        let back = subviews[0].sizeThatFits(.unspecified), buttons = subviews[2].sizeThatFits(.unspecified)
+        let back = subviews[0].sizeThatFits(.unspecified)
+        let buttons = subviews[2].sizeThatFits(fitsButtons ? ProposedViewSize(width: bounds.width, height: nil) : .unspecified)
         /// Places a subview with its vertical centre at `middle`; the title gets `room` and truncates to it.
         func place(_ index: Int, x: CGFloat, middle: CGFloat, room: CGFloat? = nil) {
             let size = index == 2 ? buttons

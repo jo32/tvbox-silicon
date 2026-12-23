@@ -491,7 +491,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// `visibleFavorites`, of one kind.
     func visibleFavorites(_ kind: FavoriteKind) -> [FavoriteItem] { visibleFavorites.filter { $0.kind == kind } }
     /// Favorites for the home row. Music favorites live in the music section's Liked Songs (#5825).
-    var homeFavorites: [FavoriteItem] { visibleFavorites.filter { $0.kind != .music } }
+    /// Of the folder chosen for the row, when one is (#8396).
+    var homeFavorites: [FavoriteItem] { Favorites.home(visibleFavorites.filter { $0.kind != .music }, folder: favorites.homeFolder) }
+    /// That row's title: the folder's name while the row shows one.
+    var homeFavoritesTitle: String {
+        guard let folder = favorites.homeFolder, let first = homeFavorites.first, folder.keys.contains(first.key) else { return L10n.text("Favorites") }
+        return folder.name
+    }
 
     /// The kinds that have visible favorites, for the Favorites page's filter chips (#2783).
     var visibleKinds: [FavoriteKind] {
@@ -1999,15 +2005,18 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         DolbyVisionFEL.key: .bool,
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
+        CoverShapePreference.key: .string,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
         "discover.autoplayTrailers": .bool, "discover.autoSearchSources": .bool, "favorites.discoverMovies": .bool,
         // Playback
         "playback.qualityDefault": .string, "player.playbackSpeed": .double, "player.fineSpeedControl": .bool, "player.controlsStyle": .string,
-        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, "live.mergePlaylists": .bool,
+        "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool,
         "videoSDRToHDRStrength": .string, "player.networkSpeed": .bool, "player.infoHideAfter": .double,
         "player.bufferAhead": .int,
+        // Return to Video Page at End (#1827).
+        PlaybackEndReturn.key: .bool,
         "tmdbKeepSourceIntro": .bool, "subtitleSearchSeconds": .double, "watchPage.autoPlay": .bool, "watchPage.startsFullScreen": .bool,
         "watchPage.autoPlaySeries": .bool, "player.fullScreenOrientation": .string, "player.startsMuted": .bool,
         "downloads.portraitPlayback": .bool, "player.tags.look": .string, "player.tags.size": .string, PlaybackTagStyle.badgeBackgroundKey: .bool,
@@ -2016,7 +2025,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         LockPause.key: .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
-        "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool,
+        "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, PlayerButtons.audioKey: .bool, MiniProgress.key: .bool,
         // Danmaku
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
         "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,
@@ -2343,22 +2352,32 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
               let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) else { return nil }
         return CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
     }
-    func reportMissingFavoriteSource() {
-        error = L10n.text("This favorite's source is no longer in the current subscription. Restore that subscription to open it.")
+    /// A saved title whose source is gone (#8305, #6170): instead of dead-ending with an error, search the
+    /// current sources by the saved title and let the viewer pick one, as a watched title whose source is
+    /// gone already does (#3410). Not auto-opening the first match: it might be a different work of the same
+    /// name. The old error is only kept when there is nothing to search for, or no subscription to search.
+    func searchMissingFavoriteSource(_ title: String) {
+        if subscription != nil, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            searchVideos(title)
+        } else {
+            error = L10n.text("This favorite's source is no longer in the current subscription. Restore that subscription to open it.")
+        }
     }
 
     func play(_ episode: FavoriteEpisode) {
-        guard catalogClient(for: episode.video) != nil else { reportMissingFavoriteSource(); return }
+        guard catalogClient(for: episode.video) != nil else { searchMissingFavoriteSource(episode.video.videoName); return }
         let position = episode.resumePosition(in: playbackHistory.entries)
         resume(PlaybackHistoryEntry(context: episode.historyContext(), position: position, duration: 0, updatedAt: Date()))
     }
 
     func play(_ file: FavoriteCloudFile) {
+        // Folder favorites are navigation targets, never media or playback history.
+        guard file.isFolder != true else { return }
         guard let drive = CloudFiles.drive(key: file.driveKey) else {
             error = L10n.text("This file's drive is no longer in Cloud Files.")
             return
         }
-        let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
+        let cloud = file.cloudFile
         playFile(cloud, in: CloudFilesFolder(drive: drive, id: file.folderID, name: file.folderName, files: [cloud]))
         // A song plays in the music player (#7896), which says itself when the file is gone.
         guard !MusicCloudFiles.isSong(cloud, in: drive), let channel = playing else { return }

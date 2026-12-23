@@ -104,7 +104,7 @@ public enum VideoFill: String, CaseIterable, Codable, Sendable {
 
 /// The shape of the picture before it is sized to the screen.
 public enum PictureAspect: String, CaseIterable, Codable, Sendable {
-    case original, widescreen, standard
+    case original, widescreen, standard, fiveFour, sixteenTen, eighteenNine
     public static let key = "player.pictureAspect"
 
     public var ratio: CGFloat? {
@@ -112,6 +112,9 @@ public enum PictureAspect: String, CaseIterable, Codable, Sendable {
         case .original: nil
         case .widescreen: 16.0 / 9.0
         case .standard: 4.0 / 3.0
+        case .fiveFour: 5.0 / 4.0
+        case .sixteenTen: 16.0 / 10.0
+        case .eighteenNine: 18.0 / 9.0
         }
     }
 }
@@ -151,6 +154,12 @@ public enum PictureDoubleTap: String, CaseIterable, Sendable {
 /// The full-screen player's buttons that can be hidden (#3358), and a Save Frame button across from the lock
 /// (#2182), which is hidden until turned on: it puts the frame to Photos in one tap, as the options menu's Save
 /// Frame does.
+/// The thin progress line along the bottom of the picture while the controls are hidden (#8240, #7799, #8948), on
+/// iPhone and iPad. Off unless turned on.
+public enum MiniProgress {
+    public static let key = "player.miniProgress"
+}
+
 public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"
@@ -164,6 +173,15 @@ public enum PlayerButtons {
     /// The heart on a live channel's picture, which keeps the channel (#6587). Off unless turned on (12-18): Picture
     /// Size, Picture Aspect Ratio and this are pinned buttons now, which the player panel has as tiles anyway.
     public static let favoriteKey = "player.button.favorite"
+    /// A direct entry to setting intro/outro times for eligible videos (#8933, #8719). Off unless turned on, as
+    /// the other pinned buttons are: the options have it anyway.
+    public static let skipKey = "player.button.skip"
+    /// The Audio page in one tap while a video has several tracks (#8974). Off unless turned on, as the others are.
+    public static let audioKey = "player.button.audio"
+
+    public static func offersSkipSettings(enabled: Bool, canSkip: Bool, isLive: Bool) -> Bool {
+        enabled && canSkip && !isLive
+    }
 }
 
 /// Leaving the app with a video playing keeps its sound playing instead of starting Picture in Picture (#2968), as a

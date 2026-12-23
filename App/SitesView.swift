@@ -789,7 +789,22 @@ struct SitesView: View {
         return groups.first?.id ?? ""
     }
 
+    @ViewBuilder
     private func groupChips(_ groups: [SourceGroup]) -> some View {
+        #if os(tvOS)
+        sourceGroupStrip(groups)
+        #else
+        if pick != nil {
+            SourcePickerGrid(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: $0.sites.count) },
+                             selection: current(groups), select: { choose($0) })
+                .accessibilityIdentifier("sources.groups")
+        } else {
+            sourceGroupStrip(groups)
+        }
+        #endif
+    }
+
+    private func sourceGroupStrip(_ groups: [SourceGroup]) -> some View {
         let subscriptions = groups.filter { if case .subscription = $0.kind { true } else { false } }.map(\.id)
         return SourceStrip(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: pick == nil ? store.sourceCount(in: $0) : $0.sites.count) },
                            selection: current(groups), select: { choose($0) }, actions: pick != nil ? nil : { id in
@@ -2406,7 +2421,69 @@ private struct HiddenSourceRow: View {
 }
 #endif
 
+/// A source's page. Its name (a button beside it on the Mac) opens the source picker, and the source chosen there takes
+/// this page's place rather than a page on top of it (#7177). Apple TV goes back to its list: a cover over a pushed page
+/// can freeze tvOS 27 (#272).
 struct SiteView: View {
+    @Environment(Store.self) private var store
+    let site: Site
+    let origin: URL
+    let jarURL: URL?
+    var initialQuery: String = ""
+    /// A drive source's folder: the page lists it in place of the source's home.
+    var folder: Video? = nil
+    /// The source's home as another page already has it (Watch Now's recommendations): shown at once, then refreshed.
+    var preview: (videos: [Video], categories: [TVCore.Category], hasRecommendations: Bool)? = nil
+    /// The category to open on (a Watch Now category row's heading) instead of the source's home.
+    var category: TVCore.Category? = nil
+    @State private var switched: Site?
+    @State private var choosingSource = false
+
+    var body: some View {
+        #if os(tvOS)
+        original(switchAction: nil)
+        #else
+        Group {
+            if let switched, let config = store.subscription {
+                SiteContentView(site: switched, origin: config.origin, jarURL: config.spiderURL, switchAction: { choosingSource = true }).id(switched.id)
+            } else {
+                original(switchAction: opensSwitcher ? { choosingSource = true } : nil)
+            }
+        }
+        .sheet(isPresented: $choosingSource) { picker }
+        #endif
+    }
+
+    private func original(switchAction: (() -> Void)?) -> some View {
+        SiteContentView(site: site, origin: origin, jarURL: jarURL, initialQuery: initialQuery, folder: folder,
+                        preview: preview, category: category, switchAction: switchAction)
+    }
+
+    #if !os(tvOS)
+    /// A drive folder is a place inside its source, not the source.
+    private var opensSwitcher: Bool { folder == nil && store.subscription != nil }
+
+    @ViewBuilder private var picker: some View {
+        if let config = store.subscription {
+            NavigationStack {
+                SitesView(pick: { if $0.key != (switched ?? site).key { switched = $0 } },
+                          pickable: store.recommendationSites(config), picked: (switched ?? site).key,
+                          pickTitle: L10n.text("Switch Source"))
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(L10n.text("Cancel")) { choosingSource = false }
+                        }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 620, idealWidth: 760, minHeight: 520, idealHeight: 680)
+            #endif
+        }
+    }
+    #endif
+}
+
+private struct SiteContentView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     let site: Site
@@ -2419,10 +2496,13 @@ struct SiteView: View {
     var preview: (videos: [Video], categories: [TVCore.Category], hasRecommendations: Bool)? = nil
     /// The category to open on (a Watch Now category row's heading) instead of the source's home.
     var category: TVCore.Category? = nil
+    var switchAction: (() -> Void)? = nil
     private var canLoad: Bool { site.canBrowse(jarURL: jarURL) }
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
     @State private var covers = CoverShapes()
+    /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     #if !os(tvOS)
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
@@ -2524,16 +2604,14 @@ struct SiteView: View {
                             Text(site.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         #endif
+                        #if os(tvOS)
                         if !browser.categories.isEmpty {
-                            #if os(tvOS)
                             // Opening a source put the focus in the search field and opened the keyboard (#3170): the
                             // chips take the first focus instead, and the search field is one swipe up. tvOS has no
                             // isPresented form of searchable, so focus is the only lever.
-                            categoryBar.focused($contentFocused)
-                            #else
-                            categoryBar
-                            #endif
+                            categoryBar().focused($contentFocused)
                         } else if initialLoading && folder == nil { ChipSkeletonRow() }
+                        #endif
                         if browser.query.isEmpty, let current = browser.categories.first(where: { $0.id == browser.category }), !current.filters.isEmpty {
                             CategoryFilterBar(filters: current.filters, choices: browser.filters) { choices in
                                 startRequest { await browser.load(.list(category: current.id, query: "", page: 1, filters: choices), client: client) }
@@ -2622,6 +2700,12 @@ struct SiteView: View {
                 }
                 .scrolledDown(past: 120, into: $scrolled)
                 #if !os(tvOS)
+                // Keep source categories above the scrolling posters (#1710). The safe-area bar reserves its own
+                // space and does not wrap the long lazy grid in a lazy stack (which caused the blank page in #3747).
+                // The filters, source notices, and other content still scroll; only the category strip stays.
+                .topBar(hardEdge: true) {
+                    pinnedCategoryBar { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                }
                 // Pull the Bilibili source's page down for new recommendations (#7491), as the button by their heading
                 // does: the rows and the recommendations on its home, or the list a category or search shows.
                 // The pull's own task is cancelled once the page empties for the new answer (the scroll view's content
@@ -2689,6 +2773,26 @@ struct SiteView: View {
                 .environment(store)
             }
         }
+        #if os(iOS)
+        .toolbar {
+            if showsTopTitle, !isBilibiliSpace, let switchAction {
+                ToolbarItem(placement: .principal) {
+                    Button(action: switchAction) { sourceSwitchLabel }.buttonStyle(.plain)
+                }
+            }
+        }
+        #elseif os(macOS)
+        .toolbar {
+            // The window's title is the source's name already.
+            if let switchAction {
+                ToolbarItem {
+                    Button(action: switchAction) { Label(L10n.text("Switch Source"), systemImage: "arrow.left.arrow.right") }
+                        .help(L10n.text("Switch Source"))
+                        .accessibilityIdentifier("site.switchSource")
+                }
+            }
+        }
+        #endif
         .screenBackdrop()
         .onAppear {
             // Its subscription moves to the front of the Sources shelf.
@@ -2738,10 +2842,10 @@ struct SiteView: View {
         }
     }
     /// The shape of the shown list's covers (#3622): what the source gives the category, the answer or itself, else what
-    /// the first covers to load showed; posters when nothing tells.
+    /// the first covers to load showed; posters when nothing tells. Cover Shape › Landscape makes it wide (#4948).
     private var coverShape: Double {
         let category = browser.query.isEmpty ? browser.categories.first { $0.id == browser.category }?.coverRatio : nil
-        return category ?? browser.coverRatio ?? site.coverRatio ?? covers.sampled ?? CoverShape.poster
+        return coverShapeChoice.shape(category ?? browser.coverRatio ?? site.coverRatio ?? covers.sampled)
     }
     /// The shown list, for `covers`: this source's home, folder, category or search.
     private var coverKey: String {
@@ -2751,6 +2855,17 @@ struct SiteView: View {
         let key = coverKey, listed = browser.videos.count, covers = covers
         return PosterCard(video: video, shape: shape) { aspect in covers.add(aspect, id: video.id, listed: listed, key: key) }
     }
+    #if os(iOS)
+    private var sourceSwitchLabel: some View {
+        HStack(spacing: 4) {
+            Text(shownSite.name).font(.headline).lineLimit(1)
+            Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        }
+        .contentShape(.rect)
+        .accessibilityLabel(L10n.text("Switch Source") + ": " + shownSite.name)
+        .accessibilityIdentifier("site.switchSource")
+    }
+    #endif
     private var showsTopTitle: Bool {
         #if os(tvOS)
         false
@@ -2771,7 +2886,22 @@ struct SiteView: View {
     private var orderedCategories: [TVCore.Category] {
         allCategories.filter { !store.tabLayout.isHidden(scope: categoryPinScope, id: $0.id) }
     }
-    private var categoryBar: some View {
+    #if !os(tvOS)
+    @ViewBuilder private func pinnedCategoryBar(onSelect: @escaping () -> Void) -> some View {
+        if !browser.categories.isEmpty || (initialLoading && folder == nil) {
+            Group {
+                if browser.categories.isEmpty { ChipSkeletonRow() }
+                else { categoryBar(onSelect: onSelect) }
+            }
+            .padding(.horizontal, Layout.gutter)
+            .padding(.vertical, 8)
+            .frame(maxWidth: Layout.maxWidth)
+            .frame(maxWidth: .infinity)
+        }
+    }
+    #endif
+
+    private func categoryBar(onSelect: @escaping () -> Void = {}) -> some View {
         // Worked out once per drawing, not again for every chip and its menu.
         let scope = categoryPinScope
         let all = allCategories
@@ -2783,7 +2913,11 @@ struct SiteView: View {
             GlassGroup(spacing: 8) {
                 HStack(spacing: 8) {
                     if browser.hasRecommendations {
-                        Chip(title: L10n.text("Recommendations"), selected: browser.query.isEmpty && browser.category.isEmpty) { query = ""; startRequest { await home() } }
+                        Chip(title: L10n.text("Recommendations"), selected: browser.query.isEmpty && browser.category.isEmpty) {
+                            onSelect()
+                            query = ""
+                            startRequest { await home() }
+                        }
                     }
                     // The source's own "推荐" category beside the chip above would be a second chip with the same name
                     // (#2209). Without home videos there is no chip above, and the source's category stays: the page
@@ -2791,6 +2925,7 @@ struct SiteView: View {
                     ForEach(Array(orderedCategories.enumerated()), id: \.element.id) { index, item in
                         let pinned = store.pinnedTabs.contains(scope: scope, id: item.id)
                         Chip(title: ContentText.display(item.name), selected: browser.query.isEmpty && browser.category == item.id, symbol: pinned ? "pin.fill" : nil) {
+                            onSelect()
                             query = ""
                             let filters = CategoryFilter.initialChoices(item.filters)
                             startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
@@ -2804,6 +2939,7 @@ struct SiteView: View {
                             }
                             // Pinning selects the tab too: the strip scrolls its new front spot into view.
                             if !pinned {
+                                onSelect()
                                 query = ""
                                 let filters = CategoryFilter.initialChoices(item.filters)
                                 startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
@@ -2813,7 +2949,11 @@ struct SiteView: View {
                         }, hide: {
                             store.tabLayout.setHidden(scope: scope, id: item.id, true, current: allIDs)
                             // Hiding the open category leaves its list under no chip: go home instead.
-                            if browser.category == item.id { query = ""; startRequest { await home() } }
+                            if browser.category == item.id {
+                                onSelect()
+                                query = ""
+                                startRequest { await home() }
+                            }
                         })
                     }
                     if !hiddenCategories.isEmpty { hiddenCategoryMenu(hiddenCategories, scope: scope, current: allIDs) }
@@ -3691,6 +3831,8 @@ struct VideoDetailView: View {
     let client: CatalogClient
     /// Opened from Continue Watching: on an iPhone the page resumes it at once.
     var resume: PlaybackHistoryEntry? = nil
+    /// Show Details from history waits for a deliberate Play, regardless of the global auto-play settings.
+    var allowsAutomaticPlayback = true
     /// Discover's title page shows only the episodes, in its own rows (`embedded`).
     var embed: DetailEmbed? = nil
     /// Discover's title page: the details failed to load, so the page may try the next match (#2366).
@@ -3852,6 +3994,7 @@ struct VideoDetailView: View {
         // The scores' badges open the title's page on their sites (#8751); on Apple TV, without a browser, they stay inert.
         Group { if let embed { embedded(embed) } else { fullPage } }
             .environment(\.ratingLinkContext, ratingLinkContext)
+            .modifier(FavoriteTypeKeeper(item: videoFavorite(), category: currentVideo().category, details: tmdb.details))
     }
 
     private var fullPage: some View {
@@ -3910,7 +4053,7 @@ struct VideoDetailView: View {
             // tab, the episodes played since then count (#4691). Back on the page, though, it resumes only with Play
             // Automatically on; with it off the cover waits for Play (#8137).
             let continues = watchLayout && watchChannel == nil && store.resumingHistoryID == nil
-            if continues, let resume, PageAutoPlay.resumes(returning: resumed, autoPlays: autoPlays) {
+            if allowsAutomaticPlayback, continues, let resume, PageAutoPlay.resumes(returning: resumed, autoPlays: autoPlays) {
                 resumed = true
                 store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume)
             }
@@ -3919,7 +4062,7 @@ struct VideoDetailView: View {
             // Play Automatically, once the source has answered with something to play. Not for a page left while its
             // details were still coming (it would play behind the viewer's back), nor under a list the viewer opened
             // meanwhile (Change Source, Cache, a quality): the viewer is choosing, so the page waits for Play.
-            let startsByItself = !Task.isCancelled && !choosingOverPage
+            let startsByItself = allowsAutomaticPlayback && !Task.isCancelled && !choosingOverPage
                 && PageAutoPlay.starts(episodes: activeEpisodes.count, autoPlays: autoPlays, series: autoPlaysSeries)
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
@@ -5317,11 +5460,12 @@ struct VideoDetailView: View {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: playerHeight)
                     // Boxed: the details' deep type, copied by each of the page's modifiers below, made this getter 140 KB.
-                    ScrollView { AnyView(watchDetails.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)) }
+                    ScrollView { AnyView(watchDetails.padding(.horizontal, 16).padding(.top, WatchDetailsFade.height).padding(.bottom, 24)) }
                         .scrollIndicators(.never)
                         #if DEBUG
                         .modifier(QAScrollToFoot())
                         #endif
+                        .modifier(WatchDetailsFade())
                 }
             }
             watchPlayer
@@ -5380,6 +5524,26 @@ struct VideoDetailView: View {
             setFullScreen(landscape: FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape))
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
+    }
+
+    /// Let details scrolling up to the player disappear gradually (#5746), rather than cutting a row in half.
+    /// Fade the viewport, not its scrolling contents, into the page's actual backdrop (including custom themes).
+    /// The existing top padding keeps the first row clear when the page is at the top.
+    private struct WatchDetailsFade: ViewModifier {
+        static let height: CGFloat = 14
+        @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
+
+        func body(content: Content) -> some View {
+            content.mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [reducesTransparency ? .black : .clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.height)
+                    Rectangle().fill(Color.black)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
     }
 
     #if DEBUG
@@ -6994,7 +7158,7 @@ extension VideoDetailView {
 }
 #endif
 
-extension SiteView {
+extension SiteContentView {
     /// An UP主's space (`up_<mid>` and its other listings).
     var isBilibiliSpace: Bool { site.isBilibili && folder.flatMap { BilibiliAPI.creator(category: $0.id) } != nil }
 
@@ -7028,7 +7192,7 @@ extension SiteView {
 }
 
 #if os(tvOS)
-extension SiteView {
+extension SiteContentView {
     @ViewBuilder var bilibiliTVSpace: some View {
         if let folder, let mid = BilibiliAPI.creator(category: folder.id) {
             BilibiliTVSpacePage(mid: mid, name: folder.name, tabs: BilibiliSpaceHeader.tabs(mid),
@@ -7076,7 +7240,7 @@ extension SiteView {
     }
 }
 #else
-extension SiteView {
+extension SiteContentView {
     var bilibiliTVSpace: some View { EmptyView() }
 }
 #endif

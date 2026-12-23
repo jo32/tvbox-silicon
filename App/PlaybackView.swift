@@ -927,8 +927,25 @@ import CoreAudio
         #endif
     }
 
+    #if os(macOS)
+    /// Feedback for the desktop window's relative seeks, including skips sent by system transport commands.
+    /// Kept out of observable state: only the window's small HUD needs to redraw.
+    @ObservationIgnored var onRelativeSeek: ((Double, Double, Double) -> Void)?
+    #endif
+
     func skip(_ seconds: Double) {
-        if let mpv { return mpv.skip(by: seconds) }
+        if let mpv {
+            #if os(macOS)
+            let start = mpv.position
+            #endif
+            mpv.skip(by: seconds)
+            #if os(macOS)
+            if hasTimeline && !isBroadcast && mpv.position != start {
+                onRelativeSeek?(start, mpv.position, mpv.duration)
+            }
+            #endif
+            return
+        }
         if canSeekReplay {
             seekReplay(to: replayElapsed + seconds)
             return
@@ -940,6 +957,11 @@ import CoreAudio
         guard let range = ranges.first(where: { CMTimeRangeContainsTime($0, time: player.currentTime()) }) ?? ranges.last else { return }
         let target = min(max(current + seconds, range.start.seconds), range.end.seconds)
         guard target.isFinite else { return }
+        #if os(macOS)
+        if hasTimeline && !isBroadcast {
+            onRelativeSeek?(current, target, item.duration.seconds)
+        }
+        #endif
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
     }
 

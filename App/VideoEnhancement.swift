@@ -108,6 +108,36 @@ enum VideoEnhancement {
     }
 }
 
+#if !os(tvOS)
+/// Whether Low Power Mode is on, for the views that say what it pauses.
+@MainActor @Observable final class LowPowerMode {
+    static let shared = LowPowerMode()
+    private(set) var isOn = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    private init() {
+        // Posted on any thread.
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { _ in
+            Task { @MainActor in LowPowerMode.shared.isOn = ProcessInfo.processInfo.isLowPowerModeEnabled }
+        }
+    }
+}
+
+/// Under the picture switches while Low Power Mode pauses them (`VideoEnhancer.allowed`): a switch stayed on with nothing
+/// to say why the video wasn't smoother. Nothing while Low Power Mode or every switch is off.
+struct EnhancementPausedNote: View {
+    @AppStorage(VideoEnhancement.upscaleKey) private var upscales = false
+    @AppStorage(VideoEnhancement.smoothKey) private var smooths = false
+    @AppStorage(VideoEnhancement.hdrKey) private var converts = false
+
+    var body: some View {
+        if VideoEnhancement.offered, upscales || smooths || converts, LowPowerMode.shared.isOn {
+            Label(L10n.text("Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused."), systemImage: "battery.25percent")
+                .accessibilityIdentifier("enhancement.lowPower")
+        }
+    }
+}
+#endif
+
 struct VideoEnhancementOptions: Equatable, Sendable {
     var upscale = false
     /// Apple's scaler, or the model chains of Anime4K or Waifu2x, best first: a device that can't keep up with one

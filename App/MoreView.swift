@@ -374,6 +374,7 @@ struct MoreView: View {
         switch section {
         case .settings: !updates.available.isEmpty
         case .messages: !announcements.unread.isEmpty
+        case .festival: Festivals.shared.isNew
         default: false
         }
     }
@@ -512,15 +513,37 @@ struct TabBarEditorPage: View {
 
     var body: some View {
         if PhoneTabs.inUse(horizontal: horizontalSizeClass) {
-            TabBarEditor(tabs: PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections),
-                         slots: slots) { tabs in
+            // The Holidays tab is in the editor like any other while a holiday lasts, wherever Holiday Page puts it
+            // (in More when it is on Watch Now or off, so it can be dragged into the bar); where it is dropped sets
+            // Holiday Page. Left where it was in More, a Watch Now row or Off stays as it was.
+            var initial = Festivals.shared.placing(
+                PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
+            if Festivals.shared.current != nil, !initial.bar.contains(.festival), !initial.more.contains(.festival) {
+                initial.more.append(.festival)
+            }
+            let place = initial.bar.firstIndex(of: .festival)
+            return AnyView(TabBarEditor(tabs: initial, slots: slots) { tabs in
+                // Only a tab that was moved: other drags leave a new holiday's tab to go to More by itself.
+                let index = tabs.bar.firstIndex(of: .festival)
+                if index != place {
+                    if let index { Festivals.shared.placement = index == 0 ? .first : .last }
+                    else if tabs.more.contains(.festival) { Festivals.shared.placement = .more }
+                }
                 // A bar left shorter than this screen's places stays that short (#3488).
                 var tabs = tabs
                 tabs.trimmed = tabs.bar.count < slots
                 storedTabs = tabs.stored
-            }
+            })
         } else {
-            TabBarEditor(sidebar: PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections)) { storedTabs = $0.stored }
+            let sidebar = Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
+            return AnyView(TabBarEditor(
+                sidebar: sidebar
+            ) { tabs in
+                if let index = (tabs.bar + tabs.more).firstIndex(of: .festival), index != sidebar.firstIndex(of: .festival) {
+                    Festivals.shared.placement = index == 0 ? .first : .last
+                }
+                storedTabs = tabs.stored
+            })
         }
     }
 }
@@ -769,8 +792,8 @@ private struct TabIconPicker: View {
 private struct LiveTabBarPreview: View {
     let model: TabBarPreviewModel
     let slots: Int
-    /// With the Holidays tab while one is on, as the real bar has it: a full bar's last tab is then in More (#8957).
-    var body: some View { TabBarPreview(bar: Festivals.shared.placing(PhoneTabs(bar: model.bar, more: []), slots: slots).bar) }
+    /// The editor lists the Holidays tab while one is on, so its bar is the real one (#8957, #8816).
+    var body: some View { TabBarPreview(bar: model.bar) }
 }
 
 /// Real two-section `UICollectionView` list for editing the phone's tab bar and More sections.
