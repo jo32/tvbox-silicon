@@ -584,7 +584,12 @@ extension MangaRuntime {
             let tid = param ?? home.categories.first { $0.name == name }?.id ?? name
             var number = 1
             if case .page(let value) = cursor { number = value }
-            let extend = ComicPythonSource.extend(options: options, filterKeys: home.filterKeys)
+            // Only this category's filter keys, position for position with the options its
+            // page showed (`showWhen`): another category's keys never ride in `extend`. A
+            // param naming no known id falls back to the category the page was opened as.
+            let filterKeys = home.filterKeys[tid]
+                ?? home.categories.first { $0.name == name }.flatMap { home.filterKeys[$0.id] } ?? []
+            let extend = ComicPythonSource.extend(options: options, filterKeys: filterKeys)
             let filters = String(decoding: try JSONSerialization.data(withJSONObject: extend), as: UTF8.self)
             let value = try await pythonRequest(key, params: ["t": tid, "pg": String(number), "filters": filters])
             return ComicPythonSource.page(value, source: key, requested: number)
