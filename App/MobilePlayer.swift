@@ -1463,6 +1463,15 @@ struct MobilePlayerView: View {
         }
     }
 
+    /// Both old and new controls use the same current channel. A collection named for its first video shouldn't
+    /// keep that name at the start of the title marquee after the next, independently named video begins (#9012).
+    private var playerTitle: String {
+        guard let context = channel.historyContext else { return channel.name }
+        guard channel.url.scheme != DownloadLibrary.scheme, !CloudFiles.isFile(channel.url),
+              let catalog = store.catalog(for: channel), catalog.video.name == context.videoName else { return context.displayName }
+        return context.playerTitle(linesNamedAfterFirstEpisode: catalog.linesNamedAfterFirstEpisode)
+    }
+
     private var screenTopRow: some View {
         PlayerTopBar(fitsButtons: offersAudioButton) {
             // The way out takes a touch that only comes near it (#1149): 64 points around its 44-point circle.
@@ -1475,7 +1484,7 @@ struct MobilePlayerView: View {
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
-                PlayerTitle(name: channel.historyContext?.displayName ?? channel.name,
+                PlayerTitle(name: playerTitle,
                             shown: chromeVisible && !locked && !panelDocked)
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
@@ -1673,7 +1682,7 @@ struct MobilePlayerView: View {
         state.lockOnRight = LockButtonSide.side(lockSide) == .right
         state.scrubbing = scrubbingBar
         state.video = channel.id
-        state.title = channel.historyContext?.displayName ?? channel.name
+        state.title = playerTitle
         state.showsStatus = statusShown
         state.devices = !(tvBrowser.receivers.isEmpty && CastController.shared.devices.isEmpty)
         state.airPlay = showsAirPlayButton
