@@ -1035,6 +1035,8 @@ struct MusicSettingsView: View {
     @State private var editingLyricsServer = false
     @State private var showsSound = false
     @State private var showsOrder = false
+    @StoredSetting(MusicSongCache.automaticKey) private var cachesDuringPlayback = true
+    @StoredSetting(MusicSongCache.limitKey) private var songCacheMegabytes = MusicSongCache.defaultMegabytes
     #if os(tvOS)
     @StoredSetting(MusicPlayerSkin.key) private var skin = MusicPlayerSkin.standard
     @StoredSetting(MusicRemoteSkipsSongs.key) private var remoteSkipsSongs = false
@@ -1043,6 +1045,19 @@ struct MusicSettingsView: View {
     @StoredSetting(MusicRemoteControl.lyricModeKey) private var lyricMode = "full"
     @StoredSetting(MusicLyricsAutoHide.key) private var lyricsAutoHide = false
     #endif
+
+    private var automaticCache: Binding<Bool> {
+        Binding(get: { cachesDuringPlayback && songCacheMegabytes > 0 }, set: { enabled in
+            guard songCacheMegabytes > 0 else { return }
+            cachesDuringPlayback = enabled
+        })
+    }
+
+    private var automaticCacheNote: String {
+        songCacheMegabytes > 0
+            ? L10n.text("Keep songs played for a while over Wi-Fi, within the Song Cache size limit. Turning this off stops new automatic caching; copies already kept or being fetched are not cleared.")
+            : L10n.text("Set a Song Cache Size in Settings > Local Cache before enabling automatic caching.")
+    }
 
     private static var qualityNote: String {
         L10n.text("Lossless first plays the best lossy stream, marked as such, when no channel has lossless audio. Lossless only stops instead.")
@@ -1081,6 +1096,11 @@ struct MusicSettingsView: View {
                     TVSettingsRowLabel(title: L10n.text("Sound"), value: MusicSoundController.shared.summary, chevron: true)
                 }
                 .glassRow()
+            }
+            TVSettingsSection(footer: automaticCacheNote) {
+                TVSettingsToggle(title: L10n.text("Cache While Playing"), isOn: automaticCache)
+                    .disabled(songCacheMegabytes <= 0)
+                    .accessibilityIdentifier("music.settings.cacheWhilePlaying")
             }
             // How Now Playing looks; also in the player's transport bar.
             TVSettingsSection(footer: AccountStore.shared.isPro ? nil : MusicSkinAccess.shared.note) {
@@ -1163,6 +1183,13 @@ struct MusicSettingsView: View {
                     #else
                     Button { showsSound = true } label: { soundRow.contentShape(Rectangle()) }.buttonStyle(.plain)
                     #endif
+                }
+                Section {
+                    Toggle(L10n.text("Cache While Playing"), isOn: automaticCache).settingsSwitch()
+                        .disabled(songCacheMegabytes <= 0)
+                        .accessibilityIdentifier("music.settings.cacheWhilePlaying")
+                } footer: {
+                    Text(automaticCacheNote)
                 }
                 MusicPlayerStyleSection()
                 // The order music sources are asked in (owner 12-16), also from the Audio Source sheet.

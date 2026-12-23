@@ -12,6 +12,8 @@ import Foundation
     public static let shared = MusicSongCache()
     /// The most the songs may take, in megabytes; 0 keeps none.
     public static let limitKey = "musicSongCacheMegabytes"
+    /// Whether playback may start a new automatic cache fill. The existing cache and size are independent.
+    public static let automaticKey = "musicSongCacheAutomatic"
     public static let defaultMegabytes = 1024
     /// The sizes Settings offers.
     public static let choices = [0, 512, 1024, 2048, 5120]
@@ -77,6 +79,11 @@ import Foundation
         }
     }
 
+    /// Defaults to the original automatic-fill behavior. Turning it off leaves previously kept songs intact.
+    public var cachesDuringPlayback: Bool {
+        defaults.object(forKey: Self.automaticKey) as? Bool ?? true
+    }
+
     /// Bytes the kept songs take.
     public var size: Int64 { entries.values.reduce(0) { $0 + $1.size } }
     public var count: Int { entries.count }
@@ -108,6 +115,7 @@ import Foundation
     /// Fetches the song `selection` plays into the cache, unless it is there already, kept for offline, or not a song
     /// this cache keeps. Fails quietly: the song just isn't kept.
     public func keep(_ selection: MusicPlaybackSelection) {
+        guard cachesDuringPlayback else { return }
         let track = selection.track, id = track.id
         // The channels had nothing better again: the copy already here stands in for lossless from now.
         let bestLossy = selection.degraded && !selection.stream.url.isFileURL ? Date() : nil

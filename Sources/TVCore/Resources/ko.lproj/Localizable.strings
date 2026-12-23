@@ -4918,3 +4918,7 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";
 "Source Type" = "소스 유형";
 "CatPaw" = "CatPaw";
+
+"Cache While Playing" = "재생 중 캐시";
+"Keep songs played for a while over Wi-Fi, within the Song Cache size limit. Turning this off stops new automatic caching; copies already kept or being fetched are not cleared." = "잠시 재생한 곡을 Wi-Fi로만 노래 캐시 크기 한도 내에 저장합니다. 끄면 새 곡을 자동으로 캐시하지 않으며, 이미 저장했거나 저장 중인 곡은 삭제하지 않습니다.";
+"Set a Song Cache Size in Settings > Local Cache before enabling automatic caching." = "자동 캐시를 활성화하기 전에 설정 > 로컬 캐시에서 노래 캐시 크기를 설정하세요.";

@@ -4916,3 +4916,7 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "开启「播完返回视频详情页」后，最后一集或电影播完时，播放器会关闭，回到你打开它的页面，和 Apple TV 一样。需要在播放器里开启「自动播放下一集」；关闭时播放器停在原处。";
 "Source Type" = "来源类型";
 "CatPaw" = "猫源";
+
+"Cache While Playing" = "边播放边缓存";
+"Keep songs played for a while over Wi-Fi, within the Song Cache size limit. Turning this off stops new automatic caching; copies already kept or being fetched are not cleared." = "仅通过 Wi-Fi 缓存播放了一段时间的歌曲，遵循歌曲缓存大小上限。关闭后不再自动缓存新的歌曲；已缓存或正在缓存的歌曲不会被清除。";
+"Set a Song Cache Size in Settings > Local Cache before enabling automatic caching." = "请先在设置 > 本地缓存中设置歌曲缓存大小，再启用自动缓存。";

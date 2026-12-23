@@ -1911,7 +1911,8 @@ typealias MusicTrack = TVCore.MusicTrack
 
     /// A song that played on for a while goes to the song cache (#7151), once per play.
     private func keepIfDue() {
-        guard !cacheAsked, phase == .playing, position >= MusicSongCache.playedSeconds, let selection else { return }
+        guard !cacheAsked, phase == .playing, position >= MusicSongCache.playedSeconds,
+              MusicSongCache.shared.cachesDuringPlayback, let selection else { return }
         cacheAsked = true
         MusicSongCache.shared.keep(selection)
     }

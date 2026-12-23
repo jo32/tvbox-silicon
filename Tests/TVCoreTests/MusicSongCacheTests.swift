@@ -50,6 +50,28 @@ private final class SongStub: URLProtocol, @unchecked Sendable {
         #expect(reopened.has(played.track, preference: .high))
     }
 
+    @Test func turningOffAutomaticCachingPreservesTheCacheAndStopsNewFills() async throws {
+        let (cache, root, defaults) = makeCache()
+        defer { try? FileManager.default.removeItem(at: root) }
+        #expect(cache.cachesDuringPlayback)
+        let first = selection("first", bytes: 4096)
+        let second = selection("second", bytes: 4096)
+        cache.keep(first)
+        await cache.fetching?.value
+        defaults.set(false, forKey: MusicSongCache.automaticKey)
+        #expect(!cache.cachesDuringPlayback)
+        #expect(cache.megabytes == MusicSongCache.defaultMegabytes)
+        cache.keep(second)
+        #expect(cache.fetching == nil)
+        #expect(cache.has(first.track, preference: .high))
+        #expect(!cache.has(second.track, preference: .high))
+        defaults.set(true, forKey: MusicSongCache.automaticKey)
+        cache.keep(second)
+        await cache.fetching?.value
+        #expect(cache.has(first.track, preference: .high))
+        #expect(cache.has(second.track, preference: .high))
+    }
+
     @Test func aLossyCopyStandsInForLosslessOnlyWhenNothingElsePlays() async throws {
         let (cache, root, _) = makeCache()
         defer { try? FileManager.default.removeItem(at: root) }
