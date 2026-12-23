@@ -447,7 +447,7 @@ public enum BackupSources {
                 return
             }
         }
-        restoreDanmakuServerNames(document.danmakuServerNames, mode: mode)
+        restoreDanmakuServerNames(document.danmakuServerNames, servers: backup, mode: mode)
     }
 
     /// The names of the servers going into a backup (#5546): only for those listed, so a server left out for its token
@@ -457,14 +457,31 @@ public enum BackupSources {
         return DanmakuService.names(defaults: defaults).filter { listed.contains($0.key) }
     }
 
-    /// Names from a backup for the servers now listed here (#5546). Merge keeps a name given on this device; Replace
-    /// takes the backup's. A server the backup names but doesn't list here gets nothing, and a name the backup lacks
-    /// (an older backup, or a server it left out) is kept.
-    static func restoreDanmakuServerNames(_ backup: [String: String], mode: BackupMode, defaults: UserDefaults = .standard) {
+    /// Names from a backup for the servers it lists (#5546). Only those servers are touched: a server this device has
+    /// that the backup doesn't list, such as one whose path holds a token, keeps its name. Merge keeps a name given on
+    /// this device and fills an unnamed one from the backup; Replace takes the backup's names, and clears the name of a
+    /// listed server the backup has no name for, since that backup was made with it cleared. A backup from before
+    /// servers could be named has none at all (`nil`), and leaves this device's names as they are, even on Replace.
+    static func restoreDanmakuServerNames(_ backup: [String: String]?, servers: [String], mode: BackupMode,
+                                          defaults: UserDefaults = .standard) {
+        guard let backup else { return }
+        var given: [String: String] = [:]
+        for (address, name) in backup {
+            guard let key = DanmakuService.canonical(address) else { continue }
+            given[key] = name
+        }
+        // Only the non-private servers the backup lists: a private server's token never goes into a backup, so
+        // neither its name nor any other server the backup doesn't list is touched here.
+        let included = Set(servers.compactMap(DanmakuService.canonical).filter { !DanmakuService.carriesToken($0) })
         let here = DanmakuService.names(defaults: defaults)
-        for (address, given) in backup.sorted(by: { $0.key < $1.key }) {
-            guard let key = DanmakuService.canonical(address), mode == .replace || here[key] == nil else { continue }
-            DanmakuService.rename(key, to: given, defaults: defaults)
+        for key in included.sorted() {
+            switch mode {
+            case .merge:
+                guard here[key] == nil, let name = given[key] else { continue }
+                DanmakuService.rename(key, to: name, defaults: defaults)
+            case .replace:
+                DanmakuService.rename(key, to: given[key] ?? "", defaults: defaults)
+            }
         }
     }
 
