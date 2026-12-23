@@ -710,6 +710,7 @@ enum KubaiSymbols {
         "list.bullet.rectangle.fill": "k-scroll-blue",
         "lock": "k-lock-gray",
         "lock.fill": "k-lock-blue",
+        "lock.iphone": "k-lock-orange",
         "lock.open": "k-lock-open-green",
         "lock.rotation": "k-lock-orange",
         "macwindow": "k-app-window-blue",
@@ -2088,6 +2089,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case playback
     case playURL
     case editTabBar
+    /// Hide or Show Sections, on the Appearance page (#8740).
+    case hiddenSections
     case launchPage
     case backStaysInApp
     case tabBarLabels
@@ -2173,7 +2176,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -2199,7 +2202,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2569,8 +2572,8 @@ private extension FormSettingsView {
             keywords: ["skip", "interval", "sec", "跳过", "秒"])
         add(.playbackRow("doubleTap"), title: L10n.text("Double-Tap"), section: secPlayback,
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
-        add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
-            keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("brightness"), title: L10n.text("Slide Up or Down"), section: secPlayback,
+            keywords: ["brightness", "volume", "swipe", "episode", "next", "亮度", "音量", "上滑", "下滑", "滑动", "下一集", "短剧"])
         add(.playbackRow("startMuted"), title: L10n.text("Start Muted"), section: secPlayback,
             keywords: ["mute", "muted", "silent", "sound", "volume", "静音", "无声", "声音", "音量"])
         add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
@@ -2600,6 +2603,8 @@ private extension FormSettingsView {
             keywords: ["pip", "picture", "画中画", "小窗"])
         add(.playbackRow("backgroundSound"), title: L10n.text("Play Sound in Background"), section: secPlayback,
             keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
+        add(.playbackRow("pauseOnLock"), title: L10n.text("Pause When Locked"), section: secPlayback,
+            keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
             keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
@@ -2659,6 +2664,8 @@ private extension FormSettingsView {
             keywords: ["url", "stream", "link", "播放链接", "串流"])
         add(.editTabBar, title: L10n.text("Edit Tab Bar"), section: secGeneral, subtitle: L10n.text("Choose your tabs and their order."),
             keywords: ["tab", "tabs", "order", "标签栏", "底部", "菜单"])
+        add(.hiddenSections, title: L10n.text("Hide or Show Sections"), section: secGeneral,
+            keywords: ["hide", "show", "sections", "music", "manga", "novels", "隐藏", "显示", "栏目", "小说", "音乐", "漫画"])
         add(.launchPage, title: L10n.text("Launch Page"), section: secGeneral,
             keywords: ["launch", "start", "open on", "home", "tab", "启动", "打开", "首页", "默认页"])
         add(.tabBarLabels, title: L10n.text("Tab Bar Labels"), section: secGeneral,
@@ -2883,10 +2890,15 @@ struct PlaybackSettingsView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
+    @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
+    #if os(iOS)
+    @StoredSetting(NewPlayerControls.key) private var newPlayerControls = false
+    #endif
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
+    @StoredSetting(LockPause.key) private var pausesOnLock = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
@@ -2988,6 +3000,7 @@ struct PlaybackSettingsView: View {
             // fragments, and a long title pushed the switch's row to two lines.
             SettingsGroup(title: L10n.text("Gestures"), footer: L10n.text("Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go.")
                           + " " + L10n.text("Slide up or down on the left of the video to change the brightness, or on the right to change the volume.")
+                          + " " + L10n.text("With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume.")
                           + " " + L10n.text("With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses.")
                           + " " + L10n.text("On live TV there is nothing to skip, so a double tap set to Seek does nothing.")
                           + (UIDevice.current.userInterfaceIdiom == .phone ? " " + L10n.text("Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.") : "")
@@ -3021,10 +3034,15 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.doubleTap")
                 .settingsAnchor(.playbackRow("doubleTap"))
-                Toggle(isOn: $slidesLevels) {
-                    FormLabel(symbol: "sun.max.fill", tint: .yellow, title: L10n.text("Brightness and Volume"))
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                    Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
+                    Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Off")).tag(PictureSlide.off)
+                } label: {
+                    FormLabel(symbol: "arrow.up.and.down", tint: .orange, title: L10n.text("Slide Up or Down"))
                 }
-                .settingsSwitch()
+                .accessibilityIdentifier("settings.slide")
                 .settingsAnchor(.playbackRow("brightness"))
                 // Off, sliding across the video or dragging the seek bar shows only the bar and the time (#4280).
                 Toggle(isOn: $scrubThumbnails) {
@@ -3166,6 +3184,16 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.backgroundSound")
                 .settingsAnchor(.playbackRow("backgroundSound"))
+                #if os(iOS)
+                // Locking pauses even when the sound or the window would carry on (#8520). Off unless turned on.
+                Toggle(isOn: $pausesOnLock) {
+                    FormLabel(symbol: "lock.iphone", tint: .orange, title: L10n.text("Pause When Locked"),
+                              subtitle: LockPause.note)
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.pauseOnLock")
+                .settingsAnchor(.playbackRow("pauseOnLock"))
+                #endif
                 Toggle(isOn: $keepsControlsVisible) {
                     FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
                 }
@@ -3211,6 +3239,17 @@ struct PlaybackSettingsView: View {
                     .accessibilityIdentifier("settings.loadingAnimation")
                     .settingsAnchor(.playbackRow("loadingAnimation"))
             }
+            #if os(iOS)
+            // The player's controls drawn in UIKit, off unless turned on: people try them before they replace the others.
+            SettingsGroup(footer: L10n.text("Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback.")) {
+                Toggle(isOn: $newPlayerControls) {
+                    FormLabel(symbol: "play.rectangle.fill", tint: .indigo, title: L10n.text("New Player Controls (Beta)"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.newPlayerControls")
+                .settingsAnchor(.playbackRow("newPlayerControls"))
+            }
+            #endif
             SettingsGroup(title: L10n.text("Player Buttons"), footer: L10n.text("Picture Size and Save Frame are in the player's Settings menu too.")) {
                 Toggle(isOn: $showsAirPlayButton) {
                     FormLabel(symbol: "airplayvideo", tint: .blue, title: L10n.text("AirPlay"))
@@ -3512,6 +3551,10 @@ struct AppearanceSettingsView: View {
             }
             SettingsGroup {
                 EditTabBarRow().settingsAnchor(.editTabBar)
+                SettingsLinkRow(symbol: "eye.slash.fill", tint: .indigo, title: L10n.text("Hide or Show Sections"),
+                                subtitle: L10n.text("Switch sections off to keep them out of the tab bar and More.")) { SectionVisibilitySettingsView() }
+                    .accessibilityIdentifier("settings.hiddenSections")
+                    .settingsAnchor(.hiddenSections)
                 Toggle(isOn: $showsTabLabels) {
                     FormLabel(symbol: "dock.rectangle", tint: .mint, title: L10n.text("Tab Bar Labels"))
                 }
@@ -3524,6 +3567,37 @@ struct AppearanceSettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.collapseTabBar")
                     .settingsAnchor(.collapseTabBar)
+                }
+            }
+        }
+    }
+}
+#endif
+
+
+#if os(iOS)
+/// Settings › Appearance & Tab Bar › Hide or Show Sections (#8740): each section with a switch, in the tab bar's
+/// order, as Apple TV's Settings › Sidebar has them. One switched off leaves the tab bar and More at once; the tab
+/// order keeps its place, so switching it back on returns it where it was. Sections the app itself hides (Manga with
+/// no comic sources, say) aren't listed: a switch here couldn't show them. Settings has no switch — without it this
+/// page is unreachable. Incognito can go: while it is on, its toolbar indicator still turns it off.
+struct SectionVisibilitySettingsView: View {
+    @Environment(Store.self) private var store
+    @AppStorage(PhoneTabs.storageKey) private var storedTabs = ""
+    var body: some View {
+        let tabs = PhoneTabs(stored: storedTabs)
+        let listed = (tabs.bar + tabs.more).filter { $0 != .settings && !store.automaticHiddenSections.contains($0) }
+        SettingsPage(title: L10n.text("Hide or Show Sections"), symbol: "eye.slash.fill", glassCards: true) {
+            SettingsGroup(footer: L10n.text("Choose the sections the tab bar and More show. Settings always stays.")) {
+                ForEach(listed) { section in
+                    Toggle(isOn: Binding(get: { !store.userHiddenSections.contains(section) },
+                                         set: { on in
+                                             if on { store.userHiddenSections.remove(section) } else { store.userHiddenSections.insert(section) }
+                                         })) {
+                        FormLabel(symbol: section.icon, tint: section.glyphTint, title: section.title)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
             }
         }

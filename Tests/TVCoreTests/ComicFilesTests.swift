@@ -394,4 +394,18 @@ struct ComicFilesTests {
             #expect(!FileManager.default.fileExists(atPath: folder.path))
         }
     }
+
+    @Test func aKeptCoverIsFoundAgainUntilTheFileChanges() {
+        let location = Self.location("kept-cover-" + UUID().uuidString + ".cbz")
+        let comic = MangaComic(id: ComicFiles.token(location), sourceKey: ComicFiles.sourceKey, title: "Kept")
+        let modified = Date(timeIntervalSince1970: 1_700_000_000)
+        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: modified) == nil)
+        ComicFiles.keepCover("first-page", of: comic, size: 123, modified: modified)
+        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: modified) == "first-page")
+        // A file replaced under the same id, by size or by date, is not covered by the old page.
+        #expect(ComicFiles.keptCover(of: comic, size: 456, modified: modified) == nil)
+        #expect(ComicFiles.keptCover(of: comic, size: 123, modified: modified.addingTimeInterval(60)) == nil)
+        // A drive that reports neither still finds it.
+        #expect(ComicFiles.keptCover(of: comic, size: 0, modified: nil) == "first-page")
+    }
 }

@@ -222,7 +222,7 @@ struct PlayOnButton: View {
             #else
             Group {
                 if sending != nil { ProgressView().tint(.white) }
-                else { Image(systemName: "airplay.video").font(.airPlayGlyph) }
+                else { Image(systemName: "airplayvideo").font(.airPlayGlyph) }
             }
             .frame(width: 22, height: 22)
             #endif

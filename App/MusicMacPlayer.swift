@@ -9,7 +9,6 @@ import TVCore
 struct MusicMacBar: View {
     @Environment(Store.self) private var store
     @Environment(\.openWindow) private var openWindow
-    @State private var showsVolume = false
     @State private var showsChannels = false
     @State private var showsLyricsPicker = false
     @State private var showsSongInfo = false
@@ -44,8 +43,7 @@ struct MusicMacBar: View {
                 MusicMacButton(symbol: "quote.bubble", label: "Lyrics", size: 13) { open(.lyrics) }
                 MusicMacButton(symbol: "list.bullet", label: "Up Next", size: 13) { open(.queue) }
                 MusicMacRoutePicker(player: music.player).frame(width: 30, height: 30).help(L10n.text("AirPlay"))
-                MusicMacButton(symbol: MusicMacVolume.symbol(music.volume), label: "Volume", size: 13) { showsVolume.toggle() }
-                    .popover(isPresented: $showsVolume, arrowEdge: .top) { MusicMacVolume().frame(width: 200).padding(14) }
+                MusicMacVolumeButton()
                 MusicMacButton(symbol: "pip.enter", label: "Mini Player", size: 13) { openWindow(id: MusicMacMiniPlayer.windowID) }
             }
         }
@@ -148,8 +146,9 @@ private struct MusicBarInset: ViewModifier {
 /// replacing the window's toolbar made SwiftUI throw; hiding its items one by one lasted only
 /// until SwiftUI next refreshed them. So the toolbar's own view is hidden instead: the toolbar
 /// still holds its height, and the window's buttons keep the room they have on the pages.
-/// Before macOS 26 the title bar also draws the toolbar's background over the player, a light
-/// strip across the top, so it is made transparent while covered.
+/// The title bar also draws the toolbar's background over the player, a light strip across
+/// the top in full screen (reported on macOS 26, #8561), so while covered it is made
+/// transparent with no separator line, as the video playback window already does.
 struct NowPlayingWindowChrome: NSViewRepresentable {
     let active: Bool
     let store: Store
@@ -167,6 +166,7 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
         private var accessories: [NSTitlebarAccessoryViewController] = []
         private weak var toolbarView: NSView?
         private var titlebarWasTransparent = false
+        private var titlebarSeparatorStyleWas: NSTitlebarSeparatorStyle = .automatic
         /// Watches the hidden toolbar: SwiftUI showed it again when it next refreshed the items (a search field
         /// taking focus, a page's toolbar changing), and the pages' toolbar came back over the player (#8078).
         private var toolbarWatch: NSKeyValueObservation?
@@ -177,10 +177,10 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
             // Every update, not only the first: the toolbar's view can be a new one by now.
             hideToolbar(of: window)
             guard accessories.isEmpty else { return }
-            if #unavailable(macOS 26) {
-                titlebarWasTransparent = window.titlebarAppearsTransparent
-                window.titlebarAppearsTransparent = true
-            }
+            titlebarWasTransparent = window.titlebarAppearsTransparent
+            titlebarSeparatorStyleWas = window.titlebarSeparatorStyle
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
             window.titleVisibility = .hidden
             let host = NSHostingView(rootView: MusicMacWindowControls().environment(store))
             host.frame.size = host.fittingSize
@@ -198,7 +198,8 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
             accessories = []
             toolbarWatch = nil
             toolbarView?.isHidden = false
-            if #unavailable(macOS 26) { window.titlebarAppearsTransparent = titlebarWasTransparent }
+            window.titlebarAppearsTransparent = titlebarWasTransparent
+            window.titlebarSeparatorStyle = titlebarSeparatorStyleWas
             window.titleVisibility = .visible
         }
 
@@ -254,8 +255,9 @@ private struct MusicMacWindowControls: View {
             MusicMacRoutePicker(player: store.music.player, color: scheme == .dark ? .white : .black)
                 .id(scheme)
                 .frame(width: 20, height: 20).help(L10n.text("AirPlay"))
-            // Glass and Studio have their own volume in the player.
-            if skin == .standard || skin == .turntable { MusicMacVolume().frame(width: 140) }
+            // Glass and Studio have their own volume in the player; the standard and turntable skins show the
+            // same speaker button that opens a slider as the bar at the foot does (#7699).
+            if skin == .standard || skin == .turntable { MusicMacVolumeButton() }
             Divider().frame(height: 16)
             Button { store.music.presentsPlayer = false } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 22, height: 22).contentShape(.rect)
@@ -446,6 +448,21 @@ struct MusicMacMenu: View {
         // The same menu is in the bar and in Now Playing: either way the page opens on the section's stack.
         .environment(\.openRoute, .underNowPlaying(store))
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
+    }
+}
+
+/// A speaker button that shows the volume slider over it only while asked for (#7699): the player bar at the
+/// window's foot and Now Playing's top-right controls both use it, so a volume bar no longer sits permanently on
+/// screen in the standard and turntable skins.
+struct MusicMacVolumeButton: View {
+    @Environment(Store.self) private var store
+    var size: CGFloat = 13
+    @State private var showsVolume = false
+
+    var body: some View {
+        MusicMacButton(symbol: MusicMacVolume.symbol(store.music.volume), label: "Volume", size: size) { showsVolume.toggle() }
+            .popover(isPresented: $showsVolume, arrowEdge: .top) { MusicMacVolume().frame(width: 200).padding(14) }
+            .accessibilityValue("\(Int((store.music.volume * 100).rounded()))%")
     }
 }
 

@@ -17,6 +17,9 @@ struct MusicNowPlayingLyrics: View {
     var showsTranslation = true
     /// Room over the first line, beside its own margin: the title floating over full-height lyrics.
     var topRoom: CGFloat = 0
+    /// False while the controls are faded out (#8165): the first tap anywhere only brings them back,
+    /// so it must not also play from the line under the finger and interrupt the song.
+    var tapSeeks = true
     #if os(macOS)
     // A window's worth of room: larger lines.
     private var size: CGFloat { CGFloat(32 * fontScale) }
@@ -34,7 +37,7 @@ struct MusicNowPlayingLyrics: View {
             if #available(iOS 18, macOS 15, *), lyrics.synced, !reduceMotion, !Self.qaPlain {
                 MusicSpringLyrics(lyrics: lyrics, music: music, size: size, translationSize: translationSize,
                                   spacing: spacing * max(1, fontScale) * MusicLyricsLook.shared.lineSpacing,
-                                  showsTranslation: showsTranslation, blurStrength: blurStrength, topRoom: topRoom)
+                                  showsTranslation: showsTranslation, blurStrength: blurStrength, topRoom: topRoom, tapSeeks: tapSeeks)
             } else {
                 plain(lyrics, music)
             }
@@ -74,7 +77,7 @@ struct MusicNowPlayingLyrics: View {
                     // Reduce Motion: no scaling, the lines crossfade as they light up.
                     .animation(reduceMotion ? .easeInOut(duration: 0.3) : (wordTimed ? .spring(response: 0.55, dampingFraction: 0.86) : .easeOut(duration: 0.3)), value: faded)
                     .contentShape(.rect)
-                    .onTapGesture { if lyrics.synced { music.seek(toLyric: line) } }
+                    .onTapGesture { if tapSeeks, lyrics.synced { music.seek(toLyric: line) } }
                     .id(index)
                 }
                 Text(L10n.text("Lyrics from %@", lyrics.sourceName ?? lyrics.platform.name)).font(.caption).foregroundStyle(.secondary).padding(.top, 8)
@@ -126,6 +129,7 @@ struct MusicSpringLyrics: View {
     let showsTranslation: Bool
     let blurStrength: Double
     var topRoom: CGFloat = 0
+    var tapSeeks = true
 
     @State private var position = ScrollPosition(idType: Int.self)
     @State private var panelHeight: CGFloat = 0
@@ -157,7 +161,8 @@ struct MusicSpringLyrics: View {
                                         showsTranslation: showsTranslation, lit: lit, sung: !lit && index < (current ?? -1),
                                         blur: CGFloat(MusicLyricsAppearance.springBlurRadius(strength: blurStrength, distance: distance,
                                                                                              size: Double(size), browsing: browsing, current: lit)),
-                                        blurs: blurStrength > 0, motion: wave.motion(for: index), music: music)
+                                        blurs: blurStrength > 0, motion: wave.motion(for: index), music: music,
+                                        tapSeeks: tapSeeks)
                         .equatable()
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { layout.rows[index] = $0 }
                         .id(index)
@@ -278,6 +283,7 @@ private struct MusicSpringLyricRow: View, Equatable {
     let blurs: Bool
     let motion: MusicLyricsWave.Motion?
     let music: MusicPlaybackSession
+    var tapSeeks = true
     /// Whether the lazy list has shown this row yet: a row laid out mid-move starts its part in it as it appears.
     @State private var appeared = false
 
@@ -289,7 +295,7 @@ private struct MusicSpringLyricRow: View, Equatable {
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.index == b.index && a.lit == b.lit && a.sung == b.sung && a.blur == b.blur && a.blurs == b.blurs && a.motion == b.motion && a.size == b.size
             && a.translationSize == b.translationSize && a.alignment == b.alignment && a.showsTranslation == b.showsTranslation
-            && a.music === b.music && a.line == b.line
+            && a.music === b.music && a.line == b.line && a.tapSeeks == b.tapSeeks
     }
 
     var body: some View {
@@ -306,7 +312,7 @@ private struct MusicSpringLyricRow: View, Equatable {
             }
             .onAppear { appeared = true }
             .contentShape(.rect)
-            .onTapGesture { music.seek(toLyric: line) }
+            .onTapGesture { if tapSeeks { music.seek(toLyric: line) } }
     }
 
     /// Off omits the blur altogether: no softening and no offscreen rendering pass.
@@ -534,4 +540,4 @@ private func list(_ rows: [MusicQueueRow], music: MusicPlaybackSession) -> some 
         }
     }
 }
-#endif
+#endif 

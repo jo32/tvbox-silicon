@@ -36,10 +36,7 @@ struct TVPlayerEpisodesPanel: View {
                 }
             } else { Color.clear }
         }
-        // A Liquid Glass strip over the picture, as other players show their 选集.
-        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
-        // The row scrolls under the glass's edges, not past them.
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .tvPlayerStrip()
     }
 
     private func cachedContent(_ allItems: [DownloadItem]) -> some View {
@@ -238,8 +235,30 @@ struct TVPlayerEpisodesPanel: View {
     }
 }
 
+extension View {
+    /// A tab of the Apple TV player's info panel as one Liquid Glass strip over the picture.
+    func tvPlayerStrip() -> some View { modifier(TVPlayerStrip()) }
+}
+
+private struct TVPlayerStrip: ViewModifier {
+    /// The width the rows are laid out at, never none: AVKit first lays the panel out without a width, and on an Apple TV a
+    /// row that began that way stayed at none, so it showed no tile and jumped from one to the next (#8737). Until the
+    /// panel has its own width, the screen's inside AVKit's margins.
+    @State private var width = UIScreen.main.bounds.width - 160
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        content
+            .frame(width: width)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+            .glassSurface(.regular, in: shape)
+            // The row scrolls under the glass's edges, not past them.
+            .clipShape(shape)
+    }
+}
+
 /// A line or an episode: a quiet plate, the chosen one brighter, the focused one white with black text.
-private struct TVEpisodePlateStyle: ButtonStyle {
+struct TVEpisodePlateStyle: ButtonStyle {
     let selected: Bool
     let capsule: Bool
     func makeBody(configuration: Configuration) -> some View { Plate(configuration: configuration, selected: selected, capsule: capsule) }
@@ -281,8 +300,9 @@ struct TVPlayerChannelsPanel: View {
             if let lineup = store.lineup(for: playing) ?? store.replayLineup(for: playing) { content(lineup) } else { Color.clear }
         }
         .environment(store.guide(for: playing))
-        .glassSurface(.regular, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        // The same strip as the Episodes tab, width seed included: this panel's rows are horizontal
+        // scrollers in the same info panel, exposed to the same first-layout-without-a-width (#8737).
+        .tvPlayerStrip()
     }
 
     private func content(_ lineup: LiveLineup) -> some View {

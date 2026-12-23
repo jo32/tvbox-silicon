@@ -84,6 +84,7 @@ public final class InProcessHost {
         try {
             JSONObject input = new JSONObject(inputText);
             if ("recoverProxy".equals(input.optString("command"))) return recoverProxy(input.getString("url"));
+            if ("recoverListeners".equals(input.optString("command"))) return recoverListeners();
             if ("directMedia".equals(input.optString("command"))) return directMedia(input.getString("url"));
             if ("trim".equals(input.optString("command"))) { ConvertAhead.release(); return new JSONObject().put("result", trim("memory pressure", true)).toString(); }
             if ("cancel".equals(input.optString("command"))) return cancel(input.optString("request"));
@@ -157,6 +158,23 @@ public final class InProcessHost {
         System.err.println("PLUGIN_CANCEL " + requestId);
         synchronized (InProcessHost.class) { InProcessHost.class.notifyAll(); }
         return "{\"result\":true}";
+    }
+
+    /** Rebuilds host proxy listeners after the app returns to the foreground. */
+    private static String recoverListeners() throws Exception {
+        gate.readLock().lock();
+        try {
+            java.util.List<Object> hosts;
+            synchronized (InProcessHost.class) { hosts = runtimes.values().stream().map(Runtime::host).toList(); }
+            for (Object host : hosts) {
+                try { host.getClass().getMethod("recoverListeners").invoke(host); }
+                catch (InvocationTargetException error) {
+                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                    System.err.println("LISTENER_RECOVER_FAILED " + cause.getClass().getSimpleName());
+                }
+            }
+            return "{\"result\":true}";
+        } finally { gate.readLock().unlock(); }
     }
 
     private static String recoverProxy(String address) throws Exception {

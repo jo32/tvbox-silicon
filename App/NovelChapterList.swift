@@ -970,22 +970,22 @@ struct NovelDownloadSheet: View {
     @State private var downloading = false
 
     @MainActor private var candidates: [NovelChapter] { model.displayChapters.filter { !$0.isVolume } }
+    /// The chapters Select All can tick: the candidates not already on disk.
+    @MainActor private var selectable: Set<Int> { Set(candidates.map(\.index)).subtracting(offline) }
+    /// Whether every selectable chapter is ticked: the one button then offers Deselect All (#4247).
+    @MainActor private var allSelected: Bool { !selectable.isEmpty && selected.isSuperset(of: selectable) }
+    /// The ticked chapters not yet on disk: what the Download button counts and submits (#4247).
+    @MainActor private var toDownload: Set<Int> { selected.subtracting(offline) }
 
     var body: some View {
         VStack(spacing: 0) {
+            // Cancel at the top left, as the issue asked; the title stays centred over the sheet.
             HStack {
-                Text(L10n.text("Select Chapters to Download")).font(.headline)
+                Button(L10n.text("Cancel"), action: close)
                 Spacer(minLength: 8)
-                Button(L10n.text("Done"), action: close)
             }
+            .overlay { Text(L10n.text("Select Chapters to Download")).font(.headline) }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            HStack(spacing: 16) {
-                Button(L10n.text("Select All")) { selected = Set(candidates.map(\.index)).subtracting(offline) }
-                Button(L10n.text("Deselect All")) { selected = [] }
-                Spacer(minLength: 8)
-                Text(L10n.text("Offline: %lld", offline.count)).font(.caption).opacity(0.6)
-            }
-            .padding(.horizontal, 16).padding(.bottom, 8)
             Divider()
             List(candidates) { chapter in
                 row(chapter)
@@ -995,19 +995,26 @@ struct NovelDownloadSheet: View {
             }
             .listStyle(.plain)
             Divider()
-            HStack {
-                Button(L10n.text("Cancel"), action: close)
-                Spacer(minLength: 16)
+            HStack(spacing: 12) {
+                // One button toggles between Select All and Deselect All (#4247): the rows tick chapters too,
+                // so two buttons for the same choice took room without adding anything.
+                Button(L10n.text(allSelected ? "Deselect All" : "Select All")) {
+                    selected = allSelected ? [] : selectable
+                }
+                .disabled(selectable.isEmpty)
+                .accessibilityIdentifier("novel.download.selectAll")
+                Spacer(minLength: 8)
+                Text(L10n.text("Offline: %lld", offline.count)).font(.caption).opacity(0.6)
                 Button { download() } label: {
                     if downloading {
                         ProgressView().appControlSize(.small).tint(Brand.onAccent)
                     } else {
                         // The sheet's text colour is the reader's: on the prominent button's accent fill
                         // it can be the same darkness as the fill, so the label takes the on-accent colour.
-                        Text(L10n.text("Download %lld Chapters", selected.count)).foregroundStyle(Brand.onAccent)
+                        Text(L10n.text("Download %lld Chapters", toDownload.count)).foregroundStyle(Brand.onAccent)
                     }
                 }
-                .disabled(downloading || selected.isEmpty)
+                .disabled(downloading || toDownload.isEmpty)
                 .buttonStyle(.borderedProminent)
                 .tint(Brand.accent)
             }
@@ -1015,7 +1022,15 @@ struct NovelDownloadSheet: View {
         }
         .background(colors.background)
         .foregroundStyle(colors.text)
-        .task(id: candidates.count) { offline = await savedChapters() }
+        .task(id: candidates.count) { await loadOffline() }
+    }
+
+    /// Notes which chapters are on disk and drops them from the selection (#4247): the read is asynchronous, so
+    /// Select All can run first, while `offline` is empty and would tick the saved chapters too.
+    @MainActor private func loadOffline() async {
+        let saved = await savedChapters()
+        offline = saved
+        selected.subtract(saved)
     }
 
     @MainActor private func row(_ chapter: NovelChapter) -> some View {
@@ -1053,9 +1068,10 @@ struct NovelDownloadSheet: View {
     }
 
     @MainActor private func download() {
-        guard !downloading, !selected.isEmpty else { return }
+        let indexes = Array(toDownload).sorted()
+        guard !downloading, !indexes.isEmpty else { return }
         downloading = true
-        let book = model.book, chapters = model.displayChapters, indexes = Array(selected).sorted()
+        let book = model.book, chapters = model.displayChapters
         Task { @MainActor in
             _ = await NovelBooks.shared.downloadChapters(book, chapters: chapters, indexes)
             let saved = await savedChapters()

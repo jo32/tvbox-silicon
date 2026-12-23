@@ -724,6 +724,9 @@ struct NovelReaderView: View {
     /// A press on the page that already started Read Aloud, until the finger lifts.
     @State private var pressStarted = false
     @State private var chrome = true
+    /// Until the reader has dismissed the controls once themselves (#8746), opening a book leaves them up:
+    /// auto-hiding after 1.5 s left a first reader with no visible way out, and nothing says a tap brings them back.
+    @StoredSetting("novel.chromeDismissed") private var chromeDismissed = false
     @State private var panel: Panel?
     /// The reader's size, used only to locate the trailing and bottom edges for back gestures.
     @State private var readerSize: CGSize = .zero
@@ -948,6 +951,7 @@ struct NovelReaderView: View {
         .task(id: "\(String(describing: readAloud.current))-\(readAloud.phase == .playing)-\(readAloud.rate)") { await turnWithinSentence() }
         .onChange(of: chrome) { _, shown in
             if shown, panel == nil, readAloud.isReading(model) { panel = .listen }
+            if !shown { chromeDismissed = true }
         }
         .onChange(of: store.font) { _, font in fonts.prepare(font) }
         .task { await store.loadBackground() }
@@ -1010,7 +1014,8 @@ struct NovelReaderView: View {
             }
             if UserDefaults.standard.bool(forKey: "qaNovelChrome") || panel != nil { return }
             #endif
-            withAnimation(.smooth) { chrome = false }
+            // A reader who has never dismissed the controls keeps them until their own tap does (#8746).
+            if chromeDismissed { withAnimation(.smooth) { chrome = false } }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.save(force: true) }
@@ -1066,17 +1071,17 @@ struct NovelReaderView: View {
             #endif
             #if !os(tvOS)
             .onTapGesture { location in tap(location, size: geometry.size) }
-            // Press and hold a sentence: Read Aloud starts there.
+            // Press and hold a sentence: Read Aloud starts there, unless that trigger is turned off (#7426).
             .simultaneousGesture(
                 LongPressGesture(minimumDuration: 0.45).sequenced(before: DragGesture(minimumDistance: 0))
                     .onChanged { value in
-                        guard case .second(true, let drag?) = value, !pressStarted else { return }
+                        guard store.longPressReadAloud, case .second(true, let drag?) = value, !pressStarted else { return }
                         pressStarted = true
                         readFromPoint(drag.startLocation, frame: frame, key: key)
                     }
                     .onEnded { value in
                         defer { pressStarted = false }
-                        guard !pressStarted, case .second(true, let drag) = value else { return }
+                        guard store.longPressReadAloud, !pressStarted, case .second(true, let drag) = value else { return }
                         readFromPoint(drag?.startLocation ?? .zero, frame: frame, key: key)
                     }
             )
@@ -1534,7 +1539,7 @@ struct NovelReaderView: View {
                 highlight: readAloud.isReading(model) ? readAloud.current : nil,
                 highlightColor: UIColor(highlightColor),
                 longPress: { line, offset in
-                    guard let start = model.typesetStart(ofLine: line.id) else { return }
+                    guard store.longPressReadAloud, let start = model.typesetStart(ofLine: line.id) else { return }
                     beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
                 }
             )
@@ -1795,18 +1800,22 @@ struct NovelReaderView: View {
     private var bottomPanel: some View {
         VStack(spacing: 16) {
             switch panel {
-            case .text: textSettings
-            case .theme:
+            case .text, .theme:
                 // The theme options (two swatch grids, colour rows and the background picker) are far taller
-                // than the text ones. Unbounded, the panel filled the screen, hid the page and the text jumped
-                // as options changed (#4493, #4759). Cap it near the text panel's height and scroll the rest,
-                // so both panels open the same way and the page stays put.
-                ScrollView { themeSettings }
-                    #if os(iOS)
-                    // The indicator otherwise runs over the switch and the photo picker while scrolling.
-                    .scrollIndicators(.hidden)
-                    #endif
-                    .frame(maxHeight: themePanelMaxHeight)
+                // than the text ones were. Unbounded, the panel filled the screen, hid the page and the text
+                // jumped as options changed (#4493, #4759), so it is capped and scrolls the rest. The text
+                // panel has since grown past the same height — dialogue highlighting, script and page-turn
+                // pickers, the swipe-back toggles — and unbounded it filled the screen with sliders that
+                // swallowed every drag, so it could not be swiped away as the theme panel can (#8790).
+                // Both panels now open the same capped, scrolling way and the page stays put.
+                ScrollView {
+                    if panel == .text { textSettings } else { themeSettings }
+                }
+                #if os(iOS)
+                // The indicator otherwise runs over the switch and the photo picker while scrolling.
+                .scrollIndicators(.hidden)
+                #endif
+                .frame(maxHeight: panelMaxHeight)
             case .listen: NovelReadAloudPanel(model: model, text: colors.text, start: startReading)
             case nil: EmptyView()
             }
@@ -1852,11 +1861,11 @@ struct NovelReaderView: View {
     #if os(tvOS)
     private let panelWidth: CGFloat = 1500
     private let tabSpacing: CGFloat = 18
-    private let themePanelMaxHeight: CGFloat = 560
+    private let panelMaxHeight: CGFloat = 560
     #else
     private let panelWidth: CGFloat = 560
     private let tabSpacing: CGFloat = 6
-    private let themePanelMaxHeight: CGFloat = 470
+    private let panelMaxHeight: CGFloat = 470
     #endif
 
     private func toggle(_ next: Panel) { withAnimation(.smooth(duration: 0.25)) { panel = panel == next ? nil : next } }
@@ -2444,6 +2453,15 @@ struct NovelReaderView: View {
                         Text(mode.title).tag(mode)
                     }
                 }
+            }
+            #endif
+            // #7426: pressing and holding a sentence starts Read Aloud, which a resting finger sets off by
+            // accident. Off, only that trigger goes: the Listen panel still starts it. Apple TV has no press.
+            #if !os(tvOS)
+            HStack(spacing: 12) {
+                settingLabel(L10n.text("Press and Hold to Read Aloud"))
+                Toggle(L10n.text("Press and Hold to Read Aloud"), isOn: $store.longPressReadAloud).labelsHidden()
+                Spacer(minLength: 0)
             }
             #endif
             // Chosen with no custom font on this device, the text is in the system font.

@@ -50,6 +50,25 @@ struct DanmakuTests {
         #expect(kept.count == 24)
     }
 
+    @Test func aRefusedVideoReadsItsCommentsFromItsFile() async {
+        // #8761: refused at the first segment, every video opened with no comments at all.
+        let file = [Danmaku(time: 9, position: .scroll, text: "b"), Danmaku(time: 2, position: .top, text: "a")]
+        let shown = await BilibiliDanmaku.load(cid: "test-file", duration: 300) { _ in .refused } whole: { file }
+        #expect(shown.map(\.text) == ["a", "b"])
+        // Whole, so opening the video again asks for nothing.
+        let kept = await BilibiliDanmaku.load(cid: "test-file", duration: 300) { _ in
+            Issue.record("asked again")
+            return .refused
+        }
+        #expect(kept.count == 2)
+        // Segments that answer never ask for the file.
+        let segments = await BilibiliDanmaku.load(cid: "test-segments", duration: 300) { _ in .comments([file[0]]) } whole: {
+            Issue.record("asked for the file")
+            return []
+        }
+        #expect(segments.count == 1)
+    }
+
     @Test func layoutKeepsCommentsApartAndDropsWhatDoesNotFit() {
         var layout = DanmakuLayout(width: 1000, height: 400, laneHeight: 50, scrollArea: 0.5, scrollDuration: 10)
         #expect(layout.scrollLanes == 4 && layout.fixedLanes == 2)

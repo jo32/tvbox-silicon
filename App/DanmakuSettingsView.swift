@@ -319,6 +319,8 @@ private struct TVDanmakuSettingsPage: View {
     @AppStorage(DanmakuService.officialLookupKey) private var officialLookup = true
     @State private var failure: String?
     @State private var servers = DanmakuService.servers()
+    /// Read again with the list: renaming a server (#5546) leaves the list as it was.
+    @State private var names = DanmakuService.names()
     private static let sizes: [Double] = [16, 18, 20, 22, 24, 26, 30, 36]
     private static let opacities: [Double] = [0.3, 0.5, 0.7, 0.85, 1]
 
@@ -368,7 +370,7 @@ private struct TVDanmakuSettingsPage: View {
                             let all = DanmakuProvider.allCases
                             save(source: all[((all.firstIndex(of: source) ?? 0) + 1) % all.count])
                         }
-                        TVSettingsLink(title: L10n.text("Danmaku Servers"), value: servers.count == 1 ? DanmakuService.title(for: servers[0]) : servers.count.formatted()) {
+                        TVSettingsLink(title: L10n.text("Danmaku Servers"), value: servers.count == 1 ? (names[servers[0]] ?? DanmakuService.host(for: servers[0])) : servers.count.formatted()) {
                             TVDanmakuServersPage()
                         }
                     }
@@ -392,7 +394,9 @@ private struct TVDanmakuSettingsPage: View {
         .padding(.horizontal, Layout.gutter)
         .screenBackdrop()
         .screenTitle("")
-        .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in servers = DanmakuService.servers() }
+        .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in
+            servers = DanmakuService.servers(); names = DanmakuService.names()
+        }
     }
 
     private var source: DanmakuProvider { DanmakuProvider(rawValue: preferredSource) ?? .automatic }
@@ -411,6 +415,8 @@ private struct TVDanmakuSettingsPage: View {
 /// opens its own page to test, move or remove it (#4492).
 private struct TVDanmakuServersPage: View {
     @State private var servers = DanmakuService.servers()
+    /// Read again with the list: renaming a server (#5546) leaves the list as it was.
+    @State private var names = DanmakuService.names()
     @State private var draft = ""
     @State private var failure: String?
 
@@ -427,11 +433,15 @@ private struct TVDanmakuServersPage: View {
             }
             TVSettingsSection(title: L10n.text("Order")) {
                 ForEach(Array(servers.enumerated()), id: \.element) { index, server in
-                    TVSettingsLink(title: DanmakuService.title(for: server), value: (index + 1).formatted()) { TVDanmakuServerPage(address: server) }
+                    TVSettingsLink(title: names[server] ?? DanmakuService.host(for: server), value: (index + 1).formatted()) {
+                        TVDanmakuServerPage(address: server)
+                    }
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in servers = DanmakuService.servers() }
+        .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in
+            servers = DanmakuService.servers(); names = DanmakuService.names()
+        }
     }
 
     private func add(_ typed: String) {
@@ -456,6 +466,8 @@ private struct TVDanmakuServerPage: View {
     let address: String
     @Environment(\.dismiss) private var dismiss
     @State private var servers = DanmakuService.servers()
+    /// The name given to this server (#5546), read again whenever the servers change.
+    @State private var given: String?
     @State private var checking = false
     @State private var result: String?
 
@@ -464,28 +476,33 @@ private struct TVDanmakuServerPage: View {
         // left the app instead of going back (#3341): claim focus and route the exit to dismiss, as the account pages do.
         // Only then: `loadingFocus` makes the whole page one focusable view, and with two or more servers that view took
         // the focus the Move and Remove rows inside it needed, so none of them could be selected (#3644, #3973).
-        // A custom server now has a Test row (#4492), so it keeps the normal page and its own focus.
-        if servers.count > 1 || address != CatalogDanmakuClient.defaultServer {
-            page
-        } else {
-            page.loadingFocus(takeFocus: true) { dismiss() }
-        }
+        // A custom server now has a Test row (#4492), and every server a Name row (#5546), so each page has a row to
+        // focus and keeps the normal page and its own focus.
+        page
     }
 
     private var page: some View {
         let index = servers.firstIndex(of: address) ?? 0
-        return TVSettingsSubpage(symbol: "server.rack", title: DanmakuService.title(for: address)) {
+        return TVSettingsSubpage(symbol: "server.rack", title: given ?? DanmakuService.host(for: address)) {
             // #4492: a slow server can be saved and tested later, by hand, from here.
             if address != CatalogDanmakuClient.defaultServer {
                 TVSettingsSection(footer: result ?? L10n.text("Test when the server is ready; a slow first reply won't stop it being saved.")) {
                     TVSettingsAction(title: L10n.text("Test Server"), busy: checking) { Task { await test() } }
                 }
             }
+            // #5546: a name of the viewer's own in place of the host. Empty shows the host again.
+            TVSettingsSection(footer: L10n.text("Leave the name empty to show the server's address again.")) {
+                TVSettingsField(title: L10n.text("Name"), text: Binding(get: { given ?? "" }, set: { DanmakuService.rename(address, to: $0) }),
+                                prose: true, emptyValue: DanmakuService.host(for: address))
+            }
             if servers.count > 1 {
                 TVSettingsSection(title: L10n.text("Order")) {
                     if index > 1 { TVSettingsAction(title: L10n.text("Move to Top")) { try? DanmakuService.move(address, to: 0) } }
                     if index > 0 { TVSettingsAction(title: L10n.text("Move Up")) { try? DanmakuService.move(address, to: index - 1) } }
                     if index < servers.count - 1 { TVSettingsAction(title: L10n.text("Move Down")) { try? DanmakuService.move(address, to: index + 1) } }
+                    if index < servers.count - 2 {
+                        TVSettingsAction(title: L10n.text("Move to Bottom")) { try? DanmakuService.move(address, to: servers.count - 1) }
+                    }
                 }
                 TVSettingsSection(title: L10n.text("Remove")) {
                     TVSettingsAction(title: L10n.text("Remove"), destructive: true) { try? DanmakuService.remove(address); dismiss() }
@@ -494,7 +511,10 @@ private struct TVDanmakuServerPage: View {
                 TVSettingsSection(footer: L10n.text("Add another server to move or remove this one.")) { EmptyView() }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in servers = DanmakuService.servers() }
+        .onAppear { given = DanmakuService.name(for: address) }
+        .onReceive(NotificationCenter.default.publisher(for: DanmakuService.changed)) { _ in
+            servers = DanmakuService.servers(); given = DanmakuService.name(for: address)
+        }
     }
 
     private func test() async {

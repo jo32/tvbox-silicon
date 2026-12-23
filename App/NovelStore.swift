@@ -98,6 +98,10 @@ import TVCore
     /// scrolls. Edge width, travel and axis ratio are shared by both so two gestures cannot claim one drag.
     var swipeBack: Bool { didSet { UserDefaults.standard.set(swipeBack, forKey: "novel.swipeBack") } }
     var swipeUpBack: Bool { didSet { UserDefaults.standard.set(swipeUpBack, forKey: "novel.swipeUpBack") } }
+    /// Pressing and holding a sentence starts Read Aloud there. On by default, as before; a reader who keeps
+    /// setting it off by accident while reading can turn just this trigger off (#7426) — the Listen panel and
+    /// (on Mac) the context menu still start it.
+    var longPressReadAloud: Bool { didSet { UserDefaults.standard.set(longPressReadAloud, forKey: "novel.longPressReadAloud") } }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false
@@ -181,6 +185,7 @@ import TVCore
         pageColor = reader.pageColor
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
+        longPressReadAloud = reader.longPressReadAloud
         removeBackground()
     }
 
@@ -211,6 +216,7 @@ import TVCore
         pageColor = reader.pageColor
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
+        longPressReadAloud = reader.longPressReadAloud
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -957,7 +963,7 @@ private struct NovelReaderSettings {
                        "novel.theme", "novel.alwaysShowStatusBar", "novel.darkTheme", "novel.appearance", "novel.pageTurn",
                        "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.turnStyle", "novel.tapToTurn", "novel.tapTurnMode",
                        "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
-                       "novel.swipeBack", "novel.swipeUpBack"]
+                       "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud"]
     var fontSize: Double
     var lineHeight: Double
     var autoAdvancePagesPerMinute: Double
@@ -979,6 +985,7 @@ private struct NovelReaderSettings {
     var pageColor: NovelPageColor
     var swipeBack: Bool
     var swipeUpBack: Bool
+    var longPressReadAloud: Bool
 
     @MainActor init(_ defaults: UserDefaults) {
         let size = defaults.double(forKey: "novel.fontSize")
@@ -1014,5 +1021,7 @@ private struct NovelReaderSettings {
         // Off unless the viewer turns them on: an existing swipe must keep turning pages or scrolling.
         swipeBack = defaults.object(forKey: "novel.swipeBack") as? Bool ?? false
         swipeUpBack = defaults.object(forKey: "novel.swipeUpBack") as? Bool ?? false
+        // On unless turned off: the press has always started Read Aloud, so only a reader who asks loses it.
+        longPressReadAloud = defaults.object(forKey: "novel.longPressReadAloud") as? Bool ?? true
     }
 }

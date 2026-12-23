@@ -67,7 +67,8 @@ public enum DanmakuService {
         let saved = (defaults.stringArray(forKey: serversKey) ?? []).compactMap(canonical).filter { seen.insert($0).inserted }
         return saved.isEmpty ? [canonical(server(defaults: defaults)) ?? CatalogDanmakuClient.defaultServer] : saved
     }
-    /// Saves the list in order. `serverKey` keeps its first entry, for what reads one address.
+    /// Saves the list in order. `serverKey` keeps its first entry, for what reads one address. A name given to a server
+    /// that is no longer listed goes with it (#5546).
     public static func save(servers list: [String], defaults: UserDefaults = .standard) throws {
         var seen = Set<String>()
         let addresses = try list.map { try CatalogDanmakuClient(address: $0.trimmingCharacters(in: .whitespacesAndNewlines)).server.absoluteString }
@@ -75,6 +76,7 @@ public enum DanmakuService {
         let saved = addresses.isEmpty ? [CatalogDanmakuClient.defaultServer] : addresses
         defaults.set(saved, forKey: serversKey)
         defaults.set(saved[0], forKey: serverKey)
+        keepNames(of: saved, defaults: defaults)
         NotificationCenter.default.post(name: changed, object: nil)
     }
     public static func move(_ address: String, to index: Int, defaults: UserDefaults = .standard) throws {
@@ -82,6 +84,58 @@ public enum DanmakuService {
         guard let from = list.firstIndex(of: address) else { return }
         list.remove(at: from); list.insert(address, at: min(max(index, 0), list.count))
         try save(servers: list, defaults: defaults)
+    }
+    /// A drag in the list (#5546): the rows at `source` land before the row that was at `destination`, as a list's move
+    /// reports it, so one drag does what several Move Up taps did. Offsets outside the list are ignored.
+    public static func move(fromOffsets source: IndexSet, toOffset destination: Int, defaults: UserDefaults = .standard) throws {
+        let list = servers(defaults: defaults), next = RowOrder.move(list, fromOffsets: source, toOffset: destination)
+        guard next != list else { return }
+        try save(servers: next, defaults: defaults)
+    }
+
+    /// Names the viewer gave servers (#5546), by saved address: a name to tell two servers on one host apart, or one
+    /// whose address is only a token. Saved only on this device, beside the addresses.
+    public static let namesKey = "danmakuServerNames"
+    /// The longest name kept, in characters: a server's row shows it on one line.
+    public static let nameLimit = 40
+    public static func names(defaults: UserDefaults = .standard) -> [String: String] {
+        let saved = defaults.dictionary(forKey: namesKey) ?? [:]
+        var given: [String: String] = [:]
+        for (address, value) in saved {
+            guard let key = canonical(address), let cleaned = (value as? String).map(cleanName), !cleaned.isEmpty else { continue }
+            given[key] = cleaned
+        }
+        return given
+    }
+    /// The name given to a server, or nil when it has none.
+    public static func name(for address: String, defaults: UserDefaults = .standard) -> String? {
+        canonical(address).flatMap { names(defaults: defaults)[$0] }
+    }
+    /// Names a listed server; an empty name, or only spaces, takes its name away so the row shows its host again.
+    /// Line breaks become spaces and the name is cut to `nameLimit` characters. An address not in the list is left alone.
+    public static func rename(_ address: String, to name: String, defaults: UserDefaults = .standard) {
+        guard let key = canonical(address), servers(defaults: defaults).contains(key) else { return }
+        var given = names(defaults: defaults)
+        let cleaned = cleanName(name)
+        guard given[key] != (cleaned.isEmpty ? nil : cleaned) else { return }
+        given[key] = cleaned.isEmpty ? nil : cleaned
+        write(given, defaults: defaults)
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+    /// Names as they are kept: one line, no spaces around it, at most `nameLimit` characters.
+    static func cleanName(_ name: String) -> String {
+        let line = name.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        return String(line.prefix(nameLimit)).trimmingCharacters(in: .whitespaces)
+    }
+    /// Keeps the names of the servers still listed.
+    static func keepNames(of list: [String], defaults: UserDefaults) {
+        guard defaults.object(forKey: namesKey) != nil else { return }
+        let listed = Set(list), given = names(defaults: defaults)
+        let kept = given.filter { listed.contains($0.key) }
+        if kept != given || (defaults.dictionary(forKey: namesKey)?.count ?? 0) != kept.count { write(kept, defaults: defaults) }
+    }
+    private static func write(_ given: [String: String], defaults: UserDefaults) {
+        if given.isEmpty { defaults.removeObject(forKey: namesKey) } else { defaults.set(given, forKey: namesKey) }
     }
     /// Removing the last one leaves the built-in services.
     public static func remove(_ address: String, defaults: UserDefaults = .standard) throws {
@@ -103,8 +157,14 @@ public enum DanmakuService {
         if client.server.absoluteString != CatalogDanmakuClient.defaultServer { try await client.check() }
         return client.server.absoluteString
     }
-    /// A server's name on screen: the built-in services by name, another by its host. A token in its path isn't shown.
-    public static func title(for address: String) -> String {
+    /// A server's name on screen: the name the viewer gave it (#5546), else the built-in services by name, another by its
+    /// host. A token in its path isn't shown.
+    public static func title(for address: String, defaults: UserDefaults = .standard) -> String {
+        name(for: address, defaults: defaults) ?? host(for: address)
+    }
+    /// What a server's row shows without a name: the built-in services by name, another by its host (`host/…` when its
+    /// path holds more). The row of a named server shows it under the name, so two on one host can still be told apart.
+    public static func host(for address: String) -> String {
         guard let url = canonical(address).flatMap({ URL(string: $0) }) else { return address }
         if url.absoluteString == CatalogDanmakuClient.defaultServer { return L10n.text("Built-in Danmaku Services") }
         let host = (url.host() ?? address) + (url.port.map { ":\($0)" } ?? "")
@@ -130,7 +190,9 @@ public enum DanmakuService {
         let canonical = try CatalogDanmakuClient(address: address.isEmpty ? CatalogDanmakuClient.defaultServer : address).server.absoluteString
         // With a list, the address given replaces its first entry, as it replaced the one address before the list.
         if let list = defaults.stringArray(forKey: serversKey), !list.isEmpty, Self.canonical(list[0]) != canonical {
-            defaults.set([canonical] + list.dropFirst().filter { Self.canonical($0) != canonical }, forKey: serversKey)
+            let next = [canonical] + list.dropFirst().filter { Self.canonical($0) != canonical }
+            defaults.set(next, forKey: serversKey)
+            keepNames(of: next.compactMap(Self.canonical), defaults: defaults)
         }
         defaults.set(canonical, forKey: serverKey)
         defaults.set(preferredSource.rawValue, forKey: preferredSourceKey)

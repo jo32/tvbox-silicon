@@ -85,11 +85,16 @@ public struct SearchSourceActivity: Identifiable, Sendable {
 }
 
 public enum GlobalSearch {
+    /// How many sources the app answers itself (CMS APIs) are asked at once. Each is one small web request that waits on
+    /// its site: at 4, a few dead sites held the whole lane until they timed out, so a long list of them ran quickly to
+    /// about 60% and then crawled (#8582).
+    public static let apiWidth = 12
+
     /// Searches each source once and publishes each answer as it comes. `concurrency` is the width of the lane of
-    /// sources the app answers itself (CMS APIs); plugin runtimes use `SearchWidths`. `limits`: each source has
+    /// sources the app answers itself; plugin runtimes use `SearchWidths`. `limits`: each source has
     /// `perSource` to answer (#4925, Discover's title page); nil, as long as it takes.
     public static func search(sites: [Site], origin: URL, jarURL: URL?, query: String,
-                              http: HTTPClient = HTTPClient(), concurrency: Int = 4, limits: SearchLimits? = nil,
+                              http: HTTPClient = HTTPClient(), concurrency: Int = apiWidth, limits: SearchLimits? = nil,
                               onStart: @escaping @Sendable (Site) async -> Void = { _ in },
                               onResult: @escaping @Sendable (SearchSourceResult) async -> Void) async {
         // #1364: sources match against simplified-Chinese catalogues, so a Traditional keyword misses titles they

@@ -742,11 +742,20 @@ struct SitesView: View {
                 return AnyView(SourceFolderActions(folder: folder, add: { addingToFolder = $0 }) { namingFolder = .rename($0) })
             }
             return AnyView(Group {
+                // One place at a time, or straight to an end: a new group at the back of a few hundred
+                // chips otherwise takes a few hundred taps to bring forward (#5008, #6648). The ends
+                // only show where they move further than the one-place buttons beside them.
+                if let index, index > 1 {
+                    Button(L10n.text("Move to Top")) { store.moveSourceGroup(id, toFront: true, includeHidden: false) }
+                }
                 if let index, index > 0 {
                     Button(L10n.text("Move Left")) { store.moveSourceGroup(id, by: -1, includeHidden: false) }
                 }
                 if let index, index < subscriptions.count - 1 {
                     Button(L10n.text("Move Right")) { store.moveSourceGroup(id, by: 1, includeHidden: false) }
+                }
+                if let index, index < subscriptions.count - 2 {
+                    Button(L10n.text("Move to Bottom")) { store.moveSourceGroup(id, toFront: false, includeHidden: false) }
                 }
             })
         })
@@ -3785,7 +3794,9 @@ struct VideoDetailView: View {
     }
 
     var body: some View {
-        if let embed { embedded(embed) } else { fullPage }
+        // The scores' badges open the title's page on their sites (#8751); on Apple TV, without a browser, they stay inert.
+        Group { if let embed { embedded(embed) } else { fullPage } }
+            .environment(\.ratingLinkContext, ratingLinkContext)
     }
 
     private var fullPage: some View {
@@ -3904,7 +3915,7 @@ struct VideoDetailView: View {
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
         #if os(iOS)
-        .sheet(isPresented: $showsConfigCenter) { ConfigCenterView { await configCenterAddress() } }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         // The source's own sign-in where playback failed, then the episode that needed the account plays. Plugins that
         // sign in by themselves show their code while the request runs (PluginSignIn); the app's sign-ins stay in
@@ -4395,6 +4406,18 @@ struct VideoDetailView: View {
     }
     private var ratingValues: [RatingValue] {
         tmdb.details?.ratingValues(douban: doubanRating) ?? doubanRating.map { [RatingValue.douban($0)] } ?? []
+    }
+    /// What the scores' badges need to open the title's page on their sites (#8751): TMDB's and IMDb's IDs from the
+    /// lookup's details, Douban's subject from the match the score came from or the one the source itself gave.
+    private var ratingLinkContext: RatingLinkContext {
+        var context = RatingLinkContext(mediaType: tmdb.details?.mediaType ?? tmdb.answer?.match?.mediaType,
+                                        tmdbID: tmdb.details?.id ?? tmdb.answer?.match?.id,
+                                        name: tmdb.details?.name ?? detail?.name ?? video.name,
+                                        year: tmdb.details?.year ?? (detail?.year ?? video.year).flatMap(Int.init),
+                                        imdbID: tmdb.details?.imdbID)
+        let douban = sourceDouban?.id ?? DoubanRating.chosenSubject(for: doubanKey) ?? detail?.doubanID ?? video.doubanID
+        context.doubanID = douban.flatMap(DoubanRating.subjectID)
+        return context
     }
     @ViewBuilder private var tmdbExtras: some View {
         if let details = tmdb.details {
@@ -6059,7 +6082,7 @@ extension VideoDetailView {
         #else
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
         #if os(iOS)
-        .sheet(isPresented: $showsConfigCenter) { ConfigCenterView { await configCenterAddress() } }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         .sheet(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }
