@@ -1287,7 +1287,8 @@ import CoreAudio
         let found = PlaybackRescue.trouble(failure) ?? (proxied && HLSProxy.certificate(proxy?.stats.snapshot.code) ? .insecure : nil)
         guard !rescueAttempt.tried, !rescueAttempt.ready, !reopenedAfterDrop, loopbackRecovered == nil,
               let trouble = found, trouble == .insecure || rangeRetried, ["http", "https"].contains(url.scheme),
-              !Remux.isRemuxed(url), !LocalMediaServer.shared.serves(url) else { return false }
+              !Remux.isRemuxed(url), !LocalMediaServer.shared.serves(url),
+              trouble != .insecure || RescueTLSFailureMemory.shared.shouldRescue(host: url.host() ?? "-") else { return false }
         // Through the HLS proxy (always on the Mac) a refused certificate reaches AVPlayer as 495: read the proxy's upstream.
         let source = proxied && trouble == .insecure ? proxyOrigin ?? url : url
         rescueAttempt.tried = true
@@ -1314,8 +1315,19 @@ import CoreAudio
     /// A rescued address that failed before it played: the link opens as it was, so it fails and is reported exactly
     /// as before. One that played, whose loopback iOS took back (-1004, -1005), or whose file AVPlayer refuses goes on
     /// to the rungs after it instead (`recoverLoopback`, `resumeAfterDrop`, the audio converter), from where it was.
-    private func rescueFailed(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
+    private func rescueFailed(after failure: Error?, item: AVPlayerItem, channel: Channel, url: URL, generation active: UUID) -> Bool {
         guard let rung = rescueAttempt.rung, let origin = rescueAttempt.origin, url == rescueAttempt.address, !rescueAttempt.ready else { return false }
+        // Trusting the origin's certificate cannot fix a playlist whose segment host has an invalid certificate.
+        // Reopening the origin would just run this rescue again (`rescue trouble=tls` -> `rescue failed rung=...`).
+        if RescueTLSFailure.decide(rung: rung, trouble: PlaybackRescue.trouble(failure)) == .stopAndReport {
+            RescueTLSFailureMemory.shared.noteCertificateFailure(host: origin.host() ?? "-")
+            Diagnostics.shared.record(.warning, "player", "rescue stopped: certificate invalid rung=\(rung) host=\(origin.host() ?? "-")")
+            detachItem(); observation = nil; loading = false
+            stopRescue()
+            if automatic == url { automatic = origin }
+            giveUp(failure, item: item, channel: channel, url: origin, refused: false, network: false, proxyReason: nil)
+            return true
+        }
         if let code = Self.urlErrorCode(failure), [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost].contains(code) { return false }
         if Self.refusedVariant(failure), let alternate = PlaybackRescue.retryWithoutHLGAttribute(url) {
             detachItem(); observation = nil
@@ -3628,7 +3640,7 @@ import CoreAudio
                     let chain: @MainActor () -> Void = { [weak self] in
                         guard let self, self.generation == activeGeneration, self.item === item else { return }
                         if self.retryDirectHLS(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
-                        if self.rescueFailed(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
+                        if self.rescueFailed(after: failure, item: item, channel: channel, url: url, generation: activeGeneration) { return }
                         if Self.refusedVariant(failure), self.retryRemuxHLG(item, channel: channel, url: url, generation: activeGeneration) { return }
                         if self.retryThroughProxy(after: failure, channel: channel, url: url, generation: activeGeneration, gatewayOnly: true, otherwise: { _ in }) { return }
                         if self.retryRange(after: failure, channel: channel, url: url, generation: activeGeneration) { return }
