@@ -458,6 +458,7 @@
 "Use Another URL" = "別の URL を使う";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "ソースがデータではなくウェブページを返しました。停止しているか、アプリからのアクセスをブロックしている可能性があります。";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "このサブスクリプションのプラグインパッケージには %@ が含まれていません。配信元に問い合わせるか、別のソースを使ってください。";
+"The plugin download isn't a plugin package. Its host may be offline." = "ダウンロードしたファイルはプラグインではありません。配信元が停止している可能性があります。";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "プラグインの代わりにウェブページがダウンロードされました。配信元が停止している可能性があります。";
 "Software Update" = "ソフトウェアアップデート";
 "Check for Updates…" = "アップデートを確認…";
@@ -677,6 +678,9 @@
 "Hidden Sources" = "隠したソース";
 "Hidden" = "非表示";
 "Hide or Show Sources" = "ソースの表示と非表示";
+"Hide or Show Sections" = "セクションの表示と非表示";
+"Switch sections off to keep them out of the tab bar and More." = "セクションをオフにすると、タブバーと「その他」に表示されなくなります。";
+"Choose the sections the tab bar and More show. Settings always stays." = "タブバーと「その他」に表示するセクションを選びます。設定は常に表示されます。";
 "Appearance & Tab Bar" = "外観とタブバー";
 "%lld hidden" = "%lld 件非表示";
 "Choose many sources at once, or a whole subscription." = "複数のソースや配信設定全体をまとめて選べます。";
@@ -2471,6 +2475,8 @@
 "%d Hours" = "%d 時間";
 "End of Song" = "この曲の終わり";
 "End of Episode" = "このエピソードの終わり";
+"After %d Songs" = "%d 曲の後";
+"After %d Episodes" = "%d エピソードの後";
 "Turn Off Sleep Timer" = "スリープタイマーをオフ";
 "Until %@" = "%@ に停止";
 "Hide or Show Live TV" = "ライブ TV の表示・非表示";
@@ -2624,7 +2630,9 @@
 "Cover Turn" = "カバーめくり";
 "Tap to Turn Pages" = "タップでページをめくる";
 "Tap Turn Direction" = "タップ方向";
+"Press and Hold to Read Aloud" = "長押しで読み上げ";
 "Left-Handed" = "左利き";
+"Both Sides Next" = "両側で次へ";
 "Background Image" = "背景画像";
 "Custom Font" = "カスタムフォント";
 "Choose Font…" = "フォントを選択…";
@@ -4211,6 +4219,10 @@
 "Articles from your feeds appear here after they refresh." = "フィードを更新すると記事がここに表示されます。";
 "Mark All as Read" = "すべて既読にする";
 "Remove Feed" = "フィードを削除";
+"Remove All Feeds (%d)" = "すべてのフィードを削除（%d）";
+"Remove “%@” Feeds (%d)" = "「%@」のフィードを削除（%d）";
+"Remove %d feeds?" = "%d 件のフィードを削除しますか？";
+"Their saved articles and read state are removed too." = "保存済みの記事と既読状態も削除されます。";
 "Its saved articles and read state are removed too." = "保存された記事と既読状態も削除されます。";
 "Open Original Article" = "元の記事を開く";
 "Original Article" = "元の記事";
@@ -4871,3 +4883,8 @@
 "Use This File" = "このファイルを使う";
 "Don't Use" = "使わない";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新の %lld 件は対応状況を表示します。それより前のものは開くと確認できます。";
+"Rename Server" = "サーバー名を変更";
+"Copy Address" = "アドレスをコピー";
+"Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";
+"Pause When Locked" = "ロック時に一時停止";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";

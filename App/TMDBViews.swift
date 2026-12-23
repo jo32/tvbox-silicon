@@ -213,6 +213,8 @@ struct CatalogRatings: View {
                 RatingBadgeRow(values: values, size: size, limit: compact ? 2 : .max, onPicture: onPicture)
             }
         }
+        // A card on a title's page is another title: its badges must not open the page's own links (#8751).
+        .environment(\.ratingLinkContext, nil)
         .accessibilityIdentifier("rating.\(item.key)")
     }
 }

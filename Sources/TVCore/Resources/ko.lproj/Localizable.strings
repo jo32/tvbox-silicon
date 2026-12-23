@@ -459,6 +459,7 @@
 "Use Another URL" = "다른 URL 사용";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "소스가 데이터 대신 웹 페이지를 반환했습니다. 오프라인 상태이거나 앱의 접근을 차단하고 있을 수 있습니다.";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "이 구독의 플러그인 패키지에 %@이(가) 포함되어 있지 않습니다. 구독 관리자에게 문의하거나 다른 소스를 사용하세요.";
+"The plugin download isn't a plugin package. Its host may be offline." = "다운로드한 파일이 플러그인 패키지가 아닙니다. 호스트가 오프라인 상태일 수 있습니다.";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "플러그인 다운로드 시 플러그인 대신 웹 페이지가 반환되었습니다. 호스트가 오프라인 상태일 수 있습니다.";
 "Software Update" = "소프트웨어 업데이트";
 "Check for Updates…" = "업데이트 확인…";
@@ -678,6 +679,9 @@
 "Hidden Sources" = "숨긴 소스";
 "Hidden" = "숨겨짐";
 "Hide or Show Sources" = "소스 표시 또는 숨기기";
+"Hide or Show Sections" = "섹션 표시 또는 숨기기";
+"Switch sections off to keep them out of the tab bar and More." = "섹션을 끄면 탭 바와 더 보기에 표시되지 않습니다.";
+"Choose the sections the tab bar and More show. Settings always stays." = "탭 바와 더 보기에 표시할 섹션을 선택합니다. 설정은 항상 표시됩니다.";
 "Appearance & Tab Bar" = "모양 및 탭 막대";
 "%lld hidden" = "%lld개 숨겨짐";
 "Choose many sources at once, or a whole subscription." = "여러 소스를 한 번에 선택하거나 구독 전체를 선택하세요.";
@@ -2471,6 +2475,8 @@
 "%d Hours" = "%d시간";
 "End of Song" = "노래가 끝날 때";
 "End of Episode" = "회차가 끝날 때";
+"After %d Songs" = "%d곡 후";
+"After %d Episodes" = "%d회차 후";
 "Turn Off Sleep Timer" = "잠자기 타이머 끄기";
 "Until %@" = "%@까지";
 "Hide or Show Live TV" = "라이브 TV 표시 또는 숨기기";
@@ -2624,7 +2630,9 @@
 "Cover Turn" = "덮어 넘기기";
 "Tap to Turn Pages" = "탭하여 페이지 넘기기";
 "Tap Turn Direction" = "탭 방향";
+"Press and Hold to Read Aloud" = "길게 눌러 읽어주기";
 "Left-Handed" = "왼손";
+"Both Sides Next" = "양쪽 모두 다음";
 "Background Image" = "배경 이미지";
 "Custom Font" = "사용자 지정 글꼴";
 "Choose Font…" = "글꼴 선택…";
@@ -4211,6 +4219,10 @@
 "Articles from your feeds appear here after they refresh." = "피드를 새로 고치면 기사가 여기에 표시됩니다.";
 "Mark All as Read" = "모두 읽음으로 표시";
 "Remove Feed" = "피드 제거";
+"Remove All Feeds (%d)" = "모든 피드 제거(%d)";
+"Remove “%@” Feeds (%d)" = "“%@” 피드 제거(%d)";
+"Remove %d feeds?" = "피드 %d개를 제거할까요?";
+"Their saved articles and read state are removed too." = "저장된 기사와 읽음 상태도 함께 제거됩니다.";
 "Its saved articles and read state are removed too." = "저장된 기사와 읽음 상태도 함께 제거됩니다.";
 "Open Original Article" = "원문 열기";
 "Original Article" = "원문";
@@ -4871,3 +4883,8 @@
 "Use This File" = "이 파일 사용";
 "Don't Use" = "사용 안 함";
 "The newest %lld show how they're doing. Open an older one to check it." = "최근 %lld개는 처리 상태가 표시됩니다. 이전 피드백은 열면 확인할 수 있습니다.";
+"Rename Server" = "서버 이름 변경";
+"Copy Address" = "주소 복사";
+"Leave the name empty to show the server's address again." = "이름을 비워 두면 서버 주소가 다시 표시됩니다.";
+"Pause When Locked" = "잠그면 일시 정지";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "‘잠그면 일시 정지’를 켜면 기기를 잠글 때 비디오가 일시 정지됩니다. ‘백그라운드에서 소리 재생’이나 ‘PIP’가 켜져 있어도 마찬가지입니다. 기기에 암호가 설정되어 있어야 하며, 화면이 꺼진 뒤 몇 초 걸릴 수 있습니다.";
