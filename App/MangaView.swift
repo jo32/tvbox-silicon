@@ -271,6 +271,23 @@ struct MangaSourceBrowse: View {
                 .buttonStyle(.plain)
                 .layoutPriority(1)
                 .accessibilityIdentifier("manga.source.open")
+                // The capsule above also opens categories, but nothing on it says so: a source whose
+                // explore is a single page (47O: only 推荐, its 22 categories in category.parts) shows
+                // no strip either, so the categories look absent. A labelled chip beside it is the
+                // discoverable way in (#8151, lost in the header redesign).
+                if hasCategories {
+                    Button { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) } label: {
+                        Label(info.flatMap { $0.text($0.categoryTitle ?? "") }.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Categories"),
+                              systemImage: "square.grid.2x2")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 14).frame(height: SourceStrip.controlSize)
+                            .glassOrFill(.regular.interactive(), Color.primary.opacity(0.06), in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("manga.source.categories")
+                }
                 MangaSourceSwitch()
                 Spacer(minLength: 8)
                 // Search this source alone, not every installed one (#4098).
