@@ -158,5 +158,47 @@ final class PlayerControlsUITests: XCTestCase {
         play.tap()
         wait("its buttons still work") { play.label == "Play" }
     }
+
+    /// With Switch Episodes chosen, a slide up plays the next episode and one down the episode before; a short one
+    /// goes nowhere. The new controls, then the standard ones.
+    @MainActor func testSlideSwitchesEpisodes() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        for controls in ["1", "0"] {
+            let app = launch(["-qaPlayerControls", "1", "-player.newControls", controls, "-player.slidesEpisodes", "1",
+                              "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
+            XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
+            if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+            // The page may still be loading at the first tap.
+            let full = app.buttons["player.fullScreen"]
+            for _ in 0..<5 where !full.exists {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+                _ = full.waitForExistence(timeout: 4)
+            }
+            XCTAssertTrue(full.exists)
+            full.tap()
+            wait("full screen") { app.buttons["player.lock"].exists && app.buttons["player.lock"].isHittable }
+            func plays(_ number: Int) -> Bool {
+                app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "\u{7B2C} \(number) \u{96C6}")).allElementsBoundByIndex.contains { $0.isHittable }
+            }
+            func slide(from start: Double, to end: Double) {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: start))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: end)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            }
+            func showControls() {
+                if !app.buttons["player.lock"].isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap() }
+            }
+            // A later launch goes on at the episode watched last.
+            var first = 1
+            wait("an episode plays, controls \(controls)") { showControls(); first = (1...9).first(where: plays) ?? 0; return first > 0 }
+            slide(from: 0.4, to: 0.36)
+            Thread.sleep(forTimeInterval: 1)
+            wait("a short slide stays, controls \(controls)") { showControls(); return plays(first) }
+            slide(from: 0.42, to: 0.18)
+            wait("up plays the next episode, controls \(controls)", 20) { showControls(); return plays(first + 1) }
+            slide(from: 0.18, to: 0.42)
+            wait("down plays the one before, controls \(controls)", 20) { showControls(); return plays(first) }
+            app.terminate()
+        }
+    }
 }
 #endif

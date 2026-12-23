@@ -187,6 +187,11 @@ struct MobilePlayerView: View {
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     /// Sliding up or down: the brightness on the left, the volume on the right, from where the slide began.
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
+    /// Or going to the next or the previous episode, where there is one (`PictureSlide`).
+    @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
+    /// An episode slide is under way, and what it says so far.
+    @State private var slidingEpisodes = false
+    @State private var episodeSlide: EpisodeSlide?
     /// What two taps do (#3360): play or pause as it starts (#1745), so the sides don't skip.
     @StoredSetting(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -348,6 +353,7 @@ struct MobilePlayerView: View {
             skippedLabel
             swipeLabel
             levelLabel
+            episodeSlideLabel
             episodeFailureLabel
             FrameSaverNotice(saver: frames, top: inline ? (chromeVisible ? 58 : 10) : chromeVisible ? 112 : 24)
                 .animation(.easeOut(duration: 0.2), value: chromeVisible)
@@ -503,6 +509,7 @@ struct MobilePlayerView: View {
         }
         .onChange(of: nowPlayingState, initial: true) { nowPlaying.update(title: channel.name, session: session) }
         .onChange(of: nowPlayingArtwork, initial: true) { _, artwork in nowPlaying.show(artwork, session: session) }
+        .sensoryFeedback(trigger: episodeSlide?.ready) { _, ready in ready == true ? .selection : nil }
         // Pausing ends the faster speed in the session; another episode or quality plays at the chosen one.
         .onChange(of: session.boost == nil) { _, ended in if ended, boost?.locked != true { boost = nil; keyboardBoost = false } }
         // A kept speed carries into the next episode (#4626); one that wasn't kept ends here.
@@ -902,6 +909,18 @@ struct MobilePlayerView: View {
                 scrubbingBar = true
                 hold(true)
             }
+        case .began(.episode):
+            cancelPendingTap()
+            slidingEpisodes = true
+            hideChrome()
+        case .moved(let moved, let size, let velocity) where slidingEpisodes:
+            slideEpisode(moved: moved.height, velocity: velocity.height, height: size.height)
+        case .ended where slidingEpisodes:
+            let slide = episodeSlide
+            endEpisodeSlide()
+            if let slide, slide.ready, let step = episodeStep(back: slide.back), !step.busy { step.go() }
+        case .cancelled:
+            endEpisodeSlide()
         case .began(let slide):
             cancelPendingTap()
             let volume = slide == .volume
@@ -947,6 +966,56 @@ struct MobilePlayerView: View {
                     level = nil; mountsVolume = false
                 }
             }
+        }
+    }
+
+    private struct EpisodeSlide: Equatable {
+        var back: Bool
+        /// The episode it goes to; nil past the first or the last one.
+        var name: String?
+        /// Letting go now goes there.
+        var ready: Bool
+    }
+
+    /// The episode, or the file of a drive's folder, before or after this one; not a live channel.
+    private func episodeStep(back: Bool) -> PlayerStep? {
+        store.step(back: back, from: channel, session: session).flatMap { $0.channel ? nil : $0 }
+    }
+
+    private func slideEpisode(moved: CGFloat, velocity: CGFloat, height: CGFloat) {
+        guard abs(moved) >= 12 else { return withAnimation(.easeOut(duration: 0.15)) { episodeSlide = nil } }
+        let back = moved > 0, step = episodeStep(back: back)
+        let slide = EpisodeSlide(back: back, name: step?.name,
+                                 ready: step?.busy == false && PictureSlide.goesBack(moved: moved, velocity: velocity, height: height) == back)
+        if slide != episodeSlide { withAnimation(.easeOut(duration: 0.15)) { episodeSlide = slide } }
+    }
+
+    private func endEpisodeSlide() {
+        slidingEpisodes = false
+        withAnimation(.easeOut(duration: 0.2)) { episodeSlide = nil }
+    }
+
+    /// Where an episode slide goes, brighter once letting go goes there.
+    @ViewBuilder private var episodeSlideLabel: some View {
+        if let episodeSlide {
+            VStack(spacing: 3) {
+                Label(L10n.text(episodeSlide.name == nil ? (episodeSlide.back ? "This is the first episode" : "This is the last episode")
+                                : episodeSlide.back ? "Previous Episode" : "Next Episode"),
+                      systemImage: episodeSlide.back ? "chevron.down" : "chevron.up")
+                    .font(.subheadline.weight(.semibold))
+                if let name = episodeSlide.name { Text(EpisodeRow.title(name)).font(.caption).lineLimit(1) }
+            }
+            .foregroundStyle(.white)
+            .opacity(episodeSlide.ready ? 1 : 0.6)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous), backed: true)
+            .environment(\.colorScheme, .dark)
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("player.episodeSlide")
         }
     }
 
@@ -1496,7 +1565,8 @@ struct MobilePlayerView: View {
     // MARK: New controls (UIKit)
 
     private var pictureGestures: PictureGestures {
-        PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels, moves: zoom != nil, pinch: pinched)
+        PictureGestures(tap: tapped, hold: held, swipe: swiped, levels: slidesLevels,
+                        episodes: { slidesEpisodes && (episodeStep(back: false) != nil || episodeStep(back: true) != nil) }, moves: zoom != nil, pinch: pinched)
     }
 
     /// Before iOS 26 SwiftUI's host of a UIKit view keeps the touches its view doesn't want, so the new controls take the
@@ -2762,16 +2832,20 @@ struct PictureGestures: UIViewRepresentable {
     enum Hold { case began, moved(CGSize), ended }
     /// Sideways seeks; up or down sets the brightness on the left half and the volume on the right. On a zoomed
     /// picture, any slide moves it (#4378).
-    enum Slide { case seek, brightness, volume, move }
+    /// Up or down may go to another episode instead (`PictureSlide`).
+    enum Slide { case seek, brightness, volume, episode, move }
     /// Two fingers: where they began (in a view `in` big), the scale since then and where they are now, the end.
     enum Pinch { case began(at: CGPoint, in: CGSize), changed(scale: CGFloat, at: CGPoint), ended(scale: CGFloat) }
-    enum Swipe { case began(Slide), moved(CGSize, in: CGSize, velocity: CGSize), ended }
+    /// `cancelled`: an episode slide the system took away (a call, a second finger) goes nowhere.
+    enum Swipe { case began(Slide), moved(CGSize, in: CGSize, velocity: CGSize), ended, cancelled }
     /// Where the tap landed across the picture, and the picture's width.
     let tap: (CGFloat, CGFloat) -> Void
     let hold: (Hold) -> Void
     let swipe: (Swipe) -> Void
     /// Whether slides up or down set the brightness and the volume.
     var levels = true
+    /// Whether they go to another episode here instead, asked as a slide begins.
+    var episodes: () -> Bool = { false }
     /// The picture is zoomed: a slide moves it instead of seeking or setting a level.
     var moves = false
     /// Pinched out or in, as in YouTube: fill the screen or fit the picture, or zoom it past Fill (#4378).
@@ -2829,7 +2903,8 @@ struct PictureGestures: UIViewRepresentable {
             case .changed:
                 let moved = pan.translation(in: view), speed = pan.velocity(in: view)
                 parent?.swipe(.moved(CGSize(width: moved.x, height: moved.y), in: view.bounds.size, velocity: CGSize(width: speed.x, height: speed.y)))
-            case .ended, .cancelled, .failed: parent?.swipe(.ended)
+            case .cancelled, .failed: parent?.swipe(slide == .episode ? .cancelled : .ended)
+            case .ended: parent?.swipe(.ended)
             default: break
             }
         }
@@ -2854,7 +2929,9 @@ struct PictureGestures: UIViewRepresentable {
             let velocity = pan.velocity(in: view)
             if abs(velocity.x) > abs(velocity.y) { slide = .seek; return true }
             let location = pan.location(in: view)
-            guard parent?.levels == true, PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
+            guard PictureLevel.slides(fromY: location.y, height: view.bounds.height) else { return false }
+            if parent?.episodes() == true { slide = .episode; return true }
+            guard parent?.levels == true else { return false }
             slide = location.x < view.bounds.width / 2 ? .brightness : .volume
             return true
         }

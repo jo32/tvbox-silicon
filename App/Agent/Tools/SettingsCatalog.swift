@@ -425,6 +425,8 @@ import TVCore
                          anchor: "playback", keywords: ["button", "heart", "live", "收藏", "按钮"]))
         list.append(flag("brightness_and_volume", PictureLevel.key, "Brightness and Volume", page: gestures, standard: true,
                          anchor: "playback", keywords: ["swipe", "brightness", "volume", "亮度", "音量"]))
+        list.append(flag("slide_switches_episodes", PictureSlide.episodesKey, "Switch Episodes", page: gestures, standard: false,
+                         anchor: "playback", keywords: ["swipe", "slide", "next episode", "short drama", "上滑", "滑动", "下一集", "短剧"]))
         list.append(flag("scrub_preview_thumbnails", ScrubPreview.thumbnailsKey, "Scrub Preview Thumbnails", page: gestures, standard: true,
                          anchor: "playback", keywords: ["scrub", "preview", "thumbnail", "seek", "预览", "缩略图", "进度"]))
         list.append(texts("full_screen_orientation", FullScreenOrientation.key, "Full Screen Orientation", page: playback,
@@ -594,7 +596,7 @@ import TVCore
         // On iPhone and iPad these rows are on Settings' Playback and Privacy pages, not its main list.
         let playbackPage: Set<String> = ["show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
-                                         "skip_interval", "double_tap", "brightness_and_volume", "watch_page_auto_play",
+                                         "skip_interval", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
                                          "subtitles_button", "rotate_button", "save_frame_button"]

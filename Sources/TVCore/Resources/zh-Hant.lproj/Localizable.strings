@@ -1854,6 +1854,11 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "滑動或按方向鍵移動字幕，放好後按確認鍵。";
 "Gestures" = "手勢";
 "Brightness and Volume" = "亮度和音量";
+"Slide Up or Down" = "上下滑動";
+"Switch Episodes" = "切換劇集";
+"With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume." = "選擇「切換劇集」後，上滑播放下一集，下滑播放上一集；電影和直播仍調整亮度和音量。";
+"This is the first episode" = "已經是第一集";
+"This is the last episode" = "已經是最後一集";
 "Video Page" = "影片詳情頁";
 "Play Series Automatically" = "劇集自動播放";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "開啟「劇集自動播放」後，多集影片也在打開詳情頁時立即開始播放，從上次停下的那一集或第一集開始。";

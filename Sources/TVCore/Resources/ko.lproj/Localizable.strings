@@ -1854,6 +1854,11 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "쓸어넘기거나 화살표 버튼을 눌러 자막을 이동하세요. 위치가 정해지면 선택 버튼을 누르세요.";
 "Gestures" = "제스처";
 "Brightness and Volume" = "밝기 및 음량";
+"Slide Up or Down" = "위아래로 밀기";
+"Switch Episodes" = "회차 전환";
+"With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume." = "‘회차 전환’을 선택하면 위로 밀어 다음 회차, 아래로 밀어 이전 회차로 이동합니다. 영화와 라이브 TV에서는 밝기와 음량이 조절됩니다.";
+"This is the first episode" = "첫 회차입니다";
+"This is the last episode" = "마지막 회차입니다";
 "Video Page" = "비디오 페이지";
 "Play Series Automatically" = "시리즈도 자동 재생";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "‘시리즈도 자동 재생’을 켜면 회차가 여러 개인 비디오도 페이지를 열자마자, 멈췄던 회차나 첫 회차부터 재생됩니다.";
