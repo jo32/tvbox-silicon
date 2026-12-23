@@ -54,13 +54,41 @@ extension View {
     }
 }
 
+#if os(iOS)
+/// The same episodes content at the trailing side, without the settings panel's swipe-to-close gesture:
+/// its source strip needs horizontal drags of its own. A tap beside it still closes the list.
+struct PlayerEpisodesDock: View {
+    let channel: Channel
+    let width: CGFloat
+    let close: () -> Void
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            PlayerPanelBackdrop(close: close)
+            PlayerEpisodesSheet(channel: channel, closePanel: close)
+                .environment(store)
+                .environment(\.colorScheme, .dark)
+                .frame(width: width)
+                .frame(maxHeight: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .playerSurface(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous), backed: true)
+                .padding(.vertical, 12).padding(.trailing, 10)
+                .accessibilityIdentifier("player.episodes.side")
+        }
+    }
+}
+#endif
+
 /// The video's episodes as its page shows them: the lines to choose from, then TMDB's stills and episode titles when
 /// the page found the title on TMDB (the answer this device kept), else the page's tiles with the episodes' names.
-/// Half the screen on a phone, so the picture stays in view; the episode playing is marked and scrolled to.
+/// A sheet in portrait and a trailing panel in a wide, full-screen player; the episode playing is marked and scrolled to.
 struct PlayerEpisodesSheet: View {
     let channel: Channel
+    /// A docked list isn't a presentation: dismissing its environment could close the player itself.
+    var closePanel: (() -> Void)? = nil
     @Environment(Store.self) private var store
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismissSheet
     @State private var tmdb = TMDBLookup()
     @State private var selectedFlag: String?
     /// The page of a long series shown (#1464); nil for the one with the episode playing.
@@ -109,7 +137,11 @@ struct PlayerEpisodesSheet: View {
         return DownloadLibrary.shared.completedEpisodes(inShowOf: playing.url)
     }
 
-    var body: some View {
+    private func dismiss() {
+        if let closePanel { closePanel() } else { dismissSheet() }
+    }
+
+    private var navigation: some View {
         NavigationStack {
             Group {
                 if playing.url.scheme == DownloadLibrary.scheme {
@@ -132,16 +164,29 @@ struct PlayerEpisodesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                        .keyboardShortcut(closePanel != nil ? .cancelAction : nil)
+                }
             }
         }
+    }
+
+    var body: some View {
+        Group {
+            #if os(iOS)
+            // Detents belong only to the actual sheet, never the inline panel inside a full-screen presentation.
+            if closePanel != nil {
+                navigation
+            } else {
+                navigation.presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            #else
+            navigation.frame(minWidth: 620, idealWidth: 720, minHeight: 460, idealHeight: 560)
+            #endif
+        }
         .environment(\.glassControls, true)
-        #if os(iOS)
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        #else
-        .frame(minWidth: 620, idealWidth: 720, minHeight: 460, idealHeight: 560)
-        #endif
         // The chosen episode is playing: the sheet has done its job.
         .onChange(of: store.playing) { _, _ in if picked { dismiss() } }
         .task(id: store.catalog(for: playing)?.video.id) {

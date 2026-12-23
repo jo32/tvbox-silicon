@@ -118,6 +118,8 @@ struct MobilePlayerView: View {
     @State private var showsSync = false
     @State private var syncStart: SyncKind?
     @State private var showsEpisodes = false
+    // Choose one presentation when opened; don't replace a live sheet with an overlay during rotation.
+    @State private var episodesUseSidePanel = false
     /// Change Source's list of the other sources (#3981).
     @State private var showsSources = false
     @State private var showsChannels = false
@@ -125,7 +127,7 @@ struct MobilePlayerView: View {
     @State private var showsGuide = false
     private var waitingWithLines: PlaybackWaitContent? {
         guard var content = waiting else { return nil }
-        let episodes = $showsEpisodes, channels = $showsChannels, inChannelList = content.linesInChannelList
+        let episodes = episodesPresentation, channels = $showsChannels, inChannelList = content.linesInChannelList
         content.openLines = { if inChannelList { channels.wrappedValue = true } else { episodes.wrappedValue = true } }
         // The wait's words keep off the controls' bottom rows while they show, the first load's as well as a stall's
         // (`PlaybackWaitContent.controlsTop`, #8439).
@@ -344,6 +346,8 @@ struct MobilePlayerView: View {
             .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
                 if abs(size.width - pictureArea.width) > 1 || abs(size.height - pictureArea.height) > 1 { zoom = nil; pinchStart = nil; moveStart = nil }
                 pictureArea = size
+                // A docked list no longer fits after rotating upright or narrowing Split View.
+                if episodesDocked && !episodesFitAtSide { setEpisodesPresented(false) }
                 applyQAZoom()
             }
             // Moved to its new frame at once, not animated with a watch page going full screen: on iOS 26 the animated
@@ -425,15 +429,18 @@ struct MobilePlayerView: View {
                     // It fades its own parts. Animated by SwiftUI with a watch page going full screen, a UIKit view here stopped
                     // taking touches (#729), as the gestures above would.
                     .transaction { $0.animation = nil }
+                    .accessibilityHidden(episodesDocked)
                     .background {
-                        // Esc closes the panel while it is open (`PlayerPanel`), not the player under it.
-                        Button("", action: close).keyboardShortcut(showsPanel ? nil : .cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+                        // Esc closes the open panel, not the player under it.
+                        Button("", action: close).keyboardShortcut((showsPanel || showsEpisodes) ? nil : .cancelAction).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
                     }
             } else {
                 controls.animation(nil, value: waiting == nil).animation(nil, value: waiting?.starting)
-                    .opacity(chromeVisible && !locked && !panelDocked ? 1 : 0).allowsHitTesting(!locked && !panelDocked)
-                if !inline && !panelDocked { lockButton }
-                if !inline && !panelDocked && showsSaveFrameButton { saveFrameButton }
+                    .opacity(chromeVisible && !locked && !controlsBehindPanel ? 1 : 0)
+                    .allowsHitTesting(!locked && !controlsBehindPanel)
+                    .accessibilityHidden(episodesDocked)
+                if !inline && !controlsBehindPanel { lockButton }
+                if !inline && !controlsBehindPanel && showsSaveFrameButton { saveFrameButton }
             }
             // Over everything, under the top row while it shows: the subtitles at the bottom stay in view.
             Group {
@@ -449,6 +456,12 @@ struct MobilePlayerView: View {
                 PlayerPanelBackdrop(close: closePanel).transition(.opacity)
                 PlayerPanelDock(close: closePanel) { panel(docked: true) }
                     .transition(.move(edge: .trailing))
+            }
+            if episodesDocked {
+                PlayerEpisodesDock(channel: channel, width: CGFloat(EpisodeSidePanel.width(for: Double(pictureArea.width)))) {
+                    setEpisodesPresented(false)
+                }
+                .transition(.opacity)
             }
         }
         // Liquid Glass or Classic (`PlayerControlsStyle`), for every button and label in the player.
@@ -571,7 +584,12 @@ struct MobilePlayerView: View {
                                        canSeek: seekable, canBoost: boosts && !holding, item: clock.item.map(ObjectIdentifier.init),
                                        action: keyboardAction))
         .subtitleImport(files: $importsSubtitleFile, address: $asksSubtitleAddress, search: $searchesSubtitles, subtitles: session.externalSubtitles, slot: subtitleSlot)
-        .playerEpisodesSheet(isPresented: $showsEpisodes, channel: channel)
+        .playerEpisodesSheet(isPresented: Binding(get: { showsEpisodes && !episodesUseSidePanel },
+                                                  set: { if !$0 && !episodesUseSidePanel { setEpisodesPresented(false) } }),
+                             channel: channel)
+        .onChange(of: inline) { _, inline in
+            if inline && episodesDocked { setEpisodesPresented(false) }
+        }
         .playerSourcesSheet(isPresented: $showsSources, channel: channel)
         .playerChannelsSheet(isPresented: $showsChannels, channel: channel, session: session)
         .playerGuideSheet(isPresented: $showsGuide, channel: channel, session: session)
@@ -1442,13 +1460,13 @@ struct MobilePlayerView: View {
                 .chromeButton(reach: 10)
                 .accessibilityLabel(L10n.text("Back"))
                 .accessibilityIdentifier("player.close")
-                // Esc closes the panel while it is open (`PlayerPanel`), not the player under it.
-                .keyboardShortcut(showsPanel ? nil : .cancelAction)
+                // Esc closes the open panel, not the player under it.
+                .keyboardShortcut((showsPanel || showsEpisodes) ? nil : .cancelAction)
             // An iPhone held upright has the time and battery at the end of the title's row, where the status bar was:
             // in the buttons' capsule they'd push Back down beside the title.
             HStack(spacing: 12) {
                 PlayerTitle(name: channel.historyContext?.displayName ?? channel.name,
-                            shown: chromeVisible && !locked && !panelDocked)
+                            shown: chromeVisible && !locked && !controlsBehindPanel)
                 if titleStatus { Spacer(minLength: 0); PlayerStatusBadge(grouped: false) }
             }
             .shadow(color: .black.opacity(0.6), radius: 4)
@@ -1595,7 +1613,7 @@ struct MobilePlayerView: View {
     /// What the controls show (`PlayerControlsController`, UIKit).
     private var controlsState: PlayerControlsState {
         var state = PlayerControlsState()
-        state.shown = chromeVisible; state.locked = locked; state.lockFlash = showsLock; state.docked = panelDocked
+        state.shown = chromeVisible; state.locked = locked; state.lockFlash = showsLock; state.docked = controlsBehindPanel
         state.inline = inline; state.upright = upright
         state.classic = controlsStyle == PlayerControlsStyle.classic.rawValue
         state.lockOnRight = LockButtonSide.side(lockSide) == .right
@@ -1672,7 +1690,7 @@ struct MobilePlayerView: View {
         actions.playPause = { session.togglePlayback() }
         actions.skip = { session.skip($0); sought() }
         actions.next = { store.step(back: false, from: channel, session: session)?.go() }
-        actions.episodes = { showsEpisodes = true }
+        actions.episodes = { setEpisodesPresented(true) }
         actions.channels = { showsChannels = true }
         actions.guide = { showsGuide = true }
         actions.backToLive = { if let live = store.liveChannel(for: channel) { store.playing = live } }
@@ -1766,6 +1784,28 @@ struct MobilePlayerView: View {
     /// Docked and open: the controls hide behind it and take no taps.
     private var panelDocked: Bool { showsPanel && !panelInSheet }
 
+    private var episodesFitAtSide: Bool {
+        EpisodeSidePanel.offered(width: Double(pictureArea.width), height: Double(pictureArea.height), inline: inline)
+    }
+    private var episodesDocked: Bool { showsEpisodes && episodesUseSidePanel }
+    private var controlsBehindPanel: Bool { panelDocked || episodesDocked }
+    private var episodesPresentation: Binding<Bool> {
+        Binding(get: { showsEpisodes }, set: setEpisodesPresented)
+    }
+
+    private func setEpisodesPresented(_ presented: Bool) {
+        guard presented != showsEpisodes else { return }
+        if presented {
+            cancelPendingTap()
+            episodesUseSidePanel = episodesFitAtSide
+        }
+        if episodesUseSidePanel {
+            withAnimation(.snappy(duration: 0.25)) { showsEpisodes = presented }
+        } else {
+            showsEpisodes = presented
+        }
+    }
+
     private func openPanel(_ page: PlayerPanelPage? = nil) {
         cancelPendingTap()
         panelStart = page
@@ -1790,7 +1830,7 @@ struct MobilePlayerView: View {
         guard let action = panelAction else { return }
         panelAction = nil
         switch action {
-        case .episodes: showsEpisodes = true
+        case .episodes: setEpisodesPresented(true)
         case .sources: showsSources = true
         case .danmakuList: showsDanmakuList = true
         case .danmakuSettings: showsDanmakuSettings = true
@@ -1875,7 +1915,7 @@ struct MobilePlayerView: View {
                                 .accessibilityLabel(next.title(back: false))
                         }
                         if episodes {
-                            PlayerEpisodesButton(channel: channel, isPresented: $showsEpisodes) {
+                            PlayerEpisodesButton(channel: channel, isPresented: episodesPresentation) {
                                 HStack(spacing: 6) {
                                     Image(systemName: PlayerEpisodesSheet.symbol)
                                     Text(L10n.text("Episodes"))
