@@ -241,11 +241,11 @@ import Testing
 @Test func thePictureAspectPickerIncludesTheNewRatiosAndKeepsTheOldChoices() {
     #expect(PictureAspect.allCases == [.original, .widescreen, .standard, .fiveFour, .sixteenTen, .eighteenNine])
     #expect(PictureAspect.original.ratio == nil)
-    #expect(PictureAspect.widescreen.ratio == 16.0 / 9.0)
-    #expect(PictureAspect.standard.ratio == 4.0 / 3.0)
-    #expect(PictureAspect.fiveFour.ratio == 5.0 / 4.0)
-    #expect(PictureAspect.sixteenTen.ratio == 16.0 / 10.0)
-    #expect(PictureAspect.eighteenNine.ratio == 18.0 / 9.0)
+    #expect(PictureAspect.widescreen.ratio == CGFloat(16.0 / 9.0))
+    #expect(PictureAspect.standard.ratio == CGFloat(4.0 / 3.0))
+    #expect(PictureAspect.fiveFour.ratio == CGFloat(5.0 / 4.0))
+    #expect(PictureAspect.sixteenTen.ratio == CGFloat(16.0 / 10.0))
+    #expect(PictureAspect.eighteenNine.ratio == CGFloat(18.0 / 9.0))
 }
 
 @Test func pictureAspectStoredValuesRoundTripWithoutChangingOldValues() throws {

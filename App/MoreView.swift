@@ -383,10 +383,8 @@ struct MoreView: View {
         case .messages: announcements.all.count
         case .sites: store.subscription.map { store.orderedSites($0).count }
         case .history: store.visibleHistory.count
-        // The starred Discover movies count too while they show on the Favorites page (#6854), as do the
-        // favorites whose source is gone, which the page lists for searching (#8305).
-        case .favorites: store.visibleFavorites.count + store.missingSourceFavorites.count
-            + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
+        // The starred Discover movies count too while they show on the Favorites page (#6854).
+        case .favorites: store.visibleFavorites.count + (showsDiscoverMovies ? store.followedTitles.titles.count : 0)
         case .downloads:
             // The Offline Cache page counts videos, songs and comic chapters together. The More tile used to
             // show only videos, so a cache holding just one downloaded song read as 0 (#6195).
@@ -537,7 +535,10 @@ struct TabBarEditorPage: View {
         } else {
             return AnyView(TabBarEditor(
                 sidebar: Festivals.shared.placing(PhoneTabs.sidebar(stored: storedTabs, hiding: store.hiddenSections))
-            ) { storedTabs = $0.stored })
+            ) { tabs in
+                if let index = (tabs.bar + tabs.more).firstIndex(of: .festival) { Festivals.shared.placement = index == 0 ? .first : .last }
+                storedTabs = tabs.stored
+            })
         }
     }
 }
@@ -786,8 +787,8 @@ private struct TabIconPicker: View {
 private struct LiveTabBarPreview: View {
     let model: TabBarPreviewModel
     let slots: Int
-    /// With the Holidays tab while one is on, as the real bar has it: a full bar's last tab is then in More (#8957).
-    var body: some View { TabBarPreview(bar: Festivals.shared.placing(PhoneTabs(bar: model.bar, more: []), slots: slots).bar) }
+    /// The editor lists the Holidays tab while one is on, so its bar is the real one (#8957, #8816).
+    var body: some View { TabBarPreview(bar: model.bar) }
 }
 
 /// Real two-section `UICollectionView` list for editing the phone's tab bar and More sections.

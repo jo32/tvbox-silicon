@@ -1,26 +1,8 @@
-"%lld valid · %lld invalid · %lld not checked" = "%lld valid · %lld invalid · %lld not checked";
-"Availability" = "Availability";
-"Check All Sources" = "Check All Sources";
-"Check and clean up" = "Check and clean up";
-"Check stopped after %lld sources." = "Check stopped after %lld sources.";
-"Checked %lld of %lld sources" = "Checked %lld of %lld sources";
-"Checked %lld sources: %lld valid, %lld invalid." = "Checked %lld sources: %lld valid, %lld invalid.";
-"Checked at %@" = "Checked at %@";
-"Checking searches every source with a short probe word. Only sources that can be searched are checked; results are saved on this device." = "Checking searches every source with a short probe word. Only sources that can be searched are checked; results are saved on this device.";
-"Delete %lld invalid book sources?" = "Delete %lld invalid book sources?";
-"Delete Invalid Sources" = "Delete Invalid Sources";
-"Deleted sources are removed from their lists and turned off, so refreshing a list will not switch them back on." = "Deleted sources are removed from their lists and turned off, so refreshing a list will not switch them back on.";
-"Invalid" = "Invalid";
-"No reason given." = "No reason given.";
-"No searchable book sources to check." = "No searchable book sources to check.";
-"Removed %lld book sources." = "Removed %lld book sources.";
 // Shared UI and user-facing errors. English is the source language.
 "Select Single-Source Subscriptions" = "Select Single-Source Subscriptions";
 "Add Sources…" = "Add Sources…";
 "Add Sources to %@" = "Add Sources to %@";
-"Source Manager" = "Source Manager";
 "No sources available" = "No sources available";
-"Stop Check" = "Stop Check";
 "Sources in another group will be moved. Hidden sources stay hidden." = "Sources in another group will be moved. Hidden sources stay hidden.";
 "These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on.";
 "Sources already in this group aren't listed here." = "Sources already in this group aren't listed here.";
@@ -29,9 +11,6 @@
 "Add Komga Server" = "Add Komga Server";
 "A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only.";
 "The Komga server did not accept this account. Check the user name and password, or the API key." = "The Komga server did not accept this account. Check the user name and password, or the API key.";
-"Turn Off Invalid Sources" = "Turn Off Invalid Sources";
-"Turned off %lld invalid book sources." = "Turned off %lld invalid book sources.";
-"Valid" = "Valid";
 "This folder has no videos Apple devices can play." = "This folder has no videos Apple devices can play.";
 "Yingxia" = "Yingxia";
 "Yingxia / TVBOX" = "Yingxia / TVBOX";
@@ -4921,3 +4900,10 @@
 "Leave the name empty to show the server's address again." = "Leave the name empty to show the server's address again.";
 "Pause When Locked" = "Pause When Locked";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";
+"Check Book Sources" = "Check Book Sources";
+"Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.";
+"Turn Off These (%lld)" = "Turn Off These (%lld)";
+"Turn Off %lld Book Sources?" = "Turn Off %lld Book Sources?";
+"They stay in their lists, where they can be turned on again." = "They stay in their lists, where they can be turned on again.";
+"Mini Progress Bar" = "Mini Progress Bar";
+"A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";

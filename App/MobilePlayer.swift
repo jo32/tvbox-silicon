@@ -214,6 +214,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
+    @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     /// The lock button's edge (#1922), the tags over the seek bar (#1534) and Picture in Picture (#1731), from Settings.
@@ -440,7 +441,7 @@ struct MobilePlayerView: View {
             // stay readable over the bare picture (#8240, #7799). It stands over both sets of controls, so
             // the previous player and the new one (Beta) behave the same; a slide across the picture brings
             // its own slim bar instead, and live, casting, PiP and a watch page keep the edge clear.
-            if !inline && !panelDocked && !pip.active && playingOn == nil && seekable && showsTransport
+            if showsMiniProgress && !inline && !panelDocked && !pip.active && playingOn == nil && seekable && showsTransport
                 && (!chromeVisible || locked) && swipeStart == nil && !scrubbingBar {
                 MiniProgressBar(clock: clock, playing: !session.paused)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

@@ -312,7 +312,7 @@ struct SourceCheckView: View {
 
 #if !os(tvOS)
 /// The check's progress: where it is, a bar, and how many answered.
-private struct SourceCheckProgress: View {
+struct SourceCheckProgress: View {
     let title: String
     let counts: String
     /// What asking the not-responding sources again found.

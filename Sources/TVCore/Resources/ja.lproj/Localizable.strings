@@ -1,26 +1,8 @@
-"%lld valid · %lld invalid · %lld not checked" = "有効 %lld 件 · 無効 %lld 件 · 未確認 %lld 件";
-"Availability" = "可用性";
-"Check All Sources" = "すべてのソースを確認";
-"Check and clean up" = "確認して不要なソースを整理";
-"Check stopped after %lld sources." = "%lld 件のソースを確認して停止しました。";
-"Checked %lld of %lld sources" = "%lld / %lld 件のソースを確認済み";
-"Checked %lld sources: %lld valid, %lld invalid." = "%lld 件のソースを確認しました：有効 %lld 件、無効 %lld 件。";
-"Checked at %@" = "確認日時：%@";
-"Checking searches every source with a short probe word. Only sources that can be searched are checked; results are saved on this device." = "各ソースに短い検索語で一度だけ問い合わせます。検索可能なソースのみ対象で、結果はこの端末に保存されます。";
-"Delete %lld invalid book sources?" = "無効なブックソース %lld 件を削除しますか？";
-"Delete Invalid Sources" = "無効なソースを削除";
-"Deleted sources are removed from their lists and turned off, so refreshing a list will not switch them back on." = "削除したソースはリストから外されオフのままになるため、リストを更新しても再有効になりません。";
-"Invalid" = "無効";
-"No reason given." = "理由がありません。";
-"No searchable book sources to check." = "確認できる検索可能なソースがありません。";
-"Removed %lld book sources." = "ブックソース %lld 件を削除しました。";
 // Shared UI and user-facing errors. English is the source language.
 "Select Single-Source Subscriptions" = "ソースが1つのサブスクリプションを選択";
 "Add Sources…" = "ソースを追加…";
 "Add Sources to %@" = "%@にソースを追加";
-"Source Manager" = "ソース管理";
 "No sources available" = "追加できるソースはありません";
-"Stop Check" = "確認を停止";
 "Sources in another group will be moved. Hidden sources stay hidden." = "別のグループのソースは移動されます。非表示のソースは非表示のままです。";
 "These sources are in this group, but none can show right now — a subscription may be turned off, or a source hidden. They stay filed here and show again when their subscription is back on." = "これらのソースはこのグループに入っていますが、今は表示できません。購読がオフになっているか、ソースが非表示になっている可能性があります。グループには残り、購読をオンに戻すとここに表示されます。";
 "Sources already in this group aren't listed here." = "すでにこのグループに入っているソースはここに表示されません。";
@@ -29,9 +11,6 @@
 "Add Komga Server" = "Komga サーバーを追加";
 "A Komga server's libraries become categories and its series comics. An address without a scheme uses HTTPS; an http:// address sends the account unencrypted. Leave Account empty to use an API key as the password. The account is kept in the Keychain, for this profile and server only." = "Komga サーバーのライブラリがカテゴリに、シリーズが漫画になります。スキームのないアドレスは HTTPS を使い、http:// のアドレスではアカウントが暗号化されずに送信されます。アカウントを空にすると API キーをパスワードとして使います。アカウントはこのプロフィールとこのサーバー専用にキーチェーンへ保存されます。";
 "The Komga server did not accept this account. Check the user name and password, or the API key." = "Komga サーバーがこのアカウントを受け付けませんでした。ユーザー名とパスワード、または API キーを確認してください。";
-"Turn Off Invalid Sources" = "無効なソースをオフにする";
-"Turned off %lld invalid book sources." = "無効なブックソース %lld 件をオフにしました。";
-"Valid" = "有効";
 "This folder has no videos Apple devices can play." = "このフォルダには Apple デバイスで再生できるビデオがありません。";
 "Yingxia" = "映匣";
 "Yingxia / TVBOX" = "映匣 / TVBOX";
@@ -4921,3 +4900,10 @@
 "Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";
 "Pause When Locked" = "ロック時に一時停止";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
+"Check Book Sources" = "ブックソースを確認";
+"Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "各ソースに1回ずつ、同時に%lld件まで検索を依頼します。失敗したソースや時間内に応答しないソースがここに表示されます。自動でオフになることはありません。";
+"Turn Off These (%lld)" = "これらをオフにする（%lld）";
+"Turn Off %lld Book Sources?" = "ブックソース%lld件をオフにしますか？";
+"They stay in their lists, where they can be turned on again." = "リストには残り、いつでもオンに戻せます。";
+"Mini Progress Bar" = "ミニ進行状況バー";
+"A thin line along the bottom shows how far the video is while the controls are hidden." = "コントロールが隠れている間、画面下端の細い線で再生位置を示します。";

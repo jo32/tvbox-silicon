@@ -825,19 +825,16 @@ struct FavoritesView: View {
     private static let playlistPrefix = "playlist:"
     /// Nothing to show: no favorites, no Discover movies asked for, and no video playlist.
     private var isEmpty: Bool {
-        store.visibleFavorites.isEmpty && store.missingSourceFavorites.isEmpty
-            && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty) && store.videoPlaylists.playlists.isEmpty
+        store.visibleFavorites.isEmpty && (!showsDiscoverMovies || store.followedTitles.titles.isEmpty) && store.videoPlaylists.playlists.isEmpty
     }
     /// The chosen kind while there are favorites of it; else everything, so the page is never empty.
     private var filter: FavoriteKind? {
         FavoriteKind(rawValue: filterKind).flatMap { store.visibleKinds.contains($0) ? $0 : nil }
     }
-    /// The favorites the page shows: the visible ones and the ones whose source is gone, which stay listed
-    /// here so their titles can be searched on the remaining sources (#8305, #6170), in the order they were
-    /// saved; then the chosen folder, the search, pinned ones first, and the chosen order.
+    /// The visible favorites the page shows: in the chosen folder, found by the search, pinned ones first, then in the
+    /// chosen order.
     private func shelf() -> [FavoriteItem] {
-        let shown = Set(store.visibleFavorites.map(\.key)).union(store.missingSourceFavorites.map(\.key))
-        var items = store.favorites.items.filter { shown.contains($0.key) }
+        var items = store.visibleFavorites
         if let folder {
             let keys = Set(folder.keys)
             items = items.filter { keys.contains($0.key) }
@@ -1320,7 +1317,7 @@ struct FavoritesView: View {
     }
 }
 
-/// Opens a saved film on its detail page, or searches the current sources by its title when its source is gone.
+/// Opens a saved film on its detail page, or reports that the source is gone.
 struct FavoriteVideoOpener<Label: View>: View {
     @Environment(Store.self) private var store
     @Environment(\.stripDrag) private var drag
