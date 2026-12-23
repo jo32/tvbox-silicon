@@ -373,6 +373,15 @@ struct RootView: View {
                     TabBarScrollUpWatcher()
                 }
             }
+            .background {
+                if UIDevice.current.userInterfaceIdiom == .phone, phoneTabs {
+                    MoreTabShortcuts(sections: inMore.filter { $0 != .incognito && $0 != .nowPlaying }) { section in
+                        guard phoneTabs, inMore.contains(section) else { return }
+                        moreReturnsTo = nil
+                        openInMore(section)
+                    }
+                }
+            }
             .onChange(of: TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass), initial: true) { previous, now in
                 followsSizeClasses(now)
                 // Unfolding iPhone Duo moves the app to the inner display; UIKit can keep the outer screen's
@@ -637,6 +646,9 @@ struct RootView: View {
             Image(systemName: item.symbol(in: TabIconChoices(stored: storedTabIcons)))
         }
             .accessibilityLabel(item.title)
+        #if os(iOS)
+            .accessibilityIdentifier("root.tab." + item.rawValue)
+        #endif
         #endif
     }
 
@@ -1544,6 +1556,133 @@ enum IPadTopBar {
         if let tabs = controller as? UITabBarController { return tabs }
         for child in controller.children { if let tabs = tabBarController(in: child) { return tabs } }
         return nil
+    }
+}
+#endif
+
+#if os(iOS)
+/// A native context menu on the phone's More tab (#6509). UIKit owns the long press and normal tab selection.
+/// If the system does not expose this particular tab as an accessibility target, leave the tab bar alone: guessing
+/// from its index or equal-width regions would also catch the mini player or a neighboring tab on a minimized bar.
+private struct MoreTabShortcuts: UIViewRepresentable {
+    var sections: [AppSection]
+    var choose: (AppSection) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> Anchor {
+        let view = Anchor()
+        view.isUserInteractionEnabled = false
+        view.coordinator = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ view: Anchor, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.sections = sections
+        coordinator.choose = choose
+        coordinator.attach(view)
+        // SwiftUI may rebuild its controller while applying the tab configuration.
+        Task { @MainActor [weak view, weak coordinator] in
+            guard let view, let coordinator, view.coordinator === coordinator else { return }
+            coordinator.attach(view)
+        }
+    }
+
+    static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) {
+        view.coordinator = nil
+        coordinator.detach()
+    }
+
+    final class Anchor: UIView {
+        weak var coordinator: Coordinator?
+        override func didMoveToWindow() { super.didMoveToWindow(); coordinator?.attach(self) }
+        override func layoutSubviews() { super.layoutSubviews(); coordinator?.attach(self) }
+    }
+
+    @MainActor final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
+        var sections: [AppSection] = []
+        var choose: ((AppSection) -> Void)?
+        private weak var bar: UITabBar?
+        private var interaction: UIContextMenuInteraction?
+
+        func attach(_ anchor: UIView) {
+            guard let window = anchor.window,
+                  let controller = Self.tabController(in: window.rootViewController),
+                  controller.tabBar.window === window else {
+                detach()
+                return
+            }
+            let target = controller.tabBar
+            guard target !== bar else { return }
+            detach()
+            let menu = UIContextMenuInteraction(delegate: self)
+            target.addInteraction(menu)
+            bar = target
+            interaction = menu
+        }
+
+        func detach() {
+            if let interaction { bar?.removeInteraction(interaction) }
+            interaction = nil
+            bar = nil
+        }
+
+        private static func tabController(in controller: UIViewController?) -> UITabBarController? {
+            guard let controller else { return nil }
+            if let tabs = controller as? UITabBarController { return tabs }
+            for child in controller.children {
+                if let tabs = tabController(in: child) { return tabs }
+            }
+            return nil
+        }
+
+        /// The label is assigned by tabLabel. Require an exact, unambiguous public accessibility target,
+        /// either the item itself or a hit view belonging to it. A system tab without exposed identity is not a target.
+        private func isMore(at location: CGPoint, in bar: UITabBar) -> Bool {
+            guard let window = bar.window, !bar.isHidden, bar.bounds.contains(location),
+                  bar.convert(bar.bounds, to: window).midY > window.bounds.midY,
+                  let items = bar.items else { return false }
+            let identifier = "root.tab." + AppSection.more.rawValue
+            let title = AppSection.more.title
+            let matchingItems = items.filter {
+                $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == title || $0.title == title
+            }
+            guard matchingItems.count == 1, let item = matchingItems.first else { return false }
+            let pointInScreen = bar.convert(location, to: window.screen.coordinateSpace)
+            let frame = item.accessibilityFrame
+            let barFrame = bar.convert(bar.bounds, to: window.screen.coordinateSpace)
+            // Some UIKit items do not report their individual frame. A whole-bar frame is not enough.
+            if !frame.isEmpty, !frame.isInfinite, frame.width < barFrame.width,
+               barFrame.contains(frame), frame.contains(pointInScreen) {
+                return true
+            }
+            var view = bar.hitTest(location, with: nil)
+            while let target = view, target !== bar {
+                if target.accessibilityIdentifier == identifier ||
+                    (target.isAccessibilityElement && target.accessibilityLabel == title) {
+                    return true
+                }
+                view = target.superview
+            }
+            return false
+        }
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                    configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+            guard interaction === self.interaction, let bar, !sections.isEmpty, isMore(at: location, in: bar) else {
+                return nil
+            }
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+                let actions = self?.sections.map { section in
+                    UIAction(title: section.title, image: UIImage(systemName: section.icon)) { [weak self] _ in
+                        guard let self, self.bar?.window != nil, self.sections.contains(section) else { return }
+                        self.choose?(section)
+                    }
+                } ?? []
+                return UIMenu(children: actions)
+            }
+        }
     }
 }
 #endif
