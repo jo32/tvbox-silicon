@@ -260,7 +260,7 @@ struct MoreView: View {
     private var slots: Int { PhoneTabs.slots(horizontal: horizontalSizeClass, vertical: verticalSizeClass) }
 
     var body: some View {
-        let tabs = Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections))
+        let tabs = Festivals.shared.placing(PhoneTabs(stored: storedTabs).arranged(slots: slots, hiding: store.hiddenSections), slots: slots)
         ScrollView {
             VStack(spacing: 12) {
                 if layout == .list {

@@ -87,6 +87,8 @@ final class MPVPlayback {
     /// The file's size, for the speed it needs: its bytes over its length in seconds.
     var fileLength: Int64 { source?.length ?? 0 }
     @ObservationIgnored var onFailure: ((String) -> Void)?
+    /// Dolby Vision 7's two layers are more than this device decodes (`DolbyVisionFEL.giveUp`).
+    @ObservationIgnored var onLayersFailure: (() -> Void)?
     @ObservationIgnored private var player: MPVPlayer?
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private let opened = Date()
@@ -244,7 +246,7 @@ final class MPVPlayback {
             player.stop()
             self.player = nil
         }
-        onFirstFrame = nil; onEnd = nil; onFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
+        onFirstFrame = nil; onEnd = nil; onFailure = nil; onLayersFailure = nil; onTracks = nil; subtitleClock = nil; onSeek = nil; onStateChange = nil
         onPictureInPictureChange = nil
         source = nil
     }
@@ -477,7 +479,7 @@ final class MPVPlayback {
         }
         applyAetherGravity()
         // Dolby Vision 7 FEL: both layers composed where the device keeps up (Settings › Full Dolby Vision).
-        var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.isOn()]
+        var options: [String: Any] = ["dolbyVisionFEL": DolbyVisionFEL.composes()]
         #if os(tvOS)
         // The TV follows the video's frame rate and range only where the viewer turned on Match Content.
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
@@ -586,6 +588,10 @@ final class MPVPlayback {
             onFailure?(detail)
         case "log":
             Diagnostics.shared.record(.warning, "aether", detail)
+            if DolbyVisionFEL.decoderFails(detail), DolbyVisionFEL.composes(), bridge.media["dvConversion"] as? String == "dualLayer" {
+                DolbyVisionFEL.giveUp()
+                onLayersFailure?()
+            }
         case "info":
             Diagnostics.shared.record(.info, "aether", detail)
         case "pictureInPicture":

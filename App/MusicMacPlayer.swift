@@ -148,8 +148,9 @@ private struct MusicBarInset: ViewModifier {
 /// replacing the window's toolbar made SwiftUI throw; hiding its items one by one lasted only
 /// until SwiftUI next refreshed them. So the toolbar's own view is hidden instead: the toolbar
 /// still holds its height, and the window's buttons keep the room they have on the pages.
-/// Before macOS 26 the title bar also draws the toolbar's background over the player, a light
-/// strip across the top, so it is made transparent while covered.
+/// The title bar also draws the toolbar's background over the player, a light strip across
+/// the top in full screen (reported on macOS 26, #8561), so while covered it is made
+/// transparent with no separator line, as the video playback window already does.
 struct NowPlayingWindowChrome: NSViewRepresentable {
     let active: Bool
     let store: Store
@@ -167,6 +168,7 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
         private var accessories: [NSTitlebarAccessoryViewController] = []
         private weak var toolbarView: NSView?
         private var titlebarWasTransparent = false
+        private var titlebarSeparatorStyleWas: NSTitlebarSeparatorStyle = .automatic
         /// Watches the hidden toolbar: SwiftUI showed it again when it next refreshed the items (a search field
         /// taking focus, a page's toolbar changing), and the pages' toolbar came back over the player (#8078).
         private var toolbarWatch: NSKeyValueObservation?
@@ -177,10 +179,10 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
             // Every update, not only the first: the toolbar's view can be a new one by now.
             hideToolbar(of: window)
             guard accessories.isEmpty else { return }
-            if #unavailable(macOS 26) {
-                titlebarWasTransparent = window.titlebarAppearsTransparent
-                window.titlebarAppearsTransparent = true
-            }
+            titlebarWasTransparent = window.titlebarAppearsTransparent
+            titlebarSeparatorStyleWas = window.titlebarSeparatorStyle
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
             window.titleVisibility = .hidden
             let host = NSHostingView(rootView: MusicMacWindowControls().environment(store))
             host.frame.size = host.fittingSize
@@ -198,7 +200,8 @@ struct NowPlayingWindowChrome: NSViewRepresentable {
             accessories = []
             toolbarWatch = nil
             toolbarView?.isHidden = false
-            if #unavailable(macOS 26) { window.titlebarAppearsTransparent = titlebarWasTransparent }
+            window.titlebarAppearsTransparent = titlebarWasTransparent
+            window.titlebarSeparatorStyle = titlebarSeparatorStyleWas
             window.titleVisibility = .visible
         }
 

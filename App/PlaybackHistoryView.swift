@@ -129,18 +129,33 @@ struct PlaybackHistoryView: View {
     }
 
     #if !os(tvOS)
+    /// Opening this page quits the app on macOS 15 (#8851, #8874), since the version that gave the bar the sources' own
+    /// button, the only thing new in it. There the sources are in the More menu instead.
+    private static let sourcesInMore: Bool = {
+        #if os(macOS)
+        if #available(macOS 26, *) { return false }
+        return true
+        #else
+        return false
+        #endif
+    }()
+
     @ToolbarContentBuilder private var barActions: some ToolbarContent {
         if managing {
             ToolbarItem(placement: .confirmationAction) {
                 Button(L10n.text("Done")) { managing = false; selected.removeAll() }.accessibilityIdentifier("history.manage")
             }
         } else {
-            ToolbarItem(placement: .primaryAction) { HistorySourceFilterMenu() }
+            if !Self.sourcesInMore { ToolbarItem(placement: .primaryAction) { HistorySourceFilterMenu() } }
             ToolbarItem(placement: .primaryAction) {
                 Button(L10n.text("Manage history"), systemImage: "checklist") { managing = true }.accessibilityIdentifier("history.manage")
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
+                    if Self.sourcesInMore {
+                        HistorySourceFilterMenu()
+                        Divider()
+                    }
                     recentClearButtons
                     Divider()
                     Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) {

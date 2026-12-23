@@ -102,6 +102,37 @@ final class PlayerControlsUITests: XCTestCase {
         wait("Undo goes back to the intro") { self.position(app) < 40 }
     }
 
+    /// A multi-line series full screen on an upright phone: the bottom row's buttons (next, episodes, danmaku,
+    /// subtitles, speed, rotate, full screen) must not overlap each other or run off the screen, however many of
+    /// them the video offers. The lists are pinned to the row's start and the choices to its end, so a full row
+    /// used to cover the episodes button.
+    @MainActor func testPortraitBottomRowDoesNotOverlap() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json", "-qaPage", "detail:qa-standard:1"], playing: false)
+        XCTAssertTrue(app.staticTexts["Episodes"].firstMatch.waitForExistence(timeout: 30))
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        let play = app.buttons["player.playPause"], full = app.buttons["player.fullScreen"]
+        XCTAssertTrue(play.waitForExistence(timeout: 20))
+        full.tap()
+        wait("full screen") { app.buttons["player.lock"].exists && app.buttons["player.lock"].isHittable }
+        XCTAssertLessThan(app.windows.firstMatch.frame.width, app.windows.firstMatch.frame.height, "still upright")
+
+        let ids = ["player.next", "player.episodes", "player.channels", "player.guide", "player.backToLive",
+                   "player.danmaku", "player.subtitlesMenu", "player.speed", "player.rotate", "player.fullScreen"]
+        let row = ids.map { app.buttons[$0] }.filter(\.exists).sorted { $0.frame.minX < $1.frame.minX }
+        XCTAssertTrue(row.contains { $0.identifier == "player.episodes" }, "a multi-line series offers its episodes")
+        for button in row {
+            XCTAssertGreaterThanOrEqual(button.frame.minX, app.windows.firstMatch.frame.minX - 0.5, button.identifier)
+            XCTAssertLessThanOrEqual(button.frame.maxX, app.windows.firstMatch.frame.maxX + 0.5, button.identifier)
+        }
+        for (left, right) in zip(row, row.dropFirst()) {
+            XCTAssertLessThanOrEqual(left.frame.maxX, right.frame.minX + 0.5,
+                                     "\(left.identifier) overlaps \(right.identifier)")
+        }
+        XCTAssertTrue(app.buttons["player.episodes"].isHittable, "the episodes button isn't covered")
+    }
+
     /// The small player at the top of a watch page, full screen and back (the project's local server's own source).
     @MainActor func testWatchPage() {
         let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
