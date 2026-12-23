@@ -1667,6 +1667,10 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         }
         if sleepFadeRevision != nil { cueNext(); return }
+        // Played to its end, so an item-count timer counts it down; the last one took the branch
+        // above. A manual Next, a jump and a failed song skipped over never reach here, so they
+        // don't count. Repeat One replays through here too: each pass counts.
+        _ = SleepTimer.shared.itemEnded()
         switch queue?.afterSongEnds(repeat: activeRepeat) ?? .stop {
         case .replay:
             skipPass = EpisodeSkipPass()
@@ -2077,7 +2081,12 @@ typealias MusicTrack = TVCore.MusicTrack
         incoming.outgoing = tap
         Diagnostics.shared.record(.info, "music", String(format: "crossfade at %.1fs of %.1fs over %.1fs%@", start, duration, length,
                                                          start < duration - seconds - 0.5 ? " (quiet end)" : ""))
+        // The crossfade is this song's natural end, a few seconds early: an item-count timer counts
+        // it down here, since `songEnded` never fires for it. The last song is held back above
+        // (`endsWithItem`), so this only ever counts down to one still to go, never stops playback.
+        let fadingOut = track?.id
         advance(resettingFailures: true)
+        if track?.id != fadingOut { _ = SleepTimer.shared.itemEnded() }
     }
 
     /// The next song on its own player, paused, its tap fading it in from its first sound. Needs its channel found

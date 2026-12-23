@@ -2475,6 +2475,8 @@
 "%d Hours" = "%d 小时";
 "End of Song" = "播完这首歌";
 "End of Episode" = "播完这一集";
+"After %d Songs" = "播完 %d 首歌后";
+"After %d Episodes" = "播完 %d 集后";
 "Turn Off Sleep Timer" = "关闭定时";
 "Until %@" = "%@ 停止播放";
 "Hide or Show Live TV" = "隐藏或显示直播";

@@ -2475,6 +2475,8 @@
 "%d Hours" = "%d Hours";
 "End of Song" = "End of Song";
 "End of Episode" = "End of Episode";
+"After %d Songs" = "After %d Songs";
+"After %d Episodes" = "After %d Episodes";
 "Turn Off Sleep Timer" = "Turn Off Sleep Timer";
 "Until %@" = "Until %@";
 "Hide or Show Live TV" = "Hide or Show Live TV";
