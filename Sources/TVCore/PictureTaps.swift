@@ -104,7 +104,7 @@ public enum VideoFill: String, CaseIterable, Codable, Sendable {
 
 /// The shape of the picture before it is sized to the screen.
 public enum PictureAspect: String, CaseIterable, Codable, Sendable {
-    case original, widescreen, standard
+    case original, widescreen, standard, fiveFour, sixteenTen, eighteenNine
     public static let key = "player.pictureAspect"
 
     public var ratio: CGFloat? {
@@ -112,6 +112,9 @@ public enum PictureAspect: String, CaseIterable, Codable, Sendable {
         case .original: nil
         case .widescreen: 16.0 / 9.0
         case .standard: 4.0 / 3.0
+        case .fiveFour: 5.0 / 4.0
+        case .sixteenTen: 16.0 / 10.0
+        case .eighteenNine: 18.0 / 9.0
         }
     }
 }
@@ -151,6 +154,12 @@ public enum PictureDoubleTap: String, CaseIterable, Sendable {
 /// The full-screen player's buttons that can be hidden (#3358), and a Save Frame button across from the lock
 /// (#2182), which is hidden until turned on: it puts the frame to Photos in one tap, as the options menu's Save
 /// Frame does.
+/// The thin progress line along the bottom of the picture while the controls are hidden (#8240, #7799, #8948), on
+/// iPhone and iPad. Off unless turned on.
+public enum MiniProgress {
+    public static let key = "player.miniProgress"
+}
+
 public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
     public static let pictureSizeKey = "player.button.pictureSize"

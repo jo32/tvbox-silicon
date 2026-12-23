@@ -1050,6 +1050,7 @@
 "Picture" = "Picture";
 "Sharper Picture" = "Sharper Picture";
 "Smooth Motion (60 fps)" = "Smooth Motion (60 fps)";
+"Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused." = "Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused.";
 "Upscales video smaller than your screen with on-device machine learning." = "Upscales video smaller than your screen with on-device machine learning.";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas.";
 "SDR to HDR" = "SDR to HDR";
@@ -4899,5 +4900,12 @@
 "Leave the name empty to show the server's address again." = "Leave the name empty to show the server's address again.";
 "Pause When Locked" = "Pause When Locked";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark.";
+"Check Book Sources" = "Check Book Sources";
+"Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to.";
+"Turn Off These (%lld)" = "Turn Off These (%lld)";
+"Turn Off %lld Book Sources?" = "Turn Off %lld Book Sources?";
+"They stay in their lists, where they can be turned on again." = "They stay in their lists, where they can be turned on again.";
+"Mini Progress Bar" = "Mini Progress Bar";
+"A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";
 "Return to Video Page at End" = "Return to Video Page at End";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays.";

@@ -1049,6 +1049,7 @@
 "Picture" = "画質";
 "Sharper Picture" = "高画質化";
 "Smooth Motion (60 fps)" = "なめらか補間 (60fps)";
+"Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused." = "低電力モードがオンのため、なめらか補間、高画質化、SDR を HDR に変換は一時停止しています。";
 "Upscales video smaller than your screen with on-device machine learning." = "画面より小さい動画をデバイス上の機械学習でアップスケールします。";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "フレームを補間して 24〜30fps の動画を 60fps で再生します。電池の消費が増え、映画がテレビドラマのように見えることがあります。";
 "SDR to HDR" = "SDR を HDR に変換";
@@ -4899,5 +4900,12 @@
 "Leave the name empty to show the server's address again." = "名前を空にするとサーバーのアドレスが表示されます。";
 "Pause When Locked" = "ロック時に一時停止";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "「ロック時に一時停止」がオンの場合、デバイスをロックするとビデオが一時停止します。「バックグラウンドでサウンドを再生」や「ピクチャ・イン・ピクチャ」がオンでも同じです。デバイスにパスコードが必要で、画面が暗くなってから数秒かかることがあります。";
+"Check Book Sources" = "ブックソースを確認";
+"Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "各ソースに1回ずつ、同時に%lld件まで検索を依頼します。失敗したソースや時間内に応答しないソースがここに表示されます。自動でオフになることはありません。";
+"Turn Off These (%lld)" = "これらをオフにする（%lld）";
+"Turn Off %lld Book Sources?" = "ブックソース%lld件をオフにしますか？";
+"They stay in their lists, where they can be turned on again." = "リストには残り、いつでもオンに戻せます。";
+"Mini Progress Bar" = "ミニ進行状況バー";
+"A thin line along the bottom shows how far the video is while the controls are hidden." = "コントロールが隠れている間、画面下端の細い線で再生位置を示します。";
 "Return to Video Page at End" = "再生終了後に詳細ページへ戻る";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "「再生終了後に詳細ページへ戻る」をオンにすると、最終話や映画の再生が終わったときにプレーヤーを閉じ、開いたページに戻ります（Apple TV と同じ）。プレーヤーで「次のエピソードを自動再生」をオンにしておく必要があります。オフのときはプレーヤーはそのまま止まります。";

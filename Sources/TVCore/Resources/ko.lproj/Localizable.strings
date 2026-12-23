@@ -1050,6 +1050,7 @@
 "Picture" = "화면";
 "Sharper Picture" = "선명한 화질";
 "Smooth Motion (60 fps)" = "부드러운 움직임(60fps)";
+"Low Power Mode is on, so Smooth Motion, Sharper Picture and SDR to HDR are paused." = "저전력 모드가 켜져 있어 부드러운 움직임, 선명한 화질, SDR을 HDR로 변환이 일시 중지되었습니다.";
 "SDR to HDR" = "SDR을 HDR로 변환";
 "Upscales video smaller than your screen with on-device machine learning." = "기기 내 머신 러닝으로 화면보다 작은 비디오를 업스케일합니다.";
 "Adds in-between frames so 24–30 fps video plays at 60 fps. Uses more battery, and films can look like TV soap operas." = "중간 프레임을 추가하여 24–30fps 비디오를 60fps로 재생합니다. 배터리 사용량이 늘어나며, 영화가 TV 드라마처럼 보일 수 있습니다.";
@@ -4899,5 +4900,12 @@
 "Leave the name empty to show the server's address again." = "이름을 비워 두면 서버 주소가 다시 표시됩니다.";
 "Pause When Locked" = "잠그면 일시 정지";
 "With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "‘잠그면 일시 정지’를 켜면 기기를 잠글 때 비디오가 일시 정지됩니다. ‘백그라운드에서 소리 재생’이나 ‘PIP’가 켜져 있어도 마찬가지입니다. 기기에 암호가 설정되어 있어야 하며, 화면이 꺼진 뒤 몇 초 걸릴 수 있습니다.";
+"Check Book Sources" = "책 소스 확인";
+"Each source is asked for one search, %lld at a time. Sources that fail or don't answer in time are listed here; nothing is turned off unless you choose to." = "각 소스에 한 번씩, 동시에 %lld개까지 검색을 요청합니다. 실패하거나 제때 응답하지 않는 소스가 여기에 표시되며, 직접 선택하지 않으면 아무것도 꺼지지 않습니다.";
+"Turn Off These (%lld)" = "이 소스 끄기(%lld)";
+"Turn Off %lld Book Sources?" = "책 소스 %lld개를 끄시겠습니까?";
+"They stay in their lists, where they can be turned on again." = "목록에 그대로 남아 있으며 다시 켤 수 있습니다.";
+"Mini Progress Bar" = "미니 진행 막대";
+"A thin line along the bottom shows how far the video is while the controls are hidden." = "컨트롤이 숨겨져 있는 동안 화면 아래의 가는 선으로 재생 위치를 표시합니다.";
 "Return to Video Page at End" = "재생이 끝나면 비디오 페이지로 돌아가기";
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";

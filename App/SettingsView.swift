@@ -1680,6 +1680,10 @@ struct FormSettingsView: View {
                     }
                 } header: {
                     Text(L10n.text("Picture"))
+                } footer: {
+                    #if !os(tvOS)
+                    EnhancementPausedNote()
+                    #endif
                 }
             }
             #endif
@@ -2631,6 +2635,8 @@ private extension FormSettingsView {
             keywords: ["controls", "visible", "控制", "常显"])
         add(.playbackRow("controlsHideDelay"), title: L10n.text("Controls Hide After"), section: secPlayback,
             keywords: ["controls", "hide", "delay", "timer", "控制", "隐藏", "延迟"])
+        add(.playbackRow("miniProgress"), title: L10n.text("Mini Progress Bar"), section: secPlayback,
+            keywords: ["progress", "bar", "line", "进度", "进度条", "迷你"])
         add(.playbackRow("hideFastLines"), title: L10n.text("Hide Fast Lines"), section: secPlayback,
             keywords: ["fast", "line", "lines", "hide", "original", "极速", "线路", "隐藏", "原画"])
         add(.playbackRow("subtitleStyle"), title: L10n.text("Subtitle Style"), section: secPlayback,
@@ -2932,6 +2938,9 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PlayerButtons.rotateKey) private var showsRotateButton = true
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
+    #if os(iOS)
+    @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
+    #endif
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
@@ -3249,6 +3258,15 @@ struct PlaybackSettingsView: View {
                 .settingsAnchor(.playbackRow("controlsHideDelay"))
                 .onAppear { PlayerControlsHideDelay.migrate() }
                 #endif
+                #if os(iOS)
+                Toggle(isOn: $showsMiniProgress) {
+                    FormLabel(symbol: "rectangle.bottomthird.inset.filled", tint: .teal, title: L10n.text("Mini Progress Bar"),
+                              subtitle: L10n.text("A thin line along the bottom shows how far the video is while the controls are hidden."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.miniProgress")
+                .settingsAnchor(.playbackRow("miniProgress"))
+                #endif
                 // Hides recognized fast lines when another line remains (#4447).
                 Toggle(isOn: $hideFastLines) {
                     FormLabel(symbol: "speedometer", tint: .orange, title: L10n.text("Hide Fast Lines"),
@@ -3482,6 +3500,7 @@ struct PlaybackSettingsView: View {
                         .settingsAnchor(.playbackRow("hdr"))
                         if convertsToHDR { HDRStrengthPicker().settingsAnchor(.playbackRow("hdrStrength")) }
                     }
+                    EnhancementPausedNote().font(.callout).foregroundStyle(.secondary)
                 }
             }
         }

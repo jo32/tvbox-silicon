@@ -587,7 +587,7 @@ private struct WatchNowPhoneFavorite: View {
                 RouteLink { VideoDetailView(video: listing, client: client) } label: { cover }
                     .tmdbCardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             } else {
-                Button { store.reportMissingFavoriteSource() } label: { cover }
+                Button { store.searchMissingFavoriteSource(video.videoName) } label: { cover }
                     .tmdbCardButton().contextMenu { FavoriteMenuButton(item: item, name: video.videoName) }
             }
         case .episode(let episode):
@@ -605,10 +605,14 @@ private struct WatchNowPhoneFavorite: View {
                 PosterImage(url: track.artwork, symbol: "music.note")
             }
         case .cloud(let file):
-            let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
-            plate(title: file.fileName, detail: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey, action: { store.play(file) }) {
-                Image(systemName: cloud.symbol).font(.system(size: 40, weight: .medium)).foregroundStyle(cloud.tint)
+            let cloud = file.cloudFile
+            FavoriteCloudOpener(file: file) {
+                plateLabel(title: file.fileName, detail: CloudFiles.drive(key: file.driveKey)?.name ?? file.driveKey) {
+                    Image(systemName: cloud.symbol).font(.system(size: 40, weight: .medium)).foregroundStyle(cloud.tint)
+                }
             }
+            .tmdbCardButton()
+            .contextMenu { FavoriteMenuButton(item: item, name: name) }
         }
     }
 
@@ -623,19 +627,21 @@ private struct WatchNowPhoneFavorite: View {
     }
 
     private func plate<Art: View>(title: String, detail: String, action: @escaping () -> Void, @ViewBuilder art: () -> Art) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 0) {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.08))
-                    .aspectRatio(2.0 / 3, contentMode: .fit)
-                    .overlay { art() }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                WatchNowPhoneCaption(title: title, detail: detail)
-            }
-            .frame(width: WatchNowPhoneCover.width)
-            .accessibilityElement(children: .combine)
+        Button(action: action) { plateLabel(title: title, detail: detail, art: art) }
+            .tmdbCardButton()
+            .contextMenu { FavoriteMenuButton(item: item, name: name) }
+    }
+
+    private func plateLabel<Art: View>(title: String, detail: String, @ViewBuilder art: () -> Art) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.primary.opacity(0.08))
+                .aspectRatio(2.0 / 3, contentMode: .fit)
+                .overlay { art() }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            WatchNowPhoneCaption(title: title, detail: detail)
         }
-        .tmdbCardButton()
-        .contextMenu { FavoriteMenuButton(item: item, name: name) }
+        .frame(width: WatchNowPhoneCover.width)
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -88,24 +88,43 @@ import TVCore
     /// Where the Holidays tab is now: nowhere outside a holiday, or when Holiday Page puts the holiday elsewhere.
     var tab: FestivalPlacement? { current != nil && placement.isTab ? placement : nil }
 
-    /// A sidebar's or tab bar's sections with the Holidays tab put where it goes. It is never in a saved order: it comes
-    /// and goes with the holiday.
+    /// A sidebar's or tab bar's sections with the Holidays tab put where it goes. Dragging it in Edit Tab Bar saves its
+    /// place in the order and sets Holiday Page to match; Holiday Page picked later wins over a place that no longer
+    /// fits it. Outside a holiday a saved place is left out. A sidebar has no More, so In More is its end.
     func placing(_ sections: [AppSection]) -> [AppSection] {
-        switch tab {
-        case .first: [.festival] + sections
-        case .last: sections + [.festival]
-        default: sections
+        let saved = sections.firstIndex(of: .festival)
+        let others = sections.filter { $0 != .festival }
+        guard current != nil else { return others }
+        switch placement {
+        case .first: return [.festival] + others
+        case .last, .more: return (saved ?? 0) > 0 ? sections : others + [.festival]
+        case .watchNow, .off: return others
         }
     }
 
     #if os(iOS)
-    /// The phone's tab bar with the Holidays tab first or last in it. A bar with a free place keeps every tab the
-    /// viewer put there; a full bar's last tab leads More while the holiday lasts.
+    /// The phone's tab bar with the Holidays tab first, last or where it was dragged to, or in More. A bar with a free
+    /// place keeps every tab the viewer put there; a full bar's last tab leads More while the holiday lasts, and comes
+    /// back to its place afterwards.
     func placing(_ tabs: PhoneTabs, slots: Int) -> PhoneTabs {
-        guard let tab, !tabs.bar.isEmpty else { return tabs }
-        var bar = tabs.bar, more = tabs.more
-        if bar.count >= slots { more.insert(bar.removeLast(), at: 0) }
-        if tab == .first { bar.insert(.festival, at: 0) } else { bar.append(.festival) }
+        let saved = tabs.bar.firstIndex(of: .festival)
+        if current != nil {
+            switch placement {
+            case .first where saved == 0, .last where (saved ?? 0) > 0, .more where tabs.more.contains(.festival): return tabs
+            default: break
+            }
+        }
+        var bar = tabs.bar.filter { $0 != .festival }, more = tabs.more.filter { $0 != .festival }
+        if saved != nil, !more.isEmpty { bar.append(more.removeFirst()) }
+        if current != nil, !bar.isEmpty {
+            switch placement {
+            case .first, .last:
+                if bar.count >= slots { more.insert(bar.removeLast(), at: 0) }
+                if placement == .first { bar.insert(.festival, at: 0) } else { bar.append(.festival) }
+            case .more: more.insert(.festival, at: 0)
+            case .watchNow, .off: break
+            }
+        }
         return PhoneTabs(bar: bar, more: more, trimmed: tabs.trimmed)
     }
     #endif
@@ -278,18 +297,28 @@ extension FestivalFeed.Style {
     }
 }
 
-/// Settings › Color Theme › Holiday Page: a tab of its own, first or last; a row on Watch Now; or nowhere.
+/// Settings › Color Theme › Holiday Page: a tab of its own, first or last; in More; a row on Watch Now; or nowhere.
+/// Dragging the Holidays tab in Edit Tab Bar sets this too.
 enum FestivalPlacement: String, CaseIterable, Identifiable {
-    case first, last, watchNow, off
+    case first, last, more, watchNow, off
     var id: String { rawValue }
     var isTab: Bool { self == .first || self == .last }
     var title: String {
         switch self {
         case .first: L10n.text("First Tab")
         case .last: L10n.text("Last Tab")
+        case .more: L10n.text("In More")
         case .watchNow: L10n.text("On Watch Now")
         case .off: L10n.text("Off")
         }
     }
-    var next: FestivalPlacement { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
+    /// The places this device has: only iPhone and iPad have More.
+    static var offered: [FestivalPlacement] {
+        #if os(iOS)
+        allCases
+        #else
+        allCases.filter { $0 != .more }
+        #endif
+    }
+    var next: FestivalPlacement { Self.offered[((Self.offered.firstIndex(of: self) ?? 0) + 1) % Self.offered.count] }
 }

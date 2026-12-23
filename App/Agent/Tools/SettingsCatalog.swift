@@ -350,6 +350,8 @@ import TVCore
                          anchor: AppTools.platform == "macOS" ? "playback.liveMergePlaylists" : "playback",
                          keywords: ["live", "merge", "playlists", "lines", "backup", "直播", "合并", "线路", "播放列表", "备用"]))
         #if !os(tvOS)
+        list.append(flag("mini_progress_bar", MiniProgress.key, "Mini Progress Bar", page: playback, standard: false, anchor: "playback",
+                         keywords: ["progress", "bar", "line", "进度条", "迷你"], available: { _ in AppTools.platform != "macOS" }))
         list.append(flag("skip_settings_button", PlayerButtons.skipKey, "Skip intro / outro", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.buttonSkip" : "playback",
                          keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"]))
