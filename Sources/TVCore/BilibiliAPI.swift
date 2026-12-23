@@ -17,6 +17,10 @@ public enum BilibiliAPI {
         guard let match = category.prefixMatch(of: /up_(\d+)(?:_|$)/) else { return nil }
         return Int(match.1)
     }
+    /// Whether a category lists anime, films and shows, whose covers are posters, or creators, rather than videos.
+    public static func listsPosters(category: String) -> Bool {
+        category.hasPrefix("pgc_") || category == "my_bangumi" || category == "my_follow"
+    }
     /// An ordinary video's id (BV…), as opposed to a season (`season_<id>`).
     public static func isVideo(_ id: String) -> Bool { id.hasPrefix("BV") && id.count >= 10 }
     /// The video's page on bilibili.com, the address Share hands on (#3944); nil for anything but an ordinary video's id.

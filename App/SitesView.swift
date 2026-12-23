@@ -2638,7 +2638,7 @@ private struct SiteContentView: View {
                         if browser.busy {
                             LoadingCard { .source(site, origin: origin, title: L10n.text("Loading source content…")) }
                         }
-                        if initialLoading { PosterSkeletonGrid().loadingFocus { dismiss() } }
+                        if initialLoading { PosterSkeletonGrid(landscape: expectsBilibiliTiles).loadingFocus { dismiss() } }
                         if let error = browser.error {
                             let shown = ErrorPresentation.summarize(error, fallback: L10n.text("Try again, or choose another source to keep watching."))
                             // A drive that refused its saved sign-in says so and leads to signing in again (#8208); a
@@ -2665,7 +2665,7 @@ private struct SiteContentView: View {
                         if browser.videos.isEmpty && browser.loaded && !browser.busy && browser.error == nil { EmptyResults(symbol: "film", title: L10n.text("No Videos"), message: L10n.text("Try selecting a category or searching.")) }
                         let landscape = showsBilibiliTiles
                         let shape = coverShape
-                        LazyVGrid(columns: landscape ? Self.bilibiliColumns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
+                        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.coverColumns(shape), spacing: Layout.gridRowSpacing) {
                             ForEach(browser.videos) { video in
                                 Group {
                                     // An index source (a ranking or list site) names titles; other sources play them. Its
@@ -7209,11 +7209,12 @@ extension SiteContentView {
         #endif
     }
 
-    static var bilibiliColumns: [GridItem] {
-        #if os(macOS)
-        [GridItem(.adaptive(minimum: 220), spacing: 18, alignment: .top)]
+    /// What the loading tiles stand in for, before the list says.
+    var expectsBilibiliTiles: Bool {
+        #if os(tvOS)
+        false
         #else
-        [GridItem(.adaptive(minimum: 160), spacing: DiscoverLayout.spacing, alignment: .top)]
+        site.landscapeCovers || site.isBilibili && !BilibiliAPI.listsPosters(category: browser.category)
         #endif
     }
 

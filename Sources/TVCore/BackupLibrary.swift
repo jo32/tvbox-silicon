@@ -295,7 +295,7 @@ public enum BackupSources {
         if document.includes(.subtitleSources) { await restoreSubtitleSources(document, mode: mode, report: &report, progress: progress) }
     }
 
-    static let downloadLimit: Double = 30
+    public static let downloadLimit: Double = 30
     static let scriptLimit: Double = 60
 
     public static func restoreServers(_ servers: [BackupServer], mode: BackupMode, report: inout BackupReport) {

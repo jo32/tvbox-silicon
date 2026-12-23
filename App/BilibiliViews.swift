@@ -902,6 +902,15 @@ struct BilibiliRelatedRow: View {
 
 /// A Bilibili video as its site shows one: the 16:9 cover, two lines of title, and its length and UP主.
 struct BilibiliVideoTile: View {
+    /// The tiles' grid: two or more across, as Bilibili's own apps show them.
+    static var columns: [GridItem] {
+        #if os(macOS)
+        [GridItem(.adaptive(minimum: 220), spacing: 18, alignment: .top)]
+        #else
+        [GridItem(.adaptive(minimum: 160), spacing: DiscoverLayout.spacing, alignment: .top)]
+        #endif
+    }
+
     let video: Video
     /// A live room: marked as live on its cover.
     var live = false
