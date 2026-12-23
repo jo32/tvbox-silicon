@@ -1700,6 +1700,9 @@ struct PosterImage: View {
     /// landscape card) or much wider (a wide logo on a poster card, #4150) stands whole over a blurred, dimmed fill
     /// of itself instead of being cropped to its middle band.
     var shape: CGFloat? = nil
+    /// Called when the cover still couldn't be loaded after its retry, so the view can show another picture instead
+    /// (#5042: the History card falls back to the library's cover for the title).
+    var onFailure: (@MainActor () -> Void)? = nil
     @State private var bitmap: PosterBitmap?
     #if os(macOS)
     @Environment(\.displayScale) private var displayScale
@@ -1796,6 +1799,8 @@ struct PosterImage: View {
                 aspect?.wrappedValue = image.aspect
                 return
             }
+            // Both tries failed: let a card with a fallback picture show it (#5042).
+            if !Task.isCancelled, let onFailure { await onFailure() }
         }
     }
 
