@@ -2,6 +2,19 @@ import XCTest
 
 final class LibraryUITests: XCTestCase {
     #if os(iOS)
+    /// The shortcut pushes the same calendar as Discover, even with no series followed yet.
+    @MainActor func testWatchNowFollowingCalendarShortcut() {
+        continueAfterFailure = false
+        let app = launch("home", page: nil)
+        let shortcut = app.buttons["home.followingCalendar"]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 20))
+        shortcut.tap()
+        let calendar = app.navigationBars["追剧日历"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 10), "The calendar did not open from Watch Now")
+        calendar.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "Back did not return to Watch Now")
+    }
+
     @MainActor func testHardwareKeyboardPlaybackControls() {
         continueAfterFailure = false
         let app = launch(extra: ["-qaResetHistory", "1", "-qaResetPlayerSettings", "1", "-qaStartAt", "90", "-qaPlayerControls", "0"])
