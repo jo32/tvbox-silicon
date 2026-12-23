@@ -109,10 +109,11 @@ public actor LocalVideoThumbnails {
     /// Bound the decoder's output and time spent waiting, and prohibit opening references
     /// inside a movie that point to another file or to a network resource.
     private static func frame(_ url: URL) async -> CGImage? {
-        let asset = AVURLAsset(url: url, options: [
-            AVURLAssetReferenceRestrictionsKey: NSNumber(value: AVAssetReferenceRestrictions.forbidAll.rawValue),
-            AVURLAssetShouldSupportAliasDataReferencesKey: false
-        ])
+        var options: [String: Any] = [AVURLAssetReferenceRestrictionsKey: NSNumber(value: AVAssetReferenceRestrictions.forbidAll.rawValue)]
+        #if os(macOS)
+        options[AVURLAssetShouldSupportAliasDataReferencesKey] = false
+        #endif
+        let asset = AVURLAsset(url: url, options: options)
         let decoder = AVAssetImageGenerator(asset: asset)
         decoder.appliesPreferredTrackTransform = true
         decoder.maximumSize = CGSize(width: 320, height: 320)

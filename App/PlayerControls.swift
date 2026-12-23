@@ -384,7 +384,7 @@ final class PlayerControlsController: UIViewController {
     private let back = PlayerButton(.bar(reach: 10), id: "player.close")
     private let titleView = PlayerTitleView()
     private let toolbar = PlayerButtonGroup(), audioOverflow = PlayerButtonGroup()
-    private var toolbarItems: [UIView] = []
+    private var barButtons: [UIView] = []
     private let airPlay = AirPlayMarkView()
     private let fill = PlayerButton(.bar(reach: 0), grouped: true, id: "player.videoFillButton")
     private let aspect = PlayerButton(.bar(reach: 0), grouped: true, id: "player.pictureAspectButton")
@@ -625,7 +625,7 @@ final class PlayerControlsController: UIViewController {
         if s.skipSettings { bar.append(skipSettings) }
         if s.audio { bar.append(audio) }
         bar.append(settings)
-        toolbarItems = bar
+        barButtons = bar
         arrangeToolbar(overflow: needsAudioOverflow(width: view.bounds.width - (s.inline ? 16 : 32)))
 
         play.set(symbol: s.paused ? "play.fill" : "pause.fill", replacing: true)
@@ -788,16 +788,16 @@ final class PlayerControlsController: UIViewController {
     /// If the extra Audio button does not fit beside the existing controls, it gets a capsule just below
     /// the top row, on the right. The actual width includes changes in Split View.
     private func needsAudioOverflow(width: CGFloat) -> Bool {
-        state.audio && width > 0 && toolbarItems.map { PlayerButtonGroup.size(of: $0).width }.reduce(0, +) > width
+        state.audio && width > 0 && barButtons.map { PlayerButtonGroup.size(of: $0).width }.reduce(0, +) > width
     }
 
     private func arrangeToolbar(overflow: Bool) {
         if overflow {
-            toolbar.set(toolbarItems.filter { $0 !== audio }, classic: state.classic)
+            toolbar.set(barButtons.filter { $0 !== audio }, classic: state.classic)
             audioOverflow.set([audio], classic: state.classic)
         } else {
             audioOverflow.set([], classic: state.classic)
-            toolbar.set(toolbarItems, classic: state.classic)
+            toolbar.set(barButtons, classic: state.classic)
         }
         audioOverflow.isHidden = !overflow
     }
