@@ -108,3 +108,20 @@ private func scratchDefaults() -> UserDefaults {
     #expect(asked.value == 1)
     #expect(try await catalog.searchCollections("test", kind: .album, page: 1).isEmpty)
 }
+
+// The report: a saved audiobook with 625 episodes stopped at 500 when its collection was opened (#8770).
+@Test func aLongAudiobookCollectionKeepsAllItsEpisodes() async throws {
+    let episodes = (1...625).map { "第\($0)集$ep\($0)" }.joined(separator: "#")
+    let payload = #"{"list":[{"vod_id":"book:1","vod_name":"神秘复苏","vod_play_from":"主线","vod_play_url":"\#(episodes)"}]}"#
+    AgentStubProtocol.register("long-audiobook.example") { _, _ in .init(text: payload) }
+    let source = Site(key: "audio", name: "听友听书", type: 1, api: "https://long-audiobook.example/api", raw: [:])
+    let spiders = MusicSpiders()
+    spiders.set([MusicSpider(id: "audio", name: "听友听书", client: CatalogClient(site: source, origin: origin, http: HTTPClient(session: AgentStubProtocol.session())))])
+    let collection = MusicCollection(kind: .playlist, platform: .spider,
+                                     collectionID: MusicSpiderReference.encode(["vod", "audio", "book:1"]),
+                                     title: "神秘复苏", trackCount: 625)
+    let tracks = try await MusicSpiderCatalog(registry: spiders).tracks(of: collection)
+    #expect(tracks.count == 625)
+    #expect(tracks.first?.title == "第1集")
+    #expect(tracks.last?.title == "第625集")
+}

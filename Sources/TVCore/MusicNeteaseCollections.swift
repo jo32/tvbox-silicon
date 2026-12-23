@@ -16,7 +16,7 @@ extension NeteaseMusicCatalog: MusicCollectionSource {
             let json = try await neteaseJSON(URL(string: "https://music.163.com/api/v1/album/\(collection.collectionID)")!)
             return (json["songs"]?.array ?? json[path: "album", "songs"]?.array ?? []).compactMap(Self.track)
         case .playlist:
-            return try await playlist(collection.collectionID, limit: MusicCollections.trackLimit).tracks
+            return try await playlist(collection.collectionID, limit: MusicCollections.collectionTrackLimit).tracks
         }
     }
 

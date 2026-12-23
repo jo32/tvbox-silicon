@@ -14,7 +14,7 @@ extension QQMusicCatalog: MusicCollectionSource {
         switch collection.kind {
         case .album:
             var tracks: [MusicTrack] = []
-            while tracks.count < MusicCollections.trackLimit {
+            while tracks.count < MusicCollections.collectionTrackLimit {
                 let json = try await call(module: "music.musichallAlbum.AlbumSongList", method: "GetAlbumSongList",
                                           param: ["albumMid": collection.collectionID, "begin": tracks.count, "num": 100, "order": 2])
                 let (page, total) = Self.parseAlbum(json)
@@ -23,11 +23,8 @@ extension QQMusicCatalog: MusicCollectionSource {
             }
             return tracks
         case .playlist:
-            let json = try await call(module: "music.srfDissInfo.aiDissInfo", method: "uniform_get_Dissinfo", param: [
-                "disstid": Int(collection.collectionID) ?? 0, "userinfo": 1, "tag": 1, "is_pc": 1, "orderlist": 1,
-                "song_begin": 0, "song_num": MusicCollections.trackLimit, "onlysonglist": 0,
-            ])
-            return Self.parsePlaylist(json)
+            // Page through the whole list instead of asking for one oversized response.
+            return try await playlist(collection.collectionID, limit: MusicCollections.collectionTrackLimit).tracks
         }
     }
 

@@ -196,8 +196,8 @@ public struct MusicSpiderCatalog: MusicCatalogSource, MusicCollectionSource, Mus
     public let platform = MusicPlatform.spider
     let registry: MusicSpiders
     static let seconds: Double = 20
-    /// Pages of a chart read when it opens.
-    static let pages = 5
+    /// Pages of a chart or a category list read when it opens: long audiobook collections need more (#8770).
+    static let pages = 20
     /// Categories looked at for the Music page: a source's first ones are its charts.
     static let categoryLimit = 12
 
@@ -235,16 +235,16 @@ public struct MusicSpiderCatalog: MusicCatalogSource, MusicCollectionSource, Mus
                 let answer = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.list(category: parts[2], query: "", page: page) }
                 let found = answer.videos.map { MusicSpiderItems.track($0, spider: spider) }.filter { seen.insert($0.id).inserted }
                 tracks += found
-                guard !found.isEmpty, page < answer.pageCount, tracks.count < MusicCollections.trackLimit else { break }
+                guard !found.isEmpty, page < answer.pageCount, tracks.count < MusicCollections.collectionTrackLimit else { break }
             }
             return tracks
         case "home":
             // The source's own picks: its home lists them, with no category to ask.
             let home = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.home() }
-            return home.videos.filter { !$0.isFolder }.prefix(MusicCollections.trackLimit).map { MusicSpiderItems.track($0, spider: spider) }
+            return home.videos.filter { !$0.isFolder }.prefix(MusicCollections.collectionTrackLimit).map { MusicSpiderItems.track($0, spider: spider) }
         case "vod":
             let video = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.detail(parts[2]) }
-            return MusicSpiderItems.firstLine(video).prefix(MusicCollections.trackLimit).map { MusicSpiderItems.track($0, of: video, spider: spider) }
+            return MusicSpiderItems.firstLine(video).prefix(MusicCollections.collectionTrackLimit).map { MusicSpiderItems.track($0, of: video, spider: spider) }
         default:
             throw MusicProviderError.noResource
         }

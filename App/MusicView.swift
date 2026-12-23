@@ -431,8 +431,8 @@ struct MusicView: View {
                     }
                 }
                 #endif
-                // The results keep a lazy stack of their own: there can be five hundred of them
-                // (MusicCollections.trackLimit), and the page's own stack is plain now.
+                // The results keep a lazy stack of their own: there can be hundreds of them
+                // (MusicCollections.collectionTrackLimit), and the page's own stack is plain now.
                 LazyVStack(alignment: .leading, spacing: MusicLayout.rowSpacing) {
                     ForEach(search.results) { track in
                         MusicTrackRow(track: track, picker: picker, pickable: search.results) { playResults(from: track) }

@@ -51,13 +51,16 @@ public struct MusicCollection: Identifiable, Hashable, Codable, Sendable {
 public protocol MusicCollectionSource: Sendable {
     var platform: MusicPlatform { get }
     func searchCollections(_ query: String, kind: MusicCollection.Kind, page: Int) async throws -> [MusicCollection]
-    /// The tracks in order, at most `MusicCollections.trackLimit`.
+    /// The tracks in order, at most `MusicCollections.collectionTrackLimit`.
     func tracks(of collection: MusicCollection) async throws -> [MusicTrack]
 }
 
 public enum MusicCollections {
     /// A playlist can hold thousands of songs; a queue this long is plenty to play through.
     public static let trackLimit = 500
+    /// A saved album or audiobook can hold more episodes than a playback queue (#8770): a
+    /// 625-episode audiobook must not stop at 500 when its collection is opened.
+    public static let collectionTrackLimit = 2000
 
     /// Best first: the title the query names, then the artist or creator who is the whole query (by name, or by pinyin
     /// typed in Latin letters: "xufei" is 许飞), then titles holding the query, then an owner the query mentions;

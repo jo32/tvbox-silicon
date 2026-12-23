@@ -637,8 +637,9 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
     public let platform = MusicPlatform.ext
     let library: MusicExtensionLibrary
     let runtime: MusicExtensionRuntime
-    /// Pages of a list read when it opens: extensions answer about 20 songs a page.
-    static let pages = 5
+    /// Pages of a list read when it opens: extensions answer about 20 songs a page, and long
+    /// audio collections need more than 500 (#8770).
+    static let pages = 20
     static let seconds: Double = 20
 
     public init(library: MusicExtensionLibrary = .shared, runtime: MusicExtensionRuntime = .shared) {
@@ -679,7 +680,7 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
             let found = MusicExtensionItems.list(answer).compactMap { MusicExtensionItems.track($0, extensionID: item.id) }.filter { seen.insert($0.id).inserted }
             tracks += found
             // A list that ignores the page answers the same songs again; a string `ext` has no page to turn.
-            guard !found.isEmpty, ext.object != nil, tracks.count < MusicCollections.trackLimit else { break }
+            guard !found.isEmpty, ext.object != nil, tracks.count < MusicCollections.collectionTrackLimit else { break }
         }
         return tracks
     }

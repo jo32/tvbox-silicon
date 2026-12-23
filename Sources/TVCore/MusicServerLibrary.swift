@@ -240,7 +240,7 @@ public struct MusicServerCatalog: MusicCollectionSource {
         guard let client = library.client(serverID) else { throw MusicProviderError.authRequired }
         do {
             let tracks = collection.kind == .album ? try await client.album(id) : try await client.playlist(id)
-            return Array(tracks.prefix(MusicCollections.trackLimit))
+            return Array(tracks.prefix(MusicCollections.collectionTrackLimit))
         } catch let error as SubsonicError {
             throw MusicProviderError.invalidResponse(error.localizedDescription)
         }

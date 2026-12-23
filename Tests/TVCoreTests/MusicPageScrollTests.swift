@@ -8,7 +8,7 @@ import Testing
 // jumped back instead of scrolling up. The Sources page's stack is plain for the same reason (#3747).
 //
 // The Music page's own stack is therefore plain, while the rows that are long enough to need it keep a lazy
-// stack of their own: a search can bring five hundred songs (MusicCollections.trackLimit), and building them
+// stack of their own: a search can bring many songs (MusicCollections.collectionTrackLimit), and building them
 // all at once would cost more than the page ever showed.
 
 // The kinds are App code, which a unit test can't run, so their order is read from the source (as KubaiRowIconTests does).
