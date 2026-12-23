@@ -593,6 +593,60 @@ private struct SourcesProvider: MusicStreamAlternatives {
     #expect(await finder.find(song.forCatalogMatch(playbackDuration: 215)) == nil)
 }
 
+@Test func extensionLyricsUsePlaybackDurationWithoutRelaxingRecordingMatching() async {
+    // #8358, #8048: a Python/musicdl extension song often lists no length or album, so the catalog
+    // match that finds its lyrics waited on a manual pick. The stream length identifies it, as for a
+    // spider song, and the recording match itself is not relaxed.
+    struct Lyrics: MusicLyricsSource {
+        let platform = MusicPlatform.netease
+        func lyrics(songID: String) async throws -> MusicLyrics? {
+            MusicLyrics.parse("[00:01.00]\(songID)", platform: .netease)
+        }
+    }
+    let catalog = FakeCatalog(platform: .netease) { _ in
+        [neteaseTrack("两难 (Live)", ["加木"], duration: 169, id: "live"),
+         neteaseTrack("两 难", ["加木"], duration: 170, id: "studio")]
+    }
+    let loader = MusicLyricsLoader(sources: [Lyrics()], companions: MusicCompanionFinder(catalogs: [catalog]))
+    let song = MusicTrack(platform: .ext, songID: "py:1", title: "两难", artists: ["加木"])
+    #expect(song.needsCatalogMatch)
+    #expect(await loader.catalogLyrics(for: song, playing: .ext) == nil)
+    #expect(await loader.catalogLyrics(for: song.forCatalogMatch(playbackDuration: 169), playing: .ext)?.lines.first?.text == "studio")
+    #expect(await loader.catalogLyrics(for: song.forCatalogMatch(playbackDuration: 199), playing: .ext) == nil)
+    #expect(song.duration == nil)
+    for invalid in [0.0, -1, .nan, .infinity] {
+        #expect(song.forCatalogMatch(playbackDuration: invalid).duration == nil)
+    }
+}
+
+@Test func extensionCoverMatchKeepsTheExtensionIDAndOnlyFillsCoverLengthAndAlbum() async throws {
+    // #8358: the cover comes from the catalog match, but the catalog IDs must not be written back:
+    // they would rank ahead of the extension's own channel and take over its playback.
+    let art = URL(string: "https://example.org/cover.jpg")!
+    let catalog = FakeCatalog(platform: .netease) { _ in
+        [MusicTrack(platform: .netease, songID: "1", title: "Night", artists: ["A"], album: "Catalog Album", duration: 180, artwork: art)]
+    }
+    let finder = MusicCompanionFinder(catalogs: [catalog])
+    let song = MusicTrack(platform: .ext, songID: "py:2", title: "Night", artists: ["A"])
+    #expect(await finder.find(song) == nil)
+    let bare = song.forCatalogMatch(playbackDuration: 181)
+    let wider = try #require(await finder.find(bare))
+    #expect(wider.ids[.netease] == "1")
+    let filled = bare.widenedByCatalogMatch(wider)
+    #expect(filled.id == song.id)
+    #expect(filled.ids == [.ext: "py:2"])
+    #expect(filled.artwork == art && filled.album == "Catalog Album" && filled.duration == 181)
+    // What the extension already listed is not overwritten.
+    let own = URL(string: "https://example.org/own.jpg")!
+    let listed = MusicTrack(platform: .ext, songID: "py:3", title: "Night", artists: ["A"], album: "Own Album", duration: 179, artwork: own)
+    let kept = listed.widenedByCatalogMatch(wider)
+    #expect(kept.artwork == own && kept.album == "Own Album" && kept.duration == 179 && kept.ids == [.ext: "py:3"])
+    // A spider song still takes the fuller copy, catalogs and all.
+    let spider = MusicTrack(platform: .spider, songID: "2", title: "Night", artists: ["A"])
+    #expect(spider.widenedByCatalogMatch(wider).ids[.netease] == "1")
+    #expect(!neteaseTrack("Night", ["A"], duration: 180).needsCatalogMatch)
+}
+
 /// A script can still be waiting on its own callback when the resolver times it out (#7953).
 @Test func musicTimeoutDoesNotWaitForAnUncooperativeSource() async {
     let reply = Task { try await Task.sleep(for: .seconds(4)) }
