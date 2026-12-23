@@ -200,7 +200,7 @@ struct FeedView: View {
         .confirmationDialog(L10n.text("Remove %d feeds?", removingMany?.feeds.count ?? 0),
                             isPresented: Binding(get: { removingMany != nil }, set: { if !$0 { removingMany = nil } }),
                             titleVisibility: .visible, presenting: removingMany) { removal in
-            Button(L10n.text("Remove Feed"), role: .destructive) {
+            Button(L10n.text("Remove"), role: .destructive) {
                 if let selected, removal.feeds.contains(where: { $0.address == selected }) { self.selected = nil }
                 store.remove(removal.feeds)
             }
@@ -426,7 +426,7 @@ struct FeedView: View {
                     if let selected, feeds.contains(where: { $0.address == selected }) { self.selected = nil }
                     store.remove(feeds)
                 } label: {
-                    Label(L10n.text("Remove Feed"), menuIcon: "trash")
+                    Label(L10n.text("Remove"), menuIcon: "trash")
                 }
                 Button(L10n.text("Cancel"), role: .cancel) {}
             }

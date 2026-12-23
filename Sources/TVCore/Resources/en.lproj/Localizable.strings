@@ -679,6 +679,9 @@
 "Hidden Sources" = "Hidden Sources";
 "Hidden" = "Hidden";
 "Hide or Show Sources" = "Hide or Show Sources";
+"Hide or Show Sections" = "Hide or Show Sections";
+"Switch sections off to keep them out of the tab bar and More." = "Switch sections off to keep them out of the tab bar and More.";
+"Choose the sections the tab bar and More show. Settings always stays." = "Choose the sections the tab bar and More show. Settings always stays.";
 "Appearance & Tab Bar" = "Appearance & Tab Bar";
 "%lld hidden" = "%lld hidden";
 "Choose many sources at once, or a whole subscription." = "Choose many sources at once, or a whole subscription.";

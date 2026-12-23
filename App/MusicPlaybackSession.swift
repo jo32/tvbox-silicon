@@ -2084,9 +2084,9 @@ typealias MusicTrack = TVCore.MusicTrack
         // The crossfade is this song's natural end, a few seconds early: an item-count timer counts
         // it down here, since `songEnded` never fires for it. The last song is held back above
         // (`endsWithItem`), so this only ever counts down to one still to go, never stops playback.
-        let fadingOut = track?.id
         advance(resettingFailures: true)
-        if track?.id != fadingOut { _ = SleepTimer.shared.itemEnded() }
+        // `track` is still the song fading out; `self.track` is the queue's, moved on.
+        if self.track?.id != track.id { _ = SleepTimer.shared.itemEnded() }
     }
 
     /// The next song on its own player, paused, its tap fading it in from its first sound. Needs its channel found
