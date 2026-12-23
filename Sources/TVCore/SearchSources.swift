@@ -196,12 +196,18 @@ extension SearchSources {
     /// sources still waiting for their answer (`nil`), in their own order; sources that answered with nothing last.
     /// Ties keep the order given, so the viewer's own source order and the built-in order still decide among equals.
     /// Only the source list is ordered — the merged results (`SearchModel.matches`) keep their own order.
-    public nonisolated static func byResultCount<Element>(_ items: [Element], count: (Element) -> Int?) -> [Element] {
+    ///
+    /// With `keepingOrder` the count never reorders within a group: a viewer who turned their own
+    /// source order on arranged the chips themselves (#3565), and sorting those by count put a
+    /// source they ranked first behind one with more results (#8787). Answered-with-results still
+    /// comes before waiting, and answered-with-nothing last, as #6214 has it.
+    public nonisolated static func byResultCount<Element>(_ items: [Element], keepingOrder: Bool = false,
+                                                          count: (Element) -> Int?) -> [Element] {
         items.enumerated().sorted { lhs, rhs in
             let leftCount = count(lhs.element), rightCount = count(rhs.element)
             let left = (group(leftCount), leftCount ?? 0), right = (group(rightCount), rightCount ?? 0)
             if left.0 != right.0 { return left.0 < right.0 }
-            if left.0 == 0, left.1 != right.1 { return left.1 > right.1 }
+            if !keepingOrder, left.0 == 0, left.1 != right.1 { return left.1 > right.1 }
             return lhs.offset < rhs.offset
         }.map(\.element)
     }

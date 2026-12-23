@@ -101,6 +101,11 @@ private func source(_ key: String) -> Site {
     #expect(SearchSources.byResultCount(waiting) { $0.count }.map(\.name)
             == ["results", "first", "second", "third", "nothing"])
 
+    // #8787: with the viewer's own order on, the count groups but never reorders within a group.
+    #expect(SearchSources.byResultCount(ties, keepingOrder: true) { $0.count }.map(\.name) == ["a", "b", "c", "d", "e"])
+    #expect(SearchSources.byResultCount(waiting, keepingOrder: true) { $0.count }.map(\.name)
+            == ["results", "first", "second", "third", "nothing"])
+
     #expect(SearchSources.byResultCount([String]()) { _ in nil }.isEmpty)
     #expect(SearchSources.byResultCount(["a", "b", "c"]) { _ in 0 } == ["a", "b", "c"])
     #expect(SearchSources.byResultCount(["a", "b", "c"]) { _ in nil } == ["a", "b", "c"])

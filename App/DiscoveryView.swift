@@ -339,15 +339,17 @@ struct GlobalSearchView: View {
         // Otherwise built-in sources first, as the search asks them; the rest in the subscription's own order.
         let ordered = store.sourceOrder.enabled ? store.sourceOrder.arrange(sites, origin: config.origin)
             : sites.filter(\.isBuiltIn) + sites.filter { !$0.isBuiltIn }
-        // Sources that answered with results come first (#6214), most results first; ties keep the order above, so
-        // the viewer's own source order still decides among them. All Sources stays first.
+        // Sources that answered with results come first (#6214), most results first; ties keep the order above.
+        // While the viewer's own order is on it decides within each group instead of the count, as the
+        // results themselves follow it — sorting the chips by count read as the order having stopped
+        // working (#8787). All Sources stays first.
         let owners = ownersCache.owners(store)
         let items = ordered.map { site in
             SearchSourceItem(id: site.id, name: site.name,
                              count: answered.contains(site.id) ? model.videoCount(for: site.id) : nil,
                              dot: store.health(of: site).warning, site: site, subscription: owners.shown(for: site))
         }
-        return [all] + SearchSources.byResultCount(items) { $0.count }
+        return [all] + SearchSources.byResultCount(items, keepingOrder: store.sourceOrder.enabled) { $0.count }
     }
 
     /// The chips of the source strip: `sourceItems` without the sources that answered with nothing (#5260) —
