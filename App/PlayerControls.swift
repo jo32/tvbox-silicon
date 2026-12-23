@@ -384,7 +384,7 @@ final class PlayerControlsController: UIViewController {
     private var play = PlayerButton(.round(68), id: "player.playPause")
     private var backward = PlayerButton(.round(52)), forward = PlayerButton(.round(52))
     private let lists = PlayerButtonGroup(), choices = PlayerButtonGroup()
-    private let nextButton = PlayerButton(.round(36), grouped: true)
+    private let nextButton = PlayerButton(.round(36), grouped: true, id: "player.next")
     private let episodes = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.episodes")
     private let channels = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.channels")
     private let guide = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.guide")
@@ -400,6 +400,9 @@ final class PlayerControlsController: UIViewController {
     private let saveFrame = PlayerButton(.bar(reach: 0), id: "player.saveFrameButton")
     private var hosts: [String: UIHostingController<AnyView>] = [:]
     private var reported: (CGFloat, CGFloat) = (0, 0)
+    /// The list buttons' words are dropped for want of room (`fitWords`), and the row's width with them.
+    private var wordsDropped = false
+    private var fullRowWidth: CGFloat = 0
     /// A finger is on the seek bar.
     private var dragging = false
 
@@ -638,6 +641,9 @@ final class PlayerControlsController: UIViewController {
             fullScreen.accessibilityLabel = L10n.text(full ? "Exit Full Screen" : "Full Screen")
         }
 
+        wordsDropped = false
+        fullRowWidth = bottomRowWidth()
+
         lock.isHidden = s.inline
         lock.set(symbol: s.locked ? "lock.fill" : "lock.open.fill", replacing: true)
         // Locked, the button says what it undoes: a bare padlock left people stuck in a player that seemed frozen (#729).
@@ -789,8 +795,44 @@ final class PlayerControlsController: UIViewController {
         DispatchQueue.main.async { [weak self] in self?.actions.topRow(place.0, place.1) }
     }
 
+    /// The bottom row's buttons at their current widths, the gaps between their groups, and a live badge beside them.
+    private func bottomRowWidth() -> CGFloat {
+        let widths = [lists, choices].filter { !$0.isHidden }.map(\.size.width)
+            + (fullScreen.isHidden ? [] : [fullScreen.size.width])
+        let badge = state.bottom == .live ? ceil(liveBadge.intrinsicContentSize.width) + 28 : 0
+        return widths.reduce(0, +) + CGFloat(max(0, widths.count - 1)) * 8 + badge
+    }
+
+    /// The lists are pinned to the row's start and the choices to its end, with nothing checking the two against each
+    /// other: a full row (next, episodes, danmaku, subtitles, speed, rotate, full screen) is wider than a phone held
+    /// upright, so the capsules overlapped and covered the episodes button, and a live row ran over the LIVE badge.
+    /// Too narrow for the words, the list buttons keep only their symbols (their labels stay for VoiceOver), as a live
+    /// channel's already did; the words come back when the row fits again.
+    private func fitWords(room: CGFloat) {
+        let s = state
+        guard s.bottom != .none, room > 0 else { return }
+        if !wordsDropped {
+            guard bottomRowWidth() > room else { return }
+            wordsDropped = true
+            if s.episodes { name(episodes, PlayerEpisodesSheet.symbol, nil) }
+            if s.channels { name(channels, PlayerChannelsSheet.symbol, nil) }
+            if s.guide { name(guide, PlayerGuideSheet.symbol, nil) }
+            if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", nil) }
+        } else {
+            guard fullRowWidth > 0, fullRowWidth <= room else { return }
+            wordsDropped = false
+            let tight = s.upright && (s.live || s.backToLive)
+            if s.episodes { name(episodes, PlayerEpisodesSheet.symbol, L10n.text("Episodes")) }
+            if s.channels { name(channels, PlayerChannelsSheet.symbol, tight ? nil : L10n.text("Channel List")) }
+            if s.guide { name(guide, PlayerGuideSheet.symbol, tight ? nil : L10n.text("Program Guide")) }
+            if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", L10n.text("Back to Live")) }
+        }
+        lists.setNeedsLayout()
+    }
+
     private func layoutBottom(_ area: CGRect) {
         let s = state, gap: CGFloat = 8, row: CGFloat = 36, bar = SeekBar<EmptyView>.height
+        fitWords(room: area.width)
         var top = area.maxY
         func buttons(middle: CGFloat, from left: CGFloat) {
             var x = area.maxX
