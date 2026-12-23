@@ -2015,6 +2015,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         "player.skipAds": .bool, CloudflareCheckWindows.key: .bool, "player.showsTags": .bool, "live.playLastChannel": .bool, LiveChannelZap.selectKey: .bool, "live.mergePlaylists": .bool,
         "videoSDRToHDRStrength": .string, "player.networkSpeed": .bool, "player.infoHideAfter": .double,
         "player.bufferAhead": .int,
+        // Return to Video Page at End (#1827).
+        PlaybackEndReturn.key: .bool,
         "tmdbKeepSourceIntro": .bool, "subtitleSearchSeconds": .double, "watchPage.autoPlay": .bool, "watchPage.startsFullScreen": .bool,
         "watchPage.autoPlaySeries": .bool, "player.fullScreenOrientation": .string, "player.startsMuted": .bool,
         "downloads.portraitPlayback": .bool, "player.tags.look": .string, "player.tags.size": .string, PlaybackTagStyle.badgeBackgroundKey: .bool,
@@ -2023,7 +2025,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         LockPause.key: .bool,
         "player.doubleTap": .string, "player.holdSpeed": .double, "player.skipSeconds": .double, "player.slidesLevels": .bool, PictureSlide.episodesKey: .bool,
         "player.scrubThumbnails": .bool, "player.button.pictureSize": .bool, "player.button.pictureAspect": .bool, "player.button.danmaku": .bool, "player.button.subtitles": .bool,
-        "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, MiniProgress.key: .bool,
+        "player.button.rotate": .bool, "player.button.saveFrame": .bool, "player.button.favorite": .bool, PlayerButtons.skipKey: .bool, PlayerButtons.audioKey: .bool, MiniProgress.key: .bool,
         // Danmaku
         "danmakuArea": .int, "danmakuFontSize": .double, "danmakuOpacity": .double, "danmakuSpeed": .double,
         "danmakuLineSpacing": .double, "danmakuDensity": .int, "danmakuScroll": .bool, "danmakuTop": .bool,

@@ -76,11 +76,12 @@ struct MangaScrollViewFinder: UIViewRepresentable {
 }
 
 /// A thin scrubber at the right edge of the vertical reader (#8586). It shows while the reader is scrolled by hand and
-/// fades 1.5 s after. Dragging it scrolls the column continuously; a tap on the track goes there and a double tap goes
+/// fades shortly after. Dragging it scrolls the column continuously; a tap on the track goes there and a double tap goes
 /// back to the top.
 struct MangaScrollScrubber: View {
     let controller: MangaScrollController
-    var hideDelay: TimeInterval = 1.5
+    var hideDelay: TimeInterval = 0.9
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var visible = false
     @State private var dragging = false
@@ -96,19 +97,24 @@ struct MangaScrollScrubber: View {
             let active = dragging || hovering
             let scrolls = controller.content > controller.viewport + 1
             let shown = scrolls && (visible || active)
-            let hitWidth: CGFloat = 24
+            let edge = MangaScrubberGeometry.edgeLayout(width: Double(geo.size.width), active: active)
+            let hitWidth = CGFloat(edge.hitWidth)
 
-            // White with a dark edge: it lies over the pages, black or white, whatever the app's appearance.
+            // Keep the idle indicator at the very edge with a hairline track, not a stripe across the text (#8969).
+            // White with a dark edge is still legible over both black and white pages. The wider drag/hover state
+            // makes the control easier to follow only while the reader is interacting with it.
             ZStack(alignment: .top) {
-                Capsule().fill(.black.opacity(active ? 0.35 : 0.2))
-                    .frame(width: active ? 8 : 4, height: track)
+                Capsule().fill(.black.opacity(active ? 0.35 : 0.15))
+                    .frame(width: CGFloat(edge.trackWidth), height: track)
                 Capsule().fill(.white.opacity(active ? 0.95 : 0.8))
-                    .frame(width: active ? 10 : 5, height: thumb)
-                    .shadow(color: .black.opacity(0.5), radius: 1.5)
+                    .frame(width: CGFloat(edge.thumbWidth), height: thumb)
+                    .shadow(color: .black.opacity(0.5), radius: active ? 1.2 : 0.5)
                     .offset(y: thumbY)
             }
-            .frame(width: hitWidth, height: track)
-            // The touch area is the bar's own strip, taken before it is placed in the page.
+            .padding(.trailing, CGFloat(edge.inset))
+            .frame(width: hitWidth, height: track, alignment: .topTrailing)
+            // Give the thumb and track a larger touch target than their drawing. Inactive, this strip only takes
+            // touches at the outer edge; elsewhere, the page keeps its own taps and scroll gestures.
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)
@@ -121,11 +127,11 @@ struct MangaScrollScrubber: View {
                     .onEnded { value in
                         if !dragging {
                             if Date().timeIntervalSince(lastTap) < 0.3 {
-                                controller.scroll(to: 0, animated: true)
+                                controller.scroll(to: 0, animated: !reduceMotion)
                                 lastTap = .distantPast
                             } else {
                                 lastTap = Date()
-                                scrub(at: value.location.y, thumb: thumb, track: track, animated: true)
+                                scrub(at: value.location.y, thumb: thumb, track: track, animated: !reduceMotion)
                             }
                         }
                         dragging = false
@@ -136,9 +142,9 @@ struct MangaScrollScrubber: View {
                 hovering = inside
                 if inside { show() } else { scheduleHide() }
             }
-            .position(x: geo.size.width - hitWidth / 2 - 4, y: geo.size.height / 2)
+            .position(x: geo.size.width - hitWidth / 2, y: geo.size.height / 2)
             .opacity(shown ? 1 : 0)
-            .animation(.easeOut(duration: 0.2), value: shown)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: shown)
             .allowsHitTesting(shown)
         }
         // VoiceOver scrolls the pages themselves.

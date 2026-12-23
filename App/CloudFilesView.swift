@@ -294,6 +294,11 @@ struct CloudFolderView: View {
         .accessibilityIdentifier("files.layout")
     }
 
+    private var localFolderID: String? {
+        if case .local(let local) = drive { return local.id }
+        return nil
+    }
+
     /// The folder's folders, videos and comic archives as posters; its other files stay in the list.
     private func posterGrid(_ files: [CloudFile], shown arranged: [CloudFile]) -> some View {
         let shown = arranged.filter { $0.isFolder || $0.isComicArchive || ($0.kind == .video && drive.plays($0)) }
@@ -316,7 +321,7 @@ struct CloudFolderView: View {
                             .cardButton()
                             .accessibilityIdentifier("files.poster." + file.name)
                         } else {
-                            CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }) {
+                            CloudPosterLink(file: file, client: client, parent: parent, play: file.isFolder ? nil : { play(file, in: files) }, localFolderID: localFolderID) {
                                 CloudFolderView(drive: drive, folder: file.id, name: file.name, parentTitle: parent, inheritsPosters: true)
                             }
                             .contextMenu {
@@ -355,7 +360,7 @@ struct CloudFolderView: View {
 
     @ViewBuilder private func row(_ file: CloudFile, in files: [CloudFile]) -> some View {
         #if !os(tvOS)
-        let label = FileBrowserRow(file: file, size: size(file), date: dateText(file.modified))
+        let label = FileBrowserRow(file: file, size: size(file), date: dateText(file.modified), localFolderID: localFolderID)
         #else
         let label = FileRowLabel(symbol: file.symbol, tint: file.tint, title: file.name, subtitle: subtitle(file), chevron: file.isFolder, artwork: file.artwork)
         #endif
@@ -983,7 +988,7 @@ struct AListServerForm: View {
                     if probed == nil { probed = try await WebDAV.shared.probe(url, username: username, password: server.password) }
                 }
                 guard var found = probed else {
-                    error = L10n.text("No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.")
+                    error = L10n.text("No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address.")
                     return
                 }
                 found.id = server.id
@@ -1157,6 +1162,13 @@ private struct FileBrowserRow: View {
     let file: CloudFile
     let size: String
     let date: String
+    var localFolderID: String? = nil
+    @Environment(Store.self) private var store
+    @State private var localFrame: (LocalVideoThumbnails.Request, CGImage)?
+    private var thumbnailRequest: LocalVideoThumbnails.Request? {
+        guard !Incognito.shared.isOn else { return nil }
+        return LocalVideoThumbnails.Request(profileID: store.profile.id, folderID: localFolderID, file: file)
+    }
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     #if os(macOS)
     private let tile: CGFloat = 38, radius: CGFloat = 9, glyph: CGFloat = 16, nameSize: CGFloat = 14, detailSize: CGFloat = 12
@@ -1196,6 +1208,13 @@ private struct FileBrowserRow: View {
         #endif
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .task(id: thumbnailRequest) {
+            let request = thumbnailRequest
+            localFrame = nil
+            guard let request, let frame = await LocalVideoThumbnails.shared.image(for: request),
+                  !Task.isCancelled, thumbnailRequest == request else { return }
+            localFrame = (request, frame)
+        }
         #if os(macOS)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.horizontal, 14)
@@ -1213,6 +1232,10 @@ private struct FileBrowserRow: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if let artwork = file.artwork {
             PosterImage(url: artwork, symbol: file.symbol)
+                .frame(width: tile, height: tile).clipShape(shape)
+                .accessibilityHidden(true)
+        } else if let request = thumbnailRequest, let localFrame, localFrame.0 == request {
+            Image(decorative: localFrame.1, scale: 1).resizable().scaledToFill()
                 .frame(width: tile, height: tile).clipShape(shape)
                 .accessibilityHidden(true)
         } else {

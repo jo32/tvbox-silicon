@@ -1182,7 +1182,7 @@
 "Name (Optional)" = "이름(선택 사항)";
 "User Name (Optional)" = "사용자 이름(선택 사항)";
 "Password (Optional)" = "암호(선택 사항)";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "이 주소에서 응답하는 AList, WebDAV, Emby, Jellyfin, Plex 또는 fnOS 서버가 없습니다.";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "이 주소에서 응답하는 AList, WebDAV, Emby, Jellyfin, Plex, fnOS 또는 ZSpace Video(极影视) 서버가 없습니다.";
 "Access Token" = "액세스 토큰";
 "A Plex server doesn't take a password. Enter its access token instead." = "Plex 서버는 비밀번호를 사용하지 않습니다. 대신 액세스 토큰을 입력하세요.";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "Plex Web에서 항목을 열고 '정보'에서 'XML 보기'를 선택하면 표시되는 주소에 토큰(X-Plex-Token)이 들어 있습니다.";
@@ -4908,3 +4908,5 @@
 "Mini Progress Bar" = "미니 진행 막대";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "컨트롤이 숨겨져 있는 동안 화면 아래의 가는 선으로 재생 위치를 표시합니다.";
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
+"Return to Video Page at End" = "재생이 끝나면 비디오 페이지로 돌아가기";
+"With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";

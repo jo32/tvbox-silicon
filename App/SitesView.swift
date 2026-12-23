@@ -2547,16 +2547,14 @@ private struct SiteContentView: View {
                             Text(site.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         #endif
+                        #if os(tvOS)
                         if !browser.categories.isEmpty {
-                            #if os(tvOS)
                             // Opening a source put the focus in the search field and opened the keyboard (#3170): the
                             // chips take the first focus instead, and the search field is one swipe up. tvOS has no
                             // isPresented form of searchable, so focus is the only lever.
-                            categoryBar.focused($contentFocused)
-                            #else
-                            categoryBar
-                            #endif
+                            categoryBar().focused($contentFocused)
                         } else if initialLoading && folder == nil { ChipSkeletonRow() }
+                        #endif
                         if browser.query.isEmpty, let current = browser.categories.first(where: { $0.id == browser.category }), !current.filters.isEmpty {
                             CategoryFilterBar(filters: current.filters, choices: browser.filters) { choices in
                                 startRequest { await browser.load(.list(category: current.id, query: "", page: 1, filters: choices), client: client) }
@@ -2645,6 +2643,12 @@ private struct SiteContentView: View {
                 }
                 .scrolledDown(past: 120, into: $scrolled)
                 #if !os(tvOS)
+                // Keep source categories above the scrolling posters (#1710). The safe-area bar reserves its own
+                // space and does not wrap the long lazy grid in a lazy stack (which caused the blank page in #3747).
+                // The filters, source notices, and other content still scroll; only the category strip stays.
+                .topBar(hardEdge: true) {
+                    pinnedCategoryBar { proxy.scrollTo(Self.pageTop, anchor: .top) }
+                }
                 // Pull the Bilibili source's page down for new recommendations (#7491), as the button by their heading
                 // does: the rows and the recommendations on its home, or the list a category or search shows.
                 // The pull's own task is cancelled once the page empties for the new answer (the scroll view's content
@@ -2825,7 +2829,22 @@ private struct SiteContentView: View {
     private var orderedCategories: [TVCore.Category] {
         allCategories.filter { !store.tabLayout.isHidden(scope: categoryPinScope, id: $0.id) }
     }
-    private var categoryBar: some View {
+    #if !os(tvOS)
+    @ViewBuilder private func pinnedCategoryBar(onSelect: @escaping () -> Void) -> some View {
+        if !browser.categories.isEmpty || (initialLoading && folder == nil) {
+            Group {
+                if browser.categories.isEmpty { ChipSkeletonRow() }
+                else { categoryBar(onSelect: onSelect) }
+            }
+            .padding(.horizontal, Layout.gutter)
+            .padding(.vertical, 8)
+            .frame(maxWidth: Layout.maxWidth)
+            .frame(maxWidth: .infinity)
+        }
+    }
+    #endif
+
+    private func categoryBar(onSelect: @escaping () -> Void = {}) -> some View {
         // Worked out once per drawing, not again for every chip and its menu.
         let scope = categoryPinScope
         let all = allCategories
@@ -2837,7 +2856,11 @@ private struct SiteContentView: View {
             GlassGroup(spacing: 8) {
                 HStack(spacing: 8) {
                     if browser.hasRecommendations {
-                        Chip(title: L10n.text("Recommendations"), selected: browser.query.isEmpty && browser.category.isEmpty) { query = ""; startRequest { await home() } }
+                        Chip(title: L10n.text("Recommendations"), selected: browser.query.isEmpty && browser.category.isEmpty) {
+                            onSelect()
+                            query = ""
+                            startRequest { await home() }
+                        }
                     }
                     // The source's own "推荐" category beside the chip above would be a second chip with the same name
                     // (#2209). Without home videos there is no chip above, and the source's category stays: the page
@@ -2845,6 +2868,7 @@ private struct SiteContentView: View {
                     ForEach(Array(orderedCategories.enumerated()), id: \.element.id) { index, item in
                         let pinned = store.pinnedTabs.contains(scope: scope, id: item.id)
                         Chip(title: ContentText.display(item.name), selected: browser.query.isEmpty && browser.category == item.id, symbol: pinned ? "pin.fill" : nil) {
+                            onSelect()
                             query = ""
                             let filters = CategoryFilter.initialChoices(item.filters)
                             startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
@@ -2858,6 +2882,7 @@ private struct SiteContentView: View {
                             }
                             // Pinning selects the tab too: the strip scrolls its new front spot into view.
                             if !pinned {
+                                onSelect()
                                 query = ""
                                 let filters = CategoryFilter.initialChoices(item.filters)
                                 startRequest { await browser.load(.list(category: item.id, query: "", page: 1, filters: filters), client: client) }
@@ -2867,7 +2892,11 @@ private struct SiteContentView: View {
                         }, hide: {
                             store.tabLayout.setHidden(scope: scope, id: item.id, true, current: allIDs)
                             // Hiding the open category leaves its list under no chip: go home instead.
-                            if browser.category == item.id { query = ""; startRequest { await home() } }
+                            if browser.category == item.id {
+                                onSelect()
+                                query = ""
+                                startRequest { await home() }
+                            }
                         })
                     }
                     if !hiddenCategories.isEmpty { hiddenCategoryMenu(hiddenCategories, scope: scope, current: allIDs) }
@@ -3745,6 +3774,8 @@ struct VideoDetailView: View {
     let client: CatalogClient
     /// Opened from Continue Watching: on an iPhone the page resumes it at once.
     var resume: PlaybackHistoryEntry? = nil
+    /// Show Details from history waits for a deliberate Play, regardless of the global auto-play settings.
+    var allowsAutomaticPlayback = true
     /// Discover's title page shows only the episodes, in its own rows (`embedded`).
     var embed: DetailEmbed? = nil
     /// Discover's title page: the details failed to load, so the page may try the next match (#2366).
@@ -3965,7 +3996,7 @@ struct VideoDetailView: View {
             // tab, the episodes played since then count (#4691). Back on the page, though, it resumes only with Play
             // Automatically on; with it off the cover waits for Play (#8137).
             let continues = watchLayout && watchChannel == nil && store.resumingHistoryID == nil
-            if continues, let resume, PageAutoPlay.resumes(returning: resumed, autoPlays: autoPlays) {
+            if allowsAutomaticPlayback, continues, let resume, PageAutoPlay.resumes(returning: resumed, autoPlays: autoPlays) {
                 resumed = true
                 store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume)
             }
@@ -3974,7 +4005,7 @@ struct VideoDetailView: View {
             // Play Automatically, once the source has answered with something to play. Not for a page left while its
             // details were still coming (it would play behind the viewer's back), nor under a list the viewer opened
             // meanwhile (Change Source, Cache, a quality): the viewer is choosing, so the page waits for Play.
-            let startsByItself = !Task.isCancelled && !choosingOverPage
+            let startsByItself = allowsAutomaticPlayback && !Task.isCancelled && !choosingOverPage
                 && PageAutoPlay.starts(episodes: activeEpisodes.count, autoPlays: autoPlays, series: autoPlaysSeries)
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of
@@ -5372,11 +5403,12 @@ struct VideoDetailView: View {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: playerHeight)
                     // Boxed: the details' deep type, copied by each of the page's modifiers below, made this getter 140 KB.
-                    ScrollView { AnyView(watchDetails.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)) }
+                    ScrollView { AnyView(watchDetails.padding(.horizontal, 16).padding(.top, WatchDetailsFade.height).padding(.bottom, 24)) }
                         .scrollIndicators(.never)
                         #if DEBUG
                         .modifier(QAScrollToFoot())
                         #endif
+                        .modifier(WatchDetailsFade())
                 }
             }
             watchPlayer
@@ -5435,6 +5467,26 @@ struct VideoDetailView: View {
             setFullScreen(landscape: FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape))
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
+    }
+
+    /// Let details scrolling up to the player disappear gradually (#5746), rather than cutting a row in half.
+    /// Fade the viewport, not its scrolling contents, into the page's actual backdrop (including custom themes).
+    /// The existing top padding keeps the first row clear when the page is at the top.
+    private struct WatchDetailsFade: ViewModifier {
+        static let height: CGFloat = 14
+        @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
+
+        func body(content: Content) -> some View {
+            content.mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [reducesTransparency ? .black : .clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.height)
+                    Rectangle().fill(Color.black)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
     }
 
     #if DEBUG

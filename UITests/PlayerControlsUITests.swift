@@ -31,6 +31,7 @@ final class PlayerControlsUITests: XCTestCase {
         let app = launch(["-qaPlayerControls", "1"])
         let play = app.buttons["player.playPause"]
         wait("plays") { self.position(app) > 1 }
+        XCTAssertFalse(app.buttons["player.audio"].exists, "The single-track test clip must not offer an Audio shortcut")
         play.tap()
         wait("pauses") { self.value(app, "paused") == "true" }
 

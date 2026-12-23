@@ -1181,7 +1181,7 @@
 "Name (Optional)" = "名稱（選填）";
 "User Name (Optional)" = "使用者名稱（選填）";
 "Password (Optional)" = "密碼（選填）";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "此網址上沒有回應的 AList、WebDAV、Emby、Jellyfin、Plex 或飛牛 fnOS 伺服器。";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "此網址上沒有回應的 AList、WebDAV、Emby、Jellyfin、Plex、飛牛 fnOS 或極影視伺服器。";
 "Access Token" = "存取權杖";
 "A Plex server doesn't take a password. Enter its access token instead." = "Plex 伺服器不用密碼，請改填它的存取權杖。";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "在 Plex Web 中打開任意條目，依序選「取得資訊」和「檢視 XML」：顯示的網址中帶有權杖（X-Plex-Token）。";
@@ -4906,3 +4906,5 @@
 "Mini Progress Bar" = "迷你進度列";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "控制項隱藏時，畫面底部用一條細線顯示播放進度。";
 "Turn Holidays off to hide all of it." = "關閉「節日」可隱藏所有節日內容。";
+"Return to Video Page at End" = "播完返回影片詳情頁";
+"With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "開啟「播完返回影片詳情頁」後，最後一集或電影播完時，播放器會關閉，回到你開啟它的頁面，和 Apple TV 一樣。需要在播放器裡開啟「自動播放下一集」；關閉時播放器停在原處。";
