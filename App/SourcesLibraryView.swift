@@ -46,6 +46,40 @@ enum SubscriptionUse {
     }
 }
 
+/// How the Subscriptions section lists its cards (#7955). Display only: the order in `store.subscriptions` is the
+/// order subscriptions merge in (an earlier subscription's source wins when two bring the same source), so sorting
+/// the list must never change that array.
+enum SubscriptionDisplaySort: String, CaseIterable, Identifiable {
+    case added, name, status
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .added: L10n.text("Added")
+        case .name: L10n.text("Name")
+        case .status: L10n.text("Status")
+        }
+    }
+    /// `entries` in the order shown: as added (the stored order), by name, or by status (working first, refresh errors
+    /// next, turned off last). Equal entries keep their added order.
+    func sorted(_ entries: [SubscriptionEntry], hasError: (SubscriptionEntry) -> Bool) -> [SubscriptionEntry] {
+        switch self {
+        case .added:
+            return entries
+        case .name:
+            return entries.enumerated().sorted { a, b in
+                let order = a.element.title.localizedStandardCompare(b.element.title)
+                return order == .orderedSame ? a.offset < b.offset : order == .orderedAscending
+            }.map(\.element)
+        case .status:
+            let rank: (SubscriptionEntry) -> Int = { !$0.enabled ? 2 : hasError($0) ? 1 : 0 }
+            return entries.enumerated().sorted { a, b in
+                let ra = rank(a.element), rb = rank(b.element)
+                return ra == rb ? a.offset < b.offset : ra < rb
+            }.map(\.element)
+        }
+    }
+}
+
 // MARK: The Sources tab
 
 /// The Sources tab: everything that brings videos, live TV, music, comics and books into the app, and every account
@@ -97,6 +131,12 @@ struct SourcesLibraryView: View {
     @State private var adding = false
     @State private var hidingSources = false
     @State private var arrangingOrder = false
+    /// How the Subscriptions section orders its cards (#7955); a display choice, never the merge order in the store.
+    @StoredSetting(Self.subscriptionSortKey) private var subscriptionSort = SubscriptionDisplaySort.added.rawValue
+    static let subscriptionSortKey = "sources.subscriptionSort"
+    private var subscriptionOrder: SubscriptionDisplaySort {
+        SubscriptionDisplaySort(rawValue: subscriptionSort) ?? .added
+    }
     /// Signed-out drives take room on the page without ever holding anything (#4010).
     @StoredSetting(Self.hideSignedOutKey) private var hidesSignedOut = false
     static let hideSignedOutKey = "cloud.hideSignedOut"
@@ -738,11 +778,13 @@ struct SourcesLibraryView: View {
         // The switched-off view gathers the subscriptions the viewer turned off, regardless of their own groups (#6443).
         let off = filter == .off || page == .off
         let subscriptions = off ? store.subscriptions.filter { !$0.enabled } : store.subscriptions
+        // Only the display order changes (#7955): `store.subscriptions` itself stays in its added, merge order.
+        let shown = subscriptionOrder.sorted(subscriptions) { store.subscriptionErrors[$0.address] != nil }
         // Selecting, the header has Select All and Done in place of Refresh All and Add.
         LibrarySection(id: "subscriptions", title: off ? L10n.text("Turned Off") : L10n.text("Subscriptions"),
                        count: subscriptions.count, refresh: refreshAllAction, refreshDisabled: store.importing, action: addAction,
-                       headerButtons: selectButtons(subscriptions)) {
-            subscriptionContent(off: off, subscriptions: subscriptions, groups: groups, collections: collections)
+                       headerButtons: selectButtons(subscriptions), headerMenu: selecting ? nil : AnyView(subscriptionSortControl)) {
+            subscriptionContent(off: off, subscriptions: shown, groups: groups, collections: collections)
         }
     }
 
@@ -832,6 +874,44 @@ struct SourcesLibraryView: View {
     private var refreshAllAction: (() -> Void)? {
         if !store.hasRefreshableSources || selecting { return nil }
         return { Task { await store.refreshSubscriptions() } }
+    }
+
+    /// The Subscriptions section's display sort (#7955): a menu of Added, Name and Status, changing only what the list
+    /// shows. Apple TV steps through the choices with a press, as its other choice rows do.
+    @ViewBuilder private var subscriptionSortControl: some View {
+        #if os(tvOS)
+        Button {
+            let all = SubscriptionDisplaySort.allCases
+            let index = all.firstIndex(of: subscriptionOrder) ?? 0
+            subscriptionSort = all[(index + 1) % all.count].rawValue
+        } label: {
+            Label(subscriptionOrder.title, systemImage: "arrow.up.arrow.down")
+                .font(LibraryFont.subheadline.weight(.semibold))
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(L10n.text("Sort By"))
+        .accessibilityValue(subscriptionOrder.title)
+        .accessibilityIdentifier("sources.subscriptions.sort")
+        #else
+        Menu {
+            Picker(L10n.text("Sort By"), selection: $subscriptionSort) {
+                ForEach(SubscriptionDisplaySort.allCases) { order in
+                    Text(order.title).tag(order.rawValue)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(L10n.text("Sort By"), systemImage: "arrow.up.arrow.down")
+                .labelStyle(.iconOnly)
+                .font(LibraryFont.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+        .fixedSize()
+        .help(L10n.text("Sort By"))
+        .accessibilityLabel(L10n.text("Sort By"))
+        .accessibilityValue(subscriptionOrder.title)
+        .accessibilityIdentifier("sources.subscriptions.sort")
+        #endif
     }
 
     private var addAction: (String, () -> Void)? {
@@ -2650,6 +2730,8 @@ private struct LibrarySection<Content: View>: View {
     var action: (String, () -> Void)? = nil
     /// A text button at the end of the header: Select, or Select All and Done while selecting (#6827, #7048).
     var headerButtons: [LibraryHeaderButton] = []
+    /// A menu at the header's trailing edge, before the text buttons: the Subscriptions section's display sort (#7955).
+    var headerMenu: AnyView? = nil
     var footer: String? = nil
     @ViewBuilder var content: Content
     /// On a page of its own (iPhone, iPad and Mac), whose navigation title names the section: only its buttons stay.
@@ -2658,9 +2740,9 @@ private struct LibrarySection<Content: View>: View {
         #if os(tvOS)
         false
         #elseif os(iOS)
-        refresh != nil || action != nil || !headerButtons.isEmpty
+        refresh != nil || action != nil || !headerButtons.isEmpty || headerMenu != nil
         #else
-        action != nil || !headerButtons.isEmpty
+        action != nil || !headerButtons.isEmpty || headerMenu != nil
         #endif
     }
     var body: some View {
@@ -2676,6 +2758,7 @@ private struct LibrarySection<Content: View>: View {
                 }
                 }
                 Spacer(minLength: 0)
+                if let headerMenu { headerMenu }
                 #if os(iOS)
                 if let refresh {
                     Button(action: refresh) { Label(L10n.text("Refresh All"), systemImage: "arrow.clockwise").font(LibraryFont.subheadline.weight(.semibold)) }
