@@ -331,6 +331,10 @@ import TVCore
         list.append(flag("live_play_last_channel", LastLiveChannel.resumeKey, "Play Last Channel", page: playback, standard: false,
                          anchor: "playback",
                          keywords: ["live", "last channel", "resume", "直播", "上次频道"]))
+        // The remote's Select on a playing live channel (Apple TV).
+        list.append(flag("live_select_opens_channels", LiveChannelZap.selectKey, "Select Opens the Channel List", page: playback, standard: true,
+                         anchor: "playback", keywords: ["live", "remote", "select", "channel list", "直播", "遥控器", "确认键", "频道列表"],
+                         available: { _ in AppTools.platform == "tvOS" }))
         // Same-named channels of different playlists as one channel with all their lines (#5947).
         list.append(flag("live_merge_playlists", LiveLineIndex.enabledKey, "Merge Channels Across Playlists", page: playback, standard: false,
                          anchor: AppTools.platform == "macOS" ? "playback.liveMergePlaylists" : "playback",

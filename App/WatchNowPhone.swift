@@ -193,7 +193,7 @@ struct WatchNowPhonePage: View {
             .contextMenu { jumpMenu(in: section, jump: jump) }
         case .favorites:
             if !store.homeFavorites.isEmpty {
-                WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { openSection(.favorites) }) {
+                WatchNowPhoneShelf(title: store.homeFavoritesTitle, action: { openSection(.favorites) }) {
                     ForEach(Array(store.homeFavorites.prefix(20))) { WatchNowPhoneFavorite(item: $0) }
                 }
                 .contextMenu { jumpMenu(in: section, jump: jump) }
