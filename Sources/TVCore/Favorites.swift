@@ -88,14 +88,21 @@ public struct FavoriteCloudFile: Codable, Hashable, Sendable {
     public var fileID: String
     public var fileName: String
     public var size: Int64
+    /// Missing in older favorites and playback history: those entries are files.
+    public var isFolder: Bool?
 
-    public init(driveKey: String, folderID: String, folderName: String, fileID: String, fileName: String, size: Int64) {
+    public init(driveKey: String, folderID: String, folderName: String, fileID: String, fileName: String, size: Int64, isFolder: Bool? = nil) {
         self.driveKey = driveKey
         self.folderID = folderID
         self.folderName = folderName
         self.fileID = fileID
         self.fileName = fileName
         self.size = size
+        self.isFolder = isFolder
+    }
+
+    public var cloudFile: CloudFile {
+        CloudFile(id: fileID, name: fileName, isFolder: isFolder == true, size: size)
     }
 }
 

@@ -2354,11 +2354,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     }
 
     func play(_ file: FavoriteCloudFile) {
+        // Folder favorites are navigation targets, never media or playback history.
+        guard file.isFolder != true else { return }
         guard let drive = CloudFiles.drive(key: file.driveKey) else {
             error = L10n.text("This file's drive is no longer in Cloud Files.")
             return
         }
-        let cloud = CloudFile(id: file.fileID, name: file.fileName, isFolder: false, size: file.size)
+        let cloud = file.cloudFile
         playFile(cloud, in: CloudFilesFolder(drive: drive, id: file.folderID, name: file.folderName, files: [cloud]))
         // A song plays in the music player (#7896), which says itself when the file is gone.
         guard !MusicCloudFiles.isSong(cloud, in: drive), let channel = playing else { return }
