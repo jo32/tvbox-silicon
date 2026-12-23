@@ -3774,6 +3774,8 @@ struct VideoDetailView: View {
     let client: CatalogClient
     /// Opened from Continue Watching: on an iPhone the page resumes it at once.
     var resume: PlaybackHistoryEntry? = nil
+    /// Show Details from history waits for a deliberate Play, regardless of the global auto-play settings.
+    var allowsAutomaticPlayback = true
     /// Discover's title page shows only the episodes, in its own rows (`embedded`).
     var embed: DetailEmbed? = nil
     /// Discover's title page: the details failed to load, so the page may try the next match (#2366).
@@ -3994,7 +3996,7 @@ struct VideoDetailView: View {
             // tab, the episodes played since then count (#4691). Back on the page, though, it resumes only with Play
             // Automatically on; with it off the cover waits for Play (#8137).
             let continues = watchLayout && watchChannel == nil && store.resumingHistoryID == nil
-            if continues, let resume, PageAutoPlay.resumes(returning: resumed, autoPlays: autoPlays) {
+            if allowsAutomaticPlayback, continues, let resume, PageAutoPlay.resumes(returning: resumed, autoPlays: autoPlays) {
                 resumed = true
                 store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume)
             }
@@ -4003,7 +4005,7 @@ struct VideoDetailView: View {
             // Play Automatically, once the source has answered with something to play. Not for a page left while its
             // details were still coming (it would play behind the viewer's back), nor under a list the viewer opened
             // meanwhile (Change Source, Cache, a quality): the viewer is choosing, so the page waits for Play.
-            let startsByItself = !Task.isCancelled && !choosingOverPage
+            let startsByItself = allowsAutomaticPlayback && !Task.isCancelled && !choosingOverPage
                 && PageAutoPlay.starts(episodes: activeEpisodes.count, autoPlays: autoPlays, series: autoPlaysSeries)
             #if os(iOS)
             // A video of one episode then plays by itself, from where the viewer stopped if watched before. One of

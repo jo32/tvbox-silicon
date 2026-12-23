@@ -306,6 +306,7 @@ private struct WatchNowHeroScrollFeed: ViewModifier {
 private struct WatchNowPhoneHero: View {
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.openHistoryDetails) private var openDetails
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -421,8 +422,11 @@ private struct WatchNowPhoneHero: View {
         .contentShape(Rectangle())
         // The cover itself opens the title too, as Discover's hero does.
         .onTapGesture { resume(entry) }
-        // Long-press takes a title back out of Up Next (#5312), as a Continue Watching card's menu does.
+        // As a Continue Watching card's menu, long-press can show the page without resuming or remove the title.
         .contextMenu {
+            if let openDetails, let route = store.historyDetailsRoute(entry) {
+                Button(L10n.text("Show Details"), menuIcon: "info.circle") { openDetails(route) }
+            }
             Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) {
                 store.removeHistory([entry.id])
             }

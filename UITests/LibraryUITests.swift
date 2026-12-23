@@ -1,4 +1,7 @@
 import XCTest
+#if os(iOS)
+import UIKit
+#endif
 
 final class LibraryUITests: XCTestCase {
     #if os(iOS)
@@ -13,6 +16,42 @@ final class LibraryUITests: XCTestCase {
         XCTAssertTrue(calendar.waitForExistence(timeout: 10), "The calendar did not open from Watch Now")
         calendar.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10), "Back did not return to Watch Now")
+    }
+
+    @MainActor func testShowHistoryDetailsWaitsForPlayOnIPhone() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = launch("history", page: nil, extra: ["-qaResetHistory", "1", "-qaSeedHistory", "qa-standard:1",
+                                                       "-watchPage.autoPlay", "1", "-watchPage.autoPlaySeries", "1"])
+        let card = app.buttons["history.resume.1"]
+        XCTAssertTrue(card.waitForExistence(timeout: 30))
+        card.press(forDuration: 1.2)
+        verifyShowDetailsWaitsForPlay(app)
+    }
+
+    @MainActor func testShowUpNextDetailsWaitsForPlayOnIPhone() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        continueAfterFailure = false
+        let app = launch("home", page: nil, extra: ["-qaResetHistory", "1", "-qaSeedHistory", "qa-standard:1",
+                                                    "-watchPage.autoPlay", "1", "-watchPage.autoPlaySeries", "1"])
+        let resume = app.buttons["home.upNext.resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 30))
+        // The cover, not the separate Resume button, owns the long-press menu.
+        resume.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: -55)).press(forDuration: 1.2)
+        verifyShowDetailsWaitsForPlay(app)
+    }
+
+    @MainActor private func verifyShowDetailsWaitsForPlay(_ app: XCUIApplication) {
+        let details = app.buttons["查看详情"]
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        details.tap()
+        let play = app.buttons["watch.play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 30), "Show Details must wait for Play even when series auto-play is enabled")
+        let position = app.staticTexts["player.qa.position"]
+        XCTAssertFalse(position.waitForExistence(timeout: 3))
+        play.tap()
+        wait(position, "value.doubleValue >= %@.doubleValue", "30")
     }
 
     @MainActor func testHardwareKeyboardPlaybackControls() {

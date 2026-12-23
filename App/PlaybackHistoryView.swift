@@ -423,14 +423,10 @@ struct HistoryCard: View {
         .allowsHitTesting(drag?.active != true)
     }
 
-    /// The title's page, where a tap on the card only resumes it. None on an iPhone, where the tap opens that page.
+    /// Unlike tapping a card to resume, Show Details opens the page without starting playback.
     private var detailsRoute: Route? {
-        guard action == nil, openDetails != nil, let client = store.historyClient(entry) else { return nil }
-        #if os(iOS)
-        if WatchPage.applies(horizontalSizeClass, verticalSizeClass), !store.resumesInMusicPlayer(entry, client: client) { return nil }
-        #endif
-        let video = entry.listVideo
-        return Route { AnyView(VideoDetailView(video: video, client: client)) }
+        guard action == nil, openDetails != nil else { return nil }
+        return store.historyDetailsRoute(entry)
     }
 
     private var posterButton: some View {
@@ -621,6 +617,15 @@ extension View {
         } message: {
             Text(L10n.text("Removing a title also clears its cached content and skip times."))
         }
+    }
+}
+
+extension Store {
+    /// The explicit Show Details action is distinct from Resume, even with Play Automatically enabled (#6409).
+    func historyDetailsRoute(_ entry: PlaybackHistoryEntry) -> Route? {
+        guard let client = historyClient(entry) else { return nil }
+        let video = entry.listVideo
+        return Route { AnyView(VideoDetailView(video: video, client: client, allowsAutomaticPlayback: false)) }
     }
 }
 
