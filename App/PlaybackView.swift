@@ -1080,8 +1080,9 @@ import CoreAudio
     /// A server that answers the first request for a file with the whole file, ignoring the two bytes
     /// AVPlayer asked for (CoreMedia -12939), can answer properly the next time: 立播's v.vimsec.app does
     /// this for every episode nobody has opened lately. One more try, at once, does what Retry would.
+    /// Not a live channel that names no playlist: a continuous stream never answers a range, so `rescueLink` reads it now.
     private func retryRange(after failure: Error?, channel: Channel, url: URL, generation active: UUID) -> Bool {
-        guard !rangeRetried, Self.ignoredRange(failure) else { return false }
+        guard !rangeRetried, !(isLive && LiveStreamKinds.reads(url)), Self.ignoredRange(failure) else { return false }
         rangeRetried = true; retrying(via: "range")
         detachItem(); observation = nil
         Diagnostics.shared.record(.warning, "player", "range retry host=\(url.host() ?? "-") \(failure.map(Self.describe) ?? "-")")
@@ -1290,7 +1291,7 @@ import CoreAudio
         let proxied = proxy?.serves(url) == true
         let found = PlaybackRescue.trouble(failure) ?? (proxied && HLSProxy.certificate(proxy?.stats.snapshot.code) ? .insecure : nil)
         guard !rescueAttempt.tried, !rescueAttempt.ready, !reopenedAfterDrop, loopbackRecovered == nil,
-              let trouble = found, trouble == .insecure || rangeRetried, ["http", "https"].contains(url.scheme),
+              let trouble = found, trouble == .insecure || rangeRetried || isLive && LiveStreamKinds.reads(url), ["http", "https"].contains(url.scheme),
               !Remux.isRemuxed(url), !LocalMediaServer.shared.serves(url) else { return false }
         // Through the HLS proxy (always on the Mac) a refused certificate reaches AVPlayer as 495: read the proxy's upstream.
         let source = proxied && trouble == .insecure ? proxyOrigin ?? url : url
@@ -1309,10 +1310,31 @@ import CoreAudio
             guard let rescued else { self.retrying(via: "rescue-origin"); return self.configure(channel, url: url, generation: active) }
             self.rescueAttempt.address = rescued.url; self.rescueAttempt.rung = rescued.rung; self.rescueAttempt.origin = url
             self.rescueAttempt.trouble = trouble; self.rescueAttempt.began = began; self.retrying(via: rescued.rung)
+            if self.isLive, trouble == .ignoredRange { LiveStreamKinds.note(source, rung: rescued.rung) }
             if self.automatic == url { self.automatic = rescued.url }
             self.configure(channel, url: rescued.url, generation: active)
         }
         return true
+    }
+
+    /// A live channel of a server whose other channels had to be rescued as FLV or MPEG-TS (`LiveStreamKinds`) is rescued
+    /// at once, without AVPlayer failing on it first (#6918, #8693); what AVPlayer opens then, or nil when nothing is
+    /// expected of the server or the link sent something else, which opens the usual way.
+    private func openExpected(_ channel: Channel, generation active: UUID) async -> URL? {
+        guard let kind = LiveStreamKinds.expected(channel.url) else { return nil }
+        let began = ContinuousClock.now
+        do {
+            let rescued = try await PlaybackRescue.open(channel.url, headers: channel.headers, trouble: .ignoredRange, expecting: kind)
+            guard generation == active, !Task.isCancelled else { PlaybackRescue.stop(rescued.url); return nil }
+            rescueAttempt.tried = true; rescueAttempt.address = rescued.url; rescueAttempt.rung = rescued.rung
+            rescueAttempt.origin = channel.url; rescueAttempt.trouble = .ignoredRange; rescueAttempt.began = began
+            return rescued.url
+        } catch {
+            if !Task.isCancelled { Diagnostics.shared.record(.warning, "player", "live not \(kind.rawValue) host=\(channel.url.host() ?? "-") \(Self.describe(error))") }
+            // A channel that is off says nothing about its server; other bytes do.
+            if error is FLVLive.NotFLV || error is TSLive.NotTS { LiveStreamKinds.forget(channel.url) }
+            return nil
+        }
     }
 
     /// A rescued address that failed before it played: the link opens as it was, so it fails and is reported exactly
@@ -2658,8 +2680,10 @@ import CoreAudio
                 // A Huya stream a playlist reaches through an FLV relay plays as HLS.
                 channel = await LiveCatalog.playable(channel)
             }
+            let expected = liveChannel ? await self.openExpected(channel, generation: activeGeneration) : nil
+            guard self.generation == activeGeneration, !Task.isCancelled else { return }
             let prepared: Prepared
-            do { prepared = try await self.prepare(channel, liveChannel: liveChannel) }
+            do { prepared = if let expected { Prepared(url: expected) } else { try await self.prepare(channel, liveChannel: liveChannel) } }
             catch {
                 guard self.generation == activeGeneration, !Task.isCancelled else { return }
                 if self.tryNextLine(after: error) { return }

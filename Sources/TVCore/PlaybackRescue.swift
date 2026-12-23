@@ -114,18 +114,42 @@ public enum PlaybackRescue {
         return known.contains(original.lowercased()) ? original.lowercased() : "mp4"
     }
 
+    /// How long a link opened as what its server sent before (`expecting`) may take, before it opens the usual way.
+    static let expectedBudget: Duration = .seconds(12)
+
     /// Opens `url` the way its first bytes ask for, and returns what AVPlayer opens instead. Throws when the link
     /// answers with an error, sends a web page or an endless sound, can't be read either, or takes over `budget`.
-    public static func open(_ url: URL, headers: [String: String], trouble: Trouble) async throws -> Rescued {
-        try await withThrowingTaskGroup(of: Rescued?.self) { group in
-            group.addTask { try await openNow(url, headers: headers, trouble: trouble) }
-            group.addTask { try await Task.sleep(for: budget); return nil }
+    /// `expecting`: what the link is known to send (`LiveStreamKinds`), opened as that without reading it first; it throws
+    /// `FLVLive.NotFLV` or `TSLive.NotTS` when it sends something else.
+    public static func open(_ url: URL, headers: [String: String], trouble: Trouble, expecting: LiveStreamKinds.Kind? = nil) async throws -> Rescued {
+        let limit = expecting == nil ? budget : expectedBudget
+        return try await withThrowingTaskGroup(of: Rescued?.self) { group in
+            group.addTask {
+                if let expecting { return try await openLive(url, headers: headers, trusting: trouble == .insecure, as: expecting) }
+                return try await openNow(url, headers: headers, trouble: trouble)
+            }
+            group.addTask { try await Task.sleep(for: limit); return nil }
             defer { group.cancelAll() }
             if let rescued = try await group.next() ?? nil { return rescued }
             group.cancelAll()
             // What the cancelled try still opened is closed again.
             while let late = try? await group.next() { if let late { stop(late.url) } }
-            throw TVError.unsupported("no answer within \(budget)")
+            throw TVError.unsupported("no answer within \(limit)")
+        }
+    }
+
+    /// A continuous stream, cut into live HLS.
+    private static func openLive(_ url: URL, headers: [String: String], trusting: Bool, as kind: LiveStreamKinds.Kind) async throws -> Rescued {
+        switch kind {
+        case .transportStream:
+            // A live relay that drops the connection (a timeout half a minute in, #7730) is read again from the
+            // same address in the same playlist, as a renewed FLV stream is; three tries in a row at most. Only after
+            // the network dropped: a .ts file without a length also ends cleanly when done, and must not replay.
+            return remember(Rescued(url: try await TSLive.open(url, headers: headers, trusting: trusting,
+                                                                renew: { (url, headers) }, renewsAtEnd: false),
+                                    rung: "rescue-ts"), Entry())
+        case .flv:
+            return remember(Rescued(url: try await FLVLive.open(url, headers: headers, trusting: trusting), rung: "rescue-flv"), Entry())
         }
     }
 
@@ -144,15 +168,10 @@ public enum PlaybackRescue {
                 return remember(Rescued(url: address, rung: "rescue-hls"), Entry(session: session.id))
             case .transportStream:
                 session.close()
-                // A live relay that drops the connection (a timeout half a minute in, #7730) is read again from the
-                // same address in the same playlist, as a renewed FLV stream is; three tries in a row at most. Only after
-                // the network dropped: a .ts file without a length also ends cleanly when done, and must not replay.
-                return remember(Rescued(url: try await TSLive.open(url, headers: headers, trusting: trusting,
-                                                                    renew: { (url, headers) }, renewsAtEnd: false),
-                                        rung: "rescue-ts"), Entry())
+                return try await openLive(url, headers: headers, trusting: trusting, as: .transportStream)
             case .flv:
                 session.close()
-                return remember(Rescued(url: try await FLVLive.open(url, headers: headers, trusting: trusting), rung: "rescue-flv"), Entry())
+                return try await openLive(url, headers: headers, trusting: trusting, as: .flv)
             case .container:
                 let address = try await MediaRelay.shared.add(session, entry: url, kind: .media, fileExtension: url.pathExtension.isEmpty ? "bin" : url.pathExtension)
                 let source = try await Remux.httpSource(address, headers: [:])
