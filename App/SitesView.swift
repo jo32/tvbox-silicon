@@ -2377,6 +2377,8 @@ struct SiteView: View {
     private var isIndex: Bool { (site.raw["indexs"]?.int ?? 0) == 1 }
     @State private var browser = CatalogBrowser()
     @State private var covers = CoverShapes()
+    /// Settings › Appearance › Cover Shape (#4948): Landscape lays wide covers out whatever the list says.
+    @StoredSetting(CoverShapePreference.key) private var coverShapeChoice = CoverShapePreference.automatic
     #if !os(tvOS)
     /// The source whose name and note are being edited (#7202).
     @State private var naming: Site?
@@ -2692,10 +2694,10 @@ struct SiteView: View {
         }
     }
     /// The shape of the shown list's covers (#3622): what the source gives the category, the answer or itself, else what
-    /// the first covers to load showed; posters when nothing tells.
+    /// the first covers to load showed; posters when nothing tells. Cover Shape › Landscape makes it wide (#4948).
     private var coverShape: Double {
         let category = browser.query.isEmpty ? browser.categories.first { $0.id == browser.category }?.coverRatio : nil
-        return category ?? browser.coverRatio ?? site.coverRatio ?? covers.sampled ?? CoverShape.poster
+        return coverShapeChoice.shape(category ?? browser.coverRatio ?? site.coverRatio ?? covers.sampled)
     }
     /// The shown list, for `covers`: this source's home, folder, category or search.
     private var coverKey: String {
