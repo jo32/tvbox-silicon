@@ -88,24 +88,51 @@ import TVCore
     /// Where the Holidays tab is now: nowhere outside a holiday, or when Holiday Page puts the holiday elsewhere.
     var tab: FestivalPlacement? { current != nil && placement.isTab ? placement : nil }
 
-    /// A sidebar's or tab bar's sections with the Holidays tab put where it goes. It is never in a saved order: it comes
-    /// and goes with the holiday.
+    /// A sidebar's or tab bar's sections with the Holidays tab put where it goes. Dragging it in Edit Tab Bar saves it
+    /// in the order, and that place wins while the holiday lasts; outside a holiday, or with Holiday Page putting the
+    /// holiday elsewhere, a saved place is dropped again.
     func placing(_ sections: [AppSection]) -> [AppSection] {
-        switch tab {
-        case .first: [.festival] + sections
-        case .last: sections + [.festival]
-        default: sections
+        guard current != nil else { return sections.filter { $0 != .festival } }
+        switch placement {
+        case .first: return sections.contains(.festival) ? sections : [.festival] + sections
+        case .last, .more: return sections.contains(.festival) ? sections : sections + [.festival]
+        case .watchNow, .off: return sections.filter { $0 != .festival }
         }
     }
 
     #if os(iOS)
-    /// The phone's tab bar with the Holidays tab first or last in it. A bar with a free place keeps every tab the
-    /// viewer put there; a full bar's last tab leads More while the holiday lasts.
+    /// The phone's tab bar with the Holidays tab where Holiday Page (or a drag in Edit Tab Bar) puts it: first or last
+    /// in the bar, or in More itself. A bar with a free place keeps every tab the viewer put there; a full bar's last
+    /// tab leads More while the holiday lasts. A saved place from the editor wins.
     func placing(_ tabs: PhoneTabs, slots: Int) -> PhoneTabs {
-        guard let tab, !tabs.bar.isEmpty else { return tabs }
         var bar = tabs.bar, more = tabs.more
-        if bar.count >= slots { more.insert(bar.removeLast(), at: 0) }
-        if tab == .first { bar.insert(.festival, at: 0) } else { bar.append(.festival) }
+        func dropFestival() {
+            if let index = bar.firstIndex(of: .festival) {
+                bar.remove(at: index)
+                if !more.isEmpty { bar.insert(more.removeFirst(), at: min(index, bar.count)) }
+            }
+            more.removeAll { $0 == .festival }
+        }
+        guard current != nil else {
+            dropFestival()
+            return PhoneTabs(bar: bar, more: more, trimmed: tabs.trimmed)
+        }
+        switch placement {
+        case .first, .last:
+            guard !bar.contains(.festival), !more.contains(.festival), !bar.isEmpty else { return tabs }
+            if bar.count >= slots { more.insert(bar.removeLast(), at: 0) }
+            if placement == .first { bar.insert(.festival, at: 0) } else { bar.append(.festival) }
+        case .more:
+            if let index = bar.firstIndex(of: .festival) {
+                bar.remove(at: index)
+                if !more.isEmpty { bar.insert(more.removeFirst(), at: min(index, bar.count)) }
+                more.insert(.festival, at: 0)
+            } else if !more.contains(.festival) {
+                more.insert(.festival, at: 0)
+            }
+        case .watchNow, .off:
+            dropFestival()
+        }
         return PhoneTabs(bar: bar, more: more, trimmed: tabs.trimmed)
     }
     #endif
@@ -278,15 +305,17 @@ extension FestivalFeed.Style {
     }
 }
 
-/// Settings › Color Theme › Holiday Page: a tab of its own, first or last; a row on Watch Now; or nowhere.
+/// Settings › Color Theme › Holiday Page: a tab of its own, first or last; in More; a row on Watch Now; or nowhere.
+/// Dragging the Holidays tab in Edit Tab Bar sets this too.
 enum FestivalPlacement: String, CaseIterable, Identifiable {
-    case first, last, watchNow, off
+    case first, last, more, watchNow, off
     var id: String { rawValue }
     var isTab: Bool { self == .first || self == .last }
     var title: String {
         switch self {
         case .first: L10n.text("First Tab")
         case .last: L10n.text("Last Tab")
+        case .more: L10n.text("In More")
         case .watchNow: L10n.text("On Watch Now")
         case .off: L10n.text("Off")
         }
