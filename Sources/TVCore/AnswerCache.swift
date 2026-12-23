@@ -113,6 +113,35 @@ extension AnswerCache {
     public static func discoverKey(_ list: String, language: String = TMDBMatch.language) -> String {
         key("discover", list, language, TMDBMatch.base.absoluteString)
     }
+
+    /// A subscription address may carry a signature or credentials; hash it before it enters a Watch Now key or the
+    /// index of kept keys, as saved Watch Now rows already do (`WatchNowLayout.subscriptionID`).
+    public static func watchNowOrigin(_ origin: String) -> String {
+        if origin.count == 64 && origin.allSatisfy(\.isHexDigit) { return origin }
+        return PluginChecksum.sha256(Data(origin.utf8))
+    }
+
+    /// A kept Watch Now category row for `profile`, keyed by the category's own key after its origin was hashed.
+    public static func watchNowRowKey(_ profile: String, _ key: String) -> String {
+        self.key("watchnow|rows", profile, key)
+    }
+    /// The index of kept category row keys for `profile`, oldest first.
+    public static func watchNowRowsIndex(_ profile: String) -> String {
+        self.key("watchnow|rows", profile, "index")
+    }
+    /// A kept Watch Now source home for `profile`, keyed by the home's own key after its origin was hashed.
+    public static func watchNowHomeKey(_ profile: String, _ key: String) -> String {
+        self.key("watchnow|homes", profile, key)
+    }
+    /// The index of kept source home keys for `profile`, oldest first.
+    public static func watchNowHomesIndex(_ profile: String) -> String {
+        self.key("watchnow|homes", profile, "index")
+    }
+    /// The Recommendations row's source home: the source's public home, keyed by subscription origin and date, not
+    /// by profile, matching the existing in-memory model.
+    public static func watchNowRecommendationsKey(_ origin: String, subscriptionDate: Date, site: String) -> String {
+        self.key("watchnow|recommendations", watchNowOrigin(origin), String(Int(subscriptionDate.timeIntervalSince1970)), site)
+    }
 }
 
 extension AnswerCache.Kept: Sendable where Value: Sendable {}
