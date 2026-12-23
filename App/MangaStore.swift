@@ -20,7 +20,7 @@ import TVCore
     /// JSON files).
     @ObservationIgnored private var shelfStore = MangaShelfStore(database: MangaProfileStorage.main.database, legacyRoot: MangaProfileStorage.main.root)
     /// Bumps when another profile opens, so a check for new chapters begun in the last one doesn't save into this one.
-    @ObservationIgnored private var generation = 0
+    private(set) var generation = 0
     @ObservationIgnored private var updateTask: Task<Void, Never>?
     private(set) var favorites: [MangaLibrary.Favorite] = []
     private(set) var history: [MangaLibrary.Progress] = []
@@ -423,8 +423,8 @@ import TVCore
         try await MangaSources.shared.install(from: entry.address, entry: entry, profile: profile)
         reloadSources()
     }
-    func remove(_ key: String) async {
-        await MangaSources.shared.remove(key)
+    func remove(_ key: String, profile: URL? = nil) async {
+        await MangaSources.shared.remove(key, profile: profile)
         reloadSources()
     }
     func addRepository(_ url: URL, name: String? = nil) { MangaSources.shared.addRepository(url, name: name); reloadSources() }

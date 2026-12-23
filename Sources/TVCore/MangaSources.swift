@@ -814,7 +814,9 @@ public final class MangaSources: @unchecked Sendable {
         return MangaSourceData.shared.isSignedIn(source.key)
     }
 
-    public func remove(_ key: String) async {
+    @MainActor public func remove(_ key: String, profile: URL? = nil) async {
+        // A batch must not remove a source from a different profile after an earlier removal awaits.
+        guard profile == nil || profile == root else { return }
         let removed = installed(key)
         var archive: URL?
         lock.withLock {
@@ -836,7 +838,7 @@ public final class MangaSources: @unchecked Sendable {
             KomgaAccounts.remove(KomgaSource.credentialKey(profileRoot: root, address: address))
             await MangaImages.shared.forgetThumbnailRequests()
         } else {
-            await forgetData(key)
+            forgetData(key)
         }
         await MangaRuntime.shared.reset(key)
     }
