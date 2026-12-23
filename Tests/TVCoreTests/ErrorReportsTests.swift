@@ -321,6 +321,24 @@ import Testing
     #expect(frames.allSatisfy { $0.wholeMatch(of: /[^?+\s][^+\s]*\+0x[0-9a-f]+/) != nil })
 }
 
+/// Apple TV has no MetricKit: what `CrashSignal` wrote as the app went down becomes the same kind of report.
+@Test func signalsKeptOnAppleTVReportWhereTheyHappened() {
+    let kept = "app=1.7.7 (103)\nsignal 0xb\naddress 0x10\nthread main\nUIKitCore+0x30\nYingxia+0x40\n?+0x1045b6f40\n"
+    let message = CrashReports.signalled(kept, executable: "Yingxia")
+    #expect(message == """
+        crash SIGSEGV in Yingxia+0x40
+        address 0x10 thread main
+        app=1.7.7 (103)
+        UIKitCore+0x30
+        Yingxia+0x40
+        ?+0x1045b6f40
+        """)
+    // Cut off after the thread: still a report. Before the signal, or empty: none.
+    #expect(CrashReports.signalled("app=1.7.7 (103)\nsignal 0x6\naddress 0x0\nthread other\n", executable: "Yingxia")?.hasPrefix("crash SIGABRT in -") == true)
+    #expect(CrashReports.signalled("app=1.7.7 (103)\nsig", executable: "Yingxia") == nil)
+    #expect(CrashReports.signalled("", executable: "Yingxia") == nil)
+}
+
 /// The server's `normalize` (Services/error-reports/src/index.ts) gives these same lines: it groups
 /// reports from every install by them.
 @Test func errorReportsGroupLikeTheServer() {
