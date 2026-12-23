@@ -235,7 +235,9 @@ export default {
     let bare = try await session.call([:], drives: .object(["base": .string(server.url.absoluteString)]))
     let bareResult = try #require(bare["result"]?.string, "\(bare)")
     let plain = try #require(try JSONDecoder().decode([String: JSONValue].self, from: Data(bareResult.utf8))["checks"]?.object)
-    #expect(plain["none"]?.string == "")
+    // Not "no cookie at all": a test beside this one sets its own on 127.0.0.1 for a moment (`/set`).
+    let sent = try #require(plain["none"]?.string)
+    #expect(!sent.contains("a=1") && !sent.contains("viewer"))
 }
 
 /// Answers every request with its Cookie header. `/set` also sets the cookie `redirectModes=1`, `/clear` removes it.

@@ -724,6 +724,9 @@ struct NovelReaderView: View {
     /// A press on the page that already started Read Aloud, until the finger lifts.
     @State private var pressStarted = false
     @State private var chrome = true
+    /// Until the reader has dismissed the controls once themselves (#8746), opening a book leaves them up:
+    /// auto-hiding after 1.5 s left a first reader with no visible way out, and nothing says a tap brings them back.
+    @StoredSetting("novel.chromeDismissed") private var chromeDismissed = false
     @State private var panel: Panel?
     #if os(iOS)
     /// How far the open panel has been pulled down by its grabber; past the threshold it closes (#8790).
@@ -952,6 +955,7 @@ struct NovelReaderView: View {
         .task(id: "\(String(describing: readAloud.current))-\(readAloud.phase == .playing)-\(readAloud.rate)") { await turnWithinSentence() }
         .onChange(of: chrome) { _, shown in
             if shown, panel == nil, readAloud.isReading(model) { panel = .listen }
+            if !shown { chromeDismissed = true }
         }
         .onChange(of: store.font) { _, font in fonts.prepare(font) }
         .task { await store.loadBackground() }
@@ -1014,7 +1018,8 @@ struct NovelReaderView: View {
             }
             if UserDefaults.standard.bool(forKey: "qaNovelChrome") || panel != nil { return }
             #endif
-            withAnimation(.smooth) { chrome = false }
+            // A reader who has never dismissed the controls keeps them until their own tap does (#8746).
+            if chromeDismissed { withAnimation(.smooth) { chrome = false } }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.save(force: true) }
@@ -1802,26 +1807,22 @@ struct NovelReaderView: View {
             if panel != nil { panelGrabber }
             #endif
             switch panel {
-            case .text:
-                // As Theme below: the text options outgrew the screen (font, spacing, margins, script,
-                // page turn, swipe-back, tap zones, fonts), so unbounded the panel covered most of the
-                // page and left nowhere to tap to close it, and a downward drag did nothing (#8790).
-                // Cap it at the same height and scroll the rest, so both panels open the same way.
-                ScrollView { textSettings }
-                    #if os(iOS)
-                    .scrollIndicators(.hidden)
-                    #endif
-                    .frame(maxHeight: panelMaxHeight)
-            case .theme:
+            case .text, .theme:
                 // The theme options (two swatch grids, colour rows and the background picker) are far taller
-                // than the text ones. Unbounded, the panel filled the screen, hid the page and the text jumped
-                // as options changed (#4493, #4759). Cap it and scroll the rest, so the page stays put.
-                ScrollView { themeSettings }
-                    #if os(iOS)
-                    // The indicator otherwise runs over the switch and the photo picker while scrolling.
-                    .scrollIndicators(.hidden)
-                    #endif
-                    .frame(maxHeight: panelMaxHeight)
+                // than the text ones were. Unbounded, the panel filled the screen, hid the page and the text
+                // jumped as options changed (#4493, #4759), so it is capped and scrolls the rest. The text
+                // panel has since grown past the same height — dialogue highlighting, script and page-turn
+                // pickers, the swipe-back toggles — and unbounded it filled the screen with sliders that
+                // swallowed every drag, so it could not be swiped away as the theme panel can (#8790).
+                // Both panels now open the same capped, scrolling way and the page stays put.
+                ScrollView {
+                    if panel == .text { textSettings } else { themeSettings }
+                }
+                #if os(iOS)
+                // The indicator otherwise runs over the switch and the photo picker while scrolling.
+                .scrollIndicators(.hidden)
+                #endif
+                .frame(maxHeight: panelMaxHeight)
             case .listen: NovelReadAloudPanel(model: model, text: colors.text, start: startReading)
             case nil: EmptyView()
             }

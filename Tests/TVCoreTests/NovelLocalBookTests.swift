@@ -136,6 +136,15 @@ import Testing
         }
     }
 
+    /// An EPUB whose one XHTML file is the whole book is cut as a TXT one is (#8735).
+    @Test func epubOfOneLongFileIsCutIntoParts() throws {
+        let line = String(repeating: "字", count: 1000)
+        let body = Array(repeating: "<p>\(line)</p>", count: 95).joined()
+        let book = try NovelLocalBook.parse(name: "whole.epub", data: epub(chapters: [("全书", body), ("尾声", "完")]))
+        #expect(book.chapters.count == 4)
+        #expect(book.chapters.flatMap(\.paragraphs).count == 96)
+    }
+
     // MARK: HTML
 
     @Test func htmlStripsTagsAndEntities() {
@@ -283,4 +292,18 @@ private enum ZipStored {
     #expect(Set(book.chapters.map(\.title)).count == 3)
     let short = try NovelLocalBook.parse(name: "short.txt", data: Data(line.utf8))
     #expect(short.chapters.count == 1)
+
+    // One paragraph with no newlines at all is cut inside itself, nothing lost.
+    let solid = String(repeating: "a", count: 95_000)
+    let oneParagraph = try NovelLocalBook.parse(name: "solid.txt", data: Data(solid.utf8))
+    #expect(oneParagraph.chapters.count == 3)
+    #expect(oneParagraph.chapters.allSatisfy { $0.paragraphs.reduce(0) { $0 + $1.utf16.count } <= 40_000 })
+    #expect(oneParagraph.chapters.flatMap(\.paragraphs).joined() == solid)
+
+    // The cut prefers a sentence end: every piece but the last ends a sentence.
+    let sentences = String(repeating: "这是一个句子。", count: 9_000)
+    let pieces = NovelLocalBook.cut(sentences)
+    #expect(pieces.count > 1)
+    #expect(pieces.dropLast().allSatisfy { $0.hasSuffix("。") })
+    #expect(pieces.joined() == sentences)
 }

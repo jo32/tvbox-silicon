@@ -955,6 +955,8 @@ struct AListServerForm: View {
                     // An AList server, else an Emby or Jellyfin server, else a 飞牛 fnOS NAS, else a Plex
                     // server, else a WebDAV share such as a NAS's.
                     probed = await AList.probe(url)
+                    if probed?.isOwnWebDAV == true,
+                       let share = try? await WebDAV.shared.probe(url, username: username, password: server.password) { probed = share }
                     if probed == nil { probed = await Emby.probe(url) }
                     if probed == nil { probed = await FnOS.probe(url) }
                     if probed == nil { probed = await Plex.probe(url) }

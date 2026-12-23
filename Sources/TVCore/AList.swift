@@ -60,6 +60,11 @@ public struct AListServer: Codable, Hashable, Identifiable, Sendable {
     }
 
     /// "/" or "/a/b", without a trailing slash.
+    /// The address typed was this AList server's own WebDAV share (`http://host:5244/dav`), not a folder of its web
+    /// page. It is added as WebDAV: an account with two-step sign-in can use only that, and AList's own sign-in turned
+    /// the right password away (#8884).
+    public var isOwnWebDAV: Bool { (kind == nil || kind == .alist) && (root == "/dav" || root.hasPrefix("/dav/")) }
+
     static func folder(_ path: String) -> String {
         let parts = path.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
         return "/" + parts.joined(separator: "/")

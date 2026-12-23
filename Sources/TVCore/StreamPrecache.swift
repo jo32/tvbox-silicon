@@ -87,6 +87,10 @@ public actor StreamPrecache {
     /// The first segments of a playlist copied whole: a few seconds of media each, enough to start on while
     /// the rest plays as it always did.
     static let segmentCount = 3
+    /// The most of one segment copied: a segment is a few seconds of media, and one that names itself a
+    /// segment while running to gigabytes is copied only this far, the rest passing through from the source
+    /// as a single file's tail does. Three of them stay bounded with it.
+    static let segmentLimit: Int64 = 64 << 20
     /// A copy older than this is not served. It is handed out only for the address the source gave (a resolution
     /// `Store.nextAheadLifetime` old at most, or a fresh one), so its own age doesn't decide whether the link still
     /// works: it lives long enough that a resolve giving the same address again finds it instead of fetching it once
@@ -139,7 +143,7 @@ public actor StreamPrecache {
                 let named: String
                 if let fileExtension { named = fileExtension } else { named = await Self.fileExtension(of: url, session: session) }
                 local = try await MediaRelay.shared.add(session, entry: url, kind: .media, fileExtension: named)
-                guard await session.precache(url, prefix: Int64(megabytes) << 20) else {
+                guard await session.precache(url, prefix: Int64(megabytes) << 20, requiresRanges: true) else {
                     MediaRelay.shared.remove(session.id)
                     return
                 }
@@ -230,7 +234,7 @@ public actor StreamPrecache {
         }
         guard text.contains("#EXTINF") else { return }
         for segment in session.mediaAddresses(Self.segmentCount) {
-            await session.precache(segment, prefix: nil)
+            await session.precache(segment, prefix: Self.segmentLimit)
         }
     }
 

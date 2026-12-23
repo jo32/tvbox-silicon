@@ -310,10 +310,20 @@ private final class PassthroughView: UIView {
     }
 }
 
-/// The root of the controls. Before iOS 26 SwiftUI's own host of a UIKit view keeps every touch its view doesn't want, so a
-/// tap on the picture never reached it: such a touch goes to whatever would have it if the controls weren't there.
+/// The root of the controls. A touch that isn't on a control goes through to the picture. Before iOS 26 SwiftUI's own host
+/// of a UIKit view keeps every such touch, so there the controls hold a view of their own for the picture's gestures
+/// (`picture`). It used to be handed to the view under the host instead, found with a second hit test from inside this one:
+/// on iOS 18 the app ran out of stack at the first touch (1.8.62).
 private final class ControlsRootView: UIView {
-    private var asking = false
+    var picture: UIView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            guard let picture else { return }
+            picture.frame = bounds
+            picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            insertSubview(picture, at: 0)
+        }
+    }
     /// Draws the glass of everything in it in one pass. Each button's glass on its own read the moving picture for itself,
     /// which took the system over three times the work.
     private var shared: UIVisualEffectView?
@@ -336,12 +346,7 @@ private final class ControlsRootView: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         guard hit === self || hit === shared || hit === shared?.contentView else { return hit }
-        if #available(iOS 26, *) { return nil }
-        guard !asking, let host = superview, let under = host.superview, host.isUserInteractionEnabled else { return nil }
-        asking = true
-        host.isUserInteractionEnabled = false
-        defer { host.isUserInteractionEnabled = true; asking = false }
-        return under.hitTest(convert(point, to: under), with: event)
+        return picture
     }
 }
 
@@ -384,7 +389,7 @@ final class PlayerControlsController: UIViewController {
     private var play = PlayerButton(.round(68), id: "player.playPause")
     private var backward = PlayerButton(.round(52)), forward = PlayerButton(.round(52))
     private let lists = PlayerButtonGroup(), choices = PlayerButtonGroup()
-    private let nextButton = PlayerButton(.round(36), grouped: true)
+    private let nextButton = PlayerButton(.round(36), grouped: true, id: "player.next")
     private let episodes = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.episodes")
     private let channels = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.channels")
     private let guide = PlayerButton(.label(minimum: 0, inset: 12), grouped: true, id: "player.guide")
@@ -400,6 +405,9 @@ final class PlayerControlsController: UIViewController {
     private let saveFrame = PlayerButton(.bar(reach: 0), id: "player.saveFrameButton")
     private var hosts: [String: UIHostingController<AnyView>] = [:]
     private var reported: (CGFloat, CGFloat) = (0, 0)
+    /// The list buttons' words are dropped for want of room (`fitWords`), and the row's width with them.
+    private var wordsDropped = false
+    private var fullRowWidth: CGFloat = 0
     /// A finger is on the seek bar.
     private var dragging = false
 
@@ -409,6 +417,19 @@ final class PlayerControlsController: UIViewController {
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private var pictureGestures: PictureGestures.Coordinator?
+    /// The picture's gestures, where the controls take them (`ControlsRootView`).
+    func apply(picture: PictureGestures?) {
+        guard let picture else { return }
+        if pictureGestures == nil, let root = view as? ControlsRootView {
+            let coordinator = PictureGestures.Coordinator(), touches = UIView()
+            PictureGestures.attach(coordinator, to: touches)
+            pictureGestures = coordinator
+            root.picture = touches
+        }
+        pictureGestures?.parent = picture
+    }
 
     override func loadView() {
         let root = ControlsRootView()
@@ -638,6 +659,9 @@ final class PlayerControlsController: UIViewController {
             fullScreen.accessibilityLabel = L10n.text(full ? "Exit Full Screen" : "Full Screen")
         }
 
+        wordsDropped = false
+        fullRowWidth = bottomRowWidth()
+
         lock.isHidden = s.inline
         lock.set(symbol: s.locked ? "lock.fill" : "lock.open.fill", replacing: true)
         // Locked, the button says what it undoes: a bare padlock left people stuck in a player that seemed frozen (#729).
@@ -789,8 +813,44 @@ final class PlayerControlsController: UIViewController {
         DispatchQueue.main.async { [weak self] in self?.actions.topRow(place.0, place.1) }
     }
 
+    /// The bottom row's buttons at their current widths, the gaps between their groups, and a live badge beside them.
+    private func bottomRowWidth() -> CGFloat {
+        let widths = [lists, choices].filter { !$0.isHidden }.map(\.size.width)
+            + (fullScreen.isHidden ? [] : [fullScreen.size.width])
+        let badge = state.bottom == .live ? ceil(liveBadge.intrinsicContentSize.width) + 28 : 0
+        return widths.reduce(0, +) + CGFloat(max(0, widths.count - 1)) * 8 + badge
+    }
+
+    /// The lists are pinned to the row's start and the choices to its end, with nothing checking the two against each
+    /// other: a full row (next, episodes, danmaku, subtitles, speed, rotate, full screen) is wider than a phone held
+    /// upright, so the capsules overlapped and covered the episodes button, and a live row ran over the LIVE badge.
+    /// Too narrow for the words, the list buttons keep only their symbols (their labels stay for VoiceOver), as a live
+    /// channel's already did; the words come back when the row fits again.
+    private func fitWords(room: CGFloat) {
+        let s = state
+        guard s.bottom != .none, room > 0 else { return }
+        if !wordsDropped {
+            guard bottomRowWidth() > room else { return }
+            wordsDropped = true
+            if s.episodes { name(episodes, PlayerEpisodesSheet.symbol, nil) }
+            if s.channels { name(channels, PlayerChannelsSheet.symbol, nil) }
+            if s.guide { name(guide, PlayerGuideSheet.symbol, nil) }
+            if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", nil) }
+        } else {
+            guard fullRowWidth > 0, fullRowWidth <= room else { return }
+            wordsDropped = false
+            let tight = s.upright && (s.live || s.backToLive)
+            if s.episodes { name(episodes, PlayerEpisodesSheet.symbol, L10n.text("Episodes")) }
+            if s.channels { name(channels, PlayerChannelsSheet.symbol, tight ? nil : L10n.text("Channel List")) }
+            if s.guide { name(guide, PlayerGuideSheet.symbol, tight ? nil : L10n.text("Program Guide")) }
+            if s.backToLive { name(backToLive, "dot.radiowaves.left.and.right", L10n.text("Back to Live")) }
+        }
+        lists.setNeedsLayout()
+    }
+
     private func layoutBottom(_ area: CGRect) {
         let s = state, gap: CGFloat = 8, row: CGFloat = 36, bar = SeekBar<EmptyView>.height
+        fitWords(room: area.width)
         var top = area.maxY
         func buttons(middle: CGFloat, from left: CGFloat) {
             var x = area.maxX
@@ -842,16 +902,114 @@ struct PlayerControlsView: UIViewControllerRepresentable {
     let state: PlayerControlsState
     let actions: PlayerControlsActions
     let leaves: PlayerControlsController.Leaves
+    let picture: PictureGestures?
 
     func makeUIViewController(context: Context) -> PlayerControlsController { PlayerControlsController(clock: clock) }
     func updateUIViewController(_ controller: PlayerControlsController, context: Context) {
         controller.actions = actions
         controller.apply(state, leaves: leaves)
+        controller.apply(picture: picture)
     }
     static func dismantleUIViewController(_ controller: PlayerControlsController, coordinator: ()) { controller.stop() }
 }
 
 extension PlayerControlsController {
     func stop() { seekBar.stop() }
+}
+
+/// The video's name in the full-screen top row (#4859). The row has one line for it between Back and the buttons, so a
+/// long name, often a file name with the episode at its end, was cut at the end while watching. While the controls show,
+/// a name longer than its line moves sideways through that line and back (`TitleScroll`): the start held, the move, the
+/// end held, the way back. It moves inside the line's own frame and is clipped to it, so it never runs under the
+/// buttons' capsule or the time and battery. The cut one-line name stays in the layout, hidden, so the row is measured
+/// and arranged as before, and VoiceOver reads the whole name from it.
+///
+/// The controls hide 3 s after the last touch, sooner than most rounds take, so the time a round has run is kept while
+/// they hide and goes on when they show again: each tap shows more of the name instead of its start again. A new name,
+/// or a line of another width (the phone turned, the status moving into the row), starts from the beginning. With
+/// Reduce Motion the name stays still, cut at its end as before. Core Animation moves it: nothing is drawn per frame.
+final class PlayerTitleView: UIView {
+    private let label = UILabel()
+    private var shown = false, still = false, rightToLeft = false
+    private var scroll: TitleScroll?
+    /// Seconds of rounds run while the controls showed before, and when the present showing started.
+    private var played = 0.0
+    private var since: CFTimeInterval?
+    private(set) var whole = CGSize.zero
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        label.textColor = .white
+        label.lineBreakMode = .byTruncatingTail
+        label.adjustsFontForContentSizeCategory = true
+        label.font = .preferredFont(forTextStyle: .headline)
+        addSubview(label)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: PlayerTitleView, _) in view.measure() }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func apply(name: String, shown: Bool, still: Bool, rightToLeft: Bool) {
+        self.shown = shown; self.still = still; self.rightToLeft = rightToLeft
+        if name != label.text {
+            label.text = name
+            restart()
+            measure()
+        }
+        update()
+    }
+
+    private func measure() {
+        let size = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
+        whole = CGSize(width: ceil(size.width), height: ceil(size.height))
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() { super.layoutSubviews(); update() }
+    override func didMoveToWindow() { super.didMoveToWindow(); update() }
+
+    private func update() {
+        let next = still ? nil : TitleScroll(titleWidth: whole.width, shownWidth: bounds.width)
+        if next != scroll { restart(); scroll = next }
+        // Its whole length while it moves through the line, else cut to the line.
+        let width = scroll == nil ? bounds.width : whole.width
+        label.bounds = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+        label.center = CGPoint(x: rightToLeft ? bounds.width - width / 2 : width / 2, y: bounds.height / 2)
+        guard let scroll, shown, window != nil else { return pause() }
+        guard since == nil else { return }
+        let start = CACurrentMediaTime()
+        since = start
+        let direction: Double = rightToLeft ? 1 : -1, period = scroll.period
+        let move = CAKeyframeAnimation(keyPath: "transform.translation.x")
+        move.values = [0, 0, scroll.distance * direction, scroll.distance * direction, 0]
+        move.keyTimes = [0, TitleScroll.leadIn, TitleScroll.leadIn + scroll.duration, TitleScroll.leadIn + scroll.duration + TitleScroll.hold, period]
+            .map { NSNumber(value: $0 / period) }
+        move.timingFunctions = [.init(name: .linear), .init(name: .linear), .init(name: .linear), .init(name: .easeInEaseOut)]
+        move.duration = period
+        move.repeatCount = .infinity
+        move.beginTime = label.layer.convertTime(start, from: nil) - played
+        // Kept while the app is in the background.
+        move.isRemovedOnCompletion = false
+        label.transform = .identity
+        label.layer.add(move, forKey: "rounds")
+    }
+
+    /// Stops where it is, and goes on from there when the controls show again.
+    private func pause() {
+        if let since { played += CACurrentMediaTime() - since }
+        since = nil
+        label.layer.removeAnimation(forKey: "rounds")
+        let moved = scroll?.offset(at: played) ?? 0
+        label.transform = CGAffineTransform(translationX: rightToLeft ? moved : -moved, y: 0)
+    }
+
+    private func restart() {
+        since = nil
+        played = 0
+        label.layer.removeAnimation(forKey: "rounds")
+        label.transform = .identity
+    }
 }
 #endif
