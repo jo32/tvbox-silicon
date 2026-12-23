@@ -27,6 +27,7 @@ struct MusicNowPlayingScreen: View {
     @State private var showsChannels = false
     @State private var showsSongInfo = false
     @State private var showsSkip = false
+    @State private var showsSpeed = false
     @State private var showsLyricsPicker = false
     /// Music Settings › Lyrics, from the song's menu (#4604): the face, size and colours of the lyrics.
     @State private var showsLyricsLook = false
@@ -85,6 +86,7 @@ struct MusicNowPlayingScreen: View {
         // every update, so this page was read again without end, frozen with its memory climbing until the system
         // stopped the app (#1813, #1215).
         .onChange(of: music.track == nil) { _, gone in if gone { music.presentsPlayer = false } }
+        .onChange(of: music.offersSpeed) { _, offered in if !offered { showsSpeed = false } }
         .musicVideoLookup(music.track, into: $video)
         #if DEBUG
         .onAppear {
@@ -122,6 +124,7 @@ struct MusicNowPlayingScreen: View {
         .sheet(isPresented: $showsLyricsLook) { MusicLyricsSettingsView() }
         .sheet(isPresented: $showsSound) { MusicSoundView() }
         .sheet(isPresented: $showsSkip) { EpisodeSkipSettingsView(session: music, book: true).preferredColorScheme(.dark) }
+        .sheet(isPresented: $showsSpeed) { MusicListeningSpeedSheet(music: music) }
     }
 
     /// The cover, the song and its controls on the cover's blurred colours, as Music lays them out.
@@ -343,8 +346,7 @@ struct MusicNowPlayingScreen: View {
     }()
     static let zoomSource = "music.nowPlaying"
 
-    /// The speeds an audiobook offers, as the video player's (#2540).
-    fileprivate static let audiobookSpeeds: [Double] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+    /// A short label for the listening rate, including fine 0.05× steps (#4864).
     fileprivate static func speedLabel(_ speed: Double) -> String {
         speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
@@ -459,12 +461,10 @@ struct MusicNowPlayingScreen: View {
             if music.canSkip { SkipTimesMenuButton(session: music) { showsSkip = true } }
             // Listening chapters play faster or slower (#2540); songs have no speed.
             if music.offersSpeed {
-                Menu(L10n.text("Playback Speed")) {
-                    Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })) {
-                        ForEach(Self.audiobookSpeeds, id: \.self) { Text(Self.speedLabel($0)).tag($0) }
-                    }
-                    .pickerStyle(.inline)
+                Button { showsSpeed = true } label: {
+                    Label(L10n.text("Playback Speed") + " · " + Self.speedLabel(music.audiobookSpeed), menuIcon: "speedometer")
                 }
+                .accessibilityIdentifier("music.speedMenu")
             }
             if let track = music.track { MusicDownloadMenuItems(tracks: [track]) }
             // Repeat in the menu too, not only beside Up Next, where it went unfound (#3907).
@@ -505,7 +505,7 @@ struct MusicNowPlayingScreen: View {
             Spacer(minLength: 0)
             // An audiobook's speed, one tap away instead of two levels into the song's menu (#5675).
             if music.offersSpeed {
-                MusicSpeedButton(music: music)
+                MusicSpeedButton(music: music) { showsSpeed = true }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
             }
         }
@@ -618,22 +618,15 @@ struct MusicRepeatPicker: View {
     }
 }
 
-/// The speed a book is playing at, beside the repeat button: a tap lists the speeds with the one in use ticked,
-/// rather than the song menu's two levels (#5675). Off 1× it lights, so a chapter left fast is noticed.
+/// The speed a book is playing at, one tap from the fine adjustment sheet (#5675, #4864).
+/// Off 1× it lights, so a chapter left fast is noticed.
 private struct MusicSpeedButton: View {
     let music: MusicPlaybackSession
-    private var changed: Bool { music.audiobookSpeed != 1 }
+    let open: () -> Void
+    private var changed: Bool { music.audiobookSpeed != MusicListeningSpeed.standard }
 
     var body: some View {
-        Menu {
-            Picker(L10n.text("Playback Speed"), selection: Binding(get: { music.audiobookSpeed },
-                                                                  set: { music.setAudiobookSpeed($0) })) {
-                ForEach(MusicNowPlayingScreen.audiobookSpeeds, id: \.self) { speed in
-                    Text(MusicNowPlayingScreen.speedLabel(speed)).tag(speed)
-                }
-            }
-            .pickerStyle(.inline)
-        } label: {
+        Button(action: open) {
             Text(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
                 .font(.caption.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(.white)
@@ -642,10 +635,67 @@ private struct MusicSpeedButton: View {
                 .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                 .contentShape(.rect)
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .accessibilityLabel(L10n.text("Playback Speed"))
         .accessibilityValue(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
         .accessibilityIdentifier("music.speedBadge")
+    }
+}
+
+/// Both Now Playing's speed badge and its menu reach the same control, with the old presets kept for quick changes.
+private struct MusicListeningSpeedSheet: View {
+    let music: MusicPlaybackSession
+    @Environment(\.dismiss) private var dismiss
+
+    private var speed: Binding<Double> {
+        Binding(get: { music.audiobookSpeed }, set: { music.setAudiobookSpeed($0) })
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 20) {
+                    Text(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
+                        .font(.largeTitle.weight(.semibold)).monospacedDigit()
+                        .accessibilityHidden(true)
+                    HStack {
+                        Slider(value: speed, in: MusicListeningSpeed.range, step: MusicListeningSpeed.step)
+                            .accessibilityLabel(L10n.text("Playback Speed"))
+                            .accessibilityValue(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
+                            .accessibilityIdentifier("music.speedSlider")
+                        Stepper(L10n.text("Playback Speed"), value: speed, in: MusicListeningSpeed.range,
+                                step: MusicListeningSpeed.step)
+                            .labelsHidden().fixedSize()
+                            .accessibilityValue(MusicNowPlayingScreen.speedLabel(music.audiobookSpeed))
+                            .accessibilityIdentifier("music.speedStepper")
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76))]) {
+                        ForEach(MusicListeningSpeed.presets, id: \.self) { preset in
+                            let selected = music.audiobookSpeed == preset
+                            Button { music.setAudiobookSpeed(preset) } label: {
+                                Text(MusicNowPlayingScreen.speedLabel(preset))
+                                    .font(.body.monospacedDigit().weight(selected ? .semibold : .regular))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(.primary.opacity(selected ? 0.14 : 0.05), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                }
+                .padding()
+                .disabled(!music.offersSpeed)
+            }
+            .navigationTitle(L10n.text("Playback Speed"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.text("Done")) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 
