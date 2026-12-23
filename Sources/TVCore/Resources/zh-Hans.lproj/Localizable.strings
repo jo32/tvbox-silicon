@@ -541,6 +541,7 @@
 "This link didn't return a video." = "此链接未返回视频。";
 "The server stopped allowing caching to resume. Retry to start again." = "服务器不再支持断点续传。请重试以重新缓存。";
 "The server closed the connection early." = "服务器提前断开了连接。";
+"Not enough storage: %@ is free." = "存储空间不足：当前可用 %@。";
 "Not enough storage: this needs %@ more, and %@ is free." = "存储空间不足：还需要 %@，当前可用 %@。";
 "Offline Cache" = "离线缓存";
 "Delete Cached Items After" = "自动删除早于此时长的缓存";

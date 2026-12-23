@@ -5166,6 +5166,16 @@ struct ReplayProgressBar: View {
     func describe(_ track: AVAssetTrack?) async -> Format? {
         guard let track else { return nil }
         if let hit = known.first(where: { $0.track === track }) { return hit.format }
+        // Asset tracks load their values from any thread.
+        nonisolated(unsafe) let asked = track
+        guard let format = await Self.read(asked) else { return nil }
+        // The video and audio tracks playing now, and the ones before a variant switch.
+        known = Array(([(track, format)] + known).prefix(4))
+        return format
+    }
+
+    /// Off the main thread, which waited up to a second for the media server here.
+    private nonisolated static func read(_ track: AVAssetTrack) async -> Format? {
         guard let (descriptions, frameRate, dataRate) = try? await track.load(.formatDescriptions, .nominalFrameRate, .estimatedDataRate) else { return nil }
         var format = Format()
         if let description = descriptions.first {
@@ -5187,8 +5197,6 @@ struct ReplayProgressBar: View {
         }
         format.frameRate = frameRate > 0 ? Double(frameRate) : nil
         format.dataRate = dataRate > 0 ? Double(dataRate) : nil
-        // The video and audio tracks playing now, and the ones before a variant switch.
-        known = Array(([(track, format)] + known).prefix(4))
         return format
     }
 }

@@ -24,9 +24,14 @@ public actor EmbeddedJarHost {
         #if os(macOS)
         PluginProcess.available
         #else
-        Bundle.main.url(forResource: "host", withExtension: "jar", subdirectory: "JavaHost") != nil
+        bundled
         #endif
     }
+    #if !os(macOS)
+    /// Looked up once: it ships with the app. A search asks for every source, on the main thread, and looking on disk
+    /// hundreds of times froze the screen for a second.
+    private static let bundled = Bundle.main.url(forResource: "host", withExtension: "jar", subdirectory: "JavaHost") != nil
+    #endif
     #if os(macOS)
     private let worker = SerializedPluginWorker(searchTimeout: 90, interactiveTimeout: 180, maximumWaiting: 12, width: EmbeddedJarHost.searchWidth, abandon: { resources, id in
         _ = PluginProcess.shared.call(resources: resources, json: EmbeddedJarHost.cancelCommand(id))
