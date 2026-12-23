@@ -92,6 +92,25 @@ import Testing
         #expect(DoubanRating.cachedScore(tmdbID: id, mediaType: .tv) == nil)
     }
 
+    @Test func theCachedSubjectIDComesFromTheMatchTheScoreCameFrom() {
+        let id = Int.random(in: 100_000_000..<Int.max)
+        #expect(DoubanRating.cachedSubjectID(tmdbID: id, mediaType: .movie) == nil)
+        let match = DoubanRating.Match(id: "38377058", title: "x", mediaType: .movie, season: nil, score: nil)
+        DoubanRating.Cache.write("movie-\(id)", DoubanRating.Entry(score: nil, date: Date(), lasts: 60, match: match))
+        #expect(DoubanRating.cachedSubjectID(tmdbID: id, mediaType: .movie) == "38377058")
+        // A season's subject is its own, keyed with its year.
+        #expect(DoubanRating.cachedSubjectID(tmdbID: id, mediaType: .tv, season: 2, year: 2026) == nil)
+        let season = DoubanRating.Match(id: "38377059", title: "x 第二季", mediaType: .tv, season: 2, score: nil)
+        DoubanRating.Cache.write("tv-\(id)-season-2-2026", DoubanRating.Entry(score: nil, date: Date(), lasts: 60, match: season))
+        #expect(DoubanRating.cachedSubjectID(tmdbID: id, mediaType: .tv, season: 2, year: 2026) == "38377059")
+        #expect(DoubanRating.cachedSubjectID(tmdbID: id, mediaType: .tv, season: 2, year: 2025) == nil)
+        // The viewer's own choice wins over the lookup's match.
+        let key = DoubanRating.catalogKey(tmdbID: id, mediaType: .movie, season: nil)
+        DoubanRating.choose(DoubanRating.Match(id: "111", title: "y", mediaType: .movie, season: nil, score: nil), for: key)
+        #expect(DoubanRating.cachedSubjectID(tmdbID: id, mediaType: .movie) == "111")
+        UserDefaults.standard.removeObject(forKey: "douban.subject-choices.\(key)")
+    }
+
     @Test func acceptsOnlyNumericIDsAndDoubanSubjectLinks() {
         #expect(DoubanRating.subjectID("38377058") == "38377058")
         #expect(DoubanRating.subjectID("https://movie.douban.com/subject/38377058/?x=1") == "38377058")

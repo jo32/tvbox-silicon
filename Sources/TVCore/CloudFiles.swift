@@ -272,12 +272,30 @@ public enum CloudFiles {
         }
     }
 
+    /// The subfolders of a video's folder that hold its subtitles by convention (#8779): a release keeps them in
+    /// `Subs` or `字幕` beside the episodes rather than mixed in with them, so the folder's own listing shows none.
+    /// Named exactly, never any subfolder: listing every one of a series' folders to look for subtitles would cost
+    /// a request each. At most four, in listing order.
+    static func subtitleFolders(_ files: [CloudFile]) -> [CloudFile] {
+        let names: Set<String> = ["sub", "subs", "subtitle", "subtitles", "字幕", "字幕文件"]
+        return Array(files.filter { $0.isFolder && names.contains($0.name.trimmingCharacters(in: .whitespaces).lowercased()) }.prefix(4))
+    }
+
     /// The subtitle files in the folder of a Cloud Files channel, listed now: Continue Watching starts a file before
-    /// its folder is listed. Empty for any other channel.
+    /// its folder is listed, and a folder whose subtitles sit in a `Subs` or `字幕` subfolder lists none of its own
+    /// (#8779), so those subfolders are listed too, one level down. A subfolder that won't list is skipped, never
+    /// the folder's own files with it. Empty for any other channel.
     public static func subtitles(beside channel: Channel) async -> [ExternalSubtitle] {
         guard let context = channel.historyContext, context.sourceKey == sourceKey, let drive = drive(key: context.episodeFlag),
               let files = try? await list(drive, folder: context.videoID) else { return [] }
-        return subtitles(files, in: drive)
+        var found = subtitles(files, in: drive)
+        for folder in subtitleFolders(files) {
+            if let inner = try? await list(drive, folder: folder.id) { found += subtitles(inner, in: drive) }
+        }
+        // The same file listed twice (a drive naming a subfolder's file as the folder's own) is offered once, and
+        // a season's worth of languages stays bounded however many files the subfolders hold.
+        var seen: Set<URL> = []
+        return Array(found.filter { seen.insert($0.url).inserted }.prefix(500))
     }
 
     /// Where a `tvbox-files:` file's bytes are: the drive's own link for it and the headers that link wants. Unlike

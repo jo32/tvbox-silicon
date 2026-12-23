@@ -5,7 +5,8 @@ import Testing
 import UniformTypeIdentifiers
 @testable import TVCore
 
-/// Standard maps left to previous/right to next; left-handed reverses both outer regions.
+/// Standard maps left to previous/right to next; left-handed reverses both outer regions;
+/// both-sides-next turns forward from either side (#8684, #7644) and leaves the centre quiet.
 @Test func novelTapTurnModes() {
     let size = CGSize(width: 400, height: 800)
     let left = CGPoint(x: 100, y: 100)
@@ -20,6 +21,11 @@ import UniformTypeIdentifiers
     #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: size, mode: .standard) == .next)
     #expect(NovelTapTurnHitTest.pagedDirection(location: left, size: size, mode: .leftHanded) == .next)
     #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: size, mode: .leftHanded) == .previous)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: left, size: size, mode: .bothSidesNext) == .next)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: right, size: size, mode: .bothSidesNext) == .next)
+    #expect(NovelTapTurnHitTest.pagedDirection(location: middle, size: size, mode: .bothSidesNext) == nil)
+    #expect(NovelTapTurnMode(rawValue: "both-sides-next") == .bothSidesNext)
+    #expect(NovelTapTurnMode.allCases.count == 3)
     #expect(NovelTapTurnHitTest.pagedDirection(location: middle, size: size, mode: .standard) == nil)
     #expect(NovelTapTurnHitTest.pagedDirection(location: CGPoint(x: 40, y: 400), size: size, mode: .standard) == .previous)
     #expect(NovelTapTurnHitTest.pagedDirection(location: CGPoint(x: 360, y: 400), size: size, mode: .standard) == .next)

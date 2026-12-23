@@ -458,6 +458,7 @@
 "Use Another URL" = "使用其他網址";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "來源回傳了網頁而不是資料，可能已失效或阻擋了應用程式存取。";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "訂閱的外掛套件中沒有 %@，請聯絡訂閱維護者或換一個來源。";
+"The plugin download isn't a plugin package. Its host may be offline." = "下載到的檔案不是外掛套件，外掛所在的伺服器可能已失效。";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "外掛下載得到的是網頁而不是外掛，外掛所在的伺服器可能已失效。";
 "Software Update" = "軟體更新";
 "Check for Updates…" = "檢查更新…";
@@ -677,6 +678,9 @@
 "Hidden Sources" = "已隱藏的來源";
 "Hidden" = "已隱藏";
 "Hide or Show Sources" = "隱藏或顯示來源";
+"Hide or Show Sections" = "隱藏或顯示欄目";
+"Switch sections off to keep them out of the tab bar and More." = "關閉欄目，使其不出現在標籤列和「更多」裡。";
+"Choose the sections the tab bar and More show. Settings always stays." = "選擇標籤列和「更多」裡顯示哪些欄目。設定始終保留。";
 "Appearance & Tab Bar" = "外觀與標籤列";
 "%lld hidden" = "已隱藏 %lld 個";
 "Choose many sources at once, or a whole subscription." = "一次選擇多個來源，或整個訂閱。";
@@ -2471,6 +2475,8 @@
 "%d Hours" = "%d 小時";
 "End of Song" = "播完這首歌";
 "End of Episode" = "播完這一集";
+"After %d Songs" = "播完 %d 首歌後";
+"After %d Episodes" = "播完 %d 集後";
 "Turn Off Sleep Timer" = "關閉定時";
 "Until %@" = "%@ 停止播放";
 "Hide or Show Live TV" = "隱藏或顯示直播";
@@ -2624,7 +2630,9 @@
 "Cover Turn" = "覆蓋翻頁";
 "Tap to Turn Pages" = "點按翻頁";
 "Tap Turn Direction" = "點按翻頁方向";
+"Press and Hold to Read Aloud" = "長按開始朗讀";
 "Left-Handed" = "左手";
+"Both Sides Next" = "兩側下一頁";
 "Background Image" = "背景圖片";
 "Custom Font" = "自訂字體";
 "Choose Font…" = "選擇字體…";
@@ -4217,6 +4225,10 @@
 "Articles from your feeds appear here after they refresh." = "訂閱重新整理後，文章會出現在這裡。";
 "Mark All as Read" = "全部標為已讀";
 "Remove Feed" = "移除訂閱";
+"Remove All Feeds (%d)" = "移除全部訂閱（%d）";
+"Remove “%@” Feeds (%d)" = "移除「%@」的訂閱（%d）";
+"Remove %d feeds?" = "移除 %d 個訂閱？";
+"Their saved articles and read state are removed too." = "這些訂閱已儲存的文章和已讀狀態也會一併移除。";
 "Its saved articles and read state are removed too." = "其已儲存的文章和已讀狀態也會一併移除。";
 "Open Original Article" = "開啟原文";
 "Original Article" = "原文";
@@ -4869,3 +4881,8 @@
 "Use This File" = "使用此檔案";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 則會顯示處理進度，較早的打開後再查看。";
+"Rename Server" = "重新命名伺服器";
+"Copy Address" = "拷貝位址";
+"Leave the name empty to show the server's address again." = "名稱留空則重新顯示伺服器位址。";
+"Pause When Locked" = "鎖定時暫停";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打開「鎖定時暫停」後，鎖定裝置會暫停影片，即使打開了「背景播放聲音」或「子母畫面」也一樣。裝置需要設定密碼，暫停可能在螢幕變黑後幾秒才生效。";

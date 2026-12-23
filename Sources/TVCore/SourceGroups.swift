@@ -235,6 +235,16 @@ public enum SubscriptionOrder {
         return next
     }
 
+    /// The displayed addresses after `address` goes to the front (or the back) of them, so a group far
+    /// down a long list reaches an end in one tap instead of a step at a time (#5008, #6648).
+    public static func moving(_ address: String, toFront: Bool, in displayed: [String]) -> [String] {
+        guard let from = displayed.firstIndex(of: address) else { return displayed }
+        var next = displayed
+        next.remove(at: from)
+        next.insert(address, at: toFront ? 0 : next.count)
+        return next
+    }
+
     public static func applying(displayed: [String], to subscriptions: [SubscriptionEntry]) -> [SubscriptionEntry] {
         let shown = Set(displayed)
         var next = displayed.makeIterator()

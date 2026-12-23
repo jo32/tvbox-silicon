@@ -46,6 +46,22 @@ import Testing
         #expect(CloudFile.playsNatively("a.mp4") && !CloudFile.playsNatively("a.mkv") && !CloudFile.playsNatively("a.rmvb"))
     }
 
+    /// Subtitles kept in a `Subs` or `字幕` subfolder beside the episodes are found (#8779); any other subfolder
+    /// is not listed looking for them, and never more than four.
+    @Test func subtitleSubfoldersAreKnownByTheirName() {
+        let files = [CloudFile(id: "1", name: "S01E01.mkv", isFolder: false),
+                     CloudFile(id: "2", name: "Subs", isFolder: true),
+                     CloudFile(id: "3", name: "字幕", isFolder: true),
+                     CloudFile(id: "4", name: "Season 2", isFolder: true),
+                     CloudFile(id: "5", name: "Extras", isFolder: true),
+                     // A file named like one is not a folder to list.
+                     CloudFile(id: "6", name: "Subtitles", isFolder: false)]
+        #expect(CloudFiles.subtitleFolders(files).map(\.id) == ["2", "3"])
+        let many = (0..<6).map { CloudFile(id: "\($0)", name: $0.isMultiple(of: 2) ? "subs" : "字幕文件", isFolder: true) }
+        #expect(CloudFiles.subtitleFolders(many).count == 4)
+        #expect(CloudFiles.subtitleFolders([CloudFile(id: "7", name: " SUBTITLE ", isFolder: true)]).map(\.id) == ["7"])
+    }
+
     @Test func aFileIsPlayedAndResumedByItsDriveAndID() throws {
         let file = CloudFile(id: "/Local/剧集/S01E01 #1.mp4", name: "S01E01 #1.mp4", isFolder: false)
         let server = AListServer(id: "abc", name: "NAS", address: "http://nas:5244")
