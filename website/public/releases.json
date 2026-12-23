@@ -1,6 +1,184 @@
 {
   "releases": [
     {
+      "version": "1.8.64",
+      "build": 103,
+      "date": "2026-12-24",
+      "links": {
+        "ios": "https://yingxia.getmegaportal.com/#install-ios",
+        "tvos": "https://yingxia.getmegaportal.com/#install-tv"
+      },
+      "features": [
+        {
+          "symbol": "play.rectangle",
+          "title": {
+            "en": "New Player Controls on iPhone and iPad",
+            "zh-Hans": "iPhone 和 iPad 换上新播放器控件",
+            "zh-Hant": "iPhone 和 iPad 換上新播放器控制項",
+            "ja": "iPhone と iPad に新しいプレーヤーコントロール",
+            "ko": "iPhone와 iPad의 새 플레이어 컨트롤"
+          },
+          "detail": {
+            "en": "The new player controls are now on for everyone. If something doesn't work for you, turn off New Player Controls (Beta) in Settings › Playback to go back, and tell us. Watching short dramas? Set Slide Up or Down to Switch Episodes in Settings › Playback › Gestures, and slide up for the next episode. You can also add an audio button, a skip button and a thin progress line, and choose 5:4, 16:10 or 18:9.",
+            "zh-Hans": "新播放器控件现在默认开启。如果遇到问题，可以在“设置 › 播放”中关闭“新播放器控件（测试版）”，换回原来的控件，并告诉我们。看短剧时，可以在“设置 › 播放 › 手势”中把“上下滑动”设为“切换剧集”，上滑就播放下一集。还可以添加音频按钮、跳过片头片尾按钮和一条细进度线，画面比例新增 5:4、16:10 和 18:9。",
+            "zh-Hant": "新播放器控制項現在預設開啟。如果遇到問題，可以在「設定 › 播放」中關閉「新播放器控制項（測試版）」，換回原來的控制項，並告訴我們。看短劇時，可以在「設定 › 播放 › 手勢」中把「上下滑動」設為「切換劇集」，上滑就播放下一集。還可以加入音訊按鈕、略過片頭片尾按鈕和一條細進度線，畫面比例新增 5:4、16:10 和 18:9。",
+            "ja": "新しいプレーヤーコントロールが標準になりました。うまく動かないときは「設定 › 再生」で「新しいプレーヤーコントロール（ベータ版）」をオフにすると元に戻せます。ぜひお知らせください。短いドラマを見るときは「設定 › 再生 › ジェスチャ」の「上下にスライド」を「エピソードを切り替え」にすると、上にスライドして次の回へ進めます。オーディオボタン、スキップボタン、細い進行状況の線も追加でき、画面比率に 5:4、16:10、18:9 が加わりました。",
+            "ko": "새 플레이어 컨트롤이 이제 기본으로 켜집니다. 문제가 있으면 '설정 › 재생'에서 '새 플레이어 컨트롤(베타)'을 꺼서 이전 컨트롤로 돌아가고 저희에게 알려 주세요. 짧은 드라마를 볼 때는 '설정 › 재생 › 제스처'에서 '위아래로 밀기'를 '회차 전환'으로 바꾸면 위로 밀어 다음 회차를 볼 수 있습니다. 오디오 버튼, 건너뛰기 버튼, 얇은 진행 선을 추가할 수 있고 화면 비율 5:4, 16:10, 18:9가 생겼습니다."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "ipad.landscape",
+          "title": {
+            "en": "Made for Big Screens: iPad and Mac",
+            "zh-Hans": "为大屏重新设计：iPad 和 Mac",
+            "zh-Hant": "為大螢幕重新設計：iPad 和 Mac",
+            "ja": "大きな画面のための新デザイン：iPad と Mac",
+            "ko": "큰 화면을 위한 새 디자인: iPad와 Mac"
+          },
+          "detail": {
+            "en": "On iPad, a video now plays at the top of its page, with episodes and recommendations around it, and the page has its own layout for landscape and for portrait. On Mac and on iPad in landscape, Discover shows wide artwork with the title at the lower left, and title pages keep their buttons in one row.",
+            "zh-Hans": "在 iPad 上，视频现在直接在页面里播放，剧集和推荐排在旁边，横屏和竖屏各有自己的布局。在 Mac 和横屏的 iPad 上，“发现”使用横版大图，片名放在左下角；影片页面的按钮排成一行。",
+            "zh-Hant": "在 iPad 上，影片現在直接在頁面裡播放，劇集和推薦排在旁邊，橫向和直向各有自己的版面。在 Mac 和橫向的 iPad 上，「探索」使用橫版大圖，片名放在左下角；影片頁面的按鈕排成一列。",
+            "ja": "iPad では、動画がページの中でそのまま再生され、エピソードとおすすめが周りに並びます。横向きと縦向きでレイアウトが変わります。Mac と横向きの iPad では「見つける」が横長の大きな画像になり、タイトルは左下に表示されます。作品ページのボタンは 1 列にまとまりました。",
+            "ko": "iPad에서는 동영상이 페이지 안에서 바로 재생되고 회차와 추천이 주변에 놓이며, 가로와 세로 화면의 레이아웃이 다릅니다. Mac과 가로 방향 iPad의 '둘러보기'는 넓은 이미지를 쓰고 제목을 왼쪽 아래에 표시합니다. 작품 페이지의 버튼은 한 줄로 모았습니다."
+          },
+          "platforms": [
+            "macos",
+            "ios"
+          ]
+        },
+        {
+          "symbol": "antenna.radiowaves.left.and.right",
+          "title": {
+            "en": "Live TV: Change Channels Without Leaving",
+            "zh-Hans": "直播：边看边换台",
+            "zh-Hant": "直播：邊看邊換台",
+            "ja": "ライブ TV：見ながらチャンネルを変更",
+            "ko": "라이브 TV: 보면서 채널 바꾸기"
+          },
+          "detail": {
+            "en": "On Apple TV, press Select while a channel plays to open the channel list; Settings has a switch to turn this off. On iPhone and iPad, the list sits beside the picture in landscape and stays open while you try channels. Channels whose address hides an FLV or TS stream start sooner.",
+            "zh-Hans": "在 Apple TV 上看直播时，按确认键就能打开频道列表，可以在设置里关闭。在 iPhone 和 iPad 上，横屏时列表在画面旁边，换台时不会关闭。有些频道的地址看不出是 FLV 或 TS 流，现在起播更快。",
+            "zh-Hant": "在 Apple TV 上看直播時，按確認鍵就能打開頻道列表，可以在設定裡關閉。在 iPhone 和 iPad 上，橫向時列表在畫面旁邊，換台時不會關閉。有些頻道的網址看不出是 FLV 或 TS 串流，現在開始播放更快。",
+            "ja": "Apple TV では、ライブの視聴中に選択ボタンを押すとチャンネル一覧が開きます（設定でオフにできます）。iPhone と iPad では、横向きのとき一覧が映像の横に並び、チャンネルを試している間も開いたままです。アドレスからは FLV や TS と分からないチャンネルも、早く始まるようになりました。",
+            "ko": "Apple TV에서 라이브를 보는 동안 선택 버튼을 누르면 채널 목록이 열리며, 설정에서 끌 수 있습니다. iPhone과 iPad에서는 가로 화면일 때 목록이 화면 옆에 놓이고 채널을 바꾸는 동안에도 열려 있습니다. 주소만으로 FLV나 TS인지 알 수 없는 채널도 더 빨리 시작합니다."
+          },
+          "platforms": [
+            "ios",
+            "tvos"
+          ]
+        },
+        {
+          "symbol": "heart",
+          "title": {
+            "en": "Favorites, Better Organized",
+            "zh-Hans": "收藏更好整理",
+            "zh-Hant": "收藏更好整理",
+            "ja": "お気に入りをもっと整理しやすく",
+            "ko": "더 정리하기 쉬운 즐겨찾기"
+          },
+          "detail": {
+            "en": "Sort favorites By Type, such as series, movies or anime, and show one of your folders on Watch Now. On iPhone, iPad and Mac you can select several at once to move or remove them. Cloud drive folders can be favorites too, and a saved title whose source is gone now searches your other sources.",
+            "zh-Hans": "收藏可以“按类型”排序，例如剧集、电影或动画，也可以让一个收藏夹显示在“现在观看”里。在 iPhone、iPad 和 Mac 上，可以一次选择多个来整理或取消收藏。网盘文件夹也能收藏；收藏的影片如果源已经不在了，会改为搜索其他源。",
+            "zh-Hant": "收藏可以「按類型」排序，例如劇集、電影或動畫，也可以讓一個收藏夾顯示在「立即觀看」裡。在 iPhone、iPad 和 Mac 上，可以一次選擇多個來整理或取消收藏。網盤資料夾也能收藏；收藏的影片如果來源已經不在了，會改為搜尋其他來源。",
+            "ja": "お気に入りを、ドラマ、映画、アニメなど「種類別」に並べ替えたり、フォルダを「今すぐ観る」に表示したりできます。iPhone、iPad、Mac では複数をまとめて選び、整理や削除ができます。クラウドのフォルダも登録でき、ソースがなくなった作品は、ほかのソースを検索します。",
+            "ko": "즐겨찾기를 드라마, 영화, 애니메이션 등 '유형별'로 정렬하고, 폴더 하나를 '지금 보기'에 표시할 수 있습니다. iPhone, iPad, Mac에서는 여러 개를 한 번에 골라 정리하거나 삭제할 수 있습니다. 클라우드 폴더도 즐겨찾기에 넣을 수 있고, 소스가 사라진 작품은 다른 소스에서 검색합니다."
+          }
+        },
+        {
+          "symbol": "square.stack.3d.up",
+          "title": {
+            "en": "Sources and Search",
+            "zh-Hans": "点播源和搜索",
+            "zh-Hant": "點播源和搜尋",
+            "ja": "ソースと検索",
+            "ko": "소스와 검색"
+          },
+          "detail": {
+            "en": "On iPhone, iPad and Mac, switch to another source from a source's own page, and sort Subscriptions by name or status. Pin the cloud drives you use most. On iPhone, hold More to jump straight to one of its pages. Searching with hundreds of sources should no longer freeze the screen, and a few dead sites no longer hold up the rest. Matched shows opened from Global Search can be followed.",
+            "zh-Hans": "在 iPhone、iPad 和 Mac 上，可以在源页面里直接换到另一个源，“订阅”列表可以按名称或状态排序。常用的网盘可以置顶。在 iPhone 上，长按“更多”就能直接打开其中的页面。有几百个源时，开始搜索不应再卡住画面，几个失效的站点也不再拖慢其他源。从“全局搜索”打开的剧集，匹配成功后可以追剧。",
+            "zh-Hant": "在 iPhone、iPad 和 Mac 上，可以在來源頁面裡直接換到另一個來源，「訂閱」列表可以按名稱或狀態排序。常用的網盤可以置頂。在 iPhone 上，長按「更多」就能直接打開其中的頁面。有幾百個來源時，開始搜尋不應再卡住畫面，幾個失效的網站也不再拖慢其他來源。從「全域搜尋」打開的劇集，配對成功後可以追劇。",
+            "ja": "iPhone、iPad、Mac では、ソースのページから別のソースに切り替えられ、「配信設定」を名前や状態で並べ替えられます。よく使うクラウドドライブは上に固定できます。iPhone では「その他」を長押しすると、中のページをすぐに開けます。数百のソースがあっても検索の開始時に画面が固まりにくくなり、つながらないサイトがほかを待たせることも減りました。「横断検索」から開いて一致したドラマはフォローできます。",
+            "ko": "iPhone, iPad, Mac에서는 소스 페이지에서 바로 다른 소스로 바꾸고, '구독' 목록을 이름이나 상태로 정렬할 수 있습니다. 자주 쓰는 클라우드 드라이브는 맨 위에 고정할 수 있습니다. iPhone에서는 '더 보기'를 길게 눌러 그 안의 페이지를 바로 엽니다. 소스가 수백 개여도 검색을 시작할 때 화면이 멈추지 않도록 했고, 응답하지 않는 사이트 몇 개가 나머지를 늦추지 않습니다. '통합 검색'에서 연 작품도 일치하는 드라마라면 팔로우할 수 있습니다."
+          }
+        },
+        {
+          "symbol": "bolt",
+          "title": {
+            "en": "Faster Downloads, Drive Videos and Danmaku",
+            "zh-Hans": "下载、网盘视频和弹幕更快",
+            "zh-Hant": "下載、網盤影片和彈幕更快",
+            "ja": "ダウンロード、クラウド動画、弾幕がより速く",
+            "ko": "더 빠른 다운로드, 클라우드 동영상, 탄막"
+          },
+          "detail": {
+            "en": "Large downloads open more connections while that makes them faster. MP4 files on cloud drives open sooner with the mpv and AetherEngine players. When the first danmaku service is slow, the next one is asked after a few seconds instead of about twenty.",
+            "zh-Hans": "下载大文件时，只要还能提速就会增加连接。使用 mpv 或 AetherEngine 播放器时，网盘里的 MP4 打开更快。第一个弹幕服务响应慢时，几秒后就会询问下一个，不用再等约二十秒。",
+            "zh-Hant": "下載大檔案時，只要還能提速就會增加連線。使用 mpv 或 AetherEngine 播放器時，網盤裡的 MP4 打開更快。第一個彈幕服務回應慢時，幾秒後就會詢問下一個，不用再等約二十秒。",
+            "ja": "大きなダウンロードでは、速くなる間だけ接続を増やします。mpv と AetherEngine のプレーヤーでは、クラウドドライブの MP4 が早く開きます。最初の弾幕サービスの反応が遅いときは、約 20 秒待たずに数秒で次のサービスに問い合わせます。",
+            "ko": "큰 파일을 받을 때 빨라지는 동안 연결을 늘립니다. mpv와 AetherEngine 플레이어에서는 클라우드 드라이브의 MP4가 더 빨리 열립니다. 첫 번째 탄막 서비스가 느리면 약 20초를 기다리지 않고 몇 초 뒤에 다음 서비스에 요청합니다."
+          }
+        },
+        {
+          "symbol": "book",
+          "title": {
+            "en": "Novels, Comics and Music",
+            "zh-Hans": "小说、漫画和音乐",
+            "zh-Hant": "小說、漫畫和音樂",
+            "ja": "小説、マンガ、ミュージック",
+            "ko": "소설, 만화, 음악"
+          },
+          "detail": {
+            "en": "Check Book Sources finds the sources that no longer answer. Tapping either side of a novel can turn to the next page, and long audiobooks list up to 3,000 chapters instead of 500. Comic covers on WebDAV and 115 are kept. Play Order stays the same on all your devices with iCloud Sync, and the sleep timer can stop after a number of episodes or songs. On Mac, a song started during a video has its controls.",
+            "zh-Hans": "“检测书源”可以找出不再响应的书源。看小说时，可以设为点两侧都翻到下一页；长篇有声书最多列出 3000 集，之前是 500 集。WebDAV 和 115 上的漫画封面会保留。开启 iCloud 同步后，播放顺序在各设备上保持一致；“定时关闭”可以在播完指定集数或首数后停止。在 Mac 上，播放视频时开始放歌，也会显示音乐控制栏。",
+            "zh-Hant": "「檢測書源」可以找出不再回應的書源。看小說時，可以設為點兩側都翻到下一頁；長篇有聲書最多列出 3000 集，之前是 500 集。WebDAV 和 115 上的漫畫封面會保留。開啟 iCloud 同步後，播放順序在各裝置上保持一致；「定時關閉」可以在播完指定集數或首數後停止。在 Mac 上，播放影片時開始放歌，也會顯示音樂控制列。",
+            "ja": "「ブックソースを確認」で、応答しなくなったソースを見つけられます。小説では左右どちらをタップしても次のページへ進む設定ができ、長いオーディオブックは 500 章ではなく最大 3,000 章まで表示します。WebDAV と 115 のマンガの表紙は保存されます。iCloud 同期を使うと再生順がすべてのデバイスでそろい、「スリープタイマー」は指定した話数や曲数で止められます。Mac では、動画の再生中に曲を始めても操作バーが表示されます。",
+            "ko": "'책 소스 확인'으로 더 이상 응답하지 않는 소스를 찾을 수 있습니다. 소설에서는 양쪽 어디를 눌러도 다음 페이지로 넘기도록 설정할 수 있고, 긴 오디오북은 500개가 아니라 최대 3,000개 장까지 표시합니다. WebDAV와 115의 만화 표지는 저장됩니다. iCloud 동기화를 쓰면 재생 순서가 모든 기기에서 같아지고, '잠자기 타이머'는 정한 회차나 곡 수 뒤에 멈출 수 있습니다. Mac에서는 동영상을 보는 중에 노래를 시작해도 조작 막대가 나타납니다."
+          }
+        },
+        {
+          "symbol": "gift",
+          "title": {
+            "en": "Holidays, Out of the Way",
+            "zh-Hans": "节日不再占位置",
+            "zh-Hant": "節日不再佔位置",
+            "ja": "祝日のタブをすっきりと",
+            "ko": "자리를 차지하지 않는 명절 탭"
+          },
+          "detail": {
+            "en": "On iPhone and iPad, the Holidays tab is now in More, with a small present until you open it. If you chose another place for it, it stays there. To hide everything about holidays, turn off Holidays in Settings › Color Theme.",
+            "zh-Hans": "在 iPhone 和 iPad 上，“节日”标签现在放在“更多”里，打开之前会显示一个小礼物。如果你为它选过位置，会保持不变。想隐藏所有节日内容，可以在设置的“配色主题”中关闭“节日”。",
+            "zh-Hant": "在 iPhone 和 iPad 上，「節日」標籤現在放在「更多」裡，打開之前會顯示一個小禮物。如果你為它選過位置，會保持不變。想隱藏所有節日內容，可以在設定的「配色主題」中關閉「節日」。",
+            "ja": "iPhone と iPad では「祝日」タブが「その他」に移り、開くまで小さなプレゼントが表示されます。自分で場所を選んだ場合はそのままです。祝日の表示をすべて隠すには、設定の「カラーテーマ」で「祝日」をオフにします。",
+            "ko": "iPhone과 iPad에서 '명절' 탭이 '더 보기'로 옮겨졌고, 열기 전까지 작은 선물이 표시됩니다. 직접 위치를 고른 경우에는 그대로입니다. 명절 관련 내용을 모두 숨기려면 설정의 '색상 테마'에서 '명절'을 끄세요."
+          },
+          "platforms": [
+            "ios"
+          ]
+        },
+        {
+          "symbol": "wrench.and.screwdriver",
+          "title": {
+            "en": "Fixes",
+            "zh-Hans": "修复",
+            "zh-Hant": "修正",
+            "ja": "修正",
+            "ko": "수정"
+          },
+          "detail": {
+            "en": "Copying your setup from an iPhone or iPad shows its progress, so you can tell when it stops. Sources' plugins no longer keep the processor busy after the app has been in the background, and a broken download no longer replaces a working plugin. Local Cache can clear prepared plugins. JavaScript sources can play encrypted playlists. On iPad, Contents and Change Source in a book stay open, and Douyin's sign-in fits the window. A film with Dolby Vision FEL goes on when an iPhone can't decode its second layer. Opening History on macOS 15 should no longer close the app.",
+            "zh-Hans": "从 iPhone 或 iPad 复制设置时会显示进度，停住时也能看出来。App 进过后台后，源的插件不再一直占用处理器；下载到损坏的文件时，也不再覆盖能用的插件。“本地缓存”可以清除已准备好的插件。JavaScript 源可以播放加密的播放列表。在 iPad 上，书里的“目录”和“换源”不再自己关闭，抖音登录窗口能完整显示。iPhone 无法解码杜比视界 FEL 的第二层时，影片会继续播放。在 macOS 15 上打开“历史记录”应该不会再闪退。",
+            "zh-Hant": "從 iPhone 或 iPad 拷貝設定時會顯示進度，停住時也能看出來。App 進過背景後，來源的外掛不再一直佔用處理器；下載到損壞的檔案時，也不再覆蓋能用的外掛。「本機快取」可以清除已準備好的外掛。JavaScript 來源可以播放加密的播放列表。在 iPad 上，書裡的「目錄」和「換源」不再自己關閉，抖音登入視窗能完整顯示。iPhone 無法解碼杜比視界 FEL 的第二層時，影片會繼續播放。在 macOS 15 上打開「歷史記錄」應該不會再閃退。",
+            "ja": "iPhone や iPad から設定をコピーするときに進み具合が表示され、止まったことも分かります。アプリがバックグラウンドに入ったあと、ソースのプラグインがプロセッサを使い続けなくなり、壊れたダウンロードが動いているプラグインを置き換えることもなくなりました。「ローカルキャッシュ」で準備済みプラグインを消去できます。JavaScript のソースで暗号化されたプレイリストを再生できます。iPad では、本の目次とソースの変更が勝手に閉じなくなり、Douyin のサインインがウインドウに収まります。iPhone がドルビービジョン FEL の 2 層目をデコードできないときも、映画の再生が続きます。macOS 15 で履歴を開いたときに終了する問題にも対処しました。",
+            "ko": "iPhone이나 iPad에서 설정을 복사할 때 진행 상황이 표시되어 멈췄는지 알 수 있습니다. 앱이 백그라운드에 있다가 돌아온 뒤 소스의 플러그인이 프로세서를 계속 쓰지 않고, 잘못된 다운로드가 작동하던 플러그인을 덮어쓰지 않습니다. '로컬 캐시'에서 준비된 플러그인을 지울 수 있습니다. JavaScript 소스에서 암호화된 재생목록을 재생할 수 있습니다. iPad에서는 책의 목차와 소스 변경이 저절로 닫히지 않고, Douyin 로그인이 창에 맞게 표시됩니다. iPhone이 돌비 비전 FEL의 두 번째 레이어를 디코딩하지 못해도 영화가 계속 재생됩니다. macOS 15에서 기록을 열 때 앱이 종료되는 문제도 손봤습니다."
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.63",
       "build": 102,
       "date": "2026-12-23",
