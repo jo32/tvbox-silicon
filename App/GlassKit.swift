@@ -1942,9 +1942,12 @@ struct PosterCard: View {
     /// On Apple TV, a title longer than its two lines moves up through them while the card has focus, so the whole of
     /// it can be read (#6807). Only Global Search asks for it; everywhere else the card is as it was.
     var scrollsLongTitle = false
+    /// A local video frame, used only when the actual poster is absent.
+    var localThumbnail: CGImage? = nil
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
          badges: [MediaBadge] = [], shape: Double = CoverShape.poster, scrollsLongTitle: Bool = false,
-         measured: ((Double) -> Void)? = nil) {
+         measured: ((Double) -> Void)? = nil, localThumbnail: CGImage? = nil) {
+        self.localThumbnail = localThumbnail
         self.name = name; self.poster = poster; self.headers = headers; self.remarks = remarks; self.symbol = symbol
         self.badges = badges; self.shape = shape; self.scrollsLongTitle = scrollsLongTitle; self.measured = measured
     }
@@ -1963,7 +1966,23 @@ struct PosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Color.clear.aspectRatio(shape, contentMode: .fit)
-                .overlay { PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape) }
+                .overlay {
+                    if poster == nil, let localThumbnail {
+                        // Preserve the whole wide frame instead of cropping most of it into a portrait poster.
+                        GeometryReader { proxy in
+                            ZStack {
+                                Image(decorative: localThumbnail, scale: 1).resizable().scaledToFill()
+                                    .frame(width: proxy.size.width, height: proxy.size.height)
+                                    .blur(radius: 16).brightness(-0.25).clipped()
+                                Image(decorative: localThumbnail, scale: 1).resizable().scaledToFit()
+                                    .frame(width: proxy.size.width, height: proxy.size.height)
+                            }
+                            .clipped()
+                        }
+                    } else {
+                        PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape)
+                    }
+                }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .coverOverlay(alignment: .bottomLeading) {
                     if !remarks.isEmpty {

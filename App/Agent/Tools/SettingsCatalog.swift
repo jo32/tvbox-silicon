@@ -302,6 +302,11 @@ import TVCore
             kind: .bool, keywords: ["intro", "outro", "opening", "片头", "片尾", "跳过"], anchor: "skipIntroOutro",
             read: { .bool(EpisodeSkipSettings.isAutomatic(defaults: $0.playbackDefaults)) },
             write: { store, value in EpisodeSkipSettings.setAutomatic(AgentArguments.flag(value) ?? false, defaults: store.playbackDefaults) }))
+        #if !os(tvOS)
+        list.append(flag("return_to_page_at_end", PlaybackEndReturn.key, "Return to Video Page at End", page: playback,
+                         standard: PlaybackEndReturn.standard, anchor: "playback.returnsAtEnd",
+                         keywords: ["end", "finish", "return", "detail", "page", "播完", "返回", "详情页"]))
+        #endif
         list.append(flag("online_skip_markers", PlaybackSkipLookup.enabledKey, "Look Up Intro and Outro Times Online", page: playback,
                          standard: false, anchor: "skipIntroOutro", keywords: ["intro", "outro", "片头"]))
         list.append(AgentSetting(
@@ -362,6 +367,8 @@ import TVCore
                           keywords: ["controls", "buttons", "liquid glass", "classic", "控件", "按钮", "液态玻璃", "经典"]))
         #endif
         #if os(iOS)
+        list.append(flag("audio_button", PlayerButtons.audioKey, "Audio", page: playback, standard: false, anchor: "playback",
+                         keywords: ["audio", "track", "language", "button", "音轨", "音频", "按钮"]))
         list.append(flag("new_player_controls", NewPlayerControls.key, "New Player Controls (Beta)", page: playback, standard: NewPlayerControls.standard,
                          anchor: "playback",
                          keywords: ["new player", "uikit", "beta", "controls", "新播放器", "测试", "控件"]))
@@ -612,12 +619,12 @@ import TVCore
                                     page: danmaku, standard: true))
         #if os(iOS)
         // On iPhone and iPad these rows are on Settings' Playback and Privacy pages, not its main list.
-        let playbackPage: Set<String> = ["show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
+        let playbackPage: Set<String> = ["return_to_page_at_end", "show_danmaku", "online_skip_markers", "show_video_info", "show_video_tags", "skip_ads",
                                          "picture_in_picture", "keep_controls_visible", "lock_button_side", "touch_and_hold_speed",
                                          "skip_interval", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
-                                         "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button"]
+                                         "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button", "audio_button"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb", "keep_source_intro"]
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }

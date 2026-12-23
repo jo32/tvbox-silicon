@@ -1185,7 +1185,7 @@
 "Show Password" = "Show Password";
 "Hide Password" = "Hide Password";
 "Paste" = "Paste";
-"No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex or fnOS server answered at this address.";
+"No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address." = "No AList, WebDAV, Emby, Jellyfin, Plex, fnOS or ZSpace Video (极影视) server answered at this address.";
 "Access Token" = "Access Token";
 "A Plex server doesn't take a password. Enter its access token instead." = "A Plex server doesn't take a password. Enter its access token instead.";
 "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows." = "In Plex Web, open an item and choose Get Info, then View XML: the token (X-Plex-Token) is in the address it shows.";
@@ -4908,3 +4908,5 @@
 "Mini Progress Bar" = "Mini Progress Bar";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "A thin line along the bottom shows how far the video is while the controls are hidden.";
 "Turn Holidays off to hide all of it." = "Turn Holidays off to hide all of it.";
+"Return to Video Page at End" = "Return to Video Page at End";
+"With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays.";

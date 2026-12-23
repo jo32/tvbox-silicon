@@ -305,7 +305,7 @@ struct DiscoverView: View {
         let current = heroState.id ?? shown.first?.key
         let stays = next.contains { $0.key == current }
         if !stays, let first = next.first, heroState.paints[first.key] == nil {
-            let (details, paint) = await DiscoverHeroBackground.warm(first)
+            let (details, paint) = await DiscoverHeroBackground.warm(first, wide: heroState.wide)
             guard !Task.isCancelled else { return }
             if let details { heroState.details[first.key] = details }
             if let paint { heroState.paints[first.key] = paint } else { heroState.failed.insert(first.key) }
@@ -1121,6 +1121,8 @@ struct DiscoverView: View {
     var details: [String: TMDBMatch.Details] = [:]
     var paints: [String: DiscoverPaint] = [:]
     var firstKey: String?
+    /// The hero is wider than tall, as its background last loaded the covers.
+    @ObservationIgnored var wide = false
     var pageProgress: CGFloat = 0
     var dragging = false
     var paint: DiscoverPaint? { paints[id ?? firstKey ?? ""] ?? paints[firstKey ?? ""] }
@@ -1157,6 +1159,8 @@ private struct DiscoverHeroBackground: View {
     private struct CoverRequest: Equatable {
         let items: [TMDBCatalog.Item]
         let refresh: Int
+        /// The hero turned wide or upright (an iPad window resized, a phone turned): the other picture fits it.
+        let wide: Bool
     }
 
     /// Whether the hero plays its trailer by itself (#6905).
@@ -1198,7 +1202,9 @@ private struct DiscoverHeroBackground: View {
                 #endif
             }
         }
-            .task(id: CoverRequest(items: items, refresh: refresh)) {
+            .task(id: CoverRequest(items: items, refresh: refresh, wide: width > height)) {
+                let wide = width > height
+                state.wide = wide
                 state.firstKey = items.first?.key
                 // A small bounded warm-up runs outside the main actor. Cache logos and processed
                 // covers before a swipe so the drag itself performs no image decode or network work.
@@ -1206,7 +1212,7 @@ private struct DiscoverHeroBackground: View {
                     var remaining = items.makeIterator()
                     func enqueue(_ item: TMDBCatalog.Item) {
                         group.addTask {
-                            let (details, paint) = await Self.warm(item)
+                            let (details, paint) = await Self.warm(item, wide: wide)
                             return (item.key, details, paint)
                         }
                     }
@@ -1226,7 +1232,7 @@ extension DiscoverHeroBackground {
     /// One title's details and painted cover, as the hero shows them: each platform's choice of picture.
     /// The details are kept on disk (a day before they are asked for again, three at most), so the next launch shows the
     /// title's logo and picture at once.
-    nonisolated static func warm(_ item: TMDBCatalog.Item) async -> (TMDBMatch.Details?, DiscoverPaint?) {
+    nonisolated static func warm(_ item: TMDBCatalog.Item, wide: Bool) async -> (TMDBMatch.Details?, DiscoverPaint?) {
         let key = AnswerCache.discoverKey("details.\(item.key)")
         let kept = AnswerCache.shared.kept(TMDBMatch.Details.self, for: key)
         var details = kept.flatMap { $0.age() < 86400 && $0.age() >= 0 ? $0.value : nil }
@@ -1245,7 +1251,9 @@ extension DiscoverHeroBackground {
         // whole picture shows instead of a portrait poster cropped to its middle (#6795).
         let candidates = [details?.backdrop, item.backdrop, details?.heroPoster, item.poster]
         #else
-        let candidates = [details?.heroPoster, item.poster]
+        // A wide hero (an iPad's) takes the landscape backdrop as the Mac's does: the poster, zoomed to fill it, showed
+        // only a strip of its middle, faces cut in half. An upright one shows the poster.
+        let candidates = wide ? [details?.backdrop, item.backdrop, details?.heroPoster, item.poster] : [details?.heroPoster, item.poster]
         #endif
         // A missing or failed first choice must not leave the hero on a flat colour (#4564):
         // try each cover in order, skipping repeats so a failed URL isn't fetched twice.

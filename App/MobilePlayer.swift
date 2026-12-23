@@ -214,6 +214,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
+    @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
@@ -1450,7 +1451,7 @@ struct MobilePlayerView: View {
                     .accessibilityLabel(L10n.text("Back"))
                     .accessibilityIdentifier("player.close")
                 Spacer(minLength: 0)
-                toolbar.chromeGroup()
+                toolbar(audio: false).chromeGroup()
             }
             .simultaneousGesture(TapGesture().onEnded { keepChrome() })
         } else {
@@ -1459,7 +1460,7 @@ struct MobilePlayerView: View {
     }
 
     private var screenTopRow: some View {
-        PlayerTopBar {
+        PlayerTopBar(fitsButtons: offersAudioButton) {
             // The way out takes a touch that only comes near it (#1149): 64 points around its 44-point circle.
             Button(action: close) { Image(systemName: "chevron.backward").font(.playerGlyph).frame(width: 24, height: 24) }
                 .chromeButton(reach: 10)
@@ -1486,10 +1487,27 @@ struct MobilePlayerView: View {
     private var showsFavorite: Bool { session.isLive && showsFavoriteButton }
 
     /// The full-screen buttons in their capsule, after the time and battery where they show.
-    private var screenButtons: some View {
+    @ViewBuilder private var screenButtons: some View {
+        if offersAudioButton {
+            ViewThatFits(in: .horizontal) {
+                screenButtonsGroup(audio: true).fixedSize()
+                // All optional buttons can fill a narrow split-view player. Keep the Audio shortcut reachable on
+                // a second line instead of clipping the toolbar or shrinking existing tap targets (#8974).
+                VStack(alignment: .trailing, spacing: 8) {
+                    screenButtonsGroup(audio: false)
+                    audioButton
+                }
+                .fixedSize()
+            }
+        } else {
+            screenButtonsGroup(audio: false)
+        }
+    }
+
+    private func screenButtonsGroup(audio: Bool) -> some View {
         HStack(spacing: 0) {
             if statusBadge { PlayerStatusBadge() }
-            toolbar
+            toolbar(audio: audio)
         }
         .chromeGroup()
     }
@@ -1522,7 +1540,7 @@ struct MobilePlayerView: View {
     ///
     /// Boxed, with its larger groups boxed inside: as one type, the row's buttons made a generic type deep enough that a
     /// Debug build on an iPhone ran out of its 1 MB main-thread stack building it, and playing anything crashed.
-    private var toolbar: AnyView {
+    private func toolbar(audio: Bool) -> AnyView {
         AnyView(HStack(spacing: 0) {
             // With Yingxia found on an Apple TV or Mac, one menu holds those and AirPlay. Hiding the AirPlay button
             // (#3358) leaves that menu: it is how a video reaches those devices.
@@ -1591,8 +1609,18 @@ struct MobilePlayerView: View {
                 .accessibilityLabel(L10n.text("Skip intro / outro"))
                 .accessibilityIdentifier("player.skipButton")
             }
+            if audio { audioButton }
             settingsButton
         })
+    }
+
+    private var audioButton: some View {
+        Button { openPanel(.audio) } label: {
+            Image(systemName: "speaker.wave.2").font(.playerGlyph).frame(width: 24, height: 24)
+        }
+        .chromeButton()
+        .accessibilityLabel(L10n.text("Audio"))
+        .accessibilityIdentifier("player.audio")
     }
 
     /// Opens the player panel. Filled while Sharper Picture, Smooth Motion or SDR to HDR is on, as the gear was.
@@ -1628,6 +1656,10 @@ struct MobilePlayerView: View {
         !inline && PlayerButtons.offersSkipSettings(enabled: showsSkipButton, canSkip: session.canSkip, isLive: session.isLive)
     }
 
+    /// The direct route to the same Audio page as Settings, only while it actually has multiple tracks (#8974);
+    /// off unless turned on in Settings › Playback › Player Buttons.
+    private var offersAudioButton: Bool { showsAudioButton && !inline && playingOn == nil && PlayerAudioPicker.offered(session) }
+
     /// What the controls show (`PlayerControlsController`, UIKit).
     private var controlsState: PlayerControlsState {
         var state = PlayerControlsState()
@@ -1649,6 +1681,7 @@ struct MobilePlayerView: View {
         if session.isLive && showsFavoriteButton { state.favorite = .init(on: store.isFavorite(channel), channel: channel.name) }
         if pip.supported && allowsPictureInPicture { state.pip = .init(active: pip.active, canStart: pip.canStart) }
         state.skipSettings = offersSkipButton
+        state.audio = offersAudioButton
         // Filled while Sharper Picture, Smooth Motion or SDR to HDR is on.
         state.settingsFilled = pictureSwitches && (upscalesVideo || smoothsVideo || convertsToHDR)
         state.transport = showsTransport
@@ -1703,6 +1736,7 @@ struct MobilePlayerView: View {
         actions.keep = keepChrome
         actions.settings = { openPanel() }
         actions.skipSettings = { showsSkip = true }
+        actions.audio = { openPanel(.audio) }
         actions.pickFill = { pickVideoFill(videoFill.nextSize) }
         actions.pickAspect = pickPictureAspect
         actions.favorite = { store.toggleFavorite(channel) }
@@ -2765,6 +2799,7 @@ private struct PlayerTopBar: SwiftUI.Layout {
     var spacing: CGFloat = 12
     var rowSpacing: CGFloat = 10
     var minimumTitle: CGFloat = 160
+    var fitsButtons = false
 
     private enum Arrangement { case oneRow, titleBelow, buttonsAlone }
 
@@ -2775,8 +2810,9 @@ private struct PlayerTopBar: SwiftUI.Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
         guard subviews.count == 3 else { return .zero }
-        let back = subviews[0].sizeThatFits(.unspecified), buttons = subviews[2].sizeThatFits(.unspecified)
-        let width = proposal.width ?? back.width + subviews[1].sizeThatFits(.unspecified).width + buttons.width + 2 * spacing
+        let back = subviews[0].sizeThatFits(.unspecified)
+        let width = proposal.width ?? back.width + subviews[1].sizeThatFits(.unspecified).width + subviews[2].sizeThatFits(.unspecified).width + 2 * spacing
+        let buttons = subviews[2].sizeThatFits(fitsButtons ? ProposedViewSize(width: width, height: nil) : .unspecified)
         func title(_ room: CGFloat) -> CGSize { subviews[1].sizeThatFits(ProposedViewSize(width: room, height: nil)) }
         switch arrangement(width, back: back, buttons: buttons) {
         case .oneRow:
@@ -2791,7 +2827,8 @@ private struct PlayerTopBar: SwiftUI.Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
         guard subviews.count == 3 else { return }
-        let back = subviews[0].sizeThatFits(.unspecified), buttons = subviews[2].sizeThatFits(.unspecified)
+        let back = subviews[0].sizeThatFits(.unspecified)
+        let buttons = subviews[2].sizeThatFits(fitsButtons ? ProposedViewSize(width: bounds.width, height: nil) : .unspecified)
         /// Places a subview with its vertical centre at `middle`; the title gets `room` and truncates to it.
         func place(_ index: Int, x: CGFloat, middle: CGFloat, room: CGFloat? = nil) {
             let size = index == 2 ? buttons

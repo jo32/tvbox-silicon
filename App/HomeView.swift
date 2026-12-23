@@ -1,6 +1,21 @@
 import SwiftUI
 import TVCore
 
+#if !os(tvOS)
+/// One tap from Watch Now to the existing followed-series calendar (#7166). The classic and cover-led pages share it,
+/// so changing an iPad's window width or loading the first subscription never hides the shortcut.
+struct WatchNowFollowingLink: View {
+    var body: some View {
+        RouteLink { DiscoverFollowingView() } label: {
+            MenuIcon.toolbarImage("calendar").foregroundStyle(.primary)
+        }
+        .help(L10n.text("Following Calendar"))
+        .accessibilityLabel(L10n.text("Following Calendar"))
+        .accessibilityIdentifier("home.followingCalendar")
+    }
+}
+#endif
+
 struct HomeView: View {
     @Environment(Store.self) private var store
     private var openSection = SectionOpener()
@@ -118,6 +133,9 @@ struct HomeView: View {
                     .help(L10n.text("Search"))
                     .accessibilityLabel(L10n.text("Search"))
                     .accessibilityIdentifier("home.search")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                WatchNowFollowingLink()
             }
             ToolbarItem(placement: .primaryAction) {
                 RouteLink { WatchNowEditor() } label: { MenuIcon.editWatchNow.foregroundStyle(.primary) }
