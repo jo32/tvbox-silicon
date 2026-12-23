@@ -42,4 +42,9 @@ private func key(_ episode: String) -> String {
     #expect(Set(["第1期", "第1期纯享版", "第1期加更", "第1期上加更"].map(key)).count == 4)
     // A series' episode released early is that episode.
     #expect(key("第30集（加更）") == key("第30集"))
+    // A drive folder's note after the file name is not this episode's cut or kind: 纯享/花絮 in
+    // the note must not turn a main episode into the pure cut or an extra with no comments.
+    #expect(asked("04.mkv【01 第一季 纯享合集】") == "第4集")
+    #expect(asked("[2GB]第4期.mp4【花絮合集】") == "第4集")
+    #expect(key("第4期.mp4【纯享合集】") == key("第4期"))
 }
