@@ -2367,6 +2367,42 @@ struct SourceStrip: View {
     }
 }
 
+#if !os(tvOS)
+/// The recommendation-source picker wraps groups at its available width (#8421, #6528).
+/// A long list stays scrollable rather than taking over the pinned header and hiding the sources below.
+struct SourcePickerGrid: View {
+    let items: [SourceStrip.Item]
+    let selection: String
+    let select: (String) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            chips.fixedSize(horizontal: false, vertical: true)
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) { chips }
+                    .task(id: selection) {
+                        await Task.yield()
+                        guard !Task.isCancelled else { return }
+                        proxy.scrollTo(selection, anchor: .center)
+                    }
+            }
+        }
+        .frame(maxHeight: 160)
+    }
+
+    private var chips: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(items) { item in
+                StripChip(item: item, selected: item.id == selection, select: select, actions: nil)
+                    .frame(maxWidth: 240)
+                    .id(item.id)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+#endif
+
 extension View {
     /// While the first scroll view in here scrolls, the search's new answers wait (`SearchModel.holdUpdates`): a page
     /// that changes under a moving finger drops frames (#3961). iOS 17 has no scroll phases; batching alone serves it.
