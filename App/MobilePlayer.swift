@@ -214,6 +214,7 @@ struct MobilePlayerView: View {
     @StoredSetting(PlayerButtons.saveFrameKey) private var showsSaveFrameButton = false
     @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = false
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
+    @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
     /// Leaving the app keeps the sound playing instead of floating the picture (#2968).
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
@@ -1655,8 +1656,9 @@ struct MobilePlayerView: View {
         !inline && PlayerButtons.offersSkipSettings(enabled: showsSkipButton, canSkip: session.canSkip, isLive: session.isLive)
     }
 
-    /// The direct route to the same Audio page as Settings, only while it actually has multiple tracks (#8974).
-    private var offersAudioButton: Bool { !inline && playingOn == nil && PlayerAudioPicker.offered(session) }
+    /// The direct route to the same Audio page as Settings, only while it actually has multiple tracks (#8974);
+    /// off unless turned on in Settings › Playback › Player Buttons.
+    private var offersAudioButton: Bool { showsAudioButton && !inline && playingOn == nil && PlayerAudioPicker.offered(session) }
 
     /// What the controls show (`PlayerControlsController`, UIKit).
     private var controlsState: PlayerControlsState {

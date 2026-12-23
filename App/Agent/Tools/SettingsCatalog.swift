@@ -367,6 +367,8 @@ import TVCore
                           keywords: ["controls", "buttons", "liquid glass", "classic", "控件", "按钮", "液态玻璃", "经典"]))
         #endif
         #if os(iOS)
+        list.append(flag("audio_button", PlayerButtons.audioKey, "Audio", page: playback, standard: false, anchor: "playback",
+                         keywords: ["audio", "track", "language", "button", "音轨", "音频", "按钮"]))
         list.append(flag("new_player_controls", NewPlayerControls.key, "New Player Controls (Beta)", page: playback, standard: NewPlayerControls.standard,
                          anchor: "playback",
                          keywords: ["new player", "uikit", "beta", "controls", "新播放器", "测试", "控件"]))
@@ -622,7 +624,7 @@ import TVCore
                                          "skip_interval", "double_tap", "brightness_and_volume", "slide_switches_episodes", "watch_page_auto_play",
                                          "watch_page_full_screen", "sharper_picture", "smooth_motion", "sdr_to_hdr",
                                          "play_sound_in_background", "airplay_button", "picture_size_button", "picture_aspect_button", "danmaku_button",
-                                         "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button"]
+                                         "subtitles_button", "rotate_button", "save_frame_button", "skip_settings_button", "audio_button"]
         let privacyPage: Set<String> = ["send_error_reports", "look_up_titles_on_tmdb", "keep_source_intro"]
         for index in list.indices {
             if playbackPage.contains(list[index].id) { list[index].subpage = { AnyView(PlaybackSettingsView()) } }

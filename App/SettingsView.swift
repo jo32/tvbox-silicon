@@ -2629,6 +2629,8 @@ private extension FormSettingsView {
             keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
             keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
+        add(.playbackRow("buttonAudio"), title: L10n.text("Audio"), section: secPlayback,
+            keywords: ["audio", "track", "language", "button", "音轨", "音频", "按钮", "配音"])
         add(.playbackRow("buttonAirPlay"), title: L10n.text("Player Buttons"), section: secPlayback,
             keywords: ["buttons", "airplay", "picture size", "rotate", "screenshot", "save frame", "favorite", "heart", "按钮", "投屏", "画面尺寸", "旋转", "截图", "收藏"])
         add(.playbackRow("keepControls"), title: L10n.text("Keep Controls Visible"), section: secPlayback,
@@ -2942,6 +2944,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(MiniProgress.key) private var showsMiniProgress = false
     #endif
     @StoredSetting(PlayerButtons.skipKey) private var showsSkipButton = false
+    @StoredSetting(PlayerButtons.audioKey) private var showsAudioButton = false
     @StoredSetting(LockButtonSide.key) private var lockSide = LockButtonSide.left.rawValue
     @StoredSetting(PlaybackTags.key) private var showsTags = true
     @StoredSetting(PictureInPicturePreference.key) private var allowsPictureInPicture = true
@@ -3357,6 +3360,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.skip")
                 .settingsAnchor(.playbackRow("buttonSkip"))
+                // Shows only while a video has several audio tracks (#8974).
+                Toggle(isOn: $showsAudioButton) {
+                    FormLabel(symbol: "speaker.wave.2", tint: .pink, title: L10n.text("Audio"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.audio")
+                .settingsAnchor(.playbackRow("buttonAudio"))
                 // The heart on a live channel's picture (#6587); off unless turned on since the player panel has it (12-18).
                 Toggle(isOn: $showsFavoriteButton) {
                     FormLabel(symbol: "heart.fill", tint: .pink, title: L10n.text("Favorite"))
