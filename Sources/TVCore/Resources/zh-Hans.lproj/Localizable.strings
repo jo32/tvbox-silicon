@@ -458,6 +458,7 @@
 "Use Another URL" = "使用其他地址";
 "The source returned a web page instead of data. It may be offline or blocking apps." = "来源返回了网页而不是数据，可能已失效或拦截了应用访问。";
 "This subscription's plugin package doesn't include %@. Ask the subscription's maintainer or use another source." = "订阅的插件包中没有 %@，请联系订阅维护者或换一个源。";
+"The plugin download isn't a plugin package. Its host may be offline." = "下载到的文件不是插件包，插件所在的服务器可能已失效。";
 "The plugin download returned a web page instead of a plugin. Its host may be offline." = "插件下载得到的是网页而不是插件，插件所在的服务器可能已失效。";
 "Software Update" = "软件更新";
 "Check for Updates…" = "检查更新…";
@@ -677,6 +678,9 @@
 "Hidden Sources" = "已隐藏的源";
 "Hidden" = "已隐藏";
 "Hide or Show Sources" = "隐藏或显示源";
+"Hide or Show Sections" = "隐藏或显示栏目";
+"Switch sections off to keep them out of the tab bar and More." = "关闭栏目，使其不出现在标签栏和“更多”里。";
+"Choose the sections the tab bar and More show. Settings always stays." = "选择标签栏和“更多”里显示哪些栏目。设置始终保留。";
 "Appearance & Tab Bar" = "外观与标签栏";
 "%lld hidden" = "已隐藏 %lld 个";
 "Choose many sources at once, or a whole subscription." = "一次选择多个源，或整个订阅。";
@@ -2474,6 +2478,8 @@
 "%d Hours" = "%d 小时";
 "End of Song" = "播完这首歌";
 "End of Episode" = "播完这一集";
+"After %d Songs" = "播完 %d 首歌后";
+"After %d Episodes" = "播完 %d 集后";
 "Turn Off Sleep Timer" = "关闭定时";
 "Until %@" = "%@ 停止播放";
 "Hide or Show Live TV" = "隐藏或显示直播";
@@ -2627,7 +2633,9 @@
 "Cover Turn" = "覆盖翻页";
 "Tap to Turn Pages" = "点击翻页";
 "Tap Turn Direction" = "点击翻页方向";
+"Press and Hold to Read Aloud" = "长按开始朗读";
 "Left-Handed" = "左手";
+"Both Sides Next" = "两侧下一页";
 "Background Image" = "背景图片";
 "Custom Font" = "自定字体";
 "Choose Font…" = "选择字体…";
@@ -4217,6 +4225,10 @@
 "Articles from your feeds appear here after they refresh." = "订阅刷新后，文章会出现在这里。";
 "Mark All as Read" = "全部标为已读";
 "Remove Feed" = "移除订阅";
+"Remove All Feeds (%d)" = "移除全部订阅（%d）";
+"Remove “%@” Feeds (%d)" = "移除“%@”的订阅（%d）";
+"Remove %d feeds?" = "移除 %d 个订阅？";
+"Their saved articles and read state are removed too." = "这些订阅已保存的文章和已读状态也会一并移除。";
 "Its saved articles and read state are removed too." = "其已保存的文章和已读状态也会一并移除。";
 "Open Original Article" = "打开原文";
 "Original Article" = "原文";
@@ -4869,3 +4881,8 @@
 "Use This File" = "使用此文件";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 条会显示处理进度，较早的打开后再查看。";
+"Rename Server" = "重命名服务器";
+"Copy Address" = "拷贝地址";
+"Leave the name empty to show the server's address again." = "名称留空则重新显示服务器地址。";
+"Pause When Locked" = "锁屏时暂停";
+"With Pause When Locked on, locking the device pauses the video, even with Play Sound in Background or Picture in Picture on. It needs a passcode on the device, and can take a few seconds after the screen goes dark." = "打开“锁屏时暂停”后，锁定设备会暂停视频，即使打开了“后台播放声音”或“画中画”也一样。设备需要设置密码，暂停可能在屏幕变黑后几秒才生效。";

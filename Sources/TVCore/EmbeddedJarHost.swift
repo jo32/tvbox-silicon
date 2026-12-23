@@ -167,7 +167,7 @@ public actor EmbeddedJarHost {
             progress?.report(stage, received: received, expected: expected)
         }
         try Task.checkCancellation()
-        try Self.refuseWebPage(data)
+        try Self.refuseNonArchive(data)
         progress?.report(.verifying)
         let (digest, jar) = try Self.store(data)
         let key = profileKey + "-" + digest
@@ -251,10 +251,14 @@ public actor EmbeddedJarHost {
     }
 
     /// Dead or blocked plugin hosts answer with a web page; the archive reader would only say "zip END header not found".
-    static func refuseWebPage(_ data: Data) throws {
+    static func refuseNonArchive(_ data: Data) throws {
         let start = String(decoding: data.prefix(256), as: UTF8.self).lowercased()
         if start.contains("<!doctype") || start.contains("<html") {
-            throw TVError.unsupported(L10n.text("The plugin download returned a web page instead of a plugin. Its host may be offline."))
+            throw PluginIncompatible(message: L10n.text("The plugin download returned a web page instead of a plugin. Its host may be offline."))
+        }
+        // An error text or a download cut short. `PluginIncompatible`, so another archive of the subscription is tried.
+        if !PluginDownloads.isArchive(data) {
+            throw PluginIncompatible(message: L10n.text("The plugin download isn't a plugin package. Its host may be offline."))
         }
     }
 
@@ -313,7 +317,7 @@ public actor EmbeddedJarHost {
                       isDone: @Sendable (String) -> Bool) async throws -> ConversionBatch {
         guard Self.available, let resources = Bundle.main.resourcePath else { throw TVError.unsupported("The on-device plugin runtime is missing from this build.") }
         let data = try await PluginDownloads.shared.data(at: jarURL, http: http)
-        try Self.refuseWebPage(data)
+        try Self.refuseNonArchive(data)
         let (digest, jar) = try Self.store(data)
         if isDone(digest) { return ConversionBatch(digest: digest, skipped: true) }
         let input: [String: JSONValue] = [

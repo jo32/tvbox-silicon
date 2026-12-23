@@ -25,7 +25,8 @@ private final class DownloadProtocol: URLProtocol, @unchecked Sendable {
         let count = Self.counts.increment(url.absoluteString)
         let conditional = url.path.contains("conditional") && request.value(forHTTPHeaderField: "If-None-Match") == "\"v1\""
         let status = url.host() == "blocked.example" ? 503 : conditional ? 304 : (url.path.contains("retry") && count == 1 ? 503 : 200)
-        let body = url.path.contains("bytes") ? String(repeating: "p", count: 131_072) : (url.path.contains("changed") && count > 1 ? "plugin-v2" : "plugin")
+        let archive = "PK\u{3}\u{4}plugin PK\u{5}\u{6}end"
+        let body = url.path.contains("spoiled") ? (count == 1 ? archive : url.path.contains("page") ? "<html>" : "{\"code\":500}") : url.path.contains("bytes") ? String(repeating: "p", count: 131_072) : (url.path.contains("changed") && count > 1 ? "plugin-v2" : "plugin")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) {
             self.client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["ETag": "\"v1\"", "Content-Length": String(status == 304 ? 0 : body.utf8.count)])!, cacheStoragePolicy: .notAllowed)
             if status != 304, url.path.contains("bytes") {
@@ -389,4 +390,37 @@ private final class TransferSamples: @unchecked Sendable {
     let cache = PluginDownloads(), http = downloadHTTP()
     for _ in 0..<3 { #expect(await cache.settings(beside: bundle, http: http) == nil) }
     #expect(DownloadProtocol.counts.count(settings.absoluteString) == 1)
+}
+
+// A plugin's host in trouble may answer 200 with an error text or a web page. The working copy stays, in memory and on
+// disk, also when the subscription declares an MD5 it doesn't have; the bad answer never runs.
+@Test func anErrorTextDoesNotReplaceAWorkingPlugin() async throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    for kind in ["text", "page"] {
+        let url = URL(string: "https://example.com/spoiled/\(kind)/\(UUID()).jar")!
+        let plugin = try await PluginDownloads(lifetime: 0, directory: folder).data(at: url, http: downloadHTTP())
+        #expect(PluginDownloads.isArchive(plugin))
+        let restarted = PluginDownloads(lifetime: 0, directory: folder)
+        for asked in 2...4 {
+            #expect(try await restarted.data(at: url, http: downloadHTTP()) == plugin)
+            try await eventually { DownloadProtocol.counts.count(url.absoluteString) >= asked }
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        #expect(try await PluginDownloads(directory: folder).data(at: url, http: downloadHTTP()) == plugin)
+        let site = Site(key: "a", name: "A", type: 3, api: "csp_A", raw: ["jar": .string(url.absoluteString + ";md5;0123456789abcdef0123456789abcdef")])
+        _ = try site.pluginURL(origin: url, fallback: nil)
+        #expect(try await PluginDownloads(directory: folder).data(at: url, http: downloadHTTP()) == plugin)
+    }
+}
+
+@Test func onlyArchivesRunAsJarPlugins() throws {
+    let end = Data([0x50, 0x4B, 0x05, 0x06]) + Data(count: 18)
+    // An archive, one behind a picture, one with a long comment, and a bare DEX file.
+    for good in [Data([0x50, 0x4B, 0x03, 0x04]) + end, Data([0x89, 0x50, 0x4E, 0x47]) + Data(count: 90_000) + end, end + Data(count: 65_535), Data("dex\n035".utf8)] {
+        #expect(throws: Never.self) { try EmbeddedJarHost.refuseNonArchive(good) }
+    }
+    for bad in [Data(), Data("404: Not Found".utf8), Data("<html>".utf8), Data([0x50, 0x4B, 0x03, 0x04]) + Data(count: 500)] {
+        #expect(throws: PluginIncompatible.self) { try EmbeddedJarHost.refuseNonArchive(bad) }
+    }
 }
