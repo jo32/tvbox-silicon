@@ -398,7 +398,7 @@ struct MusicView: View {
 
     @ViewBuilder private func content(_ search: MusicSearchModel) -> some View {
         if showsHome {
-            MusicHome(source: home) { showsSettings = true }
+            MusicHome(source: home, openSettings: { showsSettings = true }, openImport: { showsImport = true })
         } else if search.query.isEmpty {
             EmptyView()
         } else if search.results.isEmpty && search.collections.isEmpty && search.busy {
@@ -540,6 +540,9 @@ private struct MusicHome: View {
     @Environment(Store.self) private var store
     let source: MusicHomeSource
     let openSettings: () -> Void
+    /// Opens the Import Playlist sheet (#7152). Passed in rather than read from MusicView's state, as openSettings is:
+    /// the entry rows below compile only on Apple TV.
+    let openImport: () -> Void
 
     var body: some View {
         let library = store.music.library
@@ -567,7 +570,7 @@ private struct MusicHome: View {
                     .accessibilityIdentifier("music.settings")
                 if MusicPlayerSkin.offered.count > 1 { MusicPlayerStyleButton().menuStyle(.button).glassPill() }
             }
-            Button { showsImport = true } label: { Label(MusicPlaylistImportView.title, systemImage: "square.and.arrow.down") }
+            Button(action: openImport) { Label(MusicPlaylistImportView.title, systemImage: "square.and.arrow.down") }
                 .glassPill()
                 .accessibilityIdentifier("music.import")
         }
