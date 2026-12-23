@@ -603,7 +603,7 @@ struct GlobalSearchView: View {
                                       spacing: listed ? Layout.gridSpacing : Layout.gridRowSpacing) {
                                 resultLinks(display.cards, config)
                             }.scrollTargetLayout()
-                            .levelsPosterTitles()
+                            .levelsPosterTitles(allowsFullTitles: true)
                             .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                             // A single row of results leaves nothing under the right of the rows above; as a section the
                             // remote still moves Down onto it (#481).
@@ -1991,7 +1991,7 @@ struct RecommendationsView: View {
                         }
                     }
                 }
-                .levelsPosterTitles()
+                .levelsPosterTitles(allowsFullTitles: true)
                 .onChange(of: coverKey, initial: true) { _, key in covers.show(key) }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .tvFocusSection()
@@ -2253,7 +2253,7 @@ struct RecommendationsView: View {
                     }
                 }
             }
-            .levelsPosterTitles()
+            .levelsPosterTitles(allowsFullTitles: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .opacity(browser.busy ? 0.55 : 1)
             .tvFocusSection()

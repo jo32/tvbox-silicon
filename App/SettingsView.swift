@@ -942,6 +942,22 @@ struct CoverShapePicker: View {
     }
 }
 
+#if !os(tvOS)
+/// Appearance › Show Full Poster Titles (#1753), for scrollable source and search poster grids.
+struct FullPosterTitlesToggle: View {
+    @StoredSetting(PosterTitlePreference.key) private var showsFullTitles = PosterTitlePreference.standard
+    var body: some View {
+        Toggle(isOn: $showsFullTitles) {
+            FormLabel(symbol: "text.alignleft", tint: .teal, title: L10n.text("Show Full Poster Titles"),
+                      subtitle: L10n.text("Show the whole title under posters in source and search grids. Rows can grow taller."))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("settings.fullPosterTitles")
+        .settingsAnchor(.fullPosterTitles)
+    }
+}
+#endif
+
 /// A row that opens a page, with its current value before the chevron.
 struct FormLink<Destination: View>: View {
     let symbol: String
@@ -1376,6 +1392,7 @@ struct FormSettingsView: View {
                     .settingsAnchor(.mediaBadges)
                 #if os(macOS)
                 CoverShapePicker()
+                FullPosterTitlesToggle()
                 #endif
                 Picker(selection: Binding(get: { store.launchSection ?? .home }, set: { store.launchSection = $0 })) {
                     ForEach(AppSection.launchChoices.filter { !store.hiddenSections.contains($0) }) { Text($0.title).tag($0) }
@@ -2093,6 +2110,8 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case categoryFilterRows
     /// Cover Shape, on the Appearance page (#4948); not on Apple TV.
     case coverShape
+    /// Full titles in scrollable poster grids (#1753); not on Apple TV.
+    case fullPosterTitles
     case contentScript
     case detailScript
     /// Which sites' scores show (#5393), on the Appearance page.
@@ -2187,7 +2206,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -2213,7 +2232,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .fullPosterTitles, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2554,6 +2573,9 @@ private extension FormSettingsView {
         add(.coverShape, title: L10n.text("Cover Shape"), section: secGeneral, subtitle: CoverShapePreference.current().title(),
             keywords: ["cover", "covers", "poster", "landscape", "wide", "16:9", "thumbnail", "封面", "封面形状", "横版", "横屏", "竖版", "海报",
                        "封面形狀", "橫版", "カバー", "サムネイル", "커버", "표지"])
+        add(.fullPosterTitles, title: L10n.text("Show Full Poster Titles"), section: secGeneral,
+            subtitle: L10n.text(PosterTitlePreference.current() ? "On" : "Off"),
+            keywords: ["poster", "title", "name", "full", "long", "海报", "片名", "完整", "标题", "完整片名", "標題"])
         #endif
         add(.ratingSources, title: L10n.text("Rating Sources"), section: secGeneral,
             keywords: ["rating", "ratings", "score", "scores", "douban", "imdb", "tmdb", "trakt", "metacritic", "letterboxd",
@@ -3569,6 +3591,7 @@ struct AppearanceSettingsView: View {
             // for every source's lists (#4948).
             SettingsGroup {
                 CoverShapePicker()
+                FullPosterTitlesToggle()
                 Toggle(isOn: $expandsCategoryFilters) {
                     FormLabel(symbol: "line.3.horizontal.decrease", tint: .teal, title: L10n.text("Expand Category Filters"),
                               subtitle: L10n.text("Show each filter group as its own row of choices on a source's category page, instead of one menu chip per group."))

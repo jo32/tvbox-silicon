@@ -4908,3 +4908,5 @@
 "Mini Progress Bar" = "ミニ進行状況バー";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "コントロールが隠れている間、画面下端の細い線で再生位置を示します。";
 "Turn Holidays off to hide all of it." = "「祝日」をオフにすると、すべて非表示になります。";
+"Show Full Poster Titles" = "ポスターのタイトルをすべて表示";
+"Show the whole title under posters in source and search grids. Rows can grow taller." = "ソースと検索結果のポスター一覧でタイトルを省略せずに表示します。行の高さが広くなる場合があります。";

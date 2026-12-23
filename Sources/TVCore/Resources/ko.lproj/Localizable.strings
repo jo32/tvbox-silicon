@@ -4908,3 +4908,5 @@
 "Mini Progress Bar" = "미니 진행 막대";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "컨트롤이 숨겨져 있는 동안 화면 아래의 가는 선으로 재생 위치를 표시합니다.";
 "Turn Holidays off to hide all of it." = "‘명절’을 끄면 모두 숨겨집니다.";
+"Show Full Poster Titles" = "포스터 제목 전체 표시";
+"Show the whole title under posters in source and search grids. Rows can grow taller." = "소스와 검색 결과의 포스터 격자에서 전체 제목을 표시합니다. 행의 높이가 늘어날 수 있습니다.";

@@ -4906,3 +4906,5 @@
 "Mini Progress Bar" = "迷你进度条";
 "A thin line along the bottom shows how far the video is while the controls are hidden." = "控件隐藏时，画面底部用一条细线显示播放进度。";
 "Turn Holidays off to hide all of it." = "关闭“节日”可隐藏所有节日内容。";
+"Show Full Poster Titles" = "显示完整海报标题";
+"Show the whole title under posters in source and search grids. Rows can grow taller." = "在片源和搜索结果的海报网格中显示完整片名，卡片行可以随之增高。";
