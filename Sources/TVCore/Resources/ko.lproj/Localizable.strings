@@ -542,6 +542,7 @@
 "This link didn't return a video." = "이 링크에서 동영상을 가져오지 못했습니다.";
 "The server stopped allowing caching to resume. Retry to start again." = "서버에서 더 이상 캐시 이어받기를 허용하지 않습니다. 다시 시도하면 처음부터 시작합니다.";
 "The server closed the connection early." = "서버가 연결을 일찍 종료했습니다.";
+"Not enough storage: %@ is free." = "저장 공간이 부족합니다. 사용 가능한 공간은 %@입니다.";
 "Not enough storage: this needs %@ more, and %@ is free." = "저장 공간이 부족합니다. %@이(가) 더 필요하지만 사용 가능한 공간은 %@입니다.";
 "Offline Cache" = "오프라인 캐시";
 "Delete Cached Items After" = "다음 기간이 지난 캐시 삭제";
@@ -1852,6 +1853,11 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "쓸어넘기거나 화살표 버튼을 눌러 자막을 이동하세요. 위치가 정해지면 선택 버튼을 누르세요.";
 "Gestures" = "제스처";
 "Brightness and Volume" = "밝기 및 음량";
+"Slide Up or Down" = "위아래로 밀기";
+"Switch Episodes" = "회차 전환";
+"With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume." = "‘회차 전환’을 선택하면 위로 밀어 다음 회차, 아래로 밀어 이전 회차로 이동합니다. 영화와 라이브 TV에서는 밝기와 음량이 조절됩니다.";
+"This is the first episode" = "첫 회차입니다";
+"This is the last episode" = "마지막 회차입니다";
 "Video Page" = "비디오 페이지";
 "Play Series Automatically" = "시리즈도 자동 재생";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "‘시리즈도 자동 재생’을 켜면 회차가 여러 개인 비디오도 페이지를 열자마자, 멈췄던 회차나 첫 회차부터 재생됩니다.";
@@ -3796,6 +3802,8 @@
 "Liquid Glass" = "Liquid Glass";
 "Controls Style" = "컨트롤 스타일";
 "Classic draws the player's buttons without Liquid Glass." = "클래식은 플레이어 버튼을 Liquid Glass 없이 표시합니다.";
+"New Player Controls (Beta)" = "새 플레이어 컨트롤(베타)";
+"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "기본으로 바뀌기 전에 새 플레이어 컨트롤을 먼저 사용해 보세요. 재생 중 앱이 종료되면 이 설정을 끄고 피드백을 보내 주세요.";
 "How Now Playing looks. It's also in the song's More menu." = "지금 재생 중 화면의 모양입니다. 곡의 더 보기 메뉴에서도 바꿀 수 있습니다.";
 "Studio (Player Style)" = "스튜디오";
 "Your free tries are used up." = "무료 체험 횟수를 모두 사용했습니다.";

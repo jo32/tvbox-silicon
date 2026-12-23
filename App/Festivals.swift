@@ -99,11 +99,12 @@ import TVCore
     }
 
     #if os(iOS)
-    /// The phone's tab bar with the Holidays tab first or last in it; the tab it pushes out leads More.
-    func placing(_ tabs: PhoneTabs) -> PhoneTabs {
+    /// The phone's tab bar with the Holidays tab first or last in it. A bar with a free place keeps every tab the
+    /// viewer put there; a full bar's last tab leads More while the holiday lasts.
+    func placing(_ tabs: PhoneTabs, slots: Int) -> PhoneTabs {
         guard let tab, !tabs.bar.isEmpty else { return tabs }
         var bar = tabs.bar, more = tabs.more
-        more.insert(bar.removeLast(), at: 0)
+        if bar.count >= slots { more.insert(bar.removeLast(), at: 0) }
         if tab == .first { bar.insert(.festival, at: 0) } else { bar.append(.festival) }
         return PhoneTabs(bar: bar, more: more, trimmed: tabs.trimmed)
     }

@@ -162,7 +162,9 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
         return URL(string: "https://flaky.test/bad/\(name)")!
     }
     static func requests(_ key: String) -> Int { lock.withLock { counts[key, default: 0] } }
-    override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "flaky.test" }
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host() == "flaky.test" || request.url?.port == pluginPort }
+    /// A plugin's own server on this device: `gateway` links under 127.0.0.1.
+    static let pluginPort = 7
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         guard let url = request.url, let client else { return }
@@ -242,6 +244,27 @@ final class FlakyServer: URLProtocol, @unchecked Sendable {
         }
         #expect(refreshes.value == 1)
         await stream.clear()
+    }
+
+    /// The drive refuses the link a plugin's own server holds (a VPN was turned off), and that server answers 502 to every
+    /// request until the episode is resolved again, under the same address (#8872).
+    @Test func aRemuxReadRenewsAPluginLinkThatOnlyAnswers502() async throws {
+        let bytes = file(4096)
+        FlakyServer.add("vpn.mkv", bytes)
+        let configuration = FlakyServer.session.configuration, counter = CloudCounter()
+        let prefix = try await RangeConnection.open(FlakyServer.link("vpn.mkv", budget: 1), headers: [:], from: 0, through: 511,
+                                                    configuration: configuration, counter: counter)
+        _ = FlakyServer.gateway("vpn.mkv", failures: 1000)
+        let link = URL(string: "http://127.0.0.1:\(FlakyServer.pluginPort)/bad/vpn.mkv")!
+        let renewals = Counter()
+        let source = StreamingRemuxSource(url: link, headers: [:], configuration: configuration, counter: counter, first: prefix) {
+            renewals.add()
+            _ = FlakyServer.gateway("vpn.mkv", failures: 0)
+            return CloudStreams.Source(url: link, headers: [:], length: bytes.count, name: "vpn.mkv")
+        }
+        #expect(try await source.read(at: 2048, count: 256) == bytes.subdata(in: 2048..<2304))
+        #expect(renewals.value == 1)
+        await source.close()
     }
 
     /// After suspension the cached prefix still plays, but the listener that served it is gone (#8375).

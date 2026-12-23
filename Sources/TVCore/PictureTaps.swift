@@ -283,6 +283,27 @@ public enum PictureSeek {
     }
 }
 
+/// What sliding up or down the picture does: the brightness and the volume (`PictureLevel`), or, as short-video apps
+/// have it, the next and the previous episode (#7095, #8722). A video with neither keeps the brightness and the volume.
+public enum PictureSlide: String, CaseIterable, Sendable {
+    case levels, episodes, off
+    public static let episodesKey = "player.slidesEpisodes"
+
+    public init(levels: Bool, episodes: Bool) { self = episodes ? .episodes : levels ? .levels : .off }
+    /// What the two settings hold for this choice.
+    public var setsLevels: Bool { self != .off }
+    public var switchesEpisodes: Bool { self == .episodes }
+
+    /// The episode a slide `y` points down (negative: up) goes to if it ends now, at `velocity` points per second: up is
+    /// the next one (false), down the one before (true). Nil when it is too short, or on its way back.
+    public static func goesBack(moved y: Double, velocity: Double, height: Double) -> Bool? {
+        guard y.isFinite, velocity.isFinite, height > 0, y != 0 else { return nil }
+        let onward = y < 0 ? -velocity : velocity
+        guard onward > -200, abs(y) >= max(60, height * 0.15) || (abs(y) >= 24 && onward >= 600) else { return nil }
+        return y > 0
+    }
+}
+
 /// Sliding up or down the picture sets the screen's brightness on its left half and the volume on its right (Bilibili,
 /// Tencent Video): three quarters of the picture's height is the whole range.
 public enum PictureLevel {

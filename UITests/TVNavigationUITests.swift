@@ -777,6 +777,36 @@ final class TVNavigationUITests: XCTestCase {
         XCTAssertFalse(panel.exists, "The Episodes tab stayed open after choosing an episode")
     }
 
+    /// The Episodes tab of a show with one line, opened on a later episode: its tiles are drawn, and Down reaches the one playing.
+    func testPlayerEpisodesTabShowsASingleLine() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-qaSection", "sites", "-qaPage", "play-source:qa-standard", "-qaIsolatedData", "1",
+                               "-qaVideoID", "12", "-qaEpisodeName", "第03集",
+                               "-qaSubscription", "http://127.0.0.1:8776/config.json", "-autoPlayNextEpisode", "NO",
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let remote = XCUIRemote.shared
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        func focus() -> String { focused.exists ? "\(focused.elementType.rawValue):\(focused.identifier):\(focused.label)" : "none" }
+        func snap(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot) }
+        let waiting = app.descendants(matching: .any)["player.waiting"]
+        _ = waiting.waitForExistence(timeout: 15)
+        for _ in 0..<30 where waiting.exists { sleep(1) }
+        XCTAssertFalse(waiting.exists, "The picture did not start")
+        sleep(2)
+        remote.press(.select); sleep(2)
+        let panel = app.descendants(matching: .any)["player.episodes.panel"]
+        for _ in 0..<4 where !panel.exists { remote.press(.down); sleep(2) }
+        XCTAssertTrue(panel.exists, "No Episodes tab")
+        sleep(1)
+        snap("episodes tab")
+        let tile = app.buttons["第03集"]
+        XCTAssertTrue(tile.exists, "The episode playing has no tile")
+        for _ in 0..<2 where !tile.hasFocus { remote.press(.down); sleep(1) }
+        snap("episode focused")
+        XCTAssertTrue(tile.hasFocus, "Down did not reach the episode playing: \(focus())")
+    }
+
     /// Who watched a title, with the Siri Remote, against the live servers (Clayface, TMDB movie 1400940, has an audience):
     /// Right from the title page's actions reaches the audience row, which opens the Audience page; a person opens their
     /// profile, whose top (member card, points) Up scrolls back to; Menu then steps back to Discover. The row sat below the

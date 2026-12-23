@@ -1746,13 +1746,15 @@ struct MusicLikedLink: View {
     static let perVisit = 12
 
     static func fill(_ favorites: Favorites) async {
-        let bare = favorites.musicTracks.filter { $0.artwork == nil && $0.source == nil && $0.ids[.ext] == nil && !$0.isOwn && !looked.contains($0.id) }
+        let bare = favorites.musicTracks.filter { $0.artwork == nil && $0.source == nil && !$0.isOwn && !looked.contains($0.id) }
         guard !bare.isEmpty else { return }
         let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
         for track in bare.prefix(perVisit) {
             guard !Task.isCancelled else { return }
             looked.insert(track.id)
-            if let wider = await finder.find(track) { favorites.widen(wider) }
+            // An extension song keeps only its own ID (`widenedByCatalogMatch`), so liking it and
+            // finding its cover never moves its playback to a catalog channel (#8358).
+            if let wider = await finder.find(track) { favorites.widen(track.widenedByCatalogMatch(wider)) }
         }
     }
 }

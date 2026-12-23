@@ -3902,7 +3902,7 @@ struct VideoDetailView: View {
         #endif
         .onChange(of: choosingQuality) { _, open in if !open && !busy { loadingEpisode = nil } }
         #if os(iOS)
-        .sheet(isPresented: $showsConfigCenter) { ConfigCenterView { await configCenterAddress() } }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         // The source's own sign-in where playback failed, then the episode that needed the account plays. Plugins that
         // sign in by themselves show their code while the request runs (PluginSignIn); the app's sign-ins stay in
@@ -6057,7 +6057,7 @@ extension VideoDetailView {
         #else
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
         #if os(iOS)
-        .sheet(isPresented: $showsConfigCenter) { ConfigCenterView { await configCenterAddress() } }
+        .sheet(isPresented: $showsConfigCenter, onDismiss: { Task { await store.refreshBundle(of: client.site, page: configCenterAddress()) } }) { ConfigCenterView { await configCenterAddress() } }
         #endif
         .sheet(item: $bundleSignIn) { pending in
             CatPawSignInView(client: client, provider: pending.provider) { retryAfterSignIn() }

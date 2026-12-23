@@ -541,6 +541,7 @@
 "This link didn't return a video." = "此連結未傳回影片。";
 "The server stopped allowing caching to resume. Retry to start again." = "伺服器不再支援續傳。請重試以重新快取。";
 "The server closed the connection early." = "伺服器提前中斷了連線。";
+"Not enough storage: %@ is free." = "儲存空間不足：目前可用 %@。";
 "Not enough storage: this needs %@ more, and %@ is free." = "儲存空間不足：還需要 %@，目前可用 %@。";
 "Offline Cache" = "離線快取";
 "Delete Cached Items After" = "自動刪除早於此時長的快取";
@@ -1852,6 +1853,11 @@
 "Swipe or press the arrows to move the subtitle. Press Select when it's in place." = "滑動或按方向鍵移動字幕，放好後按確認鍵。";
 "Gestures" = "手勢";
 "Brightness and Volume" = "亮度和音量";
+"Slide Up or Down" = "上下滑動";
+"Switch Episodes" = "切換劇集";
+"With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume." = "選擇「切換劇集」後，上滑播放下一集，下滑播放上一集；電影和直播仍調整亮度和音量。";
+"This is the first episode" = "已經是第一集";
+"This is the last episode" = "已經是最後一集";
 "Video Page" = "影片詳情頁";
 "Play Series Automatically" = "劇集自動播放";
 "With Play Series Automatically on, a series also starts as soon as its page opens, at the episode you stopped at or its first episode." = "開啟「劇集自動播放」後，多集影片也在打開詳情頁時立即開始播放，從上次停下的那一集或第一集開始。";
@@ -3802,6 +3808,8 @@
 "Liquid Glass" = "液態玻璃";
 "Controls Style" = "控制項樣式";
 "Classic draws the player's buttons without Liquid Glass." = "「經典」會去掉播放器按鈕的液態玻璃效果。";
+"New Player Controls (Beta)" = "新播放器控制項（測試版）";
+"Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback." = "搶先試用新的播放器控制項。如果播放時 App 閃退，請關閉此開關並傳送意見回饋。";
 "How Now Playing looks. It's also in the song's More menu." = "「正在播放」的外觀。也可以在歌曲的「更多」選單裡切換。";
 "Studio (Player Style)" = "錄音室";
 "Your free tries are used up." = "免費試用次數已用完。";

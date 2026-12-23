@@ -2545,8 +2545,8 @@ private extension FormSettingsView {
             keywords: ["skip", "interval", "sec", "跳过", "秒"])
         add(.playbackRow("doubleTap"), title: L10n.text("Double-Tap"), section: secPlayback,
             keywords: ["double", "tap", "skip", "seek", "full screen", "双击", "跳过", "快进", "全屏"])
-        add(.playbackRow("brightness"), title: L10n.text("Brightness and Volume"), section: secPlayback,
-            keywords: ["brightness", "volume", "亮度", "音量"])
+        add(.playbackRow("brightness"), title: L10n.text("Slide Up or Down"), section: secPlayback,
+            keywords: ["brightness", "volume", "swipe", "episode", "next", "亮度", "音量", "上滑", "下滑", "滑动", "下一集", "短剧"])
         add(.playbackRow("startMuted"), title: L10n.text("Start Muted"), section: secPlayback,
             keywords: ["mute", "muted", "silent", "sound", "volume", "静音", "无声", "声音", "音量"])
         add(.playbackRow("controlsStyle"), title: L10n.text("Controls Style"), section: secPlayback,
@@ -2861,8 +2861,12 @@ struct PlaybackSettingsView: View {
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @StoredSetting(SpeedBoost.key) private var holdSpeed = SpeedBoost.standard
     @StoredSetting(PictureLevel.key) private var slidesLevels = true
+    @StoredSetting(PictureSlide.episodesKey) private var slidesEpisodes = false
     @StoredSetting(ScrubPreview.thumbnailsKey) private var scrubThumbnails = true
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
+    #if os(iOS)
+    @StoredSetting(NewPlayerControls.key) private var newPlayerControls = false
+    #endif
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(LockPause.key) private var pausesOnLock = false
@@ -2967,6 +2971,7 @@ struct PlaybackSettingsView: View {
             // fragments, and a long title pushed the switch's row to two lines.
             SettingsGroup(title: L10n.text("Gestures"), footer: L10n.text("Touch and hold the video to play at this speed. Slide sideways to change it, or slide down to keep it after you let go.")
                           + " " + L10n.text("Slide up or down on the left of the video to change the brightness, or on the right to change the volume.")
+                          + " " + L10n.text("With Switch Episodes, slide up for the next episode or down for the previous one; movies and live TV keep the brightness and the volume.")
                           + " " + L10n.text("With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses.")
                           + " " + L10n.text("On live TV there is nothing to skip, so a double tap set to Seek does nothing.")
                           + (UIDevice.current.userInterfaceIdiom == .phone ? " " + L10n.text("Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.") : "")
@@ -3000,10 +3005,15 @@ struct PlaybackSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.doubleTap")
                 .settingsAnchor(.playbackRow("doubleTap"))
-                Toggle(isOn: $slidesLevels) {
-                    FormLabel(symbol: "sun.max.fill", tint: .yellow, title: L10n.text("Brightness and Volume"))
+                Picker(selection: Binding(get: { PictureSlide(levels: slidesLevels, episodes: slidesEpisodes) },
+                                          set: { slidesLevels = $0.setsLevels; slidesEpisodes = $0.switchesEpisodes })) {
+                    Text(L10n.text("Brightness and Volume")).tag(PictureSlide.levels)
+                    Text(L10n.text("Switch Episodes")).tag(PictureSlide.episodes)
+                    Text(L10n.text("Off")).tag(PictureSlide.off)
+                } label: {
+                    FormLabel(symbol: "arrow.up.and.down", tint: .orange, title: L10n.text("Slide Up or Down"))
                 }
-                .settingsSwitch()
+                .accessibilityIdentifier("settings.slide")
                 .settingsAnchor(.playbackRow("brightness"))
                 // Off, sliding across the video or dragging the seek bar shows only the bar and the time (#4280).
                 Toggle(isOn: $scrubThumbnails) {
@@ -3200,6 +3210,17 @@ struct PlaybackSettingsView: View {
                     .accessibilityIdentifier("settings.loadingAnimation")
                     .settingsAnchor(.playbackRow("loadingAnimation"))
             }
+            #if os(iOS)
+            // The player's controls drawn in UIKit, off unless turned on: people try them before they replace the others.
+            SettingsGroup(footer: L10n.text("Try the new player controls before they become the standard ones. If the app closes while playing, turn this off and send feedback.")) {
+                Toggle(isOn: $newPlayerControls) {
+                    FormLabel(symbol: "play.rectangle.fill", tint: .indigo, title: L10n.text("New Player Controls (Beta)"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.newPlayerControls")
+                .settingsAnchor(.playbackRow("newPlayerControls"))
+            }
+            #endif
             SettingsGroup(title: L10n.text("Player Buttons"), footer: L10n.text("Picture Size and Save Frame are in the player's Settings menu too.")) {
                 Toggle(isOn: $showsAirPlayButton) {
                     FormLabel(symbol: "airplayvideo", tint: .blue, title: L10n.text("AirPlay"))

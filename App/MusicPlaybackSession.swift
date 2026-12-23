@@ -1193,17 +1193,20 @@ typealias MusicTrack = TVCore.MusicTrack
     }
 
     private func findCover() {
-        guard let track, track.artwork == nil, track.ids[.ext] == nil else { return }
-        // A spider's entry has no album or length to match. Save its one lookup until the length is known (#7884).
+        guard let track, track.artwork == nil else { return }
+        // A spider's or an extension's entry may have no album or length to match. Save its one lookup
+        // until the length is known (#7884, #8358).
         let bare = track.forCatalogMatch(playbackDuration: duration)
-        guard bare.ids[.spider] == nil || bare.duration != nil || bare.album != nil,
+        guard !bare.needsCatalogMatch || bare.duration != nil || bare.album != nil,
               coverLookups.insert(bare.id).inserted else { return }
         let finder = MusicCompanionFinder(catalogs: MusicSearchModel.defaultCatalogs())
         Task { [weak self] in
             // Into the queue even when another song plays by then: the copy queued gets the cover too.
+            // An extension song takes only the cover, length and album, never the catalog IDs, so its
+            // own channel stays the one that plays it (`widenedByCatalogMatch`).
             guard let wider = await finder.find(bare), let self else { return }
             Diagnostics.shared.record(.info, "music", "song widened: cover=\(wider.artwork != nil) catalogs=\(wider.ids.count)")
-            self.adopt(wider)
+            self.adopt(bare.widenedByCatalogMatch(wider))
         }
     }
 
@@ -1540,7 +1543,7 @@ typealias MusicTrack = TVCore.MusicTrack
                     showedLyrics = true
                 }
                 if !showedLyrics, await self.showLoadedLyrics(nil, songID: songID, revision: revision, instrumental: instrumental),
-                   track.ids[.spider] != nil, track.duration == nil {
+                   track.needsCatalogMatch, track.duration == nil {
                     self.lyricsAwaitingDuration = revision
                     self.retryLyricsWithDuration()
                 }
@@ -1837,7 +1840,7 @@ typealias MusicTrack = TVCore.MusicTrack
         if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 {
             let learned = duration == nil
             duration = itemDuration
-            if learned, selection != nil, track?.ids[.spider] != nil { findCover() }
+            if learned, selection != nil, track?.needsCatalogMatch == true { findCover() }
         }
         // A FLAC stream seeked without exact timing runs its clock ahead of the sound, past the song's length, and
         // never posts its end (#2346, #2605): once the clock is further past it than it can lead, the song is over.

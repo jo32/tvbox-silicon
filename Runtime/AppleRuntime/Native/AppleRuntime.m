@@ -183,6 +183,15 @@ void TVAppleRuntimeTrimIfStarted(const char *resourcePath) {
     if (running) free(TVAppleRuntimeRequest(resourcePath, "{\"command\":\"trim\"}"));
 }
 
+// Suspension can invalidate listening sockets while the JVM stays alive. Rebuild the host
+// proxies when the app returns; a runtime that never started stays unstarted.
+void TVAppleRuntimeRecoverListenersIfStarted(const char *resourcePath) {
+    pthread_mutex_lock(&startLock);
+    BOOL running = runtimeVM != NULL && requestMethod != NULL && !failed;
+    pthread_mutex_unlock(&startLock);
+    if (running) free(TVAppleRuntimeRequest(resourcePath, "{\"command\":\"recoverListeners\"}"));
+}
+
 char *TVAppleRuntimeRequest(const char *resourcePath, const char *requestJSON) {
     @autoreleasepool {
         if (failed) return failure("The plugin runtime failed. Restart the app to retry.");

@@ -244,7 +244,7 @@ public struct MusicSpiderCatalog: MusicCatalogSource, MusicCollectionSource, Mus
             return home.videos.filter { !$0.isFolder }.prefix(MusicCollections.trackLimit).map { MusicSpiderItems.track($0, spider: spider) }
         case "vod":
             let video = try await MusicHTTP.withTimeout(Self.seconds) { try await spider.client.detail(parts[2]) }
-            return MusicSpiderItems.firstLine(video).prefix(MusicCollections.trackLimit).map { MusicSpiderItems.track($0, of: video, spider: spider) }
+            return MusicSpiderItems.firstLine(video).prefix(MusicCollections.chapterLimit).map { MusicSpiderItems.track($0, of: video, spider: spider) }
         default:
             throw MusicProviderError.noResource
         }

@@ -129,6 +129,14 @@ private struct ChromeGroupSurface: ViewModifier {
 }
 #endif
 
+/// Settings › Playback › New Player Controls (iPhone and iPad): the controls drawn in UIKit, tried by those who turn them on
+/// while the previous ones stay the default. In 1.8.62, for everyone, they crashed on iOS 18.
+enum NewPlayerControls {
+    static let key = "player.newControls"
+    /// Before iOS 26 the new controls take the picture's touches themselves (`ControlsRootView`).
+    static var ownsPicture: Bool { if #available(iOS 26, *) { false } else { true } }
+}
+
 /// Settings › Playback › Controls Style: the player's buttons and labels on Liquid Glass, or Classic, with no glass at
 /// all: bare white symbols and text over the controls' dark shading, as players drew them before glass (#3453).
 /// Liquid Glass unless chosen. iPhone, iPad and Mac; Apple TV's controls are AVKit's own.
@@ -1754,16 +1762,22 @@ struct PosterImage: View {
     }
 
     private func cover(_ request: Request) -> some View {
-        artwork(shown(request))
+        let drawn = shown(request)
+        let blank = drawn == nil
+        return artwork(drawn)
         .contentShape(.rect)
         .task(id: request) {
             // Only real changes: each write here evaluates the cover again, and a rail's cards all appear at once.
             if bitmap != nil { bitmap = nil }
             guard let resource else { return }
-            // The loader already holds it, and `shown` drew it in the first frame: nothing to load or to set, only a
-            // reference to keep, as the loader may let it go.
+            // The loader already holds it, and `shown` usually drew it in the first frame: nothing to load or to set,
+            // only a reference to keep, as the loader may let it go.
             if let cached = PosterLoader.shared.cached(resource, pixels: pixels, shape: shape, frame: request.fill?.size) {
                 kept.keep(cached, for: request)
+                // Drawn as the placeholder, and the cover came in since: a card scrolled off while its cover loaded
+                // (this task was cancelled, the loader's wasn't) comes back without being drawn again, so without
+                // this it kept the placeholder until it was scrolled far enough away to be made anew.
+                if blank { bitmap = cached }
                 if let aspect, aspect.wrappedValue != cached.aspect { aspect.wrappedValue = cached.aspect }
                 return
             }

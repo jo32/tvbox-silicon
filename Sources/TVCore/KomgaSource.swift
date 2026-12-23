@@ -227,17 +227,44 @@ enum KomgaSource {
                           description: MangaValue.string(metadata["summary"]) ?? MangaValue.string(books["summary"]) ?? "")
     }
 
-    /// A series and its books as chapters, in the order Komga numbers them.
+    /// A series and its books as chapters, in the order Komga numbers them. Every page
+    /// of books is asked for: one page of a thousand would silently drop the chapters
+    /// past it in a longer series. Each page goes to the same server through `json`, so
+    /// the account headers keep their same-origin rule.
     static func details(_ server: Server, id: String, source: String) async throws -> MangaDetails {
         let seriesValue = try await json(server, "/api/v1/series/\(id)")
-        let booksValue = try await json(server, "/api/v1/series/\(id)/books", query: [
-            URLQueryItem(name: "page", value: "0"), URLQueryItem(name: "size", value: "1000"),
-            URLQueryItem(name: "sort", value: "metadata.numberSort,asc")])
-        return try details(series: seriesValue, books: booksValue,
+        var booksPages: [Any] = []
+        var page = 0
+        while true {
+            let booksValue = try await json(server, "/api/v1/series/\(id)/books", query: [
+                URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "size", value: "1000"),
+                URLQueryItem(name: "sort", value: "metadata.numberSort,asc")])
+            booksPages.append(booksValue)
+            guard let next = nextBooksPage(after: booksValue, requested: page) else { break }
+            page = next
+        }
+        return try details(series: seriesValue, booksPages: booksPages,
                            server: server, id: id, source: source)
     }
 
+    /// The books page after `requested`, or nil when that page was the last: Komga's
+    /// `last` says so outright, `totalPages` bounds it either way, and an empty page
+    /// ends the walk rather than asking forever.
+    static func nextBooksPage(after value: Any, requested: Int) -> Int? {
+        let item = value as? [String: Any] ?? [:]
+        let content = item["content"] as? [[String: Any]] ?? []
+        if content.isEmpty || (item["last"] as? Bool) == true { return nil }
+        if let totalPages = MangaValue.int(item["totalPages"]), totalPages > 0 {
+            return requested + 1 < totalPages ? requested + 1 : nil
+        }
+        return (item["last"] as? Bool) == false ? requested + 1 : nil
+    }
+
     static func details(series: Any, books: Any, server: Server, id: String, source: String) throws -> MangaDetails {
+        try details(series: series, booksPages: [books], server: server, id: id, source: source)
+    }
+
+    static func details(series: Any, booksPages: [Any], server: Server, id: String, source: String) throws -> MangaDetails {
         guard let item = series as? [String: Any], let comic = comic(from: item, server: server, source: source) else {
             throw TVError.unsupported(L10n.text("The source returned no details for this comic."))
         }
@@ -251,7 +278,7 @@ enum KomgaSource {
         if !genres.isEmpty { tags.append((name: L10n.text("Genre"), values: genres)) }
         let status = MangaValue.string(metadata["status"]) ?? ""
         if !status.isEmpty { tags.append((name: L10n.text("Status"), values: [status])) }
-        let content = (books as? [String: Any])?["content"] as? [[String: Any]] ?? []
+        let content = booksPages.flatMap { ($0 as? [String: Any])?["content"] as? [[String: Any]] ?? [] }
         let chapters = content.compactMap { book -> MangaChapter? in
             guard let bookID = MangaValue.string(book["id"]), !bookID.isEmpty else { return nil }
             let bookMetadata = book["metadata"] as? [String: Any] ?? [:]
