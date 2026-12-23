@@ -182,6 +182,16 @@ public enum MediaBadgeSetting {
     public static let key = "showsMediaBadges"
     /// The kinds turned off, comma-separated ("codec,frameRate"); empty shows them all.
     public static let hiddenKey = "mediaBadges.hiddenKinds"
+    /// A custom badge pack's address (the Rex/UZN JSON shape `BadgePack` reads); empty draws the built-in words.
+    /// Kept apart from the player's pack, so the two surfaces can wear different packs.
+    public static let packKey = "mediaBadges.badgePack"
+    /// The pack address a saved text names: HTTPS only, since a pack is fetched and its pictures drawn wherever
+    /// badges show; anything else (or empty) means the built-in badges.
+    public static func packURL(_ text: String) -> URL? {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: text), url.scheme == "https", url.host() != nil else { return nil }
+        return url
+    }
     public static func isOn(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: key) as? Bool ?? true }
 
     /// The kinds a saved list names; unknown names are skipped.

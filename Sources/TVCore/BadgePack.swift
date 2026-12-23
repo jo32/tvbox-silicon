@@ -29,7 +29,13 @@ public struct BadgePack: Sendable {
 
     /// Reads a pack: its enabled filters with a picture, in the order of their groups, then of the file. A filter
     /// whose expression doesn't compile is left out.
+    /// A pack bigger than this, or with more filters, is refused whole: the largest packs in the wild
+    /// (700-odd filters) are well under both, and a hostile file must not compile expressions without bound.
+    public static let maxBytes = 8 * 1024 * 1024
+    public static let maxFilters = 2000
+
     public init(data: Data) throws {
+        guard data.count <= Self.maxBytes else { throw CocoaError(.fileReadTooLarge) }
         struct File: Decodable {
             struct Group: Decodable { let id: String }
             struct Filter: Decodable {
@@ -53,7 +59,7 @@ public struct BadgePack: Sendable {
         }
         let file = try JSONDecoder().decode(File.self, from: data)
         let order = Dictionary((file.groups ?? []).enumerated().map { ($1.id, $0) }) { first, _ in first }
-        let sorted = file.filters.enumerated().sorted { a, b in
+        let sorted = file.filters.prefix(Self.maxFilters).enumerated().sorted { a, b in
             let ga = a.element.groupId.flatMap { order[$0] } ?? Int.max, gb = b.element.groupId.flatMap { order[$0] } ?? Int.max
             return ga != gb ? ga < gb : a.offset < b.offset
         }

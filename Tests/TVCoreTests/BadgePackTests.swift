@@ -138,3 +138,14 @@ private let pack = """
     let svgOnly = #"{"filters": [{"id": "r4", "pattern": "4K", "imageURL": "https://example.com/4K.SVG"}]}"#
     #expect(try BadgePack(data: Data(svgOnly.utf8)).count == 0)
 }
+
+@Test func mediaBadgePackAddressIsHTTPSOnly() {
+    #expect(MediaBadgeSetting.packURL("https://example.com/pack.json") != nil)
+    #expect(MediaBadgeSetting.packURL(" http://example.com/pack.json ") == nil)
+    #expect(MediaBadgeSetting.packURL("") == nil)
+    #expect(MediaBadgeSetting.packURL("not a url") == nil)
+}
+
+@Test func badgePackRefusesOversizedFiles() {
+    #expect(throws: (any Error).self) { try BadgePack(data: Data(count: BadgePack.maxBytes + 1)) }
+}

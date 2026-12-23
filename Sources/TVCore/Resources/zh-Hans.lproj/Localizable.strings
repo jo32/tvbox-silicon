@@ -4861,3 +4861,7 @@
 "Use This File" = "使用此文件";
 "Don't Use" = "不使用";
 "The newest %lld show how they're doing. Open an older one to check it." = "最新的 %lld 条会显示处理进度，较早的打开后再查看。";
+
+"Custom Badge Pack" = "自定义徽章包";
+"Use Built-in Badges" = "恢复内置徽章";
+"A badge pack is a JSON file of patterns and pictures, as Rex and UZN use. Its pictures replace the built-in badge words above; clear the address to go back to them." = "徽章包是一个包含匹配规则和图片的 JSON 文件，格式与 Rex、UZN 相同。它的图片会代替上面的内置徽章文字；清空地址即恢复内置徽章。";

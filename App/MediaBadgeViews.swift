@@ -35,19 +35,52 @@ struct MediaBadgeRow: View {
     /// Read as the row is drawn, as `EpisodeFileDetail` reads the master switch: badges worked out before a kind
     /// was turned off in Settings give it up at once, not at the next launch.
     @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
+    /// A custom badge pack's address (Settings › Media Badges); empty draws the built-in words.
+    @StoredSetting(MediaBadgeSetting.packKey) private var packAddress = ""
+    /// The pack's picture for each shown badge's word, once matched; a badge with none keeps its word.
+    @State private var pictures: [String: URL] = [:]
     var body: some View {
         let shown = Array(MediaBadgeSetting.shown(badges, hidden: MediaBadgeSetting.hidden(hiddenKinds)).prefix(limit))
         if !shown.isEmpty {
             ViewThatFits(in: .horizontal) {
                 ForEach(Self.variants(shown), id: \.self) { words in
                     HStack(spacing: size * 0.4) {
-                        ForEach(words, id: \.self) { MediaBadgeLabel(text: $0, size: size, onPicture: onPicture) }
+                        ForEach(words, id: \.self) { word in
+                            if let picture = pictures[word] {
+                                AsyncImage(url: picture) { phase in
+                                    if let image = phase.image {
+                                        image.resizable().scaledToFit().frame(height: size * 1.9)
+                                    } else {
+                                        MediaBadgeLabel(text: word, size: size, onPicture: onPicture)
+                                    }
+                                }
+                            } else {
+                                MediaBadgeLabel(text: word, size: size, onPicture: onPicture)
+                            }
+                        }
                     }
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(shown.map(\.text).joined(separator: ", "))
+            .task(id: packAddress + "\n" + shown.map(\.text).joined(separator: ".")) { await matchPack(shown) }
         }
+    }
+
+    /// Each badge's word matched against the custom pack on its own ("4K", "Dolby Vision"), so the kinds,
+    /// their order and the viewer's switches stay the built-in ones and only the drawing changes. Pictures
+    /// must be HTTPS; a pack that can't be read, or a word it doesn't know, leaves the built-in word.
+    private func matchPack(_ shown: [MediaBadge]) async {
+        guard let url = MediaBadgeSetting.packURL(packAddress) else { pictures = [:]; return }
+        var found: [String: URL] = [:]
+        for badge in shown {
+            if let picture = await BadgePacks.shared.badges(url, for: badge.text)?.first?.image,
+               picture.scheme == "https" {
+                found[badge.text] = picture
+                if badge.short != badge.text { found[badge.short] = picture }
+            }
+        }
+        if !Task.isCancelled { pictures = found }
     }
 
     /// Every badge in full, then with the short words, then one badge fewer each time, and at last none: the row then

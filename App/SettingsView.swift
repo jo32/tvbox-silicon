@@ -5958,6 +5958,34 @@ struct ICloudSyncSection: View {
 struct MediaBadgesView: View {
     @AppStorage(MediaBadgeSetting.key) private var showsMediaBadges = true
     @StoredSetting(MediaBadgeSetting.hiddenKey) private var hiddenKinds = ""
+    @StoredSetting(MediaBadgeSetting.packKey) private var packAddress = ""
+    /// Whether the pack at the address loads: how many badges it has, or that it can't be read.
+    @State private var packStatus = ""
+
+    private var packFooter: String {
+        let about = L10n.text("A badge pack is a JSON file of patterns and pictures, as Rex and UZN use. Its pictures replace the built-in badge words above; clear the address to go back to them.")
+        return packStatus.isEmpty ? about : packStatus + "\n" + about
+    }
+
+    /// Reads the pack again after the address changes (after a pause, while it is typed), as the player's
+    /// badge pack setting does; a pack that can't be read leaves the built-in badges in place.
+    private func checkPack() async {
+        guard !Task.isCancelled else { return }
+        packStatus = ""
+        let address = packAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { return }
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        packStatus = L10n.text("Loading…")
+        guard let url = MediaBadgeSetting.packURL(address) else {
+            packStatus = L10n.text("This badge pack can't be read.")
+            return
+        }
+        await BadgePacks.shared.refresh(url)
+        let pack = await BadgePacks.shared.pack(url)
+        guard !Task.isCancelled else { return }
+        packStatus = pack.map { L10n.text("%@ badges", String($0.count)) } ?? L10n.text("This badge pack can't be read.")
+    }
 
     private func shows(_ kind: MediaBadge.Kind) -> Binding<Bool> {
         Binding(get: { !MediaBadgeSetting.hidden(hiddenKinds).contains(kind) }, set: { on in
@@ -6004,7 +6032,12 @@ struct MediaBadgesView: View {
                         .accessibilityIdentifier("settings.mediaBadges." + kind.rawValue)
                 }
             }
+            TVSettingsSection(title: L10n.text("Custom Badge Pack"), footer: packFooter) {
+                TVSettingsField(title: L10n.text("Badge Pack URL"), text: $packAddress, emptyValue: L10n.text("Off"))
+                    .disabled(!showsMediaBadges)
+            }
         }
+        .task(id: packAddress) { await checkPack() }
         #else
         SettingsPage(title: L10n.text("Media Badges"), symbol: "4k.tv.fill", glassCards: true) {
             SettingsGroup(footer: MediaBadgeSetting.note) {
@@ -6025,7 +6058,22 @@ struct MediaBadgesView: View {
                     .accessibilityIdentifier("settings.mediaBadges." + kind.rawValue)
                 }
             }
+            SettingsGroup(title: L10n.text("Custom Badge Pack"), footer: packFooter) {
+                TextField(L10n.text("Badge Pack URL"), text: Binding(get: { packAddress }, set: { packAddress = $0.trimmingCharacters(in: .whitespacesAndNewlines) }),
+                          prompt: Text(L10n.text("Badge Pack URL")))
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never).keyboardType(.URL)
+                    #endif
+                    .disabled(!showsMediaBadges)
+                    .accessibilityIdentifier("settings.mediaBadges.badgePack")
+                if !packAddress.isEmpty {
+                    Button(L10n.text("Use Built-in Badges"), role: .destructive) { packAddress = "" }
+                        .accessibilityIdentifier("settings.mediaBadges.badgePack.clear")
+                }
+            }
         }
+        .task(id: packAddress) { await checkPack() }
         #endif
     }
 }
