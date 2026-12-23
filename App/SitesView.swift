@@ -5372,11 +5372,12 @@ struct VideoDetailView: View {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: playerHeight)
                     // Boxed: the details' deep type, copied by each of the page's modifiers below, made this getter 140 KB.
-                    ScrollView { AnyView(watchDetails.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)) }
+                    ScrollView { AnyView(watchDetails.padding(.horizontal, 16).padding(.top, WatchDetailsFade.height).padding(.bottom, 24)) }
                         .scrollIndicators(.never)
                         #if DEBUG
                         .modifier(QAScrollToFoot())
                         #endif
+                        .modifier(WatchDetailsFade())
                 }
             }
             watchPlayer
@@ -5435,6 +5436,26 @@ struct VideoDetailView: View {
             setFullScreen(landscape: FullScreenOrientation.current().landscape(pictureLandscape: session.pictureLandscape))
         }
         .sheet(isPresented: $showsAllEpisodes) { allEpisodes }
+    }
+
+    /// Let details scrolling up to the player disappear gradually (#5746), rather than cutting a row in half.
+    /// Fade the viewport, not its scrolling contents, into the page's actual backdrop (including custom themes).
+    /// The existing top padding keeps the first row clear when the page is at the top.
+    private struct WatchDetailsFade: ViewModifier {
+        static let height: CGFloat = 14
+        @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
+
+        func body(content: Content) -> some View {
+            content.mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [reducesTransparency ? .black : .clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.height)
+                    Rectangle().fill(Color.black)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
     }
 
     #if DEBUG
