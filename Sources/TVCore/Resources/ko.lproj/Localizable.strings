@@ -4938,3 +4938,4 @@
 "Remove 1 duplicate cached song?" = "중복된 캐시 곡 1곡을 제거할까요?";
 "Remove %lld duplicate cached songs?" = "중복된 캐시 곡 %lld곡을 제거할까요?";
 "Keeps the largest file for each song and removes extra copies." = "각 곡에서 가장 큰 파일만 남기고 나머지 중복 사본을 제거합니다.";
+"Export Conversation" = "대화 내보내기";

@@ -4938,3 +4938,4 @@
 "Remove 1 duplicate cached song?" = "重複したキャッシュ曲1曲を削除しますか？";
 "Remove %lld duplicate cached songs?" = "重複したキャッシュ曲%lld曲を削除しますか？";
 "Keeps the largest file for each song and removes extra copies." = "各曲で最もファイルサイズの大きいものを残し、重複コピーを削除します。";
+"Export Conversation" = "会話を書き出す";
