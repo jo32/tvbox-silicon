@@ -27,6 +27,8 @@ import TVCore
     @State private var backupTransfer: BackupTransferLink?
     /// A live plugin source link (`yingxia://install-source`), opened in Live Plugins.
     @State private var pluginSourceLink: LivePluginSourceLink?
+    /// A link to a subtitle source, a danmaku server or a badge pack, waiting for the viewer to agree (#7416).
+    @State private var settingImport: SettingImportLink?
     #endif
     init() {
         // First: an Apple TV whose preferences a live plugin's channel list made too big stopped at every launch, at the
@@ -172,12 +174,14 @@ import TVCore
                     // Copied away from the main thread: see `OpenedSubscriptionFile.open`.
                     else if url.isFileURL { Task { if let file = await OpenedSubscriptionFile.open(url) { subscriptionRequest = .file(file) } } }
                     else if let link = DouyinHandoff.Link(url) { douyinHandoff = link }
+                    else if let link = SettingImportLink(url) { settingImport = link }
                     else if let link = SubscriptionImportLink(url) { subscriptionRequest = .link(link) }
                     else if let link = LivePluginSourceLink(url), store.extrasUnlocked { pluginSourceLink = link }
                 }
                 .sheet(item: $pluginSourceLink) { link in LivePluginSourceSheet(link: link).environment(store) }
                 .sheet(item: $douyinHandoff) { DouyinHandoffView(link: $0) }
                 .sheet(item: $subscriptionRequest) { SubscriptionImportView(request: $0) }
+                .sheet(item: $settingImport) { SettingImportView(link: $0) }
                 .sheet(item: $backupTransfer) { BackupSendView(link: $0) }
                 #elseif os(macOS)
                 .onOpenURL { url in
@@ -191,11 +195,13 @@ import TVCore
                     if Store.playsOpenedFile(url) { store.playLocalFile(url) }
                     // Copied away from the main thread: see `OpenedSubscriptionFile.open`.
                     else if url.isFileURL { Task { if let file = await OpenedSubscriptionFile.open(url) { subscriptionRequest = .file(file) } } }
+                    else if let link = SettingImportLink(url) { settingImport = link }
                     else if let link = SubscriptionImportLink(url) { subscriptionRequest = .link(link) }
                     else if let link = LivePluginSourceLink(url), store.extrasUnlocked { pluginSourceLink = link }
                 }
                 .sheet(item: $pluginSourceLink) { link in LivePluginSourceSheet(link: link).environment(store) }
                 .sheet(item: $subscriptionRequest) { SubscriptionImportView(request: $0) }
+                .sheet(item: $settingImport) { SettingImportView(link: $0) }
                 .sheet(item: $backupTransfer) { BackupSendView(link: $0) }
                 // Without this, every link opened a second main window, and the sheet showed in both.
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
@@ -534,6 +540,109 @@ struct SubscriptionImportView: View {
             adding = false
             // Settings shows these too; here they say what did or did not arrive.
             if let error = store.importError { failure = error } else { added = store.notice ?? L10n.text("Done") }
+        }
+    }
+}
+
+/// What a `yingxia://import?type=` link opens (#7416): the subtitle source, danmaku server or badge pack it names. Nothing
+/// is fetched or saved before Add, as with a subscription's link.
+struct SettingImportView: View {
+    let link: SettingImportLink
+    @Environment(\.dismiss) private var dismiss
+    @StoredSetting(BadgePack.addressKey) private var badgePack = BadgePack.defaultAddress
+    @State private var adding = false
+    @State private var added = false
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                Image(systemName: symbol)
+                    .font(.system(size: 40)).foregroundStyle(Brand.accent)
+                    .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text("Address")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(link.address.absoluteString).font(.callout).lineLimit(3).truncationMode(.middle).textSelection(.enabled)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentPanel(cornerRadius: 16)
+                if let note, !added { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                if let failure {
+                    Label(failure, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Brand.amber)
+                }
+                if added {
+                    Label(L10n.text("Done"), systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(.green)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background { Backdrop() }
+            .navigationTitle(title)
+            .toolbar {
+                if !added {
+                    ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if added { Button(L10n.text("Done")) { dismiss() }.fontWeight(.semibold) }
+                    else if adding { ProgressView() }
+                    else { Button(L10n.text(replaces ? "Replace" : "Add")) { Task { await add() } }.fontWeight(.semibold) }
+                }
+            }
+        }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        #endif
+        .interactiveDismissDisabled(adding)
+    }
+
+    /// There is one badge pack at a time, so another's address takes its place.
+    private var replaces: Bool { link.kind == .badges && !badgePack.isEmpty }
+
+    private var title: String {
+        switch link.kind {
+        case .subtitle: L10n.text("Subtitle Sources")
+        case .danmaku: L10n.text("Danmaku Service")
+        case .badges: L10n.text("Badge Pack")
+        }
+    }
+
+    private var symbol: String {
+        switch link.kind {
+        case .subtitle: "captions.bubble.fill"
+        case .danmaku: "text.bubble.fill"
+        case .badges: "tag.fill"
+        }
+    }
+
+    /// The notes these have on their own Settings pages.
+    private var note: String? {
+        switch link.kind {
+        case .subtitle: SubtitleSourcesView.addNote
+        case .danmaku: DanmakuService.serversNote
+        case .badges: nil
+        }
+    }
+
+    private func add() async {
+        adding = true; failure = nil
+        defer { adding = false }
+        do {
+            switch link.kind {
+            case .subtitle: try await SubtitleSourceLibrary.shared.add(address: link.address)
+            // Saved without a test, as one typed in Settings is (#4492).
+            case .danmaku:
+                let server = try DanmakuService.normalized(link.address.absoluteString)
+                try DanmakuService.save(servers: DanmakuService.servers() + [server])
+            case .badges:
+                // The pack in use stays unless this address really gives one.
+                guard await BadgePacks.shared.refresh(link.address) else { failure = L10n.text("This badge pack can't be read."); return }
+                badgePack = link.address.absoluteString
+            }
+            added = true
+        } catch {
+            failure = link.kind == .subtitle ? L10n.text("The source wasn't added. %@", error.localizedDescription) : error.localizedDescription
         }
     }
 }
