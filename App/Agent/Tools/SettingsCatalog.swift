@@ -204,6 +204,9 @@ import TVCore
         list.append(texts("appearance", "app.appearance", "Appearance", page: general, standard: "system",
                           choices: { [("system", L10n.text("System")), ("light", L10n.text("Light")), ("dark", L10n.text("Dark"))] },
                           anchor: "appearance", keywords: ["dark mode", "light mode", "深色", "浅色", "外观"], available: notTV))
+        list.append(flag("hero_tint", HeroTintPreference.key, "Cover-Tinted Backgrounds", page: general,
+                         standard: HeroTintPreference.standard, anchor: "heroTint",
+                         keywords: ["cover", "background", "tint", "discover", "watch now", "沉浸色", "背景", "封面"], available: notTV))
         list.append(texts("icon_style", IconStyle.key, "Icon Style", page: general, standard: IconStyle.kubai.rawValue,
                           choices: { IconStyle.allCases.map { ($0.rawValue, $0.title) } },
                           anchor: "iconStyle", keywords: ["icons", "kubai", "sf symbols", "图标", "图标样式"]))

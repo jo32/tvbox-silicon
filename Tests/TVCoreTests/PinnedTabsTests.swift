@@ -92,3 +92,55 @@ private func tabDefaults(_ suite: String) throws -> UserDefaults {
     tabs.moveOrigin(from: old, to: new)
     #expect(tabs.savedKeys == keys)
 }
+
+@Test @MainActor func mangaExplorePinIDsSurviveAReorder() {
+    func info(_ titles: [String]) -> MangaSourceInfo {
+        MangaSourceInfo(name: "s", key: "s", version: "1",
+                        explore: titles.map { .init(title: $0, type: "multiPartPage", paged: true) })
+    }
+    let before = info(["最新", "排行", "分类"])
+    let after = info(["分类", "最新", "排行"])
+    // The pin saved for 排行 before the source reordered its pages still names 排行, not index 1.
+    #expect(before.explorePinIDs[1] == after.explorePinIDs[2])
+    #expect(before.explorePinIDs[1] != after.explorePinIDs[1])
+    // Same title under another type is another page, and identical pages stay distinct.
+    let mixed = MangaSourceInfo(name: "s", key: "s", version: "1", explore: [
+        .init(title: "最新", type: "multiPartPage", paged: true),
+        .init(title: "最新", type: "singlePage", paged: true),
+        .init(title: "最新", type: "multiPartPage", paged: false),
+    ])
+    #expect(Set(mixed.explorePinIDs).count == 3)
+}
+
+@Test @MainActor func pinnedTabsRenameMigratesIndexPinsAndDropsStaleOnes() throws {
+    let suite = "pinnedTabs.rename." + UUID().uuidString
+    let defaults = try tabDefaults(suite)
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let tabs = PinnedTabs(defaults: defaults)
+    let scope = PinnedTabs.scope(kind: "mangaExplore", owner: "jcomic")
+    // Index pins from before stable ids, one past the source's last page, plus another row's pin.
+    tabs.toggle(scope: scope, id: "2")
+    tabs.toggle(scope: scope, id: "0")
+    tabs.toggle(scope: scope, id: "9")
+    tabs.toggle(scope: PinnedTabs.scope(kind: "live", owner: "playlist"), id: "2")
+    var changes = 0
+    tabs.onChange = { changes += 1 }
+    tabs.rename(scope: scope, ids: ["0": "multiPartPage\u{1}最新", "1": "multiPartPage\u{1}排行", "2": "multiPartPage\u{1}分类"],
+                droppingUnmappedWhere: { Int($0) != nil })
+    // Pin order is kept, the stale index is gone, the other row is untouched, and it persisted.
+    #expect(tabs.contains(scope: scope, id: "multiPartPage\u{1}分类"))
+    #expect(tabs.contains(scope: scope, id: "multiPartPage\u{1}最新"))
+    #expect(!tabs.contains(scope: scope, id: "9"))
+    #expect(tabs.contains(scope: PinnedTabs.scope(kind: "live", owner: "playlist"), id: "2"))
+    #expect(PinnedTabs(defaults: defaults).savedKeys == tabs.savedKeys)
+    #expect(changes == 1)
+    // Running it on every load is a no-op once migrated: nothing saved, no sync echo.
+    let keys = tabs.savedKeys
+    tabs.rename(scope: scope, ids: ["0": "multiPartPage\u{1}最新"], droppingUnmappedWhere: { Int($0) != nil })
+    #expect(tabs.savedKeys == keys)
+    #expect(changes == 1)
+    // A rename landing on a pin already saved keeps one copy, not two.
+    tabs.toggle(scope: scope, id: "1")
+    tabs.rename(scope: scope, ids: ["1": "multiPartPage\u{1}最新"], droppingUnmappedWhere: { Int($0) != nil })
+    #expect(tabs.savedKeys.filter { $0.contains("最新") }.count == 1)
+}

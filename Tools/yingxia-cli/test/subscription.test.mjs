@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createServer } from 'node:http';
-import { runtimeOf, kindOf, extString, scriptURL, pluginURL, stableJSON, sniffRuntime, loadSubscription, selectSites, findSite } from '../src/subscription.mjs';
+import { runtimeOf, kindOf, extString, scriptURL, pluginURL, stableJSON, sniffRuntime, sniffSites, possibleKinds, SNIFF_BYTES, loadSubscription, selectSites, findSite } from '../src/subscription.mjs';
 
 const origin = new URL('https://example.com/sub/tvbox.json');
 
@@ -102,4 +102,27 @@ test('a single spider with a malformed percent in its name still wraps, keeping 
     assert.equal(loaded.config.sites.length, 1);
     assert.equal(loaded.config.sites[0].key, 'a%ZZ');
     assert.equal(loaded.config.sites[0].api, `${base}/a%ZZ.js`);
+});
+
+test('sniffing fetches only a head, a few at a time, and a runtime filter can drop sites first', async t => {
+    let inFlight = 0, widest = 0, served = 0;
+    const server = createServer((request, response) => {
+        inFlight++; widest = Math.max(widest, inFlight); served++;
+        // A spider far bigger than the sniff head, its kind stated in the first line.
+        const body = 'from base.spider import Spider\n' + '#'.repeat(SNIFF_BYTES * 4);
+        setTimeout(() => { inFlight--; response.end(body); }, 20);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const sites = Array.from({ length: 9 }, (_, i) => ({ key: `s${i}`, name: `s${i}`, type: 3, api: `${base}/spider${i}` }));
+    await sniffSites(sites, new URL(base), { concurrency: 3 });
+    assert.equal(served, 9);
+    assert.ok(widest <= 3, `sniffed ${widest} at once`);
+    assert.ok(sites.every(site => site.detectedRuntime === 'python'));
+    // What --runtime python keeps before sniffing: jar/JavaScript-looking type 3s may be Python
+    // inside; an api source never can, so nothing is fetched for it.
+    assert.deepEqual(possibleKinds({ type: 3, api: 'https://x/spider' }), ['jar', 'python', 'comic', 'javascript']);
+    assert.deepEqual(possibleKinds({ type: 1, api: 'https://x/api' }), ['api']);
+    assert.deepEqual(possibleKinds({ type: 3, api: 'https://x/a.py' }), ['python']);
 });

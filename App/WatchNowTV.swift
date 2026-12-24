@@ -169,7 +169,7 @@ private struct WatchNowTVHero: View {
                 if let logo = details?.logo {
                     WatchNowTVLogo(url: logo).id(logo)
                 } else {
-                    Text(entry.context.videoName).font(.system(size: 64, weight: .bold)).lineLimit(2)
+                    Text(entry.context.displayVideoName).font(.system(size: 64, weight: .bold)).lineLimit(2)
                         .frame(maxWidth: 900, alignment: .leading)
                 }
             }
@@ -237,7 +237,7 @@ private struct WatchNowTVHero: View {
                 }
                 .buttonStyle(WatchNowTVDotStyle())
                 .focused($focus, equals: .page(index))
-                .accessibilityLabel(entries[index].context.videoName)
+                .accessibilityLabel(entries[index].context.displayVideoName)
                 .accessibilityAddTraits(shown ? [.isSelected] : [])
                 .accessibilityIdentifier("home.upNext.page.\(index)")
             }

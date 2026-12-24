@@ -9,6 +9,15 @@ struct PlaybackHistoryView: View {
     @State private var kind = HistoryKind.all
     @State private var managing = false
     @State private var selected = Set<String>()
+    #if os(iOS)
+    @State private var selectionFrames: [String: CGRect] = [:]
+    @State private var swipe: HistorySwipeSelection?
+    @State private var ignoredSwipe = false
+    /// When a swipe last selected, so the tap a short one ends in doesn't undo it.
+    @State private var lastSwipe = Date.distantPast
+    @GestureState private var swiping = false
+    private static let selectionSpace = "historySelection"
+    #endif
     @State private var confirmsDelete = false
     @State private var deletionIDs = Set<String>()
     /// Clear Recent History's span start: other sources' lines merged into a cleared line stay when watched before it.
@@ -65,7 +74,7 @@ struct PlaybackHistoryView: View {
     }
 
     private func deleteChosen() {
-        store.removeHistory(deletionIDs, since: deletionSince); selected.subtract(deletionIDs); deletionIDs.removeAll()
+        withAnimation(ContinuousMotion.rows) { store.removeHistory(deletionIDs, since: deletionSince) }; selected.subtract(deletionIDs); deletionIDs.removeAll()
         deletionSince = nil
     }
 
@@ -81,13 +90,64 @@ struct PlaybackHistoryView: View {
                     ForEach(entries) { entry in
                         HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
                                     action: managing ? { tap(entry) } : nil)
+                        #if os(iOS)
+                        .background {
+                            if managing {
+                                GeometryReader { geometry in
+                                    Color.clear.preference(key: HistorySelectionFrames.self,
+                                        value: [entry.id: geometry.frame(in: .named(Self.selectionSpace))])
+                                }
+                            }
+                        }
+                        #endif
                     }
                 }
+                #if os(iOS)
+                .coordinateSpace(name: Self.selectionSpace)
+                .onPreferenceChange(HistorySelectionFrames.self) { selectionFrames = $0 }
+                .simultaneousGesture(selectionSwipe, including: managing ? .all : .subviews)
+                .onChange(of: swiping) { _, active in
+                    if !active { swipe = nil; ignoredSwipe = false }
+                }
+                .onChange(of: entries.map(\.id)) {
+                    // A new filter/profile or changed history invalidates the hit targets for this drag.
+                    if swiping { swipe = nil; ignoredSwipe = true }
+                }
+                .onChange(of: managing) {
+                    swipe = nil
+                    if swiping { ignoredSwipe = true }
+                }
+                #endif
                 .tvFocusSection()
             }
             .pageContainer()
         }
     }
+
+    #if os(iOS)
+    /// Begin with a horizontal swipe on a card in Manage mode; a vertical drag remains a normal scroll.
+    /// Once the direction has been chosen, every crossed card has the starting card's new selection state.
+    private var selectionSwipe: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .named(Self.selectionSpace))
+            .updating($swiping) { _, active, _ in active = true }
+            .onChanged { value in
+                guard managing, !ignoredSwipe else { return }
+                if swipe == nil {
+                    guard abs(value.translation.width) > abs(value.translation.height),
+                          let id = selectionFrames.first(where: { $0.value.contains(value.startLocation) })?.key else {
+                        ignoredSwipe = true
+                        return
+                    }
+                    swipe = HistorySwipeSelection(start: value.startLocation, adding: !selected.contains(id))
+                }
+                if var current = swipe {
+                    current.visit(value.location, frames: selectionFrames, eligible: Set(entries.map(\.id)), selected: &selected)
+                    swipe = current
+                    lastSwipe = Date()
+                }
+            }
+    }
+    #endif
 
     /// All, Videos and Music, so music played from a listening source doesn't bury the videos watched (#6933).
     private var kindFilter: some View {
@@ -243,9 +303,21 @@ struct PlaybackHistoryView: View {
 
     /// Selects or deselects while managing; otherwise the card resumes the title itself.
     private func tap(_ entry: PlaybackHistoryEntry) {
+        #if os(iOS)
+        if Date().timeIntervalSince(lastSwipe) < 0.3 { return }
+        #endif
         if selected.contains(entry.id) { selected.remove(entry.id) } else { selected.insert(entry.id) }
     }
 }
+
+#if os(iOS)
+private struct HistorySelectionFrames: PreferenceKey {
+    static let defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { _, latest in latest }
+    }
+}
+#endif
 
 /// The spans of history that can be cleared at once: what was watched in the last hour, three hours,
 /// half a day or a day (#5653).
@@ -409,7 +481,7 @@ struct HistoryCard: View {
     private var historyRemove: some View {
         ArtworkBadgeButton(symbol: "xmark", label: L10n.text("Remove from history"), destructive: true) {
             guard drag?.active != true else { return }
-            store.removeHistory([entry.id])
+            withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id]) }
         }
         .allowsHitTesting(drag?.active != true)
     }
@@ -540,7 +612,7 @@ struct HistoryCard: View {
                 #endif
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(selection == false ? 0.6 : 1)
-            Text(cloudWork?.name ?? entry.context.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+            Text(cloudWork?.name ?? entry.context.displayVideoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                 .cardCaption()
             if details {
                 Text("\(episodeLabel) · \(SourceLabel(entry.context.sourceName).text)")
@@ -571,7 +643,7 @@ struct HistoryCard: View {
         }
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         WatchedMenuButtons(context: entry.context, wholeTitle: true)
-        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { store.removeHistory([entry.id]) }
+        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id]) } }
     }
 }
 

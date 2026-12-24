@@ -364,6 +364,23 @@ class Spider(Spider):
     result = read_home(dict(request, script=path, session=name, key=name, cache=job + '/' + name))
     if success: assert result['list'] and 'msg' not in result, result
     else: assert not result['list'] and result['msg'] == name, result
+# getCache/setCache/delCache from a spider's own thread pool: no writer's key is lost to another's.
+concurrent = job + '/concurrent.py'
+with open(concurrent, 'w') as stream:
+    stream.write("""
+from concurrent.futures import ThreadPoolExecutor
+from base.spider import Spider
+class Spider(Spider):
+    def homeContent(self, filter):
+        with ThreadPoolExecutor(16) as pool:
+            list(pool.map(lambda i: self.setCache('k%d' % i, i), range(64)))
+            kept = sum(self.getCache('k%d' % i) is not None for i in range(64))
+            list(pool.map(lambda i: self.delCache('k%d' % i), range(0, 64, 2)))
+            left = sum(self.getCache('k%d' % i) is not None for i in range(64))
+        return {'class': [{'type_id': '%d/%d' % (kept, left)}], 'list': []}
+""")
+result = read_home(dict(request, script=concurrent, session='concurrent', key='concurrent', cache=job + '/concurrent'))
+assert result['class'][0]['type_id'] == '64/32', result
 print('embedded ok')
 '''
     done = subprocess.run([str(host / 'python/bin/python3'), '-I', '-B', '-c', embedded, str(host), str(job / 'embedded'), str(source)],
