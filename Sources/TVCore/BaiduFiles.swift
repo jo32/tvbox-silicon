@@ -80,7 +80,7 @@ actor BaiduFiles {
         guard let path = item["path"] as? String, !path.isEmpty else { return nil }
         let name = (item["server_filename"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (path as NSString).lastPathComponent
         guard !name.isEmpty else { return nil }
-        let modified = (number(item["server_mtime"]) ?? number(item["local_mtime"])).map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        let modified = (seconds(item["server_mtime"]) ?? seconds(item["local_mtime"])).map { Date(timeIntervalSince1970: TimeInterval($0)) }
         let folder = number(item["isdir"]) == 1
         return CloudFile(id: path, name: name, isFolder: folder, size: folder ? 0 : number(item["size"]) ?? 0, modified: modified)
     }
@@ -152,7 +152,7 @@ actor BaiduFiles {
                 // Asked to wait first; asked once per quality, so a token that never works doesn't loop.
                 if code == 133, let offered = answer["adToken"] as? String, !offered.isEmpty, token != offered {
                     token = offered
-                    try await wait(min(max(Int(Self.number(answer["adTime"]) ?? 0), 0), Self.longestWait))
+                    try await wait(min(max(Int(Self.seconds(answer["adTime"]) ?? 0), 0), Self.longestWait))
                     continue
                 }
                 last = Self.failure(code, message: answer["errmsg"] as? String ?? answer["show_msg"] as? String, drive: name, status: status)
@@ -313,6 +313,19 @@ actor BaiduFiles {
 
     /// Baidu sends numbers as JSON numbers or as text.
     static func number(_ value: Any?) -> Int64? {
+        if let value = value as? NSNumber {
+            // These API fields are integers. Keep the exact decimal spelling of large IDs,
+            // rather than wrapping UInt64 or truncating fractional status/size values.
+            if let integer = Int64(value.stringValue) { return integer }
+            if value is NSDecimalNumber { return nil }
+            return Int64(exactly: value.doubleValue)
+        }
+        return (value as? String).flatMap { Int64($0) }
+    }
+
+    /// Time fields are in seconds and may be fractional; preserve their existing
+    /// conversion (including the wait duration) rather than applying ID validation.
+    private static func seconds(_ value: Any?) -> Int64? {
         if let value = value as? NSNumber { return value.int64Value }
         return (value as? String).flatMap { Int64($0) }
     }

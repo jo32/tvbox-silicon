@@ -21,6 +21,32 @@ import Testing
         #expect(BaiduFiles.file(["server_filename": "x"]) == nil)
     }
 
+    @Test func integerMetadataRejectsOverflowAndFractionalNumbersWithoutRounding() throws {
+        #expect(BaiduFiles.number(NSNumber(value: Int64.min)) == Int64.min)
+        #expect(BaiduFiles.number(NSNumber(value: Int64.max)) == Int64.max)
+        #expect(BaiduFiles.number(NSNumber(value: Int64(9_007_199_254_740_993))) == 9_007_199_254_740_993)
+        #expect(BaiduFiles.number(NSNumber(value: 1.0)) == 1)
+        #expect(BaiduFiles.number(NSNumber(value: true)) == 1)
+        #expect(BaiduFiles.number(NSNumber(value: false)) == 0)
+        #expect(BaiduFiles.number(String(Int64.max)) == Int64.max)
+        #expect(BaiduFiles.number("-6") == -6)
+        #expect(BaiduFiles.number("1.0") == nil)
+        #expect(BaiduFiles.number("9223372036854775808") == nil)
+        #expect(BaiduFiles.number(NSNumber(value: UInt64(Int64.max) + 1)) == nil)
+        #expect(BaiduFiles.number(NSNumber(value: UInt64.max)) == nil)
+        #expect(BaiduFiles.number(NSNumber(value: 0.5)) == nil)
+        #expect(BaiduFiles.number(NSNumber(value: Double.infinity)) == nil)
+        #expect(BaiduFiles.number(NSNumber(value: Double.nan)) == nil)
+        #expect(BaiduFiles.number(NSDecimalNumber(string: "9007199254740993.1")) == nil)
+        #expect(BaiduFiles.number(NSDecimalNumber(string: "-9223372036854775809")) == nil)
+
+        let item = try #require(BaiduFiles.file(["path": "/synthetic.bin", "size": NSNumber(value: UInt64.max),
+                                               "server_mtime": NSNumber(value: 100.5), "local_mtime": "200"]))
+        #expect(item.size == 0)
+        // Fractional time metadata retains the previous whole-second conversion.
+        #expect(item.modified == Date(timeIntervalSince1970: 100))
+    }
+
     @Test func theDriveListsAFolderByItsPath() async throws {
         BaiduStub.reset()
         let files = try await drive().list("/电视剧")
