@@ -33,7 +33,7 @@ import TVCore
     private(set) var coverRefresh = 0
     /// Douban's hot lists, only fetched while their section is shown. A list that fails is just left out.
     private(set) var douban: [DoubanCatalog.Feed: [DoubanCatalog.Item]] = [:]
-    /// This week's airing calendars (the Airing Today shelves). One that fails is just left out.
+    /// This week's anime calendar; series are kept by region in DiscoverSeriesCalendars.
     private(set) var calendar: [TMDBCalendar.Kind: TMDBCalendar.Week] = [:]
     /// The followed series' schedules (the Following Calendar shelf), by TMDB id: the kept copies at once, then fresh ones.
     private(set) var following: [Int: AirSchedule] = [:]
@@ -87,7 +87,7 @@ import TVCore
     private enum List {
         static func feed(_ feed: TMDBCatalog.Feed) -> String { "catalog.\(feed.rawValue)" }
         static let collections = "collections"
-        static func calendar(_ kind: TMDBCalendar.Kind) -> String { kind == .tv ? "calendar.tv.all" : "calendar.anime" }
+        static let animeCalendar = "calendar.anime"
         static func douban(_ feed: DoubanCatalog.Feed) -> String { "douban.\(feed.rawValue)" }
         static let popular = "popular"
         static let commented = "commented"
@@ -134,7 +134,7 @@ import TVCore
             var kept = Kept()
             for feed in feeds { kept.pages[feed] = answers.kept(TMDBCatalog.Page.self, for: key(List.feed(feed)))?.value }
             kept.collections = answers.kept(TMDBCatalog.Collections.self, for: key(List.collections))?.value
-            for kind in TMDBCalendar.Kind.allCases { kept.calendar[kind] = answers.kept(TMDBCalendar.Week.self, for: key(List.calendar(kind)))?.value }
+            kept.calendar[.anime] = answers.kept(TMDBCalendar.Week.self, for: key(List.animeCalendar))?.value
             for feed in DoubanCatalog.Feed.allCases { kept.douban[feed] = answers.kept([DoubanCatalog.Item].self, for: key(List.douban(feed)))?.value }
             kept.popular = answers.kept([TMDBCatalog.Item].self, for: key(List.popular))?.value ?? []
             kept.commented = answers.kept([CommentedTitle].self, for: key(List.commented))?.value ?? []
@@ -194,7 +194,10 @@ import TVCore
     /// `first`: the lists to ask for before the others, those nearest the top of the page.
     func load(refresh: Bool = false, freshFor: TimeInterval = DiscoverModel.freshFor, first: [TMDBCatalog.Feed] = []) async {
         if refresh { coverRefresh += 1 }
+        let region = TMDBCalendar.Region.saved(in: Profiles.shared.currentDefaults)
+        async let series = DiscoverSeriesCalendars.shared.load(region, refresh: refresh, freshFor: freshFor)
         await share("lists", again: refresh) { await self.fetchLists(refresh: refresh, freshFor: freshFor, first: first) }
+        _ = await series
     }
 
     /// Lists asked for at once.
@@ -219,11 +222,8 @@ import TVCore
         async let metadata = answers.refresh(key(List.collections), freshFor: fresh(collections != nil), force: refresh) {
             try await TMDBCatalog.collections(language: language, reload: refresh)
         }
-        async let anime = answers.refresh(key(List.calendar(.anime)), freshFor: fresh(calendar[.anime] != nil), force: refresh) {
+        async let anime = answers.refresh(key(List.animeCalendar), freshFor: fresh(calendar[.anime] != nil), force: refresh) {
             try await TMDBCalendar.week(.anime, language: language, reload: refresh)
-        }
-        async let series = answers.refresh(key(List.calendar(.tv)), freshFor: fresh(calendar[.tv] != nil), force: refresh) {
-            try await TMDBCalendar.week(.tv, region: .all, language: language, reload: refresh)
         }
         await withTaskGroup(of: (TMDBCatalog.Feed, AnswerCache.Outcome<TMDBCatalog.Page>).self) { group in
             var remaining = pending.makeIterator()
@@ -252,9 +252,8 @@ import TVCore
                 }
             }
         }
-        let outcomes = (metadata: await metadata, anime: await anime, series: await series)
+        let outcomes = (metadata: await metadata, anime: await anime)
         if case .fetched(let week) = outcomes.anime { calendar[.anime] = week }
-        if case .fetched(let week) = outcomes.series { calendar[.tv] = week }
         switch outcomes.metadata {
         case .fetched(let fresh): collections = fresh; collectionsFailed = false
         case .fresh: collectionsFailed = false
@@ -304,7 +303,14 @@ import TVCore
 /// Reads Discover's kept lists from disk as the app opens, so the page has them on its first frame however it is first
 /// opened (its tab, the sidebar, a heading's link). Nothing is asked of the network here: the page does that once shown.
 enum DiscoverPreload {
-    @MainActor static func start() { Task { await DiscoverModel.shared.restore() } }
+    @MainActor static func start() {
+        let region = TMDBCalendar.Region.saved(in: Profiles.shared.currentDefaults)
+        Task {
+            async let series: Void = DiscoverSeriesCalendars.shared.restore(region)
+            await DiscoverModel.shared.restore()
+            await series
+        }
+    }
 }
 
 /// Catalog layout: a 1.5:1 portrait hero, 17 pt gutters,
@@ -318,6 +324,8 @@ struct DiscoverView: View {
     private let usesPosterTint = true
     #endif
     @State private var model = DiscoverModel.shared
+    @State private var seriesCalendars = DiscoverSeriesCalendars.shared
+    @StoredSetting(TMDBCalendar.Region.preferenceKey, store: Profiles.shared.currentDefaults) private var seriesRegion = TMDBCalendar.Region.all
     @State private var heroState = DiscoverHeroState()
     @State private var onScreen = false
     @Environment(\.scenePhase) private var scenePhase
@@ -487,6 +495,9 @@ struct DiscoverView: View {
         }
         .modifier(DiscoverHeroTheme(state: heroState, hero: heroShown && usesPosterTint, systemScheme: systemScheme))
         .navigationTitle("")
+        .onChange(of: seriesRegion) { _, region in
+            Task { await seriesCalendars.load(region) }
+        }
         #if !os(macOS)
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -867,7 +878,8 @@ struct DiscoverView: View {
 
     /// Today's anime or series from the one before the next to air, as a shelf; its heading opens the week.
     @ViewBuilder private func airing(_ kind: TMDBCalendar.Kind) -> some View {
-        if let week = model.calendar[kind], let today = week.today(), !today.items.isEmpty {
+        let selectedWeek = kind == .tv ? seriesCalendars.week(seriesRegion) : model.calendar[kind]
+        if let week = selectedWeek, let today = week.today(), !today.items.isEmpty {
             let next = DiscoverAiring.next(today.items)
             let source = week.source
             VStack(alignment: .leading, spacing: 0) {
@@ -2853,6 +2865,11 @@ private struct DiscoverLayoutEditor: View {
                     .accessibilityIdentifier("discover.layout.autoSearchSources")
             } footer: {
                 Text(L10n.text("When off, a title's page waits for Search Sources before searching your sources."))
+            }
+            Section {
+                DiscoverSeriesRegionPicker()
+            } header: {
+                Text(TMDBCalendar.Kind.tv.shelfTitle)
             }
             Section {
                 Toggle(L10n.text("Show Favorite Movies in Favorites"), isOn: $moviesInFavorites)
