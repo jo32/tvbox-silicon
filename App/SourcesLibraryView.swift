@@ -1405,6 +1405,16 @@ struct SourcesLibraryView: View {
                     .accessibilityIdentifier("sources.livePlugins")
                 }
                 ForEach(store.livePlugins.map(SubscriptionExtra.livePlugin)) { extraRow($0) }
+                // The way to the channels themselves (#9516): Live TV, where every playlist that isn't hidden is listed. One
+                // row, not one per playlist, so a long subscription doesn't push the later sections down the page.
+                if !store.liveSources.isEmpty {
+                    Button { store.section = .live } label: {
+                        LibraryRow(symbol: "dot.radiowaves.left.and.right", tint: Brand.rose, title: L10n.text("Watch Live"),
+                                   value: L10n.text("%lld live playlists", store.liveSources.count))
+                    }
+                    .tileButton()
+                    .accessibilityIdentifier("sources.watchLive")
+                }
                 if !store.allLiveSources.isEmpty {
                     RouteLink { LiveSourcesEditor(presented: false) } label: {
                         LibraryRow(symbol: "k-monitor-rose", tint: Brand.rose, title: L10n.text("Hide or Show Live TV"),
