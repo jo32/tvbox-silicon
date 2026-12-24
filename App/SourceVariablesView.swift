@@ -13,6 +13,9 @@ struct SourceVariablesView: View {
     @State private var current: Set<String> = []
     @State private var deleting: String?
     @State private var sent: [String: Int] = [:]
+    /// Configs with CatPawOpen sources, whose drive sign-in is the bundle's own config center (#9204):
+    /// they run as JavaScript, so they are listed here, but Cloud Drive Accounts are not their sign-in.
+    @State private var ownSignIn: Set<String> = []
     @State private var error: String?
 
     var body: some View {
@@ -36,9 +39,10 @@ struct SourceVariablesView: View {
                 ForEach(configs, id: \.self) { config in
                     RouteLink { SubscriptionVariablesView(config: config) } label: {
                         SourceVariableRowLabel(symbol: "list.bullet.rectangle.fill", tint: .indigo, title: DriveAccess.title(config),
-                                               subtitle: current.contains(config)
+                                               subtitle: (current.contains(config)
                                                    ? L10n.text("%lld sent to sources", sent[config] ?? 0)
                                                    : L10n.text("Removed subscription") + " · " + L10n.text("%lld sent to sources", sent[config] ?? 0))
+                                                   + (ownSignIn.contains(config) ? " · " + L10n.text("Config Center") : ""))
                     }
                     .sourceVariableRow()
                     .accessibilityIdentifier("sourceVariables.subscription")
@@ -91,10 +95,12 @@ struct SourceVariablesView: View {
     private func reload() async {
         do { variables = try SourceVariables.load(); cookies = try SourceCookies.load(); error = nil } catch { self.error = error.localizedDescription }
         var found: [String] = []
+        var own: Set<String> = []
         if let subscription = store.subscription {
             for site in subscription.sites where DriveAccess.applies(to: site) {
                 let config = site.origin(or: subscription.origin).absoluteString
                 if !found.contains(config) { found.append(config) }
+                if site.usesOwnDriveSignIn { own.insert(config) }
             }
         }
         // Every subscription still in the list, enabled or not, keeps its row unmarked.
@@ -111,6 +117,7 @@ struct SourceVariablesView: View {
         configs = found
         current = live
         sent = counts
+        ownSignIn = own
     }
 }
 
@@ -305,13 +312,20 @@ struct SourceVariableEditor: View {
         }
     }
 
+    private var savedValue: String {
+        // Renaming an existing variable should not silently reinterpret an unchanged credential.
+        if let original, value == original.value { return value }
+        return SourceVariables.cleanValue(value, forKey: key.trimmingCharacters(in: .whitespaces))
+    }
+
     private var canSave: Bool {
-        !key.trimmingCharacters(in: .whitespaces).isEmpty && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !key.trimmingCharacters(in: .whitespaces).isEmpty && !savedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func save() {
         let key = key.trimmingCharacters(in: .whitespaces)
-        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = savedValue
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         guard SourceVariables.isValidKey(key) else {
             error = L10n.text("A name can use letters, digits, _, - and ., up to 64 of them.")
             return

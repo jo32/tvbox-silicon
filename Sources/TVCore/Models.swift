@@ -234,6 +234,11 @@ public struct Site: Identifiable, Codable, Hashable, Sendable {
     }
     /// A CatPawOpen bundle (see CatPawOpen), whose config center signs in to drives with its own codes (`CatPawSignIn`).
     public var isCatPawOpen: Bool { raw["catPawOpen"] != nil }
+    /// Whether its drive sign-in is its own — a CatPawOpen bundle's config center, a JAR plugin's own
+    /// sign-in — rather than Yingxia's Cloud Drive Accounts read through `ENV` (`DriveAccess`). A
+    /// CatPawOpen bundle runs as JavaScript, so `runtime` alone would put it with the `ENV` sources and
+    /// send viewers to the wrong sign-in (#9204).
+    public var usesOwnDriveSignIn: Bool { isCatPawOpen || runtime == .jar }
     /// Classified like TVBox: a `.js` api runs in the JavaScript host, a `.py` api (or a legacy
     /// `py_` key whose ext is the script) in the Python host, and any other type 3 api is a JAR class,
     /// unless its download showed otherwise.
