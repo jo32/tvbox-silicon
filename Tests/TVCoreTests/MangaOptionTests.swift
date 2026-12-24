@@ -57,3 +57,19 @@ import Testing
     #expect(try title(nil) == nil)
     #expect(try title("tags") == "Tags")
 }
+
+/// A script listing the same option value twice: the chips are keyed by value, so the repeat
+/// would collide in SwiftUI and selection could not tell the rows apart. The first row wins,
+/// in category/search options and in ranking options alike.
+@Test func mangaDuplicateOptionValuesKeepFirst() throws {
+    let info = try MangaSourceInfo(["key": "duptest", "name": "Dup Test",
+                                    "categoryComics": ["optionList": [["label": "sort",
+                                                                       "options": ["new-New", "hot-Hot", "new-Newest"]]],
+                                                       "ranking": ["options": ["day-Day", "week-Week", "day-Today"]]],
+                                    "search": ["optionList": [["label": "tags", "type": "multi-select",
+                                                               "options": ["a-Alpha", "a-Alpha Again", "b-Beta"]]]]])
+    #expect(info.categoryOptions.first?.choices.map(\.value) == ["new", "hot"])
+    #expect(info.categoryOptions.first?.choices.map(\.text) == ["New", "Hot"])
+    #expect(info.rankingOptions.map(\.value) == ["day", "week"])
+    #expect(info.searchOptions.first?.choices.map(\.value) == ["a", "b"])
+}
