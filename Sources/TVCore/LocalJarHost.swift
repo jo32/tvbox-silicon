@@ -449,8 +449,14 @@ enum JarHostSessions {
     }
 
     private static func unowned(in root: URL) -> [URL] {
-        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        return folders.filter { !live.contains($0.standardizedFileURL.path) }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(keys))) ?? []
+        return folders.filter { folder in
+            // The cleanup owns abandoned session directories, not arbitrary files or links in Sessions.
+            guard !live.contains(folder.standardizedFileURL.path),
+                  let values = try? folder.resourceValues(forKeys: keys) else { return false }
+            return values.isDirectory == true && values.isSymbolicLink == false
+        }
     }
 }
 #endif
