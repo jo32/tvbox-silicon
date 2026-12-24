@@ -1869,7 +1869,7 @@ private struct MangaPageOptions: View {
         }))
         #if !os(tvOS)
         if MangaPageTranslation.isAvailable {
-            Toggle(L10n.text("Translate Button"), menuIcon: "translate", isOn: Binding(
+            Toggle(L10n.text("Translate Button"), menuIcon: "character", isOn: Binding(
                 get: { store.showsTranslateButton },
                 set: { show in
                     store.showsTranslateButton = show
@@ -1924,6 +1924,7 @@ private struct MangaPageAdjustments: View {
                     Button(L10n.text("Reset")) { store.resetPageAdjustments() }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(L10n.text("Page Adjustments"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

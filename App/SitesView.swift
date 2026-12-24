@@ -1260,17 +1260,17 @@ private extension RecommendationSourceKind {
         case .other: L10n.text("Other")
         }
     }
-    /// Symbols the app's own icons cover (`SettingsIcon`).
+    /// For a menu: symbols the app's own line icons cover (`MenuIcon`).
     var symbol: String {
         switch self {
         case .api: "server.rack"
         case .catPaw: "sparkles"
         case .javascript: "doc.text"
         case .python: "list.bullet.rectangle"
-        case .jar: "shippingbox"
-        case .cloudFiles: "externaldrive"
+        case .jar: "square.stack"
+        case .cloudFiles: "internaldrive"
         case .telegram: "paperplane"
-        case .other: "network"
+        case .other: "globe"
         }
     }
 }
@@ -2828,7 +2828,7 @@ private struct SiteContentView: View {
                     HideSourceButton(site: site, origin: origin)
                     #if !os(tvOS)
                     // Its own name and note (#7202), with the subscription's name beside them.
-                    Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
+                    Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), toolbarIcon: "pencil") }
                         .accessibilityIdentifier("source.alias." + site.key)
                     #endif
                     if site.isTelegram { TelegramPromosButton(site: site) }
@@ -7015,6 +7015,10 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
             guard let stack = navigationController, let coordinator = transitionCoordinator,
                   let from = coordinator.viewController(forKey: .from), !stack.viewControllers.contains(from),
                   let to = coordinator.viewController(forKey: .to), stack.viewControllers.last === to else { return }
+            // A page that grew out of its cover shrinks back into it (CoverZoom.swift), and its own view stays where it is
+            // while the system moves a picture of it: a mask beside it hid the whole bar until the animation had come to
+            // rest, and at times for seconds after (#9274). The system brings the bar in with that animation itself.
+            if #available(iOS 18, *), from.preferredTransition != nil { return }
             let bar = stack.navigationBar
             let mask = UIView()
             mask.backgroundColor = .black

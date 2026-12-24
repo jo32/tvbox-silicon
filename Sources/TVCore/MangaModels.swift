@@ -242,6 +242,14 @@ public struct MangaSourceInfo: Sendable {
 
     public func text(_ key: String) -> String { translation[key] ?? key }
 
+    /// What the source calls its categories; nil when it has no name for them, or gives its own name, as many do: beside
+    /// the source's name that read as the same name twice (#9071).
+    public var ownCategoryTitle: String? {
+        guard let title = categoryTitle.map({ text($0).trimmingCharacters(in: .whitespacesAndNewlines) }), !title.isEmpty else { return nil }
+        let names = [name, text(name), key].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return names.contains { $0.localizedCaseInsensitiveCompare(title) == .orderedSame } ? nil : title
+    }
+
     /// A stable identity per explore page, position for position with `explore`, for pins: the page's
     /// type and raw title, which a source update that only reorders its pages keeps, unlike the index
     /// pins used before. Pages declaring the same type and title are told apart by their order among
