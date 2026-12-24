@@ -188,7 +188,13 @@ import Observation
     /// Whether a source (nil: any matching source) has another page of results.
     public func canLoadMore(_ source: String?) -> Bool {
         let candidates = source.map { id in matches.filter { $0.id == id } } ?? matches
-        return candidates.contains { result in (nextPage[result.id] ?? 2) <= (result.page?.pageCount ?? 1) }
+        return candidates.contains(where: hasNextPage)
+    }
+
+    /// Int.max marks an exhausted source, even when a provider claims that many pages.
+    private func hasNextPage(_ result: SearchSourceResult) -> Bool {
+        let page = nextPage[result.id] ?? 2
+        return page != Int.max && page <= (result.page?.pageCount ?? 1)
     }
 
     /// The keyword a source is asked for (#1364): simplified, the script the sources match against, so a Traditional
@@ -210,7 +216,7 @@ import Observation
     public func loadMore(_ source: String?, config: Subscription) {
         guard resultsVisible, !loadingMore, !suspended, !keyword.isEmpty else { return }
         let targets = (source.map { id in matches.filter { $0.id == id } } ?? matches)
-            .filter { (nextPage[$0.id] ?? 2) <= ($0.page?.pageCount ?? 1) }
+            .filter(hasNextPage)
         guard !targets.isEmpty else { return }
         loadingMore = true
         let run = runID, pageToken = pageGeneration, keyword = Self.sourceKeyword(keyword), http = http
@@ -219,6 +225,7 @@ import Observation
             for result in targets.prefix(6) {
                 guard !Task.isCancelled, self.pageGeneration == pageToken else { break }
                 let page = self.nextPage[result.id] ?? 2
+                guard page != Int.max else { continue }
                 let client = CatalogClient(site: result.site, origin: config.origin, http: http, jarURL: config.spiderURL)
                 let answer = try? await client.list(category: nil, query: keyword, page: page)
                 guard !Task.isCancelled, self.runID == run, self.pageGeneration == pageToken else { break }
