@@ -149,7 +149,7 @@ public struct LiveRoom: Identifiable, Hashable, Sendable {
     init?(platform: LivePlatform, json: [String: JSONValue]) {
         guard let id = json["id"]?.string, !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else { return nil }
         self.init(platform: platform, roomID: id, title: json["title"]?.string ?? "", host: json["host"]?.string ?? "",
-                  cover: json["cover"]?.string, online: json["online"]?.double.map { Int($0) } ?? 0, area: json["area"]?.string ?? "")
+                  cover: json["cover"]?.string, online: LiveText.safeCount(json["online"]?.double ?? 0), area: json["area"]?.string ?? "")
     }
 }
 
@@ -357,11 +357,17 @@ enum LiveText {
         let address = text.hasPrefix("//") ? "https:" + text : text.replacingOccurrences(of: "http://", with: "https://")
         return URL(string: address)
     }
+    /// Unknown or invalid viewer counts are zero. Preserve truncation for valid fractional counts
+    /// without trapping on malformed numbers or when scaling a popularity figure overflows.
+    static func safeCount(_ number: Double) -> Int {
+        guard number.isFinite, number > 0 else { return 0 }
+        return Int(exactly: number.rounded(.towardZero)) ?? 0
+    }
     /// "1.2万" and similar popularity figures.
     static func count(_ text: String?) -> Int {
         guard var text = text?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return 0 }
         var scale = 1.0
         if text.hasSuffix("万") { scale = 10_000; text.removeLast() } else if text.hasSuffix("亿") { scale = 100_000_000; text.removeLast() }
-        return Int((Double(text) ?? 0) * scale)
+        return safeCount((Double(text) ?? 0) * scale)
     }
 }

@@ -328,7 +328,7 @@ public enum LivePluginCatalog {
     }
 
     private static func count(_ value: JSONValue?) -> Int {
-        if case .number(let number)? = value { return Int(number) }
+        if case .number(let number)? = value { return LiveText.safeCount(number) }
         return LiveText.count(text(value))
     }
 }
