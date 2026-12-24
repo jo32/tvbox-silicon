@@ -199,6 +199,8 @@ import CoreAudio
     /// The same TMDB match for the title's audience (App/WatchAudience.swift), whether or not Trakt is signed in; main
     /// profile only, like Trakt.
     @ObservationIgnored private var audiencePlayback: TraktPlayback?
+    /// The engine playing reached the video's end.
+    @ObservationIgnored private var engineEnded = false
     /// The Emby, Jellyfin or Plex item playing (#3658), which hears how far playback got, and the reports sent so far.
     @ObservationIgnored private var serverItem: MediaServerItem?
     @ObservationIgnored private var serverSession = MediaServerReportSession()
@@ -4020,7 +4022,8 @@ import CoreAudio
     func stop() {
         // An engine takes its position with it: where it was is saved and told first (#9433).
         let engineWasPlaying = mpv != nil
-        if engineWasPlaying { saveHistory(); scrobble(.closed) }
+        // Not after its end, already saved as watched: the engine's last position can be a little before it.
+        if engineWasPlaying, !engineEnded { saveHistory(); scrobble(.closed) }
         stopMPV(); failedEngines = []
         replaySeek?.cancel(); replaySeek = nil
         replaySeekTarget = nil; replaySeekID = nil
@@ -5623,7 +5626,7 @@ extension PlaybackSession {
                             engine: playback.engine)
             return true
         }
-        mpv = playback
+        mpv = playback; engineEnded = false
         // A reopen that must stay paused (an engine switch or a reconnect while paused) pauses the
         // engine it just started; a fresh start consumes nothing and plays.
         if recoveryPause.consumeStayPaused() { playback.pause(); paused = true } else { paused = false }
@@ -5687,12 +5690,13 @@ extension PlaybackSession {
         #endif
         playback.onEnd = { [weak self] in
             guard let self, self.generation == active else { return }
+            self.engineEnded = true
             self.saveHistory(completed: true); self.scrobble(.ended)
             if SleepTimer.shared.endsWithItem { _ = SleepTimer.shared.itemEnded(); return }
             if self.sleepFadeRevision != nil { return }
             // Played to its end with items still to go: count it down, then move on as usual.
             _ = SleepTimer.shared.itemEnded()
-            if self.looping { self.restartSkipPass(); playback.seek(to: 0); playback.play() } else { self.onPlaybackEnded?() }
+            if self.looping { self.engineEnded = false; self.restartSkipPass(); playback.seek(to: 0); playback.play() } else { self.onPlaybackEnded?() }
         }
         playback.onFailure = { [weak self] message in
             guard let self, self.generation == active else { return }
