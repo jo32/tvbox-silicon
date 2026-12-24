@@ -674,6 +674,7 @@ extension CloudProvider {
             Diagnostics.shared.record(.info, "cloud.signin", "quark login saved mobileTicket=\(accounts.quarkServiceTicket != nil)")
         }
         try accounts.save()
+        if self == .quark { await CloudDriveAccounts.completeQuarkSignIn() }
         await LocalJarHost.shared.reloadCloudAccounts()
         await EmbeddedJarHost.shared.reloadCloudAccounts()
     }

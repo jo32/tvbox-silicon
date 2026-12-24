@@ -23,6 +23,52 @@ function run(file, args) {
     });
 }
 
+// Everything a host needs beside its entry point, as package.sh stages it (and paths.mjs assembles a
+// checkout): a bundle missing any of these passes a check of the three entry files and then fails at
+// run time, one source at a time. Answers the missing ones by their place in the bundle; a file that
+// is there but empty counts as missing, as does a folder with nothing in it. The one exception is
+// python/base/__init__.py, a package marker that is empty by design: only its absence counts.
+export function missingHostAssets(L, platform = process.platform) {
+    const files = [
+        ['script/host.mjs', path.join(L.scriptHost, 'host.mjs')],
+        ['python/host.py', path.join(L.pythonHost, 'host.py')],
+        ['python/cancellation.py', path.join(L.pythonHost, 'cancellation.py')],
+        ...['spider.py', 'proxy_children.py', 'music.py', 'music_client.py', 'music_helpers.py']
+            .map(name => [`python/base/${name}`, path.join(L.pythonHost, 'base', name)]),
+        ['java/host.jar', path.join(L.javaHost, 'host.jar')],
+        ...(L.nodeHost ? ['main.mjs', 'agents.mjs', 'operations.mjs', 'worker.mjs']
+            .map(name => [`node/${name}`, path.join(L.nodeHost, name)]) : []),
+        ...(L.quickjs ? [['quickjs/tvbox/prelude.js', path.join(L.quickjs, 'tvbox', 'prelude.js')]] : []),
+        // The macOS sandbox profile the script and Python hosts are wrapped with.
+        ...(platform === 'darwin' ? [
+            ['script/spider.sb', path.join(L.scriptHost, 'spider.sb')],
+            ['python/spider.sb', path.join(L.pythonHost, 'spider.sb')],
+        ] : []),
+    ];
+    const folders = [
+        ['script/assets/js', path.join(L.scriptHost, 'assets', 'js')],
+        ['python/site-packages', path.join(L.pythonHost, 'site-packages')],
+        ['java/lib', path.join(L.javaHost, 'lib')],
+        ...(L.quickjs ? [
+            ['quickjs/js', path.join(L.quickjs, 'js')],
+            ['quickjs/venera', path.join(L.quickjs, 'venera')],
+        ] : []),
+    ];
+    const missing = [];
+    if (!fs.existsSync(path.join(L.pythonHost, 'base', '__init__.py'))) missing.push('python/base/__init__.py');
+    for (const [name, file] of files) {
+        let size = 0;
+        try { size = fs.statSync(file).size; } catch { }
+        if (!size) missing.push(name);
+    }
+    for (const [name, folder] of folders) {
+        let entries = 0;
+        try { entries = fs.readdirSync(folder).length; } catch { }
+        if (!entries) missing.push(name + '/');
+    }
+    return missing;
+}
+
 export default async function doctor(argv) {
     const { options } = parse(argv, { boolean: ['json'], maxPositional: 0 });
     const L = layout(), info = manifest();
@@ -31,7 +77,11 @@ export default async function doctor(argv) {
         python: await run(L.python, ['-I', '-c', 'import sys; sys.path[:0]=[sys.argv[1], sys.argv[1]+"/site-packages"]; import requests, lxml, bs4, Crypto; print("Python", sys.version.split()[0], "+ spider libraries")', L.pythonHost]),
         java: await run(L.java, ['-version']),
         quickjs: helperPath() ? { ok: true, text: path.basename(helperPath()) + ' (the app\'s QuickJS-ng 0.17)' } : { ok: false, text: 'missing' },
-        hosts: { ok: ['host.mjs'].every(f => fs.existsSync(path.join(L.scriptHost, f))) && fs.existsSync(path.join(L.pythonHost, 'host.py')) && fs.existsSync(path.join(L.javaHost, 'host.jar')), text: L.kind },
+        hosts: (() => {
+            const missing = missingHostAssets(L);
+            const shown = missing.slice(0, 8).join(', ') + (missing.length > 8 ? `, +${missing.length - 8} more` : '');
+            return { ok: !missing.length, text: missing.length ? `missing ${shown}` : L.kind, missing };
+        })(),
     };
     const sandbox = sandboxKind();
     const simulator = process.platform === 'darwin' ? findSimulator() : null;
