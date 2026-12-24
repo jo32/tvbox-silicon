@@ -25,7 +25,7 @@ private final class DownloadProtocol: URLProtocol, @unchecked Sendable {
         let count = Self.counts.increment(url.absoluteString)
         let conditional = url.path.contains("conditional") && request.value(forHTTPHeaderField: "If-None-Match") == "\"v1\""
         let status = url.host() == "blocked.example" ? 503 : conditional ? 304 : (url.path.contains("retry") && count == 1 ? 503 : 200)
-        let archive = "PK\u{3}\u{4}plugin PK\u{5}\u{6}end"
+        let archive = "PK\u{3}\u{4}plugin PK\u{5}\u{6}" + String(repeating: "\0", count: 18)
         let body = url.path.contains("spoiled") ? (count == 1 ? archive : url.path.contains("page") ? "<html>" : "{\"code\":500}") : url.path.contains("bytes") ? String(repeating: "p", count: 131_072) : (url.path.contains("changed") && count > 1 ? "plugin-v2" : "plugin")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.02) {
             self.client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["ETag": "\"v1\"", "Content-Length": String(status == 304 ? 0 : body.utf8.count)])!, cacheStoragePolicy: .notAllowed)

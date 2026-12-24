@@ -71,7 +71,9 @@ actor PluginDownloads {
     /// runtime does, this looks for the archive's end record, so one cut short doesn't count.
     static func isArchive(_ data: Data) -> Bool {
         if data.starts(with: Data("dex\n".utf8)) { return true }
-        return data.suffix(65_557).range(of: Data([0x50, 0x4B, 0x05, 0x06]), options: .backwards) != nil
+        // The ZIP end record needs 18 fixed bytes after its four-byte signature. A truncated
+        // signature near EOF must not count, including when deciding whether to keep a working copy.
+        return data.suffix(65_557).dropLast(18).range(of: Data([0x50, 0x4B, 0x05, 0x06]), options: .backwards) != nil
     }
 
     /// Whether `fresh` can't be a new version of the working `old`: a host in trouble may answer 200 with a web page or
