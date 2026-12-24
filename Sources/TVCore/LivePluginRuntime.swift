@@ -186,6 +186,23 @@ public struct LivePluginStorage {
         moveLongValues(in: .standard)
     }
 
+    /// Which preferences are the biggest, for the diagnostic log, once they pass half of what tvOS allows: the report of
+    /// an Apple TV stopped for them (06942bea9d2e) says only that they were too big. Names and sizes, never values.
+    public static func recordLargePreferences(in defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier) {
+        guard let domain, let note = largePreferences(defaults.persistentDomain(forName: domain) ?? [:]) else { return }
+        Diagnostics.shared.record(.warning, "preferences", note)
+    }
+
+    static func largePreferences(_ values: [String: Any], over limit: Int = 512 * 1024) -> String? {
+        let sizes = values.map { key, value in
+            (key: key, size: (try? PropertyListSerialization.data(fromPropertyList: [key: value], format: .binary, options: 0).count) ?? 0)
+        }
+        let total = sizes.reduce(0) { $0 + $1.size }
+        guard total > limit else { return nil }
+        let biggest = sizes.sorted { $0.size > $1.size }.prefix(8).map { "\(Diagnostics.redact(String($0.key.prefix(48))))=\($0.size)" }
+        return "\(total) bytes in all; " + biggest.joined(separator: " ")
+    }
+
     static func moveLongValues(in defaults: UserDefaults, folder: ((String) -> URL)? = nil) {
         var changed: [(key: String, kept: [String: Any], size: Int)] = [], bytes = 0
         for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {

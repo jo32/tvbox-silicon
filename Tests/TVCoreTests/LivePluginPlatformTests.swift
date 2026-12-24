@@ -166,4 +166,12 @@ struct LivePluginPlatformTests {
         #expect(second.get("cache") == list)
         #expect(small.get("token") == "def")
     }
+
+    /// The diagnostic log names the biggest preferences once they near what tvOS allows, and never a value.
+    @Test func largePreferencesAreNamedWithoutTheirValues() throws {
+        #expect(LivePluginStorage.largePreferences(["small": "secret", "n": 1], over: 1_000) == nil)
+        let note = try #require(LivePluginStorage.largePreferences(["list": Data(count: 2_000), "small": "secret", "other": ["a", "b"]], over: 1_000))
+        #expect(note.contains("in all; list=2"))
+        #expect(note.contains("small=") && !note.contains("secret"))
+    }
 }
