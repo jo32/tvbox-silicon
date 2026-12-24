@@ -4939,3 +4939,7 @@
 "Remove %lld duplicate cached songs?" = "중복된 캐시 곡 %lld곡을 제거할까요?";
 "Keeps the largest file for each song and removes extra copies." = "각 곡에서 가장 큰 파일만 남기고 나머지 중복 사본을 제거합니다.";
 "Export Conversation" = "대화 내보내기";
+"Found:" = "찾은 항목:";
+"Include Titles Found" = "찾은 작품 포함";
+"Conversation" = "대화 내용";
+"The conversation can show what you watch and search for. Check it before you share it." = "대화에 시청하거나 검색한 내용이 나올 수 있습니다. 공유하기 전에 확인하세요.";

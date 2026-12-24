@@ -4937,3 +4937,7 @@
 "Remove %lld duplicate cached songs?" = "移除 %lld 首重複的快取歌曲？";
 "Keeps the largest file for each song and removes extra copies." = "每首歌保留體積最大的檔案，移除多餘副本。";
 "Export Conversation" = "匯出對話";
+"Found:" = "找到：";
+"Include Titles Found" = "包含找到的內容";
+"Conversation" = "對話內容";
+"The conversation can show what you watch and search for. Check it before you share it." = "對話裡可能有你看過和搜尋過的內容，分享前請先看一遍。";

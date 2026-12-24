@@ -24,6 +24,8 @@ import UIKit
     var draft = ""
     /// Settings › Assistant opened from the panel.
     var showsSettings = false
+    /// Export Conversation opened from the panel.
+    var showsExport = false
 
     private(set) var conversation: AgentConversation?
     /// Why there is no conversation: nothing set up yet, or the connection's client couldn't be made.
@@ -181,20 +183,8 @@ import UIKit
         return conversation != nil
     }
 
-    /// The visible conversation turns formatted as Markdown for sharing or pasting into another chat (#8931).
-    /// Internal tool-call payloads are omitted; nil when there are no user or assistant messages to export.
-    var exportedTranscript: String? {
-        let turns: [String] = messages.compactMap { message in
-            let body = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !body.isEmpty else { return nil }
-            switch message.role {
-            case .user: return "## \(L10n.text("You"))\n\n\(body)"
-            case .assistant: return "## \(L10n.text("Assistant"))\n\n\(body)"
-            case .tool: return nil
-            }
-        }
-        return turns.isEmpty ? nil : turns.joined(separator: "\n\n")
-    }
+    /// Someone has said something, so there is a conversation to export.
+    var canExport: Bool { messages.contains { $0.role != .tool && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
 
     // MARK: What the viewer does
 

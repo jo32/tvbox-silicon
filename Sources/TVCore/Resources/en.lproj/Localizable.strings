@@ -4939,3 +4939,7 @@
 "Remove %lld duplicate cached songs?" = "Remove %lld duplicate cached songs?";
 "Keeps the largest file for each song and removes extra copies." = "Keeps the largest file for each song and removes extra copies.";
 "Export Conversation" = "Export Conversation";
+"Found:" = "Found:";
+"Include Titles Found" = "Include Titles Found";
+"Conversation" = "Conversation";
+"The conversation can show what you watch and search for. Check it before you share it." = "The conversation can show what you watch and search for. Check it before you share it.";

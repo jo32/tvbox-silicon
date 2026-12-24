@@ -107,6 +107,12 @@ struct AssistantPanel: View {
             .frame(minWidth: 520, minHeight: 560)
             #endif
         }
+        .sheet(isPresented: $assistant.showsExport) {
+            NavigationStack { AssistantExportView(messages: assistant.messages) }
+                #if os(macOS)
+                .frame(minWidth: 520, minHeight: 560)
+                #endif
+        }
         #endif
     }
 }
@@ -118,11 +124,8 @@ private struct AssistantMoreMenu<Icon: View>: View {
     var body: some View {
         Menu {
             #if !os(tvOS)
-            if let transcript = assistant.exportedTranscript {
-                ShareLink(item: transcript, preview: SharePreview(L10n.text("Export Conversation"))) {
-                    Label(L10n.text("Export Conversation"), menuIcon: "square.and.arrow.up")
-                }
-            }
+            Button { assistant.showsExport = true } label: { Label(L10n.text("Export Conversation"), menuIcon: "square.and.arrow.up") }
+                .disabled(!assistant.canExport)
             #endif
             Button(role: .destructive) { assistant.clear() } label: { Label(L10n.text("Clear Conversation"), menuIcon: "trash") }
                 .disabled(assistant.messages.isEmpty)
