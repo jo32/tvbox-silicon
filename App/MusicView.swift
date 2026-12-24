@@ -138,7 +138,8 @@ struct MusicView: View {
                     #endif
                     if !search.query.isEmpty { filters(search) }
                 }
-                content(search)
+                // The shelves fade into the results and back, where a search takes their place (the Mac).
+                Group { content(search) }.animation(.easeInOut(duration: 0.2), value: showsHome)
             }
             .glassRowInsets()
             .pageContainer()
