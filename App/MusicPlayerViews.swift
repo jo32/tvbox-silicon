@@ -151,6 +151,9 @@ struct MusicNowPlaying: View {
         // blank space between the cover and the controls fell through to the song row underneath and
         // played it instead of opening Now Playing (#6396). Claim the panel itself, as the phone's
         // MusicMiniPlayer does; the margins beside a panel capped at maxWidth still reach the list.
+        #if os(iOS)
+        .modifier(NowPlayingZoomSource())
+        #endif
         .contentShape(.rect(cornerRadius: 20))
         .onTapGesture { music.presentsPlayer = true }
         .onChange(of: music.track, initial: true) { _, track in if let track { lastTrack = track } }

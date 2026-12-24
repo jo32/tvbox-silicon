@@ -935,16 +935,23 @@ extension View {
                 MusicNowPlayingOpening { MusicNowPlayingScreen() }
                     .environment(\.nowPlayingCoversScreen, true)
                     .environment(store)
+                    .growsFromMusicBar(in: zoom)
             }
             .sheet(isPresented: Binding(
                 get: { isPresented.wrappedValue && !turntable },
                 set: { if !turntable && MusicSkinAccess.shared.openingSkin != .turntable { isPresented.wrappedValue = $0 } }
             )) {
-                MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize()
+                MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize().growsFromMusicBar(in: zoom)
             }
+            .environment(\.nowPlayingZoom, zoom)
         } else {
             sheet(isPresented: isPresented) { MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize() }
         }
+    }
+
+    /// On iPad too the player grows out of the music bar, whichever of its two presentations it comes in.
+    @ViewBuilder fileprivate func growsFromMusicBar(in zoom: Namespace.ID) -> some View {
+        if #available(iOS 26, *) { navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom)) } else { self }
     }
 
     /// The sheet's own ground under Now Playing, from iOS 18. On iOS 17 a presentation background of its own,

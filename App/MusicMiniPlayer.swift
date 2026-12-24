@@ -30,8 +30,11 @@ struct MusicArtwork: View {
             }
             .animation(fades ? .easeInOut(duration: 0.35) : nil, value: shown)
             .frame(width: size, height: size)
-            .posterClip(RoundedRectangle(cornerRadius: cornerRadius ?? size.map { max(4, $0 * 0.12) } ?? 12, style: .continuous))
+            .posterClip(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .zoomCover(cornerRadius: corner)
     }
+
+    private var corner: CGFloat { cornerRadius ?? size.map { max(4, $0 * 0.12) } ?? 12 }
 
     /// The side a cover `pixels` across is decoded at: posters' 720, or 1200 for one drawn larger. Two steps, so a
     /// cover that grows with its window isn't decoded again at every size.
