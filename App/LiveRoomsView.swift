@@ -497,8 +497,13 @@ struct LiveSearchResults: View {
     private var playlistSources: [LiveSource] { sources.filter { !$0.isBuiltIn } }
     private var channels: [Channel] {
         var seen = Set<String>()
+        // With Merge Channels Across Playlists on, the same channel from every playlist is
+        // one result (#7618): playback already gathers its lines from the other playlists
+        // and moves to the next on failure, so the repeats only bury the other channels.
+        let merging = LiveLineIndex.isOn
         return playlistSources.flatMap { playlists[$0.id] ?? [] }
-            .filter { $0.name.localizedCaseInsensitiveContains(query) && seen.insert($0.id).inserted }
+            .filter { $0.name.localizedCaseInsensitiveContains(query)
+                && seen.insert(merging ? LiveChannelName.key($0.name) : $0.id).inserted }
     }
     private var finished: Bool { !loadingPlaylists && platforms.allSatisfy { found[$0] != nil || failures[$0] != nil } }
 
