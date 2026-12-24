@@ -421,7 +421,9 @@ final class SMB1Client: SMBShareClient, @unchecked Sendable {
                                     size: u64(data, offset + 40),
                                     modified: written == 0 ? nil : Date(timeIntervalSince1970: Double(written) / 10_000_000 - 11_644_473_600)))
             let next = Int(u32(data, offset))
-            guard next > 0 else { break }
+            // A next record starts after this record's fixed fields and full name, never inside it.
+            // Otherwise malformed bytes can be decoded again as a fabricated directory entry.
+            guard next >= 94 + length, next <= data.count - offset else { break }
             offset += next
         }
         return entries
