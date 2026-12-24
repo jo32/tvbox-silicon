@@ -639,21 +639,22 @@ public struct CatalogClient: Sendable {
     }
     static func idsMissingPosters(_ list: [JSONValue]) -> [String] {
         list.compactMap { entry in
-            guard let fields = entry.object, (fields["vod_pic"]?.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-            return fields["vod_id"]?.string
+            guard let fields = entry.object, (fields["vod_pic"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let id = fields["vod_id"]?.string, !id.isEmpty else { return nil }
+            return id
         }
     }
     /// `list` with each entry's missing `vod_pic` taken from the detail entry with the same `vod_id`.
     static func fillingPosters(_ list: [JSONValue], from details: [JSONValue]) -> [JSONValue] {
         var posters: [String: JSONValue] = [:]
         for entry in details {
-            guard let fields = entry.object, let id = fields["vod_id"]?.string,
-                  let pic = fields["vod_pic"], !(pic.string ?? "").isEmpty else { continue }
+            guard let fields = entry.object, let id = fields["vod_id"]?.string, !id.isEmpty,
+                  let pic = fields["vod_pic"], !(pic.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             posters[id] = pic
         }
         return list.map { entry in
-            guard var fields = entry.object, (fields["vod_pic"]?.string ?? "").trimmingCharacters(in: .whitespaces).isEmpty,
-                  let id = fields["vod_id"]?.string, let pic = posters[id] else { return entry }
+            guard var fields = entry.object, (fields["vod_pic"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let id = fields["vod_id"]?.string, !id.isEmpty, let pic = posters[id] else { return entry }
             fields["vod_pic"] = pic
             return .object(fields)
         }
