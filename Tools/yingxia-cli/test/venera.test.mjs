@@ -154,6 +154,36 @@ test('run explore asks for the first page, or the one given', () => {
     assert.deepEqual(CALLS.explore(info, '2', '3'), { path: 'explore.2.load', args: [null] });
 });
 
+test('search and category keep a multi-select in its slot, as the app passes it', () => {
+    // `load` reads option values by position (MangaOptionRows.defaults): dropping the multi-select
+    // would hand its neighbour's value to it and shift every later option one slot early.
+    const optionList = [
+        { type: 'select', label: 'Sort', options: ['new-Newest', 'hot-Most-read'] },
+        { type: 'multi-select', label: 'Tags', options: ['a-A', 'b-B', 'c-C'], default: ['b', 'gone'] },
+        { type: 'select', label: 'Status', options: ['0-All', '1-Ended'], default: '1' },
+    ];
+    const expected = ['new', '["b"]', '1'];
+    assert.deepEqual(CALLS.search({ search: { paged: true, optionList } }, 'kw'),
+        { path: 'search.load', args: ['kw', expected, 1] });
+    assert.deepEqual(CALLS.search({ search: { paged: false, optionList } }, 'kw'),
+        { path: 'search.loadNext', args: ['kw', expected, null] });
+    assert.deepEqual(CALLS.category({ categoryComics: { optionList } }, 'Action', '7'),
+        { path: 'categoryComics.load', args: ['Action', '7', expected, 1] });
+    // The other shapes a script writes a multi-select default in, and none at all.
+    const only = defaultValue => CALLS.search({ search: { paged: true, optionList: [
+        { type: 'multi-select', label: 'Tags', options: ['a-A', 'b-B'], default: defaultValue },
+    ] } }, 'kw').args[1];
+    assert.deepEqual(only('["a","b"]'), ['["a","b"]']);
+    assert.deepEqual(only('a'), ['["a"]']);
+    assert.deepEqual(only(null), ['[]']);
+    assert.deepEqual(only('[not json'), ['[]']);
+    // Rows with no choices still drop out, as MangaSourceInfo.options drops them in the app.
+    assert.deepEqual(CALLS.search({ search: { paged: true, optionList: [
+        { type: 'multi-select', label: 'Empty', options: [] },
+        { type: 'select', label: 'Sort', options: ['new-Newest'] },
+    ] } }, 'kw').args[1], ['new']);
+});
+
 test('check opens categories with the options they start on, and search categories as a search', { skip }, async () => {
     await withPages(async base => {
         const code = comicSource({ chapters: 'null', episode: null, pages: `{ images: ["${base}/page.png"] }` }).replace(/\}$/, `
