@@ -5876,9 +5876,7 @@ struct VideoDetailView: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(shownTitle(currentVideo().name)).font(.title3.weight(.bold)).fixedSize(horizontal: false, vertical: true)
-                    if !watchFacts.isEmpty {
-                        Text(watchFacts).font(.footnote).foregroundStyle(.secondary).lineLimit(2).contentTransition(.opacity)
-                    }
+                    watchFactsRow
                     if !ratingValues.isEmpty { RatingBadgeRow(values: ratingValues, size: 14).transition(.opacity) }
                     mediaBadgeRow()
                 }
@@ -5916,11 +5914,45 @@ struct VideoDetailView: View {
     }
     #endif
 
-    /// TMDB's facts (2026 · Drama · ★ 7.0) once they are in, else the source's remarks and year; then the source.
-    private var watchFacts: String {
+    /// TMDB's facts (2026 · Drama · ★ 7.0) once they are in, else the source's remarks and year.
+    private var watchFactsLead: String {
         let video = currentVideo()
         let lead = tmdb.details == nil ? [video.displayRemarks, video.year ?? "", ratingFacts] : [ratingFacts]
-        return (lead + [SourceLabel(client.site.name).text]).filter { !$0.isEmpty }.joined(separator: " · ")
+        return lead.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Facts under the title, with the source name tappable to browse that source's catalog (#9111).
+    @ViewBuilder private var watchFactsRow: some View {
+        let lead = watchFactsLead
+        let sourceName = SourceLabel(client.site.name).text
+        let canOpen = client.site.canBrowse(jarURL: client.jarURL) && !sourceName.isEmpty
+        if !lead.isEmpty || !sourceName.isEmpty {
+            HStack(spacing: 4) {
+                if !lead.isEmpty {
+                    Text(lead).lineLimit(1)
+                }
+                if !lead.isEmpty && !sourceName.isEmpty {
+                    Text("·")
+                }
+                if canOpen {
+                    RouteLink { SiteView(site: client.site, origin: client.origin, jarURL: client.jarURL) } label: {
+                        HStack(spacing: 2) {
+                            Text(sourceName).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        }
+                        .foregroundStyle(.secondary)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("detail.source")
+                } else if !sourceName.isEmpty {
+                    Text(sourceName).lineLimit(1)
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .contentTransition(.opacity)
+        }
     }
 
     /// Three lines of the synopsis, as the Bilibili page's description: a tap shows the rest.
