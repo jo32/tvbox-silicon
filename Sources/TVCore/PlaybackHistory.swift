@@ -34,9 +34,13 @@ public struct PlaybackHistoryContext: Codable, Hashable, Sendable {
         return [place, sourceKey, videoID, videoName].joined(separator: "\u{1F}")
     }
 
+    /// The video's name as shown, following the season line being watched (#9058, `SeasonTitles.title(_:following:)`).
+    /// Identity (`id`, `titleKey`, sync) keeps the saved name.
+    public var displayVideoName: String { SeasonTitles.title(videoName, following: episodeFlag) }
+
     /// The title the player shows: the video and its episode, except when the two
     /// are the same and would read twice ("第1集 · 第1集", #2363).
-    public var displayName: String { Self.displayName(video: videoName, episode: episodeName) }
+    public var displayName: String { Self.displayName(video: displayVideoName, episode: episodeName) }
 
     /// The player header's visible name, distinct from the stored catalog/history identity. If the catalog title
     /// is exactly the line's first video's name and the current video is unnumbered, lead with the current video

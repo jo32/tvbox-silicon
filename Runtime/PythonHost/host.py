@@ -158,7 +158,12 @@ def with_system_proxy(url, proxies):
 # (Sources/TVCore/CloudflareRelay.swift), and the spider gets the page as if requests had fetched it. Apple TV has no
 # web view: there the check page reaches the spider as before.
 clearance_relay = None
-_relayed_hosts = set()
+# Hosts fetched through the app, and when each stops being relayed without being asked again: a site can
+# drop its check (or the network change under it), and relaying for good would keep every later request on
+# the slower app path — and, once the relay itself answers with the check, return that page without ever
+# trying direct again. Half an hour on, the next request tries direct first and re-enters only on a check.
+_relayed_hosts = {}
+_RELAYED_FOR = 1800
 _relay_client = requests.Session()
 _relay_client.trust_env = False  # loopback: never through a proxy
 
@@ -288,10 +293,15 @@ def send(session, prepared, **options):
     elif options.get('timeout') is None:
         options['timeout'] = 20
     hostname = (parts.hostname or '').lower()
-    if clearance_relay and hostname in _relayed_hosts:
+    relay_tried = False
+    if clearance_relay and _relayed_hosts.get(hostname, 0) > time.monotonic():
+        relay_tried = True
         response = relayed(session, prepared, options, scope)
-        if response is not None:
+        if response is not None and not is_challenge(response):
             return checked(host, parts.path, response, 'PY_HTTP_RELAY')
+        # The app couldn't fetch it, or answered with the check itself: forget the host and try direct
+        # below, rather than relaying (and failing) on every later request for the process's life.
+        _relayed_hosts.pop(hostname, None)
     try:
         response = scope.run(_send, session, prepared, **options) if scope else _send(session, prepared, **options)
     except requests.RequestException as error:
@@ -299,10 +309,13 @@ def send(session, prepared, **options):
         record_failure(RemoteFailure(host, 0, f'Network request failed: {detail}'))
         log('PY_HTTP_FAILED', host, type(error).__name__ if comic_home() else error)
         raise
-    if clearance_relay and is_challenge(response):
+    if clearance_relay and not relay_tried and is_challenge(response):
         answer = relayed(session, prepared, options, scope)
         if answer is not None and not is_challenge(answer):
-            _relayed_hosts.add(hostname)
+            now = time.monotonic()
+            for stale in [name for name, until in _relayed_hosts.items() if until <= now]:
+                del _relayed_hosts[stale]
+            _relayed_hosts[hostname] = now + _RELAYED_FOR
             return checked(host, parts.path, answer, 'PY_HTTP_RELAY')
     return checked(host, parts.path, response, 'PY_HTTP')
 

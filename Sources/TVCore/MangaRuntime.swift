@@ -240,12 +240,12 @@ public actor MangaRuntime {
         let flight = flightKey(key, key)
         if pythonHomeFlights.task(for: flight) != nil { return try await answer(key, flight, in: pythonHomeFlights) }
         let id = UUID()
-        let task = Task { try await self.pythonHomeAfresh(key, installed: installed, flight: flight, id: id) }
+        let task = Task { try await self.pythonHomeAfresh(key, installed: installed, flight: flight, id: id, forExplore: forExplore) }
         pythonHomeFlights.register(id, task, for: flight)
         return try await answer(key, flight, in: pythonHomeFlights)
     }
 
-    private func pythonHomeAfresh(_ key: String, installed: MangaInstalledSource, flight: MangaFlightKey, id: UUID) async throws -> ComicPythonSource.Home {
+    private func pythonHomeAfresh(_ key: String, installed: MangaInstalledSource, flight: MangaFlightKey, id: UUID, forExplore: Bool) async throws -> ComicPythonSource.Home {
         do {
             let value = try await pythonRequest(key, params: [:])
             let home = ComicPythonSource.home(value, key: key, name: installed.name)
@@ -261,10 +261,16 @@ public actor MangaRuntime {
         } catch {
             // A refresh that fails keeps the home already known, rather than taking the
             // source's categories away with it; the next refresh is a TTL later, not per screen.
-            if let kept = pythonHomes[key], kept.revision == revision(of: key), !kept.metadataOnly {
+            // A metadata-only home (its comics carried a session proxy port, so only the
+            // categories and filters were kept) counts here too: info and category calls are
+            // answered from it exactly as from a fresh one. Explore asked for the comics
+            // themselves, which were never kept, so it still gets the failure rather than an
+            // empty grid — but the kept home is renewed either way, so the next info call
+            // serves the known categories instead of asking the failing spider again.
+            if let kept = pythonHomes[key], kept.revision == revision(of: key) {
                 guard mayPublish(key, flight), pythonHomeFlights.isCurrent(flight, id) else { throw CancellationError() }
-                pythonHomes[key] = (Date(), kept.revision, false, kept.home)
-                return kept.home
+                pythonHomes[key] = (Date(), kept.revision, kept.metadataOnly, kept.home)
+                if !kept.metadataOnly || !forExplore { return kept.home }
             }
             throw error
         }

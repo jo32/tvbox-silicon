@@ -13,6 +13,9 @@ struct CacheSettingsView: View {
     @State private var preparedBytes: Int64 = 0
     @State private var preparedPending = PluginCache.preparedPending
     @State private var confirmsPrepared = false
+    @State private var profileBytes: Int64 = 0
+    @State private var profilesPending = PluginCache.profilesPending
+    @State private var confirmsProfiles = false
     #if !os(tvOS)
     @State private var confirmsComics = false
     @State private var confirmsBooks = false
@@ -50,6 +53,7 @@ struct CacheSettingsView: View {
             pluginBytes = await Task.detached { await PluginCache.bytes() }.value
             preparedBytes = await Task.detached { PluginCache.preparedBytes() }.value
             pluginKeptBytes = await Task.detached { await PluginCache.keptBytes() }.value
+            profileBytes = await Task.detached { PluginCache.profileBytes() }.value
             #if !os(tvOS)
             books = await Task.detached { NovelBooks.savedText() }.value
             #endif
@@ -58,6 +62,7 @@ struct CacheSettingsView: View {
         .cacheClearConfirmation(isPresented: $confirmsClear, perform: clearCache)
         .pluginCacheConfirmation(isPresented: $confirmsPlugins, perform: clearPlugins)
         .preparedPluginsConfirmation(isPresented: $confirmsPrepared, perform: clearPrepared)
+        .pluginProfilesConfirmation(isPresented: $confirmsProfiles, perform: clearProfiles)
         #endif
     }
 
@@ -118,6 +123,11 @@ struct CacheSettingsView: View {
         }
     }
 
+    private func clearProfiles() {
+        PluginCache.clearProfiles()
+        withAnimation(ContinuousMotion.settle) { profilesPending = PluginCache.profilesPending }
+    }
+
     /// Downloaded plugin packages, and on the Mac the folders stopped plugin sessions left (#4721, #4890): counted as
     /// Plugins on the storage card, but no page showed or freed them. Prepared plugins have a button of their own: they
     /// take minutes to make again. What `PluginCache` never clears: plugin profiles (their sign-ins) and music scripts.
@@ -146,6 +156,20 @@ struct CacheSettingsView: View {
                 SettingsRow(symbol: "lock", tint: .purple,
                             title: L10n.text("Plugin sign-ins & data — kept: %@",
                                              ByteCountFormatter.string(fromByteCount: pluginKeptBytes, countStyle: .file)))
+            }
+            if profilesPending {
+                SettingsRow(symbol: "clock.fill", tint: .gray, title: L10n.text("Sign-ins clear when the app next opens"))
+                SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Keep Sign-Ins")) {
+                    PluginCache.keepProfiles()
+                    withAnimation(ContinuousMotion.settle) { profilesPending = PluginCache.profilesPending }
+                }
+                .accessibilityIdentifier("cache.keepProfiles")
+            } else if profileBytes > 0 {
+                SettingsActionRow(symbol: "trash", title: L10n.text("Clear plugin sign-ins & data"), destructive: true) { confirmsProfiles = true }
+                    .disabled(clearingPlugins).accessibilityIdentifier("cache.clearProfiles")
+                    #if !os(tvOS)
+                    .pluginProfilesConfirmation(isPresented: $confirmsProfiles, perform: clearProfiles)
+                    #endif
             }
         }
     }
@@ -241,6 +265,17 @@ private extension View {
             Button(L10n.text("Cancel"), role: .cancel) {}
         } message: {
             Text(L10n.text("Each source prepares its plugin again when you next open it, which can take a few minutes. Plugins in use are cleared when the app next opens. Sign-ins are kept."))
+        }
+    }
+
+    /// Asks before clearing the plugin profiles, saying plainly that sign-ins are lost; placed like the others.
+    func pluginProfilesConfirmation(isPresented: Binding<Bool>, perform: @escaping () -> Void) -> some View {
+        confirmationDialog(L10n.text("Clear plugin sign-ins & data?"), isPresented: isPresented, titleVisibility: .visible) {
+            Button(L10n.text("Clear plugin sign-ins & data"), role: .destructive, action: perform)
+                .accessibilityIdentifier("cache.confirmClearProfiles")
+            Button(L10n.text("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L10n.text("Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone."))
         }
     }
 }
@@ -369,6 +404,8 @@ struct StorageCleanupView: View {
     private var selectedBytes: Int64 { selection.reduce(Int64(0)) { $0 + (sizes[$1] ?? 0) } }
     /// What the unchecked rows still hold, so the result can say what was kept.
     private var keptBytes: Int64 { sizes.filter { !selection.contains($0.key) }.values.reduce(Int64(0), +) }
+    /// Space held by downloaded videos, managed individually in Offline Cache (#9113).
+    private var downloadsBytes: Int64 { DownloadLibrary.shared.usage.downloads }
 
     private var showingResult: Binding<Bool> {
         Binding(get: { result != nil }, set: { if !$0 { result = nil } })
@@ -403,6 +440,19 @@ struct StorageCleanupView: View {
                     }
                 }
             }
+            #if !os(tvOS)
+            Section {
+                SettingsLinkRow(symbol: "arrow.down.circle", tint: .blue, title: L10n.text("Offline Cache"),
+                                subtitle: Self.format(downloadsBytes)) {
+                    DownloadsView()
+                }
+                .accessibilityIdentifier("cleanup.downloads")
+            } header: {
+                Text(L10n.text("Downloaded Videos"))
+            } footer: {
+                Text(L10n.text("Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them."))
+            }
+            #endif
             Section {
                 SettingsActionRow(symbol: selection.count == StorageCleanupItem.available.count ? "circle" : "checkmark.circle",
                                   title: L10n.text(selection.count == StorageCleanupItem.available.count ? "Deselect All" : "Select All")) {
@@ -440,6 +490,7 @@ struct StorageCleanupView: View {
 
     @MainActor private func reload() async {
         sizes = await Self.measure()
+        await DownloadLibrary.shared.measure()
     }
 
     /// Runs only the checked items' own clear actions, then measures again: the freed number is the difference,

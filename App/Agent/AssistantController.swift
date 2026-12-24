@@ -24,6 +24,8 @@ import UIKit
     var draft = ""
     /// Settings › Assistant opened from the panel.
     var showsSettings = false
+    /// Export Conversation opened from the panel.
+    var showsExport = false
 
     private(set) var conversation: AgentConversation?
     /// Why there is no conversation: nothing set up yet, or the connection's client couldn't be made.
@@ -180,6 +182,9 @@ import UIKit
         #endif
         return conversation != nil
     }
+
+    /// Someone has said something, so there is a conversation to export.
+    var canExport: Bool { messages.contains { $0.role != .tool && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
 
     // MARK: What the viewer does
 
