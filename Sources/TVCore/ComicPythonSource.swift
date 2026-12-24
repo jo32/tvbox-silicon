@@ -185,7 +185,7 @@ enum ComicPythonSource {
         return (String(id[..<split]), String(id[id.index(after: split)...]))
     }
 
-    /// The tags in a `type_name`: spiders join several with 、 or commas (SM涩漫18 does), and each
+    /// The tags in a `type_name`: spiders join several with 、 or commas, and each
     /// tag is its own capsule whose tap searches that tag, so the joined string must not stay one
     /// value. Trimmed, empties and repeats dropped, order kept, capped so a runaway field cannot
     /// flood the detail page; a single tag comes back as itself.
@@ -295,12 +295,12 @@ enum ComicPythonSource {
 
     /// Page headers by image address, never by host: two chapters on one host can need
     /// different Referers, and one chapter's must not ride on another's pages. An answer
-    /// with no header clears what an earlier answer kept for the same image. Bounded and
-    /// short-lived, like the page lists themselves (30 minutes).
+    /// with no header clears what an earlier answer kept for the same image. Bounded, not
+    /// timed: a chapter can stay open for an hour, and its page list is not asked for again.
     final class PageHeaders: @unchecked Sendable {
         static let shared = PageHeaders()
         private let lock = NSLock()
-        private var kept: [String: (date: Date, headers: [String: String])] = [:]
+        private var kept: [String: [String: String]] = [:]
         private var order: [String] = []
 
         func keep(_ headers: [String: String], for images: [String]) {
@@ -308,25 +308,17 @@ enum ComicPythonSource {
                 for image in images {
                     if kept.removeValue(forKey: image) != nil { order.removeAll { $0 == image } }
                     guard !headers.isEmpty else { continue }
-                    kept[image] = (Date(), headers)
+                    kept[image] = headers
                     order.append(image)
                 }
-                while order.count > 1024 {
+                while order.count > 8192 {
                     kept.removeValue(forKey: order.removeFirst())
                 }
             }
         }
 
         func headers(for image: String) -> [String: String] {
-            lock.withLock {
-                guard let entry = kept[image] else { return [:] }
-                guard Date().timeIntervalSince(entry.date) < 30 * 60 else {
-                    kept.removeValue(forKey: image)
-                    order.removeAll { $0 == image }
-                    return [:]
-                }
-                return entry.headers
-            }
+            lock.withLock { kept[image] ?? [:] }
         }
     }
 }

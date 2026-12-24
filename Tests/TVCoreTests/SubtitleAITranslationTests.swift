@@ -187,6 +187,7 @@ private final class OmittingModel: AgentModelClient, @unchecked Sendable {
         #expect(model.requests.count == 2)
         #expect(model.requests[1].messages.count == 1)
         #expect(model.requests[1].messages.first?.text.hasPrefix("1: Line number 40") == true)
+        try? await Task.sleep(for: .milliseconds(50))
         model.holds = false
         model.release()
         await settle(translator, model, requests: 2)

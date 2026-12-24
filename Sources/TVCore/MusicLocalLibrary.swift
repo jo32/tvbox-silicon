@@ -58,9 +58,9 @@ public final class MusicLocalLibrary: @unchecked Sendable {
     /// reads a file long after it was indexed.
     private var opened: [String: (url: URL, scoped: Bool)] = [:]
     private var scanning: Task<Void, Never>?
-    /// The folders the running scan covers; nil while it covers every folder. A request that arrives during a scan
+    /// The folders the running scan covers. A request that arrives during a scan
     /// and names folders outside this set is not covered by it and runs after it, instead of being dropped.
-    private var scanningIDs: Set<String>?
+    private var scanningIDs: Set<String> = []
     private var lastScan: Date?
 
     init(database: Database?) { self.database = database }
@@ -210,7 +210,7 @@ public final class MusicLocalLibrary: @unchecked Sendable {
             enum Decision { case run(Task<Void, Never>), wait(Task<Void, Never>, covered: Bool), throttled }
             let decision: Decision = lock.withLock {
                 if let running = scanning {
-                    let covered = scanningIDs.map { runningIDs in ids.map { Set($0).isSubset(of: runningIDs) } ?? false } ?? true
+                    let covered = Set(targets.map(\.id)).isSubset(of: scanningIDs)
                     return .wait(running, covered: covered)
                 }
                 if minimumInterval > 0, let last = lastScan, Date().timeIntervalSince(last) < minimumInterval { return .throttled }
@@ -229,9 +229,11 @@ public final class MusicLocalLibrary: @unchecked Sendable {
                     state.finished = true
                     progress?(state)
                     if changed { notify() }
+                    // Here, not in the caller: whoever waits for this task must find it gone.
+                    lock.withLock { scanning = nil; scanningIDs = []; lastScan = Date() }
                 }
                 scanning = task
-                scanningIDs = ids.map(Set.init)
+                scanningIDs = Set(targets.map(\.id))
                 return .run(task)
             }
             switch decision {
@@ -242,7 +244,6 @@ public final class MusicLocalLibrary: @unchecked Sendable {
                 if covered { return }
             case .run(let task):
                 await task.value
-                lock.withLock { scanning = nil; scanningIDs = nil; lastScan = Date() }
                 return
             }
         }

@@ -169,7 +169,8 @@ public enum NovelLocalBook {
         if data.starts(with: [0xFE, 0xFF]), String(data: data.dropFirst(2), encoding: .utf16BigEndian) == nil {
             throw Failure.unreadableEncoding
         }
-        return SubtitleFile.text(data)
+        guard let text = SubtitleFile.text(data, encoding: .automatic) else { throw Failure.unreadableEncoding }
+        return text
     }
 
     /// An EPUB member's text. The XML declaration or a meta charset names the encoding when a Chinese
@@ -177,6 +178,8 @@ public enum NovelLocalBook {
     /// same reading as a TXT book. Reading everything as UTF-8 turned those chapters into replacement
     /// characters.
     static func decodeEpubText(_ bytes: Data) -> String {
+        // Bytes that read as UTF-8 are UTF-8, whatever a careless tool declared.
+        if let utf8 = String(data: bytes, encoding: .utf8) { return utf8 }
         if let declared = declaredEncoding(bytes), let text = String(data: bytes, encoding: declared) {
             return text
         }

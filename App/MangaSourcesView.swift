@@ -141,16 +141,16 @@ struct MangaSourcesView: View {
                     Text(L10n.text("No results")).foregroundStyle(.secondary)
                 }
                 if !shown.isEmpty || selecting {
-                    Button(L10n.text(selecting ? "Done" : "Select")) {
+                    SettingsActionRow(symbol: "checklist", tint: .purple, title: L10n.text(selecting ? "Done" : "Select")) {
                         selecting.toggle()
                         selected.removeAll()
                         selectionGeneration = store.generation
                     }
                     .disabled(working)
                     if selecting {
-                        Button(L10n.text("Select All")) { selected = Set(shown) }
+                        SettingsActionRow(symbol: "checkmark.circle", tint: .green, title: L10n.text("Select All")) { selected = Set(shown) }
                             .disabled(working)
-                        Button(L10n.text("Delete selected (%lld)", shown.filter { selected.contains($0) }.count), role: .destructive) {
+                        SettingsActionRow(symbol: "trash", title: L10n.text("Delete selected (%lld)", shown.filter { selected.contains($0) }.count), destructive: true) {
                             confirmingRemoval = true
                         }
                         .disabled(!shown.contains { selected.contains($0) } || working)
@@ -571,24 +571,18 @@ struct MangaRepositoryView: View {
                         .accessibilityIdentifier("manga.repository.installAll")
                     }
                     if !missing.isEmpty || selecting {
-                        Button(L10n.text(selecting ? "Done" : "Select")) {
+                        SettingsActionRow(symbol: "checklist", tint: .purple, title: L10n.text(selecting ? "Done" : "Select")) {
                             selecting.toggle(); selected.removeAll()
                             selectionGeneration = store.generation
                         }
                         .disabled(!busy.isEmpty)
                         if selecting {
-                            Button(L10n.text("Select All")) { selected = Set(missing.map(\.id)) }
+                            SettingsActionRow(symbol: "checkmark.circle", tint: .green, title: L10n.text("Select All")) { selected = Set(missing.map(\.id)) }
                                 .disabled(!busy.isEmpty)
-                            Button {
+                            SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install") + " (\(missing.filter { selected.contains($0.id) }.count))") {
                                 guard selectionGeneration == store.generation else { return }
                                 installAll(missing.filter { selected.contains($0.id) })
                                 selecting = false; selected.removeAll()
-                            } label: {
-                                HStack {
-                                    Text(L10n.text("Install"))
-                                    Spacer()
-                                    Text(L10n.text("%lld selected", missing.filter { selected.contains($0.id) }.count))
-                                }
                             }
                             .disabled(!busy.isEmpty || !missing.contains { selected.contains($0.id) })
                         }
@@ -605,7 +599,7 @@ struct MangaRepositoryView: View {
                             } else {
                                 row(entry).disabled(true)
                             }
-                        } else { row(entry).disabled(!busy.isEmpty) }
+                        } else { row(entry) }
                     }
                     if entries.contains(where: { ["jar", "apk"].contains($0.address.pathExtension.lowercased()) }) {
                         Section {

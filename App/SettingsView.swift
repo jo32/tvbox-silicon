@@ -141,6 +141,21 @@ struct SettingsLinkRow<Destination: View>: View {
     }
 }
 
+#if !os(tvOS)
+private struct HeroTintSettingRow: View {
+    @StoredSetting(HeroTintPreference.key) private var usesPosterTint = HeroTintPreference.standard
+    var body: some View {
+        Toggle(isOn: $usesPosterTint) {
+            FormLabel(symbol: "swatchpalette.fill", tint: .purple, title: L10n.text("Cover-Tinted Backgrounds"),
+                      subtitle: L10n.text("Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme."))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("settings.heroTint")
+        .settingsAnchor(.heroTint)
+    }
+}
+#endif
+
 /// A row that does something in place, such as clearing the cache: the whole row is the button, led by its icon like
 /// every other row.
 struct SettingsActionRow: View {
@@ -3525,21 +3540,6 @@ struct PlaybackSettingsView: View {
         }
     }
 }
-
-#if !os(tvOS)
-private struct HeroTintSettingRow: View {
-    @StoredSetting(HeroTintPreference.key) private var usesPosterTint = HeroTintPreference.standard
-    var body: some View {
-        Toggle(isOn: $usesPosterTint) {
-            FormLabel(symbol: "swatchpalette.fill", tint: .purple, title: L10n.text("Cover-Tinted Backgrounds"),
-                      subtitle: L10n.text("Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme."))
-        }
-        .settingsSwitch()
-        .accessibilityIdentifier("settings.heroTint")
-        .settingsAnchor(.heroTint)
-    }
-}
-#endif
 
 // Settings › Appearance & Tab Bar: the app's look and its tabs, on one page — the icon, the colour
 // theme, light and dark, the launch page, and the tab bar's order and labels. The rows are the main

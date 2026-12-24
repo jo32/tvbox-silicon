@@ -4922,3 +4922,9 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "封面沉浸色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "让精选封面为发现和现在观看页面染色。关闭后使用应用的颜色主题。";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "设置更新时间";
+"Air Time" = "更新时间";
+"Cancel Switching" = "取消换源";
+"That source didn't answer in time. Try another one." = "该片源响应超时，请换一个试试。";

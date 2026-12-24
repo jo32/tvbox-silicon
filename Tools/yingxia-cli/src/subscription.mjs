@@ -181,7 +181,7 @@ export function sniffRuntime(data) {
 // check of a few of them shouldn't pull every one whole, all at once — and the fetch stays out of the
 // shared download cache, so the host that later runs a chosen source still gets it entire.
 export const SNIFF_BYTES = 256 * 1024;
-export async function sniffSites(sites, origin, { concurrency = 4 } = {}) {
+export async function sniffSites(sites, origin, { concurrency = 16 } = {}) {
     const queue = sites.filter(site => {
         if (!isSiteEntry(site) || typeOf(site) !== 3 || site.detectedRuntime) return false;
         const runtime = runtimeOf(site);
@@ -194,7 +194,7 @@ export async function sniffSites(sites, origin, { concurrency = 4 } = {}) {
             let url; try { url = toURL(scriptURL(site, origin), origin); } catch { continue; }
             if (!/^(https?|file):$/.test(url.protocol) || !/^(https?:|\.|\/)/.test(String(site.api).trim())) continue;
             try {
-                const found = sniffRuntime((await fetchBytes(url, { timeout: 60000, limit: SNIFF_BYTES })).data);
+                const found = sniffRuntime((await fetchBytes(url, { timeout: 20000, limit: SNIFF_BYTES })).data);
                 if (found) site.detectedRuntime = found;
             } catch { }
         }
@@ -206,7 +206,9 @@ export async function sniffSites(sites, origin, { concurrency = 4 } = {}) {
 // whose every possibility is unwanted before anything is fetched for it.
 export function possibleKinds(site) {
     const kind = kindOf(site), runtime = runtimeOf(site);
-    return typeOf(site) === 3 && (runtime === 'jar' || runtime === 'javascript') ? [kind, 'python', 'comic'] : [kind];
+    const kinds = [kind, runtime];
+    if (typeOf(site) === 3 && (runtime === 'jar' || runtime === 'javascript')) kinds.push('python', 'comic', 'javascript');
+    return [...new Set(kinds)];
 }
 
 

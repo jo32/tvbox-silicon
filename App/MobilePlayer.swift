@@ -684,7 +684,7 @@ struct MobilePlayerView: View {
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
         showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsEpisodes || showsChannels || showsGuide
-            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil || showsPanel || showsSync || showsSources
+            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil || showsPanel || showsSources
     }
 
     private func keyboardAction(_ action: PlaybackKeyboard.Action) {
@@ -2930,7 +2930,7 @@ private struct AirPlayButton: UIViewRepresentable {
     func updateUIView(_ view: AirPlayMarkView, context: Context) {}
 }
 
-final class AirPlayMarkView: UIView, AVRoutePickerViewDelegate {
+final class AirPlayMarkView: UIView, @preconcurrency AVRoutePickerViewDelegate {
     private let picker = AVRoutePickerView()
     // Its name before iOS 18; as "airplay.video" the button was blank on iOS 17.
     private let mark = UIImageView(image: UIImage(systemName: "airplayvideo",

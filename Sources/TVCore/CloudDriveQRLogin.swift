@@ -108,9 +108,7 @@ public struct CloudDriveQRLogin: Sendable {
             let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
             if domain == drive.domain || domain.hasSuffix("." + drive.domain) { fields[cookie.name] = cookie.value }
         }
-        // Quark without `__puus` is half a sign-in: plugins play nothing with it (#9094), so it is
-        // refused here rather than saved over a complete cookie. UC keeps the old test.
-        guard fields["__pus"]?.isEmpty == false, drive == .uc || fields["__puus"]?.isEmpty == false else {
+        guard fields["__pus"]?.isEmpty == false else {
             throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
         }
         return Credentials(cookie: fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), serviceTicket: serviceTicket)
@@ -203,8 +201,12 @@ public struct CloudDriveQRLogin: Sendable {
         for cookie in cookies where cookie.domain.hasSuffix("baidu.com") {
             if ["BDUSS", "STOKEN", "PTOKEN"].contains(cookie.name), !cookie.value.isEmpty { fields[cookie.name] = cookie.value }
         }
-        guard fields["BDUSS"] != nil, fields["STOKEN"] != nil else {
+        guard fields["BDUSS"] != nil else {
             throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
+        }
+        // The approval is spent: a sign-in without STOKEN is still worth keeping, and the log says why it falls short.
+        if fields["STOKEN"] == nil {
+            Diagnostics.shared.record(.warning, "cloud.signin", "baidu code sign-in without STOKEN, has \(fields.keys.sorted().joined(separator: ","))")
         }
         return Credentials(cookie: fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), serviceTicket: nil)
     }

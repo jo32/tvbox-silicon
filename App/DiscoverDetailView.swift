@@ -189,7 +189,14 @@ struct DiscoverDetailView: View {
         #if os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in retryFailedLoads() }
         #else
-        .onChange(of: scenePhase) { _, phase in if phase == .active { retryFailedLoads() } }
+        .onChange(of: scenePhase) { _, phase in
+            // In the background its source search only drained the battery (#9088); it goes on when the viewer is back.
+            if phase == .background { stopSources() }
+            if phase == .active {
+                retryFailedLoads()
+                if sources != nil { startSources() }
+            }
+        }
         #endif
         .task(id: item.key) {
             guard doubanItem == nil else { return }

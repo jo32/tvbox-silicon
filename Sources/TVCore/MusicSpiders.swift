@@ -128,8 +128,7 @@ enum MusicSpiderItems {
         let line = text.components(separatedBy: " · ").first ?? text
         return line.components(separatedBy: artistSeparators)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && duration($0) == nil && !notArtists.contains($0.lowercased())
-                && !$0.allSatisfy { $0.isNumber || $0 == "." } }
+            .filter { !$0.isEmpty && duration($0) == nil && !notArtists.contains($0.lowercased()) }
     }
 
     /// A length as remarks write it ("3:45", "1:02:03"), in seconds; nil for anything else.
@@ -149,15 +148,21 @@ enum MusicSpiderItems {
         let parts = name.components(separatedBy: " - ").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         guard parts.count >= 2, let last = parts.last, duration(last) == nil,
-              MusicMatching.tags(in: "x - " + last).isEmpty else { return (name, credited) }
-        let known = Set(credited.map(MusicMatching.normalize))
-        if known.contains(MusicMatching.normalize(parts[0])) {
-            return (parts.dropFirst().joined(separator: " - "), credited)
-        }
+              isDJ(last) || MusicMatching.tags(in: "x - " + last).isEmpty else { return (name, credited) }
         let named = artists(last)
+        guard credited.isEmpty else {
+            // The artist is known: only a half that names them is cut ("Song - Remastered 2011" keeps its words).
+            let known = Set(credited.map(MusicMatching.normalize))
+            if known.contains(MusicMatching.normalize(parts[0])) { return (parts.dropFirst().joined(separator: " - "), credited) }
+            if named.contains(where: { known.contains(MusicMatching.normalize($0)) }) { return (parts.dropLast().joined(separator: " - "), credited) }
+            return (name, credited)
+        }
         guard !named.isEmpty else { return (name, credited) }
-        return (parts.dropLast().joined(separator: " - "), credited.isEmpty ? named : credited)
+        return (parts.dropLast().joined(separator: " - "), named)
     }
+
+    /// "DJ阿卓" is an artist, though "DJ版" is a version.
+    private static func isDJ(_ text: String) -> Bool { text.lowercased().hasPrefix("dj") && text.count > 2 && !text.hasSuffix("版") }
 
     static func track(_ video: Video, spider: MusicSpider) -> MusicTrack {
         let actors = video.credits?.filter { $0.role == .actor }.map(\.name) ?? []

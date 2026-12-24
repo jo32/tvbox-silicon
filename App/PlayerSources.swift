@@ -165,7 +165,7 @@ struct PlayerSourcesSheet: View {
             guard let context = channel.historyContext else { return }
             sources.start(store, name: context.videoName, year: context.year, playing: context.sourceKey)
         }
-        .onDisappear { sources.stop(); store.cancelSourceSwitch() }
+        .onDisappear { sources.stop() }
         // The other source plays: the sheet has done its job.
         .onChange(of: store.playing) { _, _ in if picked { dismiss() } }
     }

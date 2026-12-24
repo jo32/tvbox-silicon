@@ -159,6 +159,7 @@ extension DiscoverFollowing {
 
     @MainActor static func unfollow(_ id: Int, in store: Store) {
         withAnimation(.snappy(duration: 0.25)) { store.followedShows.unfollow(id) }
+        FollowingReferenceTimes.shared.set(nil, for: id, in: store)
         DiscoverToast.shared.show(following: false)
     }
 
@@ -660,6 +661,7 @@ struct DiscoverBrushStroke: Shape {
 
 /// A followed series as Discover draws its titles: the cover, the name, and when its next episodes air.
 struct DiscoverFollowingTile: View {
+    @Environment(Store.self) private var store
     let show: FollowedShow
     let caption: String
     var highlight = false
@@ -690,8 +692,6 @@ struct DiscoverFollowingTile: View {
                     .font(.system(size: DiscoverLayout.secondary, design: .rounded)).monospacedDigit()
                     .foregroundStyle(highlight ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary.opacity(0.56)))
             }.frame(maxWidth: .infinity, alignment: .leading).frame(height: DiscoverLayout.captionHeight)
-            FollowingReferenceTime(showID: show.id)
-                .font(.system(size: DiscoverLayout.secondary, design: .rounded)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
         #endif
@@ -699,7 +699,7 @@ struct DiscoverFollowingTile: View {
 
     /// When the next episodes air, then the series' scores (`LibraryRatings`), as the calendar's cards have them.
     private var scores: some View {
-        LibraryScoresLine(item: show.ratedItem, facts: [caption], factsColor: highlight ? Brand.accent : .primary.opacity(0.56), keepsFacts: true)
+        LibraryScoresLine(item: show.ratedItem, facts: [caption, FollowingReferenceTimes.shared.time(show.id, in: store)].compactMap { $0 }, factsColor: highlight ? Brand.accent : .primary.opacity(0.56), keepsFacts: true)
     }
 
     @ViewBuilder private var badge: some View {
@@ -828,7 +828,7 @@ struct DiscoverFollowingLink<Label: View>: View {
                 editOrigin = store.importOrigin
                 editingTime = true
             } label: {
-                SwiftUI.Label(L10n.text("Time"), systemImage: "clock")
+                SwiftUI.Label(L10n.text("Set Air Time"), menuIcon: "clock")
             }
             #endif
             Button(role: .destructive) { DiscoverFollowing.unfollow(show.id, in: store) } label: {
@@ -848,68 +848,57 @@ struct DiscoverFollowingLink<Label: View>: View {
     }
 }
 
+/// The viewer's own air times for the shows they follow (#7160), drawn beside each show's next episode. A note of this
+/// device and profile: it isn't synced, and alerts don't use it.
+@MainActor @Observable final class FollowingReferenceTimes {
+    static let shared = FollowingReferenceTimes()
+    /// Bumped by a change, so the tiles showing a time read it again.
+    private var revision = 0
+    func time(_ id: Int, in store: Store) -> String? {
+        _ = revision
+        return AirSchedule.referenceTime(showID: id, defaults: store.playbackDefaults)
+    }
+    func set(_ time: String?, for id: Int, in store: Store) {
+        if AirSchedule.setReferenceTime(time, showID: id, defaults: store.playbackDefaults) { revision += 1 }
+    }
+}
+
 #if !os(tvOS)
-/// A viewer's own reference clock, never part of the official caption or the agenda.
-private struct FollowingReferenceTime: View {
-    @Environment(Store.self) private var store
-    let showID: Int
-
-    var body: some View {
-        FollowingReferenceTimeValue(showID: showID, defaults: store.playbackDefaults)
-            .id(store.profile.id)
-    }
-}
-
-private struct FollowingReferenceTimeValue: View {
-    @AppStorage private var value: String
-
-    init(showID: Int, defaults: UserDefaults) {
-        _value = AppStorage(wrappedValue: "", AirSchedule.referenceTimeKey(showID: showID), store: defaults)
-    }
-
-    var body: some View {
-        if let time = AirSchedule.normalizedReferenceTime(value) {
-            Text(L10n.text("Custom") + " · " + time).monospacedDigit().lineLimit(1)
-                .accessibilityLabel(L10n.text("Custom") + " " + L10n.text("Time"))
-                .accessibilityValue(time)
-        }
-    }
-}
-
 private struct FollowingReferenceTimeEditor: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     let show: FollowedShow
     let origin: SubscriptionImportCheck.Origin
     let initial: String?
-    @State private var time: String
+    @State private var time: Date
 
     init(show: FollowedShow, origin: SubscriptionImportCheck.Origin, initial: String?) {
         self.show = show; self.origin = origin; self.initial = initial
-        _time = State(initialValue: initial ?? "")
+        let parts = (initial ?? "20:00").split(separator: ":").compactMap { Int($0) }
+        _time = State(initialValue: Calendar.current.date(bySettingHour: parts.first ?? 20, minute: parts.last ?? 0, second: 0, of: .now) ?? .now)
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text(ContentText.display(show.name))
-                    TextField(L10n.text("Time"), text: $time, prompt: Text(verbatim: "HH:mm"))
-                        .autocorrectionDisabled()
+                    DatePicker(L10n.text("Air Time"), selection: $time, displayedComponents: .hourAndMinute)
                         .accessibilityIdentifier("following.referenceTime")
                     if initial != nil {
                         Button(L10n.text("Remove"), role: .destructive) { save(nil) }
                     }
                 } header: {
-                    Text(L10n.text("Custom"))
+                    Text(ContentText.display(show.name))
                 }
             }
-            .navigationTitle(L10n.text("Time"))
+            .navigationTitle(L10n.text("Set Air Time"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.text("Save")) { save(time) }
-                        .disabled(AirSchedule.normalizedReferenceTime(time) == nil)
+                    Button(L10n.text("Save")) {
+                        let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
+                        save(String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0))
+                    }
                 }
             }
         }
@@ -918,8 +907,10 @@ private struct FollowingReferenceTimeEditor: View {
 
     private func save(_ value: String?) {
         // The form may outlive a profile switch or an unfollow; never write into another library.
-        guard store.importOrigin == origin, store.followedShows.contains(show.id) else { dismiss(); return }
-        if AirSchedule.setReferenceTime(value, showID: show.id, defaults: store.playbackDefaults) { dismiss() }
+        if store.importOrigin == origin, store.followedShows.contains(show.id) {
+            FollowingReferenceTimes.shared.set(value, for: show.id, in: store)
+        }
+        dismiss()
     }
 }
 #endif
@@ -1226,6 +1217,7 @@ struct DiscoverFollowingView: View {
 /// A followed series in the Following Calendar: cover, name, year and genres, the network at the corner, then the season
 /// and the day's episodes over a bar of aired episodes, and when the day is.
 struct DiscoverFollowingCard: View {
+    @Environment(Store.self) private var store
     let entry: AirSchedule.Upcoming
     /// The agenda day the card is listed under; nil in "No upcoming episodes".
     let date: String?
@@ -1251,8 +1243,6 @@ struct DiscoverFollowingCard: View {
                 if !subtitle.isEmpty {
                     Text(subtitle).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
                 }
-                FollowingReferenceTime(showID: entry.show.id)
-                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
                 Spacer(minLength: 6)
                 if let schedule {
                     Text(episodeLine(schedule)).font(.system(size: 12.5, weight: .semibold)).monospacedDigit().lineLimit(1)
@@ -1278,7 +1268,7 @@ struct DiscoverFollowingCard: View {
     /// "2026 · 剧情, 古装"
     private var subtitle: String {
         let genres = (entry.schedule?.genres ?? []).prefix(3).joined(separator: ", ")
-        return [entry.show.year.map(String.init), genres.isEmpty ? nil : genres].compactMap { $0 }.joined(separator: " · ")
+        return [entry.show.year.map(String.init), genres.isEmpty ? nil : genres, FollowingReferenceTimes.shared.time(entry.show.id, in: store)].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// "第 1 季 · 第 8-9 集", or how many aired once nothing is coming: "第 1 季 · 第 9/30 集".

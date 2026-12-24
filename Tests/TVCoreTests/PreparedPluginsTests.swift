@@ -37,11 +37,15 @@ import Testing
     // Single files (archives, bundles) count as well as folders: everything but the profiles.
     let profiles = kept.map { home.appendingPathComponent($0).deletingLastPathComponent() }.reduce(0) { $0 + PluginCache.allocatedBytes(in: $1) }
     #expect(before == PluginCache.allocatedBytes(in: home) - profiles)
+    // A file a source wrote beside its script, which may be its sign-in.
+    let beside = "EmbeddedPython/Scripts/token.json"
+    try Data("{}".utf8).write(to: home.appendingPathComponent(beside))
+    #expect(run.bytes() == before)
     run.use(new)
     run.clear()
     for path in versioned(old) + python(old) + [node] { #expect(!exists(path), "\(path)") }
     #expect(!exists("EmbeddedPlugins/\(source)-\(old)"))
-    for path in versioned(new) + python(new) + [secondary] + kept { #expect(exists(path), "\(path)") }
+    for path in versioned(new) + python(new) + [secondary, beside] + kept { #expect(exists(path), "\(path)") }
     #expect(run.isPending)
     #expect(run.bytes() > 0 && run.bytes() < before)
 
@@ -49,7 +53,7 @@ import Testing
     let next = PreparedPlugins(homes: [home], defaults: defaults)
     next.use(new)
     for path in versioned(new) + python(new) + [secondary] { #expect(!exists(path), "\(path)") }
-    for path in kept { #expect(exists(path), "\(path)") }
+    for path in kept + [beside] { #expect(exists(path), "\(path)") }
     #expect(!next.isPending)
     let jar = home.appendingPathComponent(versioned(new)[0])
     try Data([1]).write(to: jar)

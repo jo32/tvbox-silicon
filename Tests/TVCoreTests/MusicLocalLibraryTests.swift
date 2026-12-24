@@ -129,7 +129,7 @@ import Testing
 
     /// A folder added while a scan is running is indexed by a run of its own after it, not dropped: asking during
     /// a scan used to wait for it and return, so the new folder's songs never appeared until a manual Rescan.
-    @Test func folderAddedDuringAScanIsIndexedAfterIt() async throws {
+    @Test(arguments: [true, false]) func folderAddedDuringAScanIsIndexedAfterIt(named: Bool) async throws {
         let (library, folder, scratch) = try Self.library()
         defer { try? FileManager.default.removeItem(at: scratch) }
         // Enough copies that the first scan is still running when the second folder is added and asked for.
@@ -140,7 +140,8 @@ import Testing
             try FileManager.default.copyItem(at: folder, to: copy)
         }
         let first = try library.add(big)
-        let running = Task { await library.scan([first.id]) }
+        let running = Task { await library.scan(named ? [first.id] : nil) }
+        while !library.isScanning { await Task.yield() }
         let added = try library.add(folder)
         await library.scan([added.id])
         await running.value

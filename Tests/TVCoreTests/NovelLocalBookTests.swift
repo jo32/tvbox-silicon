@@ -64,6 +64,8 @@ import Testing
             + (try #require(simplified.data(using: gb18030)))
         #expect(NovelLocalBook.decodeEpubText(gbk).hasSuffix(simplified))
         #expect(try NovelLocalBook.decodeTxt(try #require(simplified.data(using: gb18030))) == simplified)
+        let mislabelled = "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>" + simplified
+        #expect(NovelLocalBook.decodeEpubText(Data(mislabelled.utf8)) == mislabelled)
     }
 
     // MARK: TXT chapters

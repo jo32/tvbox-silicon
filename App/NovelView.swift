@@ -860,10 +860,10 @@ struct NovelSearchView: View {
             flush(&pending, keyword: keyword, generation: mine)
             lastFlush = now
         }
-        // Only the current search flushes what it collected. A search cancelled by Stop, new words or a scope
+        // Only the current search flushes what it collected. A search replaced by new words or a scope
         // change used to flush its pending answers here anyway, merging the old words' books into the new
         // search's grid and overwriting `store.lastSearch` with the old keyword.
-        if !pending.isEmpty, !Task.isCancelled, key == searchKey { flush(&pending, keyword: keyword, generation: mine) }
+        if !pending.isEmpty, key == searchKey { flush(&pending, keyword: keyword, generation: mine) }
         if !Task.isCancelled, key == searchKey { searchedKey = key }
     }
 

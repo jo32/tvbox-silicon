@@ -66,6 +66,11 @@ actor QuarkFiles {
                          modified: updated.map { Date(timeIntervalSince1970: $0 / 1000) })
     }
 
+    /// One small signed request, for the cookies its answer sets.
+    func refreshCookies() async throws {
+        _ = try await call("/file/sort?\(query)&pdir_fid=0&_page=1&_size=1")
+    }
+
     /// Every answer refreshes `__puus`, and a plugin's own refresh only replaces one that is
     /// already there (#9094): a saved cookie saved without it stays broken for plugins however
     /// often the app itself plays. So the first refreshed value is written back to heal such a

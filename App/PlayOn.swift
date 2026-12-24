@@ -343,7 +343,7 @@ extension Font {
     static let airPlayGlyph = playerGlyph
 }
 
-@MainActor final class AirPlayPicker: NSObject, AVRoutePickerViewDelegate {
+@MainActor final class AirPlayPicker: NSObject, @preconcurrency AVRoutePickerViewDelegate {
     fileprivate let view: AVRoutePickerView = {
         let view = AVRoutePickerView()
         view.prioritizesVideoDevices = true

@@ -122,7 +122,7 @@ test('sniffing fetches only a head, a few at a time, and a runtime filter can dr
     assert.ok(sites.every(site => site.detectedRuntime === 'python'));
     // What --runtime python keeps before sniffing: jar/JavaScript-looking type 3s may be Python
     // inside; an api source never can, so nothing is fetched for it.
-    assert.deepEqual(possibleKinds({ type: 3, api: 'https://x/spider' }), ['jar', 'python', 'comic']);
+    assert.deepEqual(possibleKinds({ type: 3, api: 'https://x/spider' }), ['jar', 'python', 'comic', 'javascript']);
     assert.deepEqual(possibleKinds({ type: 1, api: 'https://x/api' }), ['api']);
     assert.deepEqual(possibleKinds({ type: 3, api: 'https://x/a.py' }), ['python']);
 });

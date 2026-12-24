@@ -601,6 +601,12 @@ private struct SourcesProvider: MusicStreamAlternatives {
     // A playlist episode whose title itself holds a dash still names its artist.
     let episode = MusicSpiderItems.split("Love - Story - Taylor Swift", credited: [])
     #expect(episode.title == "Love - Story" && episode.artists == ["Taylor Swift"])
+    let remaster = MusicSpiderItems.split("Song - Remastered 2011", credited: ["X"])
+    #expect(remaster.title == "Song - Remastered 2011" && remaster.artists == ["X"])
+    let dj = MusicSpiderItems.split("歌名 - DJ阿卓", credited: [])
+    #expect(dj.title == "歌名" && dj.artists == ["DJ阿卓"])
+    #expect(MusicSpiderItems.split("歌名 - DJ版", credited: []).title == "歌名 - DJ版")
+    #expect(MusicSpiderItems.artists("911") == ["911"])
     #expect(MusicSpiderItems.artists("FLAC") == [] && MusicSpiderItems.duration("1:02:03") == 3723)
 }
 

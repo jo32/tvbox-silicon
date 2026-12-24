@@ -405,6 +405,7 @@ struct StorageCleanupView: View {
                     }
                 }
             }
+            #if !os(tvOS)
             Section {
                 SettingsLinkRow(symbol: "arrow.down.circle", tint: .blue, title: L10n.text("Offline Cache"),
                                 subtitle: Self.format(downloadsBytes)) {
@@ -416,6 +417,7 @@ struct StorageCleanupView: View {
             } footer: {
                 Text(L10n.text("Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them."))
             }
+            #endif
             Section {
                 SettingsActionRow(symbol: selection.count == StorageCleanupItem.available.count ? "circle" : "checkmark.circle",
                                   title: L10n.text(selection.count == StorageCleanupItem.available.count ? "Deselect All" : "Select All")) {

@@ -60,9 +60,9 @@ export default async function check(argv) {
     if (options.output) refuseSubscriptionOverwrite(options.output, sub);
     const sites = selectSites(sub.config, { only: options.only ?? [], keys });
     // Sniffing fetches each candidate's head, so a --runtime filter drops the sites that couldn't
-    // turn out to be a wanted runtime first; the rest are sniffed no wider than the check itself.
+    // turn out to be a wanted runtime first; the rest are looked at.
     const candidates = runtimes.length ? sites.filter(site => possibleKinds(site).some(kind => runtimes.includes(kind))) : sites;
-    await sniffSites(candidates, sub.origin, { concurrency: workers });
+    await sniffSites(candidates, sub.origin);
     const chosen = runtimes.length ? selectSites({ sites: candidates }, { runtimes }) : sites;
     if (!chosen.length) throw new Error('no source matches');
     if (!options.json && !options.summary) {

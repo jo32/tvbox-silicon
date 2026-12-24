@@ -4924,3 +4924,9 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "カバーに合わせた背景色";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "特集カバーに合わせて「見つける」と「今すぐ観る」の背景色を変えます。オフにするとアプリのカラーテーマを使用します。";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "放送時刻を設定";
+"Air Time" = "放送時刻";
+"Cancel Switching" = "ソースの切り替えをキャンセル";
+"That source didn't answer in time. Try another one." = "ソースが時間内に応答しませんでした。別のソースをお試しください。";

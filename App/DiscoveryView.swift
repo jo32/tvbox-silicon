@@ -156,6 +156,14 @@ struct GlobalSearchView: View {
     /// Whether this page is the one on screen, so returning to the app resumes a search it
     /// suspended on the way out only while the viewer is still looking at it (#9088).
     @State private var pageVisible = false
+    /// A video covers this page. On iPhone and iPad one in Picture in Picture doesn't: the viewer is on this page again.
+    private var coveredByPlayer: Bool {
+        #if os(iOS)
+        store.fullScreenPlayerPresented
+        #else
+        store.playing != nil
+        #endif
+    }
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
     /// `SearchSourcesEditor`: which sources searches ask (#1552).
@@ -485,14 +493,14 @@ struct GlobalSearchView: View {
             // video playing over it keeps it suspended until playback ends.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { model.suspend() }
-                else if phase == .active, pageVisible, store.playing == nil,
+                else if phase == .active, pageVisible, !coveredByPlayer,
                         let config = store.subscription {
                     model.resumeSuspended(config: config)
                 }
             }
             #if os(iOS)
-            .onChange(of: store.playing) { _, playing in
-                if playing != nil { model.suspend() }
+            .onChange(of: store.fullScreenPlayerPresented) { _, covered in
+                if covered { model.suspend() }
                 else if pageVisible, scenePhase == .active, let config = store.subscription {
                     model.resumeSuspended(config: config)
                 }

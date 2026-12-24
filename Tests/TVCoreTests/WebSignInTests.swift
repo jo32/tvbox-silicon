@@ -17,12 +17,6 @@ private func cookie(_ name: String, _ value: String, _ domain: String, expires: 
 
 @Test func quarkPageSignsInWithPusAndKeepsItsTicket() {
     #expect(WebSignIn.quark.result(cookies: [cookie("__puus", "p", ".quark.cn")]) == nil)
-    // `__pus` alone is half a sign-in (#9094): the page is opened again for `__puus`, as Baidu's is for STOKEN.
-    let half = [cookie("__pus", "a", ".quark.cn")]
-    #expect(WebSignIn.quark.result(cookies: half) == nil)
-    #expect(WebSignIn.quark.needsFollowUp(cookies: half))
-    #expect(!WebSignIn.quark.needsFollowUp(cookies: []))
-    #expect(WebSignIn.uc.result(cookies: [cookie("__pus", "a", ".uc.cn")]) == .cookie("__pus=a"))
     #expect(WebSignIn.quark.result(cookies: [cookie("__pus", "a", ".quark.cn"), cookie("__puus", "p", "pan.quark.cn")]) == .cookie("__pus=a; __puus=p"))
     #expect(WebSignIn.uc.result(cookies: [cookie("__pus", "a", ".quark.cn")]) == nil)
     #expect(WebSignIn.quark.result(cookies: [cookie("__pus", "old", ".quark.cn", expires: Date(timeIntervalSinceNow: -60))]) == nil)

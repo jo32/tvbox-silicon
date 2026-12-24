@@ -4924,3 +4924,9 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "표지 색상의 배경";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "추천 표지의 색상으로 둘러보기와 지금 보기의 배경을 물들입니다. 끄면 앱의 색상 테마를 사용합니다.";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "방영 시간 설정";
+"Air Time" = "방영 시간";
+"Cancel Switching" = "소스 전환 취소";
+"That source didn't answer in time. Try another one." = "소스가 제시간에 응답하지 않았습니다. 다른 소스를 시도해 보세요.";

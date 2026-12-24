@@ -4924,3 +4924,9 @@
 /* #6604: Home hero tint */
 "Cover-Tinted Backgrounds" = "Cover-Tinted Backgrounds";
 "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme.";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "Set Air Time";
+"Air Time" = "Air Time";
+"Cancel Switching" = "Cancel Switching";
+"That source didn't answer in time. Try another one." = "That source didn't answer in time. Try another one.";

@@ -3027,6 +3027,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         switchingSource = candidate.id; sourceSwitchError = nil
         let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
         let current = context.episode(in: catalog.video.episodes), playingEpisodes = catalog.video.episodes
+        // Whether the copy playing failed: only then does a favorite move to the new one. A viewer comparing sources keeps it.
+        let wasDead = PlaybackSession.current?.error != nil || position == nil
         sourceSwitchTask = Task { [weak self] in
             guard let self else { return }
             defer { if self.switchingSource == candidate.id { self.switchingSource = nil; self.sourceSwitchTask = nil } }
@@ -3056,7 +3058,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 self.playing = next
                 // The new source plays: a favorite of the old copy now points at this one, in its
                 // place in the list (#4775), instead of staying on the source that failed.
-                if let moved = next.historyContext?.favoriteItem() {
+                if wasDead, let moved = next.historyContext?.favoriteItem() {
                     self.favorites.replace(context.favoriteItem(), with: moved)
                 }
             } catch {

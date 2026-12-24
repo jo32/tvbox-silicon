@@ -386,6 +386,7 @@ public enum NovelChapterMatch {
                 pending = digit
             } else if let place = places[character] {
                 if place == 10000 {
+                    guard total < 100_000 else { return nil }
                     total = (total + (pending ?? 0)) * place
                 } else {
                     total += (pending ?? 1) * place

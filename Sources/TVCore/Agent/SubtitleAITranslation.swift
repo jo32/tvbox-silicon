@@ -386,6 +386,8 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
     /// arriving after they had played. The second batch covers the lines after the first, in a conversation of
     /// its own; only the prompt-cache thread is given up for it, not the lines.
     static let modelBatches = 2
+    /// Falls to one when a request beside another fails: some providers take one at a time.
+    private var batchLimit = LiveSubtitleTranslator.modelBatches
     private var lastTime: Int64?
     private var lastLook = Date.distantPast
     /// How often the clock's ticks look for lines to translate.
@@ -433,7 +435,7 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
             Diagnostics.shared.record(.info, "subtitles", "ai translate dropped batch at=\(time / 1_000_000)s")
             cancel(id)
         }
-        guard tasks.count < (isOnDevice ? 1 : Self.modelBatches), state != .sameLanguage,
+        guard tasks.count < (isOnDevice ? 1 : batchLimit), state != .sameLanguage,
               Date() >= pausedUntil ?? .distantPast,
               Date().timeIntervalSince(lastLook) >= lookInterval else { return }
         lastLook = Date()
@@ -509,7 +511,7 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
             return
         }
         // Another stretch of playback (a seek): a new conversation, whose only cached part is the instructions.
-        if let threadEnd, first >= threadEnd - 2_000_000, first <= threadEnd + SubtitleAITranslation.threadGap {} else { thread = [] }
+        if let threadEnd, first >= threadEnd - 2_000_000, first <= threadEnd + SubtitleAITranslation.threadGap {} else { thread = []; threadEnd = nil }
         if thread.count >= SubtitleAITranslation.threadBatches * 2 { thread = Array(thread.suffix(SubtitleAITranslation.keptBatches * 2)) }
         let messages = thread + [AgentMessage(role: .user, text: SubtitleAITranslation.prompt(batch))]
         tasks[generation] = Task { [weak self] in await self?.run(batch, messages: messages, generation: generation) }
@@ -551,10 +553,17 @@ public final class SubtitleTranslationMemory: @unchecked Sendable {
             guard isLive(generation), !(error is CancellationError), !Task.isCancelled else { return }
             let failure = error as? AgentFailure ?? AgentFailures.failure(error)
             if failure.kind == .cancelled { return }
-            failures += 1
             // Signing in, a plan's limit or a missing model won't fix itself in a minute; a network or server failure may.
             let lasting: Set<AgentFailure.Kind> = [.notSignedIn, .unauthorized, .usageLimit, .unsupported]
-            pausedUntil = lasting.contains(failure.kind) || failures >= 3 ? .distantFuture : Date().addingTimeInterval(20)
+            if !lasting.contains(failure.kind), tasks.count > 1 {
+                // The other batch goes on, and from here on they go one at a time: not a failure to show or to count.
+                batchLimit = 1
+                Diagnostics.shared.record(.warning, "subtitles", "ai translate one batch at a time after kind=\(failure.kind.rawValue)")
+                return finish(generation)
+            }
+            failures += 1
+            let until = lasting.contains(failure.kind) || failures >= 3 ? Date.distantFuture : Date().addingTimeInterval(20)
+            pausedUntil = max(pausedUntil ?? .distantPast, until)
             Diagnostics.shared.record(.warning, "subtitles", "ai translate failed kind=\(failure.kind.rawValue) code=\(failure.code ?? "-") failures=\(failures)")
             state = .failed(failure.message)
         }

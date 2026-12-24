@@ -13,6 +13,8 @@ struct PlaybackHistoryView: View {
     @State private var selectionFrames: [String: CGRect] = [:]
     @State private var swipe: HistorySwipeSelection?
     @State private var ignoredSwipe = false
+    /// When a swipe last selected, so the tap a short one ends in doesn't undo it.
+    @State private var lastSwipe = Date.distantPast
     @GestureState private var swiping = false
     private static let selectionSpace = "historySelection"
     #endif
@@ -141,6 +143,7 @@ struct PlaybackHistoryView: View {
                 if var current = swipe {
                     current.visit(value.location, frames: selectionFrames, eligible: Set(entries.map(\.id)), selected: &selected)
                     swipe = current
+                    lastSwipe = Date()
                 }
             }
     }
@@ -300,6 +303,9 @@ struct PlaybackHistoryView: View {
 
     /// Selects or deselects while managing; otherwise the card resumes the title itself.
     private func tap(_ entry: PlaybackHistoryEntry) {
+        #if os(iOS)
+        if Date().timeIntervalSince(lastSwipe) < 0.3 { return }
+        #endif
         if selected.contains(entry.id) { selected.remove(entry.id) } else { selected.insert(entry.id) }
     }
 }

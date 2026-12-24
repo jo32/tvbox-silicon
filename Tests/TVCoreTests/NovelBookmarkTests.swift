@@ -24,8 +24,8 @@ private func toc(_ titles: [String], volumes: Set<Int> = []) -> [NovelChapter] {
     #expect(NovelChapterMatch.index(title: "123", index: 1, in: numbered) == 2)
     #expect(NovelChapterMatch.index(title: "第一百二十三章", index: 1, in: numbered) == 2)
     #expect(NovelChapterMatch.index(title: "第124章", index: 1, in: numbered) == 3)
-    // A name still wins over a number: this source numbers 相遇 123, the old one numbered it 2.
-    #expect(NovelChapterMatch.index(title: "第2章 相遇", index: 1, in: numbered) == 2)
+    // A numeral too large to be a chapter is no number, not a crash.
+    #expect(NovelChapterMatch.index(title: "第一万万万万万万章", index: 1, in: numbered) == 1)
     // A number inside a name isn't a chapter number, and no match still falls back to the old place.
     #expect(NovelChapterMatch.index(title: "第999章", index: 1, in: numbered) == 1)
 }

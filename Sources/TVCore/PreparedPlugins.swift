@@ -138,7 +138,9 @@ final class PreparedPlugins: @unchecked Sendable {
             // A Python source's script and its session folder are named by the script's digest, and an update leaves
             // the version before it behind the same way. Its profile, beside them, always stays.
             let python = home.appendingPathComponent("EmbeddedPython", isDirectory: true)
-            entries += (Self.children(python.appendingPathComponent("Scripts")) + Self.children(python.appendingPathComponent("Sessions")))
+            // Only what the host itself named: a file a source wrote beside its script may be its sign-in.
+            entries += (Self.children(python.appendingPathComponent("Scripts")).filter { $0.lastPathComponent.wholeMatch(of: /[0-9a-f]{64}\.py/) != nil }
+                + Self.children(python.appendingPathComponent("Sessions")).filter { Self.isSession($0.lastPathComponent) })
                 .map { Entry(url: $0, inUse: isUsed($0.lastPathComponent)) }
             return entries
         }
