@@ -47,7 +47,9 @@ public struct FavoriteVideo: Codable, Hashable, Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(headers), let json = String(data: data, encoding: .utf8) else { return poster.absoluteString }
-        return poster.absoluteString + "@Headers=" + json
+        // The suffix parser recognizes @Header markers throughout its input, including inside JSON strings.
+        // Escape literal @ as JSON so a header value cannot look like another suffix.
+        return poster.absoluteString + "@Headers=" + json.replacingOccurrences(of: "@", with: "\\u0040")
     }
 }
 
