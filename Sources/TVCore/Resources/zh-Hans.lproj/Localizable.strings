@@ -4942,3 +4942,5 @@
 "Conversation" = "对话内容";
 "The conversation can show what you watch and search for. Check it before you share it." = "对话里可能有你看过和搜索过的内容，分享前请先看一遍。";
 "All (%lld)" = "全部 (%lld)";
+"Export Cached" = "导出已缓存";
+"No cached chapters to export." = "没有可导出的已缓存章节。";
