@@ -483,7 +483,6 @@ struct MusicNowPlayingScreen: View {
         }
         .menuOrder(.fixed)
         .accessibilityLabel(L10n.text("More"))
-        .environment(\.openRoute, .underNowPlaying(store))
     }
 
     /// The current playback status and sleep timer take up the same row without exposing format metadata.
@@ -921,7 +920,7 @@ extension View {
     @ViewBuilder func musicNowPlaying(isPresented: Binding<Bool>, zoom: Namespace.ID, store: Store) -> some View {
         if #available(iOS 26, *), MusicNowPlayingScreen.phoneCoversScreen {
             fullScreenCover(isPresented: isPresented) {
-                MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                MusicNowPlayingStack()
                     .environment(\.nowPlayingCoversScreen, true)
                     .navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom))
             }
@@ -932,7 +931,7 @@ extension View {
                 get: { isPresented.wrappedValue && turntable },
                 set: { if turntable && MusicSkinAccess.shared.openingSkin == .turntable { isPresented.wrappedValue = $0 } }
             )) {
-                MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                MusicNowPlayingStack()
                     .environment(\.nowPlayingCoversScreen, true)
                     .environment(store)
                     .growsFromMusicBar(in: zoom)
@@ -941,11 +940,11 @@ extension View {
                 get: { isPresented.wrappedValue && !turntable },
                 set: { if !turntable && MusicSkinAccess.shared.openingSkin != .turntable { isPresented.wrappedValue = $0 } }
             )) {
-                MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize().growsFromMusicBar(in: zoom)
+                MusicNowPlayingStack().nowPlayingSheetSize().growsFromMusicBar(in: zoom)
             }
             .environment(\.nowPlayingZoom, zoom)
         } else {
-            sheet(isPresented: isPresented) { MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize() }
+            sheet(isPresented: isPresented) { MusicNowPlayingStack().nowPlayingSheetSize() }
         }
     }
 
@@ -966,6 +965,26 @@ extension View {
     /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).
     @ViewBuilder fileprivate func nowPlayingSheetSize() -> some View {
         if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
+    }
+}
+
+/// Now Playing in a stack of its own (#7915), as the import sheet has one (#7152): Go to Artist and Go to Album —
+/// the menu's, the title's, the cover's and the artist line's — push onto it, so Back returns to the player instead
+/// of closing it and landing on the section underneath. The player keeps no navigation bar; a pushed page shows
+/// its own. The mini player stays out of the pushed pages (`hidesMusicStrip`): its tap would only ask for the
+/// player that is already up, and the player is one Back away. Underneath, the strip the player zooms from is
+/// untouched.
+private struct MusicNowPlayingStack: View {
+    @State private var stack = RoutePath()
+    var body: some View {
+        @Bindable var stack = self.stack
+        NavigationStack(path: $stack.path) {
+            MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                .toolbar(.hidden, for: .navigationBar)
+                .routeDestinations()
+        }
+        .environment(\.openRoute, stack.opener)
+        .environment(\.hidesMusicStrip, true)
     }
 }
 
