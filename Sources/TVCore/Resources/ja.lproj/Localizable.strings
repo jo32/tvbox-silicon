@@ -4918,3 +4918,5 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "「再生終了後に詳細ページへ戻る」をオンにすると、最終話や映画の再生が終わったときにプレーヤーを閉じ、開いたページに戻ります（Apple TV と同じ）。プレーヤーで「次のエピソードを自動再生」をオンにしておく必要があります。オフのときはプレーヤーはそのまま止まります。";
 "Source Type" = "ソースの種類";
 "CatPaw" = "CatPaw";
+"Downloaded Videos" = "ダウンロード済み動画";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "誤って削除しないよう、ダウンロード済みの動画は一括クリーンアップの対象外です。「オフラインキャッシュ」から個別に管理できます。";
