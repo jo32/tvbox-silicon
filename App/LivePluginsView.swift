@@ -349,6 +349,7 @@ struct LivePluginSourcePage: View {
 /// One installed plugin: what it is, updating it and removing it.
 struct LivePluginPage: View {
     let plugin: LivePlugins.Installed
+    @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var update: LivePlugins.Entry?
     @State private var busy = false
@@ -370,9 +371,25 @@ struct LivePluginPage: View {
         [plugin.summary, L10n.text("Version %@", plugin.version), plugin.source?.host()].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    /// A shortcut to the exact installed platform already visible in Live TV (#7162).
+    /// The plugin row remains its settings page, and hidden or ambiguous room schemes cannot be opened here.
+    private var browsePlatform: LivePlatform? {
+        guard store.livePlugins.contains(where: { $0.pluginId == plugin.pluginId }),
+              let platform = store.livePluginPlatforms.first(where: { $0.plugin == plugin.pluginId }),
+              LivePlatform.all.filter({ $0.scheme == platform.scheme }).count == 1,
+              store.liveSources.contains(where: { $0.platform?.id == platform.id }) else { return nil }
+        return platform
+    }
+
     @ViewBuilder private var content: some View {
         #if os(tvOS)
         TVSettingsSubpage(symbol: "puzzlepiece.extension", title: plugin.name, subtitle: details) {
+            if let platform = browsePlatform {
+                TVSettingsSection {
+                    TVSettingsLink(title: L10n.text("Browse")) { LivePlatformView(platform: platform) }
+                        .accessibilityIdentifier("livePlugin.browse")
+                }
+            }
             if account { LivePluginAccountSection(plugin: plugin) }
             TVSettingsSection(footer: failure) {
                 if let update {
@@ -396,6 +413,14 @@ struct LivePluginPage: View {
                     } label: {
                         FormLabel(symbol: "link", tint: .blue, title: L10n.text("Source"))
                     }
+                }
+            }
+            if let platform = browsePlatform {
+                Section {
+                    FormLink(symbol: "dot.radiowaves.up.forward", tint: .red, title: L10n.text("Browse")) {
+                        LivePlatformView(platform: platform)
+                    }
+                    .accessibilityIdentifier("livePlugin.browse")
                 }
             }
             if account { LivePluginAccountSection(plugin: plugin) }
