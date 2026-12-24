@@ -135,8 +135,12 @@ private final class PlayerButton: UIButton {
     private var classic = false
     private(set) var size: CGSize
     var tapped: () -> Void = {}
+    /// A single system tap for actions that don't already provide their own feedback.
+    private let feedbackOnActivation: Bool
+    private lazy var feedback = UIImpactFeedbackGenerator(style: .light)
 
-    init(_ look: Look, grouped: Bool = false, id: String? = nil) {
+    init(_ look: Look, grouped: Bool = false, id: String? = nil, feedbackOnActivation: Bool = true) {
+        self.feedbackOnActivation = feedbackOnActivation
         self.look = look
         self.grouped = grouped
         surface = grouped ? nil : PlayerSurfaceView()
@@ -158,9 +162,19 @@ private final class PlayerButton: UIButton {
         accessibilityIdentifier = id
         isAccessibilityElement = true
         accessibilityTraits = .button
-        addAction(UIAction { [weak self] _ in self?.tapped() }, for: .primaryActionTriggered)
+        addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.activationFeedback()
+            self.tapped()
+        }, for: .primaryActionTriggered)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Leave native menus to UIKit; cancelled touches and state/layout updates do not activate a button.
+    func activationFeedback() {
+        guard feedbackOnActivation, isEnabled, window != nil, !showsMenuAsPrimaryAction else { return }
+        feedback.impactOccurred()
+    }
 
     func set(classic: Bool, backed: Bool = false) {
         surface?.set(classic: classic, backed: backed)
@@ -425,8 +439,9 @@ final class PlayerControlsController: UIViewController {
     private let fullScreen = PlayerButton(.round(36), id: "player.fullScreen")
     private let liveBadge = UILabel()
     private let seekBar: SeekBarView
-    private let lock = PlayerButton(.bar(reach: 12), id: "player.lock")
-    private let saveFrame = PlayerButton(.bar(reach: 0), id: "player.saveFrameButton")
+    // MobilePlayer already gives feedback when the lock changes, and the frame saver reports success/failure.
+    private let lock = PlayerButton(.bar(reach: 12), id: "player.lock", feedbackOnActivation: false)
+    private let saveFrame = PlayerButton(.bar(reach: 0), id: "player.saveFrameButton", feedbackOnActivation: false)
     private var hosts: [String: UIHostingController<AnyView>] = [:]
     private var reported: (CGFloat, CGFloat) = (0, 0)
     /// The list buttons' words are dropped for want of room (`fitWords`), and the row's width with them.
@@ -533,7 +548,10 @@ final class PlayerControlsController: UIViewController {
         hold.minimumPressDuration = 0.45
         danmaku.addGestureRecognizer(hold)
         danmaku.accessibilityCustomActions = [UIAccessibilityCustomAction(name: L10n.text("Danmaku Settings…")) { [weak self] _ in
-            self?.actions.danmakuPanel(); self?.actions.keep(); return true
+            guard let self else { return true }
+            self.danmaku.activationFeedback()
+            self.actions.danmakuPanel(); self.actions.keep()
+            return true
         }]
         fill.accessibilityLabel = L10n.text("Picture Size")
         aspect.set(symbol: "aspectratio"); aspect.accessibilityLabel = L10n.text("Picture Aspect Ratio")
@@ -574,7 +592,9 @@ final class PlayerControlsController: UIViewController {
     }
 
     @objc private func danmakuHeld(_ hold: UILongPressGestureRecognizer) {
-        if hold.state == .began { actions.danmakuPanel(); actions.keep() }
+        guard hold.state == .began else { return }
+        danmaku.activationFeedback()
+        actions.danmakuPanel(); actions.keep()
     }
 
     // MARK: State
