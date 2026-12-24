@@ -41,7 +41,7 @@ struct FeedView: View {
         }
     }
     @State private var removing: FeedSubscription?
-    /// Feeds about to be removed together (all of them, or one OPML folder's), awaiting confirmation.
+    /// Feeds about to be removed together (all of them, one OPML folder's, or one filter's), awaiting confirmation.
     @State private var removingMany: FeedRemoval?
 
     private struct FeedRemoval: Identifiable {
@@ -416,8 +416,9 @@ struct FeedView: View {
         #endif
     }
 
-    /// Removing several feeds at once, confirmed the same way as one: every feed, or one OPML
-    /// folder's — the way back out of an OPML import that brought in thousands (#8364).
+    /// Removing several feeds at once, confirmed the same way as one: every feed, one OPML
+    /// folder's, or one filter's — the way back out of an OPML import that brought in thousands
+    /// (#8364), and out of the dead feeds such an import leaves behind (#8876).
     @ViewBuilder private func removeManyItem(_ feeds: [FeedSubscription], title: String) -> some View {
         #if os(tvOS)
         Menu {
@@ -456,8 +457,21 @@ struct FeedView: View {
         }
     }
 
+    /// The Couldn't refresh and Off filters with more than one feed under them, for removing a
+    /// filter's feeds together: an OPML import of hundreds leaves its dead feeds under Couldn't
+    /// refresh, and picking them out one by one is the complaint in #8876. A filter holding
+    /// every feed is Remove All under another name, and one feed is the list below.
+    private var removableFilters: [(filter: FeedFilter, feeds: [FeedSubscription])] {
+        [FeedFilter.failed, .off].compactMap { filter in
+            let feeds = store.feeds.filter(filter.shows)
+            return feeds.count > 1 && feeds.count < store.feeds.count ? (filter, feeds) : nil
+        }
+    }
+
     /// The picked feed's actions; on All Feeds, Mark All as Read, the All / Couldn't refresh /
-    /// Off filter, and a Remove Feed submenu naming every feed. Removing used to need picking the
+    /// Off filter, and a Remove Feed submenu naming the feeds the filter keeps, with removing
+    /// all of them, one folder's, or one filter's together at its top. Removing used to need
+    /// picking the
     /// feed first and then finding Remove here, which read as "can't delete" from All Feeds (#7608).
     private var moreMenu: some View {
         Menu {
@@ -482,9 +496,14 @@ struct FeedView: View {
                         ForEach(removableFolders, id: \.folder) { group in
                             removeManyItem(group.feeds, title: L10n.text("Remove “%@” Feeds (%d)", group.folder, group.feeds.count))
                         }
+                        ForEach(removableFilters, id: \.filter) { group in
+                            removeManyItem(group.feeds, title: L10n.text("Remove “%@” Feeds (%d)", group.filter.title, group.feeds.count))
+                        }
                         Divider()
                     }
-                    ForEach(store.feeds) { feed in
+                    // Under a filter, the feeds it keeps, as the picker lists them: with hundreds
+                    // imported, naming every feed here buried the ones the filter had picked out.
+                    ForEach(store.feeds.filter(activeFilter.shows)) { feed in
                         removeFeedItem(feed, title: feed.title)
                     }
                 } label: {
