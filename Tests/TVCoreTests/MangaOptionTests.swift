@@ -42,3 +42,18 @@ import Testing
     // The values `load` receives line up with the visible rows, position for position.
     #expect(info.visibleCategoryOptions(for: "A").map(\.defaultOptionValue) == ["new", "x"])
 }
+
+/// Many sources name their categories after themselves: beside the source's own name that read as two sources (#9071).
+@Test func mangaCategoryTitleThatIsTheSourcesNameIsNotRepeated() throws {
+    func title(_ value: Any?) throws -> String? {
+        var item: [String: Any] = ["key": "demo", "name": "Demo Comics", "translation": ["tags": "Tags"]]
+        if let value { item["category"] = ["title": value, "parts": [[String: Any]]()] }
+        return try MangaSourceInfo(item).ownCategoryTitle
+    }
+    #expect(try title("Demo Comics") == nil)
+    #expect(try title("demo comics ") == nil)
+    #expect(try title("demo") == nil)
+    #expect(try title("") == nil)
+    #expect(try title(nil) == nil)
+    #expect(try title("tags") == "Tags")
+}
