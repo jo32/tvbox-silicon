@@ -2475,6 +2475,7 @@ struct NovelReaderView: View {
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
+                    Spacer(minLength: 0)
                 }
             }
             #endif
@@ -2489,6 +2490,8 @@ struct NovelReaderView: View {
                 }
             }
             .font(.caption)
+            // iOS 26 draws a switch a little wider than the room it asks for, and the panel's scroll view cut its end off (#9422).
+            .padding(.trailing, 4)
             #endif
             // #3175: taps in the outer zones turn a page; off, a tap only shows the chrome, so a
             // tap near the top or bottom never jumps a page by mistake. Apple TV has no tap zones: the remote turns pages.
