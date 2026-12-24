@@ -15,6 +15,14 @@ extension Store {
         withAnimation(.smooth) { sourceFolders.move(site, origin: config.origin, to: id) }
     }
 
+    /// Moves several sources into the group `id`, or back to their subscriptions for nil (#9248).
+    func moveSources(_ sites: [Site], toFolder id: String?) {
+        guard let config = subscription, !sites.isEmpty else { return }
+        withAnimation(.smooth) {
+            for site in sites { sourceFolders.move(site, origin: config.origin, to: id) }
+        }
+    }
+
     /// A new group, with `site` in it, or empty for nil (made by name, to choose when adding a source). An empty one
     /// needs no subscription yet: it has no source keys for an origin to qualify.
     @discardableResult
