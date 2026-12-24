@@ -108,6 +108,9 @@ import TVCore
     /// setting it off by accident while reading can turn just this trigger off (#7426) — the Listen panel and
     /// (on Mac) the context menu still start it.
     var longPressReadAloud: Bool { didSet { UserDefaults.standard.set(longPressReadAloud, forKey: "novel.longPressReadAloud") } }
+    /// What pressing and holding a sentence does (#7562): read aloud from there, as it always
+    /// has, or look the word up. The older on/off switch still turns the press off entirely.
+    var longPressAction: NovelLongPressAction { didSet { UserDefaults.standard.set(longPressAction.rawValue, forKey: "novel.longPressAction") } }
     /// The picture behind the page, decoded off the main thread when the reader first opens; nil when none is set.
     private(set) var backgroundImage: CGImage?
     @ObservationIgnored private var backgroundLoaded = false
@@ -223,6 +226,7 @@ import TVCore
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
         longPressReadAloud = reader.longPressReadAloud
+        longPressAction = NovelLongPressAction(rawValue: defaults.string(forKey: "novel.longPressAction") ?? "") ?? .readAloud
         recompute()
         NotificationCenter.default.addObserver(forName: NovelSources.changedNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { NovelStore.shared.reloadSources() }
@@ -533,6 +537,13 @@ enum NovelChapterTitle {
 }
 
 /// Turning pages, or one long column to scroll.
+/// What a press and hold on a sentence does (#7562).
+enum NovelLongPressAction: String, CaseIterable, Identifiable {
+    case readAloud, lookUp
+    var id: String { rawValue }
+    var title: String { self == .readAloud ? L10n.text("Read Aloud") : L10n.text("Look Up") }
+}
+
 enum NovelPageTurn: String, CaseIterable, Identifiable {
     case pages, scroll
     var id: String { rawValue }

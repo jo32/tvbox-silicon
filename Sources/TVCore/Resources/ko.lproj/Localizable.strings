@@ -4865,6 +4865,9 @@
 "Slide up to speed up, down to slow down." = "위로 밀면 빨라지고, 아래로 밀면 느려집니다.";
 "No answer within %lld seconds." = "%lld초 안에 응답이 없었습니다.";
 "Only the first %lld of %lld sources are searched here." = "여기서는 처음 %lld개 소스만 검색합니다(전체 %lld개).";
+"Look Up" = "사전 찾기";
+"Press and Hold" = "길게 누르기";
+"Word" = "단어";
 "Search the Other %lld Sources" = "나머지 소스 %lld개 검색";
 "Video Playlist" = "재생목록";
 "Add to Video Playlist" = "재생목록에 추가";

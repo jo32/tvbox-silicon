@@ -562,6 +562,17 @@ struct NovelPageKey: Equatable {
         return (line.chapter, line.heading ? 0 : starts[line.offset])
     }
 
+    /// The word at a typeset location, for the dictionary (#7562): the paragraph it falls in,
+    /// searched around the press. The indent the typesetter adds is skipped by the search itself.
+    func lookUpTerm(chapter: Int, location: Int) -> String {
+        guard let content = contents[chapter] else { return "" }
+        let starts = Self.lineCharStarts(content)
+        var paragraph = 0
+        for (index, start) in starts.enumerated() where start <= location { paragraph = index }
+        guard content.paragraphs.indices.contains(paragraph) else { return "" }
+        return NovelLookUp.term(in: content.paragraphs[paragraph], at: location - starts[paragraph])
+    }
+
     /// How far below the top line on screen line `id` starts, in points (negative above it); nil when not known.
     func offset(ofLine id: String) -> CGFloat? {
         guard let anchor, let from = lineIndex[anchor], let to = lineIndex[id] else { return nil }
@@ -812,6 +823,8 @@ struct NovelReaderView: View {
     @State private var customFontActions = false
     #endif
     @State private var backgroundFailed = false
+    /// The word a press asked to look up (#7562), in its sheet.
+    @State private var lookUpTerm: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var scenePhase
@@ -1077,6 +1090,10 @@ struct NovelReaderView: View {
                 transaction.disablesAnimations = true
                 withTransaction(transaction) { drag = 0 }
             }
+        }
+        .sheet(item: Binding(get: { lookUpTerm.map { NovelLookUpSheet(term: $0) } },
+                             set: { lookUpTerm = $0?.term })) { sheet in
+            NovelLookUpView(term: sheet.term)
         }
         .onDisappear {
             model.save(force: true)
@@ -1603,8 +1620,12 @@ struct NovelReaderView: View {
                 highlight: readAloud.isReading(model) ? readAloud.current : nil,
                 highlightColor: UIColor(highlightColor),
                 longPress: { line, offset in
-                    guard store.longPressReadAloud, let start = model.typesetStart(ofLine: line.id) else { return }
-                    beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
+                    guard store.longPressReadAloud else { return }
+                    if store.longPressAction == .lookUp {
+                        lookUpTerm = NovelLookUp.term(in: line.text, at: offset)
+                    } else if let start = model.typesetStart(ofLine: line.id) {
+                        beginReading(chapter: start.chapter, location: start.location + offset, containing: true)
+                    }
                 }
             )
             .onAppear { viewport = geometry.size.height }
@@ -2004,7 +2025,11 @@ struct NovelReaderView: View {
         let column = min(frame.columns - 1, max(0, Int(x / (frame.columnWidth + frame.gap))))
         let inColumn = CGPoint(x: x - CGFloat(column) * (frame.columnWidth + frame.gap), y: y)
         guard let location = pages.characterIndex(column: pages.spread(containing: place.location) * frame.columns + column, at: inColumn) else { return }
-        beginReading(chapter: place.chapter, location: location, containing: true)
+        if store.longPressAction == .lookUp {
+            lookUpTerm = model.lookUpTerm(chapter: place.chapter, location: location)
+        } else {
+            beginReading(chapter: place.chapter, location: location, containing: true)
+        }
     }
 
     /// Brings the sentence being read on screen, as long as the reader was following along: the sentence before it was
@@ -2561,6 +2586,13 @@ struct NovelReaderView: View {
                 settingLabel(L10n.text("Press and Hold to Read Aloud"))
                 Toggle(L10n.text("Press and Hold to Read Aloud"), isOn: $store.longPressReadAloud).labelsHidden()
                 Spacer(minLength: 0)
+            }
+            if store.longPressReadAloud {
+                pickerRow(L10n.text("Press and Hold"), selection: $store.longPressAction) {
+                    ForEach(NovelLongPressAction.allCases) { action in
+                        Text(action.title).tag(action)
+                    }
+                }
             }
             #endif
             // Chosen with no custom font on this device, the text is in the system font.
@@ -3673,3 +3705,62 @@ extension View {
         #endif
     }
 }
+
+
+/// A word to look up (#7562), editable before the dictionary sees it: a press in unspaced text
+/// can only guess where the word ends.
+private struct NovelLookUpSheet: Identifiable {
+    var term: String
+    var id: String { term }
+}
+
+private struct NovelLookUpView: View {
+    @State var term: String
+    @Environment(\.dismiss) private var dismiss
+    #if os(iOS)
+    @State private var showingDictionary = false
+    #endif
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(L10n.text("Word"), text: $term)
+                    .autocorrectionDisabled()
+                Button(L10n.text("Look Up")) {
+                    #if os(iOS)
+                    showingDictionary = true
+                    #elseif os(macOS)
+                    if let url = URL(string: "dict://" + term.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!) {
+                        NSWorkspace.shared.open(url)
+                    }
+                    #endif
+                }
+                .disabled(term.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .navigationTitle(L10n.text("Look Up"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.text("Close")) { dismiss() }
+                }
+            }
+            #if os(iOS)
+            .sheet(isPresented: $showingDictionary) {
+                NovelDictionaryView(term: term.trimmingCharacters(in: .whitespaces))
+                    .ignoresSafeArea()
+            }
+            #endif
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+#if os(iOS)
+/// The system dictionary for one term, as other readers show it.
+private struct NovelDictionaryView: UIViewControllerRepresentable {
+    let term: String
+    func makeUIViewController(context: Context) -> UIReferenceLibraryViewController {
+        UIReferenceLibraryViewController(term: term)
+    }
+    func updateUIViewController(_ controller: UIReferenceLibraryViewController, context: Context) {}
+}
+#endif

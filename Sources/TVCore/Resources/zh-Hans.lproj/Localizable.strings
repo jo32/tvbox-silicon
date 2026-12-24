@@ -4863,6 +4863,9 @@
 "Slide up to speed up, down to slow down." = "向上滑动加快，向下滑动减慢。";
 "No answer within %lld seconds." = "%lld 秒内没有回应。";
 "Only the first %lld of %lld sources are searched here." = "这里只搜索前 %lld 个源（共 %lld 个）。";
+"Look Up" = "查词";
+"Press and Hold" = "长按";
+"Word" = "词语";
 "Search the Other %lld Sources" = "搜索其余 %lld 个源";
 "Video Playlist" = "播放列表";
 "Add to Video Playlist" = "添加到播放列表";
