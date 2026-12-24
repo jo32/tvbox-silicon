@@ -1498,6 +1498,36 @@ private final class PlaylistOrigin: @unchecked Sendable {
     #expect(result.completeness == .complete)
 }
 
+@Test func probeTakesAnHLSMediaPlaylistWithoutNamingItsCodec() async throws {
+    // The same song as a media playlist alone, as a music extension returns it: no variants to name the
+    // codec and no tracks before it plays, so it was turned away as an unsupported format although the
+    // player plays it. The playlist's own EXTINF lengths give the duration; the codec stays unknown
+    // rather than guessed AAC from the .ts segment names.
+    let media = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n"
+        + (0..<5).map { "#EXTINF:6.0,\nsegment\($0).ts\n" }.joined() + "#EXT-X-ENDLIST\n"
+    let origin = try await PlaylistOrigin.start(["/media.m3u8": media])
+    let song = ResolvedMusicStream(url: origin.url.appending(path: "media.m3u8"))
+    let result = try await MusicProber(transport: URLSessionMusicTransport()).probe(song, expected: 30)
+    #expect(result.format.codec == .unknown && !result.format.isLossless)
+    #expect(result.evidence.contains(.playlist))
+    #expect(abs((result.duration ?? 0) - 30) < 0.5)
+    #expect(result.completeness == .complete)
+}
+
+@Test func mediaPlaylistSniffingNeedsAnEndedListForItsDuration() {
+    let ended = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\na.ts\n#EXTINF:4.5,\nb.ts\n#EXT-X-ENDLIST\n"
+    let sniffed = MusicProber.sniff(Data(ended.utf8), totalLength: nil)
+    #expect(sniffed?.format.codec == .unknown && sniffed?.evidence == [.playlist])
+    #expect(abs((sniffed?.duration ?? 0) - 10.5) < 0.001)
+    // Without the end of the list the EXTINF sum is a window, not the song: the length stays unknown.
+    let live = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\na.ts\n"
+    #expect(MusicProber.sniff(Data(live.utf8), totalLength: nil)?.duration == nil)
+    // A multivariant playlist is the decoder's, whose variants name the codec; anything else is no playlist.
+    let master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=139585,CODECS=\"mp4a.40.2\"\nmedia.m3u8\n"
+    #expect(MusicProber.sniff(Data(master.utf8), totalLength: nil) == nil)
+    #expect(MusicProber.sniff(Data("<html>".utf8), totalLength: nil) == nil)
+}
+
 @Test func formatIDsNameTheirCodecs() {
     #expect(AVFoundationMusicInspector.codec(kAudioFormatMPEG4AAC_HE) == .aac)
     #expect(AVFoundationMusicInspector.codec(kAudioFormatFLAC) == .flac)
