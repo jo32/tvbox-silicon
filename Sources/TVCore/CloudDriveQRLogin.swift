@@ -185,11 +185,23 @@ public struct CloudDriveQRLogin: Sendable {
             .map { URLQueryItem(name: $0.0, value: $0.1) }
         let (_, response) = try await session.data(for: Self.baiduRequest(components.url!))
         try Self.check(response)
+        // The passport sets BDUSS; the drive's STOKEN is issued only when the drive asks for it, as
+        // the web sign-in's follow-up does (`WebSignIn.followUp`). Saved without it, the account
+        // looks signed in and the drive asks for a code again on every visit (#9082).
+        if let auth = URL(string: "https://passport.baidu.com/v3/login/api/auth/?return_type=5&tpl=netdisk&u=https%3A%2F%2Fpan.baidu.com%2Fdisk%2Fhome") {
+            _ = try? await session.data(for: Self.baiduRequest(auth))
+        }
         var fields: [String: String] = [:]
-        for cookie in session.configuration.httpCookieStorage?.cookies ?? [] where cookie.domain.hasSuffix("baidu.com") {
+        // The drive's STOKEN wins over the passport's, as in `WebSignIn.result`.
+        let cookies = (session.configuration.httpCookieStorage?.cookies ?? []).sorted {
+            ($0.domain.hasSuffix("pan.baidu.com") ? 1 : 0) < ($1.domain.hasSuffix("pan.baidu.com") ? 1 : 0)
+        }
+        for cookie in cookies where cookie.domain.hasSuffix("baidu.com") {
             if ["BDUSS", "STOKEN", "PTOKEN"].contains(cookie.name), !cookie.value.isEmpty { fields[cookie.name] = cookie.value }
         }
-        guard fields["BDUSS"] != nil else { throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again.")) }
+        guard fields["BDUSS"] != nil, fields["STOKEN"] != nil else {
+            throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
+        }
         return Credentials(cookie: fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), serviceTicket: nil)
     }
 

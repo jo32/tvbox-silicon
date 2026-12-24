@@ -42,7 +42,9 @@ public struct CloudDriveAccounts: Codable, Sendable {
     /// Takes what `adopt` keeps from a plugin's offer. True when something changed.
     mutating func take(_ offered: [String: Any]) -> Bool {
         var changed = false
-        if let cookie = offered["baiduCookie"] as? String, cookie.contains("BDUSS="), baiduCookie != cookie {
+        // BDUSS without the drive's STOKEN looks signed in and asks for a code again (#9082); taking
+        // it would replace a complete saved cookie with half of one.
+        if let cookie = offered["baiduCookie"] as? String, cookie.contains("BDUSS="), cookie.contains("STOKEN="), baiduCookie != cookie {
             baiduCookie = cookie; changed = true
         }
         // A plugin's own Quark sign-in comes with both halves FTY needs (LoginPrompt.collectedAccount); UC's is a cookie.

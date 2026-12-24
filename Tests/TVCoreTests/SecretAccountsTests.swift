@@ -228,3 +228,13 @@ private func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath
     #expect(!exists(session) && !exists(files))
     #expect(!SecretMigration.removeTelegramSession(folders: [session, files]))
 }
+
+/// A plugin's Baidu sign-in without the drive's STOKEN is not taken over a complete saved one (#9082).
+@Test func halfABaiduSignInIsNotAdopted() {
+    var accounts = CloudDriveAccounts()
+    accounts.baiduCookie = "BDUSS=b; STOKEN=s"
+    #expect(!accounts.take(["baiduCookie": "BDUSS=b2"]))
+    #expect(accounts.baiduCookie == "BDUSS=b; STOKEN=s")
+    #expect(accounts.take(["baiduCookie": "BDUSS=b2; STOKEN=s2"]))
+    #expect(accounts.baiduCookie == "BDUSS=b2; STOKEN=s2")
+}
