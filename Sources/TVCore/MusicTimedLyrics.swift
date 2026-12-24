@@ -47,11 +47,14 @@ extension MusicLyrics {
             guard let first = matches.first, first.range.location == range.location else { if whole { return nil }; continue }
             var words: [MusicLyricWord] = []
             var punctuation = ""
+            var previousStart = start
             for (index, match) in matches.enumerated() {
                 guard let begin = Double(ns.substring(with: match.range(at: 1))),
                       let length = Double(ns.substring(with: match.range(at: 2))), begin.isFinite, length.isFinite,
-                      (begin + length).isFinite, begin >= start, begin + length <= start + duration,
-                      words.last.map({ begin / 1000 >= $0.time }) ?? true else { if whole { return nil }; continue rows }
+                      (begin + length).isFinite, begin >= previousStart, begin >= start,
+                      begin + length <= start + duration else { if whole { return nil }; continue rows }
+                // Even punctuation is a timed marker: don't let a later zero-duration marker hide a backward start.
+                previousStart = begin
                 let textStart = NSMaxRange(match.range)
                 let textEnd = index + 1 < matches.count ? matches[index + 1].range.location : ns.length
                 let token = ns.substring(with: NSRange(location: textStart, length: textEnd - textStart))
