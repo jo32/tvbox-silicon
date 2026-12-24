@@ -181,6 +181,40 @@ struct DashStreamsTests {
         #expect(chosen.map(\.quality) == [80, 64])
     }
 
+    @Test func representationNumbersNeverTrapOrGuessAnID() throws {
+        let base: [String: JSONValue] = ["id": .number(80), "codecs": .string("avc1.640032"),
+            "urls": .array([.string("https://example.invalid/video.m4s")]),
+            "initialization": .string("0-999"), "indexRange": .string("1000-1500")]
+        func item(id: JSONValue, width: JSONValue, height: JSONValue, bandwidth: JSONValue) -> Representation? {
+            Representation(base.merging(["id": id, "width": width, "height": height, "bandwidth": bandwidth]) { _, supplied in supplied })
+        }
+
+        let valid = try #require(item(id: .number(80.9), width: .string("1920.9"), height: .number(1080.9), bandwidth: .string("1e3")))
+        #expect(valid.quality == 80 && valid.width == 1920 && valid.height == 1080 && valid.bandwidth == 1000)
+        // A valid integer string stays exact even past Double's integer precision and at Int's upper bound.
+        #expect(Representation(base.merging(["id": .string("9007199254740993")]) { _, new in new })?.quality == 9_007_199_254_740_993)
+        #expect(Representation(base.merging(["id": .string(String(Int.max))]) { _, new in new })?.quality == Int.max)
+        let lastRepresentable = Double(Int.max).nextDown
+        let edge = try #require(Representation(base.merging(["id": .number(lastRepresentable)]) { _, new in new }))
+        #expect(edge.quality == Int(exactly: lastRepresentable))
+
+        let invalid: [JSONValue] = [.number(.nan), .number(.infinity), .number(-Double.infinity),
+            .number(Double.greatestFiniteMagnitude), .number(-Double.greatestFiniteMagnitude),
+            .number(Double(Int.max)), .number(Double(Int.min).nextDown),
+            .string("nan"), .string("inf"), .string("1e300"),
+            .string("9223372036854775808"), .string("-9223372036854775809"), .string("invalid"), .null]
+        for value in invalid {
+            #expect(Representation(base.merging(["id": value]) { _, new in new }) == nil)
+            let optional = try #require(item(id: .number(80), width: value, height: value, bandwidth: value))
+            #expect(optional.quality == 80 && optional.width == 0 && optional.height == 0 && optional.bandwidth == 0)
+        }
+        let omitted = try #require(Representation(base))
+        #expect(omitted.width == 0 && omitted.height == 0 && omitted.bandwidth == 0)
+        var missingID = base
+        missingID["id"] = nil
+        #expect(Representation(missingID) == nil)
+    }
+
     @Test func segmentBaseOnAnAdaptationSetIsInheritedAndOwnRangesOverride() throws {
         let manifest = """
         <MPD mediaPresentationDuration="PT60S"><Period>

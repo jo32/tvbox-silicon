@@ -325,16 +325,23 @@ struct Representation: Sendable {
             let parts = (text ?? "").split(separator: "-").compactMap { Int($0) }
             return parts.count == 2 && parts[0] <= parts[1] ? parts[0]...parts[1] : nil
         }
-        func number(_ value: JSONValue?) -> Double? { value?.double ?? value?.string.flatMap(Double.init) }
-        guard let quality = number(json["id"]).map(Int.init), let codecs = json["codecs"]?.string, !codecs.isEmpty, !codecs.contains("\""),
+        // Keep an integer string's exact digits: Double would round some long IDs to another number.
+        // For other numbers preserve Int's truncation toward zero, but reject non-finite or out-of-range inputs.
+        func number(_ value: JSONValue?) -> Int? {
+            if let value, case .string(let text) = value, text.wholeMatch(of: /[+-]?[0-9]+/) != nil { return Int(text) }
+            guard let value = value?.double, value.isFinite else { return nil }
+            return Int(exactly: value.rounded(.towardZero))
+        }
+        guard let quality = number(json["id"]), let codecs = json["codecs"]?.string, !codecs.isEmpty, !codecs.contains("\""),
               let initialization = range(json["initialization"]?.string), let index = range(json["indexRange"]?.string) else { return nil }
         let urls = (json["urls"]?.array ?? []).compactMap { $0.string.flatMap(URL.init(string:)) }.filter { $0.scheme == "https" || $0.scheme == "http" }
         guard !urls.isEmpty else { return nil }
         self.urls = urls
         self.quality = quality; self.codecs = codecs; self.initialization = initialization; self.index = index
-        width = number(json["width"]).map(Int.init) ?? 0
-        height = number(json["height"]).map(Int.init) ?? 0
-        bandwidth = number(json["bandwidth"]).map(Int.init) ?? 0
+        // An unreadable optional field is unknown, as an omitted one is.
+        width = number(json["width"]) ?? 0
+        height = number(json["height"]) ?? 0
+        bandwidth = number(json["bandwidth"]) ?? 0
         let given = json["label"]?.string ?? ""
         label = given.isEmpty ? StreamQuality.label(quality, height: height) : given
         let videoRange = (json["range"]?.string ?? "SDR").uppercased()
