@@ -253,4 +253,11 @@ private func feed(_ json: String) throws -> FestivalFeed {
     let local = try tab("http://127.0.0.1:8080/x")
     #expect(!local.mayAskWho(scheme: "http", host: "127.0.0.1", port: 8080))
     #expect(local.mayAskWho(scheme: "http", host: "127.0.0.1", port: 8080, local: true))
+    // One on the network may be shown, never told who is signed in.
+    let nearby = try tab("http://192.168.1.20:8080/x")
+    #expect(nearby.address() == nil && nearby.address(local: true) != nil)
+    #expect(!nearby.mayAskWho(scheme: "http", host: "192.168.1.20", port: 8080, local: true))
+    for outside in ["http://8.8.8.8/x", "http://172.32.0.1/x", "http://10.example.com/x", "http://192.168.1.example.com/x"] {
+        #expect(try tab(outside).address(local: true) == nil)
+    }
 }

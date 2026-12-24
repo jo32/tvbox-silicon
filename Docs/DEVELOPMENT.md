@@ -514,4 +514,4 @@ addEventListener("yingxiauser", …)  // signed in or out meanwhile: ask again
 
 `id` is the public profile's (`/u/<id>`), nil from an older account server; `tier` is `pro`, `core` or `member`. All of these are only good for showing: a page can be opened outside the app and say anything. To act for the person, send `proof` (`{ payload, signature }`) to the server, which checks the Ed25519 signature with the public key in `Sources/TVCore/Account.swift`, and that `issued` in the payload is recent. The app never gives a page the session token, an email address or a Telegram account.
 
-QA (Debug builds): a feed read with `-qaFestivalFeed <url>` may also use pages at `http://127.0.0.1:<port>`; `-qaSection activity` opens the first tab.
+QA (Debug builds): a feed read with `-qaFestivalFeed <url>` may also use pages at `http://127.0.0.1:<port>`, or at a private address on the network, which is never told who is signed in; `-qaSection activity` opens the first tab.
