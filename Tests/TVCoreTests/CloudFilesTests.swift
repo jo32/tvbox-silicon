@@ -44,6 +44,10 @@ import Testing
         #expect(!CloudFile(id: "a", name: "Movie.srt", isFolder: false).isPlayable)
         #expect(CloudFile(id: "a", name: "Season 1.mp4", isFolder: true).kind == .folder)
         #expect(CloudFile.playsNatively("a.mp4") && !CloudFile.playsNatively("a.mkv") && !CloudFile.playsNatively("a.rmvb"))
+        // Every picture the comic reader takes is a picture in a drive too (#9121).
+        for name in ["a.avif", "a.heif", "a.tif", "a.tiff", "a.jxl", "a.HEIC"] {
+            #expect(CloudFile(id: "a", name: name, isFolder: false).kind == .image)
+        }
     }
 
     /// Subtitles kept in a `Subs` or `字幕` subfolder beside the episodes are found (#8779); any other subfolder

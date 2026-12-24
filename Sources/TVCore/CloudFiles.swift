@@ -30,11 +30,13 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
     public var isPlayable: Bool { kind == .video || kind == .audio }
 
     public static func kind(of name: String) -> Kind {
+        // The comic reader's own set (#9121): an AVIF, HEIF or TIFF picture in a drive was "other" and
+        // couldn't be opened, while the same file inside a comic archive read as a page.
+        if ComicArchive.imageExtensions.contains((name as NSString).pathExtension.lowercased()) { return .image }
         switch (name as NSString).pathExtension.lowercased() {
         case "mp4", "m4v", "mov", "mkv", "ts", "m2ts", "mts", "avi", "flv", "f4v", "wmv", "webm", "rmvb", "rm",
              "mpg", "mpeg", "3gp", "vob", "m3u8", "iso": .video
         case "mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "ape", "ogg", "opus", "wma": .audio
-        case "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp": .image
         case "srt", "ass", "ssa", "vtt", "sub": .subtitle
         default: .other
         }
