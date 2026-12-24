@@ -3749,6 +3749,10 @@ import CoreAudio
                 }
                 // A link that played and then was refused has usually expired: a fresh one plays on from here.
                 if self.renewRefusedLink(after: failure, refused: refused, channel: channel, generation: activeGeneration, otherwise: interrupted) { return }
+                // A live playlist that names a segment differently on each reload plays on through the proxy, which
+                // keeps the names (#9069). A room asks its platform instead (`retryLive`).
+                if self.isLive, LiveReopen.contradicted(failure),
+                   self.retryThroughProxy(after: failure, channel: channel, url: url, generation: activeGeneration, otherwise: { _ in interrupted() }) { return }
                 interrupted()
             }
         }

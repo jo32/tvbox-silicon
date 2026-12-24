@@ -143,6 +143,8 @@ final class RelaySession: @unchecked Sendable {
     /// The registered addresses in order, for picking a playlist's first segments (`StreamPrecache`).
     private var ordered: [URL] = []
     private var closed = false
+    /// What each live playlist listed last, by its address.
+    private var windows: [URL: LiveHLSRenewal.Window] = [:]
 
     init(origin: URL, headers: [String: String], trusting: Bool) {
         self.headers = headers; self.trusting = trusting; host = origin.host()?.lowercased()
@@ -173,6 +175,22 @@ final class RelaySession: @unchecked Sendable {
             keys[url] = key
             ordered.append(url)
             return key
+        }
+    }
+
+    /// A link that signs its segments afresh on each reload (a script that redirects to a newly signed playlist): each
+    /// segment keeps the name and address AVPlayer first saw, good for longer than a live window. AVPlayer fails a live
+    /// stream whose segment changes its name (-12312, #9069).
+    func keepNames(_ text: String, origin: URL, of playlist: URL) {
+        guard let window = LiveHLSRenewal.Window(text, origin: origin) else { return }
+        lock.withLock {
+            defer { windows[playlist] = window }
+            guard let previous = windows[playlist] else { return }
+            for (number, segment) in window.segments where keys[segment.url] == nil {
+                guard let old = window.signedAgain(number, since: previous), let key = keys[old], let route = routes[key] else { continue }
+                keys[segment.url] = key
+                if route.url != old { keys[old] = nil }
+            }
         }
     }
 
@@ -316,6 +334,7 @@ final class RelaySession: @unchecked Sendable {
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
         guard text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#EXTM3U") else { throw TVError.unsupported("not a playlist") }
         let origin = upstream.response?.url ?? route.url
+        keepNames(text, origin: origin, of: route.url)
         return Data(Self.rewrite(text, origin: origin) { url, kind, fileExtension in self.register(url, kind: kind, fileExtension: fileExtension) }.utf8)
     }
 
