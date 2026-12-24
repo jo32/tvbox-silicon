@@ -31,10 +31,12 @@ struct PlaybackHistoryView: View {
         visibleEntries.filter { kind.keeps($0, store: store) }
             .filter { query.isEmpty || $0.context.videoName.localizedCaseInsensitiveContains(query) || $0.context.sourceName.localizedCaseInsensitiveContains(query) }
     }
-    /// Whether the history holds both music and videos, so splitting them helps (#6933).
+    /// Whether the history holds more than one kind, so splitting them helps (#6933, #3059).
     private var showsKindFilter: Bool {
-        let music = visibleEntries.filter { HistoryKind.music.keeps($0, store: store) }.count
-        return music > 0 && music < visibleEntries.count
+        let kinds = [HistoryKind.videos, .music, .audiobooks].filter { kind in
+            visibleEntries.contains { kind.keeps($0, store: store) }
+        }
+        return kinds.count > 1
     }
 
     var body: some View {
@@ -810,26 +812,41 @@ struct HistorySourceFilterMenu: View {
     }
 }
 
-/// Which playback history entries the page shows: all, videos, or music (#6933).
+/// Which playback history entries the page shows: all, videos, music, or audiobooks (#6933, #3059).
 private enum HistoryKind: String, CaseIterable, Identifiable {
-    case all, videos, music
+    case all, videos, music, audiobooks
     var id: String { rawValue }
     var title: String {
         switch self {
         case .all: L10n.text("All")
         case .videos: L10n.text("Videos")
         case .music: L10n.text("Music")
+        case .audiobooks: L10n.text("Audiobooks")
         }
     }
 
-    /// Music is what resumes in the music player, as the history card decides it (#3407). An entry whose source is
-    /// gone is judged by the source's name.
+    /// Music is what resumes in the music player, as the history card decides it (#3407), but a
+    /// book being listened to is its own kind (#3059): it used to sit under Music, or under
+    /// Videos when its source's name said nothing about sound. An entry whose source is gone is
+    /// judged by the source's name.
     @MainActor func keeps(_ entry: PlaybackHistoryEntry, store: Store) -> Bool {
         switch self {
         case .all: return true
-        case .videos: return !Self.isMusic(entry, store: store)
-        case .music: return Self.isMusic(entry, store: store)
+        case .videos: return !Self.isMusic(entry, store: store) && !Self.isAudiobook(entry, store: store)
+        case .music: return Self.isMusic(entry, store: store) && !Self.isAudiobook(entry, store: store)
+        case .audiobooks: return Self.isAudiobook(entry, store: store)
         }
+    }
+
+    /// A Legado audiobook chapter, or a listening source whose name or spider class says book
+    /// rather than song.
+    @MainActor private static func isAudiobook(_ entry: PlaybackHistoryEntry, store: Store) -> Bool {
+        if NovelListening.isAudiobook(entry.context) { return true }
+        guard isMusic(entry, store: store) else { return false }
+        let name = entry.context.sourceName
+        let api = store.historyClient(entry)?.site.api.lowercased() ?? ""
+        return ["听书", "有声", "评书", "相声"].contains { name.contains($0) }
+            || ["tingshu", "audiobook"].contains { api.contains($0) }
     }
 
     @MainActor private static func isMusic(_ entry: PlaybackHistoryEntry, store: Store) -> Bool {
