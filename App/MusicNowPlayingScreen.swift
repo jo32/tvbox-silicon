@@ -389,8 +389,17 @@ struct MusicNowPlayingScreen: View {
     private func header(_ music: MusicPlaybackSession, compact: Bool) -> some View {
         HStack(spacing: 14) {
             if compact {
-                Color.clear.frame(width: 64, height: 64)
-                    .matchedGeometryEffect(id: "cover", in: cover)
+                // Return from lyrics or Up Next via the same cover's small hit area (#9267).
+                // The actual artwork remains a single, non-interactive matched-geometry overlay.
+                Button {
+                    withAnimation(ContinuousMotion.nowPlaying) { panel = nil }
+                } label: {
+                    Color.clear.frame(width: 64, height: 64).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.text("Artwork"))
+                .accessibilityIdentifier("music.cover.compact")
+                .matchedGeometryEffect(id: "cover", in: cover)
             }
             VStack(alignment: .leading, spacing: 2) {
                 // The title opens the album, the artist their page (#7269).
