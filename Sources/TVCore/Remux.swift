@@ -687,9 +687,13 @@ final class FileRemuxSource: RemuxSource, @unchecked Sendable {
         length = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
     }
     func read(at offset: Int64, count: Int) async throws -> Data {
-        try lock.withLock {
+        // Like the other file readers, a negative offset or an empty/out-of-file span has no bytes.
+        // Check before the unsigned seek conversion, and never ask FileHandle to allocate beyond EOF.
+        guard offset >= 0, offset < length, count > 0 else { return Data() }
+        let wanted = Int(min(Int64(count), length - offset))
+        return try lock.withLock {
             try handle.seek(toOffset: UInt64(offset))
-            return try handle.read(upToCount: count) ?? Data()
+            return try handle.read(upToCount: wanted) ?? Data()
         }
     }
     var transfer: (received: Int64, host: String?)? { nil }
