@@ -5937,9 +5937,9 @@ extension VideoDetailView {
     }
 
     /// As in Bilibili's 选集: one row of episodes that scrolls sideways to the one playing, and All for the full list.
-    /// A video with one episode has no row on the watch page (its only episode is the video); several lines still show
-    /// to choose from. On Discover's title page the row is the only way to play, so it always shows, under a heading
-    /// with Change Source.
+    /// A video with one episode has no playback card on the watch page (its only episode is the video); show its
+    /// source-supplied name beneath the line picker (#7556). On Discover's title page the row is the only way to play,
+    /// so it always shows, under a heading with Change Source.
     /// Boxed: the section's type is deep (two layouts of its heading in `ViewThatFits`), and inside the page's own type it
     /// overflowed the iPhone's 1 MB main-thread stack in a Debug build while Swift built the type's metadata, the moment
     /// a title page opened (the simulator's stack is 8 MB). See #3849 for the player's.
@@ -5993,7 +5993,11 @@ extension VideoDetailView {
                         }
                     }
                     watchLines
-                    if items.count > 1 || embed != nil { episodeRow(items, tile: tile, stills: stills) }
+                    if items.count > 1 || embed != nil {
+                        episodeRow(items, tile: tile, stills: stills)
+                    } else {
+                        singleVideoName(items)
+                    }
                 }
             }
         }
@@ -6131,6 +6135,22 @@ extension VideoDetailView {
         if let size = activeEpisodes.first.flatMap({ episodeDetails[$0.id]?.size }), !size.isEmpty {
             Text(size).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                 .accessibilityIdentifier("watch.fileSize")
+        }
+    }
+
+    /// With one video on the selected line, show the name that would otherwise be hidden by the absent episode card.
+    /// Keep it as text, so neither playback nor the existing size beside Lines changes. Long drive names wrap instead
+    /// of being shortened to a compact episode label or cut off at the end.
+    @ViewBuilder private func singleVideoName(_ items: [Episode]) -> some View {
+        if let name = EpisodeFileInfo.singleEpisodeName(items) {
+            Text(verbatim: name)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("watch.fileName")
         }
     }
 
