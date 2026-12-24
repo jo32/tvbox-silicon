@@ -369,13 +369,28 @@ public struct SubsonicClient: Sendable {
         guard let entry = entries.first(where: { $0["synced"]?.subsonicBool == true }) ?? entries.first else { return nil }
         let lines = entry["line"]?.subsonicList ?? []
         let synced = entry["synced"]?.subsonicBool == true
-        // `offset` (ms) moves every line: positive shows them later.
-        let offset = entry["offset"]?.double ?? 0
-        let text = lines.map { line -> String in
+        // `offset` (ms) moves every line: positive shows them later. The server may send
+        // numbers as text, including non-finite or out-of-range values.
+        func milliseconds(_ value: Double) -> Int? {
+            guard value.isFinite else { return nil }
+            return Int(exactly: value.rounded(.towardZero))
+        }
+        var offset = 0.0
+        if synced, let field = entry["offset"], field != .null {
+            // A bad offset affects every timestamp; leave the existing lyrics fallback in charge.
+            guard let value = field.double, milliseconds(value) != nil else { return nil }
+            offset = value
+        }
+        let text = lines.compactMap { line -> String? in
             let value = line["value"]?.string ?? ""
-            guard synced, let start = line["start"]?.double else { return value }
-            let ms = max(0, start + offset)
-            return String(format: "[%02d:%02d.%02d]", Int(ms) / 60_000, Int(ms) / 1000 % 60, Int(ms) / 10 % 100) + value
+            guard synced else { return value }
+            // Don't give a malformed line a made-up time; keep the other valid lines.
+            guard let start = line["start"]?.double, milliseconds(start) != nil,
+                  let adjusted = milliseconds(start + offset) else { return nil }
+            let ms = max(0, adjusted)
+            // LRC accepts at most three minute digits; larger values cannot be round-tripped.
+            guard ms / 60_000 <= 999 else { return nil }
+            return String(format: "[%02d:%02d.%02d]", ms / 60_000, ms / 1000 % 60, ms / 10 % 100) + value
         }.joined(separator: "\n")
         guard var lyrics = MusicLyrics.parse(text, platform: .server) else { return nil }
         lyrics.sourceName = source

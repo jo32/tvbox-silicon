@@ -85,6 +85,51 @@ import Testing
         #expect(plain.lines.count == 2)
     }
 
+    @Test func structuredLyricsSkipMalformedTimestampsWithoutRetimingOtherLines() throws {
+        func sheet(offset: JSONValue, synced: Bool = true, lines: [JSONValue]) -> JSONValue {
+            .object(["structuredLyrics": .array([.object([
+                "synced": .bool(synced), "offset": offset, "line": .array(lines)
+            ])])])
+        }
+        func line(_ start: JSONValue, _ text: String) -> JSONValue {
+            .object(["start": start, "value": .string(text)])
+        }
+        let lines = [
+            line(.number(200), "Fixture A"), // negative adjusted time clamps to zero as before
+            line(.string("NaN"), "Invalid 1"),
+            line(.string("inf"), "Invalid 2"),
+            line(.number(Double(Int.max)), "Invalid 3"),
+            line(.number(1e300), "Invalid 4"),
+            line(.null, "Invalid 5"),
+            line(.number(60_000_500), "Invalid 6"), // outside LRC's minute format
+            line(.number(1725.9), "Fixture B")
+        ]
+        let lyrics = try #require(SubsonicClient.structuredLyrics(sheet(offset: .number(-250), lines: lines), source: "Fixture"))
+        #expect(lyrics.synced && lyrics.lines.map(\.text) == ["Fixture A", "Fixture B"])
+        try #require(lyrics.lines.count == 2)
+        #expect(lyrics.lines[0].time == 0)
+        #expect(abs(lyrics.lines[1].time - 1.47) < 0.001)
+
+        // Positive fractions are added before truncation; a bad value cannot trap an integer conversion.
+        let positive = try #require(SubsonicClient.structuredLyrics(sheet(offset: .string("0.6"), lines: [
+            line(.number(1009.6), "Fixture C")
+        ]), source: "Fixture"))
+        let first = try #require(positive.lines.first)
+        #expect(abs(first.time - 1.01) < 0.001)
+        let large = Double(Int.max).nextDown
+        #expect(SubsonicClient.structuredLyrics(sheet(offset: .number(large), lines: [
+            line(.number(large), "Invalid sum")
+        ]), source: "Fixture") == nil)
+        for offset in [JSONValue.string("nan"), .string("-inf"), .number(1e300)] {
+            #expect(SubsonicClient.structuredLyrics(sheet(offset: offset, lines: lines), source: "Fixture") == nil)
+        }
+        // Unsynced text ignores timestamps and offset; the existing plain-lyrics behavior remains.
+        let plain = try #require(SubsonicClient.structuredLyrics(sheet(offset: .string("nan"), synced: false, lines: [
+            line(.string("inf"), "Fixture D")
+        ]), source: "Fixture"))
+        #expect(!plain.synced && plain.plainText == "Fixture D")
+    }
+
     @Test func songFormatForThePlayer() throws {
         let song = try Self.answer("song.json")["song"]?.subsonicOne
         #expect(SubsonicClient.format(song, quality: .original) == MusicAudioFormat(codec: .mp3, sampleRate: 44100, bitrate: 192))
