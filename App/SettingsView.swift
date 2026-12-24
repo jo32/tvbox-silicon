@@ -928,6 +928,68 @@ struct FormLabel: View {
     }
 }
 
+/// The second launch-page choice applies only to Watch Now's recommendations, not the section or its navigation.
+private struct LaunchRecommendationSetting: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        if store.openingSection == .home, store.subscription != nil || store.launchRecommendationSourceID != nil {
+            let value = store.launchRecommendationSite?.name ?? L10n.text(store.launchRecommendationSourceID == nil ? "Default" : "Unavailable")
+            let owner = store.importOrigin
+            #if os(tvOS)
+            TVSettingsLink(title: L10n.text("Recommendation Source"), value: value) { LaunchRecommendationSettingsView(owner: owner) }
+                .accessibilityIdentifier("settings.launchRecommendation")
+            #else
+            FormLink(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Recommendation Source"), value: value) {
+                LaunchRecommendationSettingsView(owner: owner)
+            }
+            .accessibilityIdentifier("settings.launchRecommendation")
+            #endif
+        }
+    }
+}
+
+private struct LaunchRecommendationSettingsView: View {
+    @Environment(Store.self) private var store
+    let owner: SubscriptionImportCheck.Origin
+    var body: some View {
+        SettingsPage(title: L10n.text("Recommendation Source"), symbol: "square.grid.2x2.fill", glassCards: true) {
+            if owner == store.importOrigin {
+                SettingsGroup {
+                    #if os(tvOS)
+                    TVSettingsAction(title: L10n.text("Default"), value: store.launchRecommendationSourceID == nil ? "✓" : nil) {
+                        if owner == store.importOrigin { store.launchRecommendationSourceID = nil }
+                    }
+                    .accessibilityIdentifier("settings.launchRecommendation.default")
+                    .accessibilityAddTraits(store.launchRecommendationSourceID == nil ? .isSelected : [])
+                    #else
+                    Button { if owner == store.importOrigin { store.launchRecommendationSourceID = nil } } label: {
+                        HStack {
+                            FormLabel(symbol: "house.fill", tint: .gray, title: L10n.text("Default"))
+                            Spacer()
+                            if store.launchRecommendationSourceID == nil { Image(systemName: "checkmark").foregroundStyle(Brand.accent) }
+                        }
+                    }
+                    .formRowButton()
+                    .accessibilityIdentifier("settings.launchRecommendation.default")
+                    .accessibilityAddTraits(store.launchRecommendationSourceID == nil ? .isSelected : [])
+                    #endif
+                    let choices = store.launchRecommendationChoices
+                    if let config = store.subscription, !choices.isEmpty {
+                        let value = store.launchRecommendationSite?.name ?? L10n.text(store.launchRecommendationSourceID == nil ? "Default" : "Unavailable")
+                        SettingsLinkRow(symbol: "square.grid.2x2.fill", tint: .indigo, title: L10n.text("Change Source"), subtitle: value) {
+                            // Use the grouped, searchable recommendation picker rather than a huge flat menu. The
+                            // callback validates the chosen source again in the same profile opening.
+                            SitesView(pick: { store.chooseLaunchRecommendation($0, origin: config.origin, owner: owner) },
+                                      pickable: choices, picked: store.launchRecommendationSite?.key)
+                        }
+                        .accessibilityIdentifier("settings.launchRecommendation.choose")
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Appearance › Icon Style (#3698): Kubai artwork or plain system symbols, wherever the app draws Kubai art.
 struct IconStylePicker: View {
     @AppStorage(IconStyle.key) private var style = IconStyle.kubai
@@ -1404,6 +1466,7 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
+                LaunchRecommendationSetting()
                 #if os(macOS)
                 // As Chrome's Warn Before Quitting: a stray ⌘Q doesn't close the app (#6078).
                 Toggle(isOn: $holdsToQuit) {
@@ -3643,6 +3706,7 @@ struct AppearanceSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.launchPage")
                 .settingsAnchor(.launchPage)
+                LaunchRecommendationSetting()
             }
             SettingsGroup {
                 EditTabBarRow().settingsAnchor(.editTabBar)
@@ -5155,6 +5219,7 @@ struct LaunchPageSettingsView: View {
                     TVSettingsAction(title: section.title, value: store.openingSection == section ? "✓" : nil) { store.launchSection = section }
                         .accessibilityAddTraits(store.openingSection == section ? .isSelected : [])
                 }
+                LaunchRecommendationSetting()
             }
         }
     }
