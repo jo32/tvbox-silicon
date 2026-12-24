@@ -168,6 +168,32 @@ private final class OmittingModel: AgentModelClient, @unchecked Sendable {
         #expect(model.requests.count == 2)
     }
 
+    /// A slow model no longer holds every line behind one batch (#9090, #7589): while the first batch is still
+    /// out, the next lines go in a second request beside it, and neither asks for the other's lines.
+    @MainActor @Test func aSecondBatchGoesBesideASlowFirstOne() async {
+        let cues = (0..<60).map { cue(Double($0) * 3, "Line number \($0) of the film") }
+        let model = EchoModel()
+        model.holds = true
+        let translator = LiveSubtitleTranslator(target: "ko", title: "Film", memory: SubtitleTranslationMemory(directory: nil),
+                                                cues: { from, to in cues.filter { $0.end > from && $0.start < to } },
+                                                connect: { (model, "m") })
+        translator.lookInterval = 0
+        translator.advance(to: 0)
+        for _ in 0..<100 where model.requests.count < 1 { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.requests.count == 1)
+        // The clock ticks on while the first batch is held: the lines after it are asked for at once.
+        translator.advance(to: 1_000_000)
+        for _ in 0..<100 where model.requests.count < 2 { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.requests.count == 2)
+        #expect(model.requests[1].messages.count == 1)
+        #expect(model.requests[1].messages.first?.text.hasPrefix("1: Line number 40") == true)
+        model.holds = false
+        model.release()
+        await settle(translator, model, requests: 2)
+        #expect(translator.lines(["Line number 0 of the film", "Line number 59 of the film"]) ==
+                ["Line number 0 of the film (ko)", "Line number 59 of the film (ko)"])
+    }
+
     @MainActor @Test func aFewNewLinesWaitUntilTheyAreClose() async {
         // 45 lines: after the first 40, the last 5 are four minutes on and wait; a minute before them they go.
         let cues = (0..<40).map { cue(Double($0) * 3, "Opening line \($0) of the film") } + (0..<5).map { cue(240 + Double($0) * 3, "Closing line \($0) of the film") }
