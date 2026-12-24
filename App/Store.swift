@@ -3007,11 +3007,15 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             guard let self else { return }
             defer { if self.switchingSource == candidate.id { self.switchingSource = nil; self.sourceSwitchTask = nil } }
             do {
-                let video = try await client.detail(candidate.video.id)
+                // A source that never answers left the sheet spinning with every row disabled and
+                // no way out but killing the app (#9030, #8987). Each call is given 30 seconds —
+                // resolving can take twenty — and `withTimeout` returns even when a plugin call
+                // ignores cancellation, so the switch always ends one way or the other.
+                let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
                 guard let episode = SourceSwitch.episode(for: current, among: playingEpisodes, in: video.episodes) else {
                     throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
                 }
-                let resolved = try await client.playback(episode)
+                let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
                 guard !Task.isCancelled, self.playing == channel else { return }
                 // Where it is now, not where it was when the source was tapped: resolving the other
                 // source can take twenty seconds, and the video played on meanwhile — resuming at the
@@ -3029,7 +3033,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
             } catch {
                 guard !Task.isCancelled, self.playing == channel else { return }
                 Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
-                self.sourceSwitchError = ErrorPresentation.reason(for: error)
+                self.sourceSwitchError = error is AgentToolError
+                    ? L10n.text("That source didn't answer in time. Try another one.")
+                    : ErrorPresentation.reason(for: error)
             }
         }
     }
