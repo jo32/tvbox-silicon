@@ -129,7 +129,7 @@ public enum MusicPlaylistLinks {
             return nil
         }
         // QQ Music
-        if ends("qq.com"), host.contains("y.qq.com") {
+        if ends("y.qq.com") {
             if path.contains("/fcgi-bin/u") { return link(.qq, "") }
             if let id = first(#"/playlist/(\d+)"#, in: path) { return link(.qq, id) }
             if route.contains("taoge") || route.contains("playlist") || route.contains("songlist") || route.contains("details") {
@@ -167,7 +167,7 @@ public enum MusicPlaylistLinks {
             return nil
         }
         // Qishui (汽水音乐)
-        if host == "qishui.douyin.com" || host.hasSuffix("qishui.com") || host == "music.douyin.com" || host.hasSuffix("luna.douyin.com") {
+        if host == "qishui.douyin.com" || ends("qishui.com") || host == "music.douyin.com" || ends("luna.douyin.com") {
             if path.hasPrefix("/s/") { return link(.qishui, "") }
             if route.contains("playlist"), let id = digits(query("playlist_id")) ?? digits(query("id")) { return link(.qishui, id) }
             return nil

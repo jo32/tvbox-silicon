@@ -57,6 +57,30 @@ private let missing = MusicHTTPResponse(status: 404, body: Data())
         #expect(link("https://y.qq.com/n/ryqq/songDetail/001zMQr71F1Qo8") == nil)
     }
 
+    @Test func qqAndQishuiPlaylistHostsRequireADomainBoundary() {
+        // Synthetic IDs: parsing only, never opening any of these URLs.
+        for host in ["y.qq.com", "music.y.qq.com", "Y.QQ.COM"] {
+            let found = link("https://\(host)/playlist/123")
+            #expect(found?.service == .qq && found?.id == "123")
+        }
+        for host in ["my.qq.com", "noty.qq.com", "y.qq.com.example.qq.com", "y.qq.com.example.com"] {
+            #expect(link("https://\(host)/playlist/123") == nil)
+            #expect(link("https://\(host)/base/fcgi-bin/u?__=fake") == nil)
+        }
+
+        for host in ["qishui.com", "share.qishui.com", "luna.douyin.com", "share.luna.douyin.com",
+                     "qishui.douyin.com", "music.douyin.com"] {
+            let found = link("https://\(host)/playlist?playlist_id=123")
+            #expect(found?.service == .qishui && found?.id == "123")
+            #expect(link("https://\(host)/s/fake/")?.isShort == true)
+        }
+        for host in ["evilqishui.com", "notluna.douyin.com", "qishui.com.example.com", "luna.douyin.com.example.com",
+                     "share.qishui.douyin.com", "share.music.douyin.com"] {
+            #expect(link("https://\(host)/playlist?playlist_id=123") == nil)
+            #expect(link("https://\(host)/s/fake/") == nil)
+        }
+    }
+
     @Test func kugouLinks() {
         #expect(link("https://www.kugou.com/songlist/gcid_3zbivkavz4z072/")?.id == "gcid_3zbivkavz4z072")
         #expect(link("https://m.kugou.com/share/zlist.html?listid=2&uid=1&type=0&global_collection_id=collection_3_606105881_4_0&sign=x")?.id
