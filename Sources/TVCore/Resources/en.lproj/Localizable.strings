@@ -2128,8 +2128,6 @@
 "Bangumi" = "Bangumi";
 "Douban Season %@" = "Douban Season %@";
 "System Language" = "System Language";
-"Restart Now" = "Restart Now";
-"Restart Yingxia to use the new language." = "Restart Yingxia to use the new language.";
 "Show Source Text in the App's Script" = "Show Source Text in the App's Script";
 "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language.";
 
@@ -3634,7 +3632,6 @@
 "Not checked yet" = "Not checked yet";
 "No answer in %lld seconds" = "No answer in %lld seconds";
 "Respond Within" = "Respond Within";
-"Close Yingxia and open it again to use the new language." = "Close Yingxia and open it again to use the new language.";
 
 /* Plex sign-in with a link code (#3658) */
 "Sign In with Plex" = "Sign In with Plex";

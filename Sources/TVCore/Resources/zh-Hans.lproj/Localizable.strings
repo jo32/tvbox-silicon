@@ -2128,8 +2128,6 @@
 "Bangumi" = "Bangumi";
 "Douban Season %@" = "豆瓣第%@季";
 "System Language" = "系统语言";
-"Restart Now" = "立即重新启动";
-"Restart Yingxia to use the new language." = "重新启动映匣后即可使用新语言。";
 "Show Source Text in the App's Script" = "来源文字跟随界面简繁";
 "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "将来源提供的片名、简介等文字转换为与界面语言一致的简体或繁体中文。";
 
@@ -3640,7 +3638,6 @@
 "Not checked yet" = "尚未检测";
 "No answer in %lld seconds" = "%lld 秒内无响应";
 "Respond Within" = "响应时限";
-"Close Yingxia and open it again to use the new language." = "关闭映匣后重新打开，即可使用新语言。";
 
 /* Plex sign-in with a link code (#3658) */
 "Sign In with Plex" = "用 Plex 登录";

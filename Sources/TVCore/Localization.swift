@@ -3,26 +3,84 @@ import Foundation
 /// Shared by the SwiftUI app and core errors. Source keys are readable English.
 /// Production follows Apple's per-app language selection; explicit languages are
 /// useful for previews and tests and do not mutate global preferences.
+///
+/// The language is worked out from the preferences in force, not taken from the bundle's own, which are fixed when the
+/// process starts: a new system language, or one chosen in Settings, shows as soon as the views are built again (#9171).
+/// `text` is called for every word of every page, so what the preferences come to is kept until `languageChanged()` says
+/// to read them again — which is called by whoever noticed the change, before it reads the language.
 public enum L10n {
     public static let supportedLanguages = ["en", "zh-Hans", "zh-Hant", "ja", "ko"]
 
-    /// One of `supportedLanguages`: the match for `language`, or the language the app's UI is shown in.
-    public static func resolvedLanguage(_ language: String? = nil) -> String {
-        guard let language else { return Bundle.module.preferredLocalizations.first ?? "en" }
-        let match = Bundle.preferredLocalizations(from: supportedLanguages, forPreferences: [language]).first ?? "en"
+    /// The languages to show text in, most wanted first: the app's own choice (`AppleLanguages` in the app's defaults,
+    /// which Settings and System Settings › Applications write), then the device's, and the bundle's own last, which is
+    /// what an older build had fixed.
+    public static func languagePreferences(_ defaults: UserDefaults = .standard) -> [String] {
+        let chosen = defaults.stringArray(forKey: AppleLanguagesKey) ?? []
+        var wanted: [String] = []
+        for language in chosen + Locale.preferredLanguages where !language.isEmpty && !wanted.contains(language) {
+            wanted.append(language)
+        }
+        if let launched = Bundle.module.preferredLocalizations.first { wanted.append(launched) }
+        return wanted
+    }
+
+    /// The `AppleLanguages` key: the app's own languages, as Apple's per-app language selection keeps them.
+    public static let AppleLanguagesKey = "AppleLanguages"
+
+    /// One of `supportedLanguages`: the match for `language`, or the language the app's UI is shown in. `preferences`
+    /// nil reads the preferences in force, as of the last `languageChanged()`; a list is a value, so it can be tested.
+    public static func resolvedLanguage(_ language: String? = nil, preferences: [String]? = nil) -> String {
+        if let language { return match([language]) }
+        if let preferences { return match(preferences) }
+        lock.lock()
+        let known = current
+        lock.unlock()
+        // A page reads hundreds of keys: the preferences are read once, not once a key.
+        if let known { return known }
+        let resolved = match(languagePreferences())
+        lock.lock()
+        current = resolved
+        lock.unlock()
+        return resolved
+    }
+
+    /// Forgets the language worked out, so the next lookup reads the preferences again and answers for the language in
+    /// force now. Called when the language may have changed — Settings saving a choice, the app returning to the front,
+    /// the system saying its language did (#9171) — before the new language is read.
+    public static func languageChanged() {
+        lock.lock()
+        current = nil
+        lock.unlock()
+    }
+
+    /// One of `supportedLanguages` for a list of wanted languages: the first that matches, region names resolved
+    /// (`zh-TW` is `zh-Hant`, `zh-CN` is `zh-Hans`), and English when none does.
+    public static func match(_ preferences: [String]) -> String {
+        guard !preferences.isEmpty else { return "en" }
+        let match = Bundle.preferredLocalizations(from: supportedLanguages, forPreferences: preferences).first ?? "en"
         return supportedLanguages.contains(match) ? match : "en"
     }
 
     public static func text(_ key: String, _ arguments: CVarArg..., language: String? = nil) -> String {
-        let bundle: Bundle
-        if let language {
-            let selected = resolvedLanguage(language)
-            bundle = Bundle.module.path(forResource: selected, ofType: "lproj").flatMap(Bundle.init(path:)) ?? Bundle.module
-        } else { bundle = Bundle.module }
-        let format = bundle.localizedString(forKey: key, value: key, table: "Localizable")
+        let selected = resolvedLanguage(language)
+        let format = bundle(for: selected).localizedString(forKey: key, value: key, table: "Localizable")
         guard !arguments.isEmpty else { return format }
-        return String(format: format, locale: Locale(identifier: language ?? bundle.preferredLocalizations.first ?? "en"), arguments: arguments)
+        return String(format: format, locale: Locale(identifier: selected), arguments: arguments)
     }
+
+    /// The `.lproj` of `language` in TVCore's resources. Read once each: a page of text looks up hundreds of keys.
+    private static func bundle(for language: String) -> Bundle {
+        lock.lock()
+        defer { lock.unlock() }
+        if let known = bundles[language] { return known }
+        let found = Bundle.module.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)) ?? Bundle.module
+        bundles[language] = found
+        return found
+    }
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var bundles: [String: Bundle] = [:]
+    /// The language worked out last; nil again once `languageChanged()` says to read the preferences.
+    nonisolated(unsafe) private static var current: String?
 }
 
 /// A source's own words — a title, its synopsis, remarks and tags — shown in the script the app is

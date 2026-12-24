@@ -2125,8 +2125,6 @@
 "Bangumi" = "Bangumi";
 "Douban Season %@" = "Douban 시즌 %@";
 "System Language" = "시스템 언어";
-"Restart Now" = "지금 재시작";
-"Restart Yingxia to use the new language." = "새 언어를 사용하려면 Yingxia를 재시작하세요.";
 "Show Source Text in the App's Script" = "소스 텍스트를 앱의 문자로 표시";
 "Titles, synopses and other text from sources are converted between Simplified and Traditional Chinese to match the app's language." = "소스의 제목, 줄거리 등 텍스트를 앱 언어에 맞게 중국어 간체와 번체 사이에서 변환합니다.";
 
@@ -3634,7 +3632,6 @@
 "Not checked yet" = "아직 검사하지 않음";
 "No answer in %lld seconds" = "%lld초 동안 응답 없음";
 "Respond Within" = "응답 제한 시간";
-"Close Yingxia and open it again to use the new language." = "새 언어를 사용하려면 Yingxia를 닫았다가 다시 여세요.";
 
 /* Plex sign-in with a link code (#3658) */
 "Sign In with Plex" = "Plex로 로그인";

@@ -132,6 +132,9 @@ struct RootView: View {
     #endif
     /// Where covers and the pages that grow out of them find each other (`CoverZoom`).
     @Namespace private var covers
+    /// The language the pages are built in, watched so a new one builds them again (#9171). Text is read in the language
+    /// wanted when a page is built (`L10n`); this only says when the pages must be built again.
+    @State private var languageWatch = LanguageWatch.shared
     #if os(macOS)
     /// The detail column's stack is State SwiftUI owns: a Binding over a plain class doesn't invalidate
     /// the view when the path changes from outside, which left the old page on screen after a swipe
@@ -266,6 +269,14 @@ struct RootView: View {
             platformTabs.assistantHost()
             #endif
         }
+        // A new language builds every page again, so each says its words in it (#9171): text is read when a page is
+        // built (`L10n` reads the language wanted then), and a page already drawn has no reason to draw itself again.
+        //
+        // Here, and not on `TVBoxApp` around `RootView`: that would start the tasks the app runs once all over again
+        // (the subscriptions restored, the update check, Watch Now's preload). Rebuilt inside `RootView`, those keep
+        // running, and so does this view's own state — the sections' stacks above all, which put the viewer back on the
+        // page they were on, the settings page they chose the language on included, drawn again in the new language.
+        .id(languageWatch.language)
         .onChange(of: store.section) { _, section in
             if section != .search { store.searchModel.suspend() }
         }
