@@ -32,16 +32,30 @@ public struct SwipeBackTracker: Sendable {
     /// lift, and `directionInverted` is the event's `isDirectionInvertedFromDevice` (natural scrolling):
     /// with it, fingers moving right report a positive `dx`; without it, a negative one. Either way,
     /// fingers moving right is Back, as it is in Safari.
-    public mutating func swipe(dx: Double, dy: Double, directionInverted: Bool, starts: Bool, momentum: Bool) -> Outcome {
-        if starts {
+    ///
+    /// `tracked` is whether the event belongs to a gesture the system phases. Some precise devices report
+    /// no phase at all (#9462): `starts` then never arrives, so a tracked lock, once taken sideways, would
+    /// swallow every later up-and-down scroll for good. An untracked event is judged on its own, the way
+    /// `ScrollAxisLock` already judges a mouse wheel.
+    public mutating func swipe(dx: Double, dy: Double, directionInverted: Bool, starts: Bool, momentum: Bool, tracked: Bool = true) -> Outcome {
+        if starts || !tracked {
             distance = 0
             fired = false
         }
-        guard axisLock.axis(dx: dx, dy: dy, starts: starts, tracked: true) == .horizontal else { return .ignore }
+        guard axisLock.axis(dx: dx, dy: dy, starts: starts, tracked: tracked) == .horizontal else { return .ignore }
         guard !momentum, !fired else { return .sideways }
         distance += directionInverted ? dx : -dx
         guard distance >= Self.threshold else { return .sideways }
         fired = true
         return .back
+    }
+
+    /// Forget the gesture in progress: its axis, its distance and whether it already went back. For when
+    /// the gesture ends, and for when the watcher stops being enabled mid-gesture (a video starts), so a
+    /// lock taken before cannot outlive the gesture it belonged to (#9462).
+    public mutating func reset() {
+        axisLock = ScrollAxisLock()
+        distance = 0
+        fired = false
     }
 }

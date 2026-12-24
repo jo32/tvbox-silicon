@@ -1467,17 +1467,33 @@ private struct MacSwipeBack: NSViewRepresentable {
         // and frame are remembered from when it was last in one: a weak area that deallocated there let every later
         // swipe pass through.
         if let area { remember(area) }
+        // While a video plays (or no page is pushed) the swipe is not watched at all. Forget any gesture
+        // from before, so its axis lock cannot still be swallowing scrolls when watching resumes (#9462).
+        guard isEnabled() else {
+            tracker.reset()
+            return true
+        }
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
         // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
-        guard let window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
+        guard let window, event.window === window, event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
               frame.contains(event.locationInWindow),
               !belongsToPage(event, in: window)
         else { return true }
-        switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
-                             directionInverted: event.isDirectionInvertedFromDevice,
-                             starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
-                             momentum: !event.momentumPhase.isEmpty) {
+        let outcome = tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+                                    directionInverted: event.isDirectionInvertedFromDevice,
+                                    starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
+                                    momentum: !event.momentumPhase.isEmpty,
+                                    // A precise device that reports no phase (#9462) is judged event by
+                                    // event; its `starts` would otherwise never arrive to clear the lock.
+                                    tracked: !event.phase.isEmpty || !event.momentumPhase.isEmpty)
+        // The gesture is over: its lock goes with it, rather than waiting for a `starts` that a filtered
+        // first event (a modifier held, the pointer outside the column) might never deliver.
+        if !event.phase.isDisjoint(with: [.ended, .cancelled])
+            || !event.momentumPhase.isDisjoint(with: [.ended, .cancelled]) {
+            tracker.reset()
+        }
+        switch outcome {
         case .ignore:
             return true
         case .sideways:
