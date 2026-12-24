@@ -162,7 +162,7 @@ final class MangaBitmaps: @unchecked Sendable {
         lock.withLock { defer { next += 1 }; images[next] = context; return next }
     }
     private static func context(_ width: Int, _ height: Int) -> CGContext? {
-        guard width > 0, height > 0, width * height <= 120_000_000 else { return nil }
+        guard width > 0, height > 0, width <= 120_000_000 / height else { return nil }
         return CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     }
