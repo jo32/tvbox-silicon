@@ -167,3 +167,29 @@ struct LivePluginPlatformTests {
         #expect(small.get("token") == "def")
     }
 }
+
+
+@Test func pluginSignInEvidenceRequiresAnExplicitAnswer() {
+    #expect(LivePluginSignInEvidence.interpret(["valid": .bool(true)]) == .valid)
+    #expect(LivePluginSignInEvidence.interpret(["loggedIn": .bool(false)]) == .expired)
+    #expect(LivePluginSignInEvidence.interpret(["state": .string("valid")]) == .valid)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("expired")]) == .expired)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("timeout")]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("future_status")]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret(["status": .string("ok"), "ok": .bool(true)]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret(["valid": .bool(true), "state": .string("invalid")]) == .unknown)
+    #expect(LivePluginSignInEvidence.interpret([:]) == .unknown)
+}
+
+@Test func pluginSignInEvidenceRevisionInvalidatesOnlyItsPlugin() {
+    let first = UUID().uuidString, second = UUID().uuidString
+    let old = LivePluginAccounts.revision(first)
+    let other = LivePluginAccounts.revision(second)
+    LivePluginAccounts.invalidate(first)
+    #expect(LivePluginAccounts.revision(first) != old)
+    #expect(LivePluginAccounts.revision(second) == other)
+    let changed = LivePluginAccounts.revision(first)
+    LivePluginAccounts.invalidate(first)
+    #expect(LivePluginAccounts.revision(first) != changed)
+    #expect(LivePluginAccounts.revision(first) != old)
+}
