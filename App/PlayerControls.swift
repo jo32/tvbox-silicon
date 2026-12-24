@@ -64,6 +64,8 @@ struct PlayerControlsState: Equatable {
     var pickAspect: (PictureAspect) -> Void = { _ in }
     var skip: (Double) -> Void = { _ in }
     var hold: (Bool) -> Void = { _ in }
+    /// A system picker (AirPlay) is presenting (true) or done (false): hold the controls as a sheet does.
+    var holdChrome: (Bool) -> Void = { _ in }
     var speedMenu: () -> [UIMenuElement] = { [] }
     /// The top row's height, and where it ends on the screen.
     var topRow: (CGFloat, CGFloat) -> Void = { _, _ in }
@@ -271,6 +273,14 @@ private final class PlayerButtonGroup: UIView {
     init() { super.init(frame: .zero); addSubview(surface) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     var isEmpty: Bool { items.isEmpty }
+    /// A tap in the capsule between its buttons: the buttons take their own, this takes the gaps, so the tap
+    /// keeps the controls up instead of falling on the glass and doing nothing.
+    var tapped: () -> Void = {}
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        tapped()
+    }
 
     func set(_ next: [UIView], classic: Bool) {
         surface.set(classic: classic)
@@ -485,7 +495,7 @@ final class PlayerControlsController: UIViewController {
         on(pip) { $0.pip() }
         on(skipSettings) { $0.skipSettings() }
         on(audio) { $0.audio() }
-        settings.tapped = { [weak self] in self?.actions.settings() }
+        on(settings) { $0.settings() }
         on(nextButton) { $0.next() }
         on(episodes) { $0.episodes() }
         on(channels) { $0.channels() }
@@ -497,6 +507,10 @@ final class PlayerControlsController: UIViewController {
         on(rotate) { $0.rotate() }
         on(fullScreen) { $0.fullScreen() }
         on(saveFrame) { $0.saveFrame() }
+        for group in [toolbar, lists, choices] {
+            group.tapped = { [weak self] in self?.actions.keep() }
+        }
+        airPlay.presenting = { [weak self] in self?.actions.holdChrome($0) }
         wireMiddle()
         speed.showsMenuAsPrimaryAction = true
         speed.menu = menu { [weak self] in self?.actions.speedMenu() ?? [] }
@@ -515,7 +529,7 @@ final class PlayerControlsController: UIViewController {
         hold.minimumPressDuration = 0.45
         danmaku.addGestureRecognizer(hold)
         danmaku.accessibilityCustomActions = [UIAccessibilityCustomAction(name: L10n.text("Danmaku Settings…")) { [weak self] _ in
-            self?.actions.danmakuPanel(); return true
+            self?.actions.danmakuPanel(); self?.actions.keep(); return true
         }]
         fill.accessibilityLabel = L10n.text("Picture Size")
         aspect.set(symbol: "aspectratio"); aspect.accessibilityLabel = L10n.text("Picture Aspect Ratio")
@@ -556,7 +570,7 @@ final class PlayerControlsController: UIViewController {
     }
 
     @objc private func danmakuHeld(_ hold: UILongPressGestureRecognizer) {
-        if hold.state == .began { actions.danmakuPanel() }
+        if hold.state == .began { actions.danmakuPanel(); actions.keep() }
     }
 
     // MARK: State
