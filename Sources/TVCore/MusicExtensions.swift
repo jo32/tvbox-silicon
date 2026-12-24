@@ -147,27 +147,34 @@ public enum MusicExtensionItems {
                                artwork: url(item["cover"] ?? item["avatar"]))
     }
 
-    /// The first usable address `getSongInfo` gave, with the headers to send, if it gave any. An extension
+    /// The first usable address `getSongInfo` gave, with the headers to send, if it gave any.
+    public static func stream(_ text: String) -> (url: URL, headers: [String: String])? { streams(text).first }
+
+    /// Every usable address `getSongInfo` gave, in its order, each with the headers to send. An extension
     /// may list a dead or non-HTTP address first (a `file:` path, an empty string, a placeholder) and a
-    /// playable one after it, so every candidate is tried in order instead of only the first.
-    public static func stream(_ text: String) -> (url: URL, headers: [String: String])? {
-        guard let value = json(text) else { return nil }
+    /// playable one after it; it may also list a wrapped address first and the direct one after it, so a
+    /// first address that probes as unplayable must not hide the rest — the resolver asks again without
+    /// the ones it turned down (`MusicStreamAlternatives`), as it does for LX Music sources.
+    public static func streams(_ text: String) -> [(url: URL, headers: [String: String])] {
+        guard let value = json(text) else { return [] }
         let listed = value["urls"]?.array ?? []
         let candidates = listed.isEmpty ? value["url"].map { [$0] } ?? [] : listed
-        // A `headers` list runs beside `urls`: the entry at the chosen address's place is its headers.
+        // A `headers` list runs beside `urls`: the entry at an address's place is its headers.
         let headerList = value["headers"]?.array
+        var result: [(url: URL, headers: [String: String])] = [], seen: Set<String> = []
         for (index, candidate) in candidates.enumerated() {
             guard let address = candidate.string ?? candidate["url"]?.string, let url = URL(string: address),
-                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host() != nil else { continue }
+                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https", url.host() != nil,
+                  seen.insert(url.absoluteString).inserted else { continue }
             var headers: [String: String] = [:]
             let fields = headerList.flatMap { index < $0.count ? $0[index] : nil }
                 ?? (headerList == nil ? value["headers"] : nil) ?? candidate["headers"]
             for (field, entry) in fields?.object ?? [:] {
                 if let text = entry.string, !(field + text).contains(where: \.isNewline) { headers[field] = text }
             }
-            return (url, headers)
+            result.append((url, headers))
         }
-        return nil
+        return result
     }
 
     /// The music video `getMusicVideo` gave, in `getSongInfo`'s shape with an optional `quality`;
@@ -811,7 +818,7 @@ public struct MusicExtensionCatalog: MusicCatalogSource, MusicCollectionSource, 
 }
 
 /// The enabled extensions as a channel: a song from an extension plays from the address its `getSongInfo` gives.
-public struct MusicExtensionProvider: MusicStreamProvider {
+public struct MusicExtensionProvider: MusicStreamAlternatives {
     public let id = MusicProviderID.extension
     public let platforms: Set<MusicPlatform> = [.ext]
     let library: MusicExtensionLibrary
@@ -825,12 +832,24 @@ public struct MusicExtensionProvider: MusicStreamProvider {
     }
 
     public func resolve(_ songID: String, platform: MusicPlatform, quality: MusicAudioQuality) async throws -> ResolvedMusicStream {
+        try await resolve(songID, platform: platform, track: nil, quality: quality, skipping: [])
+    }
+
+    /// The first address `getSongInfo` gives that the resolver hasn't already turned down, named by its
+    /// place in the answer (`ext:<name>#<index>`): a wrapped address that probes as an unsupported format
+    /// no longer ends the song when the extension also listed the direct one after it.
+    func resolve(_ songID: String, platform: MusicPlatform, track: MusicTrack?, quality: MusicAudioQuality,
+                 skipping: Set<String>) async throws -> ResolvedMusicStream {
         // The extension decides what its getSongInfo answer holds; probing tells what it really is.
         guard let reference = MusicExtensionReference.decode(songID), let item = library.item(reference.extensionID), item.enabled else {
             throw MusicProviderError.noResource
         }
         let answer = try await runtime.call(item, "getSongInfo", reference.ext, seconds: Self.seconds)
-        guard let stream = MusicExtensionItems.stream(answer) else { throw MusicProviderError.noResource }
-        return ResolvedMusicStream(url: stream.url, headers: stream.headers, upstream: "ext:" + item.name)
+        for (index, stream) in MusicExtensionItems.streams(answer).enumerated() {
+            let upstream = "ext:" + item.name + "#\(index)"
+            if skipping.contains(upstream) { continue }
+            return ResolvedMusicStream(url: stream.url, headers: stream.headers, upstream: upstream)
+        }
+        throw MusicProviderError.noResource
     }
 }

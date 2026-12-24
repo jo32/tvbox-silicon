@@ -123,6 +123,12 @@ private func library() throws -> (MusicExtensionLibrary, URL) {
     #expect(second?.url.absoluteString == "https://a.example/y.flac" && second?.headers == ["Referer": "https://a.example/"])
     let parallel = MusicExtensionItems.stream(#"{"urls":["not a url","https://a.example/z.mp3"],"headers":[{"Referer":"https://bad.example/"},{"Referer":"https://a.example/"}]}"#)
     #expect(parallel?.url.absoluteString == "https://a.example/z.mp3" && parallel?.headers == ["Referer": "https://a.example/"])
+    // Every usable address stays available in order — a wrapped one first and the direct one after it —
+    // so the resolver can ask again without the one it turned down; a repeat is listed once.
+    let all = MusicExtensionItems.streams(#"{"urls":[{"url":"https://wrap.example/hls.m3u8?u=x","headers":{"Referer":"https://a.example/"}},{"url":"https://cdn.example/play.m3u8","headers":{"Referer":"https://a.example/"}},"https://cdn.example/play.m3u8"]}"#)
+    #expect(all.map(\.url.absoluteString) == ["https://wrap.example/hls.m3u8?u=x", "https://cdn.example/play.m3u8"])
+    #expect(all.allSatisfy { $0.headers == ["Referer": "https://a.example/"] })
+    #expect(MusicExtensionItems.streams(#"{"urls":[]}"#).isEmpty)
 }
 
 /// Songs, history and favorites saved before extensions existed still load, and an extension's song round-trips.
