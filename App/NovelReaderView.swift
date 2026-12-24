@@ -1062,8 +1062,10 @@ struct NovelReaderView: View {
             }
             if UserDefaults.standard.bool(forKey: "qaNovelChrome") || panel != nil { return }
             #endif
-            // A reader who has never dismissed the controls keeps them until their own tap does (#8746).
-            if chromeDismissed { withAnimation(.smooth) { chrome = false } }
+            // A reader who has never dismissed the controls keeps them until their own tap does (#8746). Nor do they go while
+            // in use: a panel opened in that first moment closed by itself (#9427).
+            let inUse = panel != nil || scrub != nil || showContents || showsSources || showDownload
+            if chromeDismissed, !inUse { withAnimation(.smooth) { chrome = false } }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.save(force: true) }
