@@ -1034,6 +1034,20 @@ struct SourcesLibraryView: View {
             Button { open { Self.settingsPage(entry) } } label: {
                 Label(L10n.text("Subscription Settings"), menuIcon: "slider.horizontal.3")
             }
+            // Every source of this subscription out of Playback History and Continue Watching at once (#8501,
+            // #2538), through the batch change that had no caller: one save, one sync. Per source it was a tap
+            // each on the source's own menu, which a subscription of hundreds made impractical. Partly hidden
+            // counts as shown, so the tap hides the rest; all hidden, it shows them all again.
+            if let document = store.documents[entry.address], !document.sites.isEmpty {
+                let allHidden = document.sites.allSatisfy { store.hiddenHistorySources.contains($0, origin: document.origin) }
+                Button {
+                    store.hiddenHistorySources.setHidden(document.sites, origin: document.origin, hidden: !allHidden)
+                } label: {
+                    Label(L10n.text(allHidden ? "Show in Playback History" : "Hide from Playback History"),
+                          menuIcon: allHidden ? "clock.arrow.circlepath" : "eye.slash")
+                }
+                .accessibilityIdentifier("sources.subscription.hideHistory." + entry.title)
+            }
             // tvOS has no pasteboard.
             #if !os(tvOS)
             Button {
