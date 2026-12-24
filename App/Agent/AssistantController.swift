@@ -181,6 +181,21 @@ import UIKit
         return conversation != nil
     }
 
+    /// The visible conversation turns formatted as Markdown for sharing or pasting into another chat (#8931).
+    /// Internal tool-call payloads are omitted; nil when there are no user or assistant messages to export.
+    var exportedTranscript: String? {
+        let turns: [String] = messages.compactMap { message in
+            let body = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !body.isEmpty else { return nil }
+            switch message.role {
+            case .user: return "## \(L10n.text("You"))\n\n\(body)"
+            case .assistant: return "## \(L10n.text("Assistant"))\n\n\(body)"
+            case .tool: return nil
+            }
+        }
+        return turns.isEmpty ? nil : turns.joined(separator: "\n\n")
+    }
+
     // MARK: What the viewer does
 
     func send(_ text: String? = nil) {
