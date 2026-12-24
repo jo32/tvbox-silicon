@@ -585,6 +585,25 @@ private struct SourcesProvider: MusicStreamAlternatives {
     }
 }
 
+@Test func spiderSongNamesAndRemarksGiveTitleArtistAndLength() {
+    // #8429: a spider song named "title - artist" whose remarks hold only the length read its artist as
+    // "3:45", which no catalog could match, so it never got lyrics. The name splits, the remark is the length.
+    #expect(MusicSpiderItems.artists("3:45") == [] && MusicSpiderItems.duration("3:45") == 225)
+    let named = MusicSpiderItems.split("晴天 - 周杰伦", credited: MusicSpiderItems.artists("3:45"))
+    #expect(named.title == "晴天" && named.artists == ["周杰伦"])
+    // Reversed, when the credited artist says so; a quality remark is not an artist either.
+    #expect(MusicSpiderItems.artists("无损") == [])
+    let reversed = MusicSpiderItems.split("周杰伦 - 晴天", credited: ["周杰伦"])
+    #expect(reversed.title == "晴天" && reversed.artists == ["周杰伦"])
+    // A version suffix stays in the title, and the credited artist stands.
+    let live = MusicSpiderItems.split("晴天 - Live", credited: MusicSpiderItems.artists("周杰伦 · 网易云"))
+    #expect(live.title == "晴天 - Live" && live.artists == ["周杰伦"])
+    // A playlist episode whose title itself holds a dash still names its artist.
+    let episode = MusicSpiderItems.split("Love - Story - Taylor Swift", credited: [])
+    #expect(episode.title == "Love - Story" && episode.artists == ["Taylor Swift"])
+    #expect(MusicSpiderItems.artists("FLAC") == [] && MusicSpiderItems.duration("1:02:03") == 3723)
+}
+
 @Test func spiderCoverNeedsTheMatchingRecordingLength() async {
     let art = URL(string: "https://example.org/cover.jpg")!
     let catalog = FakeCatalog(platform: .netease) { _ in
