@@ -2761,7 +2761,8 @@ private struct DiscoverTitleSearchSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField(defaultName, text: $keyword)
+                    TextField(L10n.text("Search Keyword"), text: $keyword, prompt: Text(defaultName))
+                        .labelsHidden()
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("discover.titleSearch.keyword")
                 } header: {
@@ -2781,7 +2782,8 @@ private struct DiscoverTitleSearchSheet: View {
                 }
                 Section {
                     if askable.count > 8 {
-                        TextField(L10n.text("Filter Sources"), text: $filter)
+                        TextField(L10n.text("Filter Sources"), text: $filter, prompt: Text(L10n.text("Filter Sources")))
+                            .labelsHidden()
                             .autocorrectionDisabled()
                             .accessibilityIdentifier("discover.titleSearch.filter")
                     }
@@ -2812,6 +2814,9 @@ private struct DiscoverTitleSearchSheet: View {
                         .accessibilityIdentifier("discover.titleSearch.reset")
                 }
             }
+            // Without it the Mac lays a form out in two columns: the rows ran off the right edge and under Cancel and Save,
+            // and a long list of sources couldn't scroll.
+            .formStyle(.grouped)
             .navigationTitle(L10n.text("Search This Title"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -2995,6 +3000,10 @@ private struct DiscoverTitleSearchSheet: View {
             }
             .contentShape(.rect)
         }
+        #if os(macOS)
+        // A row of the list, not a grey push button in it.
+        .buttonStyle(.plain)
+        #endif
         .accessibilityAddTraits(checked ? .isSelected : [])
         .accessibilityIdentifier("discover.titleSearch.source")
     }

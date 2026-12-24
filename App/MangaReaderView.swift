@@ -1924,6 +1924,7 @@ private struct MangaPageAdjustments: View {
                     Button(L10n.text("Reset")) { store.resetPageAdjustments() }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(L10n.text("Page Adjustments"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

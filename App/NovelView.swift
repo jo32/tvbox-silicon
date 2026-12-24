@@ -1046,6 +1046,7 @@ private struct NovelReaderSettingsSheet: View {
                         .accessibilityIdentifier("novel.settings.reset")
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(L10n.text("Settings"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -1057,6 +1058,9 @@ private struct NovelReaderSettingsSheet: View {
                 Button(L10n.text("Cancel"), role: .cancel) { }
             }
         }
+        #if os(macOS)
+        .frame(width: 400, height: 170)
+        #endif
     }
 }
 #endif
