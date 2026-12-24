@@ -24,6 +24,29 @@ test('run: extra method arguments are an error, not silently dropped', () => {
     assert.deepEqual(paramsFor('detail', ['123']), { ac: 'detail', ids: '123' });
 });
 
+test('run: TVBox filters are accepted only by category', () => {
+    const filters = '{"year":"2024"}';
+    for (const [method, args] of [['home', []], ['detail', ['vod1']], ['search', ['keyword']], ['play', ['ep1']]]) {
+        assert.throws(() => paramsFor(method, args, { filters }), /--filters.*TVBox category/);
+    }
+    // An explicitly empty option on an unsupported method must not silently vanish either.
+    assert.throws(() => paramsFor('home', [], { filters: '' }), /--filters.*TVBox category/);
+    assert.deepEqual(paramsFor('category', ['movies', '2'], { filters }),
+        { t: 'movies', pg: '2', ac: 'detail', filters });
+    assert.deepEqual(paramsFor('category', ['movies']), { t: 'movies', pg: '1', ac: 'detail' });
+});
+
+test('run: Venera comic methods reject TVBox filters, including category', () => {
+    const filters = '{"year":"2024"}';
+    for (const [method, args] of [['init', []], ['explore', []], ['category', ['manga', 'featured']],
+        ['search', ['keyword']], ['info', ['c1']], ['ep', ['c1', 'e1']], ['settings', []], ['call', ['comic.loadInfo', 'c1']]]) {
+        assert.throws(() => comicParams(method, args, { filters }), /--filters.*Venera/);
+    }
+    assert.throws(() => comicParams('category', ['manga'], { filters: '' }), /--filters.*Venera/);
+    assert.deepEqual(comicParams('category', ['manga', 'featured']), { method: 'category', args: ['manga', 'featured'] });
+    assert.deepEqual(comicParams('search', ['keyword']), { method: 'search', args: ['keyword'] });
+});
+
 test('run: comic methods check their argument count too', () => {
     assert.throws(() => comicParams('info', []), /info needs 1 argument/);
     assert.throws(() => comicParams('ep', ['c1']), /ep needs 2 arguments/);

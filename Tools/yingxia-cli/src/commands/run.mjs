@@ -51,7 +51,7 @@ export default async function run(argv) {
     await sniffSites([site], sub.origin);
     const comic = kindOf(site) === 'comic';
     if (!comic && ['init', 'explore', 'info', 'ep', 'settings', 'call'].includes(method)) throw new Error(`${method} is a Venera comic method; this source is a TVBox spider`);
-    const params = comic ? comicParams(method, args) : paramsFor(method, args, options);
+    const params = comic ? comicParams(method, args, options) : paramsFor(method, args, options);
     const dev = device(options);
     if (!options.raw) err(dim(`${site.name ?? site.key} · ${kindOf(site)} · ${method} · device ${dev}`));
     const caller = await createCaller({ site, origin: sub.origin, jar: spiderURL(sub.config, sub.origin), device: dev, sandbox: sandboxMode(options), exact: options.simulator ?? (options.exact ? true : undefined),
@@ -93,6 +93,8 @@ function noExtra(method, args, max) {
 }
 
 export function paramsFor(method, args, options = {}) {
+    if (options.filters !== undefined && method !== 'category')
+        throw new Error('--filters is only supported by TVBox category (yingxia run --help)');
     switch (method) {
         case 'home': noExtra(method, args, 0); return {};
         case 'category': {
@@ -118,7 +120,9 @@ export function paramsFor(method, args, options = {}) {
     throw new Error(`unknown method ${method}`);
 }
 
-export function comicParams(method, args) {
+export function comicParams(method, args, options = {}) {
+    if (options.filters !== undefined)
+        throw new Error('--filters is not supported by Venera comic methods; category takes its param as an argument (yingxia run --help)');
     if (method === 'call') {
         if (!args[0]) throw new Error('call needs a Venera path, e.g. yingxia run my.js call comic.loadInfo c1');
         return { method: 'call', sourcePath: args[0], args: args.slice(1).map(value => { try { return JSON.parse(value); } catch { return value; } }) };
