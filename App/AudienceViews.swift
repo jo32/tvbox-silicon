@@ -40,8 +40,8 @@ struct AudienceAvatar: View {
 /// and the one at the back goes, round and round (the newest three first, then the rest).
 ///
 /// Core Animation draws it (`AudienceFacesView`), not SwiftUI: a page of covers turns a stack several times a second,
-/// and SwiftUI laid out and drew the window again on every frame of each, 47% of a core on a Mac with nothing touched
-/// (Docs/mac-discover-performance.md). The system animates layers outside the app; the app only starts each turn.
+/// and SwiftUI laid out and drew the window again on every frame of each, 47% of a core on a Mac with nothing touched.
+/// The system animates layers outside the app; the app only starts each turn.
 struct AudienceStack: View {
     let summary: Audience.Summary
     var size: CGFloat = 22
