@@ -164,10 +164,15 @@ struct FLVSegmenter {
             let elapsed = Double(Int64(tag.time) - Int64(begun)) / 1000
             if (key && elapsed >= minimum) || elapsed >= maximum { closed = cut(end: tag.time, begun: begun) }
         }
-        if tags.isEmpty { start = tag.time }
+        if tags.isEmpty {
+            start = tag.time
+            // A configuration tag can close a run and return before the next picture arrives.
+            // The new run's last timestamp must not carry the previous clock across that cut.
+            last = tag.time
+        } else {
+            last = max(last ?? tag.time, tag.time)
+        }
         tags.append(tag)
-        last = max(last ?? tag.time, tag.time)
-        if closed != nil, last ?? 0 > tag.time { last = tag.time }
         return closed
     }
 
