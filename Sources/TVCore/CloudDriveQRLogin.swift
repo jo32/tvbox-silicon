@@ -108,7 +108,11 @@ public struct CloudDriveQRLogin: Sendable {
             let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
             if domain == drive.domain || domain.hasSuffix("." + drive.domain) { fields[cookie.name] = cookie.value }
         }
-        guard fields["__pus"]?.isEmpty == false else { throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again.")) }
+        // Quark without `__puus` is half a sign-in: plugins play nothing with it (#9094), so it is
+        // refused here rather than saved over a complete cookie. UC keeps the old test.
+        guard fields["__pus"]?.isEmpty == false, drive == .uc || fields["__puus"]?.isEmpty == false else {
+            throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
+        }
         return Credentials(cookie: fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), serviceTicket: serviceTicket)
     }
 

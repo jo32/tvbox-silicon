@@ -66,6 +66,24 @@ actor QuarkFiles {
                          modified: updated.map { Date(timeIntervalSince1970: $0 / 1000) })
     }
 
+    /// Every answer refreshes `__puus`, and a plugin's own refresh only replaces one that is
+    /// already there (#9094): a saved cookie saved without it stays broken for plugins however
+    /// often the app itself plays. So the first refreshed value is written back to heal such a
+    /// cookie; after that the field exists and plugins renew it themselves, so this does not
+    /// write (or post `drivesChanged`) on every answer. Only while the saved cookie is still the
+    /// one this jar was built from: a sign-in since then is not overwritten.
+    private func keepRefreshedPuus() {
+        guard service == .quark, let puus = jar["__puus"], !puus.isEmpty,
+              CookieJar(signedIn)["__puus"]?.isEmpty != false else { return }
+        var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        guard accounts.quarkCookie.trimmingCharacters(in: .whitespacesAndNewlines) == signedIn,
+              CookieJar(accounts.quarkCookie)["__puus"]?.isEmpty != false else { return }
+        var kept = CookieJar(accounts.quarkCookie); kept.set("__puus", puus)
+        accounts.quarkCookie = kept.header
+        guard (try? accounts.save()) != nil else { return }
+        signedIn = accounts.quarkCookie
+    }
+
     /// The original when it plays as stored (MKV and the like through `Remux`), else the drive's transcoded
     /// copy, which is smaller and lower in quality. That copy also stands in for a video the drive won't hand
     /// over as it is: free accounts may not download large files ("download file size limit"), but may play it.
@@ -257,7 +275,7 @@ actor QuarkFiles {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let (data, response) = try await session.data(for: request)
-        if signed, let http = response as? HTTPURLResponse { jar.update(http) }
+        if signed, let http = response as? HTTPURLResponse { jar.update(http); keepRefreshedPuus() }
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (answer["code"] as? Int) == 0, (200..<300).contains(status) { return answer }

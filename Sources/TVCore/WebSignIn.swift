@@ -59,9 +59,14 @@ public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
     }
 
     /// Baidu issues the drive's STOKEN only when the drive asks for it: once BDUSS is set and STOKEN
-    /// isn't, the web view opens this.
+    /// isn't, the web view opens this. Quark's page likewise: `__pus` can land before `__puus`, which
+    /// its CDN wants (#9094), so the signed-in page is opened once more for its own calls to set it.
     public var followUp: URL? {
-        self == .baidu ? URL(string: "https://passport.baidu.com/v3/login/api/auth/?return_type=5&tpl=netdisk&u=https%3A%2F%2Fpan.baidu.com%2Fdisk%2Fhome")! : nil
+        switch self {
+        case .baidu: URL(string: "https://passport.baidu.com/v3/login/api/auth/?return_type=5&tpl=netdisk&u=https%3A%2F%2Fpan.baidu.com%2Fdisk%2Fhome")!
+        case .quark: URL(string: "https://pan.quark.cn/")!
+        default: nil
+        }
     }
 
     /// The sign-in the page holds, or nil while it's still signing in.
@@ -74,6 +79,10 @@ public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
         case .quark, .uc:
             let fields = Self.fields(cookies, domain: self == .quark ? "quark.cn" : "uc.cn")
             guard fields["__pus"]?.isEmpty == false else { return nil }
+            // A Quark cookie without `__puus` plays nothing through a plugin: its CDN answers 412 and
+            // the plugin's refresh only replaces a `__puus` that is already there (#9094). UC's is not
+            // known to need it, so UC keeps the old test.
+            guard self == .uc || fields["__puus"]?.isEmpty == false else { return nil }
             return .cookie(Self.join(fields))
         case .baidu:
             let fields = Self.fields(cookies, domain: "baidu.com", preferring: "pan.baidu.com")
@@ -90,11 +99,18 @@ public enum WebSignIn: String, Sendable, CaseIterable, Identifiable {
         }
     }
 
-    /// Signed in, but a cookie the drive needs is still missing (Baidu before its drive's STOKEN).
+    /// Signed in, but a cookie the drive needs is still missing (Baidu before its drive's STOKEN,
+    /// Quark before its `__puus`).
     public func needsFollowUp(cookies: [HTTPCookie]) -> Bool {
-        guard self == .baidu else { return false }
-        let fields = Self.fields(cookies, domain: "baidu.com")
-        return fields["BDUSS"]?.isEmpty == false && fields["STOKEN"]?.isEmpty != false
+        switch self {
+        case .baidu:
+            let fields = Self.fields(cookies, domain: "baidu.com")
+            return fields["BDUSS"]?.isEmpty == false && fields["STOKEN"]?.isEmpty != false
+        case .quark:
+            let fields = Self.fields(cookies, domain: "quark.cn")
+            return fields["__pus"]?.isEmpty == false && fields["__puus"]?.isEmpty != false
+        default: return false
+        }
     }
 
     /// Quark's page signs in inside a frame from uop.quark.cn, which hands the approved ticket (`st`) to
