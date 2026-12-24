@@ -36,7 +36,7 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
         return switch (name as NSString).pathExtension.lowercased() {
         case "mp4", "m4v", "mov", "mkv", "ts", "m2ts", "mts", "avi", "flv", "f4v", "wmv", "webm", "rmvb", "rm",
              "mpg", "mpeg", "3gp", "vob", "m3u8", "iso": .video
-        case "mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "ape", "ogg", "opus", "wma": .audio
+        case "mp3", "m4a", "m4b", "aac", "flac", "wav", "aif", "aiff", "ape", "ogg", "opus", "wma": .audio
         case "srt", "ass", "ssa", "vtt", "sub": .subtitle
         default: .other
         }
@@ -46,7 +46,7 @@ public struct CloudFile: Identifiable, Hashable, Codable, Sendable {
 
     /// Containers Apple devices open as they are.
     static func playsNatively(_ name: String) -> Bool {
-        ["mp4", "m4v", "mov", "ts", "m2ts", "mts", "m3u8", "mp3", "m4a", "aac", "flac", "wav", "aif", "aiff"]
+        ["mp4", "m4v", "mov", "ts", "m2ts", "mts", "m3u8", "mp3", "m4a", "m4b", "aac", "flac", "wav", "aif", "aiff"]
             .contains((name as NSString).pathExtension.lowercased())
     }
 

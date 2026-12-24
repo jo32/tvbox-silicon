@@ -306,7 +306,7 @@ public struct MangaSourceInfo: Sendable {
         let comics = item["categoryComics"] as? [String: Any]
         hasCategoryComics = comics != nil
         categoryOptions = Self.options(comics?["optionList"])
-        rankingOptions = MangaValue.strings((comics?["ranking"] as? [String: Any])?["options"]).map(Self.choice)
+        rankingOptions = Self.uniqueChoices(MangaValue.strings((comics?["ranking"] as? [String: Any])?["options"]).map(Self.choice))
         let search = item["search"] as? [String: Any]
         canSearch = search != nil
         searchPaged = search?["paged"] as? Bool ?? true
@@ -337,10 +337,17 @@ public struct MangaSourceInfo: Sendable {
     private static func options(_ value: Any?) -> [Option] {
         (value as? [[String: Any]] ?? []).map { item in
             Option(type: MangaValue.string(item["type"]) ?? "select", label: MangaValue.string(item["label"]) ?? "",
-                   choices: MangaValue.strings(item["options"]).map(choice), defaultValue: MangaValue.string(item["default"]),
+                   choices: Self.uniqueChoices(MangaValue.strings(item["options"]).map(choice)), defaultValue: MangaValue.string(item["default"]),
                    defaultValues: Self.defaultValues(item["default"]),
                    showWhen: Self.categoryList(item["showWhen"]), notShowWhen: Self.categoryList(item["notShowWhen"]))
         }.filter { !$0.choices.isEmpty }
+    }
+    /// A script may list the same value twice (two labels, one value). The chips are keyed by
+    /// value in SwiftUI (`ForEach(choices, id: \.value)`), so a repeat collides there and the
+    /// selection cannot tell the rows apart either: keep the first row of each value.
+    private static func uniqueChoices(_ choices: [(value: String, text: String)]) -> [(value: String, text: String)] {
+        var seen = Set<String>()
+        return choices.filter { seen.insert($0.value).inserted }
     }
     /// A `showWhen`/`notShowWhen` category list, keeping "not declared" (nil) apart from
     /// an empty list: Venera shows an empty `showWhen` for no category at all.
