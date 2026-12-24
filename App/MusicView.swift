@@ -540,6 +540,8 @@ enum MusicLayout {
 /// The Music page with nothing searched: continue listening, shelves to browse, and what played recently.
 private struct MusicHome: View {
     @Environment(Store.self) private var store
+    /// The Continue Playing card on screen (`lingers`).
+    @State private var continuing: MusicResumePoint??
     let source: MusicHomeSource
     let openSettings: () -> Void
 
@@ -576,8 +578,9 @@ private struct MusicHome: View {
         .focusSection()
         .padding(.bottom, 20)
         #endif
-        if let point = resumable, let track = point.queue.current {
-            MusicContinueCard(point: point, track: track).padding(.bottom, 20)
+        // Its space closes as it goes, and its cover travels into the player's bar (`MusicCoverFlight`).
+        if let point = continuing ?? resumable, let track = point.queue.current {
+            MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
         }
         let playlists = store.playlists.playlists.count
         #if os(tvOS)
@@ -599,6 +602,11 @@ private struct MusicHome: View {
         #endif
         // The source the shelves come from, switched as Watch Now's is.
         MusicHomeSourceBar(source: source, model: browse)
+            .lingers(resumable, in: $continuing)
+            #if !os(tvOS)
+            .onAppear { MusicCoverFlight.shared.showsHome = true }
+            .onDisappear { MusicCoverFlight.shared.showsHome = false }
+            #endif
             #if os(tvOS)
             .padding(.bottom, 24)
             #else
@@ -662,6 +670,8 @@ private struct MusicHome: View {
                     .accessibilityIdentifier("music.recentlyPlayed.all")
                 }
             }
+            // A row taken out, or a song moving to the top as it starts, and the others make room.
+            .animation(ContinuousMotion.rows, value: library.history.prefix(20).map(\.id))
             .transition(.identity)
         } else if empty {
             EmptyPage(symbol: "music.note", title: L10n.text("Search for a Song"),
@@ -678,9 +688,14 @@ private struct MusicContinueCard: View {
     let track: MusicTrack
 
     var body: some View {
-        Button { store.music.resume() } label: {
+        Button {
+            #if !os(tvOS)
+            MusicCoverFlight.shared.depart(.card, to: .bar, artwork: track.artwork)
+            #endif
+            store.music.resume()
+        } label: {
             HStack(spacing: MusicLayout.gap) {
-                MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4)
+                MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4).musicCoverPlace(.card)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text("Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(track.displayTitle).font(.headline).lineLimit(1)
@@ -2097,10 +2112,10 @@ struct MusicRecentlyPlayedView: View {
                 .tvFocusSection()
                 ForEach(library.history) { entry in
                     if let collection = entry.collection {
-                        MusicCollectionRow(collection: collection) { library.remove(entry) }
+                        MusicCollectionRow(collection: collection) { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }
                             .transition(.identity)
                     } else if let track = entry.track {
-                        MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                        MusicTrackRow(track: track, removeFromHistory: { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }) { store.music.play(track) }
                             .transition(.identity)
                     }
                 }

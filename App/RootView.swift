@@ -287,6 +287,9 @@ struct RootView: View {
         // What another device sent, while it opens.
         .overlay { PlayOnIncoming().animation(.spring(duration: 0.4), value: PlayOnController.shared.incoming?.title) }
         #endif
+        #if !os(tvOS)
+        .overlay { MusicCoverFlightLayer() }
+        #endif
         .updatePresentation(updates, playing: store.playing != nil)
         .announcementPresentation(announcements, blocked: messageWaits)
         .modifier(StoreErrorAlert())

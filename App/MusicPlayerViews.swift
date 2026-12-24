@@ -10,6 +10,8 @@ extension View {
 private struct MusicPlayerInset: ViewModifier {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var shown: Bool??
+    private var shows: Bool? { store.music.showsStrip(videoPlaying: store.playing != nil) ? true : nil }
     func body(content: Content) -> some View {
         #if os(tvOS) || os(macOS)
         // The remote could only reach a bottom panel through every result above it; Apple TV has
@@ -18,7 +20,10 @@ private struct MusicPlayerInset: ViewModifier {
         content
         #else
         content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if store.music.showsStrip(videoPlaying: store.playing != nil) {
+            // Always there, so the strip's coming and going is heard: it rises in and the page makes room for it.
+            VStack(spacing: 0) {
+            if (shown ?? shows) != nil {
+                Group {
                 #if os(iOS)
                 if sizeClass == .compact {
                     // A phone has Music's strip: in the tab bar's accessory slot where the system has
@@ -34,7 +39,11 @@ private struct MusicPlayerInset: ViewModifier {
                 #else
                 MusicNowPlaying().padding(.horizontal, Layout.gutter).padding(.bottom, 10)
                 #endif
+                }
+                .transition(ContinuousMotion.barTransition)
             }
+            }
+            .lingers(shows, in: $shown)
         }
         #endif
     }
@@ -78,6 +87,8 @@ struct MusicNowPlaying: View {
     @State private var showsChannels = false
     @State private var showsLyrics = false
     @State private var showsSkip = false
+    /// The song the panel still shows while it leaves.
+    @State private var lastTrack: MusicTrack?
     @State private var scrubbing: Double?
     /// Where a drag began: the position it started from and the finger's x. Seeking from that position by the
     /// finger's travel (not jumping to wherever the finger first landed) matches the video player's seek bar.
@@ -94,7 +105,7 @@ struct MusicNowPlaying: View {
     #endif
 
     var body: some View {
-        let music = store.music
+        let music = store.music, track = music.track ?? lastTrack
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
                 Button {
@@ -106,10 +117,10 @@ struct MusicNowPlaying: View {
                     #endif
                 } label: {
                     HStack(spacing: 14) {
-                        MusicArtwork(url: music.track?.artwork, size: art)
+                        MusicArtwork(url: track?.artwork, size: art).musicCoverPlace(.bar)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(music.track?.title ?? "").font(.headline).lineLimit(1)
-                            Text([music.track?.artistLine, music.queue.flatMap(queueLine)].compactMap { $0 }.joined(separator: " · "))
+                            Text(track?.title ?? "").font(.headline).lineLimit(1)
+                            Text([track?.artistLine, music.queue.flatMap(queueLine)].compactMap { $0 }.joined(separator: " · "))
                                 .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
@@ -142,6 +153,7 @@ struct MusicNowPlaying: View {
         // MusicMiniPlayer does; the margins beside a panel capped at maxWidth still reach the list.
         .contentShape(.rect(cornerRadius: 20))
         .onTapGesture { music.presentsPlayer = true }
+        .onChange(of: music.track, initial: true) { _, track in if let track { lastTrack = track } }
         .frame(maxWidth: Layout.maxWidth)
         .frame(maxWidth: .infinity)
         .tvFocusSection()
@@ -278,7 +290,13 @@ struct MusicNowPlaying: View {
                     Button { showsChannels = true } label: { Image(systemName: "antenna.radiowaves.left.and.right") }
                         .controlButton().accessibilityLabel(L10n.text("Audio Source"))
                 }
-                Button { music.stop() } label: { Image(systemName: "xmark") }
+                Button {
+                    #if os(tvOS)
+                    music.stop()
+                    #else
+                    music.stopFromBar()
+                    #endif
+                } label: { Image(systemName: "xmark") }
                     .controlButton().accessibilityLabel(L10n.text("Stop"))
             }
         }
