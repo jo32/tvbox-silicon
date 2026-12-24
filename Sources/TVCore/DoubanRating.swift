@@ -232,7 +232,7 @@ public enum DoubanRating {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rows = (root["results"] as? [String: Any])?["bindings"] as? [[String: Any]],
               let value = (rows.first?["d"] as? [String: Any])?["value"] as? String,
-              !value.isEmpty, value.allSatisfy(\.isNumber) else { return nil }
+              subjectID(value) == value else { return nil }
         return value
     }
 
