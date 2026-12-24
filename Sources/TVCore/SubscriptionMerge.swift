@@ -53,6 +53,14 @@ extension Subscription {
     /// once; repeats inside one subscription stay, as they always have. Unrelated sources often
     /// share a key across subscriptions, so a later one gets its subscription's tag on the key and
     /// keeps the original as `sourceKey`. Live playlists and parse services are joined without repeats.
+    /// This subscription with its sources and/or live playlists held out of the merge
+    /// (#5790), origin and raw kept so provenance and spider resolution are unchanged.
+    public func filtered(sites: Bool, live: Bool) -> Subscription {
+        if sites && live { return self }
+        return Subscription(origin: origin, importedAt: importedAt,
+                            sites: sites ? self.sites : [], lives: live ? lives : [], raw: raw)
+    }
+
     public static func merge(_ parts: [Subscription]) -> Subscription? {
         guard let first = parts.first else { return nil }
         var sites: [Site] = [], keys = Set<String>(), offered = Set<String>()
@@ -123,11 +131,18 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
     /// The user's own note on this subscription, shown beside its name so several
     /// subscriptions can be told apart. Empty when unset.
     public var note: String
+    /// Whether this subscription's sources / live playlists join the merge (#5790): one
+    /// subscription can lend only its live playlists, or only its sources. Both on unless
+    /// switched off; entries saved before these existed decode as on.
+    public var sitesEnabled: Bool = true
+    public var liveEnabled: Bool = true
     public var id: String { address }
-    public init(address: String, name: String = "", enabled: Bool = true, note: String = "") {
+    public init(address: String, name: String = "", enabled: Bool = true, note: String = "",
+                sitesEnabled: Bool = true, liveEnabled: Bool = true) {
         self.address = address; self.name = name; self.enabled = enabled; self.note = note
+        self.sitesEnabled = sitesEnabled; self.liveEnabled = liveEnabled
     }
-    private enum CodingKeys: String, CodingKey { case address, name, enabled, note }
+    private enum CodingKeys: String, CodingKey { case address, name, enabled, note, sitesEnabled, liveEnabled }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -136,6 +151,8 @@ public struct SubscriptionEntry: Codable, Hashable, Identifiable, Sendable {
         enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         // Entries saved before notes existed have no key; they must still load.
         note = try values.decodeIfPresent(String.self, forKey: .note) ?? ""
+        sitesEnabled = try values.decodeIfPresent(Bool.self, forKey: .sitesEnabled) ?? true
+        liveEnabled = try values.decodeIfPresent(Bool.self, forKey: .liveEnabled) ?? true
     }
     /// Its name, else where it lives and its file: many subscriptions share a host such as
     /// raw.githubusercontent.com, so a GitHub address reads as its repository. A Telegram channel reads as its @handle.
