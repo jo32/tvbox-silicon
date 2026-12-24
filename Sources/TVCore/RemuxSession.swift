@@ -925,7 +925,9 @@ final class RemuxSegment: @unchecked Sendable {
             case .wait:
                 await withCheckedContinuation { continuation in
                     let ready = lock.withLock { () -> Bool in
-                        if total > offset || _state == .done || _state == .failed { return true }
+                        // A closed connection may have poked just before this continuation was registered.
+                        // Recheck while holding the same lock as poke so that cancellation cannot lose its wake.
+                        if cancelled() || total > offset || _state == .done || _state == .failed { return true }
                         waiters.append(continuation)
                         return false
                     }
