@@ -180,6 +180,38 @@ extension FLVLiveTests {
         }
     }
 
+    /// Only what came as a broadcast does goes on from the same address (#9488): not a recording from a live playlist.
+    @Test func aRecordingIsNoBroadcast() {
+        let began = Date()
+        func broadcast(after seconds: Double, media: Double, length: Bool = false) -> Bool {
+            FLVLiveSession.Pace(began: began, hasLength: length, media: media).isBroadcast(at: began + seconds)
+        }
+        #expect(broadcast(after: 304, media: 310))
+        #expect(!broadcast(after: 304, media: 310, length: true))
+        #expect(!broadcast(after: 60, media: 1200)) // Came far faster than it plays.
+        #expect(!broadcast(after: 3, media: 6)) // Too short to tell.
+    }
+
+    /// A recording that ends isn't read again from its start.
+    @Test func aRecordingFromALivePlaylistEndsOnce() async throws {
+        let stream = try Data(contentsOf: try #require(Bundle.module.url(forResource: "live-h264-aac", withExtension: "flv", subdirectory: "Fixtures")))
+        let server = try await LiveServer.start(["/file.flv": stream])
+        defer { server.stop() }
+        let url = try #require(URL(string: "http://127.0.0.1:\(server.port)/file.flv"))
+        let asked = OSAllocatedUnfairLock(initialState: 0)
+        let session = FLVLiveSession(url: url, headers: [:], device: RemuxSession.device(), renew: { asked.withLock { $0 += 1 }; return (url, [:]) },
+                                     onlyBroadcast: true)
+        defer { session.close() }
+        try await session.start()
+        var playlist = ""
+        for _ in 0..<40 where !playlist.contains("#EXT-X-ENDLIST") {
+            playlist = await session.playlist(0) ?? ""
+            if !playlist.contains("#EXT-X-ENDLIST") { try await Task.sleep(for: .milliseconds(250)) }
+        }
+        #expect(playlist.contains("#EXT-X-ENDLIST"))
+        #expect(asked.withLock { $0 } == 0)
+    }
+
     @Test func failedCutsAreSkippedBeforePublishingTheLivePlaylist() async throws {
         let resource = try #require(Bundle.module.url(forResource: "live-h264-aac", withExtension: "flv", subdirectory: "Fixtures"))
         var cutter = FLVCutter()
