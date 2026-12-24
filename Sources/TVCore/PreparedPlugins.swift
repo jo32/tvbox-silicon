@@ -1,7 +1,7 @@
 import Foundation
 
-/// The plugins the Java and Node runtimes have prepared: archives, their converted classes, each runtime's and source's
-/// working folder, and CatPaw bundles. All of it is made again when a source next needs it, and every plugin update
+/// The plugins the Java, Node and Python runtimes have prepared: archives, their converted classes, each runtime's and
+/// source's working folder, CatPaw bundles, and Python scripts with their session folders. All of it is made again when a source next needs it, and every plugin update
 /// leaves the version before it behind, so it only grew. Settings › Local Cache clears it on request.
 ///
 /// A running plugin reads these files by path at any time, and the runtimes on iOS and tvOS can't restart. So clearing
@@ -94,7 +94,7 @@ final class PreparedPlugins: @unchecked Sendable {
         // Their session and runtime folders, once empty (rmdir refuses one that still has a profile). Not Jars and the
         // like: a request may be about to write there.
         for folder in Set(entries.filter { !$0.inUse }.map { $0.url.deletingLastPathComponent() })
-        where !["Jars", "Converted", "Bundles"].contains(folder.lastPathComponent) { rmdir(folder.path) }
+        where !["Jars", "Converted", "Bundles", "Scripts", "Sessions"].contains(folder.lastPathComponent) { rmdir(folder.path) }
         defaults.set(entries.contains(where: \.inUse), forKey: Self.pendingKey)
     }
 
@@ -135,6 +135,11 @@ final class PreparedPlugins: @unchecked Sendable {
                 entries += Self.children(folder).filter { $0.lastPathComponent != "profile" }.map { Entry(url: $0, inUse: inUse) }
             }
             entries += Self.children(home.appendingPathComponent("EmbeddedNode/Bundles")).map { Entry(url: $0, inUse: isUsed($0.lastPathComponent)) }
+            // A Python source's script and its session folder are named by the script's digest, and an update leaves
+            // the version before it behind the same way. Its profile, beside them, always stays.
+            let python = home.appendingPathComponent("EmbeddedPython", isDirectory: true)
+            entries += (Self.children(python.appendingPathComponent("Scripts")) + Self.children(python.appendingPathComponent("Sessions")))
+                .map { Entry(url: $0, inUse: isUsed($0.lastPathComponent)) }
             return entries
         }
     }
