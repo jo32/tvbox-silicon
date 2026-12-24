@@ -136,6 +136,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
         didSet {
+            // Even selecting the same episode again starts a new playback ownership.
+            precacheProgressOwner = nil
             if let channel = playing {
                 if let context = channel.historyContext { lineFallback.track(context) } else { lineFallback.reset() }
                 if let queue = listeningQueue(for: channel) { playing = nil; listen(queue, from: channel) }
@@ -232,7 +234,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// While a short episode plays, the next one's first bytes are fetched ahead (`StreamPrecache`), so
     /// switching episodes starts at once. Only what auto-play would play is precached.
     var precacheNext: Bool {
-        didSet { if persistsChanges { defaults.set(precacheNext, forKey: "precacheNextEpisode") } }
+        didSet {
+            if !precacheNext { precacheProgressOwner = nil }
+            if persistsChanges { defaults.set(precacheNext, forKey: "precacheNextEpisode") }
+        }
     }
     /// How much of a single-file link is fetched ahead, in minutes of video (#4166: 100 MB is a minute of one 4K
     /// episode and ten of another); a playlist's first segments come whole either way.
@@ -249,6 +254,21 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The episode whose beginning was last fetched ahead, when, and how far the one playing had got then.
     @ObservationIgnored private var precacheTask: Task<Void, Never>?
     @ObservationIgnored private var precacheFor: (episode: Episode, at: Date, position: Double, early: Bool)?
+    /// UI ownership, independent of the stream URL (the same address can belong to different profiles).
+    private struct PrecacheProgressOwner {
+        let id: UUID
+        let origin: SubscriptionImportCheck.Origin
+        let channel: Channel
+        let next: Episode
+    }
+    private var precacheProgressOwner: PrecacheProgressOwner?
+
+    /// The currently playing title's pending next-episode copy, if it was started in this profile opening.
+    func precacheProgressID(after channel: Channel) -> UUID? {
+        guard let owner = precacheProgressOwner, precacheNext, playing == channel, owner.channel == channel,
+              owner.origin == importOrigin, owner.next == nextEpisode(after: channel) else { return nil }
+        return owner.id
+    }
     private var episodeRequest = UUID()
     private var episodeTask: Task<Void, Never>?
     /// The next episode's stream, resolved while a short episode plays (#1021, #900): Next, the end of the episode and
@@ -743,7 +763,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         playing = nil
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
-        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil
+        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil; precacheProgressOwner = nil
         liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
@@ -962,8 +982,16 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Marks a source music or video, or leaves it to its name. Marked music, a stream of it that once had a picture no
     /// longer sends its episodes to the video player.
     func setMediaKind(_ kind: SourceMediaKind, for site: Site, origin: URL) {
-        if kind == .music { AudioSourceVerdicts(defaults: playbackDefaults).forget(SourceMediaKinds.id(site, origin: origin)) }
-        SourceMediaKinds.set(kind, for: site, origin: origin)
+        setMediaKind(kind, for: [(site: site, origin: origin)])
+    }
+
+    /// The same for several sources at once: one defaults write and one change notice (#9145).
+    func setMediaKind(_ kind: SourceMediaKind, for sources: [(site: Site, origin: URL)]) {
+        if kind == .music {
+            let verdicts = AudioSourceVerdicts(defaults: playbackDefaults)
+            for source in sources { verdicts.forget(SourceMediaKinds.id(source.site, origin: source.origin)) }
+        }
+        SourceMediaKinds.set(kind, for: sources)
     }
 
     /// An audiobook chapter that didn't play: its source lists the book's chapters again and listening goes on from them
@@ -2010,7 +2038,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         DolbyVisionFEL.key: .bool,
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
-        CoverShapePreference.key: .string,
+        CoverShapePreference.key: .string, HeroTintPreference.key: .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         // Discover's Edit Layout (#6890)
         "discover.sectionOrder": .string, "discover.hiddenSections": .string, "discover.doubanShown": .bool,
@@ -2700,6 +2728,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let previous = precacheTask
         if precacheFor?.episode != next { previous?.cancel() }
         precacheFor = (next, Date(), position, early)
+        // Keep the same ownership when an early copy is enlarged for this same next episode.
+        let progressOwner = precacheProgressID(after: channel) ?? UUID()
+        precacheProgressOwner = PrecacheProgressOwner(id: progressOwner, origin: importOrigin, channel: channel, next: next)
         precacheTask = Task { [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled, playing == channel, precacheNext,
@@ -2717,7 +2748,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard precacheNext, !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
                 await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
                                                 megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond)
-                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond))
+                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond),
+                                                progressOwner: progressOwner)
                 if early {
                     Diagnostics.shared.record(.info, "catalog", "next episode first seconds precached flag=\(next.flag)")
                 } else {
@@ -2896,7 +2928,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 // The next episode resolved ahead is in the quality before: it is resolved again, in this one.
                 self.nextAheadTask?.task.cancel(); self.nextAheadTask = nil; self.nextAhead = nil
-                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil
+                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil; self.precacheProgressOwner = nil
                 let fresh = self.catalogChannel(resolved, video: catalog.video, episode: episode, client: catalog.client, resumePosition: resume)
                 self.playing = fresh
                 // Kept for the source once its picture shows: a source can hand over an address that then doesn't play,
@@ -3003,15 +3035,21 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         switchingSource = candidate.id; sourceSwitchError = nil
         let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
         let current = context.episode(in: catalog.video.episodes), playingEpisodes = catalog.video.episodes
+        // Whether the copy playing failed: only then does a favorite move to the new one. A viewer comparing sources keeps it.
+        let wasDead = PlaybackSession.current?.error != nil || position == nil
         sourceSwitchTask = Task { [weak self] in
             guard let self else { return }
             defer { if self.switchingSource == candidate.id { self.switchingSource = nil; self.sourceSwitchTask = nil } }
             do {
-                let video = try await client.detail(candidate.video.id)
+                // A source that never answers left the sheet spinning with every row disabled and
+                // no way out but killing the app (#9030, #8987). Each call is given 30 seconds —
+                // resolving can take twenty — and `withTimeout` returns even when a plugin call
+                // ignores cancellation, so the switch always ends one way or the other.
+                let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
                 guard let episode = SourceSwitch.episode(for: current, among: playingEpisodes, in: video.episodes) else {
                     throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
                 }
-                let resolved = try await client.playback(episode)
+                let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
                 guard !Task.isCancelled, self.playing == channel else { return }
                 // Where it is now, not where it was when the source was tapped: resolving the other
                 // source can take twenty seconds, and the video played on meanwhile — resuming at the
@@ -3026,10 +3064,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 self.keepInWatchPage(next, of: context.id)
                 Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
                 self.playing = next
+                // The new source plays: a favorite of the old copy now points at this one, in its
+                // place in the list (#4775), instead of staying on the source that failed.
+                if wasDead, let moved = next.historyContext?.favoriteItem() {
+                    self.favorites.replace(context.favoriteItem(), with: moved)
+                }
             } catch {
                 guard !Task.isCancelled, self.playing == channel else { return }
                 Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
-                self.sourceSwitchError = ErrorPresentation.reason(for: error)
+                self.sourceSwitchError = error is AgentToolError
+                    ? L10n.text("That source didn't answer in time. Try another one.")
+                    : ErrorPresentation.reason(for: error)
             }
         }
     }
