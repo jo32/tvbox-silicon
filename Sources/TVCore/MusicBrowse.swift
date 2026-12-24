@@ -113,6 +113,14 @@ public enum MusicBrowse {
         }
         // Leaving the page cancels the fetch; that is not a failure, and the next visit finishes it.
         guard !Task.isCancelled else { return }
+        if refresh {
+            sections = sections.map { section in
+                guard section.id == MusicBrowse.playlists, section.collections.count > 1 else { return section }
+                var copy = section
+                copy.collections.shuffle()
+                return copy
+            }
+        }
         loaded = true
         incomplete = failed
         // The clock runs from the last time every catalog was asked, not from a retry of one.
