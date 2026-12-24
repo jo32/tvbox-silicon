@@ -71,6 +71,16 @@ struct TMDBMatchTests {
         return try JSONDecoder().decode(TMDBMatch.Details.self, from: Data(json.utf8))
     }
 
+    /// #9437: a title page says how many episodes the series has, over all its seasons, whichever season it is on.
+    @Test func totalEpisodesCountsEveryNumberedSeason() throws {
+        #expect(try details(season: 1, episodes: 2, seasons: [(1, 16)]).totalEpisodes == 16)
+        #expect(try details(season: 2, episodes: 2, seasons: [(1, 12), (2, 10)]).totalEpisodes == 22)
+        // Specials don't count, and TMDB may give no count at all.
+        #expect(try details(season: 1, episodes: 2, seasons: [(0, 5), (1, 12)]).totalEpisodes == 12)
+        #expect(try details(season: 1, episodes: 2, seasons: [(0, 5), (1, 0)]).totalEpisodes == 0)
+        #expect(try details(season: 1, episodes: 2, seasons: []).totalEpisodes == 0)
+    }
+
     @Test func episodesLineUpByNumberOrPosition() throws {
         let value = try details(season: 2, episodes: 10, seasons: [(1, 12), (2, 10)])
         // Numbered names, with a trailer that has none.

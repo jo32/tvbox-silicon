@@ -255,6 +255,10 @@ public enum TMDBMatch {
         public var otherNames: [String]? = nil
         /// Other sites' scores (IMDb, Trakt, Rotten Tomatoes…), when the Worker has them. Absent in older caches.
         public var ratings: ExternalRatings? = nil
+
+        /// A series' episodes over all its numbered seasons (#9437), those still to air included when TMDB lists them.
+        /// Specials (season 0) don't count; 0 when TMDB has no count.
+        public var totalEpisodes: Int { seasons.reduce(0) { $0 + ($1.number > 0 ? max(0, $1.episodeCount) : 0) } }
     }
 
     public struct Match: Codable, Hashable, Sendable {

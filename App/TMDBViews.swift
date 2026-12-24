@@ -423,7 +423,7 @@ extension TMDBMatch.Step {
 }
 
 extension TMDBMatch.Details {
-    /// Year, genres and length (or seasons); the scores show as badges beside it (`ratingValues`).
+    /// Year, genres and length (or seasons and episodes); the scores show as badges beside it (`ratingValues`).
     var facts: String {
         var parts: [String] = []
         if let year { parts.append(String(year)) }
@@ -431,6 +431,9 @@ extension TMDBMatch.Details {
         if mediaType == .tv {
             let count = seasons.filter { $0.number > 0 }.count
             if count > 1 { parts.append(L10n.text("%lld Seasons", count)) }
+            // How long the series is, all seasons together (#9437).
+            let episodes = totalEpisodes
+            if episodes > 1 { parts.append(L10n.text("%lld episodes", episodes)) }
         } else if let runtime, runtime > 0 {
             let minutes = Int(runtime.rounded())
             parts.append(minutes >= 60 ? L10n.text("%lldh %lldm", minutes / 60, minutes % 60) : L10n.text("%lld min", minutes))
