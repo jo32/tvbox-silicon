@@ -27,6 +27,13 @@ struct SearchCard: Identifiable, Sendable {
     /// "4K", "1080P HDR": what the best copy says of its picture.
     var quality: String? { VideoQualityHint.label(best.video.name + " " + best.video.remarks) }
 
+    /// Every recognized media server with a copy, not just the best-ranked source. Stable order and
+    /// one badge per kind even when several configured servers returned the work.
+    var mediaServers: [CloudFilesSource.MediaServerKind] {
+        let kinds = Set(posters.compactMap { CloudFilesSource.mediaServerKind(of: $0.site) })
+        return CloudFilesSource.MediaServerKind.allCases.filter { kinds.contains($0) }
+    }
+
     /// What goes under the card: the source for a single copy; for several, how many and the best picture.
     var caption: String { caption(withYear: showsYear) }
 
@@ -55,6 +62,38 @@ struct SearchCard: Identifiable, Sendable {
             for index in indices { cards[index].showsYear = true }
         }
         return cards
+    }
+}
+
+/// Kept separate from the caption: narrow poster columns already use its single line for source
+/// count and quality (or year). Wrap badges rather than dropping either brand when both have a copy.
+struct SearchMediaServerBadges: View {
+    let kinds: [CloudFilesSource.MediaServerKind]
+
+    var body: some View {
+        if !kinds.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(kinds, id: \.self) { kind in
+                        badge(kind).fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(kinds, id: \.self) { kind in
+                        badge(kind).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func badge(_ kind: CloudFilesSource.MediaServerKind) -> some View {
+        Text(verbatim: kind.label)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .background(Color.accentColor.opacity(0.16), in: Capsule())
     }
 }
 
@@ -164,6 +203,9 @@ struct SearchWorkSourcesView: View {
                 HStack(spacing: 6) {
                     Text(SourceLabel(item.site.name).text).font(.headline).lineLimit(1)
                     SourceHealthDot(status: store.health(of: item.site))
+                }
+                if let kind = CloudFilesSource.mediaServerKind(of: item.site) {
+                    SearchMediaServerBadges(kinds: [kind])
                 }
                 // Whose source it is: two subscriptions often bring sources of the same name (#7895).
                 if let owner = owners.shown(for: item.site) {

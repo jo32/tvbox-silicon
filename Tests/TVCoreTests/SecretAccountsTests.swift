@@ -228,3 +228,32 @@ private func exists(_ file: URL) -> Bool { FileManager.default.fileExists(atPath
     #expect(!exists(session) && !exists(files))
     #expect(!SecretMigration.removeTelegramSession(folders: [session, files]))
 }
+
+/// A plugin's Baidu sign-in without the drive's STOKEN is not taken over a complete saved one (#9082).
+@Test func halfASignInIsTakenOnlyWhenNothingCompleteIsSaved() {
+    var empty = CloudDriveAccounts()
+    let took1 = empty.take(["baiduCookie": "BDUSS=b"])
+    #expect(took1)
+    #expect(empty.baiduCookie == "BDUSS=b")
+    let took2 = empty.take(["quarkCookie": "__pus=a", "quarkServiceTicket": "t"])
+    #expect(took2)
+    #expect(empty.quarkCookie == "__pus=a")
+    var complete = CloudDriveAccounts()
+    complete.quarkCookie = "__pus=a; __puus=p"
+    let took3 = complete.take(["quarkCookie": "__pus=b", "quarkServiceTicket": "t"])
+    #expect(!took3)
+    #expect(complete.quarkCookie == "__pus=a; __puus=p")
+    let took4 = complete.take(["quarkCookie": "__pus=b; __puus=q", "quarkServiceTicket": "t"])
+    #expect(took4)
+}
+
+@Test func halfABaiduSignInIsNotAdopted() {
+    var accounts = CloudDriveAccounts()
+    accounts.baiduCookie = "BDUSS=b; STOKEN=s"
+    let took5 = accounts.take(["baiduCookie": "BDUSS=b2"])
+    #expect(!took5)
+    #expect(accounts.baiduCookie == "BDUSS=b; STOKEN=s")
+    let took6 = accounts.take(["baiduCookie": "BDUSS=b2; STOKEN=s2"])
+    #expect(took6)
+    #expect(accounts.baiduCookie == "BDUSS=b2; STOKEN=s2")
+}

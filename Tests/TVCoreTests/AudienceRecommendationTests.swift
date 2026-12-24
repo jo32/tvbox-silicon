@@ -92,3 +92,23 @@ private let profileJSON = #"""
     let last = try JSONDecoder().decode(Audience.Notes.self, from: Data(#"{"work":"tv:1399","count":0,"notes":[],"next":null}"#.utf8))
     #expect(last.next == nil && last.notes.isEmpty)
 }
+
+@Test func aStackTurnsThroughEveryoneThreeAtATime() {
+    // Three or fewer stay as they are; the newest three show first, the newest in front.
+    #expect(Audience.Summary.shown(of: 0, turn: 3) == [])
+    #expect(Audience.Summary.shown(of: 2, turn: 5) == [0, 1])
+    #expect(Audience.Summary.shown(of: 3, turn: 5) == [0, 1, 2])
+    #expect(Audience.Summary.shown(of: 5, turn: 0) == [0, 1, 2])
+    for count in 4...8 {
+        var seen = Set<Int>()
+        for turn in 0..<count {
+            let now = Audience.Summary.shown(of: count, turn: turn), next = Audience.Summary.shown(of: count, turn: turn + 1)
+            #expect(Set(now).count == 3)
+            // One comes in at the front, the others move back a place: what the layers' animation counts on.
+            #expect(Array(next.dropFirst()) == Array(now.dropLast()))
+            seen.formUnion(now)
+        }
+        #expect(seen.count == count)
+        #expect(Audience.Summary.shown(of: count, turn: count) == Audience.Summary.shown(of: count, turn: 0))
+    }
+}

@@ -185,10 +185,12 @@ struct MangaSourceBrowse: View {
     private var info: MangaSourceInfo? { loadedSource == sourceID ? loadedInfo : nil }
 
     private var explorePinScope: String { PinnedTabs.scope(kind: "mangaExplore", owner: source) }
-    /// The explore pages as (position, page) pairs — `page` selects and loads by the source's own index, which is
-    /// fixed by the source's config and so is the pin's identity too — with the pinned ones first.
+    /// The explore pages as (position, page) pairs, with the pinned ones first. `page` selects and loads
+    /// by the source's own index, but a pin is saved under the page's stable id (`explorePinIDs`): a
+    /// source update that reorders its pages used to move every pin to whichever page took its index.
     private func orderedExplore(_ info: MangaSourceInfo) -> [EnumeratedSequence<[MangaSourceInfo.ExplorePage]>.Element] {
-        store.pinnedTabs.arrange(Array(info.explore.enumerated()), scope: explorePinScope, id: { "\($0.offset)" })
+        let pinIDs = info.explorePinIDs
+        return store.pinnedTabs.arrange(Array(info.explore.enumerated()), scope: explorePinScope, id: { pinIDs[$0.offset] })
     }
 
     var body: some View {
@@ -248,8 +250,16 @@ struct MangaSourceBrowse: View {
             guard !Task.isCancelled, infoRequest == request, loadedSource == sourceID else { return }
             failure = error.mangaMessage
         }
-        if page == 0, let info, let pin = store.pinnedTabs.firstPinned(Array(info.explore.enumerated()), scope: explorePinScope, id: { "\($0.offset)" }) {
-            page = pin.offset
+        if let info {
+            // Pins saved by index before stable ids: renamed to the page now at that index, and an index
+            // past the last page dropped, so no pin is left pointing at a page it never named.
+            let pinIDs = info.explorePinIDs
+            store.pinnedTabs.rename(scope: explorePinScope,
+                                    ids: Dictionary(uniqueKeysWithValues: pinIDs.enumerated().map { ("\($0.offset)", $0.element) }),
+                                    droppingUnmappedWhere: { Int($0) != nil })
+            if page == 0, let pin = store.pinnedTabs.firstPinned(Array(info.explore.enumerated()), scope: explorePinScope, id: { pinIDs[$0.offset] }) {
+                page = pin.offset
+            }
         }
     }
 
@@ -284,7 +294,7 @@ struct MangaSourceBrowse: View {
                 // discoverable way in (#8151, lost in the header redesign).
                 if hasCategories {
                     Button { openRoute?(Route { AnyView(MangaCategoriesView(source: source)) }) } label: {
-                        Label(info.flatMap { $0.text($0.categoryTitle ?? "") }.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Categories"),
+                        Label(info?.ownCategoryTitle ?? L10n.text("Categories"),
                               systemImage: "square.grid.2x2")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
@@ -313,12 +323,15 @@ struct MangaSourceBrowse: View {
                 .disabled(info == nil)
             }
             if let info, info.explore.count > 1 {
+                // The strip selects by index, as `page` does; the pin behind a chip is its stable id.
+                let pinIDs = info.explorePinIDs
                 SourceStrip(items: orderedExplore(info).map { .init(id: "\($0.offset)", name: info.text($0.element.title),
-                                                                   pinned: store.pinnedTabs.contains(scope: explorePinScope, id: "\($0.offset)")) },
+                                                                   pinned: store.pinnedTabs.contains(scope: explorePinScope, id: pinIDs[$0.offset])) },
                             selection: "\(page)", select: { page = Int($0) ?? 0 },
-                            actions: { id in AnyView(PinTabButton(pinned: store.pinnedTabs.contains(scope: explorePinScope, id: id)) {
-                                store.pinnedTabs.toggle(scope: explorePinScope, id: id)
-                                if store.pinnedTabs.contains(scope: explorePinScope, id: id) { page = Int(id) ?? 0 }
+                            actions: { id in AnyView(PinTabButton(pinned: store.pinnedTabs.contains(scope: explorePinScope, id: pinIDs[Int(id) ?? 0])) {
+                                let pinID = pinIDs[Int(id) ?? 0]
+                                store.pinnedTabs.toggle(scope: explorePinScope, id: pinID)
+                                if store.pinnedTabs.contains(scope: explorePinScope, id: pinID) { page = Int(id) ?? 0 }
                             }) })
             }
         }
@@ -375,13 +388,14 @@ struct MangaSourceBrowse: View {
                 .mangaPill()
             }
             if let info, info.explore.count > 1 {
+                let pinIDs = info.explorePinIDs
                 ChipRow {
                     HStack(spacing: 10) {
                         ForEach(orderedExplore(info), id: \.offset) { index, item in
-                            let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: "\(index)")
+                            let pinned = store.pinnedTabs.contains(scope: explorePinScope, id: pinIDs[index])
                             Chip(title: info.text(item.title), selected: index == page, symbol: pinned ? "pin.fill" : nil) { page = index }
                                 .pinTabMenu(pinned: pinned) {
-                                    store.pinnedTabs.toggle(scope: explorePinScope, id: "\(index)")
+                                    store.pinnedTabs.toggle(scope: explorePinScope, id: pinIDs[index])
                                     if !pinned { page = index }
                                 }
                         }

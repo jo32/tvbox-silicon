@@ -43,6 +43,15 @@ public enum Audience {
         public var count: Int
         public var people: [Person]
         public init(count: Int, people: [Person]) { self.count = count; self.people = people }
+
+        /// The three of `count` people a cover shows after `turn` turns, front to back, as places in the newest-first list.
+        /// Three or fewer never turn. The newest three show first, then the rest come in at the front one by one, round
+        /// and round.
+        public static func shown(of count: Int, turn: Int) -> [Int] {
+            guard count > 3 else { return Array(0..<max(0, count)) }
+            let order = [2, 1, 0] + Array(3..<count)
+            return (0..<3).map { order[(turn + 2 - $0) % count] }
+        }
     }
 
     /// One page of a title's whole audience, newest first.

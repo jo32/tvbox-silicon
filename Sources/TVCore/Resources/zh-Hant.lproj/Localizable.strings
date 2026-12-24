@@ -3561,7 +3561,7 @@
 "On-Air Badges" = "開播標記";
 "With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "開啟開播標記後，收藏的直播間會顯示是否正在直播。";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "直播沒有可跳過的進度，雙擊設為「快轉倒轉」時不起作用。";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "設為「全螢幕」時，雙擊可讓影片頁的播放器進入或退出全螢幕；在其他地方雙擊不起作用。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture." = "設為「全螢幕」時，雙擊可讓影片頁的播放器進入或退出全螢幕；在直播等其他地方，雙擊會旋轉畫面。";
 "Low" = "低";
 "Medium" = "中";
 "High" = "高";
@@ -4916,3 +4916,34 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "開啟「播完返回影片詳情頁」後，最後一集或電影播完時，播放器會關閉，回到你開啟它的頁面，和 Apple TV 一樣。需要在播放器裡開啟「自動播放下一集」；關閉時播放器停在原處。";
 "Source Type" = "來源類型";
 "CatPaw" = "貓源";
+"Downloaded Videos" = "已下載影片";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "為避免誤刪，已下載的影片不包含在批次清理中。請前往「離線快取」單獨管理。";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "封面沉浸色";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "讓精選封面為探索和立即觀看頁面染色。關閉後使用 App 的色彩主題。";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "設定更新時間";
+"Air Time" = "更新時間";
+"Cancel Switching" = "取消換源";
+"That source didn't answer in time. Try another one." = "該片源回應逾時，請換一個試試。";
+"Last chapter" = "最後一章";
+"1 chapter left" = "還剩 1 章";
+"%d chapters left" = "還剩 %d 章";
+"Translate Button" = "翻譯按鈕";
+"Remove Duplicates" = "移除重複";
+"Remove 1 duplicate cached song?" = "移除 1 首重複的快取歌曲？";
+"Remove %lld duplicate cached songs?" = "移除 %lld 首重複的快取歌曲？";
+"Keeps the largest file for each song and removes extra copies." = "每首歌保留體積最大的檔案，移除多餘副本。";
+"Export Conversation" = "匯出對話";
+"Found:" = "找到：";
+"Include Titles Found" = "包含找到的內容";
+"Conversation" = "對話內容";
+"The conversation can show what you watch and search for. Check it before you share it." = "對話裡可能有你看過和搜尋過的內容，分享前請先看一遍。";
+"All (%lld)" = "全部 (%lld)";
+"Keep Sign-Ins" = "保留登入狀態";
+"Sign-ins clear when the app next opens" = "登入狀態將在下次打開 App 時清除";
+"Clear plugin sign-ins & data" = "清除外掛登入狀態與資料";
+"Clear plugin sign-ins & data?" = "清除外掛登入狀態與資料？";
+"Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "所有外掛的登入狀態和設定會在下次打開 App 時刪除，之後需要重新登入。音樂來源會保留。刪除後無法復原。";

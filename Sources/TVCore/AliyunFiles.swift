@@ -206,13 +206,26 @@ actor AliyunFiles {
         var request = URLRequest(url: url, timeoutInterval: 20)
         Self.mediaHeaders.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
-        let (_, response) = try await session.data(for: request)
+        let (body, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            Diagnostics.shared.record(.warning, "files", "aliyun link refused host=\(url.host() ?? "-") status=\((response as? HTTPURLResponse)?.statusCode ?? 0) reason=\(Self.refusal(body) ?? "-")")
             throw TVError.http((response as? HTTPURLResponse)?.statusCode ?? 0)
         }
         if let total = GuangyaFiles.total(http.value(forHTTPHeaderField: "Content-Range")) { return total }
         guard http.statusCode == 200, http.expectedContentLength > 0 else { throw TVError.http(http.statusCode) }
         return Int(http.expectedContentLength)
+    }
+
+    /// Why the storage server refused a link, for the log: the code and message of its XML answer. Its other fields name
+    /// the request and the account's bucket, so they stay out.
+    static func refusal(_ body: Data) -> String? {
+        let text = String(decoding: body.prefix(4096), as: UTF8.self)
+        func field(_ name: String) -> String? {
+            guard let open = text.range(of: "<\(name)>"), let close = text.range(of: "</\(name)>", range: open.upperBound..<text.endIndex) else { return nil }
+            return String(text[open.upperBound..<close.lowerBound].prefix(160))
+        }
+        let parts = [field("Code"), field("Message")].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ": ")
     }
 
     // MARK: The account
