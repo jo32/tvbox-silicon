@@ -3666,6 +3666,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         feed = next
         next?.onPlaybackChange = { [weak self] in self?.controller?.invalidatePlaybackState() }
         next?.onSourceChange = { [weak self] in self?.install() }
+        (next as? OverlayPictureInPictureFeed)?.warm { [weak self] in self?.layerView?.playerLayer }
     }
 
     func toggle() {
