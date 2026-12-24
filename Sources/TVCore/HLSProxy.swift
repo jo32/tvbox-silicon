@@ -440,7 +440,7 @@ public actor HLSProxy {
     private func prefetchVariants(of master: Upstream, until deadline: ContinuousClock.Instant) async {
         guard (200..<300).contains(master.status), let text = HLSSanitizer.text(master.data) else { return }
         let playlist = HLSSanitizer.sanitize(text).text
-        guard playlist.contains("#EXT-X-STREAM-INF") else { return }
+        guard Self.isMaster(playlist) else { return }
         let remaining = deadline - .now
         guard remaining > .seconds(2) else { return }
         let addresses = Array(Self.addresses(in: playlist, origin: master.url).filter { $0.playlist }.map(\.url).prefix(6))
@@ -603,7 +603,7 @@ public actor HLSProxy {
         var moved: [String: URL] = [root: fresh.url]
         var candidate = top
         if key != root {
-            guard topText.contains("#EXT-X-STREAM-INF") else { return refuse("not-master") }
+            guard Self.isMaster(topText) else { return refuse("not-master") }
             let listed = Self.addresses(in: topText, origin: top.url).filter(\.playlist).map(\.url)
             for (name, url) in routes where name != root && name.hasSuffix(".m3u8") {
                 let matches = Set(listed.filter { LiveHLSRenewal.compatible(url, $0) })
@@ -829,7 +829,7 @@ public actor HLSProxy {
 
     /// The playlist with every http(s) address in it pointing here, and the names it gave them.
     private func rewrite(_ text: String, origin: URL, playlist: String?) -> (text: String, names: Set<String>, master: Bool) {
-        let master = text.contains("#EXT-X-STREAM-INF")
+        let master = Self.isMaster(text)
         // A script can regenerate every segment path on each reload. AVPlayer rejects a changed URL for the same
         // media sequence (-12312), while FFmpeg reads it. Use the playlist, discontinuity and sequence as identity;
         // keep fetching its newest upstream URL. Masters, finished playlists and remote CDNs keep URL identity.
@@ -898,9 +898,17 @@ public actor HLSProxy {
         return url
     }
 
+    /// A variant declaration is a tag on its own line. The same words in a comment, a segment's
+    /// title or an address do not turn a media playlist into a master.
+    private static func isMaster(_ text: String) -> Bool {
+        text.components(separatedBy: .newlines).contains {
+            $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXT-X-STREAM-INF:")
+        }
+    }
+
     /// The http(s) addresses a playlist names, and whether each is a playlist itself.
     static func addresses(in text: String, origin: URL) -> [(url: URL, playlist: Bool)] {
-        let master = text.contains("#EXT-X-STREAM-INF")
+        let master = Self.isMaster(text)
         return text.components(separatedBy: "\n").compactMap { line -> (url: URL, playlist: Bool)? in
             let value = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if value.isEmpty { return nil }
