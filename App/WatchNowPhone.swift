@@ -6,6 +6,8 @@ import TVCore
 /// own cover, which tints the page, and every section below is a row of covers under a heading that opens all of it.
 struct WatchNowPhonePage: View {
     @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var systemScheme
+    @StoredSetting(HeroTintPreference.key) private var usesPosterTint = HeroTintPreference.standard
     @Environment(\.openRoute) private var openRoute
     private var openSection = SectionOpener()
     let config: Subscription
@@ -34,14 +36,14 @@ struct WatchNowPhonePage: View {
             let heroHeight = DiscoverLayout.heroHeight(proxy.size.width)
             let words = DiscoverLayout.heroWords(proxy.size), leads = DiscoverLayout.heroLeads(proxy.size)
             ZStack(alignment: .top) {
-                WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight, leads: leads)
+                WatchNowPhoneBackdrop(state: hero, entries: entries, width: proxy.size.width, height: heroHeight, leads: leads, usesPosterTint: usesPosterTint)
                 ScrollViewReader { scroller in
                 ScrollView {
                     // As Discover: the hero stays out of the lazy stack, or its pager was built again each time it
                     // scrolled back into view.
                     VStack(alignment: .leading, spacing: 30) {
                         if !entries.isEmpty {
-                            WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: words, leads: leads)
+                            WatchNowPhoneHero(entries: entries, state: hero, width: proxy.size.width, height: words, leads: leads, usesPosterTint: usesPosterTint)
                         }
                         LazyVStack(alignment: .leading, spacing: 30) {
                             // A holiday's greeting and picks lead the rows while it lasts.
@@ -52,7 +54,7 @@ struct WatchNowPhonePage: View {
                     .padding(.top, entries.isEmpty ? 8 : 0)
                     .padding(.bottom, 28)
                     // As Discover: the whole page is on the cover colour, so its rows take the light or dark ink too.
-                    .modifier(WatchNowPhoneTheme(state: hero, on: !entries.isEmpty))
+                    .modifier(WatchNowPhoneTheme(state: hero, on: !entries.isEmpty && usesPosterTint))
                     // As Discover (#3412): the geometry reader only on iOS 17 and macOS 14. On later systems it changed on
                     // every frame of a scroll and evaluated the whole page again each time.
                     .modifier(DiscoverScrollReader(space: "watchNowScroll"))
@@ -89,7 +91,7 @@ struct WatchNowPhonePage: View {
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(entries.isEmpty ? .automatic : .hidden, for: .navigationBar)
         .opaqueTabBar()
-        .toolbarColorScheme(entries.isEmpty ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
+        .toolbarColorScheme(entries.isEmpty || !usesPosterTint ? nil : hero.paint?.isDark == false ? .light : .dark, for: .navigationBar)
         #endif
         .toolbar {
             // Quick search from Watch Now (#2830): the capsule's magnifier opens Global Search, whose
@@ -127,7 +129,7 @@ struct WatchNowPhonePage: View {
         }
         .ignoresSafeArea(edges: entries.isEmpty ? [] : .top)
         #if os(macOS)
-        .heroUnderToolbar(!entries.isEmpty && !pastHero, scheme: hero.paint.map { $0.isDark ? .dark : .light })
+        .heroUnderToolbar(!entries.isEmpty && !pastHero, scheme: usesPosterTint ? hero.paint.map { $0.isDark ? .dark : .light } : systemScheme)
         #endif
     }
 
@@ -249,6 +251,7 @@ private struct WatchNowPhoneBackdrop: View {
     let width: CGFloat
     let height: CGFloat
     let leads: Bool
+    let usesPosterTint: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -265,17 +268,17 @@ private struct WatchNowPhoneBackdrop: View {
                 let mix = position - CGFloat(first)
                 ZStack(alignment: .top) {
                     DiscoverBackdrop(paint: state.paints[entries[first].id] ?? state.paint, width: width, heroHeight: height,
-                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, fitsWidth: height > width, shadesLeading: leads)
+                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, usesPosterTint: usesPosterTint, fitsWidth: height > width, shadesLeading: leads)
                     // Faded as one picture, as on Discover: layer-by-layer opacity let the next colour through
                     // the cover's foot and the page under it, a seam while swiping.
                     DiscoverBackdrop(paint: state.paints[entries[next].id] ?? state.paint, width: width, heroHeight: height,
-                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, fitsWidth: height > width, shadesLeading: leads)
+                                     scrollY: state.scrollY, trailer: nil, playsTrailer: false, usesPosterTint: usesPosterTint, fitsWidth: height > width, shadesLeading: leads)
                         .compositingGroup().opacity(mix)
                 }
             } else {
                 // Extends under the bars itself (`discoverFullBleed`), as on Discover.
                 DiscoverBackdrop(paint: state.paint, width: width, heroHeight: height, scrollY: state.scrollY,
-                                 trailer: nil, playsTrailer: false, heroCover: true, coverFailed: state.coverFailed,
+                                 trailer: nil, playsTrailer: false, usesPosterTint: usesPosterTint, heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover; the wide one (sideways, the Mac) as before.
                                  fitsWidth: height > width, shadesLeading: leads)
                     // Faded as one picture here too: a tap on a dot let the colour through the cover's foot, a hard edge
@@ -314,6 +317,7 @@ private struct WatchNowHeroScrollFeed: ViewModifier {
 /// Up Next: a page for each of the newest titles not finished yet, with its logo or name, where you are in it and
 /// Resume. A swipe moves between them, as Discover's hero.
 private struct WatchNowPhoneHero: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(Store.self) private var store
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openHistoryDetails) private var openDetails
@@ -331,6 +335,7 @@ private struct WatchNowPhoneHero: View {
     let height: CGFloat
     /// The words at the lower leading corner, as Discover's hero (`DiscoverLayout.heroLeads`).
     let leads: Bool
+    let usesPosterTint: Bool
 
     private var selectedID: String? { state.selected ?? entries.first?.id }
 
@@ -383,7 +388,7 @@ private struct WatchNowPhoneHero: View {
 
     private func page(_ entry: PlaybackHistoryEntry) -> some View {
         let details = state.details[entry.id]
-        let dark = state.paints[entry.id]?.isDark ?? true
+        let dark = usesPosterTint ? (state.paints[entry.id]?.isDark ?? true) : (scheme == .dark)
         return VStack(alignment: leads ? .leading : .center, spacing: 0) {
             Spacer(minLength: 0)
             Group {

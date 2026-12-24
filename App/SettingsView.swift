@@ -1367,6 +1367,9 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
+                #if os(macOS)
+                HeroTintSettingRow()
+                #endif
                 IconStylePicker()
                 // Which sites' scores a title shows (#5393): all of them until some are turned off.
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
@@ -2105,6 +2108,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case appIcon
     case colorTheme
     case appearance
+    case heroTint
     case iconStyle
     case mediaBadges
     /// Expand Category Filters, on the Appearance page (#2113).
@@ -2205,7 +2209,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         default: return nil
@@ -2231,7 +2235,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2560,6 +2564,10 @@ private extension FormSettingsView {
             keywords: ["color", "theme", "appearance", "dark", "主题", "配色", "外观"])
         add(.appearance, title: L10n.text("Appearance"), section: secGeneral,
             keywords: ["appearance", "light", "dark", "mode", "外观", "深色", "浅色", "夜间"])
+        #if !os(tvOS)
+        add(.heroTint, title: L10n.text("Cover-Tinted Backgrounds"), section: secGeneral,
+            keywords: ["cover", "poster", "background", "tint", "discover", "watch now", "appearance", "沉浸色", "封面", "背景", "发现", "现在观看"])
+        #endif
         add(.iconStyle, title: L10n.text("Icon Style"), section: secGeneral, subtitle: IconStyle.current.title,
             keywords: ["icon", "icons", "kubai", "symbols", "sf symbols", "图标", "图标样式", "圖示", "アイコン", "아이콘"])
         add(.mediaBadges, title: L10n.text("Media Badges"), section: secGeneral,
@@ -3518,6 +3526,21 @@ struct PlaybackSettingsView: View {
     }
 }
 
+#if !os(tvOS)
+private struct HeroTintSettingRow: View {
+    @StoredSetting(HeroTintPreference.key) private var usesPosterTint = HeroTintPreference.standard
+    var body: some View {
+        Toggle(isOn: $usesPosterTint) {
+            FormLabel(symbol: "swatchpalette.fill", tint: .purple, title: L10n.text("Cover-Tinted Backgrounds"),
+                      subtitle: L10n.text("Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme."))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("settings.heroTint")
+        .settingsAnchor(.heroTint)
+    }
+}
+#endif
+
 // Settings › Appearance & Tab Bar: the app's look and its tabs, on one page — the icon, the colour
 // theme, light and dark, the launch page, and the tab bar's order and labels. The rows are the main
 // form's own, moved here so it stays a short list of places; a search result opens this page and
@@ -3556,6 +3579,7 @@ struct AppearanceSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
+                HeroTintSettingRow()
                 IconStylePicker()
                 // Which sites' scores a title shows (#5393): all of them until some are turned off.
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }

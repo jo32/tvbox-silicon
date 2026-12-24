@@ -4918,3 +4918,7 @@
 "CatPaw" = "貓源";
 "Downloaded Videos" = "已下載影片";
 "Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "為避免誤刪，已下載的影片不包含在批次清理中。請前往「離線快取」單獨管理。";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "封面沉浸色";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "讓精選封面為探索和立即觀看頁面染色。關閉後使用 App 的色彩主題。";

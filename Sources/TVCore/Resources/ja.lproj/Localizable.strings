@@ -4920,3 +4920,7 @@
 "CatPaw" = "CatPaw";
 "Downloaded Videos" = "ダウンロード済み動画";
 "Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "誤って削除しないよう、ダウンロード済みの動画は一括クリーンアップの対象外です。「オフラインキャッシュ」から個別に管理できます。";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "カバーに合わせた背景色";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "特集カバーに合わせて「見つける」と「今すぐ観る」の背景色を変えます。オフにするとアプリのカラーテーマを使用します。";

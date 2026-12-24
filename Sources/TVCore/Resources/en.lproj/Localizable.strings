@@ -4920,3 +4920,7 @@
 "CatPaw" = "CatPaw";
 "Downloaded Videos" = "Downloaded Videos";
 "Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them.";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "Cover-Tinted Backgrounds";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme.";

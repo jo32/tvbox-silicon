@@ -4920,3 +4920,7 @@
 "CatPaw" = "CatPaw";
 "Downloaded Videos" = "다운로드한 동영상";
 "Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "실수로 삭제하는 것을 방지하기 위해 다운로드한 동영상은 일괄 정리 대상에서 제외됩니다. 오프라인 캐시에서 개별적으로 관리하세요.";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "표지 색상의 배경";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "추천 표지의 색상으로 둘러보기와 지금 보기의 배경을 물들입니다. 끄면 앱의 색상 테마를 사용합니다.";
