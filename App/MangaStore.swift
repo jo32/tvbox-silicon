@@ -537,6 +537,7 @@ struct MangaCard: View {
                 .overlay { MangaCover(source: comic.sourceKey, url: comic.cover) }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .topTrailing) { newBadge }
+                .zoomCover(cornerRadius: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(comic.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)

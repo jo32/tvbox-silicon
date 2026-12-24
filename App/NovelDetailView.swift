@@ -22,6 +22,11 @@ struct NovelDetailView: View {
     @State private var failure: String?
     @State private var reading: NovelReading?
     @State private var expanded = false
+    #if !os(macOS)
+    /// The hero's cover, which the reader grows out of.
+    @State private var heroZoom = CoverZoom()
+    @Environment(\.coverZoomSpace) private var covers
+    #endif
     @State private var heroCover: CGImage?
     @Environment(\.openRoute) private var openRoute
     @Environment(Store.self) private var appStore
@@ -64,7 +69,9 @@ struct NovelDetailView: View {
                 if let reading { openRoute?(Route { AnyView(NovelReaderView(reading: reading)) }); self.reading = nil }
             }
             #else
-            .fullScreenCover(item: $reading) { NovelReaderView(reading: $0) }
+            .fullScreenCover(item: $reading) {
+                NovelReaderView(reading: $0).interactiveDismissDisabled().grows(from: heroZoom).environment(\.coverZoomSpace, covers)
+            }
             #endif
     }
 
@@ -271,7 +278,7 @@ struct NovelDetailView: View {
                 }
                 .padding(.horizontal, 40).padding(.bottom, 36)
                 .frame(maxWidth: .infinity, minHeight: height, alignment: .bottomLeading)
-                .background { NovelHeroBackdrop(image: heroCover).ignoresSafeArea() }
+                .background { NovelHeroBackdrop(image: heroCover).readerCover(heroZoom, cornerRadius: 0).ignoresSafeArea() }
                 .foregroundStyle(.white)
                 VStack(alignment: .leading, spacing: 18) {
                     status
@@ -381,9 +388,10 @@ struct NovelDetailView: View {
             if current.coverRequest == nil {
                 // No cover: the drawn one, small, over the dark page.
                 NovelPlainCover(title: current.name, author: current.author).frame(width: 150, height: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).padding(.top, 110)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .readerCover(heroZoom, cornerRadius: 10).padding(.top, 110)
             } else {
-                MangaPhoneCover(image: heroCover, height: height, fills: fills)
+                MangaPhoneCover(image: heroCover, height: height, fills: fills).readerCover(heroZoom, cornerRadius: 0)
             }
         }
     }

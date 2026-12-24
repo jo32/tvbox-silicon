@@ -559,6 +559,7 @@ struct WatchNowPhoneCover: View {
                 .overlay { PosterImage(url: poster, headers: headers) }
                 .posterClip(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                .zoomCover(cornerRadius: 12)
             WatchNowPhoneCaption(title: title, detail: detail)
         }
         .frame(width: landscape ? DiscoverLayout.landscapeWidth : Self.width)

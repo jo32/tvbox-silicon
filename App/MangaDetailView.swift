@@ -49,6 +49,11 @@ struct MangaDetailView: View {
     /// Read was pressed before the chapters loaded.
     @State private var waitsToRead = false
     #endif
+    #if !os(macOS)
+    /// The hero's cover, which the reader grows out of.
+    @State private var heroZoom = CoverZoom()
+    @Environment(\.coverZoomSpace) private var covers
+    #endif
     /// The cover, loaded once for the hero.
     @State private var heroCover: CGImage?
     #if !os(tvOS)
@@ -65,7 +70,9 @@ struct MangaDetailView: View {
                 if let reading { openRoute?(Route { AnyView(MangaReaderView(reading: reading)) }); self.reading = nil }
             }
             #else
-            .fullScreenCover(item: $reading) { MangaReaderView(reading: $0) }
+            .fullScreenCover(item: $reading) {
+                MangaReaderView(reading: $0).interactiveDismissDisabled().grows(from: heroZoom).environment(\.coverZoomSpace, covers)
+            }
             #endif
     }
 
@@ -957,6 +964,7 @@ struct MangaDetailView: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+            .readerCover(heroZoom, cornerRadius: 12)
             .shadow(color: .black.opacity(0.45), radius: 22, y: 12)
             .accessibilityHidden(true)
     }
