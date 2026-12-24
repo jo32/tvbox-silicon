@@ -366,9 +366,12 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         }
     }
 
-    /// Fewer segments than a live start wants (three, or ten seconds of them) while more are coming. Lock held.
+    /// Fewer segments than a live start wants while more are coming: three, or two of six seconds together, or ten
+    /// seconds in one. Lock held. With a keyframe every four seconds and no backlog, the third segment cost four more
+    /// seconds and nothing else: AVPlayer plays on from two without a stall, but stalls after one (#9484).
     private var openingShort: Bool {
-        segments.count < 3 && segments.reduce(0, { $0 + $1.duration }) < 10 && (!finished || processing != nil)
+        let ready = segments.reduce(0) { $0 + $1.duration }
+        return segments.count < 3 && ready < (segments.count == 2 ? 6 : 10) && (!finished || processing != nil)
     }
 
     /// Waits here, before the master playlist goes to AVPlayer, for the segments it starts from, so its first media
@@ -667,7 +670,7 @@ final class FLVLiveSession: NSObject, SegmentedStream, URLSessionDataDelegate, @
         }
     }
 
-    /// A track's live playlist: the newest segments. The first answer waits for three, or ten seconds' worth when
+    /// A track's live playlist: the newest segments. The first answer waits for enough of them (`openingShort`), more when
     /// keyframes are far apart (NetEase CC's 8 s), so playback starts with room to spare instead of stalling at once.
     func playlist(_ track: Int) async -> String? {
         lock.withLock { asked = Date() }
