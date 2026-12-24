@@ -1547,7 +1547,7 @@ struct MobilePlayerView: View {
     /// Over the seek bar, as in MiraPlay: the title's logo on the left and the video's tags on the right (#520).
     private var infoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
+            titleWithCountdown(compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: chromeVisible) {
@@ -1557,6 +1557,15 @@ struct MobilePlayerView: View {
             }
         }
         .padding(.bottom, 2)
+    }
+
+    /// Shared by the classic and UIKit controls so the remaining time is visible in both.
+    private func titleWithCountdown(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            VideoSleepTimerCountdown()
+            PlayerTitleLogo(channel: channel, compact: compact)
+        }
+        .allowsHitTesting(false)
     }
 
     /// The top capsule (12-18): Cast, Picture in Picture and Settings, which opens the player panel (`PlayerPanel`). What
@@ -1801,7 +1810,7 @@ struct MobilePlayerView: View {
                          session.pausePlayback()
                          playingOn = receiver
                      }.simultaneousGesture(TapGesture().onEnded { keepChrome() })),
-                     logo: leaf(PlayerTitleLogo(channel: channel, compact: upright)),
+                     logo: leaf(titleWithCountdown(compact: upright)),
                      tags: leaf(PlaybackBadges(session: session, active: chromeVisible) {
                          withAnimation(.smooth(duration: 0.25)) { showsPlaybackInfo.toggle() }
                          keepChrome()
