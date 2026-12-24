@@ -450,7 +450,12 @@ public final class Anime4KNetwork: @unchecked Sendable {
             weights = data.subdata(in: (8 + length)..<data.count)
             let floats = weights.count / 4
             guard maps.count <= slotLimit, scale == 1 || scale == 2, !passes.isEmpty,
-                  passes.allSatisfy({ $0.out > 0 && $0.out < maps.count && $0.offset % 4 == 0 && $0.offset + $0.terms * 20 + 4 <= floats }),
+                  floats >= 4,
+                  passes.allSatisfy({ pass in
+                      // Bound the offset and term count before multiplying or adding them.
+                      pass.out > 0 && pass.out < maps.count && pass.offset >= 0 && pass.offset % 4 == 0 &&
+                      pass.offset <= floats - 4 && pass.terms >= 0 && pass.terms <= (floats - 4 - pass.offset) / 20
+                  }),
                   final.maps.allSatisfy({ $0 > 0 && $0 < maps.count }), !final.maps.isEmpty,
                   (final.kind == "depthToSpace" && scale == 2) || (final.kind == "residual" && scale == 1)
             else { throw AIUpscaleError.model("bad Anime4K model") }
@@ -459,7 +464,7 @@ public final class Anime4KNetwork: @unchecked Sendable {
             for pass in passes {
                 for term in 0..<pass.terms {
                     let map = weights.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: (pass.offset + term * 20) * 4, as: Float.self) }
-                    guard made.contains(Int(map)) else { throw AIUpscaleError.model("bad Anime4K model") }
+                    guard let index = Int(exactly: map), made.contains(index) else { throw AIUpscaleError.model("bad Anime4K model") }
                 }
                 made.insert(pass.out)
             }
