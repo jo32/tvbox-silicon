@@ -162,6 +162,7 @@ struct MusicNowPlayingScreen: View {
                         coverPlace(music)
                         Spacer(minLength: 12)
                         header(music, compact: false)
+                        lyricPreview(music)
                     }
                     VStack(spacing: 0) { controls(music) }.modifier(MusicChromeFade(hidden: lyricsAlone))
                 }
@@ -262,6 +263,36 @@ struct MusicNowPlayingScreen: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+        }
+    }
+
+    /// The line being sung and the two after it, under the cover and title (#9276), so following the words
+    /// needs no trip into the lyrics panel and back. Only timed lyrics can say which line that is; tapping
+    /// the lines opens the panel, as tapping the cover does.
+    @ViewBuilder private func lyricPreview(_ music: MusicPlaybackSession) -> some View {
+        if let lyrics = music.lyrics, lyrics.synced, !lyrics.lines.isEmpty {
+            let first = min(max(music.currentLyric ?? 0, 0), lyrics.lines.count - 1)
+            let shown = Array(first..<min(first + 3, lyrics.lines.count))
+            Button {
+                withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics }
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(shown, id: \.self) { index in
+                        Text(lyrics.lines[index].text)
+                            .font(.subheadline.weight(index == music.currentLyric ? .semibold : .regular))
+                            .foregroundStyle(.white.opacity(index == music.currentLyric ? 1 : 0.55))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .frame(height: 62, alignment: .top)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 12)
+            .accessibilityLabel(L10n.text("Lyrics"))
+            .accessibilityIdentifier("music.lyricPreview")
+            .animation(.easeInOut(duration: 0.25), value: music.currentLyric)
         }
     }
 
