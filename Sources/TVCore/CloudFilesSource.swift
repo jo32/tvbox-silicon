@@ -93,8 +93,12 @@ public enum CloudFilesSource {
 
     static func site(_ drive: CloudFilesDrive) -> Site {
         let key = keyPrefix + drive.key, name = L10n.text("My %@", drive.name)
+        // A drive whose search can only answer empty (Guangya, China Mobile Cloud, Xunlei: see
+        // `search`) is still a source to browse, but must not join Global Search as searchable:
+        // every query would ask it and get nothing back.
+        let searchable: Double = drive.answersSearch ? 1 : 0
         var raw: [String: JSONValue] = ["key": .string(key), "name": .string(name), "type": .number(3), "api": .string(api),
-                                        "searchable": .number(1), "quickSearch": .number(1)]
+                                        "searchable": .number(searchable), "quickSearch": .number(searchable)]
         // Keep the non-sensitive, typed server kind with the locally produced search source. Reading
         // a result's badge should not load accounts from the Keychain again or contact any server.
         if let kind = MediaServerKind(drive: drive) {
@@ -446,5 +450,15 @@ extension CloudFilesDrive {
     public var searches: Bool {
         if case .local = self { return false }
         return true
+    }
+
+    /// Whether a search of its files can answer anything: Guangya, China Mobile Cloud and Xunlei
+    /// have no name search to ask (see `CloudFilesSource.search`), so their source browses but
+    /// does not join Global Search. Folders on this device never become a source at all.
+    public var answersSearch: Bool {
+        switch self {
+        case .guangya, .yun139, .xunlei, .local: return false
+        default: return true
+        }
     }
 }
