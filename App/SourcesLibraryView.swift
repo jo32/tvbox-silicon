@@ -185,6 +185,8 @@ struct SourcesLibraryView: View {
     @State private var addingToFolder: SourceFolder?
     /// A page opened from a menu outside a stack that takes `openRoute`.
     @State private var pushed: Route?
+    /// The subscription the Add a Source page just added, opened as that page closes (#9483).
+    @State private var openAfterAdding: String?
     /// When each subscription was last used (watched from, or its sources' page or one of its sources opened), by its
     /// list's origin: the shelf shows the latest first. Read with the page, not on every change to the history.
     @State private var subscriptionUses: [String: Date] = [:]
@@ -353,7 +355,7 @@ struct SourcesLibraryView: View {
             }
             }
         }
-        .sheet(isPresented: $adding, onDismiss: reload) { AddSourceSheet() }
+        .sheet(isPresented: $adding, onDismiss: { reload(); openAdded() }) { AddSourceSheet { openAfterAdding = $0 } }
         #endif
         .sheet(isPresented: $hidingSources) { HiddenSourcesEditor() }
         .sheet(isPresented: $arrangingOrder) {
@@ -1680,6 +1682,16 @@ struct SourcesLibraryView: View {
         let route = Route(page: V.self) { AnyView(page()) }
         if let openRoute { openRoute(route) } else { pushed = route }
     }
+
+    #if !os(tvOS)
+    /// Opens the sources of the subscription just added, instead of leaving it to be found in the list (#9483).
+    private func openAdded() {
+        guard let address = openAfterAdding else { return }
+        openAfterAdding = nil
+        guard let entry = store.subscriptions.first(where: { $0.address == address }), entry.enabled else { return }
+        open { Self.destination(entry, card: nil) }
+    }
+    #endif
 
     private func reload() {
         subscriptionUses = SubscriptionUse.latest(history: store.playbackHistory.entries)
@@ -3707,6 +3719,8 @@ private struct LibraryEmptyCard: View {
 /// links it holds picked out as you paste, and one button that adds them all. Each link's kind (TVBox, M3U, Venera,
 /// Legado, LX Music, AList) is worked out when it's added. A file, a media server and live plugins sit under it.
 struct AddSourceSheet: View {
+    /// Told the address of the one subscription a link added, before the page closes (#9483).
+    var added: ((String) -> Void)? = nil
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
@@ -4029,6 +4043,7 @@ struct AddSourceSheet: View {
         adding = true; failure = nil
         // The profile open at the tap (#3216): every link of the batch is imported for it, or not at all.
         let askingPage = presenter, startedIn = store.importOrigin
+        let before = Set(store.subscriptions.map(\.address))
         addRun = Task {
             var failed: [String] = []
             var reason: String?
@@ -4051,7 +4066,12 @@ struct AddSourceSheet: View {
                 text = failed.joined(separator: "\n")
                 failure = reason
             }
-            if failed.isEmpty { dismiss() }
+            if failed.isEmpty {
+                // Several at once, or one that was already here, leave the page as it was.
+                let new = store.subscriptions.filter { !before.contains($0.address) }
+                if new.count == 1 { added?(new[0].address) }
+                dismiss()
+            }
         }
     }
 }
