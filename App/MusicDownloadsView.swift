@@ -38,7 +38,7 @@ struct MusicDownloadsView: View {
                 isPresented: $confirmsDeduplicate,
                 titleVisibility: .visible
             ) {
-                Button(L10n.text("Remove Duplicates"), role: .destructive) { library.removeDuplicates() }
+                Button(L10n.text("Remove Duplicates"), role: .destructive) { _ = withAnimation(ContinuousMotion.rows) { library.removeDuplicates() } }
             } message: {
                 Text(L10n.text("Keeps the largest file for each song and removes extra copies."))
             }

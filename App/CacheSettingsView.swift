@@ -125,7 +125,7 @@ struct CacheSettingsView: View {
 
     private func clearProfiles() {
         PluginCache.clearProfiles()
-        profilesPending = PluginCache.profilesPending
+        withAnimation(ContinuousMotion.settle) { profilesPending = PluginCache.profilesPending }
     }
 
     /// Downloaded plugin packages, and on the Mac the folders stopped plugin sessions left (#4721, #4890): counted as
@@ -161,7 +161,7 @@ struct CacheSettingsView: View {
                 SettingsRow(symbol: "clock.fill", tint: .gray, title: L10n.text("Sign-ins clear when the app next opens"))
                 SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Keep Sign-Ins")) {
                     PluginCache.keepProfiles()
-                    profilesPending = PluginCache.profilesPending
+                    withAnimation(ContinuousMotion.settle) { profilesPending = PluginCache.profilesPending }
                 }
                 .accessibilityIdentifier("cache.keepProfiles")
             } else if profileBytes > 0 {

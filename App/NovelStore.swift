@@ -856,7 +856,7 @@ struct NovelShelfBookLink: View {
         .cardButton()
         .contextMenu {
             Button(L10n.text("Show Details"), menuIcon: "info.circle") { showDetails() }
-            Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { store.remove(entry) }
+            Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.remove(entry) } }
         }
         .accessibilityIdentifier("novel.shelf.book." + entry.id)
         #if DEBUG
