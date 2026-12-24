@@ -232,7 +232,10 @@ public struct MusicProber: Sendable {
             index += 8 + size + (size & 1)
         }
         guard rate > 0 else { return nil }
-        let bytesPerSecond = rate * max(channels, 1) * max(depth, 8) / 8
+        // These fields come from untrusted headers: their product can exceed Int.max.
+        let (bitsPerSecond, overflow) = (rate * max(channels, 1)).multipliedReportingOverflow(by: max(depth, 8))
+        guard !overflow else { return nil }
+        let bytesPerSecond = bitsPerSecond / 8
         return MusicProbeResult(format: MusicAudioFormat(codec: .wav, sampleRate: rate, bitDepth: depth > 0 ? depth : nil),
                                 duration: dataSize.map { Double($0) / Double(bytesPerSecond) }, evidence: [.header])
     }
