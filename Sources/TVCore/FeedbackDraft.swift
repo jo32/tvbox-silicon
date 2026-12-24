@@ -1,0 +1,148 @@
+import Foundation
+import Observation
+
+/// The one unsent text draft belonging to a profile on this device (#7572). The file carries only handwritten
+/// message text, the chosen kind and privacy switches, never a generated context, diagnostic log or attachment.
+/// An editor is shared by the profile's windows, so a late send may clear only the revision it actually sent.
+@MainActor @Observable public final class FeedbackDraft {
+    private struct Record: Codable, Equatable {
+        var revision = UUID()
+        var message = ""
+        var kind = Feedback.Kind.bug
+        var includeDetails: Bool
+        var attachLog = true
+        /// The context was redacted or edited. If the editor is reopened without that context, leave it off.
+        var detailsEdited = false
+    }
+    private var record: Record
+    @ObservationIgnored private let file: URL?
+    @ObservationIgnored private var readFailed = false
+    @ObservationIgnored private var openViews: Set<UUID> = []
+    @ObservationIgnored private var mediaViews: Set<UUID> = []
+    private var submitting: Set<UUID> = []
+    /// The composer still shows its ordinary live context. It is held in memory only while a page is open.
+    public private(set) var context = ""
+    public private(set) var storageFailed = false
+
+    public init(file: URL?, includeDetails: Bool = true) {
+        self.file = file
+        record = Record(includeDetails: includeDetails)
+        if let file {
+            do { record = try JSONDecoder().decode(Record.self, from: Data(contentsOf: file)) }
+            catch let error as CocoaError where error.code == .fileReadNoSuchFile { /* no saved draft */ }
+            catch { readFailed = true; storageFailed = true }
+        }
+    }
+
+    public var revision: UUID { record.revision }
+    public var isSubmitting: Bool { submitting.contains(revision) }
+    /// Two windows share a draft: the same revision should not start two submissions while the first waits.
+    public func beginSubmission(_ revision: UUID) -> Bool {
+        guard record.revision == revision else { return false }
+        return submitting.insert(revision).inserted
+    }
+    public func endSubmission(_ revision: UUID) { submitting.remove(revision) }
+    public var message: String { get { record.message } set { change { $0.message = newValue } } }
+    public var kind: Feedback.Kind { get { record.kind } set { change { $0.kind = newValue } } }
+    public var includeDetails: Bool { record.includeDetails }
+    public var attachLog: Bool { get { record.attachLog } set { change { $0.attachLog = newValue } } }
+
+    public func open(_ id: UUID, freshContext: String, includeDetailsDefault: Bool) {
+        guard !openViews.contains(id) else { return }
+        if openViews.isEmpty {
+            if record.message.isEmpty {
+                record = Record(includeDetails: includeDetailsDefault)
+            } else {
+                // A reopened page can have a different set of attachments or new details. An older send must not
+                // clear the newly presented draft, even if its handwritten message happens to be identical.
+                touch()
+                if record.detailsEdited { change { $0.includeDetails = false } }
+            }
+            context = freshContext
+        }
+        openViews.insert(id)
+    }
+
+    public func close(_ id: UUID) {
+        openViews.remove(id)
+        mediaViews.remove(id)
+        if openViews.isEmpty { context = "" }
+    }
+
+    public func setContext(_ text: String, freshContext: String) {
+        guard context != text else { return }
+        context = text
+        let old = revision
+        change { $0.detailsEdited = text != freshContext }
+        if revision == old { touch() } // the bool may not change, but the draft sent would
+    }
+
+    public func setIncludeDetails(_ value: Bool, freshContext: String) {
+        if value, context.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { context = freshContext }
+        change {
+            $0.includeDetails = value
+            if value, context == freshContext { $0.detailsEdited = false }
+        }
+    }
+
+    /// Keep only the fact that a view has media, never its data or file path. A send in a different window
+    /// cannot erase the text belonging to those still-unsent pictures.
+    public func markMedia(in id: UUID, hasMedia: Bool) {
+        guard openViews.contains(id) else { return }
+        if hasMedia { mediaViews.insert(id) } else { mediaViews.remove(id) }
+    }
+    public func attachmentsChanged(in id: UUID, hasMedia: Bool) {
+        guard openViews.contains(id) else { return }
+        markMedia(in: id, hasMedia: hasMedia)
+        touch()
+    }
+
+    /// The receipt must be for the current snapshot. A failed write/deletion leaves the message in memory.
+    @discardableResult public func clearSubmitted(revision: UUID, from id: UUID, freshContext: String?) -> Bool {
+        guard record.revision == revision, mediaViews.subtracting([id]).isEmpty else { return false }
+        var next = record
+        next.message = ""; next.detailsEdited = false; next.revision = UUID()
+        guard persist(next) else { return false }
+        record = next
+        context = openViews.isEmpty ? "" : (freshContext ?? context)
+        return true
+    }
+
+    private func change(_ edit: (inout Record) -> Void) {
+        var next = record
+        edit(&next)
+        guard next != record else { return }
+        next.revision = UUID()
+        record = next
+        _ = persist(next)
+    }
+
+    private func touch() { change { $0.revision = UUID() } }
+
+    /// Write atomically, with the containing directory excluded from device backup first. There is no
+    /// UserDefaults, app backup or iCloud key for this file. A corrupt/unreadable old draft is not overwritten.
+    @discardableResult private func persist(_ value: Record) -> Bool {
+        guard let file else { return true } // isolated QA
+        guard !readFailed else { return false }
+        let manager = FileManager.default
+        do {
+            if value.message.isEmpty {
+                if manager.fileExists(atPath: file.path) { try manager.removeItem(at: file) }
+            } else {
+                var folder = file.deletingLastPathComponent()
+                try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+                #if !os(tvOS)
+                var attributes = URLResourceValues()
+                attributes.isExcludedFromBackup = true
+                try folder.setResourceValues(attributes)
+                #endif
+                try JSONEncoder().encode(value).write(to: file, options: .atomic)
+            }
+            storageFailed = false
+            return true
+        } catch {
+            storageFailed = true
+            return false
+        }
+    }
+}
