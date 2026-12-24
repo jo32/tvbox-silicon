@@ -116,6 +116,13 @@ import Testing
         #expect(AliyunStub.calls.suffix(3) == ["/v2/file/get_download_url", "cdn v1", "/v2/file/get_video_preview_play_info"])
     }
 
+    @Test func aRefusalIsLoggedByItsCodeAndMessageOnly() {
+        let answer = "<?xml version=\"1.0\"?><Error><Code>AccessDenied</Code><Message>Request has expired.</Message><RequestId>secret</RequestId><HostId>bucket.host</HostId></Error>"
+        #expect(AliyunFiles.refusal(Data(answer.utf8)) == "AccessDenied: Request has expired.")
+        #expect(AliyunFiles.refusal(Data("<html>Forbidden</html>".utf8)) == nil)
+        #expect(AliyunFiles.refusal(Data()) == nil)
+    }
+
     @Test func anExpiredTokenRefreshesAndAnUnknownDeviceRegistersAgain() async throws {
         AliyunStub.reset()
         let saved = AliyunSaved("r1")

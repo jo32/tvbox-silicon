@@ -346,7 +346,7 @@ struct PlayerEpisodesSheet: View {
         let tiles = !listOnly && (showsEpisodeCovers || !tmdb.episodeTiles(items).isEmpty || (tmdbPending(catalog) && items.count <= 60))
         return ScrollView {
             EpisodePagesColumn {
-                header(catalog, count: items.count, offersCovers: !listOnly && items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items).isEmpty)
+                header(catalog, title: SeasonTitles.title(catalog.video.name, following: flag, among: allFlags), count: items.count, offersCovers: !listOnly && items.count > 1 && !tmdbPending(catalog) && tmdb.episodeTiles(items).isEmpty)
                 if flags.count > 1 {
                     SourceStrip(items: flags.map { .init(id: $0, name: $0.isEmpty ? L10n.text("Play") : $0) }, selection: flag) {
                         selectedFlag = $0; page = nil
@@ -383,9 +383,9 @@ struct PlayerEpisodesSheet: View {
     }
 
     /// The title and how many episodes the line has, with 倒序 beside them as on the video's page.
-    private func header(_ catalog: PlaybackCatalog, count: Int, offersCovers: Bool) -> some View {
+    private func header(_ catalog: PlaybackCatalog, title: String, count: Int, offersCovers: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(catalog.video.name).font(.headline).lineLimit(1)
+            Text(title).font(.headline).lineLimit(1)
             Text("\(count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             Spacer(minLength: 8)
             if SeasonsButton.offered(for: catalog.video, episodes: count, site: catalog.client.site) {

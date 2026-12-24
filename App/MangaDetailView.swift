@@ -21,7 +21,8 @@ struct MangaDetailView: View {
     @State private var details: MangaDetails?
     @State private var failure: String?
     @State private var reading: MangaReading?
-    @State private var newestFirst = false
+    /// Kept for every comic, as the video page keeps its episode order (#9397).
+    @AppStorage("mangaChaptersReversed") private var newestFirst = false
     /// Which chapters the list shows: "all", "unread", "cached" (not on Apple TV) or "bookmarked".
     @State private var chapterFilter = "all"
     @State private var group = 0
