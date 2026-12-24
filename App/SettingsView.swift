@@ -2659,6 +2659,8 @@ private extension FormSettingsView {
             keywords: ["background", "audio", "sound", "后台", "音频", "声音"])
         add(.playbackRow("pauseOnLock"), title: L10n.text("Pause When Locked"), section: secPlayback,
             keywords: ["lock", "locked", "screen", "pause", "sleep", "锁屏", "锁定", "暂停", "鎖定", "ロック", "잠금"])
+        add(.playbackRow("pauseOnSettings"), title: L10n.text("Pause While Settings Open"), section: secPlayback,
+            keywords: ["settings", "panel", "pause", "设置", "暂停", "設定", "설정"])
         add(.playbackRow("buttonSkip"), title: L10n.text("Skip intro / outro"), section: secPlayback,
             keywords: ["intro", "outro", "skip", "button", "片头", "片尾", "按钮"])
         add(.playbackRow("buttonAudio"), title: L10n.text("Audio"), section: secPlayback,
@@ -2963,6 +2965,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(PictureDoubleTap.key) private var doubleTap = PictureDoubleTap.standard()
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(LockPause.key) private var pausesOnLock = false
+    @StoredSetting("player.pauseOnSettings") private var pausesOnSettings = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = false
@@ -3255,6 +3258,13 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.pauseOnLock")
                 .settingsAnchor(.playbackRow("pauseOnLock"))
+                Toggle(isOn: $pausesOnSettings) {
+                    FormLabel(symbol: "gearshape.fill", tint: .orange, title: L10n.text("Pause While Settings Open"),
+                              subtitle: L10n.text("Pauses the video when you open the player's settings panel, and resumes when you close it."))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.pauseOnSettings")
+                .settingsAnchor(.playbackRow("pauseOnSettings"))
                 #endif
                 Toggle(isOn: $keepsControlsVisible) {
                     FormLabel(symbol: "eye.fill", tint: .blue, title: L10n.text("Keep Controls Visible"))
