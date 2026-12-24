@@ -35,6 +35,16 @@ private struct SearchScopeMenu: View, Equatable {
     struct Source: Equatable {
         let id: String
         let name: String
+        let subscription: String?
+
+        /// The same attribution as the source chip, without guessing at the owner of a built-in source.
+        var attribution: String? { subscription.map { "(\($0))" } }
+
+        /// The SwiftUI menus on Mac and Apple TV have one label; UIKit can place the owner below the name.
+        var menuTitle: String {
+            guard let attribution else { return name }
+            return "\(name) \(attribution)"
+        }
     }
     let sources: [Source]
     /// The one source asked, or nil while every source is.
@@ -64,7 +74,7 @@ private struct SearchScopeMenu: View, Equatable {
             ForEach(sources, id: \.id) { source in
                 Button { pick(source.id) } label: {
                     Label {
-                        Text(source.name)
+                        Text(source.menuTitle)
                     } icon: {
                         if chosen == source.id { MenuIcon.image("checkmark") }
                     }
@@ -122,7 +132,9 @@ private struct SourceMenuButton: UIViewRepresentable {
             let pick = pick
             let all = UIAction(title: L10n.text("All Sources"), state: chosen == nil ? .on : .off) { _ in pick(nil) }
             return [all] + sources.map { source in
-                UIAction(title: source.name, state: chosen == source.id ? .on : .off) { _ in pick(source.id) }
+                UIAction(title: source.name, subtitle: source.attribution, state: chosen == source.id ? .on : .off) { _ in
+                    pick(source.id)
+                }
             }
         }
     }
@@ -1039,7 +1051,11 @@ struct GlobalSearchView: View {
         // Make it a menu that picks the source itself: choose one to ask only that source, or All Sources to ask
         // everyone again. The chip strip stays as the quick filter over the results already on the page.
         // Its own view, redrawn only when its list or its tick changes (#3759, #3570).
-        SearchScopeMenu(sources: sourceItems.filter { !$0.id.isEmpty }.map { .init(id: $0.id, name: $0.name) },
+        // Pass the same owner already resolved for the chips through to both menu implementations. Its name
+        // belongs to this source's ID and provenance, not another source that happens to share its name.
+        SearchScopeMenu(sources: sourceItems.filter { !$0.id.isEmpty }.map {
+            .init(id: $0.id, name: $0.name, subscription: $0.subscription)
+        },
                         chosen: restrictsToSource ? model.selectedSource : nil) { id in
             model.select(id)
             restrictsToSource = id != nil
