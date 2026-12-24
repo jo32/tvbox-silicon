@@ -245,10 +245,17 @@ public final class BilibiliCastReceiver: @unchecked Sendable {
             }
             let head = String(decoding: buffer[..<end.lowerBound], as: UTF8.self)
             let rest = buffer[end.upperBound...]
-            let length = Int(Self.header("Content-Length", in: head) ?? "") ?? 0
+            guard let length = Self.requestBodyLength(head) else { connection.cancel(); return }
             if rest.count < length, !complete, error == nil { self.readRequest(connection, buffer: buffer); return }
             self.respond(connection, head: head, rest: Data(rest.prefix(length)), leftover: Data(rest.dropFirst(length)))
         }
+    }
+
+    /// A missing body length is zero; a malformed length cannot be used to slice the request buffer.
+    static func requestBodyLength(_ head: String) -> Int? {
+        guard let field = header("Content-Length", in: head) else { return 0 }
+        guard let length = Int(field), length >= 0 else { return nil }
+        return length
     }
 
     private func respond(_ connection: NWConnection, head: String, rest: Data, leftover: Data) {
