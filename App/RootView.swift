@@ -130,6 +130,8 @@ struct RootView: View {
     /// Now Playing zooms out of the mini player on an iPhone (`musicNowPlaying`).
     @Namespace private var nowPlayingZoom
     #endif
+    /// Where covers and the pages that grow out of them find each other (`CoverZoom`).
+    @Namespace private var covers
     #if os(macOS)
     /// The detail column's stack is State SwiftUI owns: a Binding over a plain class doesn't invalidate
     /// the view when the path changes from outside, which left the old page on screen after a swipe
@@ -287,6 +289,9 @@ struct RootView: View {
         // What another device sent, while it opens.
         .overlay { PlayOnIncoming().animation(.spring(duration: 0.4), value: PlayOnController.shared.incoming?.title) }
         #endif
+        #if !os(tvOS)
+        .overlay { MusicCoverFlightLayer() }
+        #endif
         .updatePresentation(updates, playing: store.playing != nil)
         .announcementPresentation(announcements, blocked: messageWaits)
         .modifier(StoreErrorAlert())
@@ -396,6 +401,7 @@ struct RootView: View {
             .environment(\.sectionsInMore, phoneTabs ? inMore : [])
             .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
             // Opened from the mini player; swiping down closes it, as in Music.
+            .environment(\.coverZoomSpace, covers)
             .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom, store: store)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
             .onChange(of: store.section, initial: true) { previous, section in
@@ -586,7 +592,7 @@ struct RootView: View {
                 content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { section in
-                        content(section).tvDefaultControls().blendingTabBar().onAppear {
+                        content(section).tvDefaultControls().blendingTabBar().environment(\.coverZoomSpace, covers).onAppear {
                             // Also a section tapped in More's own list, which never went through `openInMore`: with
                             // Global Search still noted from before, the next search kept that section up (#8549).
                             moreSection = section
@@ -1185,6 +1191,8 @@ struct Route: Hashable, @unchecked Sendable {
     let id = UUID()
     /// The page's view type, named for error reports when the page shows (`ScreenTrail`); nil when unknown.
     var page: Any.Type? = nil
+    /// The cover it was opened from, when the page grows out of it (`CoverZoom`).
+    var cover: CoverZoom? = nil
     let build: @MainActor () -> AnyView
     static func == (lhs: Route, rhs: Route) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -1252,6 +1260,8 @@ struct RouteLink<Label: View>: View {
     #if os(macOS)
     @Environment(\.stripDrag) private var drag
     @Environment(\.openRoute) private var openRoute
+    #elseif os(iOS)
+    @State private var cover = CoverZoom()
     #endif
     init<Destination: View>(@ViewBuilder destination: @escaping @MainActor () -> Destination, @ViewBuilder label: () -> Label) {
         route = Route(page: Destination.self) { AnyView(destination()) }
@@ -1265,6 +1275,10 @@ struct RouteLink<Label: View>: View {
         } else {
             NavigationLink(value: route) { label }
         }
+        #elseif os(iOS)
+        var route = route
+        let _ = route.cover = cover
+        NavigationLink(value: route) { label.environment(\.coverZoom, cover) }
         #else
         NavigationLink(value: route) { label }
         #endif
@@ -1348,10 +1362,16 @@ extension View {
 /// #7612).
 private struct PhoneRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.coverZoomSpace) private var covers
+    @Environment(\.hidesMusicStrip) private var hidesMusicStrip
     func body(content: Content) -> some View {
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
-            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
+            // `hidesMusicStrip` rides along for the same reason (#7915): Now Playing's stack sets it, and its
+            // pushed pages are built here, where the stack's environment does not reach.
+            route.build().environment(\.openRoute, openRoute).environment(\.hidesMusicStrip, hidesMusicStrip)
+                .environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
                 .onAppear { ScreenTrail.page(route.name) }
+                .grows(from: route.cover).environment(\.coverZoomSpace, covers)
         }
     }
 }
@@ -1447,17 +1467,21 @@ private struct MacSwipeBack: NSViewRepresentable {
         // and frame are remembered from when it was last in one: a weak area that deallocated there let every later
         // swipe pass through.
         if let area { remember(area) }
+        let starts = !event.phase.isDisjoint(with: [.began, .mayBegin])
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
         // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
         guard let window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
               frame.contains(event.locationInWindow),
               !belongsToPage(event, in: window)
-        else { return true }
+        else {
+            if starts { tracker.reset() }
+            return true
+        }
         switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
                              directionInverted: event.isDirectionInvertedFromDevice,
-                             starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
-                             momentum: !event.momentumPhase.isEmpty) {
+                             starts: starts, momentum: !event.momentumPhase.isEmpty,
+                             tracked: !event.phase.isEmpty || !event.momentumPhase.isEmpty) {
         case .ignore:
             return true
         case .sideways:

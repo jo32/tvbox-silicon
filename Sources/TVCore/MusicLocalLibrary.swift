@@ -58,6 +58,9 @@ public final class MusicLocalLibrary: @unchecked Sendable {
     /// reads a file long after it was indexed.
     private var opened: [String: (url: URL, scoped: Bool)] = [:]
     private var scanning: Task<Void, Never>?
+    /// The folders the running scan covers. A request that arrives during a scan
+    /// and names folders outside this set is not covered by it and runs after it, instead of being dropped.
+    private var scanningIDs: Set<String> = []
     private var lastScan: Date?
 
     init(database: Database?) { self.database = database }
@@ -196,29 +199,54 @@ public final class MusicLocalLibrary: @unchecked Sendable {
     static let batch = 64
 
     /// Indexes every folder (or those named) unless one did within `minimumInterval`: new and changed files are read,
-    /// files gone are dropped. One run at a time; asking during one waits for it. Progress is reported on any queue.
+    /// files gone are dropped. One run at a time; asking during one waits for it, and a request naming folders that
+    /// run does not cover (a folder added while a scan was already running) then runs its own, instead of waiting
+    /// and being dropped: the added folder stayed unindexed until a manual Rescan, or a page opening after the
+    /// throttle. Progress is reported on any queue.
     public func scan(_ ids: [String]? = nil, minimumInterval: TimeInterval = 0,
                      progress: (@Sendable (MusicLocalScanProgress) -> Void)? = nil) async {
-        if let running = lock.withLock({ scanning }) { await running.value; return }
-        if minimumInterval > 0, let last = lock.withLock({ lastScan }), Date().timeIntervalSince(last) < minimumInterval { return }
-        let targets = folders.filter { ids?.contains($0.id) ?? true }
-        let task = Task.detached(priority: .utility) { [self] in
-            var state = MusicLocalScanProgress()
-            var changed = false
-            for folder in targets where !Task.isCancelled {
-                do {
-                    if try await index(folder, state: &state, progress: progress) { changed = true }
-                } catch {
-                    Diagnostics.shared.record(.warning, "music", "local index failed: \(error)")
+        while true {
+            let targets = folders.filter { ids?.contains($0.id) ?? true }
+            enum Decision { case run(Task<Void, Never>), wait(Task<Void, Never>, covered: Bool), throttled }
+            let decision: Decision = lock.withLock {
+                if let running = scanning {
+                    let covered = Set(targets.map(\.id)).isSubset(of: scanningIDs)
+                    return .wait(running, covered: covered)
                 }
+                if minimumInterval > 0, let last = lastScan, Date().timeIntervalSince(last) < minimumInterval { return .throttled }
+                // Made under the lock so no second caller can also see no scan running and start one beside it;
+                // the detached task only blocks on the lock until this returns.
+                let task = Task.detached(priority: .utility) { [self] in
+                    var state = MusicLocalScanProgress()
+                    var changed = false
+                    for folder in targets where !Task.isCancelled {
+                        do {
+                            if try await index(folder, state: &state, progress: progress) { changed = true }
+                        } catch {
+                            Diagnostics.shared.record(.warning, "music", "local index failed: \(error)")
+                        }
+                    }
+                    state.finished = true
+                    progress?(state)
+                    if changed { notify() }
+                    // Here, not in the caller: whoever waits for this task must find it gone.
+                    lock.withLock { scanning = nil; scanningIDs = []; lastScan = Date() }
+                }
+                scanning = task
+                scanningIDs = Set(targets.map(\.id))
+                return .run(task)
             }
-            state.finished = true
-            progress?(state)
-            if changed { notify() }
+            switch decision {
+            case .throttled:
+                return
+            case .wait(let running, let covered):
+                await running.value
+                if covered { return }
+            case .run(let task):
+                await task.value
+                return
+            }
         }
-        lock.withLock { scanning = task }
-        await task.value
-        lock.withLock { scanning = nil; lastScan = Date() }
     }
 
     public var isScanning: Bool { lock.withLock { scanning != nil } }

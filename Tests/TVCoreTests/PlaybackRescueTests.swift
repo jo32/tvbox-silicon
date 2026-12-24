@@ -183,6 +183,24 @@ struct PlaybackRescueTests {
         #expect(session.register(URL(string: "http://iptv.example.com/s/100.ts")!, kind: .media, fileExtension: "ts") == first)
     }
 
+    /// A script that redirects to a newly signed playlist on each reload: a renamed segment stops AVPlayer (-12312, #9069).
+    @Test func segmentsSignedAgainOnEachReloadKeepTheirNames() {
+        let link = URL(string: "https://iptv.example.com/live.php?id=1")!, origin = URL(string: "http://cdn.example.com/live/a.m3u8")!
+        let session = RelaySession(origin: link, headers: [:], trusting: true)
+        func reload(_ first: Int, sign: String, segment: (Int) -> String = { "s\($0).ts" }) -> [String] {
+            let text = "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:\(first)\n"
+                + (first..<first + 3).map { "#EXTINF:2,\n\(segment($0))?wsSecret=\(sign)\($0)&wsTime=\(sign)&ver=1\n" }.joined()
+            session.keepNames(text, origin: origin, of: link)
+            return RelaySession.rewrite(text, origin: origin) { session.register($0, kind: $1, fileExtension: $2) }
+                .components(separatedBy: "\n").filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        }
+        let a = reload(10, sign: "a"), b = reload(11, sign: "b"), c = reload(12, sign: "c")
+        #expect(Array(a.dropFirst()) == Array(b.prefix(2)) && Array(b.dropFirst()) == Array(c.prefix(2)))
+        #expect(Set(a + b + c).count == 5)
+        // Another stream under the same numbers is not the same segments.
+        #expect(Set(reload(12, sign: "d") { "other\($0).ts" }).isDisjoint(with: c))
+    }
+
     @Test func acceptsTheCertificateOnlyOfTheLinksOwnHostWhenTrusting() {
         let trusting = RelaySession(origin: URL(string: "https://media.example.com/a.m3u8")!, headers: [:], trusting: true)
         #expect(trusting.trusts("media.example.com") && trusting.trusts("MEDIA.example.com"))

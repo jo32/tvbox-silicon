@@ -119,6 +119,17 @@ import Testing
         #expect(MangaHTTP.isChallenge(check, Data()))
         let page = HTTPURLResponse(url: request.url, statusCode: 200, httpVersion: nil, headerFields: [:])!
         #expect(!MangaHTTP.isChallenge(page, Data("ok".utf8)))
+        // A page that loaded under a path holding "challenge" is not the check either, whatever
+        // header rides along: the relay's statuses (403/429/503) gate the comic side too, so a
+        // loaded page never sends the viewer through a check that forgets the earned clearance.
+        let loaded = HTTPURLResponse(url: URL(string: "https://www.comicbox.xyz/challenge/1")!, statusCode: 200,
+                                     httpVersion: nil, headerFields: ["cf-mitigated": "challenge"])!
+        #expect(!MangaHTTP.isChallenge(loaded, Data("ok".utf8)))
+        let redirected = HTTPURLResponse(url: URL(string: "https://www.comicbox.xyz/cdn-cgi/challenge-platform/x")!,
+                                         statusCode: 503, httpVersion: nil, headerFields: [:])!
+        #expect(MangaHTTP.isChallenge(redirected, Data()))
+        let opened = HTTPURLResponse(url: redirected.url!, statusCode: 200, httpVersion: nil, headerFields: [:])!
+        #expect(MangaHTTP.isChallenge(opened, Data()))
     }
 
     /// A global search's check stays out of sight (#8126), and its failure doesn't refuse the site: opening the

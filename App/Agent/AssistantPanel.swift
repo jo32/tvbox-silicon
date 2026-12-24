@@ -107,16 +107,26 @@ struct AssistantPanel: View {
             .frame(minWidth: 520, minHeight: 560)
             #endif
         }
+        .sheet(isPresented: $assistant.showsExport) {
+            NavigationStack { AssistantExportView(messages: assistant.messages) }
+                #if os(macOS)
+                .frame(minWidth: 520, minHeight: 560)
+                #endif
+        }
         #endif
     }
 }
 
-/// Clear Conversation and Assistant Settings.
+/// Export Conversation, Clear Conversation, and Assistant Settings.
 private struct AssistantMoreMenu<Icon: View>: View {
     @Environment(AssistantController.self) private var assistant
     @ViewBuilder let icon: () -> Icon
     var body: some View {
         Menu {
+            #if !os(tvOS)
+            Button { assistant.showsExport = true } label: { Label(L10n.text("Export Conversation"), menuIcon: "square.and.arrow.up") }
+                .disabled(!assistant.canExport)
+            #endif
             Button(role: .destructive) { assistant.clear() } label: { Label(L10n.text("Clear Conversation"), menuIcon: "trash") }
                 .disabled(assistant.messages.isEmpty)
             Button { assistant.showsSettings = true } label: { Label(L10n.text("Assistant Settings"), menuIcon: "gearshape") }

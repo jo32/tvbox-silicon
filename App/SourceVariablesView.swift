@@ -305,13 +305,20 @@ struct SourceVariableEditor: View {
         }
     }
 
+    private var savedValue: String {
+        // Renaming an existing variable should not silently reinterpret an unchanged credential.
+        if let original, value == original.value { return value }
+        return SourceVariables.cleanValue(value, forKey: key.trimmingCharacters(in: .whitespaces))
+    }
+
     private var canSave: Bool {
-        !key.trimmingCharacters(in: .whitespaces).isEmpty && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !key.trimmingCharacters(in: .whitespaces).isEmpty && !savedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func save() {
         let key = key.trimmingCharacters(in: .whitespaces)
-        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = savedValue
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         guard SourceVariables.isValidKey(key) else {
             error = L10n.text("A name can use letters, digits, _, - and ., up to 64 of them.")
             return

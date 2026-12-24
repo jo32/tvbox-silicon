@@ -186,6 +186,23 @@ public struct LivePluginStorage {
         moveLongValues(in: .standard)
     }
 
+    /// Which preferences are the biggest, for the diagnostic log, once they pass half of what tvOS allows: the report of
+    /// an Apple TV stopped for them (06942bea9d2e) says only that they were too big. Names and sizes, never values.
+    public static func recordLargePreferences(in defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier) {
+        guard let domain, let note = largePreferences(defaults.persistentDomain(forName: domain) ?? [:]) else { return }
+        Diagnostics.shared.record(.warning, "preferences", note)
+    }
+
+    static func largePreferences(_ values: [String: Any], over limit: Int = 512 * 1024) -> String? {
+        let sizes = values.map { key, value in
+            (key: key, size: (try? PropertyListSerialization.data(fromPropertyList: [key: value], format: .binary, options: 0).count) ?? 0)
+        }
+        let total = sizes.reduce(0) { $0 + $1.size }
+        guard total > limit else { return nil }
+        let biggest = sizes.sorted { $0.size > $1.size }.prefix(8).map { "\(Diagnostics.redact(String($0.key.prefix(48))))=\($0.size)" }
+        return "\(total) bytes in all; " + biggest.joined(separator: " ")
+    }
+
     static func moveLongValues(in defaults: UserDefaults, folder: ((String) -> URL)? = nil) {
         var changed: [(key: String, kept: [String: Any], size: Int)] = [], bytes = 0
         for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
@@ -973,13 +990,24 @@ public struct LivePluginLoginFlow: Sendable {
 
     /// The `Cookie` header of the platform's cookies, once they show a sign-in.
     public func header(from cookies: [HTTPCookie]) -> String? {
-        let own = cookies.filter { cookie in
-            let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            return domains.contains { domain == $0 || domain.hasSuffix("." + $0) || $0.hasSuffix("." + domain) }
-        }
+        let own = own(cookies)
         guard signals.isEmpty ? !own.isEmpty : own.contains(where: { signals.contains($0.name) && !$0.value.isEmpty }) else { return nil }
         var seen = Set<String>()
         return own.filter { seen.insert($0.name).inserted }.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+    }
+
+    /// The cookies that tell a sign-in, with their values: the same while nobody has signed in on the page, whatever else
+    /// the page keeps setting. All of the platform's cookies when the plugin names none.
+    public func signature(of cookies: [HTTPCookie]) -> String {
+        own(cookies).filter { signals.isEmpty || signals.contains($0.name) }
+            .map { "\($0.domain)|\($0.path)|\($0.name)=\($0.value)" }.sorted().joined(separator: "\n")
+    }
+
+    private func own(_ cookies: [HTTPCookie]) -> [HTTPCookie] {
+        cookies.filter { cookie in
+            let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return domains.contains { domain == $0 || domain.hasSuffix("." + $0) || $0.hasSuffix("." + domain) }
+        }
     }
 }
 
@@ -998,6 +1026,16 @@ extension LivePlugins {
         if await loginFlow(id) != nil { return true }
         if await qrLogin(id) != nil { return true }
         return await signsInByDeviceCode(id)
+    }
+
+    /// Saves a new sign-in's cookie, unless the plugin says it doesn't sign in: then the one before it stays. A plugin that
+    /// can't tell keeps it.
+    public func keepSignIn(_ id: String, cookie: String) async -> Bool {
+        let before = LivePluginAccounts.cookie(id)
+        LivePluginAccounts.setCookie(id, cookie)
+        guard await checkSignIn(id) == false else { return true }
+        LivePluginAccounts.setCookie(id, before.isEmpty ? nil : before)
+        return false
     }
 
     /// Asks the plugin whether the saved cookie still signs in (`validateCredential`); nil when it can't tell.

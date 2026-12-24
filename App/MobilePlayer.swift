@@ -198,11 +198,18 @@ struct MobilePlayerView: View {
     /// What two taps do (#3360): play or pause as it starts (#1745), so the sides don't skip.
     @StoredSetting(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    /// The double tap's action here: Full Screen only where there is a page to go back to, Seek only with a timeline
-    /// (not live TV); otherwise none, so a double tap never pauses unless Play/Pause is chosen (#3880).
+    /// The double tap's action here: Full Screen where there is a page to go back to, or a picture to turn
+    /// (a standalone player — live TV among them — is already full screen, and turning it is its full screen,
+    /// #8692), Seek only with a timeline (not live TV); otherwise none, so a double tap never pauses unless
+    /// Play/Pause is chosen (#3880).
     private var doubleTap: PictureDoubleTap {
-        doubleTapChoice.effective(canToggleFullScreen: toggleFullScreen != nil, canSeek: seekable || !showsTransport,
+        doubleTapChoice.effective(canToggleFullScreen: toggleFullScreen != nil || canRotate, canSeek: seekable || !showsTransport,
                                   playingElsewhere: playingOn != nil)
+    }
+    /// The picture can be turned, as the rotate button turns it. Hiding that button doesn't take the gesture
+    /// with it, so this doesn't ask `showsRotateButton`.
+    private var canRotate: Bool {
+        !inline && PlayerOrientation.available && (horizontalSizeClass == .compact || verticalSizeClass == .compact)
     }
     /// Two taps on a side skip right now: Seek is chosen, and the picture takes taps (not cast, not floating,
     /// and not under VoiceOver, which can't reach the tap zones).
@@ -676,8 +683,8 @@ struct MobilePlayerView: View {
     /// under it, so the viewer came back to a bare picture. The same set the hardware keyboard treats as "something
     /// is presented" (`keyboardEnabled`).
     private var presentationOpen: Bool {
-        showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsEpisodes || showsChannels || showsGuide
-            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil || showsPanel
+        showsDanmakuList || showsDanmakuSettings || showsSubtitleSettings || showsSkip || showsSync || showsEpisodes || showsChannels || showsGuide
+            || importsSubtitleFile || asksSubtitleAddress || searchesSubtitles || tvSignIn != nil || showsPanel || showsSources
     }
 
     private func keyboardAction(_ action: PlaybackKeyboard.Action) {
@@ -789,7 +796,11 @@ struct MobilePlayerView: View {
                 if showing { clearLabels() }
             }
         case .togglePlayback:
-            if doubleTap == .fullScreen, let toggleFullScreen { toggleFullScreen() } else { session.togglePlayback() }
+            if doubleTap == .fullScreen, let toggleFullScreen { toggleFullScreen() }
+            else if doubleTap == .fullScreen {
+                decidedCacheOrientation = true
+                PlayerOrientation.set(landscape: verticalSizeClass != .compact)
+            } else { session.togglePlayback() }
         case .skip(let seconds, let total, _):
             // Hidden whether the controls were up or not.
             hideChrome()
@@ -963,6 +974,16 @@ struct MobilePlayerView: View {
             if let slide, slide.ready, let step = episodeStep(back: slide.back), !step.busy { step.go() }
         case .cancelled:
             endEpisodeSlide()
+            // A cancelled seek swipe lets go of the bar like an ended one: the scrub stayed and the controls with it.
+            if swipeStart != nil {
+                swipeStart = nil
+                clock.endScrub()
+                if swipeOnBar {
+                    swipeOnBar = false
+                    scrubbingBar = false
+                    hold(false)
+                }
+            }
         case .began(let slide):
             cancelPendingTap()
             let volume = slide == .volume
@@ -1536,7 +1557,7 @@ struct MobilePlayerView: View {
     /// Over the seek bar, as in MiraPlay: the title's logo on the left and the video's tags on the right (#520).
     private var infoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            PlayerTitleLogo(channel: channel, compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
+            titleWithCountdown(compact: verticalSizeClass != .compact && horizontalSizeClass == .compact)
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: chromeVisible) {
@@ -1546,6 +1567,15 @@ struct MobilePlayerView: View {
             }
         }
         .padding(.bottom, 2)
+    }
+
+    /// Shared by the classic and UIKit controls so the remaining time is visible in both.
+    private func titleWithCountdown(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            VideoSleepTimerCountdown()
+            PlayerTitleLogo(channel: channel, compact: compact)
+        }
+        .allowsHitTesting(false)
     }
 
     /// The top capsule (12-18): Cast, Picture in Picture and Settings, which opens the player panel (`PlayerPanel`). What
@@ -1774,6 +1804,7 @@ struct MobilePlayerView: View {
         actions.sought = sought
         // Dragging holds the controls up itself.
         actions.hold = { if $0 { cancelPendingTap() }; scrubbingBar = $0; hold($0) }
+        actions.holdChrome = hold
         actions.speedMenu = speedMenu
         actions.topRow = { topRowHeight = $0; topRowBottom = $1 }
         return actions
@@ -1786,11 +1817,11 @@ struct MobilePlayerView: View {
         }
         return .init(status: leaf(PlayerStatusBadge()),
                      titleStatus: leaf(PlayerStatusBadge(grouped: false).shadow(color: .black.opacity(0.6), radius: 4)),
-                     playOn: leaf(PlayOnButton(channel: channel, session: session, browser: tvBrowser) { receiver in
+                     playOn: leaf(PlayOnButton(channel: channel, session: session, browser: tvBrowser, hold: hold) { receiver in
                          session.pausePlayback()
                          playingOn = receiver
                      }.simultaneousGesture(TapGesture().onEnded { keepChrome() })),
-                     logo: leaf(PlayerTitleLogo(channel: channel, compact: upright)),
+                     logo: leaf(titleWithCountdown(compact: upright)),
                      tags: leaf(PlaybackBadges(session: session, active: chromeVisible) {
                          withAnimation(.smooth(duration: 0.25)) { showsPlaybackInfo.toggle() }
                          keepChrome()
@@ -2047,9 +2078,7 @@ struct MobilePlayerView: View {
 
     /// Turns the picture even with Portrait Orientation Lock on, the way the system's own rotation can't. Only on a
     /// phone-sized screen: iPhone Duo's inner display (regular both ways) ignores orientations.
-    private var rotates: Bool {
-        !inline && showsRotateButton && PlayerOrientation.available && (horizontalSizeClass == .compact || verticalSizeClass == .compact)
-    }
+    private var rotates: Bool { canRotate && showsRotateButton }
 
     private var rotateButton: some View {
         let landscape = verticalSizeClass == .compact
@@ -2911,7 +2940,7 @@ private struct AirPlayButton: UIViewRepresentable {
     func updateUIView(_ view: AirPlayMarkView, context: Context) {}
 }
 
-final class AirPlayMarkView: UIView {
+final class AirPlayMarkView: UIView, @preconcurrency AVRoutePickerViewDelegate {
     private let picker = AVRoutePickerView()
     // Its name before iOS 18; as "airplay.video" the button was blank on iOS 17.
     private let mark = UIImageView(image: UIImage(systemName: "airplayvideo",
@@ -2919,10 +2948,13 @@ final class AirPlayMarkView: UIView {
     /// As `ChromeButtonStyle` in a button group: a faint circle while pressed.
     private let pressed = UIView()
     private weak var button: UIButton?
+    /// The system picker is presenting (true) or done (false), so the controls can hold as they do for a sheet.
+    var presenting: (Bool) -> Void = { _ in }
 
     init() {
         super.init(frame: .zero)
         picker.prioritizesVideoDevices = true
+        picker.delegate = self
         // 0.02, not 0: a view under 0.01 takes no touches.
         picker.alpha = 0.02
         pressed.backgroundColor = UIColor.white.withAlphaComponent(0.2)
@@ -2958,6 +2990,9 @@ final class AirPlayMarkView: UIView {
         pressed.alpha = on ? 1 : 0
         mark.alpha = on ? 0.72 : 1
     }
+
+    func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) { presenting(true) }
+    func routePickerViewDidEndPresentingRoutes(_ routePickerView: AVRoutePickerView) { presenting(false) }
 }
 
 #if DEBUG
@@ -3641,6 +3676,7 @@ private let powerSourcesChanged = Notification.Name("PlayerBattery.powerSourcesC
         feed = next
         next?.onPlaybackChange = { [weak self] in self?.controller?.invalidatePlaybackState() }
         next?.onSourceChange = { [weak self] in self?.install() }
+        (next as? OverlayPictureInPictureFeed)?.warm { [weak self] in self?.layerView?.playerLayer }
     }
 
     func toggle() {

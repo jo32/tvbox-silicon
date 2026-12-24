@@ -931,6 +931,17 @@ private struct TVCardButton: ViewModifier {
 }
 #endif
 
+private struct TileCoverSizeKey: EnvironmentKey { static let defaultValue: CGSize? = nil }
+extension EnvironmentValues {
+    /// The size of the cover in a tile of a set width (`TMDBEpisodeTile`), for what is drawn on it to use instead of reading
+    /// it back from the layout. In the Apple TV player's Episodes row, whose panel is measured by its content, that read
+    /// asked for the tile's place while the row was still working it out, and SwiftUI stopped the app (#9456, #8815).
+    var tileCoverSize: CGSize? {
+        get { self[TileCoverSizeKey.self] }
+        set { self[TileCoverSizeKey.self] = newValue }
+    }
+}
+
 /// An overlay that `coverOverlay` hands down to the cover's `PosterImage`.
 struct CoverOverlay {
     let alignment: Alignment
@@ -1106,15 +1117,53 @@ struct StatusNotice: View {
 #if !os(tvOS)
 private struct FilterChipStyle: ButtonStyle {
     let selected: Bool
+    /// Its row draws the selection's glass (`ChipHighlight`).
+    var highlighted = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(selected ? Brand.onAccent : .primary)
+            // In a row, the words turn as the highlight comes under them, not before: white on no glass can't be read.
+            .animation(highlighted ? ContinuousMotion.highlightedText(arriving: selected) : nil) {
+                $0.foregroundStyle(selected ? Brand.onAccent : .primary)
+            }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(minHeight: 44)
-            .glassSurface(selected ? .regular.tint(Brand.accent).interactive() : .regular.interactive(), in: Capsule())
+            .glassSurface(selected ? highlighted ? .identity : Self.selection : .regular.interactive(), in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+    static var selection: GlassStyle { .regular.tint(Brand.accent).interactive() }
+}
+
+/// The selected chips of a `ChipRow`, told to the row.
+private struct SelectedChips: PreferenceKey {
+    struct Item { let title: String, bounds: Anchor<CGRect> }
+    static let defaultValue: [Item] = []
+    static func reduce(value: inout [Item], nextValue: () -> [Item]) { value += nextValue() }
+}
+
+/// The selection's glass, drawn once by the row under its chips: it slides from the chip left to the one chosen. A row
+/// with several chips on has one under each, which stay where they are.
+private struct ChipHighlight: View {
+    let chips: [SelectedChips.Item]
+    var body: some View {
+        GeometryReader { proxy in
+            if chips.count == 1, let chip = chips.first {
+                ZStack {
+                    if ContinuousMotion.reduced { glass(proxy[chip.bounds]).id(chip.title).transition(.opacity) } else { glass(proxy[chip.bounds]) }
+                }
+                .animation(ContinuousMotion.highlight, value: chip.title)
+            } else {
+                ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in glass(proxy[chip.bounds]) }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    private func glass(_ frame: CGRect) -> some View {
+        Color.clear.frame(width: frame.width, height: frame.height)
+            .glassSurface(FilterChipStyle.selection, in: Capsule())
+            .position(x: frame.midX, y: frame.midY)
     }
 }
 #endif
@@ -1180,6 +1229,10 @@ extension EnvironmentValues { @Entry var stripDrag: StripDrag? = nil }
 /// Draws `controlButton()` and the source chips as Liquid Glass where the system has it. On by default; a page turns it
 /// off for controls that sit on a surface of their own, where a flat fill reads better than glass on glass.
 extension EnvironmentValues { @Entry var glassControls = true }
+#if !os(tvOS)
+/// Set by `ChipRow` for its chips: the row draws the selected one's glass.
+private extension EnvironmentValues { @Entry var chipRowHighlights = false }
+#endif
 
 /// A horizontal chip row: a `ScrollStrip` (drag and arrows on Mac), or a plain focus-driven
 /// scroll view on tvOS.
@@ -1194,7 +1247,12 @@ struct ChipRow<Content: View>: View {
         #else
         // Room inside the strip's clip for the glass chips' edges and hover growth, given back
         // outside so the first chip still lines up with the page.
-        ScrollStrip(scrollTo: scrollTo) { content.padding(.horizontal, 6) }.padding(.horizontal, -6)
+        ScrollStrip(scrollTo: scrollTo) {
+            content.environment(\.chipRowHighlights, true)
+                .padding(.horizontal, 6)
+                .backgroundPreferenceValue(SelectedChips.self) { ChipHighlight(chips: $0) }
+        }
+        .padding(.horizontal, -6)
         #endif
     }
 }
@@ -1242,15 +1300,20 @@ struct EpisodeProgressLine: View {
     let progress: Double
     var onPicture = false
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(onPicture ? AnyShapeStyle(Color.white.opacity(0.3)) : AnyShapeStyle(.tertiary))
-                Capsule().fill(onPicture ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
-                    .frame(width: max(3, proxy.size.width * min(1, max(0, progress))))
-            }
+        ZStack {
+            Capsule().fill(onPicture ? AnyShapeStyle(Color.white.opacity(0.3)) : AnyShapeStyle(.tertiary))
+            Done(share: min(1, max(0, progress))).fill(onPicture ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
         }
         .frame(height: 3)
         .accessibilityHidden(true)
+    }
+
+    /// The played part, a shape rather than a width read back from the layout (`tileCoverSize`).
+    private struct Done: Shape {
+        let share: Double
+        func path(in rect: CGRect) -> Path {
+            Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: max(3, rect.width * share), height: rect.height))
+        }
     }
 }
 
@@ -1287,6 +1350,7 @@ struct Chip: View {
     private static let progressDrop: CGFloat = 8
     #else
     private static let progressDrop: CGFloat = 5
+    @Environment(\.chipRowHighlights) private var highlighted
     #endif
     var body: some View {
         let button = Button { if drag?.active != true { action() } } label: {
@@ -1308,7 +1372,10 @@ struct Chip: View {
         // A wide chip grows less, or it would run over the one beside it.
         button.buttonStyle(TVChipStyle(selected: selected, lift: leading ? 1.025 : 1.06))
         #else
-        button.buttonStyle(FilterChipStyle(selected: selected))
+        button.buttonStyle(FilterChipStyle(selected: selected, highlighted: highlighted))
+            .anchorPreference(key: SelectedChips.self, value: .bounds) {
+                selected && highlighted ? [SelectedChips.Item(title: title, bounds: $0)] : []
+            }
         #endif
     }
 }
@@ -1901,12 +1968,19 @@ struct TVCoverImage: View {
     @Environment(\.locale) private var locale
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.tileCoverSize) private var tileSize
     var body: some View {
-        GeometryReader { proxy in
-            Image(decorative: baked(PosterImage.cover(image, proxy.size), proxy.size), scale: 1).resizable()
-                .overlay { if image == nil, let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
-                .preference(key: CardCoverHeightKey.self, value: proxy.size.height)
+        if let tileSize {
+            artwork(tileSize)
+        } else {
+            GeometryReader { proxy in artwork(proxy.size) }
         }
+    }
+
+    private func artwork(_ size: CGSize) -> some View {
+        Image(decorative: baked(PosterImage.cover(image, size), size), scale: 1).resizable()
+            .overlay { if image == nil, let symbol { Image(systemName: symbol).font(.title2).foregroundStyle(.white.opacity(0.55)) } }
+            .preference(key: CardCoverHeightKey.self, value: size.height)
     }
 
     /// The cover with its `coverOverlay`s painted in, so the lift moves, grows and tilts them with the artwork.
@@ -1997,6 +2071,7 @@ struct PosterCard: View {
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
                 }
+                .zoomCover(cornerRadius: 10)
             // Up to two lines: a long title wraps instead of being cut on one line (#4233), and a row whose titles all
             // fit one line takes one line, with nothing held open under it. In a grid that levels its titles, every
             // card of a row takes the height of the row's tallest title, so what is under the titles stays level. A
@@ -2111,24 +2186,12 @@ extension View {
 
 struct Shimmer: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let period = 1.35
     func body(content: Content) -> some View {
         content.overlay {
-            if !reduceMotion {
-                // The band's place comes from the clock, laid out at the placeholder's current size every frame. A
-                // repeating SwiftUI animation also repeated whatever else changed when it started: the page (#512),
-                // then the band's own size from the grid's first layout, so the glow stopped short of the card's
-                // bottom. No implicit animation is involved now, and every placeholder sweeps in step.
-                TimelineView(.animation) { timeline in
-                    let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) / Self.period
-                    GeometryReader { proxy in
-                        LinearGradient(colors: [.clear, .white.opacity(0.20), .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: proxy.size.width * 0.6, height: proxy.size.height)
-                            .offset(x: -proxy.size.width * 0.6 + phase * proxy.size.width * 1.6)
-                    }
-                }
-                .allowsHitTesting(false)
-            }
+            // The band runs in Core Animation: a loading page has dozens of placeholders, and as SwiftUI timelines each
+            // laid itself out again on every frame. It is sized in the placeholder's own layout pass, so it always spans
+            // the whole card, and every placeholder sweeps in step.
+            if !reduceMotion { ShimmerBand().allowsHitTesting(false) }
         }
     }
 }

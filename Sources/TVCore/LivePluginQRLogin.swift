@@ -141,10 +141,7 @@ public actor LivePluginQRSession {
         var seen = Set<String>()
         let header = cookies.reversed().filter { seen.insert($0.name).inserted }.reversed().map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
         guard !header.isEmpty else { return .failed(L10n.text("The platform confirmed the sign-in but sent no cookies.")) }
-        let before = LivePluginAccounts.cookie(plugin)
-        LivePluginAccounts.setCookie(plugin, header)
-        if await LivePlugins.shared.checkSignIn(plugin) == false {
-            LivePluginAccounts.setCookie(plugin, before.isEmpty ? nil : before)
+        if await !LivePlugins.shared.keepSignIn(plugin, cookie: header) {
             Diagnostics.shared.record(.warning, "plugins", "\(plugin) QR sign-in: the plugin rejected the new cookie")
             return .failed(L10n.text("The platform didn't accept this sign-in. Try again."))
         }
