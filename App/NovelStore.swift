@@ -437,8 +437,16 @@ import TVCore
     func syncChapters(_ chapters: [NovelChapter], for book: NovelBook) {
         guard !chapters.isEmpty, let index = shelf.firstIndex(where: { $0.book.id == book.id }),
               shelf[index].chapterCount != chapters.count else { return }
+        let before = shelf[index].newChapters
         shelf[index].found(chapters: chapters)
         saveShelf(deferDiskWrite: true)
+        // The badge is only seen on the shelf; a book that grew since the last check also gets
+        // the word out (#8139), under the same switch and permission as followed series.
+        if shelf[index].newChapters > before {
+            FollowNotifications.notifyShelfUpdate(id: shelf[index].id, title: book.name,
+                                                  newChapters: shelf[index].newChapters,
+                                                  chapterCount: shelf[index].chapterCount)
+        }
     }
 
     /// Reads the shelf's book from another source from now on, keeping the place and the bookmarks by chapter title.
