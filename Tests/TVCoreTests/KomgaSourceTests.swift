@@ -53,6 +53,24 @@ private func json(_ text: String) throws -> Any {
     #expect(end.next == nil)
 }
 
+@Test func komgaSeriesPaginationRespectsTotalDespiteInconsistentLastFlag() {
+    let fakeServer = KomgaSource.Server(address: URL(string: "https://fixture.example")!, username: "", secret: "")
+    func page(requested: Int, total: Int?, last: Bool?, content: Bool = true) -> MangaPage {
+        var value: [String: Any] = ["content": content ? [["id": "fixture-series"]] : []]
+        if let total { value["totalPages"] = total }
+        if let last { value["last"] = last }
+        return KomgaSource.seriesPage(from: value, server: fakeServer, source: "fixture", requested: requested)
+    }
+    #expect(page(requested: 1, total: 2, last: false).next == .page(2))
+    #expect(page(requested: 2, total: 2, last: false).next == nil)
+    #expect(page(requested: 1, total: 2, last: true).next == nil)
+    #expect(page(requested: 1, total: 2, last: nil).next == .page(2))
+    #expect(page(requested: 1, total: nil, last: false).next == .page(2))
+    #expect(page(requested: 1, total: nil, last: nil).next == nil)
+    #expect(page(requested: 1, total: 2, last: false, content: false).next == nil)
+    #expect(page(requested: Int.max, total: nil, last: false).next == nil)
+}
+
 @Test func komgaDetailsBooksAsChapters() throws {
     let details = try KomgaSource.details(
         series: try json("""

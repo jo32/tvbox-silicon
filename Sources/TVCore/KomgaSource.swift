@@ -206,9 +206,10 @@ enum KomgaSource {
     static func seriesPage(from value: Any, server: Server, source: String, requested: Int) -> MangaPage {
         let item = value as? [String: Any] ?? [:]
         let comics = (item["content"] as? [[String: Any]] ?? []).compactMap { comic(from: $0, server: server, source: source) }
-        let totalPages = MangaValue.int(item["totalPages"]) ?? 1
-        let last = (item["last"] as? Bool) ?? (requested >= totalPages)
-        return MangaPage(comics: comics, next: !last && !comics.isEmpty ? .page(requested + 1) : nil)
+        let last = item["last"] as? Bool
+        let totalPages = MangaValue.int(item["totalPages"])
+        let more = last != true && (totalPages.flatMap { $0 > 0 ? requested < $0 : nil } ?? (last == false))
+        return MangaPage(comics: comics, next: more && !comics.isEmpty && requested < Int.max ? .page(requested + 1) : nil)
     }
 
     static func comic(from item: [String: Any], server: Server, source: String) -> MangaComic? {
