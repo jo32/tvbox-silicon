@@ -5685,6 +5685,11 @@ struct VideoDetailView: View {
         .background { if fullScreen { Color.black.ignoresSafeArea() } }
         .toolbar(fullScreen ? .hidden : .automatic, for: .navigationBar)
         .toolbar(fullScreen ? .hidden : .automatic, for: .tabBar)
+        // The toolbar hide alone is let go when the scene turns on iOS 17 and 18 (#2941), and
+        // PadPlayerHold only steps the iOS 18 sidebar aside: on iOS 17 the classic tab bar came
+        // back over Full Screen and stayed (#9328). Hold it down as the phone's watch page does;
+        // leaving Full Screen removes the hold and hands the bar back.
+        .background { if fullScreen { HoldTabBarHidden() } }
         .background { PadPlayerHold(playing: watchChannel != nil, fullScreen: fullScreen) }
         .onAppear { store.watchPageScopes.formUnion(watchScopes) }
         .onChange(of: watchScopes) { old, new in
