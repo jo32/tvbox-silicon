@@ -47,6 +47,28 @@ import UniformTypeIdentifiers
     private(set) var source = ""
     private(set) var fromCache = false
     var context: PlaybackHistoryContext? { automaticContext }
+    private(set) var sourceCommentCount = 0
+    private(set) var sourceCommentsCleared = false
+    private(set) var sourceRevision = UUID()
+    var sourceFeedSelected: Bool { sourceCommentCount > 0 && !overridesSourceComments }
+    var showsSourceComments: Bool { sourceFeedSelected && !sourceCommentsCleared }
+    var canRetry: Bool {
+        context != nil || (sourceFeedSelected && sourceCommentsCleared)
+    }
+
+    func updateSourceCommentCount(_ count: Int) {
+        if sourceCommentCount != count { sourceCommentCount = count }
+    }
+
+    /// Clearing the source's own comments is a reversible choice for this play only. Keep the original
+    /// feed, including newly arriving live chat, without clearing any saved service match or changing preferences.
+    func clearSourceComments() {
+        guard showsSourceComments else { return }
+        cancelAutomatic()
+        sourceCommentsCleared = true
+        sourceRevision = UUID()
+    }
+
     /// Native source comments remain the default; an explicit service/platform or manual track takes priority.
     var overridesSourceComments: Bool { !comments.isEmpty && (manuallySelected || selectedOverridesSource) }
 
@@ -246,6 +268,12 @@ import UniformTypeIdentifiers
     }
 
     func retryAutomatic() {
+        // A source feed was cleared by hand: restore it rather than forgetting an unrelated saved match.
+        if sourceFeedSelected, sourceCommentsCleared {
+            sourceCommentsCleared = false
+            sourceRevision = UUID()
+            return
+        }
         let chain = Preferences.load().chain()
         if let context = automaticContext { chain.forget(context) }
         chain.forgetUnreachableServers()
@@ -315,7 +343,10 @@ import UniformTypeIdentifiers
             chain.forget(context); chain.forgetPick(context)
             currentResolver?.forget(context); currentResolver?.forgetPick(context)
         }
-        if !keepingContext { automaticContext = nil; usesSourceComments = false; allowsAutomatic = true }
+        if !keepingContext {
+            automaticContext = nil; usesSourceComments = false; allowsAutomatic = true
+            sourceCommentCount = 0; sourceCommentsCleared = false; sourceRevision = UUID()
+        }
         resetComments()
     }
     private func resetComments() {
@@ -385,7 +416,7 @@ struct CatalogDanmakuSettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(model.track.isEmpty ? L10n.text("Danmaku") : model.track).font(.system(size: 29, weight: .semibold))
+                    Text(model.sourceFeedSelected || model.track.isEmpty ? L10n.text("Danmaku") : model.track).font(.system(size: 29, weight: .semibold))
                     Text(status).font(.system(size: 23)).foregroundStyle(.white.opacity(0.8)).accessibilityIdentifier("danmaku.status")
                 }
                 .lineLimit(1)
@@ -441,7 +472,12 @@ struct CatalogDanmakuSettingsView: View {
             HStack(spacing: 18) { ProgressView(); Text(L10n.text("Loading…")).font(.system(size: 25)) }.padding(.horizontal, 40)
         } else if searched {
             tvNote(L10n.text("No danmaku found. Try another title or server."))
-        } else if !model.track.isEmpty {
+        } else if model.showsSourceComments {
+            HStack(spacing: 28) {
+                capsule(L10n.text("Clear Danmaku")) { cancelWork(); model.clearSourceComments() }
+            }
+            .padding(.horizontal, 40)
+        } else if !model.track.isEmpty && !model.sourceFeedSelected {
             HStack(spacing: 14) {
                 capsule(L10n.text("Advance 5 s")) { shift(by: -5) }
                 capsule(L10n.text("Advance 0.5 s")) { shift(by: -0.5) }
@@ -456,7 +492,7 @@ struct CatalogDanmakuSettingsView: View {
             .padding(.horizontal, 40)
         } else {
             HStack(spacing: 28) {
-                capsule(L10n.text("Retry automatic matching")) { cancelWork(); model.retryAutomatic() }.disabled(model.context == nil)
+                capsule(L10n.text("Retry automatic matching")) { cancelWork(); model.retryAutomatic() }.disabled(!model.canRetry)
                 Text(usesLink
                      ? L10n.text("Paste the episode's page from iQIYI, Tencent Video, Youku, Mango TV or Bilibili. The link is sent to the selected danmaku service to fetch its comments.")
                      : L10n.text("Search sends only the title to the selected danmaku service. Choose the correct season and episode; some videos have no comments."))
@@ -522,8 +558,10 @@ struct CatalogDanmakuSettingsView: View {
                     DanmakuServiceSettings()
                     Section {
                         Text(status).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("danmaku.status")
-                        Button(L10n.text("Retry automatic matching")) { cancelWork(); model.retryAutomatic() }.disabled(model.context == nil)
-                        if !model.track.isEmpty {
+                        Button(L10n.text("Retry automatic matching")) { cancelWork(); model.retryAutomatic() }.disabled(!model.canRetry)
+                        if model.showsSourceComments {
+                            Button(L10n.text("Clear Danmaku"), role: .destructive) { cancelWork(); model.clearSourceComments() }
+                        } else if !model.track.isEmpty && !model.sourceFeedSelected {
                             Text(model.track).font(.subheadline)
                             Text(model.source + (model.fromCache ? " · " + L10n.text("From local cache") : "")).font(.caption).foregroundStyle(.secondary)
                             Text(L10n.text("Loaded %lld comments", model.comments.count)).foregroundStyle(.secondary)
@@ -658,7 +696,11 @@ struct CatalogDanmakuSettingsView: View {
     }
 
     private var status: String {
-        switch model.automaticState {
+        if model.showsSourceComments { return L10n.text("Loaded %lld comments", model.sourceCommentCount) }
+        if model.sourceFeedSelected && model.automaticState != "searching" {
+            return L10n.text("Automatic matching is idle.")
+        }
+        return switch model.automaticState {
         case "searching": L10n.text("Finding matching danmaku…")
         case "loaded": L10n.text("Loaded %lld comments", model.comments.count)
         case "unmatched": L10n.text("No matching episode has comments.")

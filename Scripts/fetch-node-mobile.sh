@@ -3,10 +3,10 @@
 # Scripts/embed-node-mobile.sh adds to the iPhone, iPad and Apple TV apps. CatPawOpen (猫源) bundles run in it
 # (EmbeddedNodeHost). The iOS and tvOS builds run this themselves, so nobody has to build Node.
 #
-# Prebuilt first: the framework is the release of https://github.com/jo32/nodejs-mobile pinned below (branch
-# tvos-node26: Node.js 26 LTS plus Apple TV slices), checked against its SHA-256 and kept once per Mac in
+# Prebuilt first: the framework is the release of https://github.com/jo32/nodejs-mobile pinned below
+# (Node.js 26 LTS with Apple TV slices; that repository holds only the releases), checked against its SHA-256 and kept once per Mac in
 # ~/Library/Caches/tvbox-nodejs-mobile, so other checkouts and worktrees only link to it.
-# To try a framework you built yourself (docs/BUILDING.md in that repository), point NODE_MOBILE_DIR at a folder
+# To try a framework you built yourself, point NODE_MOBILE_DIR at a folder
 # holding NodeMobile.xcframework and LICENSE.node.
 set -euo pipefail
 cd "$(dirname "$0")/.."

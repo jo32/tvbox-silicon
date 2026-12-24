@@ -44,6 +44,10 @@ import Testing
         #expect(!CloudFile(id: "a", name: "Movie.srt", isFolder: false).isPlayable)
         #expect(CloudFile(id: "a", name: "Season 1.mp4", isFolder: true).kind == .folder)
         #expect(CloudFile.playsNatively("a.mp4") && !CloudFile.playsNatively("a.mkv") && !CloudFile.playsNatively("a.rmvb"))
+        // Every picture the comic reader takes is a picture in a drive too (#9121).
+        for name in ["a.avif", "a.heif", "a.tif", "a.tiff", "a.jxl", "a.HEIC"] {
+            #expect(CloudFile(id: "a", name: name, isFolder: false).kind == .image)
+        }
     }
 
     /// Subtitles kept in a `Subs` or `字幕` subfolder beside the episodes are found (#8779); any other subfolder
@@ -60,6 +64,16 @@ import Testing
         let many = (0..<6).map { CloudFile(id: "\($0)", name: $0.isMultiple(of: 2) ? "subs" : "字幕文件", isFolder: true) }
         #expect(CloudFiles.subtitleFolders(many).count == 4)
         #expect(CloudFiles.subtitleFolders([CloudFile(id: "7", name: " SUBTITLE ", isFolder: true)]).map(\.id) == ["7"])
+    }
+
+    /// Subtitles gathered from a folder and its `Subs` subfolders are offered once each and bounded (#8779),
+    /// whichever path gathered them.
+    @Test func gatheredSubtitlesAreOfferedOnceAndBounded() {
+        let one = ExternalSubtitle(name: "S01E01.chs.srt", url: URL(string: "tvbox-files://file?id=1")!)
+        let many = (0..<600).map { ExternalSubtitle(name: "S01E01.\($0).srt", url: URL(string: "tvbox-files://file?id=\($0)")!) }
+        #expect(CloudFiles.boundedSubtitles([one, one]).map(\.name) == ["S01E01.chs.srt"])
+        #expect(CloudFiles.boundedSubtitles(many).count == 500)
+        #expect(CloudFiles.boundedSubtitles([]).isEmpty)
     }
 
     @Test func aFileIsPlayedAndResumedByItsDriveAndID() throws {
@@ -200,6 +214,15 @@ import Testing
         QuarkStub.reset(); QuarkStub.rootCopySize = 200
         #expect(try await drive.saveSharedVideo(line).id == "old-e2")
         #expect(!QuarkStub.calls.contains { $0.hasPrefix("/1/clouddrive/share/sharepage/save") })
+    }
+
+    /// One drive folder past five thousand entries pages by its `_total`, not a fixed page count that
+    /// silently dropped the rest.
+    @Test func aQuarkFolderPagesPastFiveThousand() async throws {
+        QuarkStub.reset()
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let files = try await drive.list("big")
+        #expect(files.count == 5001 && files.last?.name == "F5001.mkv")
     }
 
     @Test func aGuestThatMayNotBrowseSignsInOnce() async throws {
@@ -785,6 +808,14 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
                 ["fid": "v2", "file_name": "E2.mkv", "dir": false, "size": 200, "obj_category": "video", "share_fid_token": "t2"],
                 ["fid": "srt", "file_name": "E2.srt", "dir": false, "share_fid_token": "ts"],
                 ["fid": "v1", "file_name": "E1.mkv", "dir": false, "share_fid_token": "t1"]]]]
+        case "/1/clouddrive/file/sort" where value("pdir_fid") == "big":
+            let page = Int(value("_page") ?? "1") ?? 1
+            let first = (page - 1) * 100 + 1
+            let last = min(page * 100, 5001)
+            let rows: [[String: Any]] = first <= last ? (first...last).map {
+                ["fid": "f\($0)", "file_name": "F\($0).mkv", "dir": false, "size": 1]
+            } : []
+            answer = ["status": 200, "code": 0, "metadata": ["_total": 5001], "data": ["list": rows]]
         case "/1/clouddrive/file/sort":
             // A same-named file already sits in the top folder; only a size match makes it this share's copy.
             answer = ["status": 200, "code": 0, "metadata": ["_total": 1], "data": ["list": [

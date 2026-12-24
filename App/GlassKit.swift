@@ -129,10 +129,11 @@ private struct ChromeGroupSurface: ViewModifier {
 }
 #endif
 
-/// Settings › Playback › New Player Controls (iPhone and iPad): the controls drawn in UIKit, tried by those who turn them on
-/// while the previous ones stay the default. In 1.8.62, for everyone, they crashed on iOS 18.
+/// Settings › Playback › New Player Controls (iPhone and iPad): the controls drawn in UIKit. On unless turned off (owner,
+/// 12-23); the previous ones are kept for whoever turns them off. In 1.8.62, before the switch, they crashed on iOS 18.
 enum NewPlayerControls {
     static let key = "player.newControls"
+    static let standard = true
     /// Before iOS 26 the new controls take the picture's touches themselves (`ControlsRootView`).
     static var ownsPicture: Bool { if #available(iOS 26, *) { false } else { true } }
 }
@@ -1105,15 +1106,53 @@ struct StatusNotice: View {
 #if !os(tvOS)
 private struct FilterChipStyle: ButtonStyle {
     let selected: Bool
+    /// Its row draws the selection's glass (`ChipHighlight`).
+    var highlighted = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(selected ? Brand.onAccent : .primary)
+            // In a row, the words turn as the highlight comes under them, not before: white on no glass can't be read.
+            .animation(highlighted ? ContinuousMotion.highlightedText(arriving: selected) : nil) {
+                $0.foregroundStyle(selected ? Brand.onAccent : .primary)
+            }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(minHeight: 44)
-            .glassSurface(selected ? .regular.tint(Brand.accent).interactive() : .regular.interactive(), in: Capsule())
+            .glassSurface(selected ? highlighted ? .identity : Self.selection : .regular.interactive(), in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+    static var selection: GlassStyle { .regular.tint(Brand.accent).interactive() }
+}
+
+/// The selected chips of a `ChipRow`, told to the row.
+private struct SelectedChips: PreferenceKey {
+    struct Item { let title: String, bounds: Anchor<CGRect> }
+    static let defaultValue: [Item] = []
+    static func reduce(value: inout [Item], nextValue: () -> [Item]) { value += nextValue() }
+}
+
+/// The selection's glass, drawn once by the row under its chips: it slides from the chip left to the one chosen. A row
+/// with several chips on has one under each, which stay where they are.
+private struct ChipHighlight: View {
+    let chips: [SelectedChips.Item]
+    var body: some View {
+        GeometryReader { proxy in
+            if chips.count == 1, let chip = chips.first {
+                ZStack {
+                    if ContinuousMotion.reduced { glass(proxy[chip.bounds]).id(chip.title).transition(.opacity) } else { glass(proxy[chip.bounds]) }
+                }
+                .animation(ContinuousMotion.highlight, value: chip.title)
+            } else {
+                ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in glass(proxy[chip.bounds]) }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    private func glass(_ frame: CGRect) -> some View {
+        Color.clear.frame(width: frame.width, height: frame.height)
+            .glassSurface(FilterChipStyle.selection, in: Capsule())
+            .position(x: frame.midX, y: frame.midY)
     }
 }
 #endif
@@ -1179,6 +1218,10 @@ extension EnvironmentValues { @Entry var stripDrag: StripDrag? = nil }
 /// Draws `controlButton()` and the source chips as Liquid Glass where the system has it. On by default; a page turns it
 /// off for controls that sit on a surface of their own, where a flat fill reads better than glass on glass.
 extension EnvironmentValues { @Entry var glassControls = true }
+#if !os(tvOS)
+/// Set by `ChipRow` for its chips: the row draws the selected one's glass.
+private extension EnvironmentValues { @Entry var chipRowHighlights = false }
+#endif
 
 /// A horizontal chip row: a `ScrollStrip` (drag and arrows on Mac), or a plain focus-driven
 /// scroll view on tvOS.
@@ -1193,7 +1236,12 @@ struct ChipRow<Content: View>: View {
         #else
         // Room inside the strip's clip for the glass chips' edges and hover growth, given back
         // outside so the first chip still lines up with the page.
-        ScrollStrip(scrollTo: scrollTo) { content.padding(.horizontal, 6) }.padding(.horizontal, -6)
+        ScrollStrip(scrollTo: scrollTo) {
+            content.environment(\.chipRowHighlights, true)
+                .padding(.horizontal, 6)
+                .backgroundPreferenceValue(SelectedChips.self) { ChipHighlight(chips: $0) }
+        }
+        .padding(.horizontal, -6)
         #endif
     }
 }
@@ -1286,6 +1334,7 @@ struct Chip: View {
     private static let progressDrop: CGFloat = 8
     #else
     private static let progressDrop: CGFloat = 5
+    @Environment(\.chipRowHighlights) private var highlighted
     #endif
     var body: some View {
         let button = Button { if drag?.active != true { action() } } label: {
@@ -1307,7 +1356,10 @@ struct Chip: View {
         // A wide chip grows less, or it would run over the one beside it.
         button.buttonStyle(TVChipStyle(selected: selected, lift: leading ? 1.025 : 1.06))
         #else
-        button.buttonStyle(FilterChipStyle(selected: selected))
+        button.buttonStyle(FilterChipStyle(selected: selected, highlighted: highlighted))
+            .anchorPreference(key: SelectedChips.self, value: .bounds) {
+                selected && highlighted ? [SelectedChips.Item(title: title, bounds: $0)] : []
+            }
         #endif
     }
 }
@@ -1941,9 +1993,12 @@ struct PosterCard: View {
     /// On Apple TV, a title longer than its two lines moves up through them while the card has focus, so the whole of
     /// it can be read (#6807). Only Global Search asks for it; everywhere else the card is as it was.
     var scrollsLongTitle = false
+    /// A local video frame, used only when the actual poster is absent.
+    var localThumbnail: CGImage? = nil
     init(name: String, poster: URL?, headers: [String: String] = [:], remarks: String = "", symbol: String = "film",
          badges: [MediaBadge] = [], shape: Double = CoverShape.poster, scrollsLongTitle: Bool = false,
-         measured: ((Double) -> Void)? = nil) {
+         measured: ((Double) -> Void)? = nil, localThumbnail: CGImage? = nil) {
+        self.localThumbnail = localThumbnail
         self.name = name; self.poster = poster; self.headers = headers; self.remarks = remarks; self.symbol = symbol
         self.badges = badges; self.shape = shape; self.scrollsLongTitle = scrollsLongTitle; self.measured = measured
     }
@@ -1962,7 +2017,23 @@ struct PosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Color.clear.aspectRatio(shape, contentMode: .fit)
-                .overlay { PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape) }
+                .overlay {
+                    if poster == nil, let localThumbnail {
+                        // Preserve the whole wide frame instead of cropping most of it into a portrait poster.
+                        GeometryReader { proxy in
+                            ZStack {
+                                Image(decorative: localThumbnail, scale: 1).resizable().scaledToFill()
+                                    .frame(width: proxy.size.width, height: proxy.size.height)
+                                    .blur(radius: 16).brightness(-0.25).clipped()
+                                Image(decorative: localThumbnail, scale: 1).resizable().scaledToFit()
+                                    .frame(width: proxy.size.width, height: proxy.size.height)
+                            }
+                            .clipped()
+                        }
+                    } else {
+                        PosterImage(url: poster, headers: headers, symbol: symbol, aspect: measuredAspect, shape: shape)
+                    }
+                }
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .coverOverlay(alignment: .bottomLeading) {
                     if !remarks.isEmpty {
@@ -1977,6 +2048,7 @@ struct PosterCard: View {
                 .coverOverlay(alignment: .topLeading) {
                     if !badges.isEmpty { MediaBadgeRow(badges: badges, size: MediaBadgeMetrics.poster, onPicture: true, limit: 2).padding(8) }
                 }
+                .zoomCover(cornerRadius: 10)
             // Up to two lines: a long title wraps instead of being cut on one line (#4233), and a row whose titles all
             // fit one line takes one line, with nothing held open under it. In a grid that levels its titles, every
             // card of a row takes the height of the row's tallest title, so what is under the titles stays level. A
@@ -2091,24 +2163,12 @@ extension View {
 
 struct Shimmer: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let period = 1.35
     func body(content: Content) -> some View {
         content.overlay {
-            if !reduceMotion {
-                // The band's place comes from the clock, laid out at the placeholder's current size every frame. A
-                // repeating SwiftUI animation also repeated whatever else changed when it started: the page (#512),
-                // then the band's own size from the grid's first layout, so the glow stopped short of the card's
-                // bottom. No implicit animation is involved now, and every placeholder sweeps in step.
-                TimelineView(.animation) { timeline in
-                    let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) / Self.period
-                    GeometryReader { proxy in
-                        LinearGradient(colors: [.clear, .white.opacity(0.20), .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: proxy.size.width * 0.6, height: proxy.size.height)
-                            .offset(x: -proxy.size.width * 0.6 + phase * proxy.size.width * 1.6)
-                    }
-                }
-                .allowsHitTesting(false)
-            }
+            // The band runs in Core Animation: a loading page has dozens of placeholders, and as SwiftUI timelines each
+            // laid itself out again on every frame. It is sized in the placeholder's own layout pass, so it always spans
+            // the whole card, and every placeholder sweeps in step.
+            if !reduceMotion { ShimmerBand().allowsHitTesting(false) }
         }
     }
 }
@@ -2125,11 +2185,14 @@ struct SkeletonBlock: View {
 
 struct PosterSkeletonGrid: View {
     var count = 12
+    /// Standing in for 16:9 tiles (`BilibiliVideoTile`) rather than posters.
+    var landscape = false
     var body: some View {
-        LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+        LazyVGrid(columns: landscape ? BilibiliVideoTile.columns : Layout.posterColumns, spacing: Layout.gridRowSpacing) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: 10) {
-                    Color.clear.aspectRatio(2.0 / 3.0, contentMode: .fit).overlay { SkeletonBlock(cornerRadius: 20) }
+                    Color.clear.aspectRatio(landscape ? 16.0 / 9.0 : 2.0 / 3.0, contentMode: .fit)
+                        .overlay { SkeletonBlock(cornerRadius: landscape ? 12 : 20) }
                     SkeletonBlock(cornerRadius: 6).frame(height: 14)
                     SkeletonBlock(cornerRadius: 6).frame(width: 70, height: 12)
                 }

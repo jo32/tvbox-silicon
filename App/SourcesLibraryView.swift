@@ -143,6 +143,8 @@ struct SourcesLibraryView: View {
     @State private var tvRevision = 0
     /// AList, WebDAV and media servers, browsed from their tiles beside the drives.
     @State private var servers: [AListServer] = []
+    /// Drives pinned in this profile, in pin order (not the order of the subscriptions or the account list).
+    @State private var drivePins: [String] = []
     /// The server being added (a blank one) or edited.
     @State private var editingServer: AListServer?
     @State private var removingServer: AListServer?
@@ -603,6 +605,18 @@ struct SourcesLibraryView: View {
     /// How many subscriptions the shelf shows before See All: the most recently used.
     private static let shelfCount = 8
 
+    /// Leaves out the subscriptions whose sources are all hidden (#8963); when that is every one, they all stay.
+    private func unhidden(_ subscriptions: [SubscriptionEntry], groups: [SourceGroup]) -> [SubscriptionEntry] {
+        let hidden = store.sourceGroups(includeHidden: true).first { $0.kind == .hidden }?.sites ?? []
+        guard !hidden.isEmpty else { return subscriptions }
+        let origins = Set(hidden.compactMap { $0.provenance?.origin })
+        let shown = subscriptions.filter { entry in
+            guard entry.enabled, let copy = store.documents[entry.address], origins.contains(copy.origin) else { return true }
+            return groups.contains { $0.sites.contains { $0.provenance?.origin == copy.origin } }
+        }
+        return shown.isEmpty ? subscriptions : shown
+    }
+
     /// The subscriptions on the shelf: the most recently used first, then the ones never used in their own order.
     private func shelfSubscriptions(_ subscriptions: [SubscriptionEntry]) -> [SubscriptionEntry] {
         guard !subscriptionUses.isEmpty else { return Array(subscriptions.prefix(Self.shelfCount)) }
@@ -637,7 +651,7 @@ struct SourcesLibraryView: View {
                 shelfHeader(off: off, seeAll: L10n.text("See All (%lld)", subscriptions.count))
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: OverviewMetrics.shelfSpacing) {
-                        ForEach(shelfSubscriptions(subscriptions), id: \.address) { entry in
+                        ForEach(shelfSubscriptions(unhidden(subscriptions, groups: groups)), id: \.address) { entry in
                             shelfCard(entry, card: SubscriptionFiling.card(for: entry, document: store.documents[entry.address], groups: groups))
                         }
                     }
@@ -743,11 +757,9 @@ struct SourcesLibraryView: View {
             let live = store.allLiveSources.count
             return live > 0 ? L10n.text("%lld live playlists", live) : nil
         case .music:
-            let _ = store.sourceKindsRevision
-            return count((CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count
-                         + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count)
+            return count(musicSourceCount)
         case .manga: return count(MangaStore.shared.repositories.isEmpty ? MangaStore.shared.sources.count : MangaStore.shared.repositories.count)
-        case .novels: return count(NovelStore.shared.lists.count)
+        case .novels: return count(NovelStore.shared.enabledKeys.count)
         case .rss: return count(FeedStore.shared.feeds.count)
         case .subscriptions, .off, .local, .manage: return nil
         }
@@ -1020,6 +1032,20 @@ struct SourcesLibraryView: View {
             Button { open { Self.settingsPage(entry) } } label: {
                 Label(L10n.text("Subscription Settings"), menuIcon: "slider.horizontal.3")
             }
+            // Every source of this subscription out of Playback History and Continue Watching at once (#8501,
+            // #2538), through the batch change that had no caller: one save, one sync. Per source it was a tap
+            // each on the source's own menu, which a subscription of hundreds made impractical. Partly hidden
+            // counts as shown, so the tap hides the rest; all hidden, it shows them all again.
+            if let document = store.documents[entry.address], !document.sites.isEmpty {
+                let allHidden = document.sites.allSatisfy { store.hiddenHistorySources.contains($0, origin: document.origin) }
+                Button {
+                    store.hiddenHistorySources.setHidden(document.sites, origin: document.origin, hidden: !allHidden)
+                } label: {
+                    Label(L10n.text(allHidden ? "Show in Playback History" : "Hide from Playback History"),
+                          menuIcon: allHidden ? "clock.arrow.circlepath" : "eye.slash")
+                }
+                .accessibilityIdentifier("sources.subscription.hideHistory." + entry.title)
+            }
             // tvOS has no pasteboard.
             #if !os(tvOS)
             Button {
@@ -1090,78 +1116,109 @@ struct SourcesLibraryView: View {
 
     // MARK: Cloud drives and accounts
 
+    /// A common list so a pinned server can go ahead of an unpinned provider, not just to the top of the servers.
+    private enum DriveEntry: Identifiable {
+        case provider(CloudProvider), server(AListServer)
+
+        var id: String {
+            switch self {
+            case .provider(let provider): provider.filesDrive.key
+            case .server(let server): CloudDrivePins.identity(for: .alist(server))
+            }
+        }
+    }
+
+    private func toggleDrivePin(_ key: String, profile: Profile) {
+        // A context menu belonging to a closed profile must not write into the one now open.
+        guard store.profile.id == profile.id, Profiles.shared.currentID == profile.id else { return }
+        let defaults = Profiles.shared.defaults(for: profile)
+        drivePins = CloudDrivePins.toggle(key, defaults: defaults)
+    }
+
     private var driveSection: some View {
         let providers = CloudProvider.shown(store)
         let connected = providers.filter { $0.isSignedIn(accounts) }.count
         // With the switch on, only the signed-in drives stay; when none is, all of them do, so there is
         // still a drive to sign in to (#4010).
         let shownDrives = hidesSignedOut && connected > 0 ? providers.filter { $0.isSignedIn(accounts) } : providers
+        let profile = store.profile
+        let entries = shownDrives.map(DriveEntry.provider) + servers.map(DriveEntry.server)
         return LibrarySection(id: "drives", title: L10n.text("Cloud Drives"), count: connected,
                               countLabel: L10n.text("%lld connected", connected),
                               footer: LibraryNote.drives(store.extrasUnlocked)) {
             LibraryGrid(minimum: LibraryMetrics.tileMin) {
-                ForEach(shownDrives) { provider in
-                    let signedIn = provider.isSignedIn(accounts)
-                    Group {
-                        // A signed-in drive opens its files.
-                        if signedIn {
-                            let drive = provider.filesDrive
-                            RouteLink { CloudFolderView(drive: drive, folder: drive.root, name: drive.name) } label: {
-                                DriveTile(provider: provider, signedIn: true)
-                            }
-                        } else {
-                            Button { if signedIn { signingOut = provider } else { signingIn = provider } } label: {
-                                DriveTile(provider: provider, signedIn: signedIn)
-                            }
-                        }
-                    }
-                    .tileButton()
-                    .contextMenu {
-                        if signedIn {
-                            Button { signingIn = provider } label: { Label(L10n.text("Sign In Again"), menuIcon: "arrow.clockwise") }
-                            Button(role: .destructive) { signOut(provider) } label: {
-                                Label(L10n.text("Sign Out"), menuIcon: "rectangle.portrait.and.arrow.right")
-                            }
-                        } else {
-                            Button { signingIn = provider } label: { Label(L10n.text("Sign In"), menuIcon: "person.crop.circle.badge.plus") }
-                        }
-                        if signedIn, let service = QuarkTV.Service(rawValue: provider.rawValue), !QuarkTV.isSignedIn(service) {
-                            Button { tvSignIn = DriveTVSignIn.drive(service) } label: {
-                                Label(DriveTVSignIn.title(DriveTVSignIn.drive(service)), menuIcon: "tv")
+                ForEach(CloudDrivePins.arrange(entries, pinned: drivePins, key: \.id)) { entry in
+                    switch entry {
+                    case .provider(let provider):
+                        let signedIn = provider.isSignedIn(accounts)
+                        Group {
+                            // A signed-in drive opens its files.
+                            if signedIn {
+                                let drive = provider.filesDrive
+                                RouteLink { CloudFolderView(drive: drive, folder: drive.root, name: drive.name) } label: {
+                                    DriveTile(provider: provider, signedIn: true)
+                                }
+                            } else {
+                                Button { if signedIn { signingOut = provider } else { signingIn = provider } } label: {
+                                    DriveTile(provider: provider, signedIn: signedIn)
+                                }
                             }
                         }
-                    }
-                    .accessibilityIdentifier("sources.drive." + provider.rawValue)
-                    // On the tile, so the iPhone's and iPad's popover points at it, not at the section.
-                    .confirmationDialog(L10n.text("Sign Out of %@", provider.name),
-                                        isPresented: Binding(get: { signingOut == provider }, set: { if !$0 { signingOut = nil } }),
-                                        titleVisibility: .visible) {
-                        Button(L10n.text("Sign Out"), role: .destructive) { signOut(provider) }
-                        Button(L10n.text("Sign In Again")) { signingIn = provider }
-                        Button(L10n.text("Cancel"), role: .cancel) {}
-                    }
-                }
-                ForEach(servers) { server in
-                    let drive = CloudFilesDrive.alist(server)
-                    RouteLink { CloudFolderView(drive: drive, folder: server.root, name: server.name) } label: {
-                        ConnectTile(title: server.name, status: URL(string: server.address)?.host ?? server.address, connected: false, tint: drive.tint) {
-                            GlyphTile(symbol: "k-server-teal", tint: drive.tint, size: LibraryMetrics.tileIcon)
+                        .tileButton()
+                        .contextMenu {
+                            Button { toggleDrivePin(entry.id, profile: profile) } label: {
+                                Label(L10n.text(drivePins.contains(entry.id) ? "Unpin" : "Pin to Top"),
+                                      menuIcon: "pin")
+                            }
+                            if signedIn {
+                                Button { signingIn = provider } label: { Label(L10n.text("Sign In Again"), menuIcon: "arrow.clockwise") }
+                                Button(role: .destructive) { signOut(provider) } label: {
+                                    Label(L10n.text("Sign Out"), menuIcon: "rectangle.portrait.and.arrow.right")
+                                }
+                            } else {
+                                Button { signingIn = provider } label: { Label(L10n.text("Sign In"), menuIcon: "person.crop.circle.badge.plus") }
+                            }
+                            if signedIn, let service = QuarkTV.Service(rawValue: provider.rawValue), !QuarkTV.isSignedIn(service) {
+                                Button { tvSignIn = DriveTVSignIn.drive(service) } label: {
+                                    Label(DriveTVSignIn.title(DriveTVSignIn.drive(service)), menuIcon: "tv")
+                                }
+                            }
                         }
-                    }
-                    .tileButton()
-                    .contextMenu {
-                        Button(L10n.text("Edit Server"), menuIcon: "pencil") { editingServer = server }
-                        Button(L10n.text("Remove Server"), menuIcon: "trash", role: .destructive) { removingServer = server }
-                    }
-                    .accessibilityIdentifier("sources.server." + server.name)
-                    // On the tile, as Sign Out is: hung on the whole page, the iPad's popover pointed at the
-                    // page's edge and the buttons were cut off (#7236).
-                    .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", server.name),
-                                        isPresented: Binding(get: { removingServer == server },
-                                                             set: { if !$0 { removingServer = nil } }),
-                                        titleVisibility: .visible) {
-                        Button(L10n.text("Remove Server"), role: .destructive) { try? AListServers.remove(server.id); reload() }
-                        Button(L10n.text("Cancel"), role: .cancel) {}
+                        .accessibilityIdentifier("sources.drive." + provider.rawValue)
+                        // On the tile, so the iPhone's and iPad's popover points at it, not at the section.
+                        .confirmationDialog(L10n.text("Sign Out of %@", provider.name),
+                                            isPresented: Binding(get: { signingOut == provider }, set: { if !$0 { signingOut = nil } }),
+                                            titleVisibility: .visible) {
+                            Button(L10n.text("Sign Out"), role: .destructive) { signOut(provider) }
+                            Button(L10n.text("Sign In Again")) { signingIn = provider }
+                            Button(L10n.text("Cancel"), role: .cancel) {}
+                        }
+                    case .server(let server):
+                        let drive = CloudFilesDrive.alist(server)
+                        RouteLink { CloudFolderView(drive: drive, folder: server.root, name: server.name) } label: {
+                            ConnectTile(title: server.name, status: URL(string: server.address)?.host ?? server.address, connected: false, tint: drive.tint) {
+                                GlyphTile(symbol: "k-server-teal", tint: drive.tint, size: LibraryMetrics.tileIcon)
+                            }
+                        }
+                        .tileButton()
+                        .contextMenu {
+                            Button { toggleDrivePin(entry.id, profile: profile) } label: {
+                                Label(L10n.text(drivePins.contains(entry.id) ? "Unpin" : "Pin to Top"),
+                                      menuIcon: "pin")
+                            }
+                            Button(L10n.text("Edit Server"), menuIcon: "pencil") { editingServer = server }
+                            Button(L10n.text("Remove Server"), menuIcon: "trash", role: .destructive) { removingServer = server }
+                        }
+                        .accessibilityIdentifier("sources.server." + server.name)
+                        // On the tile, as Sign Out is: hung on the whole page, the iPad's popover pointed at the
+                        // page's edge and the buttons were cut off (#7236).
+                        .confirmationDialog(L10n.text("Remove %@ from Cloud Files?", server.name),
+                                            isPresented: Binding(get: { removingServer == server },
+                                                                 set: { if !$0 { removingServer = nil } }),
+                                            titleVisibility: .visible) {
+                            Button(L10n.text("Remove Server"), role: .destructive) { try? AListServers.remove(server.id); reload() }
+                            Button(L10n.text("Cancel"), role: .cancel) {}
+                        }
                     }
                 }
                 Button { editingServer = AListServer(name: "", address: "") } label: {
@@ -1360,15 +1417,25 @@ struct SourcesLibraryView: View {
         }
     }
 
+    /// The music sources actually in use (#9131): switched-off channels, LX sources, extensions and
+    /// spider sources don't count, as their own rows' "on" counts already said.
+    private var musicSourceCount: Int {
+        let _ = store.sourceKindsRevision
+        let preferences = store.music.preferences
+        let channels = (CloudMusic.current?.channels ?? []).filter { preferences.enabled($0.id) }.count
+        let spiders = preferences.enabled(.spider)
+            ? MusicSpiders.shared.all.filter { preferences.enabled(.spiderSource($0.id)) }.count : 0
+        return channels + store.lxSources.filter(\.enabled).count + musicExtensions.filter(\.enabled).count
+            + spiders + MusicOwnModel.shared.servers.count
+    }
+
     /// Where Music's songs come from (they were in Music Settings): one page per kind. The kinds are the single
     /// entry point here; their contents belong on those pages, not spelled out again on this top-level section.
     /// In particular, listing every LX source here made this section grow one row per source added, so with many
     /// sources it pushed every later section far down the page — even though each source is already on the LX
     /// Music Sources page this row links to (the same way extensions and spider sources stay on their own pages).
     private var musicSection: some View {
-        let _ = store.sourceKindsRevision
-        let count = (CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
-        return LibrarySection(id: "music", title: L10n.text("Music"), count: count) {
+        return LibrarySection(id: "music", title: L10n.text("Music"), count: musicSourceCount) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(MusicSourceKind.shown) { kind in
                     RouteLink { MusicSourcesPage(kind: kind) } label: {
@@ -1388,12 +1455,14 @@ struct SourcesLibraryView: View {
         case .order: return nil
         case .channels:
             let channels = CloudMusic.current?.channels ?? []
-            return channels.isEmpty ? nil : L10n.text("%lld on", channels.filter { !store.music.preferences.disabled.contains($0.id) }.count)
+            return channels.isEmpty ? nil : L10n.text("%lld on", channels.filter { store.music.preferences.enabled($0.id) }.count)
         case .lx: return store.lxSources.isEmpty ? nil : L10n.text("%lld on", store.lxSources.filter(\.enabled).count)
         case .extensions: return musicExtensions.isEmpty ? nil : L10n.text("%lld on", musicExtensions.filter(\.enabled).count)
         case .spiders:
-            let count = MusicSpiders.shared.all.count
-            return count == 0 ? nil : L10n.text("%lld on", count)
+            let preferences = store.music.preferences
+            let count = preferences.enabled(.spider)
+                ? MusicSpiders.shared.all.filter { preferences.enabled(.spiderSource($0.id)) }.count : 0
+            return MusicSpiders.shared.all.isEmpty ? nil : L10n.text("%lld on", count)
         case .servers: return own.servers.isEmpty ? nil : L10n.text("%lld servers", own.servers.count)
         case .local: return own.localSongs > 0 ? MusicCount.songs(own.localSongs) : nil
         }
@@ -1418,7 +1487,7 @@ struct SourcesLibraryView: View {
 
     private var novelSection: some View {
         let novels = NovelStore.shared
-        return LibrarySection(id: "novels", title: L10n.text("Novels"), count: novels.lists.count,
+        return LibrarySection(id: "novels", title: L10n.text("Novels"), count: novels.enabledKeys.count,
                               footer: L10n.text("Novels shows while a Legado book source list is among your subscriptions.")) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(novels.lists.map { SubscriptionExtra.novel($0.address) }) { extraRow($0) }
@@ -1617,6 +1686,7 @@ struct SourcesLibraryView: View {
         accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
         platformAccounts = LibraryAccount.all(store)
         servers = AListServers.load()
+        drivePins = CloudDrivePins.load(defaults: Profiles.shared.currentDefaults)
         musicExtensions = MusicExtensionLibrary.shared.extensions
         #if !os(tvOS)
         localFolders = LocalFolders.folders()
@@ -2054,13 +2124,15 @@ private struct LibraryLazyGridLayout: SwiftUI.Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
         let rows = rows(subviews, width: bounds.width)
         heights.remember(tops: rows.tops, columns: rows.count)
-        let proposed = ProposedViewSize(width: rows.column, height: nil)
         for subview in subviews {
             let index = subview[LibraryGridSlot.self]
-            guard index >= 0, index / rows.count < rows.tops.count else { continue }
+            let row = index / rows.count
+            guard index >= 0, row + 1 < rows.tops.count else { continue }
+            // The row's height: a card shorter than its neighbour fills it.
+            let proposed = ProposedViewSize(width: rows.column, height: rows.tops[row + 1] - rows.tops[row] - spacing)
             // Top of the row, centred in its column, as `LibraryGrid` places an item.
             let x = bounds.minX + CGFloat(index % rows.count) * (rows.column + spacing) + rows.column / 2
-            subview.place(at: CGPoint(x: x, y: bounds.minY + rows.tops[index / rows.count]), anchor: .top, proposal: proposed)
+            subview.place(at: CGPoint(x: x, y: bounds.minY + rows.tops[row]), anchor: .top, proposal: proposed)
         }
     }
 
@@ -2880,7 +2952,8 @@ private struct SubscriptionCard: View {
     var body: some View {
         row
         .padding(.horizontal, LibraryMetrics.padding).padding(.vertical, LibraryMetrics.padding * 0.85)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // As tall as its row, whatever the card beside it holds.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: .clear, focused: focused) }
         .opacity(entry.enabled ? 1 : 0.7)
         .accessibilityElement(children: .combine)
@@ -3138,7 +3211,7 @@ private struct CollectionCard: View {
             }
         }
         .padding(LibraryMetrics.padding)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background { LibrarySurface(tint: style.tint, focused: focused) }
         .accessibilityElement(children: .combine)
     }

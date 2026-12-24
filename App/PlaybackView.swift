@@ -553,11 +553,17 @@ import CoreAudio
     /// The SF Symbol that names the latest failure for the error screen.
     private(set) var errorSymbol = "play.slash.fill"
     /// Bullet comments for the media, when its source has them.
-    private var sourceDanmaku: [Danmaku] = []
+    // Keep the settings panel in step with every source track update, including live chat's bounded buffer.
+    private var sourceDanmaku: [Danmaku] = [] {
+        didSet { catalogDanmaku.updateSourceCommentCount(sourceDanmaku.count) }
+    }
     private var usesCatalogDanmaku: Bool { sourceDanmaku.isEmpty || catalogDanmaku.overridesSourceComments }
-    var danmaku: [Danmaku] { usesCatalogDanmaku ? catalogDanmaku.renderedComments : sourceDanmaku }
+    var danmaku: [Danmaku] {
+        if usesCatalogDanmaku { return catalogDanmaku.renderedComments }
+        return catalogDanmaku.sourceCommentsCleared ? [] : sourceDanmaku
+    }
     var danmakuOpacity: Double { catalogDanmaku.opacity }
-    var danmakuRevision: String { usesCatalogDanmaku ? catalogDanmaku.renderedRevision : "" }
+    var danmakuRevision: String { usesCatalogDanmaku ? catalogDanmaku.renderedRevision : catalogDanmaku.sourceRevision.uuidString }
     var onPlaybackEnded: (() -> Void)?
     /// Plays another line of the same episode when this file can't play here (an MKV original);
     /// returns that line's name, or nil when there is none.
@@ -927,8 +933,25 @@ import CoreAudio
         #endif
     }
 
+    #if os(macOS)
+    /// Feedback for the desktop window's relative seeks, including skips sent by system transport commands.
+    /// Kept out of observable state: only the window's small HUD needs to redraw.
+    @ObservationIgnored var onRelativeSeek: ((Double, Double, Double) -> Void)?
+    #endif
+
     func skip(_ seconds: Double) {
-        if let mpv { return mpv.skip(by: seconds) }
+        if let mpv {
+            #if os(macOS)
+            let start = mpv.position
+            #endif
+            mpv.skip(by: seconds)
+            #if os(macOS)
+            if hasTimeline && !isBroadcast && mpv.position != start {
+                onRelativeSeek?(start, mpv.position, mpv.duration)
+            }
+            #endif
+            return
+        }
         if canSeekReplay {
             seekReplay(to: replayElapsed + seconds)
             return
@@ -940,11 +963,17 @@ import CoreAudio
         guard let range = ranges.first(where: { CMTimeRangeContainsTime($0, time: player.currentTime()) }) ?? ranges.last else { return }
         let target = min(max(current + seconds, range.start.seconds), range.end.seconds)
         guard target.isFinite else { return }
+        #if os(macOS)
+        if hasTimeline && !isBroadcast {
+            onRelativeSeek?(current, target, item.duration.seconds)
+        }
+        #endif
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
     }
 
     /// Shows a live room's chat as danmaku: each comment enters as it arrives.
     private func listen(_ chat: any LiveChat, generation active: UUID) {
+        guard generation == active, !Task.isCancelled else { return }
         self.chat = chat
         chat.start { text, color, position in
             Task { @MainActor [weak self] in
@@ -2631,7 +2660,7 @@ import CoreAudio
     private func open(_ channel: Channel) {
         replayReopenPaused = false
         savedDownload = channel.url.scheme == DownloadLibrary.scheme
-        stop(); error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; loading = true; showsPicture = false; pictureReadiness.reset(); openedAt = .now; sourceDanmaku = []; qualities = []; quality = nil; switchNotice = nil
+        stop(); error = nil; errorDetails = nil; errorSymbol = "play.slash.fill"; loading = true; showsPicture = false; pictureReadiness.reset(); openedAt = .now; qualities = []; quality = nil; switchNotice = nil
         let live = channel.replay == nil && (startsFromLivePlaylist || LiveCatalog.isRoom(channel.url) || channel.group == L10n.text("Bilibili Live"))
         begin(channel, live: live)
         isLive = live
@@ -2711,7 +2740,7 @@ import CoreAudio
             applyRememberedQuality()
             if DanmakuSource.has(channel.url) {
                 let comments = await DanmakuSource.comments(for: channel.url) ?? []
-                if self.generation == activeGeneration {
+                if self.generation == activeGeneration, !Task.isCancelled {
                     self.sourceDanmaku = comments
                     // None in the source's feed: automatic matching takes over (#7760).
                     if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
@@ -2725,7 +2754,9 @@ import CoreAudio
                 self.catalogDanmaku.sourceCommentsMissing()
             }
             #if DEBUG
-            if QADanmaku.rate > 0 { self.sourceDanmaku = QADanmaku.comments(rate: QADanmaku.rate) }
+            if self.generation == activeGeneration, !Task.isCancelled, QADanmaku.rate > 0 {
+                self.sourceDanmaku = QADanmaku.comments(rate: QADanmaku.rate)
+            }
             #endif
         }
     }
@@ -4014,7 +4045,7 @@ import CoreAudio
         if playing != nil { ErrorReports.shared.stoppedPlaying() }
         PluginConversionAhead.playbackChanged(false)
         playing = nil
-        catalogDanmaku.clear()
+        catalogDanmaku.clear(); sourceDanmaku = []
         externalSubtitles.stop()
         subtitles.follow(nil)
         mediaTracks.follow(nil)
@@ -4868,7 +4899,7 @@ extension PlaybackSession {
         if DanmakuSource.has(channel.url) {
             Task { [weak self] in
                 let comments = await DanmakuSource.comments(for: channel.url) ?? []
-                guard let self, self.generation == activeGeneration else { return }
+                guard let self, self.generation == activeGeneration, !Task.isCancelled else { return }
                 self.sourceDanmaku = comments
                 if comments.isEmpty { self.catalogDanmaku.sourceCommentsMissing() }
             }

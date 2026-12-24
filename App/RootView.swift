@@ -15,7 +15,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     /// Incognito mode (#3021): listed with the sections, as the owner asked, but a switch rather than a page. Choosing
     /// it turns `Incognito` on or off where the viewer is.
     case incognito = "Incognito"
-    /// The holiday on now (App/Festivals.swift): a tab only while one lasts, first unless Holiday Page says otherwise,
+    /// The holiday on now (App/Festivals.swift): a tab only while one lasts, in More unless Holiday Page says otherwise,
     /// and never in a saved order.
     case festival = "Holidays"
     var id: String { rawValue }
@@ -130,6 +130,8 @@ struct RootView: View {
     /// Now Playing zooms out of the mini player on an iPhone (`musicNowPlaying`).
     @Namespace private var nowPlayingZoom
     #endif
+    /// Where covers and the pages that grow out of them find each other (`CoverZoom`).
+    @Namespace private var covers
     #if os(macOS)
     /// The detail column's stack is State SwiftUI owns: a Binding over a plain class doesn't invalidate
     /// the view when the path changes from outside, which left the old page on screen after a swipe
@@ -287,6 +289,9 @@ struct RootView: View {
         // What another device sent, while it opens.
         .overlay { PlayOnIncoming().animation(.spring(duration: 0.4), value: PlayOnController.shared.incoming?.title) }
         #endif
+        #if !os(tvOS)
+        .overlay { MusicCoverFlightLayer() }
+        #endif
         .updatePresentation(updates, playing: store.playing != nil)
         .announcementPresentation(announcements, blocked: messageWaits)
         .modifier(StoreErrorAlert())
@@ -373,6 +378,20 @@ struct RootView: View {
                     TabBarScrollUpWatcher()
                 }
             }
+            .background {
+                if UIDevice.current.userInterfaceIdiom == .phone, phoneTabs {
+                    MoreTabShortcuts(sections: inMore.filter { $0 != .incognito && $0 != .nowPlaying }) { section in
+                        guard phoneTabs, inMore.contains(section) else { return }
+                        moreReturnsTo = nil
+                        openInMore(section)
+                    }
+                }
+            }
+            .background {
+                if phoneTabs, Festivals.shared.isNew, inMore.contains(.festival) {
+                    TabBadgeSymbol(name: "gift.fill", section: store.section)
+                }
+            }
             .onChange(of: TabSizeClasses(horizontal: sizeClass, vertical: verticalSizeClass), initial: true) { previous, now in
                 followsSizeClasses(now)
                 // Unfolding iPhone Duo moves the app to the inner display; UIKit can keep the outer screen's
@@ -382,7 +401,8 @@ struct RootView: View {
             .environment(\.sectionsInMore, phoneTabs ? inMore : [])
             .musicAccessory(enabled: store.music.showsStrip(videoPlaying: store.playing != nil) && phoneTabs)
             // Opened from the mini player; swiping down closes it, as in Music.
-            .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom)
+            .environment(\.coverZoomSpace, covers)
+            .musicNowPlaying(isPresented: Binding(get: { store.music.presentsPlayer }, set: { store.music.presentsPlayer = $0 }), zoom: nowPlayingZoom, store: store)
             // `initial`: the launch page (#1673) can be a section under More before any change happens.
             .onChange(of: store.section, initial: true) { previous, section in
                 // Any other tab or section: More's Back has no other tab to return to.
@@ -514,6 +534,13 @@ struct RootView: View {
             }
             .tabViewStyle(.sidebarAdaptable)
             #if os(iOS)
+            // A new tab view for each tab set, as on iOS 17 below. SwiftUI keeps the tabs not opened yet on one placeholder
+            // page, so a tab that joined the bar while the app ran (the Holidays tab, or one from Edit Tab Bar) could share
+            // it with another: it drew that tab's icon (two Sources icons, tg 40148), or the app stopped ("UIViewController
+            // cannot be shared between multiple UITab", report c074ce5803ae). Pages pushed on a tab stay: their stacks are
+            // kept outside the tab view. Phones only: an iPad's tabs also change with every resize between its sidebar
+            // and the phone's bar.
+            .id(UIDevice.current.userInterfaceIdiom == .phone ? tabs : [])
             .tabViewCustomization(topBarCustomization)
             .modifier(TabBarTint())
             // iPadOS opened with the sidebar every time, whichever the viewer had switched to (#4117). SwiftUI can't read
@@ -565,7 +592,7 @@ struct RootView: View {
                 content(.more).blendingTabBar().routeDestinations()
                     // Any section can be moved into More, so any can be pushed here.
                     .navigationDestination(for: AppSection.self) { section in
-                        content(section).tvDefaultControls().blendingTabBar().onAppear {
+                        content(section).tvDefaultControls().blendingTabBar().environment(\.coverZoomSpace, covers).onAppear {
                             // Also a section tapped in More's own list, which never went through `openInMore`: with
                             // Global Search still noted from before, the next search kept that section up (#8549).
                             moreSection = section
@@ -637,6 +664,9 @@ struct RootView: View {
             Image(systemName: item.symbol(in: TabIconChoices(stored: storedTabIcons)))
         }
             .accessibilityLabel(item.title)
+        #if os(iOS)
+            .accessibilityIdentifier("root.tab." + item.rawValue)
+        #endif
         #endif
     }
 
@@ -644,6 +674,9 @@ struct RootView: View {
     // tvOS tab bars have no badges; there the launch sheet and Settings carry the news.
     private func tabBadge(_ item: AppSection) -> Text? {
         if item == .incognito { return Incognito.shared.isOn ? Text(L10n.text("On")) : nil }
+        // A new holiday whose tab is inside More, until its page is opened: a present, which
+        // `TabBadgeSymbol` draws, as a tab's badge takes text only.
+        if item == .more, phoneTabs, Festivals.shared.isNew, inMore.contains(.festival) { return Text(verbatim: TabBadgeSymbol.placeholder) }
         return showsUpdateBadge(item) && !updates.available.isEmpty ? Text(L10n.text("New")) : nil
     }
 
@@ -880,10 +913,10 @@ private struct MacSidebar: View {
         if UserDefaults.standard.bool(forKey: "qaAllSections") { return groups.map { (title: $0.title, items: $0.items.filter { $0 != .files }) } }
         #endif
         let shown = groups.map { (title: $0.title, items: $0.items.filter { !store.hiddenSections.contains($0) }) }
-        // The Holidays tab leads Browse, or ends Library, while a holiday lasts.
+        // The Holidays tab ends Library, or leads Browse, while a holiday lasts.
         switch Festivals.shared.tab {
         case .first: return [(title: shown[0].title, items: [.festival] + shown[0].items), shown[1]]
-        case .last: return [shown[0], (title: shown[1].title, items: shown[1].items + [.festival])]
+        case .last, .more: return [shown[0], (title: shown[1].title, items: shown[1].items + [.festival])]
         default: return shown
         }
     }
@@ -1158,6 +1191,8 @@ struct Route: Hashable, @unchecked Sendable {
     let id = UUID()
     /// The page's view type, named for error reports when the page shows (`ScreenTrail`); nil when unknown.
     var page: Any.Type? = nil
+    /// The cover it was opened from, when the page grows out of it (`CoverZoom`).
+    var cover: CoverZoom? = nil
     let build: @MainActor () -> AnyView
     static func == (lhs: Route, rhs: Route) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -1225,6 +1260,8 @@ struct RouteLink<Label: View>: View {
     #if os(macOS)
     @Environment(\.stripDrag) private var drag
     @Environment(\.openRoute) private var openRoute
+    #elseif os(iOS)
+    @State private var cover = CoverZoom()
     #endif
     init<Destination: View>(@ViewBuilder destination: @escaping @MainActor () -> Destination, @ViewBuilder label: () -> Label) {
         route = Route(page: Destination.self) { AnyView(destination()) }
@@ -1238,6 +1275,10 @@ struct RouteLink<Label: View>: View {
         } else {
             NavigationLink(value: route) { label }
         }
+        #elseif os(iOS)
+        var route = route
+        let _ = route.cover = cover
+        NavigationLink(value: route) { label.environment(\.coverZoom, cover) }
         #else
         NavigationLink(value: route) { label }
         #endif
@@ -1321,10 +1362,16 @@ extension View {
 /// #7612).
 private struct PhoneRouteDestinations: ViewModifier {
     @Environment(\.openRoute) private var openRoute
+    @Environment(\.coverZoomSpace) private var covers
+    @Environment(\.hidesMusicStrip) private var hidesMusicStrip
     func body(content: Content) -> some View {
         content.onAppear { ScreenTrail.root() }.navigationDestination(for: Route.self) { route in
-            route.build().environment(\.openRoute, openRoute).environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
+            // `hidesMusicStrip` rides along for the same reason (#7915): Now Playing's stack sets it, and its
+            // pushed pages are built here, where the stack's environment does not reach.
+            route.build().environment(\.openRoute, openRoute).environment(\.hidesMusicStrip, hidesMusicStrip)
+                .environment(\.routePage, route.id).assistantPushedPage().blendingTabBar()
                 .onAppear { ScreenTrail.page(route.name) }
+                .grows(from: route.cover).environment(\.coverZoomSpace, covers)
         }
     }
 }
@@ -1523,10 +1570,14 @@ enum IPadTopBar {
 
 /// Which way an iPad's adaptable tab view is showing (#4117).
 @MainActor enum AdaptableTabPlacement {
+    /// A video page's Full Screen hid the sidebar for as long as it lasts: the viewer still uses the sidebar.
+    static var sidebarSteppedAside = false
+
     /// True for the top bar, false for the sidebar, nil where there's no choice to record: a phone, iOS 17, or a
     /// compact-width window (Split View), where neither is shown.
     static func showsTopBar() -> Bool? {
         guard #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad else { return nil }
+        if sidebarSteppedAside { return false }
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for window in scene.windows {
                 guard let tabs = tabBarController(in: window.rootViewController),
@@ -1542,6 +1593,202 @@ enum IPadTopBar {
         if let tabs = controller as? UITabBarController { return tabs }
         for child in controller.children { if let tabs = tabBarController(in: child) { return tabs } }
         return nil
+    }
+}
+#endif
+
+#if os(iOS)
+/// Draws a symbol on the tab bar badge whose text is `placeholder`: SwiftUI and UIKit badges take text only, and drop an
+/// image in it. The bar can make its badges anew with its tabs, so they are looked for after each change. One it can't
+/// find stays a plain red badge.
+private struct TabBadgeSymbol: UIViewRepresentable {
+    static let placeholder = "\u{2003}"
+    let name: String
+    /// The tab open now: a change draws the bar's items again.
+    let section: AppSection
+
+    func makeUIView(context: Context) -> Anchor {
+        let view = Anchor()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: Anchor, context: Context) { view.name = name; view.look() }
+    static func dismantleUIView(_ view: Anchor, coordinator: ()) { view.clear() }
+
+    final class Anchor: UIView {
+        var name = ""
+        private var looking: Task<Void, Never>?
+        private let drawn = NSHashTable<UIView>.weakObjects()
+        override func didMoveToWindow() { super.didMoveToWindow(); look() }
+        override func layoutSubviews() { super.layoutSubviews(); look() }
+
+        /// The bar can use the same badge for its next text, such as an update's "New".
+        func clear() {
+            looking?.cancel()
+            drawn.allObjects.forEach { $0.removeFromSuperview() }
+        }
+
+        /// The badge comes a moment after the change that shows it.
+        func look() {
+            looking?.cancel()
+            looking = Task { [weak self] in
+                for delay in [0, 100, 400, 1_000] {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    guard !Task.isCancelled, let self, let bar = Self.tabBar(in: self.window?.rootViewController) else { return }
+                    self.draw(in: bar)
+                }
+            }
+        }
+
+        private func draw(in view: UIView) {
+            if let label = view as? UILabel, label.text == TabBadgeSymbol.placeholder, let badge = label.superview {
+                guard !badge.subviews.contains(where: { $0 is Symbol }) else { return }
+                let symbol = Symbol(image: UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)))
+                symbol.tintColor = .white
+                symbol.contentMode = .center
+                symbol.frame = badge.bounds
+                symbol.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                badge.addSubview(symbol)
+                drawn.add(symbol)
+                return
+            }
+            view.subviews.forEach(draw)
+        }
+
+        private static func tabBar(in controller: UIViewController?) -> UITabBar? {
+            guard let controller else { return nil }
+            if let tabs = controller as? UITabBarController { return tabs.tabBar }
+            for child in controller.children { if let bar = tabBar(in: child) { return bar } }
+            return nil
+        }
+    }
+
+    private final class Symbol: UIImageView {}
+}
+
+/// A native context menu on the phone's More tab (#6509). UIKit owns the long press and normal tab selection.
+/// If the system does not expose this particular tab as an accessibility target, leave the tab bar alone: guessing
+/// from its index or equal-width regions would also catch the mini player or a neighboring tab on a minimized bar.
+private struct MoreTabShortcuts: UIViewRepresentable {
+    var sections: [AppSection]
+    var choose: (AppSection) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> Anchor {
+        let view = Anchor()
+        view.isUserInteractionEnabled = false
+        view.coordinator = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ view: Anchor, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.sections = sections
+        coordinator.choose = choose
+        coordinator.attach(view)
+        // SwiftUI may rebuild its controller while applying the tab configuration.
+        Task { @MainActor [weak view, weak coordinator] in
+            guard let view, let coordinator, view.coordinator === coordinator else { return }
+            coordinator.attach(view)
+        }
+    }
+
+    static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) {
+        view.coordinator = nil
+        coordinator.detach()
+    }
+
+    final class Anchor: UIView {
+        weak var coordinator: Coordinator?
+        override func didMoveToWindow() { super.didMoveToWindow(); coordinator?.attach(self) }
+        override func layoutSubviews() { super.layoutSubviews(); coordinator?.attach(self) }
+    }
+
+    @MainActor final class Coordinator: NSObject, UIContextMenuInteractionDelegate {
+        var sections: [AppSection] = []
+        var choose: ((AppSection) -> Void)?
+        private weak var bar: UITabBar?
+        private var interaction: UIContextMenuInteraction?
+
+        func attach(_ anchor: UIView) {
+            guard let window = anchor.window,
+                  let controller = Self.tabController(in: window.rootViewController),
+                  controller.tabBar.window === window else {
+                detach()
+                return
+            }
+            let target = controller.tabBar
+            guard target !== bar else { return }
+            detach()
+            let menu = UIContextMenuInteraction(delegate: self)
+            target.addInteraction(menu)
+            bar = target
+            interaction = menu
+        }
+
+        func detach() {
+            if let interaction { bar?.removeInteraction(interaction) }
+            interaction = nil
+            bar = nil
+        }
+
+        private static func tabController(in controller: UIViewController?) -> UITabBarController? {
+            guard let controller else { return nil }
+            if let tabs = controller as? UITabBarController { return tabs }
+            for child in controller.children {
+                if let tabs = tabController(in: child) { return tabs }
+            }
+            return nil
+        }
+
+        /// The label is assigned by tabLabel. Require an exact, unambiguous public accessibility target,
+        /// either the item itself or a hit view belonging to it. A system tab without exposed identity is not a target.
+        private func isMore(at location: CGPoint, in bar: UITabBar) -> Bool {
+            guard let window = bar.window, !bar.isHidden, bar.bounds.contains(location),
+                  bar.convert(bar.bounds, to: window).midY > window.bounds.midY,
+                  let items = bar.items else { return false }
+            let identifier = "root.tab." + AppSection.more.rawValue
+            let title = AppSection.more.title
+            let matchingItems = items.filter {
+                $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == title || $0.title == title
+            }
+            guard matchingItems.count == 1, let item = matchingItems.first else { return false }
+            let pointInScreen = bar.convert(location, to: window.screen.coordinateSpace)
+            let frame = item.accessibilityFrame
+            let barFrame = bar.convert(bar.bounds, to: window.screen.coordinateSpace)
+            // Some UIKit items do not report their individual frame. A whole-bar frame is not enough.
+            if !frame.isEmpty, !frame.isInfinite, frame.width < barFrame.width,
+               barFrame.contains(frame), frame.contains(pointInScreen) {
+                return true
+            }
+            var view = bar.hitTest(location, with: nil)
+            while let target = view, target !== bar {
+                if target.accessibilityIdentifier == identifier ||
+                    (target.isAccessibilityElement && target.accessibilityLabel == title) {
+                    return true
+                }
+                view = target.superview
+            }
+            return false
+        }
+
+        func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
+                                    configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+            guard interaction === self.interaction, let bar, !sections.isEmpty, isMore(at: location, in: bar) else {
+                return nil
+            }
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+                let actions = self?.sections.map { section in
+                    UIAction(title: section.title, image: MenuIcon.uiImage(section.icon)) { [weak self] _ in
+                        guard let self, self.bar?.window != nil, self.sections.contains(section) else { return }
+                        self.choose?(section)
+                    }
+                } ?? []
+                return UIMenu(children: actions)
+            }
+        }
     }
 }
 #endif

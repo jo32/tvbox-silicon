@@ -10,6 +10,18 @@ public struct EpisodePlaylist: Sendable {
         return episodes.map(\.flag).filter { seen.insert($0).inserted }
     }
     public func episodes(for flag: String) -> [Episode] { episodes.filter { $0.flag == flag } }
+    /// Some collections use the first playable video's name as the catalog title rather than a series name (#9012).
+    /// Recognize only an exact first-episode name on its own line, not a similar title or a match on another line.
+    public func linesNamedAfterFirstEpisode(videoName: String) -> Set<String> {
+        let title = videoName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return [] }
+        var seen = Set<String>(), matching = Set<String>()
+        for episode in episodes where seen.insert(episode.flag).inserted {
+            if episode.name.trimmingCharacters(in: .whitespacesAndNewlines) == title { matching.insert(episode.flag) }
+        }
+        return matching
+    }
+
     /// The line is the one the episode is on now: a drive aggregator's line may have been renumbered since (#2994).
     public func next(after context: PlaybackHistoryContext) -> Episode? {
         guard let current = context.episode(in: episodes) else { return nil }

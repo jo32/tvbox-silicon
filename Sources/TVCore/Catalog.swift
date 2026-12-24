@@ -916,6 +916,11 @@ public struct CatalogClient: Sendable {
     private func playResolved(_ plan: PlaybackPlan, choice: PlaybackChoice) async throws -> Channel {
         let address = Self.unwrapPluginProxy(choice.address)
         if address.lowercased().hasPrefix("magnet:") { throw TVError.unsupported(L10n.text("This source returned a magnet link. Torrent playback is not supported.")) }
+        // A JavaScript source's own proxy address: its script answers with the playlist (SpiderPlayback).
+        if answersOwnProxy, let url = try? WebAddress.resolve(LoopbackPlaylist.normalize(address)), SpiderProxy.handles(url) {
+            return Channel(name: choice.name, group: plan.group, url: try await SpiderPlayback.shared.open(url, siteKey: site.sourceKey),
+                           headers: plan.headers, subtitles: plan.subtitles, skips: plan.skips)
+        }
         if Self.isPluginProxy(address), !Self.servesOwnProxy(address, catPaw: site.isCatPawOpen) {
             // A Bili JAR spider's proxy id: Yingxia's own Bilibili source plays the same video.
             if let id = Self.bilibiliProxyID(address), let bilibili = CloudSources.site(where: \.isBilibili) {
