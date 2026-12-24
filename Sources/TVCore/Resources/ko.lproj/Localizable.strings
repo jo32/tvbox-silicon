@@ -2224,6 +2224,13 @@
 "%lld sources didn't answer" = "소스 %lld개가 응답하지 않음";
 "%lld sources have this book" = "소스 %lld개에 이 책이 있음";
 "Add to Bookshelf" = "책장에 추가";
+"Add by URL" = "URL로 추가";
+"Book Page or Contents Address" = "책 페이지 또는 목차 주소";
+"Paste a book's page or table-of-contents address. The switched-on book source for that site reads it and the book joins the Bookshelf." = "책 페이지나 목차 주소를 붙여넣으세요. 해당 사이트의 켜진 책 소스가 읽어 책장에 추가합니다.";
+"Added “%@” to the Bookshelf." = "“%@”을(를) 책장에 추가했습니다.";
+"That address carries a sign-in token. Paste the book's plain page address instead; tokens aren't kept." = "그 주소에는 로그인 토큰이 들어 있습니다. 토큰은 저장되지 않으니 책의 일반 페이지 주소를 붙여넣으세요.";
+"No switched-on book source matches %@. Turn on a source for that site under Book Sources first." = "%@와(과) 일치하는 켜진 책 소스가 없습니다. 먼저 책 소스에서 해당 사이트의 소스를 켜세요.";
+"That page gave no book title, so nothing was added to the Bookshelf. Check the address, or try the book's contents page." = "그 페이지에서 책 제목을 읽지 못해 책장에 추가하지 않았습니다. 주소를 확인하거나 책의 목차 페이지를 시도하세요.";
 "Added a Legado book source list (%lld sources). Search and read in Novels." = "Legado 책 소스 목록(소스 %lld개)을 추가했습니다. ‘소설’에서 검색하고 읽을 수 있습니다.";
 "Book Sources" = "책 소스";
 "Start the drag inside the screen edge. A swipe in the text still turns the page and a vertical drag still scrolls." = "화면 가장자리에서 드래그하세요. 본문 영역의 가로 스와이프는 페이지 넘김, 세로 드래그는 스크롤로 유지됩니다.";
@@ -3561,7 +3568,7 @@
 "On-Air Badges" = "방송 상태 배지";
 "With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "방송 상태 배지를 켜면 즐겨찾기한 라이브 방에 방송 중인지 표시됩니다.";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "라이브 TV에는 건너뛸 구간이 없으므로, 두 번 탭이 '앞뒤로 건너뛰기'일 때는 아무 동작도 하지 않습니다.";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "'전체 화면'으로 설정하면 두 번 탭으로 동영상 페이지의 플레이어를 전체 화면으로 전환하거나 되돌립니다. 그 밖의 곳에서는 아무 동작도 하지 않습니다.";
+"Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture." = "'전체 화면'으로 설정하면 두 번 탭으로 동영상 페이지의 플레이어를 전체 화면으로 전환하거나 되돌립니다. 라이브 TV 등 그 밖의 곳에서는 화면을 회전합니다.";
 "Low" = "낮음";
 "Medium" = "중간";
 "High" = "높음";
@@ -4918,3 +4925,34 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "'재생이 끝나면 비디오 페이지로 돌아가기'를 켜면 마지막 회차나 영화가 끝났을 때 플레이어가 닫히고 플레이어를 연 페이지로 돌아갑니다(Apple TV와 같음). 플레이어에서 '다음 회차 자동 재생'을 켜 두어야 하며, 꺼져 있으면 플레이어는 그대로 멈춥니다.";
 "Source Type" = "소스 유형";
 "CatPaw" = "CatPaw";
+"Downloaded Videos" = "다운로드한 동영상";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "실수로 삭제하는 것을 방지하기 위해 다운로드한 동영상은 일괄 정리 대상에서 제외됩니다. 오프라인 캐시에서 개별적으로 관리하세요.";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "표지 색상의 배경";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "추천 표지의 색상으로 둘러보기와 지금 보기의 배경을 물들입니다. 끄면 앱의 색상 테마를 사용합니다.";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "방영 시간 설정";
+"Air Time" = "방영 시간";
+"Cancel Switching" = "소스 전환 취소";
+"That source didn't answer in time. Try another one." = "소스가 제시간에 응답하지 않았습니다. 다른 소스를 시도해 보세요.";
+"Last chapter" = "마지막 챕터";
+"1 chapter left" = "1챕터 남음";
+"%d chapters left" = "%d챕터 남음";
+"Translate Button" = "번역 버튼";
+"Remove Duplicates" = "중복 제거";
+"Remove 1 duplicate cached song?" = "중복된 캐시 곡 1곡을 제거할까요?";
+"Remove %lld duplicate cached songs?" = "중복된 캐시 곡 %lld곡을 제거할까요?";
+"Keeps the largest file for each song and removes extra copies." = "각 곡에서 가장 큰 파일만 남기고 나머지 중복 사본을 제거합니다.";
+"Export Conversation" = "대화 내보내기";
+"Found:" = "찾은 항목:";
+"Include Titles Found" = "찾은 작품 포함";
+"Conversation" = "대화 내용";
+"The conversation can show what you watch and search for. Check it before you share it." = "대화에 시청하거나 검색한 내용이 나올 수 있습니다. 공유하기 전에 확인하세요.";
+"All (%lld)" = "전체 (%lld)";
+"Keep Sign-Ins" = "로그인 유지";
+"Sign-ins clear when the app next opens" = "로그인은 다음에 앱을 열 때 지워집니다";
+"Clear plugin sign-ins & data" = "플러그인 로그인 및 데이터 지우기";
+"Clear plugin sign-ins & data?" = "플러그인 로그인 및 데이터를 지울까요?";
+"Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "모든 플러그인의 로그인과 설정은 다음에 앱을 열 때 삭제되며, 다시 로그인해야 합니다. 음악 소스는 유지됩니다. 삭제 후에는 되돌릴 수 없습니다.";
