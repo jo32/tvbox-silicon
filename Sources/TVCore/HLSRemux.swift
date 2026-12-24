@@ -80,7 +80,7 @@ public enum HLSRemux {
             if line.hasPrefix("#EXT-X-MEDIA-SEQUENCE:") {
                 sequence = Int(line.dropFirst("#EXT-X-MEDIA-SEQUENCE:".count).trimmingCharacters(in: .whitespaces)) ?? 0
             } else if line.hasPrefix("#EXTINF:") {
-                duration = Double(line.dropFirst("#EXTINF:".count).prefix { $0 != "," }.trimmingCharacters(in: .whitespaces))
+                duration = boundedDuration(Double(line.dropFirst("#EXTINF:".count).prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)))
             } else if line == "#EXT-X-DISCONTINUITY" {
                 discontinuity = true
             } else if line.hasPrefix("#EXT-X-KEY:") {
@@ -129,12 +129,28 @@ public enum HLSRemux {
         return (length, fields.count == 2 ? Int(fields[1]) : nil)
     }
 
+    /// Keep the sanitizer's supported duration range. Unusable EXTINF values follow the existing
+    /// missing-duration fallback (zero), without dropping a segment or shifting its media sequence.
+    private static func boundedDuration(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, (0...86_400).contains(value) else { return nil }
+        return value
+    }
+
+    private static func wholeDuration(_ value: Double) -> Int? {
+        boundedDuration(value).flatMap { Int(exactly: $0.rounded(.up)) }
+    }
+
+    /// The longest segment, rounded up, for both initial and refreshed media playlists.
+    static func segmentTargetDuration(_ segments: [Segment]) -> Int? {
+        segments.map(\.duration).max().flatMap(wholeDuration)
+    }
+
     /// A playlist's EXT-X-TARGETDURATION, in whole seconds.
     static func targetDuration(_ text: String) -> Int? {
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard line.hasPrefix("#EXT-X-TARGETDURATION:") else { continue }
-            return Double(line.dropFirst("#EXT-X-TARGETDURATION:".count).trimmingCharacters(in: .whitespaces)).map { Int($0.rounded(.up)) }
+            return Double(line.dropFirst("#EXT-X-TARGETDURATION:".count).trimmingCharacters(in: .whitespaces)).flatMap(wholeDuration)
         }
         return nil
     }
@@ -470,7 +486,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
             throw TVError.unsupported("playlist not repackaged")
         }
         let live = !text.contains("#EXT-X-ENDLIST")
-        let target = max(1, HLSRemux.targetDuration(text) ?? 0, Int((segments.map(\.duration).max() ?? 1).rounded(.up)))
+        let target = max(1, HLSRemux.targetDuration(text) ?? 0, HLSRemux.segmentTargetDuration(segments) ?? 1)
         let session = HLSRemuxSession(segments: segments, source: source, live: live, target: target, headers: headers,
                                       network: network, device: device, converted: converted)
         let probe = live ? segments.count - 1 : 0
@@ -545,8 +561,11 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
     /// stopped and started over and over. The local playlist needs enough headroom for later 4K peaks as well.
     static func bandwidth(bytes: Int, seconds: Double, width: Int, height: Int) -> Int {
         let floor = width >= 3840 || height >= 2160 ? 100_000_000 : width * height * 3
-        guard seconds > 0 else { return max(8_000_000, floor) }
-        return max(Int(Double(bytes) * 8 / seconds * 1.5), floor)
+        // Tiny but positive EXTINF values can still overflow the estimated bit rate.
+        guard seconds > 0, let rate = Int(exactly: (Double(bytes) * 8 / seconds * 1.5).rounded(.towardZero)) else {
+            return max(8_000_000, floor)
+        }
+        return max(rate, floor)
     }
 
     private func codecs(_ first: HLSRemux.Output) -> String? {
@@ -622,7 +641,7 @@ final class HLSRemuxSession: SegmentedStream, @unchecked Sendable {
             let current = Set(runs)
             initializations = initializations.filter { current.contains($0.key) }
         }
-        if let longest = added.map(\.duration).max() { target = max(target, Int(longest.rounded(.up))) }
+        if let longest = HLSRemux.segmentTargetDuration(added) { target = max(target, longest) }
         let end = first + listed.count
         for position in end - added.count..<end { _ = try? self.start(position) }
     }
