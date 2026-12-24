@@ -7,9 +7,17 @@ extension View {
     func musicPlayerInset() -> some View { modifier(MusicPlayerInset()) }
 }
 
+extension EnvironmentValues {
+    /// Inside Now Playing's own stack (#7915): its pushed pages show no mini player, whose tap would only ask for
+    /// the player that is already up. The strip underneath the player, which it zooms from, is not in that stack
+    /// and stays.
+    @Entry var hidesMusicStrip = false
+}
+
 private struct MusicPlayerInset: ViewModifier {
     @Environment(Store.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.hidesMusicStrip) private var hidesStrip
     func body(content: Content) -> some View {
         #if os(tvOS) || os(macOS)
         // The remote could only reach a bottom panel through every result above it; Apple TV has
@@ -18,7 +26,7 @@ private struct MusicPlayerInset: ViewModifier {
         content
         #else
         content.safeAreaInset(edge: .bottom, spacing: 0) {
-            if store.music.showsStrip(videoPlaying: store.playing != nil) {
+            if !hidesStrip, store.music.showsStrip(videoPlaying: store.playing != nil) {
                 #if os(iOS)
                 if sizeClass == .compact {
                     // A phone has Music's strip: in the tab bar's accessory slot where the system has
