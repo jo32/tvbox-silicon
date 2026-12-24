@@ -96,9 +96,8 @@ public enum LXSourceKey {
         info["singer"] = .string(track?.artists.joined(separator: "、") ?? "")
         info["albumName"] = .string(track?.album ?? "")
         info["img"] = .string(track?.artwork?.absoluteString ?? "")
-        if let seconds = track?.duration, seconds > 0 {
-            let whole = Int(seconds.rounded())
-            info["interval"] = .string(String(format: "%02d:%02d", whole / 60, whole % 60))
+        if let seconds = track?.duration, seconds > 0, let whole = Int64(exactly: seconds.rounded()) {
+            info["interval"] = .string(String(format: "%02lld:%02lld", whole / 60, whole % 60))
         } else { info["interval"] = .string("") }
         info["types"] = .array([]); info["_types"] = .object([:]); info["typeUrl"] = .object([:])
         return info
