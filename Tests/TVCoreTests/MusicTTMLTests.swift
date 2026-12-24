@@ -255,6 +255,23 @@ private struct WordLyricsTransport: MusicTransport {
     #expect(lyrics.lines[0].words?.map(\.endTime) == [3, 5])
 }
 
+@Test func yrcOneMalformedRowDoesNotDropTheWholeSheet() throws {
+    // A word running past its line, words out of order, and a row with no word timing: each row is
+    // skipped and the good lines around them keep their word timing.
+    let lyrics = try #require(MusicLyrics.parseYRC("""
+    [1000,1000](1000,500,0)First(1500,500,0) line
+    [3000,1000](3000,2000,0)Outside
+    [5000,2000](6000,500,0)Reversed(5000,500,0) words
+    [8000,1000]No word timing
+    [10000,1000](10000,1000,0)Last line
+    """, platform: .netease))
+    #expect(lyrics.lines.map(\.text) == ["First line", "Last line"])
+    #expect(lyrics.lines[0].words?.map(\.time) == [1, 1.5])
+    #expect(lyrics.lines[1].time == 10)
+    // Nothing but malformed rows is still no lyrics, not an empty sheet.
+    #expect(MusicLyrics.parseYRC("[3000,1000](3000,2000,0)Outside", platform: .netease) == nil)
+}
+
 // Format examples: https://github.com/amll-dev/amll-ttml-db/wiki/格式规范
 @Test func ttmlAMLLNumericTimesDoNotClampAnIndependentBackgroundVoice() throws {
     let lyrics = try #require(MusicLyrics.parseTTML(ttml("""
