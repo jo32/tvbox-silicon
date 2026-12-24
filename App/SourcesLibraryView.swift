@@ -757,11 +757,9 @@ struct SourcesLibraryView: View {
             let live = store.allLiveSources.count
             return live > 0 ? L10n.text("%lld live playlists", live) : nil
         case .music:
-            let _ = store.sourceKindsRevision
-            return count((CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count
-                         + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count)
+            return count(musicSourceCount)
         case .manga: return count(MangaStore.shared.repositories.isEmpty ? MangaStore.shared.sources.count : MangaStore.shared.repositories.count)
-        case .novels: return count(NovelStore.shared.lists.count)
+        case .novels: return count(NovelStore.shared.enabledKeys.count)
         case .rss: return count(FeedStore.shared.feeds.count)
         case .subscriptions, .off, .local, .manage: return nil
         }
@@ -1405,15 +1403,25 @@ struct SourcesLibraryView: View {
         }
     }
 
+    /// The music sources actually in use (#9131): switched-off channels, LX sources, extensions and
+    /// spider sources don't count, as their own rows' "on" counts already said.
+    private var musicSourceCount: Int {
+        let _ = store.sourceKindsRevision
+        let preferences = store.music.preferences
+        let channels = (CloudMusic.current?.channels ?? []).filter { preferences.enabled($0.id) }.count
+        let spiders = preferences.enabled(.spider)
+            ? MusicSpiders.shared.all.filter { preferences.enabled(.spiderSource($0.id)) }.count : 0
+        return channels + store.lxSources.filter(\.enabled).count + musicExtensions.filter(\.enabled).count
+            + spiders + MusicOwnModel.shared.servers.count
+    }
+
     /// Where Music's songs come from (they were in Music Settings): one page per kind. The kinds are the single
     /// entry point here; their contents belong on those pages, not spelled out again on this top-level section.
     /// In particular, listing every LX source here made this section grow one row per source added, so with many
     /// sources it pushed every later section far down the page — even though each source is already on the LX
     /// Music Sources page this row links to (the same way extensions and spider sources stay on their own pages).
     private var musicSection: some View {
-        let _ = store.sourceKindsRevision
-        let count = (CloudMusic.current?.channels.count ?? 0) + store.lxSources.count + musicExtensions.count + MusicSpiders.shared.all.count + MusicOwnModel.shared.servers.count
-        return LibrarySection(id: "music", title: L10n.text("Music"), count: count) {
+        return LibrarySection(id: "music", title: L10n.text("Music"), count: musicSourceCount) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(MusicSourceKind.shown) { kind in
                     RouteLink { MusicSourcesPage(kind: kind) } label: {
@@ -1433,12 +1441,14 @@ struct SourcesLibraryView: View {
         case .order: return nil
         case .channels:
             let channels = CloudMusic.current?.channels ?? []
-            return channels.isEmpty ? nil : L10n.text("%lld on", channels.filter { !store.music.preferences.disabled.contains($0.id) }.count)
+            return channels.isEmpty ? nil : L10n.text("%lld on", channels.filter { store.music.preferences.enabled($0.id) }.count)
         case .lx: return store.lxSources.isEmpty ? nil : L10n.text("%lld on", store.lxSources.filter(\.enabled).count)
         case .extensions: return musicExtensions.isEmpty ? nil : L10n.text("%lld on", musicExtensions.filter(\.enabled).count)
         case .spiders:
-            let count = MusicSpiders.shared.all.count
-            return count == 0 ? nil : L10n.text("%lld on", count)
+            let preferences = store.music.preferences
+            let count = preferences.enabled(.spider)
+                ? MusicSpiders.shared.all.filter { preferences.enabled(.spiderSource($0.id)) }.count : 0
+            return MusicSpiders.shared.all.isEmpty ? nil : L10n.text("%lld on", count)
         case .servers: return own.servers.isEmpty ? nil : L10n.text("%lld servers", own.servers.count)
         case .local: return own.localSongs > 0 ? MusicCount.songs(own.localSongs) : nil
         }
@@ -1463,7 +1473,7 @@ struct SourcesLibraryView: View {
 
     private var novelSection: some View {
         let novels = NovelStore.shared
-        return LibrarySection(id: "novels", title: L10n.text("Novels"), count: novels.lists.count,
+        return LibrarySection(id: "novels", title: L10n.text("Novels"), count: novels.enabledKeys.count,
                               footer: L10n.text("Novels shows while a Legado book source list is among your subscriptions.")) {
             LibraryGrid(minimum: LibraryMetrics.rowMin) {
                 ForEach(novels.lists.map { SubscriptionExtra.novel($0.address) }) { extraRow($0) }
