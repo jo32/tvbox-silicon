@@ -86,3 +86,38 @@ private final class EncodedTicketProtocol: URLProtocol, @unchecked Sendable {
     let restored = try JSONDecoder().decode(CloudDriveAccounts.self, from: JSONEncoder().encode(accounts))
     #expect(restored.quarkServiceTicket == "mobile-ticket")
 }
+
+private func baiduFixtureCookie(_ name: String, _ value: String, _ domain: String) throws -> HTTPCookie {
+    try #require(HTTPCookie(properties: [.name: name, .value: value, .domain: domain, .path: "/"]))
+}
+
+@Test func baiduQRFieldsAcceptOnlyBaiduDomainsAndKnownKeys() throws {
+    let cookies = try [
+        baiduFixtureCookie("BDUSS", "fixture-bd", "BAIDU.COM"),
+        baiduFixtureCookie("PTOKEN", "fixture-pt", ".baidu.com"),
+        baiduFixtureCookie("STOKEN", "fixture-st", "PASSPORT.BAIDU.COM"),
+        baiduFixtureCookie("BAIDUID", "ignored", ".baidu.com"),
+        baiduFixtureCookie("BDUSS", "wrong", "evilbaidu.com"),
+        baiduFixtureCookie("PTOKEN", "wrong", ".evilbaidu.com"),
+        baiduFixtureCookie("STOKEN", "wrong", "baidu.com.example")
+    ]
+    #expect(CloudDriveQRLogin.baiduFields(cookies) == [
+        "BDUSS": "fixture-bd", "PTOKEN": "fixture-pt", "STOKEN": "fixture-st"
+    ])
+    let unrelated = try baiduFixtureCookie("BDUSS", "wrong", "evilbaidu.com")
+    #expect(CloudDriveQRLogin.baiduFields([unrelated]).isEmpty)
+}
+
+@Test func baiduQRFieldsPreferActualPanDomainsNotSimilarSuffixes() throws {
+    let passport = try baiduFixtureCookie("STOKEN", "passport-fixture", "passport.baidu.com")
+    let similar = try baiduFixtureCookie("STOKEN", "similar-fixture", "notpan.baidu.com")
+    let bad = try baiduFixtureCookie("STOKEN", "wrong", "evilpan.baidu.com.example")
+    for domain in ["pan.baidu.com", ".PAN.BAIDU.COM", "sub.pan.baidu.com"] {
+        let drive = try baiduFixtureCookie("STOKEN", "drive-fixture", domain)
+        let cookies = [drive, passport, similar, bad]
+        #expect(CloudDriveQRLogin.baiduFields(cookies)["STOKEN"] == "drive-fixture")
+        #expect(CloudDriveQRLogin.baiduFields(Array(cookies.reversed()))["STOKEN"] == "drive-fixture")
+    }
+    // An ordinary Baidu subdomain still supplies a fallback token when no drive token exists.
+    #expect(CloudDriveQRLogin.baiduFields([similar])["STOKEN"] == "similar-fixture")
+}

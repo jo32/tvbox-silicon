@@ -193,14 +193,7 @@ public struct CloudDriveQRLogin: Sendable {
         if let auth = URL(string: "https://passport.baidu.com/v3/login/api/auth/?return_type=5&tpl=netdisk&u=https%3A%2F%2Fpan.baidu.com%2Fdisk%2Fhome") {
             _ = try? await session.data(for: Self.baiduRequest(auth))
         }
-        var fields: [String: String] = [:]
-        // The drive's STOKEN wins over the passport's, as in `WebSignIn.result`.
-        let cookies = (session.configuration.httpCookieStorage?.cookies ?? []).sorted {
-            ($0.domain.hasSuffix("pan.baidu.com") ? 1 : 0) < ($1.domain.hasSuffix("pan.baidu.com") ? 1 : 0)
-        }
-        for cookie in cookies where cookie.domain.hasSuffix("baidu.com") {
-            if ["BDUSS", "STOKEN", "PTOKEN"].contains(cookie.name), !cookie.value.isEmpty { fields[cookie.name] = cookie.value }
-        }
+        let fields = Self.baiduFields(session.configuration.httpCookieStorage?.cookies ?? [])
         guard fields["BDUSS"] != nil else {
             throw TVError.unsupported(L10n.text("Sign-in was approved, but the drive didn't return a login. Try again."))
         }
@@ -209,6 +202,23 @@ public struct CloudDriveQRLogin: Sendable {
             Diagnostics.shared.record(.warning, "cloud.signin", "baidu code sign-in without STOKEN, has \(fields.keys.sorted().joined(separator: ","))")
         }
         return Credentials(cookie: fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "; "), serviceTicket: nil)
+    }
+
+    /// Match cookie domains on label boundaries, including the leading dot of a domain cookie.
+    /// The drive's STOKEN wins over the passport's, as in `WebSignIn.result`.
+    static func baiduFields(_ cookies: [HTTPCookie]) -> [String: String] {
+        func belongs(_ cookie: HTTPCookie, to domain: String) -> Bool {
+            let host = cookie.domain.lowercased()
+            return host == domain || host.hasSuffix("." + domain)
+        }
+        var fields: [String: String] = [:]
+        let ordered = cookies.sorted {
+            (belongs($0, to: "pan.baidu.com") ? 1 : 0) < (belongs($1, to: "pan.baidu.com") ? 1 : 0)
+        }
+        for cookie in ordered where belongs(cookie, to: "baidu.com") {
+            if ["BDUSS", "STOKEN", "PTOKEN"].contains(cookie.name), !cookie.value.isEmpty { fields[cookie.name] = cookie.value }
+        }
+        return fields
     }
 
     private static func jsonp(_ session: URLSession, _ url: URL) async throws -> [String: Any] {
