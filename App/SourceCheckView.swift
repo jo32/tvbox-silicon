@@ -1,5 +1,8 @@
 import SwiftUI
 import TVCore
+#if os(iOS)
+import UIKit
+#endif
 
 /// How long a source has to answer Check Sources (#5793). Twenty seconds is the deadline a check has always had; on a
 /// subscription of a hundred plugins a check runs for minutes, so a shorter one finds the dead sources sooner, and a
@@ -27,6 +30,28 @@ extension Store {
         guard let config = subscription else { return }
         let sites = (only ?? orderedSites(config)).filter { !$0.isCloudFiles }
         sourceCheck.start(sites, origin: config.origin, deadline: SourceCheckDeadline.current, probe: Self.sourceProbe(config))
+        keepCheckRunningInBackground()
+    }
+
+    /// A check of a hundred sources runs for minutes; leaving the app suspended it where
+    /// it stood (#4705). On iPhone/iPad a background task keeps it asking until it
+    /// finishes or the system ends the task, whichever comes first.
+    private func keepCheckRunningInBackground() {
+        #if os(iOS)
+        guard sourceCheck.running else { return }
+        var identifier = UIBackgroundTaskIdentifier.invalid
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "Check Sources") {
+            UIApplication.shared.endBackgroundTask(identifier)
+            identifier = .invalid
+        }
+        guard identifier != .invalid else { return }
+        Task { @MainActor [weak self] in
+            while self?.sourceCheck.running == true {
+                try? await Task.sleep(for: .seconds(1))
+            }
+            if identifier != .invalid { UIApplication.shared.endBackgroundTask(identifier) }
+        }
+        #endif
     }
 
     /// Check These Again (#4418): asks only the sources the check listed as not responding, hidden ones too, since
@@ -34,6 +59,7 @@ extension Store {
     func recheckFailingSources() {
         guard let config = subscription else { return }
         sourceCheck.recheck(sourceCheck.failing, deadline: SourceCheckDeadline.current, probe: Self.sourceProbe(config))
+        keepCheckRunningInBackground()
     }
 
     /// One source's home page against the check's deadline.
