@@ -201,6 +201,9 @@ public struct SpeechCoverage: Codable, Equatable, Sendable {
     public func gap(from start: Double, within: Double, duration: Double? = nil) -> Range<Double>? {
         var limit = start + within
         if let duration, duration > 0 { limit = min(limit, duration) }
+        // A newly known duration may end before the playhead, including when cached coverage extends
+        // farther. There is nothing to listen to in an empty/reversed window.
+        guard start.isFinite, limit.isFinite, start < limit else { return nil }
         var at = start
         for range in ranges where range.upperBound > at {
             if range.lowerBound > at + Self.join { return at..<min(range.lowerBound, limit) }
