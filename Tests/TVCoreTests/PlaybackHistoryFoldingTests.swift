@@ -140,3 +140,25 @@ private func scratchDefaults() throws -> (UserDefaults, String) {
     HistorySourceMerging.set(true, in: one)
     #expect(HistorySourceMerging.isOn(one))
 }
+
+@Test func unknownYearGroupUsesFirstKnownYearAndKeepsOtherYearsAndCutoffSeparate() {
+    let title = "虚构测试剧"
+    let undated = line(title, source: "fixture-a", at: 100)
+    let firstYear = line(title, source: "fixture-b", year: "2010", at: 80)
+    let otherYear = line(title, source: "fixture-c", year: "1987", at: 60)
+    let nearFirst = line(title, source: "fixture-d", year: "2011", at: 40)
+    let nearOther = line(title, source: "fixture-e", year: "1988", at: 20)
+    let lines = [undated, firstYear, otherYear, nearFirst, nearOther]
+    let groups = PlaybackHistory.showGroups(lines)
+    #expect(groups.map { $0.map(\.id) } == [[undated.id, firstYear.id, nearFirst.id], [otherYear.id, nearOther.id]])
+    #expect(PlaybackHistory.oneLinePerShow(lines, opens: nil).map(\.id) == [undated.id, otherYear.id])
+    #expect(PlaybackHistory.oneLinePerShow(lines, opens: { $0.sourceKey == "fixture-c" || $0.sourceKey == "fixture-d" }).map(\.id)
+            == [nearFirst.id, otherYear.id])
+    // A recent-history cutoff includes the boundary but excludes older members;
+    // calculations return IDs only, with no history store opened or modified.
+    let cutoff = Date(timeIntervalSince1970: 80)
+    #expect(PlaybackHistory.foldedCopies(of: [firstYear.id], in: lines, since: cutoff) == [undated.id, firstYear.id])
+    #expect(PlaybackHistory.foldedCopies(of: [otherYear.id], in: lines) == [otherYear.id, nearOther.id])
+    #expect(PlaybackHistory.foldedCopies(of: [firstYear.id], in: [firstYear, otherYear, nearOther]) == [firstYear.id])
+    #expect(lines.map(\.id) == [undated.id, firstYear.id, otherYear.id, nearFirst.id, nearOther.id])
+}
