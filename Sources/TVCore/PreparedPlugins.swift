@@ -90,8 +90,12 @@ final class PreparedPlugins: @unchecked Sendable {
     /// one imported from a file has nowhere to come back from.
     func clearProfiles() { defaults.set(true, forKey: Self.profilesPendingKey) }
 
+    /// The viewer changed their mind before the app opened again.
+    func keepProfiles() { defaults.set(false, forKey: Self.profilesPendingKey) }
+
     /// Every folder holding a plugin's own sign-ins and settings, in either home: a source's `profile`, a
-    /// runtime's `profile`, and the Node and Python hosts' `Profiles` children.
+    /// runtime's `profile`, the Node and Python hosts' `Profiles` children, and what a Python source wrote beside its
+    /// script, which `clear` keeps for the same reason.
     private func profileFolders() -> [URL] {
         homes.flatMap { home -> [URL] in
             let plugins = home.appendingPathComponent("EmbeddedPlugins", isDirectory: true)
@@ -102,6 +106,7 @@ final class PreparedPlugins: @unchecked Sendable {
             for host in ["EmbeddedNode", "EmbeddedPython"] {
                 folders += Self.children(home.appendingPathComponent(host + "/Profiles", isDirectory: true))
             }
+            folders += Self.children(home.appendingPathComponent("EmbeddedPython/Scripts")).filter { !Self.isHostScript($0.lastPathComponent) }
             return folders.filter { FileManager.default.fileExists(atPath: $0.path) }
         }
     }
@@ -172,7 +177,7 @@ final class PreparedPlugins: @unchecked Sendable {
             // the version before it behind the same way. Its profile, beside them, always stays.
             let python = home.appendingPathComponent("EmbeddedPython", isDirectory: true)
             // Only what the host itself named: a file a source wrote beside its script may be its sign-in.
-            entries += (Self.children(python.appendingPathComponent("Scripts")).filter { $0.lastPathComponent.wholeMatch(of: /[0-9a-f]{64}\.py/) != nil }
+            entries += (Self.children(python.appendingPathComponent("Scripts")).filter { Self.isHostScript($0.lastPathComponent) }
                 + Self.children(python.appendingPathComponent("Sessions")).filter { Self.isSession($0.lastPathComponent) })
                 .map { Entry(url: $0, inUse: isUsed($0.lastPathComponent)) }
             return entries
@@ -184,6 +189,9 @@ final class PreparedPlugins: @unchecked Sendable {
     static func isSession(_ name: String) -> Bool {
         name.wholeMatch(of: /([0-9a-f]{64}|tachiyomi-probe)-[0-9a-f]{64}/) != nil
     }
+
+    /// A script the Python host itself saved, named by its digest.
+    private static func isHostScript(_ name: String) -> Bool { name.wholeMatch(of: /[0-9a-f]{64}\.py/) != nil }
 
     private static func children(_ folder: URL) -> [URL] {
         // By name: the URLs the system lists may spell the folder another way (/private/var for /var), and `move`

@@ -57,6 +57,12 @@ public enum PluginCache {
         Diagnostics.shared.record(.info, "jar.cache", "plugin profiles clear at the next launch")
     }
 
+    /// Calls off `clearProfiles` while the app hasn't opened again.
+    public static func keepProfiles() {
+        PreparedPlugins.shared.keepProfiles()
+        Diagnostics.shared.record(.info, "jar.cache", "plugin profiles kept after all")
+    }
+
     /// Finishes a `clearPrepared` that waited for the app to open again. Call it off the main actor.
     public static func finishClearing() { PreparedPlugins.shared.launch() }
 

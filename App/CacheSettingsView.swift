@@ -157,9 +157,16 @@ struct CacheSettingsView: View {
                             title: L10n.text("Plugin sign-ins & data — kept: %@",
                                              ByteCountFormatter.string(fromByteCount: pluginKeptBytes, countStyle: .file)))
             }
-            if profileBytes > 0 {
-                SettingsActionRow(symbol: "trash", title: L10n.text(profilesPending ? "Sign-ins clear when the app next opens" : "Clear plugin sign-ins & data"), destructive: true) { confirmsProfiles = true }
-                    .disabled(clearingPlugins || profilesPending).accessibilityIdentifier("cache.clearProfiles")
+            if profilesPending {
+                SettingsRow(symbol: "clock.fill", tint: .gray, title: L10n.text("Sign-ins clear when the app next opens"))
+                SettingsActionRow(symbol: "arrow.uturn.backward", title: L10n.text("Keep Sign-Ins")) {
+                    PluginCache.keepProfiles()
+                    profilesPending = PluginCache.profilesPending
+                }
+                .accessibilityIdentifier("cache.keepProfiles")
+            } else if profileBytes > 0 {
+                SettingsActionRow(symbol: "trash", title: L10n.text("Clear plugin sign-ins & data"), destructive: true) { confirmsProfiles = true }
+                    .disabled(clearingPlugins).accessibilityIdentifier("cache.clearProfiles")
                     #if !os(tvOS)
                     .pluginProfilesConfirmation(isPresented: $confirmsProfiles, perform: clearProfiles)
                     #endif

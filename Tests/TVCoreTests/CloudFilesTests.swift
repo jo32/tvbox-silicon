@@ -511,7 +511,7 @@ import Testing
         #expect(SMB.share(of: "/") == nil)
         #expect(SMB.share(of: "/video").map { [$0.share, $0.inside] } == ["video", ""])
         #expect(SMB.share(of: "/video/Films/clip.mkv").map { [$0.share, $0.inside] } == ["video", "Films/clip.mkv"])
-        // Saved and loaded again it is still a share, which can't be searched.
+        // Saved and loaded again it is still a share, whose search walks its folders (#9124).
         let server = AListServer(name: "nas", address: "smb://nas", root: "/video", kind: .smb)
         #expect(try JSONDecoder().decode(AListServer.self, from: JSONEncoder().encode(server)).isSMB)
         #expect(CloudFilesDrive.alist(server).searches)

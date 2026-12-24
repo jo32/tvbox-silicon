@@ -69,8 +69,9 @@ import Testing
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { try? FileManager.default.removeItem(at: home); defaults.removePersistentDomain(forName: suite) }
     let profiles = ["EmbeddedPlugins/source/profile/cookie", "EmbeddedPlugins/Runtimes/digest/profile/p.xml",
-                    "EmbeddedNode/Profiles/bundle/db.json", "EmbeddedPython/Profiles/spider/db.json"]
-    let kept = ["MusicExtensions/song.js", "EmbeddedPlugins/Jars/digest.jar"]
+                    "EmbeddedNode/Profiles/bundle/db.json", "EmbeddedPython/Profiles/spider/db.json",
+                    "EmbeddedPython/Scripts/token.json"]
+    let kept = ["EmbeddedPython/Scripts/" + String(repeating: "a", count: 64) + ".py", "MusicExtensions/song.js", "EmbeddedPlugins/Jars/digest.jar"]
     for path in profiles + kept {
         let file = home.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -81,6 +82,10 @@ import Testing
     let run = PreparedPlugins(homes: [home], defaults: defaults)
     run.launch()
     #expect(run.profileBytes() > 0)
+    run.clearProfiles()
+    run.keepProfiles()
+    PreparedPlugins(homes: [home], defaults: defaults).launch()
+    for path in profiles + kept { #expect(exists(path), "\(path)") }
     run.clearProfiles()
     #expect(run.profilesPending)
     for path in profiles + kept { #expect(exists(path), "\(path)") }
