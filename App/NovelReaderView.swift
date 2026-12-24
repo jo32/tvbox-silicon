@@ -890,7 +890,9 @@ struct NovelReaderView: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         #endif
         #if os(macOS)
-        .toolbar(.hidden, for: .windowToolbar)
+        // Now Playing's volume and close buttons sit in the window's title bar, which goes with the toolbar: it stays while
+        // the music covers the window, as in the comic reader (#9410).
+        .toolbar(appStore.music.presentsPlayer ? .automatic : .hidden, for: .windowToolbar)
         .navigationBarBackButtonHidden()
         .onAppear { appStore.hidesSidebar = true }
         .onDisappear { appStore.hidesSidebar = false; appStore.readerChromeVisible = true }
