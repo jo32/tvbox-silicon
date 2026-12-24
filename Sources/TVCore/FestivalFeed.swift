@@ -33,11 +33,19 @@ public struct FestivalFeed: Codable, Sendable, Equatable {
         public var start: String?
         public var end: String?
 
-        /// The page's address; nil when it isn't one the app opens. `local` also takes a test server on this machine.
+        /// The page's address; nil when it isn't one the app opens. `local` also takes a test server on this
+        /// machine or its network (a phone testing pages from a Mac).
         public func address(local: Bool = false) -> URL? {
             guard let address = URL(string: url), let host = address.host(), !host.isEmpty, address.user() == nil else { return nil }
             if address.scheme == "https" { return address }
-            return local && address.scheme == "http" && host == "127.0.0.1" ? address : nil
+            return local && address.scheme == "http" && Self.isNearby(host) ? address : nil
+        }
+
+        /// 127.0.0.1 or a private IPv4 address.
+        private static func isNearby(_ host: String) -> Bool {
+            let parts = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+            guard parts.count == 4, let first = parts[0], let second = parts[1], parts[2] != nil, parts[3] != nil else { return false }
+            return host == "127.0.0.1" || first == 10 || (first == 192 && second == 168) || (first == 172 && (16...31).contains(second))
         }
 
         /// Whether the page at `scheme`://`host`:`port` (0: the scheme's own) may learn who is signed in: the feed says so
