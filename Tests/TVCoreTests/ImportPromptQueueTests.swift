@@ -150,3 +150,37 @@ private enum Choice: Equatable, Sendable { case replace, keepBoth, cancel }
     #expect(handoff.closed() == "c")
     #expect(handoff.closed() == nil)
 }
+
+@MainActor @Test func aDismissedImportCannotReleaseAnotherOperationForTheReopenedPresenter() async throws {
+    let queue = PromptQueue<String, Choice>(fallback: .cancel)
+    let page = UUID()
+    defer { queue.dismissAll() }
+    var firstAnswer: Choice?, secondAnswer: Choice?
+    var unwantedStarts = 0
+    queue.appear(page)
+    queue.start(page) { firstAnswer = await queue.ask("first", presenter: page) }
+    queue.start(page) { unwantedStarts += 1 }
+    await settle(queue, count: 1)
+    let first = try #require(queue.current(for: page))
+    #expect(first.question == "first")
+    #expect(unwantedStarts == 0)
+
+    // Cancel the old operation, then reuse the same presenter while that task is resuming.
+    queue.dismiss(presenter: page)
+    queue.appear(page)
+    queue.start(page) { secondAnswer = await queue.ask("second", presenter: page) }
+    await settle(queue, count: 1)
+    let second = try #require(queue.current(for: page))
+    #expect(second.question == "second")
+    for _ in 0..<1_000 where firstAnswer == nil { await Task.yield() }
+    #expect(firstAnswer == .cancel)
+    #expect(!queue.answer(first.id, with: .replace))
+
+    // Its cancelled predecessor must not remove the reopened operation from the queue.
+    queue.start(page) { unwantedStarts += 1 }
+    #expect(queue.answer(second.id, with: .keepBoth))
+    for _ in 0..<1_000 where secondAnswer == nil { await Task.yield() }
+    #expect(secondAnswer == .keepBoth)
+    #expect(unwantedStarts == 0)
+    #expect(queue.count == 0)
+}
