@@ -86,7 +86,12 @@ public final class LiveLineIndex: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if buildingFor == ids, building != nil { return }
-        if indexed == ids, let builtAt, now.timeIntervalSince(builtAt) < lifetime { return }
+        if indexed == ids, let builtAt, now.timeIntervalSince(builtAt) < lifetime {
+            // The viewer may switch back to the still-fresh index while another playlist set is loading.
+            // Cancel that load too, or it can replace the index for the viewer's current selection.
+            building?.cancel(); building = nil; buildingFor = []
+            return
+        }
         building?.cancel()
         // Fewer than two playlists: nothing to merge, and nothing is read.
         guard playlists.count > 1 else {
@@ -97,8 +102,9 @@ public final class LiveLineIndex: @unchecked Sendable {
         building = Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
             let result = await Self.build(playlists, perChannel: self.perChannel, total: self.total, load: load)
-            guard !Task.isCancelled else { return }
             self.lock.withLock {
+                // A new refresh or clear may have cancelled this build while it waited for the lock.
+                guard !Task.isCancelled else { return }
                 self.built = result; self.indexed = ids; self.builtAt = Date(); self.building = nil; self.buildingFor = []
             }
         }
