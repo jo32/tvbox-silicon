@@ -5685,6 +5685,8 @@ struct VideoDetailView: View {
         .background { if fullScreen { Color.black.ignoresSafeArea() } }
         .toolbar(fullScreen ? .hidden : .automatic, for: .navigationBar)
         .toolbar(fullScreen ? .hidden : .automatic, for: .tabBar)
+        // iOS 17's bar at the bottom ignores that hide once the page is open, and stayed over the picture (#9328).
+        .background { if #unavailable(iOS 18), fullScreen { HoldTabBarHidden(givesStripToPage: true) } }
         .background { PadPlayerHold(playing: watchChannel != nil, fullScreen: fullScreen) }
         .onAppear { store.watchPageScopes.formUnion(watchScopes) }
         .onChange(of: watchScopes) { old, new in
@@ -7098,18 +7100,22 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
 /// the page goes.
 struct HoldTabBarHidden: UIViewControllerRepresentable {
     var usesPresentingTabBar = false
+    /// The bar goes while the page is on screen (the iPad's Full Screen), so its strip is handed to the page as well.
+    var givesStripToPage = false
 
     func makeUIViewController(context: Context) -> Controller {
-        Controller(usesPresentingTabBar: usesPresentingTabBar)
+        Controller(usesPresentingTabBar: usesPresentingTabBar, givesStripToPage: givesStripToPage)
     }
     func updateUIViewController(_ controller: Controller, context: Context) {}
     static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) { controller.handBack() }
 
     final class Controller: UIViewController {
         private let usesPresentingTabBar: Bool
+        private let givesStripToPage: Bool
 
-        init(usesPresentingTabBar: Bool) {
+        init(usesPresentingTabBar: Bool, givesStripToPage: Bool) {
             self.usesPresentingTabBar = usesPresentingTabBar
+            self.givesStripToPage = givesStripToPage
             super.init(nibName: nil, bundle: nil)
         }
 
@@ -7139,9 +7145,23 @@ struct HoldTabBarHidden: UIViewControllerRepresentable {
             // Seen on iOS 18 (#2941). iOS 26's floating tab bar keeps the toolbar hide through a turn, and its own
             // hiding must not be fought with the flag.
             if #available(iOS 26, *) { return }
-            guard let tab = (tabBarController ?? presentingTabBarController)?.tabBar, !tab.isHidden else { return }
-            bar = tab
-            tab.isHidden = true
+            guard let tabs = tabBarController ?? presentingTabBarController, !tabs.tabBar.isHidden else { return }
+            bar = tabs.tabBar
+            tabs.tabBar.isHidden = true
+            if givesStripToPage { giveStrip(to: tabs.selectedViewController) }
+        }
+
+        /// SwiftUI keeps the bar's strip out of the page's safe area until something else changes it, such as a turn: the
+        /// player's controls stood a bar's height too high. Moving the insets there and back has it look again. Not
+        /// during the layout pass this is called from.
+        private func giveStrip(to page: UIViewController?) {
+            DispatchQueue.main.async { [weak page] in
+                guard let page else { return }
+                let insets = page.additionalSafeAreaInsets
+                page.additionalSafeAreaInsets.bottom += 1
+                page.view.layoutIfNeeded()
+                page.additionalSafeAreaInsets = insets
+            }
         }
 
         private var presentingTabBarController: UITabBarController? {
