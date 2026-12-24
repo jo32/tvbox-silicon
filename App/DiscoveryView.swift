@@ -140,6 +140,10 @@ struct GlobalSearchView: View {
     /// The sections the phone's tab bar leaves to More (`RootView`): when Search itself is one of them, this
     /// page is pushed onto More's stack and the stack's own back button returns (#5877).
     @Environment(\.sectionsInMore) private var sectionsInMore
+    @Environment(\.scenePhase) private var scenePhase
+    /// Whether this page is the one on screen, so returning to the app resumes a search it
+    /// suspended on the way out only while the viewer is still looking at it (#9088).
+    @State private var pageVisible = false
     @FocusState private var inputFocused: Bool
     @State private var showFailures = false
     /// `SearchSourcesEditor`: which sources searches ask (#1552).
@@ -459,9 +463,29 @@ struct GlobalSearchView: View {
                 // above would miss it: Search being in More's sections is the same case (#5877). Also on the Mac,
                 // so its back button can return to where the search came from (#5849).
                 swipeBackTo = (store.section == .more || sectionsInMore.contains(.search)) ? nil : store.sectionBeforeSearch
+                pageVisible = true
                 if let config = store.subscription { model.resumeSuspended(config: config) }
             }
-            .onDisappear { endVisible = false; model.suspend() }
+            .onDisappear { endVisible = false; pageVisible = false; model.suspend() }
+            // Leaving the app suspends the search like leaving the page does: while the app stays
+            // alive in the background (picture in picture, audio), its plugin calls kept asking
+            // sources and draining the battery (#9088). Coming back to this page resumes it; a
+            // video playing over it keeps it suspended until playback ends.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background { model.suspend() }
+                else if phase == .active, pageVisible, store.playing == nil,
+                        let config = store.subscription {
+                    model.resumeSuspended(config: config)
+                }
+            }
+            #if os(iOS)
+            .onChange(of: store.playing) { _, playing in
+                if playing != nil { model.suspend() }
+                else if pageVisible, scenePhase == .active, let config = store.subscription {
+                    model.resumeSuspended(config: config)
+                }
+            }
+            #endif
             #if os(iOS)
             // Search opened in place from Watch Now has no pushed page to swipe back to (#3242).
             .background {
