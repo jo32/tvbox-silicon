@@ -117,6 +117,35 @@ private func resolver(_ providers: [any MusicStreamProvider], health: MusicHealt
     #expect(MusicMatching.tags(inQuery: "olive").isEmpty)
 }
 
+@Test func coreQueryRemovesOnlyActualLatinVersionWords() {
+    for (query, core) in [
+        ("live oliver", "oliver"), ("olive LIVE live", "olive"), ("mix remixed mixtape", "remixedmixtape"),
+        ("dj adjust", "adjust"), ("cover discovery", "discovery"), ("demo demonstration (DEMO)", "demonstration"),
+        ("sample off-vocal off vocalist", "sampleoffvocalist"),
+        ("sample (inst.) instrumental instrumentation", "sampleinstrumentation"),
+        ("sample (sped up) speeds", "samplespeeds"), ("sample (1.1x)", "sample"),
+        ("sample live2 2live", "samplelive22live"), ("ＳＡＭＰＬＥ (ＬＩＶＥ)", "sample"),
+        ("DJ样例现场", "样例"), ("mix remix", ""), ("sample unplugged", "sample")
+    ] {
+        #expect(MusicMatching.coreQuery(query) == core, Comment(rawValue: query))
+    }
+    #expect(MusicMatching.tags(inQuery: "live oliver") == [.live])
+    #expect(MusicMatching.tags(inQuery: "mix remixed mixtape") == [.remix])
+    #expect(MusicMatching.tags(inQuery: "dj adjust") == [.remix])
+    #expect(MusicMatching.tags(inQuery: "sample off-vocal off vocalist") == [.instrumental])
+    #expect(MusicMatching.tags(inQuery: "live2 2live").isEmpty)
+    #expect(MusicMatching.tags(inQuery: "DJ样例现场") == [.live, .remix])
+}
+
+@Test func coreQueryKeepsVersionSearchFromMatchingTruncatedTitle() {
+    // Synthetic titles: the old substring removal shortened Oliver to Or and ranked the wrong recording first.
+    let exact = qqTrack("Oliver (Live)", ["Sample Artist"], duration: 123, id: "exact")
+    let other = qqTrack("Or (Live)", ["Sample Artist"], duration: 123, id: "other")
+    let ranked = MusicMatching.rank([other, exact], query: "live oliver")
+    #expect(ranked.first?.id == exact.id)
+    #expect(MusicMatching.directHit(ranked, query: "live oliver")?.id == exact.id)
+}
+
 @Test func catalogsMergeOnlyTheSameRecording() {
     let qq = qqTrack("江南", ["林俊杰"], duration: 267, album: "第二天堂")
     let same = neteaseTrack("江南", ["林俊杰"], duration: 267.946, id: "108914", album: "第二天堂")

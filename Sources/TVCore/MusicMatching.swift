@@ -252,22 +252,45 @@ public enum MusicMatching {
     /// Latin keywords match whole words ("dj" not in "adjust"); CJK ones match anywhere.
     private static func contains(_ text: String, word: String) -> Bool {
         guard word.unicodeScalars.allSatisfy({ $0.isASCII }) else { return text.contains(word) }
-        var searchRange = text.startIndex..<text.endIndex
+        return latinWordRange(word, in: text, startingAt: text.startIndex) != nil
+    }
+
+    /// The same word boundaries for both tagging and removal, including CJK next to a Latin tag.
+    private static func latinWordRange(_ word: String, in text: String, startingAt start: String.Index) -> Range<String.Index>? {
+        var searchRange = start..<text.endIndex
+        let isWordChar: (Character?) -> Bool = { $0.map { $0.isLetter && $0.isASCII || $0.isNumber } ?? false }
         while let found = text.range(of: word, range: searchRange) {
             let before = text[..<found.lowerBound].last, after = text[found.upperBound...].first
-            let isWordChar: (Character?) -> Bool = { $0.map { $0.isLetter && $0.isASCII || $0.isNumber } ?? false }
-            if !isWordChar(before) && !isWordChar(after) { return true }
+            if !isWordChar(before) && !isWordChar(after) { return found }
             searchRange = found.upperBound..<text.endIndex
         }
-        return false
+        return nil
+    }
+
+    private static func removingLatinWord(_ word: String, from text: String) -> String {
+        var start = text.startIndex
+        var result = ""
+        // Copy the intervening text from the original indices; a matched "live" must not remove "live" in "Oliver".
+        while let match = latinWordRange(word, in: text, startingAt: start) {
+            result.append(contentsOf: text[start..<match.lowerBound])
+            result.append(" ")
+            start = match.upperBound
+        }
+        guard start != text.startIndex else { return text }
+        result.append(contentsOf: text[start...])
+        return result
     }
 
     /// The query without version words, normalized: what should match a title and artist.
     static func coreQuery(_ query: String) -> String {
         var text = " " + query.precomposedStringWithCompatibilityMapping.lowercased() + " "
         for (_, words) in keywords {
-            for word in words where contains(text, word: word) {
-                text = text.replacingOccurrences(of: word, with: " ")
+            for word in words {
+                if word.unicodeScalars.allSatisfy({ $0.isASCII }) {
+                    text = removingLatinWord(word, from: text)
+                } else if text.contains(word) {
+                    text = text.replacingOccurrences(of: word, with: " ")
+                }
             }
         }
         return normalize(text)
