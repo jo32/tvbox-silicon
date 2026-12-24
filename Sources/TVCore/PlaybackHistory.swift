@@ -176,10 +176,11 @@ extension PlaybackHistoryContext {
     /// with no position to speak of names the episode alone.
     public func episodeUnavailableMessage(stoppedAt position: Double?) -> String {
         let name = episodeName.isEmpty ? videoName : episodeName
-        guard let position, position >= 1 else {
+        guard let position, position.isFinite, position >= 1,
+              let seconds = Int(exactly: position.rounded(.towardZero)) else {
             return L10n.text("The saved episode %@ is no longer available from this source. Choose an episode again.", name)
         }
-        let stopped = Duration.seconds(Int(position)).formatted(.time(pattern: position >= 3600 ? .hourMinuteSecond : .minuteSecond))
+        let stopped = Duration.seconds(seconds).formatted(.time(pattern: position >= 3600 ? .hourMinuteSecond : .minuteSecond))
         return L10n.text("The saved episode %@ at %@ is no longer available from this source. Choose an episode again.", name, stopped)
     }
 }
