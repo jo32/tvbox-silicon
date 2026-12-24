@@ -155,10 +155,10 @@ public enum CloudFiles {
     /// What playing a saved file says once its folder no longer holds it: the drive moved, renamed or deleted it, so
     /// the player's own error (which only said playback failed) is replaced by the file's name and where it stopped.
     public static func goneMessage(_ name: String, stoppedAt position: Double?) -> String {
-        guard let position, position >= 1 else {
+        guard let position, position >= 1, let seconds = Int(exactly: position.rounded(.towardZero)) else {
             return L10n.text("%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted.", name)
         }
-        let stopped = Duration.seconds(Int(position)).formatted(.time(pattern: position >= 3600 ? .hourMinuteSecond : .minuteSecond))
+        let stopped = Duration.seconds(seconds).formatted(.time(pattern: position >= 3600 ? .hourMinuteSecond : .minuteSecond))
         return L10n.text("%@ is no longer in its folder on the drive. It may have been moved, renamed or deleted. You stopped at %@.", name, stopped)
     }
     /// The source key playback history keeps for files played from Cloud Files.
