@@ -23,7 +23,7 @@ private func json(_ text: String) throws -> JSONValue { try JSONDecoder().decode
     #expect(MusicPlayOrder.inOrder.next(canShuffle: true, canRepeatOne: false) == .shuffle)
     #expect(MusicPlayOrder.shuffle.next(canShuffle: true, canRepeatOne: false) == .inOrder)
     #expect(MusicPlayOrder.inOrder.next(canShuffle: false, canRepeatOne: false) == .inOrder)
-    #expect(MusicPlayOrder.repeatOne.symbol == "repeat.1" && MusicPlayOrder.shuffle.symbol == "shuffle")
+    #expect(MusicPlayOrder.inOrder.symbol == "list.number" && MusicPlayOrder.shuffle.symbol == "shuffle" && MusicPlayOrder.repeatOne.symbol == "repeat.1")
 }
 
 @Test func repeatOneAndTheListRepeatAreSeparate() {
