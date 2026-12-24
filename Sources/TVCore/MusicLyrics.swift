@@ -195,6 +195,8 @@ public struct MusicLyrics: Hashable, Codable, Sendable {
     }
 
     private static func lines(of lrc: String) -> (timed: [(time: Double, text: String)], plain: [String], offset: Double) {
+        // A UTF-8 BOM precedes the first metadata tag or timestamp, not its content.
+        let lrc = lrc.hasPrefix("\u{FEFF}") ? String(lrc.dropFirst()) : lrc
         var timed: [(time: Double, text: String)] = [], plain: [String] = [], offset = 0.0
         for raw in lrc.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
