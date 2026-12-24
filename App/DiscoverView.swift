@@ -1202,6 +1202,9 @@ struct DiscoverView: View {
     }
     var scrollY: CGFloat = 0
     var details: [String: TMDBMatch.Details] = [:]
+    /// Hero trailer audio mute state (#6914): muted by default until the viewer unmutes.
+    var trailerMuted = true
+    var trailerPlaying = false
     /// The covers of the title on show and its neighbours (`near`); the others' files wait on disk.
     private(set) var paints: [String: DiscoverPaint] = [:]
     private var standIn: DiscoverPaint?
@@ -1319,7 +1322,8 @@ private struct DiscoverHeroBackground: View {
                                  usesPosterTint: usesPosterTint, heroCover: true, coverFailed: state.coverFailed,
                                  // The portrait hero (a phone held upright) shows the whole cover from its top, as Watch Now
                                  // and a title's page do, not zoomed in by a fifth, which cut off its top and sides.
-                                 fitsWidth: height > width, shadesLeading: leads)
+                                 fitsWidth: height > width, shadesLeading: leads,
+                                 trailerMuted: state.trailerMuted, trailerReadyChanged: { state.trailerPlaying = $0 })
                 #if os(tvOS)
                     .id(state.id ?? items.first?.key)
                     .transition(.opacity)
@@ -1500,6 +1504,27 @@ private struct DiscoverHeroCarousel: View {
                     .accessibilityAddTraits(item.key == (state.id ?? items.first?.key) ? [.isSelected] : [])
                 }
             }.padding(.bottom, 0)
+            #endif
+            #if !os(tvOS)
+            if state.trailerPlaying {
+                HStack {
+                    Spacer(minLength: 0)
+                    Button {
+                        state.trailerMuted.toggle()
+                    } label: {
+                        Image(systemName: state.trailerMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .glassSurface(.regular.interactive(), in: Circle())
+                    .accessibilityLabel(L10n.text(state.trailerMuted ? "Unmute" : "Mute"))
+                    .accessibilityIdentifier("discover.hero.mute")
+                    .transition(.opacity)
+                }
+                .padding(.horizontal, DiscoverLayout.gutter)
+                .padding(.bottom, 10)
+            }
             #endif
         }
         .frame(height: height)
