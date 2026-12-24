@@ -121,7 +121,8 @@ struct PlaybackTagStyleView: View {
         TVSettingsSubpage(title: L10n.text("Video Tag Style"), hero: { PlaybackTagPreview(style: style, badges: style.look == .badges ? packBadges : []).frame(width: 560) }) {
             TVSettingsSection {
                 TVSettingsAction(title: L10n.text("Style"), value: style.look.title) { look = Self.next(style.look).rawValue }
-                TVSettingsAction(title: L10n.text("Size"), value: style.size.title) { size = Self.next(style.size).rawValue }
+                TVSettingsAction(title: L10n.text("Size"), value: style.size.percentTitle) { size = Self.next(style.size).rawValue }
+                    .accessibilityValue(style.size.percentTitle)
             }
             TVSettingsSection(title: L10n.text("Tags")) {
                 ForEach(PlaybackTagStyle.Kind.allCases) { kind in
@@ -149,12 +150,21 @@ struct PlaybackTagStyleView: View {
                     FormLabel(symbol: "paintpalette.fill", tint: .pink, title: L10n.text("Style"))
                 }
                 .accessibilityIdentifier("settings.tagStyle.look")
-                Picker(selection: $size) {
-                    ForEach(PlaybackTagStyle.Size.allCases) { Text($0.title).tag($0.rawValue) }
-                } label: {
-                    FormLabel(symbol: "textformat.size", tint: .blue, title: L10n.text("Size"))
+                VStack(alignment: .leading, spacing: 8) {
+                    LabeledContent {
+                        Text(style.size.percentTitle).monospacedDigit().foregroundStyle(.secondary)
+                    } label: {
+                        FormLabel(symbol: "textformat.size", tint: .blue, title: L10n.text("Size"))
+                    }
+                    Slider(value: Binding(get: { style.size.percentage },
+                                          set: { size = PlaybackTagStyle.Size.nearest(to: $0).rawValue }),
+                           in: PlaybackTagStyle.Size.percentageRange, step: PlaybackTagStyle.Size.percentageStep) {
+                        Text(L10n.text("Size"))
+                    }
+                    .labelsHidden()
+                    .accessibilityValue(style.size.percentTitle)
+                    .accessibilityIdentifier("settings.tagStyle.size")
                 }
-                .accessibilityIdentifier("settings.tagStyle.size")
             }
             SettingsGroup(title: L10n.text("Tags"), footer: L10n.text("Each tag shows only when the player knows it: a stream, for example, has no file size.")) {
                 ForEach(PlaybackTagStyle.Kind.allCases) { kind in
