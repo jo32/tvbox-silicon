@@ -421,7 +421,10 @@ struct QuarkShareLink: Equatable {
         guard parts.count >= 2, parts[0] == "s", BaiduShareLink.isToken(parts[1]) else { return nil }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let passcode = items.first { $0.name == "pwd" }?.value ?? ""
-        let file = items.first { $0.name == "fid" }?.value
+        let fileItem = items.first { $0.name == "fid" }
+        // A bare fid has no value; it is not the same as an absent selector (which plays the first file).
+        if let fileItem, fileItem.value == nil { return nil }
+        let file = fileItem?.value
         // A channel's post is anyone's text: only values shaped like Quark's go into its requests.
         guard passcode.isEmpty || (passcode.count <= 16 && BaiduShareLink.isToken(passcode)),
               file.map(BaiduShareLink.isToken) ?? true else { return nil }
