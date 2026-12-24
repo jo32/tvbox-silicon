@@ -375,7 +375,7 @@ struct MusicNowPlayingScreen: View {
     /// no longer leaves Now Playing by accident (#8675).
     private func coverPlace(_ music: MusicPlaybackSession) -> some View {
         Button {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
+            withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics }
         } label: {
             Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect)
         }
@@ -437,7 +437,7 @@ struct MusicNowPlayingScreen: View {
                 }
                 if music.lyrics?.synced == true {
                     Button {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
+                        withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics }
                         withAnimation(.smooth) { showsTiming = true }
                     } label: {
                         Label(L10n.text("Lyrics Timing…"), menuIcon: "timer")
@@ -595,7 +595,7 @@ struct MusicNowPlayingScreen: View {
     private func toggle(_ target: Panel, symbol: String, label: String) -> some View {
         let on = panel == target
         return Button {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = on ? nil : target }
+            withAnimation(ContinuousMotion.nowPlaying) { panel = on ? nil : target }
         } label: {
             MusicBarFace(on: on, tint: tint) { Image(systemName: symbol).font(.body.weight(.semibold)) }
         }

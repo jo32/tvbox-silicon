@@ -41,6 +41,7 @@ struct AssistantExportView: View {
                 }
             }
         }
+        .animation(ContinuousMotion.settle, value: includesFound)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { dismiss() } }
         }
@@ -53,7 +54,7 @@ struct AssistantExportView: View {
         #else
         UIPasteboard.general.string = text
         #endif
-        copied = text
+        withAnimation(ContinuousMotion.settle) { copied = text }
     }
 }
 

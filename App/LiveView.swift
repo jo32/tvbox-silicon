@@ -942,16 +942,23 @@ struct FavoritesView: View {
                                                  message: L10n.text("Add favorites to this folder from their menus."))
                                 }
                             }
-                            if shows(.live, in: shelf) { liveSection(shelf) }
-                            if shows(.video, in: shelf) { filmSection(shelf) }
-                            if !movies.isEmpty { movieSection(movies) }
-                            if shows(.episode, in: shelf) { episodeSection(shelf) }
-                            if shows(.music, in: shelf) { musicSection(shelf) }
-                            if shows(.cloud, in: shelf) { cloudSection(shelf) }
-                            if !manga.isEmpty { mangaSection(manga) }
-                            if !books.isEmpty { novelSection(books) }
+                            // As one block: section by section, a grid jumped to its place while its heading slid there.
+                            VStack(alignment: .leading, spacing: Layout.sectionSpacing) {
+                                if shows(.live, in: shelf) { liveSection(shelf) }
+                                if shows(.video, in: shelf) { filmSection(shelf) }
+                                if !movies.isEmpty { movieSection(movies) }
+                                if shows(.episode, in: shelf) { episodeSection(shelf) }
+                                if shows(.music, in: shelf) { musicSection(shelf) }
+                                if shows(.cloud, in: shelf) { cloudSection(shelf) }
+                                if !manga.isEmpty { mangaSection(manga) }
+                                if !books.isEmpty { novelSection(books) }
+                            }
+                            .id(filterKind)
+                            .transition(ContinuousMotion.panelTransition)
                         }
                     }
+                    // Another chip: what it leaves out goes before what it shows comes in.
+                    .animation(ContinuousMotion.settle, value: filterKind)
                     .pageContainer()
                 }
                 .catalogSearchable(text: $query, prompt: L10n.text("Search Favorites"))
@@ -1374,7 +1381,7 @@ struct FavoritesView: View {
                                    showsSource: true, newChapters: mangaStore.newChapters(favorite.comic))
                         .contextMenu {
                             Button(L10n.text("Remove from Favorites"), systemImage: "heart.slash", role: .destructive) {
-                                mangaStore.toggleFavorite(favorite.comic)
+                                withAnimation(ContinuousMotion.rows) { mangaStore.toggleFavorite(favorite.comic) }
                             }
                         }
                 }

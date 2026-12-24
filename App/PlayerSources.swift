@@ -86,6 +86,8 @@ struct SourceMatchesSheet: View {
                         .accessibilityIdentifier("player.sources.searchAll")
                 }
             }
+            // Cancel Switching comes in over the row just tapped, which moves down for it.
+            .animation(ContinuousMotion.rows, value: switching != nil)
             .navigationTitle(L10n.text("Change Source"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

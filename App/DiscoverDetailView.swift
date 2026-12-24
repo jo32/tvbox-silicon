@@ -1774,8 +1774,9 @@ private struct DiscoverSourceSearchControls: View {
                     Text(L10n.text("Stopped.")).font(.footnote).foregroundStyle(.secondary)
                 }
                 Button {
-                    if sources.userStopped { sources.resumeByViewer(store) }
-                    else { sources.stopByViewer() }
+                    withAnimation(ContinuousMotion.settle) {
+                        if sources.userStopped { sources.resumeByViewer(store) } else { sources.stopByViewer() }
+                    }
                 } label: {
                     Label(L10n.text(sources.userStopped ? "Resume" : "Stop"),
                           systemImage: sources.userStopped ? "play.fill" : "stop.fill")

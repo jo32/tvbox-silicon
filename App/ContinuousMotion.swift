@@ -42,6 +42,8 @@ import TVCore
         reduced ? .opacity : .asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.12)),
                                          removal: .opacity.animation(.easeOut(duration: 0.08)))
     }
+    /// Now Playing's cover and title moving between the large layout and a panel's.
+    static var nowPlaying: Animation { reduced ? .easeInOut(duration: 0.15) : .spring(response: 0.45, dampingFraction: 0.86) }
     /// Rows closing up after one leaves, or making room for one that moves.
     static var rows: Animation { reduced ? .easeInOut(duration: 0.15) : .snappy(duration: 0.28) }
 }

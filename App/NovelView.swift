@@ -950,9 +950,9 @@ struct NovelShelfView: View {
             if books > 0 && books < all.count {
                 ChipRow {
                     HStack(spacing: 10) {
-                        Chip(title: L10n.text("All (%lld)", all.count), selected: kind == .all) { kind = .all }
-                        Chip(title: "\(L10n.text("Books")) (\(books))", selected: kind == .books) { kind = .books }
-                        Chip(title: "\(L10n.text("Audiobooks")) (\(all.count - books))", selected: kind == .audio) { kind = .audio }
+                        Chip(title: L10n.text("All (%lld)", all.count), selected: kind == .all) { withAnimation(ContinuousMotion.rows) { kind = .all } }
+                        Chip(title: "\(L10n.text("Books")) (\(books))", selected: kind == .books) { withAnimation(ContinuousMotion.rows) { kind = .books } }
+                        Chip(title: "\(L10n.text("Audiobooks")) (\(all.count - books))", selected: kind == .audio) { withAnimation(ContinuousMotion.rows) { kind = .audio } }
                     }
                 }
                 .padding(.horizontal, Layout.gutter)

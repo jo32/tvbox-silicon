@@ -142,8 +142,7 @@ struct MangaSourcesView: View {
                 }
                 if !shown.isEmpty || selecting {
                     SettingsActionRow(symbol: "checklist", tint: .purple, title: L10n.text(selecting ? "Done" : "Select")) {
-                        selecting.toggle()
-                        selected.removeAll()
+                        withAnimation(ContinuousMotion.rows) { selecting.toggle(); selected.removeAll() }
                         selectionGeneration = store.generation
                     }
                     .disabled(working)
@@ -572,7 +571,7 @@ struct MangaRepositoryView: View {
                     }
                     if !missing.isEmpty || selecting {
                         SettingsActionRow(symbol: "checklist", tint: .purple, title: L10n.text(selecting ? "Done" : "Select")) {
-                            selecting.toggle(); selected.removeAll()
+                            withAnimation(ContinuousMotion.rows) { selecting.toggle(); selected.removeAll() }
                             selectionGeneration = store.generation
                         }
                         .disabled(!busy.isEmpty)
@@ -582,7 +581,7 @@ struct MangaRepositoryView: View {
                             SettingsActionRow(symbol: "arrow.down.circle", title: L10n.text("Install") + " (\(missing.filter { selected.contains($0.id) }.count))") {
                                 guard selectionGeneration == store.generation else { return }
                                 installAll(missing.filter { selected.contains($0.id) })
-                                selecting = false; selected.removeAll()
+                                withAnimation(ContinuousMotion.rows) { selecting = false; selected.removeAll() }
                             }
                             .disabled(!busy.isEmpty || !missing.contains { selected.contains($0.id) })
                         }
