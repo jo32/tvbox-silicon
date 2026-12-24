@@ -407,8 +407,10 @@ public final class MusicLocalLibrary: @unchecked Sendable {
     public func artists(matching text: String = "") -> [MusicLocalArtist] {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return query("""
-            SELECT artist, COUNT(*), COUNT(DISTINCT album) FROM local_tracks \(text.isEmpty ? "" : "WHERE artist LIKE ?1 ESCAPE '\\'")
-            GROUP BY artist ORDER BY artist = '', artist COLLATE NOCASE
+            SELECT artist, SUM(songs), SUM(CASE WHEN album != '' THEN 1 ELSE 0 END) FROM (
+                SELECT artist, album_artist, album, COUNT(*) AS songs FROM local_tracks \(text.isEmpty ? "" : "WHERE artist LIKE ?1 ESCAPE '\\'")
+                GROUP BY artist, album_artist, album
+            ) GROUP BY artist ORDER BY artist = '', artist COLLATE NOCASE
             """, text.isEmpty ? [] : [Self.pattern(text)]) { row in
             MusicLocalArtist(name: row.string(0) ?? "", songs: row.int(1), albums: row.int(2))
         }
