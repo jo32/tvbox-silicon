@@ -11,6 +11,7 @@ struct LivePlatformView: View {
     @State private var areas: [LiveArea] = []
     @State private var areaGroups: [LiveAreaGroup] = []
     @State private var selectedGroup: LiveAreaGroup?
+    @State private var showingFavorites = false
     @State private var area: LiveArea?
     @State private var rooms: [LiveRoom] = []
     @State private var page = 0
@@ -41,6 +42,17 @@ struct LivePlatformView: View {
         _searchable = State(initialValue: platform.searchable)
     }
 
+    /// The saved room address identifies its platform, including installed plugins; names and loaded rooms do not.
+    private var platformFavorites: [Channel] {
+        // If two platforms share a scheme, a saved address cannot distinguish them. Do not attribute it to either.
+        let owners = LivePlatform.all.filter { $0.scheme == platform.scheme }
+        guard owners.count == 1, owners.first?.id == platform.id else { return [] }
+        return store.favorites.liveChannels.filter {
+            $0.url.scheme?.lowercased() == platform.scheme && $0.url.host() == "room" &&
+                !$0.url.lastPathComponent.isEmpty && $0.url.lastPathComponent != "/"
+        }
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
@@ -51,6 +63,10 @@ struct LivePlatformView: View {
         .liveSearchable(searchable, text: $query, prompt: L10n.text("Search %@", platform.name))
         .screenTitle(platform.name)
         .onAppear { searchable = platform.searchable }
+        .onChange(of: platformFavorites.isEmpty) { _, empty in
+            if empty { showingFavorites = false }
+        }
+        .onChange(of: store.profile.id) { _, _ in showingFavorites = false }
         #if !os(tvOS)
         .toolbar { Button { reload() } label: { Image(systemName: "arrow.clockwise") }.disabled(loader != nil).accessibilityLabel(L10n.text("Refresh")) }
         #endif
@@ -88,17 +104,24 @@ struct LivePlatformView: View {
 
     private var areaPinScope: String { PinnedTabs.scope(kind: "livePlatform", owner: platform.id) }
     @ViewBuilder private var browse: some View {
+        let favorites = platformFavorites
+        let favoritesSelected = showingFavorites && !favorites.isEmpty
         if platform.account == "douyin" && !searchable { DouyinSignInBanner() }
-        if areaGroups.count > 1 {
-            ChipRow(scrollTo: selectedGroup?.id) {
+        if areaGroups.count > 1 || !favorites.isEmpty {
+            ChipRow(scrollTo: favoritesSelected ? "favorites" : selectedGroup.map { "group:" + $0.id }) {
                 // Lazy: a platform can list hundreds of categories, and hundreds of glass chips made at once in one
                 // glass container stuttered as the row scrolled (#3587). Only the chips in view are made.
                 GlassGroup(spacing: 8) {
                     LazyHStack(spacing: 8) {
+                        if !favorites.isEmpty {
+                            Chip(title: L10n.text("Favorites"), selected: favoritesSelected, symbol: "heart.fill") {
+                                showingFavorites.toggle()
+                            }.id("favorites")
+                        }
                         ForEach(store.pinnedTabs.arrange(areaGroups, scope: areaPinScope, id: \.id)) { group in
                             let pinned = store.pinnedTabs.contains(scope: areaPinScope, id: group.id)
-                            Chip(title: ContentText.display(group.name), selected: selectedGroup?.id == group.id, symbol: pinned ? "pin.fill" : nil) { select(group) }
-                                .id(group.id)
+                            Chip(title: ContentText.display(group.name), selected: !favoritesSelected && selectedGroup?.id == group.id, symbol: pinned ? "pin.fill" : nil) { select(group) }
+                                .id("group:" + group.id)
                                 .pinTabMenu(pinned: pinned) {
                                     store.pinnedTabs.toggle(scope: areaPinScope, id: group.id)
                                     if !pinned { select(group) }
@@ -107,9 +130,33 @@ struct LivePlatformView: View {
                     }
                 }.padding(.vertical, 4)
             }
-        } else if areaGroups.isEmpty && loader != nil {
+        }
+        if areaGroups.isEmpty && loader != nil && !favoritesSelected {
             ChipSkeletonRow()
         }
+        if favoritesSelected {
+            favoriteGrid(favorites)
+        } else {
+            areaContents
+        }
+    }
+
+    /// Use the saved channels, not a filtered page of the remote platform; saved rooms may be off air.
+    private func favoriteGrid(_ channels: [Channel]) -> some View {
+        let origin = store.importOrigin
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: Layout.cardMin), spacing: 12)], spacing: 12) {
+            ForEach(channels) { channel in
+                ChannelCard(channel: channel) { tapped in
+                    guard store.importOrigin == origin else { return }
+                    let current = platformFavorites
+                    guard let saved = current.first(where: { $0.id == tapped.id }) else { return }
+                    store.watch(saved, in: LiveLineup(title: L10n.text("Favorites"), channels: current))
+                }
+            }
+        }.tvFocusSection()
+    }
+
+    @ViewBuilder private var areaContents: some View {
         if let selectedGroup, selectedGroup.isHierarchical, selectedGroup.areas.count > 1 {
             // Second-level areas pin within their own group, never across the platform's other groups.
             let subPinScope = areaPinScope + "|" + selectedGroup.id
@@ -221,12 +268,14 @@ struct LivePlatformView: View {
     }
 
     private func select(_ group: LiveAreaGroup) {
+        showingFavorites = false
         guard group.id != selectedGroup?.id, let first = defaultArea(in: group) else { return }
         selectedGroup = group
         selectArea(first)
     }
 
     private func select(_ value: LiveArea) {
+        showingFavorites = false
         guard value != area else { return }
         if let group = areaGroups.first(where: { $0.areas.contains(value) }) { selectedGroup = group }
         selectArea(value)
