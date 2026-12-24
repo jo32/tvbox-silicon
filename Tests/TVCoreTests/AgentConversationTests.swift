@@ -326,3 +326,25 @@ private let done = AgentEvent.finished(inputTokens: nil, outputTokens: nil)
         #expect(wire[3].toolCallID == "a" && wire[3].text == #"{"cancelled":true}"#)
     }
 }
+
+/// The exported chat (#8931) has both sides' words and what was found, and never a tool's JSON.
+@Test func exportedConversationLeavesToolsOut() throws {
+    let call = AgentToolCall(id: "1", name: "search_videos", arguments: #"{"query":"secret"}"#)
+    let messages = [
+        AgentMessage(role: .user, text: " Find a film \n"),
+        AgentMessage(role: .assistant, text: "Looking.", toolCalls: [call]),
+        AgentMessage(role: .tool, text: #"{"results":[]}"#, toolCallID: "1",
+                     cards: [AgentCard(id: "a", title: "Film", subtitle: "2024 · Source A", play: [:]), AgentCard(id: "b", title: "Film", subtitle: "2024 · Source A", play: [:])]),
+        AgentMessage(role: .assistant, text: "Here it is."),
+        AgentMessage(role: .user, text: "Thanks"),
+    ]
+    let turns = AgentTranscript.turns(messages, includesFound: true)
+    #expect(turns.map(\.isViewer) == [true, false, true])
+    #expect(turns[1].text == "Looking.\n\nHere it is.")
+    #expect(turns[1].found == ["Film · 2024 · Source A"])
+    let text = AgentTranscript.markdown(turns)
+    #expect(!text.contains("secret") && !text.contains("results"))
+    #expect(text.contains("- Film · 2024 · Source A"))
+    #expect(!AgentTranscript.markdown(AgentTranscript.turns(messages, includesFound: false)).contains("Source A"))
+    #expect(AgentTranscript.fileName(Date(timeIntervalSince1970: 0), timeZone: try #require(TimeZone(identifier: "UTC"))).hasSuffix(" 1970-01-01 0000.md"))
+}

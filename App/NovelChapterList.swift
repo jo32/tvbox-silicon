@@ -104,7 +104,8 @@ struct NovelChapterList: View {
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
     @State private var query = ""
-    @State private var newestFirst = false
+    /// Kept for every book, as the video page keeps its episode order (#9397).
+    @AppStorage("novelChaptersReversed") private var newestFirst = false
     @State private var scrolled = false
     /// The row of the chapter being read has been on screen: the list opened there (#3997).
     @State private var currentShown = false
@@ -400,16 +401,18 @@ struct NovelChapterList: View {
         #endif
     }
 
-    /// Saves the next 50 chapters from the one being read for offline reading (#1816), the already-saved ones skipped,
-    /// then counts again what is saved.
+    /// Saves the next 50 chapters from the one being read for offline reading (#1816) that are not
+    /// saved yet, then counts again what is saved. The already-saved ones are left out of the 50,
+    /// not just skipped inside it: counting them in the window meant a second tap asked for the
+    /// same 50 again and chapter 51 onward could never be reached from here.
     private func downloadChapters(_ download: @escaping ([Int]) async -> Void) {
         guard !downloading else { return }
-        let start = max(0, current ?? 0)
-        let indexes = Array(chapters.indices.filter { $0 >= start && !chapters[$0].isVolume }.prefix(50))
-        guard !indexes.isEmpty else { return }
         downloading = true
+        let start = max(0, current ?? 0)
         Task {
-            await download(indexes)
+            let saved = await NovelBooks.shared.savedIndexes(book, chapters: chapters)
+            let indexes = Array(chapters.indices.filter { $0 >= start && !chapters[$0].isVolume && !saved.contains($0) }.prefix(50))
+            if !indexes.isEmpty { await download(indexes) }
             savedCount = await NovelBooks.shared.savedCount(book, chapters: chapters)
             downloading = false
         }
@@ -663,7 +666,8 @@ struct NovelChapterGrid: View {
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
     @State private var query = ""
-    @State private var newestFirst = false
+    /// Kept for every book, as the video page keeps its episode order (#9397).
+    @AppStorage("novelChaptersReversed") private var newestFirst = false
     @State private var searching = false
     @FocusState private var searchFocused: Bool
 
@@ -835,7 +839,8 @@ struct NovelChapterTVGrid: View {
 
     @State private var sections: [NovelChapterSection] = []
     @State private var longestNumber = 0
-    @State private var newestFirst = false
+    /// Kept for every book, as the video page keeps its episode order (#9397).
+    @AppStorage("novelChaptersReversed") private var newestFirst = false
     /// Which hundred chapters show, in the order shown.
     @State private var block = 0
 

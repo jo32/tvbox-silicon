@@ -345,6 +345,11 @@ public actor EmbeddedNodeHost {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? excluded.setResourceValues(values)
+        // Node looks for the nearest package.json above a bundle, out of the app's own folder if there is none before: one
+        // up there that iOS won't let the app read failed every bundle ("Cannot read package config"). An empty one here
+        // ends the search, as on the Mac (`LocalJarHost`); it sets no module type.
+        let packageFile = root.appendingPathComponent("package.json")
+        if !manager.fileExists(atPath: packageFile.path) { try? Data("{}\n".utf8).write(to: packageFile) }
         return root
     }()
 }

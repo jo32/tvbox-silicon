@@ -206,6 +206,9 @@ typealias MusicTrack = TVCore.MusicTrack
     @ObservationIgnored private var landingStream: (url: URL, headers: [String: String])?
     @ObservationIgnored private var landingTask: Task<Void, Never>?
     private let grace = BackgroundGrace(name: "Next song")
+    /// Background time while Similar Songs finds its next songs (#9162). The queue can end before a batch comes, and
+    /// nothing plays then, so the app would be suspended with the asks still out and the radio would stop for good.
+    private let radioGrace = BackgroundGrace(name: "Similar songs")
     private var generation = UUID()
     private var task: Task<Void, Never>?
     private var startWatch: Task<Void, Never>?
@@ -248,6 +251,10 @@ typealias MusicTrack = TVCore.MusicTrack
     static let precacheMegabytes = 8
     /// AVPlayer gets this long from a stream being set to sound playing before the stream counts as failed.
     static let startWindow: Duration = .seconds(10)
+    /// How long Similar Songs waits before asking again after a batch came back empty with nothing playing (#9162):
+    /// long enough for an ask cut off by the app being suspended to be worth making again, short enough that the queue
+    /// starts within a song's pause once the answer comes.
+    static let radioRetryDelay: Double = 5
 
     // MARK: TVBox episodes (#289)
 
@@ -747,6 +754,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     private func endRadio() {
         radioTask?.cancel(); radioTask = nil
+        radioGrace.release()
         radio = nil
     }
 
@@ -757,10 +765,16 @@ typealias MusicTrack = TVCore.MusicTrack
         let since = Date().addingTimeInterval(-MusicRadio.recentWindow)
         let avoiding = queue.tracks + library.history.filter { $0.playedAt > since }.compactMap(\.track)
         let radio = MusicRadio(similar: CloudMusicSimilar(), catalogs: MusicRadio.defaultCatalogs())
+        // The asks go out while the last songs play, and nothing plays once they end (#9162): hold background time so
+        // the batch still lands, as finding the next song does (`Phase`).
+        radioGrace.hold()
         radioTask = Task { [weak self] in
             let found = await radio.more(seeds: seeds, avoiding: avoiding)
-            guard !Task.isCancelled, let self, self.radio?.id == run.id else { return }
+            // Only this run's hold: a cancelled run's task must not release the hold a radio started since took
+            // (`endRadio` released its own).
+            guard let self, !Task.isCancelled, self.radio?.id == run.id else { return }
             self.radioTask = nil
+            self.radioGrace.release()
             self.radioFound(found)
         }
     }
@@ -769,6 +783,22 @@ typealias MusicTrack = TVCore.MusicTrack
         guard var run = radio, var queue else { return }
         Diagnostics.shared.record(.info, "music", "similar songs: \(found.count) more")
         guard !found.isEmpty else {
+            // An empty batch while the queue waits may be the app suspended mid-ask, not a catalog with nothing left
+            // (#9162): ask again after a pause, and end the radio as before once the asks run out.
+            if run.waiting, run.wait.next() {
+                Diagnostics.shared.record(.info, "music", "similar songs: no answer yet, asking again \(run.wait.asked)")
+                radio = run
+                flash(L10n.text("Finding similar songs…"))
+                radioGrace.hold()
+                radioTask = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(Self.radioRetryDelay))
+                    guard let self, !Task.isCancelled, self.radio?.id == run.id else { return }
+                    self.radioTask = nil
+                    self.radioGrace.release()
+                    self.refillRadioIfDue()
+                }
+                return
+            }
             // Nothing new like these songs: the queue plays out and ends as any other.
             endRadio()
             flash(L10n.text("No more similar songs were found."))
@@ -776,6 +806,7 @@ typealias MusicTrack = TVCore.MusicTrack
         }
         let resumes = run.waiting
         run.waiting = false
+        run.wait = MusicRadioWait()
         radio = run
         queue.append(found)
         self.queue = queue
@@ -1712,8 +1743,14 @@ typealias MusicTrack = TVCore.MusicTrack
             return
         case .play: next(); return
         case .stop:
-            // Similar Songs ran out before its next songs came: they play as soon as they do.
-            if radio != nil { radio?.waiting = true; refillRadioIfDue() }
+            // Similar Songs ran out before its next songs came: they play as soon as they do. Nothing plays until
+            // then, and iOS suspends an app in the background within seconds of its sound stopping (`Phase`), so the
+            // wait for the batch is held as finding a song is (#9162).
+            if radio != nil {
+                radio?.waiting = true
+                Diagnostics.shared.record(.info, "music", "similar songs: queue ended, waiting for the next batch")
+                refillRadioIfDue()
+            }
         }
         phase = .paused
         recordedPlay = false; scrobbled = false; listenCounted = false; lastSavedPosition = -10

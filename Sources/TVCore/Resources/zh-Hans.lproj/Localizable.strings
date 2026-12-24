@@ -3561,7 +3561,7 @@
 "On-Air Badges" = "开播标记";
 "With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "开启开播标记后，收藏的直播间会显示是否正在直播。";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "直播没有可跳过的进度，双击设为“快进快退”时不起作用。";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "设为“全屏”时，双击可让视频页的播放器进入或退出全屏；在其他地方双击不起作用。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture." = "设为“全屏”时，双击可让视频页的播放器进入或退出全屏；在直播等其他地方，双击会旋转画面。";
 "Low" = "低";
 "Medium" = "中";
 "High" = "高";
@@ -4916,6 +4916,37 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "开启「播完返回视频详情页」后，最后一集或电影播完时，播放器会关闭，回到你打开它的页面，和 Apple TV 一样。需要在播放器里开启「自动播放下一集」；关闭时播放器停在原处。";
 "Source Type" = "来源类型";
 "CatPaw" = "猫源";
+"Downloaded Videos" = "已下载视频";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "为避免误删，已下载的视频不包含在批量清理中。请前往“离线缓存”单独管理。";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "封面沉浸色";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "让精选封面为发现和现在观看页面染色。关闭后使用应用的颜色主题。";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "设置更新时间";
+"Air Time" = "更新时间";
+"Cancel Switching" = "取消换源";
+"That source didn't answer in time. Try another one." = "该片源响应超时，请换一个试试。";
+"Last chapter" = "最后一章";
+"1 chapter left" = "还剩 1 章";
+"%d chapters left" = "还剩 %d 章";
+"Translate Button" = "翻译按钮";
+"Remove Duplicates" = "去除重复";
+"Remove 1 duplicate cached song?" = "移除 1 首重复的缓存歌曲？";
+"Remove %lld duplicate cached songs?" = "移除 %lld 首重复的缓存歌曲？";
+"Keeps the largest file for each song and removes extra copies." = "每首歌保留体积最大的文件，移除多余副本。";
+"Export Conversation" = "导出对话";
+"Found:" = "找到：";
+"Include Titles Found" = "包含找到的内容";
+"Conversation" = "对话内容";
+"The conversation can show what you watch and search for. Check it before you share it." = "对话里可能有你看过和搜索过的内容，分享前请先看一遍。";
+"All (%lld)" = "全部 (%lld)";
+"Keep Sign-Ins" = "保留登录状态";
+"Sign-ins clear when the app next opens" = "登录状态将在下次打开 App 时清除";
+"Clear plugin sign-ins & data" = "清除插件登录状态与数据";
+"Clear plugin sign-ins & data?" = "清除插件登录状态与数据？";
+"Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "所有插件的登录状态和设置会在下次打开 App 时删除，之后需要重新登录。音乐源会保留。删除后无法恢复。";
 
 "Cache While Playing" = "边播放边缓存";
 "Keep songs played for a while over Wi-Fi, within the Song Cache size limit. Turning this off stops new automatic caching; copies already kept or being fetched are not cleared." = "仅通过 Wi-Fi 缓存播放了一段时间的歌曲，遵循歌曲缓存大小上限。关闭后不再自动缓存新的歌曲；已缓存或正在缓存的歌曲不会被清除。";

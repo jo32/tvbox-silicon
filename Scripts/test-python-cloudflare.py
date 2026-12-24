@@ -130,6 +130,40 @@ class CloudflareTests(unittest.TestCase):
         self.assertEqual(requests.get(self.base + '/open').text, 'open page')
         self.assertEqual(self.relayed, [])
 
+    def test_relayed_host_is_forgotten_when_the_relay_answers_with_the_check(self):
+        session = requests.Session()
+        self.assertEqual(session.get(self.base + '/x').text, '页面 via relay')
+        self.assertIn('127.0.0.1', host._relayed_hosts)
+        # The clearance stopped working: the relay answers with the check, so this request falls back
+        # to direct (here an open page) and the host leaves the relayed set instead of failing for good.
+        self.relay_answer = {'status': 403, 'url': self.base + '/open', 'cookies': [],
+                             'body': base64.b64encode(CHECK).decode(),
+                             'headers': [['cf-mitigated', 'challenge'], ['Server', 'cloudflare']]}
+        self.assertEqual(session.get(self.base + '/open').text, 'open page')
+        self.assertNotIn('127.0.0.1', host._relayed_hosts)
+        self.assertEqual(len(self.relayed), 2)
+        # Later requests go direct without touching the relay again.
+        self.assertEqual(session.get(self.base + '/open').text, 'open page')
+        self.assertEqual(len(self.relayed), 2)
+
+    def test_relayed_host_is_forgotten_when_the_app_cannot_fetch(self):
+        session = requests.Session()
+        self.assertEqual(session.get(self.base + '/x').text, '页面 via relay')
+        self.relay_answer = {'error': 'The request timed out.'}
+        self.assertEqual(session.get(self.base + '/open').text, 'open page')
+        self.assertNotIn('127.0.0.1', host._relayed_hosts)
+
+    def test_relayed_host_expires_and_direct_is_tried_again(self):
+        session = requests.Session()
+        self.assertEqual(session.get(self.base + '/x').text, '页面 via relay')
+        host._relayed_hosts['127.0.0.1'] = 0  # half an hour on
+        self.assertEqual(session.get(self.base + '/open').text, 'open page')
+        self.assertEqual(len(self.relayed), 1)
+        # Still checked direct: it re-enters the relayed set through the usual check path.
+        self.assertEqual(session.get(self.base + '/x').text, '页面 via relay')
+        self.assertIn('127.0.0.1', host._relayed_hosts)
+        self.assertEqual(len(self.relayed), 2)
+
     def test_check_that_did_not_pass_returns_the_page_and_retries_later(self):
         self.relay_answer = {'status': 403, 'url': self.base + '/x', 'cookies': [], 'body': base64.b64encode(CHECK).decode(),
                              'headers': [['cf-mitigated', 'challenge'], ['Server', 'cloudflare']]}
