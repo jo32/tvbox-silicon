@@ -1094,7 +1094,13 @@ struct SourcesLibraryView: View {
     /// which says why there are none and offers Turn On or Refresh; its settings are that page's slider button. Apple TV
     /// keeps its settings page for those, where its sources' page has no such state.
     @MainActor @ViewBuilder static func destination(_ entry: SubscriptionEntry, card opening: (opens: SourceGroup, sites: [Site])?) -> some View {
-        if entry.enabled, let group = opening?.opens, !group.sites.isEmpty {
+        if entry.enabled, let group = opening?.opens, group.sites.count == 1, let site = group.sites.first,
+           let provenance = site.provenance {
+            // A subscription holding one source (a locally imported .py/.js spider is one)
+            // opens that source itself (#4288): its sources' page held a single card, so
+            // reaching any data took a second tap. Settings stay on the card's menu.
+            SiteView(site: site, origin: provenance.origin, jarURL: provenance.spider)
+        } else if entry.enabled, let group = opening?.opens, !group.sites.isEmpty {
             SitesView(only: group.id)
         } else {
             #if os(tvOS)
