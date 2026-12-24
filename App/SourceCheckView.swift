@@ -152,6 +152,13 @@ struct SourceCheckView: View {
                     TVSettingsAction(title: L10n.text("Hide These"), value: "\(shown.count)") { confirmsHiding = true }
                         .disabled(check.running || shown.isEmpty)
                         .accessibilityIdentifier("sourceCheck.hideAll")
+                    if !duplicateSites.isEmpty {
+                        TVSettingsAction(title: L10n.text("Hide Duplicate Sources"), value: "\(duplicateSites.count)") {
+                            setHidden(duplicateSites, true)
+                        }
+                        .disabled(check.running)
+                        .accessibilityIdentifier("sourceCheck.hideDuplicates")
+                    }
                     ForEach(failing) { site in
                         let asking = check.isAsking(site)
                         Button {
@@ -203,6 +210,14 @@ struct SourceCheckView: View {
                     SettingsActionRow(symbol: "eye.slash", tint: Brand.rose, title: L10n.text("Hide These (%lld)", shown.count)) { confirmsHiding = true }
                         .disabled(check.running || shown.isEmpty)
                         .accessibilityIdentifier("sourceCheck.hideAll")
+                    if !duplicateSites.isEmpty {
+                        SettingsActionRow(symbol: "doc.on.doc", tint: Brand.rose,
+                                          title: L10n.text("Hide Duplicate Sources (%lld)", duplicateSites.count)) {
+                            setHidden(duplicateSites, true)
+                        }
+                        .disabled(check.running)
+                        .accessibilityIdentifier("sourceCheck.hideDuplicates")
+                    }
                     ForEach(failing) { site in row(site, asking: check.isAsking(site)) }
                 } header: { Text(L10n.text("Not Responding")) }
             }
@@ -298,6 +313,17 @@ struct SourceCheckView: View {
 
     private func toggle() {
         if store.sourceCheck.running { store.sourceCheck.stop() } else { store.checkSources() }
+    }
+
+    /// Sources the latest check asked that repeat an earlier one — same name, type and
+    /// api, as several subscriptions offering the same source leave them (#9275). The
+    /// first of each set stays; these are the rest, still shown.
+    private var duplicateSites: [Site] {
+        var seen = Set<String>()
+        return store.sourceCheck.sites.filter { site in
+            let key = site.name + "|" + String(site.type) + "|" + site.api
+            return !seen.insert(key).inserted && !isHidden(site)
+        }
     }
 
     private func isHidden(_ site: Site) -> Bool {
