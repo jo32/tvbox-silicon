@@ -4930,3 +4930,6 @@
 "Air Time" = "放送時刻";
 "Cancel Switching" = "ソースの切り替えをキャンセル";
 "That source didn't answer in time. Try another one." = "ソースが時間内に応答しませんでした。別のソースをお試しください。";
+"Last chapter" = "最終章";
+"1 chapter left" = "残り1章";
+"%d chapters left" = "残り%d章";

@@ -4928,3 +4928,6 @@
 "Air Time" = "更新時間";
 "Cancel Switching" = "取消換源";
 "That source didn't answer in time. Try another one." = "該片源回應逾時，請換一個試試。";
+"Last chapter" = "最後一章";
+"1 chapter left" = "還剩 1 章";
+"%d chapters left" = "還剩 %d 章";

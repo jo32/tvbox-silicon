@@ -4930,3 +4930,6 @@
 "Air Time" = "방영 시간";
 "Cancel Switching" = "소스 전환 취소";
 "That source didn't answer in time. Try another one." = "소스가 제시간에 응답하지 않았습니다. 다른 소스를 시도해 보세요.";
+"Last chapter" = "마지막 챕터";
+"1 chapter left" = "1챕터 남음";
+"%d chapters left" = "%d챕터 남음";
