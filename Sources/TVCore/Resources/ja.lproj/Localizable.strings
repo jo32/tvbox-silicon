@@ -3530,6 +3530,7 @@
 "Select Chapters" = "話を選択";
 "Select to Here" = "ここまで選択";
 "Cache All" = "すべてキャッシュ";
+"Cache Whole Book" = "本全体をキャッシュ";
 "Cache Unread" = "未読の話をキャッシュ";
 "Cache Next Unread" = "次の未読をキャッシュ";
 "1 Chapter" = "1 話";
@@ -3561,7 +3562,7 @@
 "On-Air Badges" = "配信中バッジ";
 "With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "配信中バッジをオンにすると、お気に入りの配信ルームに配信中かどうかが表示されます。";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "ライブ配信には飛ばせる位置がないため、ダブルタップが「早送り・早戻し」のときは何もしません。";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "「フルスクリーン」では、ダブルタップで動画ページのプレーヤーをフルスクリーンにしたり戻したりします。それ以外の場所では何もしません。";
+"Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture." = "「フルスクリーン」では、ダブルタップで動画ページのプレーヤーをフルスクリーンにしたり戻したりします。ライブテレビなど、それ以外の場所では画面を回転します。";
 "Low" = "弱";
 "Medium" = "中";
 "High" = "強";
@@ -4918,3 +4919,34 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "「再生終了後に詳細ページへ戻る」をオンにすると、最終話や映画の再生が終わったときにプレーヤーを閉じ、開いたページに戻ります（Apple TV と同じ）。プレーヤーで「次のエピソードを自動再生」をオンにしておく必要があります。オフのときはプレーヤーはそのまま止まります。";
 "Source Type" = "ソースの種類";
 "CatPaw" = "CatPaw";
+"Downloaded Videos" = "ダウンロード済み動画";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "誤って削除しないよう、ダウンロード済みの動画は一括クリーンアップの対象外です。「オフラインキャッシュ」から個別に管理できます。";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "カバーに合わせた背景色";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "特集カバーに合わせて「見つける」と「今すぐ観る」の背景色を変えます。オフにするとアプリのカラーテーマを使用します。";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "放送時刻を設定";
+"Air Time" = "放送時刻";
+"Cancel Switching" = "ソースの切り替えをキャンセル";
+"That source didn't answer in time. Try another one." = "ソースが時間内に応答しませんでした。別のソースをお試しください。";
+"Last chapter" = "最終章";
+"1 chapter left" = "残り1章";
+"%d chapters left" = "残り%d章";
+"Translate Button" = "翻訳ボタン";
+"Remove Duplicates" = "重複を削除";
+"Remove 1 duplicate cached song?" = "重複したキャッシュ曲1曲を削除しますか？";
+"Remove %lld duplicate cached songs?" = "重複したキャッシュ曲%lld曲を削除しますか？";
+"Keeps the largest file for each song and removes extra copies." = "各曲で最もファイルサイズの大きいものを残し、重複コピーを削除します。";
+"Export Conversation" = "会話を書き出す";
+"Found:" = "見つかったもの：";
+"Include Titles Found" = "見つかった作品を含める";
+"Conversation" = "会話の内容";
+"The conversation can show what you watch and search for. Check it before you share it." = "会話には視聴した作品や検索した内容が含まれることがあります。共有する前に確認してください。";
+"All (%lld)" = "すべて (%lld)";
+"Keep Sign-Ins" = "サインインを残す";
+"Sign-ins clear when the app next opens" = "サインインは次回アプリを開いたときに消去されます";
+"Clear plugin sign-ins & data" = "プラグインのサインインとデータを消去";
+"Clear plugin sign-ins & data?" = "プラグインのサインインとデータを消去しますか？";
+"Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "すべてのプラグインのサインインと設定は、次回アプリを開いたときに削除され、もう一度サインインが必要になります。音楽ソースは残ります。削除後は元に戻せません。";

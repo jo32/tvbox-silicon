@@ -98,9 +98,10 @@ import TVCore
     var textColor: NovelTextColor { didSet { UserDefaults.standard.set(textColor.rawValue, forKey: "novel.textColor") } }
     /// The page colour set apart from the theme (#3231); `.theme` follows the theme.
     var pageColor: NovelPageColor { didSet { UserDefaults.standard.set(pageColor.rawValue, forKey: "novel.pageColor") } }
-    /// Reading-page back gestures, both off by default so existing swipes keep their meaning. A drag that starts
-    /// inside the leading, trailing or bottom edge returns; one that starts in the content still turns the page or
-    /// scrolls. Edge width, travel and axis ratio are shared by both so two gestures cannot claim one drag.
+    /// Reading-page back gestures. The side edges return by default, as an edge swipe does elsewhere in the
+    /// app (#9093); the bottom edge stays opt-in, next to the Home gesture. A drag that starts inside an edge
+    /// returns; one that starts in the content still turns the page or scrolls. Edge width, travel and axis
+    /// ratio are shared by both so two gestures cannot claim one drag.
     var swipeBack: Bool { didSet { UserDefaults.standard.set(swipeBack, forKey: "novel.swipeBack") } }
     var swipeUpBack: Bool { didSet { UserDefaults.standard.set(swipeUpBack, forKey: "novel.swipeUpBack") } }
     /// Pressing and holding a sentence starts Read Aloud there. On by default, as before; a reader who keeps
@@ -800,6 +801,7 @@ struct NovelCard: View {
                 .overlay { NovelCover(book: book) }
                 .posterClip(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .overlay(alignment: .topTrailing) { NovelNewChaptersBadge(count: newChapters) }
+                .zoomCover(cornerRadius: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text(ContentText.display(book.name)).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
@@ -834,16 +836,31 @@ struct NovelShelfBookLink: View {
     @Binding var reading: NovelReading?
     @State private var store = NovelStore.shared
     @State private var opening = false
+    /// Chapters settled and chapters being fetched, while the whole book caches from the menu.
+    @State private var downloadProgress: (Int, Int)?
+    @State private var cover = CoverZoom()
+    @Environment(\.openedCover) private var openedCover
     @Environment(\.openRoute) private var openRoute
     @Environment(Store.self) private var appStore
 
     var body: some View {
         Button { Task { await open() } } label: {
             NovelCard(entry: entry)
+                .environment(\.coverZoom, cover)
                 .overlay {
                     if opening {
                         ProgressView().tint(.white).padding(10).background(.black.opacity(0.45), in: Circle())
                             .transition(.opacity)
+                    } else if let downloadProgress, downloadProgress.1 > 0 {
+                        VStack(spacing: 4) {
+                            ProgressView(value: Double(downloadProgress.0), total: Double(downloadProgress.1))
+                                .tint(.white)
+                            Text(L10n.text("Downloading… %@ of %@", "\(downloadProgress.0)", "\(downloadProgress.1)"))
+                                .font(.caption2.weight(.medium)).foregroundStyle(.white)
+                        }
+                        .padding(8).background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(6)
+                        .transition(.opacity)
                     }
                 }
                 .animation(.easeOut(duration: 0.2), value: opening)
@@ -851,7 +868,17 @@ struct NovelShelfBookLink: View {
         .cardButton()
         .contextMenu {
             Button(L10n.text("Show Details"), menuIcon: "info.circle") { showDetails() }
-            Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { store.remove(entry) }
+            // A local book is already on the device, and an audiobook's chapters are streams, not text.
+            if !entry.book.isAudio, !NovelLibrary.isLocal(entry.book) {
+                if let downloadProgress {
+                    Button(L10n.text("Downloading… %@ of %@", "\(downloadProgress.0)", "\(downloadProgress.1)"),
+                           menuIcon: "arrow.down.icloud") {}
+                        .disabled(true)
+                } else {
+                    Button(L10n.text("Cache Whole Book"), menuIcon: "arrow.down.icloud") { Task { await cacheWholeBook() } }
+                }
+            }
+            Button(L10n.text("Remove from Bookshelf"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.remove(entry) } }
         }
         .accessibilityIdentifier("novel.shelf.book." + entry.id)
         #if DEBUG
@@ -869,6 +896,23 @@ struct NovelShelfBookLink: View {
     #endif
 
     private func showDetails() { openRoute?(Route { AnyView(NovelDetailView(book: entry.book)) }) }
+
+    /// Caches every chapter not already on disk, from the shelf menu, without opening the reader first.
+    /// The freshest table of contents it can get is the one cached from, so chapters added since the
+    /// book was last opened come too; offline, the saved contents are used.
+    @MainActor private func cacheWholeBook() async {
+        guard downloadProgress == nil else { return }
+        let book = entry.book
+        downloadProgress = (0, 0)
+        defer { downloadProgress = nil }
+        let chapters = (try? await NovelBooks.shared.chapters(book, refresh: true))
+            ?? (try? await NovelBooks.shared.chapters(book)) ?? []
+        guard !chapters.isEmpty else { return }
+        store.syncChapters(chapters, for: book)
+        _ = await NovelBooks.shared.downloadChapters(book, chapters: chapters, Array(chapters.indices)) { done, total in
+            downloadProgress = (done, total)
+        }
+    }
 
     private func open() async {
         guard !opening else { return }
@@ -888,6 +932,7 @@ struct NovelShelfBookLink: View {
         #if os(macOS)
         openRoute?(Route { AnyView(NovelReaderView(reading: next)) })
         #else
+        openedCover?.zoom = cover
         reading = next
         #endif
     }
@@ -1029,8 +1074,9 @@ private struct NovelReaderSettings {
         backgroundOpacity = NovelStore.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
         textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
         pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
-        // Off unless the viewer turns them on: an existing swipe must keep turning pages or scrolling.
-        swipeBack = defaults.object(forKey: "novel.swipeBack") as? Bool ?? false
+        // The side edges return unless the viewer turned that off (#9093): an unset value is the default, a
+        // saved false is a choice and stays. The bottom edge is off unless turned on.
+        swipeBack = defaults.object(forKey: "novel.swipeBack") as? Bool ?? true
         swipeUpBack = defaults.object(forKey: "novel.swipeUpBack") as? Bool ?? false
         // On unless turned off: the press has always started Read Aloud, so only a reader who asks loses it.
         longPressReadAloud = defaults.object(forKey: "novel.longPressReadAloud") as? Bool ?? true
