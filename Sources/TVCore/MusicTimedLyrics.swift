@@ -26,11 +26,12 @@ extension MusicLyrics {
     }
 
     /// NetEase's YRC carries absolute word starts and durations in milliseconds.
-    static func parseYRC(_ text: String, platform: MusicPlatform) -> MusicLyrics? {
+    static func parseYRC(_ text: String, platform: MusicPlatform, whole: Bool = false) -> MusicLyrics? {
         guard text.utf8.count <= 1_048_576 else { return nil }
         var result: [MusicLyricLine] = []
         // One malformed row (a word outside its line, words out of order, no word timing) is skipped, not
-        // fatal: the rest of the sheet still sings, where returning nil dropped the whole song's lyrics.
+        // fatal: the rest of the sheet still sings, where returning nil dropped the whole song's lyrics. `whole`: nil then,
+        // for a caller with a complete plain sheet to show instead.
         rows: for raw in text.components(separatedBy: .newlines) {
             let row = raw.trimmingCharacters(in: .whitespaces)
             guard row.hasPrefix("[") else { continue } // YRC also includes JSON credit records.
@@ -38,19 +39,19 @@ extension MusicLyrics {
             guard let header = yrcLine.firstMatch(in: row, range: NSRange(location: 0, length: ns.length)),
                   let start = Double(ns.substring(with: header.range(at: 1))),
                   let duration = Double(ns.substring(with: header.range(at: 2))),
-                  start.isFinite, duration.isFinite, (start + duration).isFinite else { continue }
+                  start.isFinite, duration.isFinite, (start + duration).isFinite else { if whole { return nil }; continue }
             // Credits can come untimed, as `[0,0](0,0,0) 作词 : …`: nothing to sing along to.
             if duration == 0 { continue }
             let range = NSRange(location: header.range.length, length: ns.length - header.range.length)
             let matches = yrcWord.matches(in: row, range: range)
-            guard let first = matches.first, first.range.location == range.location else { continue }
+            guard let first = matches.first, first.range.location == range.location else { if whole { return nil }; continue }
             var words: [MusicLyricWord] = []
             var punctuation = ""
             for (index, match) in matches.enumerated() {
                 guard let begin = Double(ns.substring(with: match.range(at: 1))),
                       let length = Double(ns.substring(with: match.range(at: 2))), begin.isFinite, length.isFinite,
                       (begin + length).isFinite, begin >= start, begin + length <= start + duration,
-                      words.last.map({ begin / 1000 >= $0.time }) ?? true else { continue rows }
+                      words.last.map({ begin / 1000 >= $0.time }) ?? true else { if whole { return nil }; continue rows }
                 let textStart = NSMaxRange(match.range)
                 let textEnd = index + 1 < matches.count ? matches[index + 1].range.location : ns.length
                 let token = ns.substring(with: NSRange(location: textStart, length: textEnd - textStart))
@@ -61,7 +62,7 @@ extension MusicLyrics {
                                            text: punctuation + token))
                 punctuation = ""
             }
-            guard !words.isEmpty else { continue }
+            guard !words.isEmpty else { if whole { return nil }; continue }
             words[words.count - 1].text += punctuation
             // NetEase pads credits as ` 作词 : …`; the line starts at its first letter, as a TTML line does.
             words[0].text = words[0].text.replacingOccurrences(of: "^\\s+", with: "", options: .regularExpression)

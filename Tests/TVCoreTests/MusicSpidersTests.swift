@@ -55,6 +55,10 @@ private func scratchDefaults() -> UserDefaults {
         #expect(combined.duration == 225, "\(remarks)")
     }
     #expect(MusicSpiderItems.artists("周杰伦 / 林俊杰 · 3:45") == ["周杰伦", "林俊杰"])
+    // The dot inside a transliterated name isn't a separator.
+    #expect(MusicSpiderItems.artists("泰勒·斯威夫特") == ["泰勒·斯威夫特"])
+    #expect(MusicSpiderItems.artists("泰勒·斯威夫特·3:45") == ["泰勒·斯威夫特"])
+    #expect(MusicSpiderItems.artists("无损 · 泰勒·斯威夫特 · 网易云") == ["泰勒·斯威夫特"])
     #expect(MusicSpiderItems.length(inRemarks: "周杰伦 · 网易云") == nil)
     #expect(MusicSpiderItems.length(inRemarks: "3:45") == 225)
 

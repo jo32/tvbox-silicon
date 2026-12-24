@@ -128,6 +128,8 @@ import Testing
         let redirected = HTTPURLResponse(url: URL(string: "https://www.comicbox.xyz/cdn-cgi/challenge-platform/x")!,
                                          statusCode: 503, httpVersion: nil, headerFields: [:])!
         #expect(MangaHTTP.isChallenge(redirected, Data()))
+        let opened = HTTPURLResponse(url: redirected.url!, statusCode: 200, httpVersion: nil, headerFields: [:])!
+        #expect(MangaHTTP.isChallenge(opened, Data()))
     }
 
     /// A global search's check stays out of sight (#8126), and its failure doesn't refuse the site: opening the

@@ -125,15 +125,15 @@ enum MusicSpiderItems {
     ]
 
     static func artists(_ text: String) -> [String] {
-        // Remarks also combine the two ("周杰伦·3:45", "3:45 · 周杰伦 · 网易云"): the artist is the
-        // first "·" segment that is neither a length nor a quality, and what follows it — a
-        // length, a platform — is not part of the name. Read whole, "周杰伦·3:45" was one bogus
-        // artist no catalog could match, and its length was lost with it.
-        let segments = text.components(separatedBy: "·")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        guard let line = segments.first(where: { duration($0) == nil && !notArtists.contains($0.lowercased()) })
-        else { return [] }
+        // Remarks also combine the two ("周杰伦·3:45", "3:45 · 周杰伦 · 网易云"): the artist is the first " · " segment
+        // with anything left once its lengths and qualities are out. Read whole, "周杰伦·3:45" was one bogus artist no
+        // catalog could match. A "·" without spaces is otherwise part of a name ("泰勒·斯威夫特") and stays.
+        let segments = text.components(separatedBy: " · ").map { segment in
+            segment.components(separatedBy: "·").map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && duration($0) == nil && !notArtists.contains($0.lowercased()) }
+                .joined(separator: "·")
+        }
+        guard let line = segments.first(where: { !$0.isEmpty }) else { return [] }
         return line.components(separatedBy: artistSeparators)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && duration($0) == nil && !notArtists.contains($0.lowercased()) }

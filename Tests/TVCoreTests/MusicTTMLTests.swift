@@ -164,6 +164,15 @@ private func ttml(_ content: String) -> String {
     #expect(lyrics.lines[0].words == nil)
 }
 
+/// One bad row among good ones: the plain sheet, which has every line, wins over a word sheet with a line missing.
+@Test func yrcWithAMalformedRowGivesWayToTheWholeLRC() throws {
+    let json: JSONValue = ["lrc": ["lyric": "[00:02.00]First\n[00:04.00]Second"],
+                           "yrc": ["lyric": "[2000,1000](2000,1000,0)First\n[4000,1000](4000,3000,0)Second"]]
+    #expect(try #require(NeteaseMusicCatalog.parseLyrics(json)).lines.map(\.text) == ["First", "Second"])
+    let alone: JSONValue = ["yrc": ["lyric": "[2000,1000](2000,1000,0)First\n[4000,1000](4000,3000,0)Second"]]
+    #expect(try #require(NeteaseMusicCatalog.parseLyrics(alone)).lines.map(\.text) == ["First"])
+}
+
 private struct WordLyricsTransport: MusicTransport {
     func send(_ request: URLRequest, limit: Int) async throws -> MusicHTTPResponse {
         let url = try #require(request.url)

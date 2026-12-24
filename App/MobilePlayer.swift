@@ -974,7 +974,7 @@ struct MobilePlayerView: View {
             if let slide, slide.ready, let step = episodeStep(back: slide.back), !step.busy { step.go() }
         case .cancelled:
             endEpisodeSlide()
-            // A cancelled seek swipe releases its hold like an ended one, or the count never comes back down.
+            // A cancelled seek swipe lets go of the bar like an ended one: the scrub stayed and the controls with it.
             if swipeStart != nil {
                 swipeStart = nil
                 clock.endScrub()

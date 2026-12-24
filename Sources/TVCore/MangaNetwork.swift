@@ -223,6 +223,8 @@ enum MangaHTTP {
     /// merely holds the word "challenge" is not the check, and must not send the viewer through
     /// one — solving forgets the clearance already earned for the site first.
     static func isChallenge(_ http: HTTPURLResponse, _ data: Data) -> Bool {
+        // A redirect onto Cloudflare's own check address is one whatever its status.
+        if http.url?.path.contains("/cdn-cgi/challenge") == true { return true }
         guard [403, 429, 503].contains(http.statusCode) else { return false }
         if http.url?.path.contains("challenge") == true || http.value(forHTTPHeaderField: "cf-mitigated") == "challenge" { return true }
         var fields: [String: String] = [:]
