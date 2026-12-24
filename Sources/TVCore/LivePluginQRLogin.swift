@@ -16,12 +16,19 @@ public struct LivePluginQRPlan: Sendable {
     let domains: [String]
 
     init?(manifest: [String: JSONValue]) {
-        guard let challenge = manifest["loginChallenge"]?.object, challenge["kind"]?.string == "qrcode",
-              Int(challenge["minLoginChallengeProtocol"]?.double ?? 1) <= 2 else { return nil }
+        guard let challenge = manifest["loginChallenge"]?.object, challenge["kind"]?.string == "qrcode" else { return nil }
+        // A minimum protocol is an integer version, not a duration. A value the app cannot represent
+        // or support must not make a newer protocol look supported after truncation.
+        guard let minimum = (challenge["minLoginChallengeProtocol"] ?? .number(1)).double,
+              minimum.isFinite, (0...2).contains(minimum), minimum.rounded(.towardZero) == minimum else { return nil }
         hint = challenge["hint"]?.string ?? ""
-        pollInterval = max(1, (challenge["pollIntervalMs"]?.double ?? 2000) / 1000)
-        timeout = min(600, max(30, challenge["timeoutSeconds"]?.double ?? 180))
-        maxRefreshes = Int(challenge["maxRefreshes"]?.double ?? 3)
+        let boundedTimeout = QRLoginNumbers.bounded(challenge["timeoutSeconds"]?.double, fallback: 180, in: 30...600)
+        timeout = boundedTimeout
+        // Keep a platform's slower polling cadence up to the sign-in timeout.
+        pollInterval = QRLoginNumbers.bounded((challenge["pollIntervalMs"]?.double).map { $0 / 1000 },
+                                               fallback: 2, in: 1...boundedTimeout)
+        // The UI multiplies the timeout by (maxRefreshes + 1); clamp before converting to Int.
+        maxRefreshes = Int(QRLoginNumbers.bounded(challenge["maxRefreshes"]?.double, fallback: 3, in: 0...10))
         functions = (challenge["functions"]?.object ?? [:]).compactMapValues(\.string)
         verifies = functions["submitVerification"] != nil
         resends = functions["resendVerification"] != nil
@@ -32,6 +39,14 @@ public struct LivePluginQRPlan: Sendable {
     }
 }
 
+/// Plugin-provided scheduling values must be finite before they reach Task.sleep or an integer conversion.
+private enum QRLoginNumbers {
+    static func bounded(_ value: Double?, fallback: Double, in range: ClosedRange<Double>) -> Double {
+        guard let value, value.isFinite else { return fallback }
+        return min(range.upperBound, max(range.lowerBound, value))
+    }
+}
+
 public struct LivePluginQRChallenge: Sendable, Equatable {
     /// What the QR code holds.
     public let content: String
@@ -39,6 +54,24 @@ public struct LivePluginQRChallenge: Sendable, Equatable {
     public let expires: Date?
     public let pollInterval: Double
     public let firstPollDelay: Double
+
+    /// Parse a code without starting a sign-in, so the reply's timing can be checked independently.
+    static func parse(_ reply: [String: JSONValue], plan: LivePluginQRPlan) -> (challengeID: String, code: Self)? {
+        guard let content = reply["qrContent"]?.string, !content.isEmpty,
+              let challengeID = reply["challengeId"]?.string else { return nil }
+        let expires = reply["expiresAt"]?.double.flatMap { milliseconds -> Date? in
+            let seconds = milliseconds / 1000
+            // The probe also displays the remaining seconds as an Int. Ignore an expiry that
+            // would not fit that representation rather than constructing an infinite or huge date.
+            guard seconds > 0, seconds.isFinite, Int(exactly: seconds.rounded(.towardZero)) != nil else { return nil }
+            return Date(timeIntervalSince1970: seconds)
+        }
+        return (challengeID, Self(content: content, hint: reply["hint"]?.string ?? plan.hint, expires: expires,
+                                  pollInterval: QRLoginNumbers.bounded((reply["pollIntervalMs"]?.double).map { $0 / 1000 },
+                                                                       fallback: plan.pollInterval, in: 1...plan.timeout),
+                                  firstPollDelay: QRLoginNumbers.bounded((reply["initialPollDelayMs"]?.double).map { $0 / 1000 },
+                                                                         fallback: 0, in: 0...plan.timeout)))
+    }
 }
 
 public enum LivePluginQRState: Sendable, Equatable {
@@ -85,15 +118,12 @@ public actor LivePluginQRSession {
         do {
             let reply = try await LivePluginRuntime.shared.call(plugin, name("create", "createLoginChallenge"),
                                                                 ["transactionId": .string(id), "platform": .string(plugin)], timeout: 40).object ?? [:]
-            guard let content = reply["qrContent"]?.string, !content.isEmpty, let challenge = reply["challengeId"]?.string else {
+            guard let parsed = LivePluginQRChallenge.parse(reply, plan: plan) else {
                 throw LivePluginError(code: "INVALID_RESPONSE", message: L10n.text("The platform sent no sign-in code."))
             }
-            self.challenge = challenge
-            let expires = reply["expiresAt"]?.double.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil }
+            self.challenge = parsed.challengeID
             Diagnostics.shared.record(.info, "plugins", "\(plugin) QR sign-in code made")
-            return LivePluginQRChallenge(content: content, hint: reply["hint"]?.string ?? plan.hint, expires: expires,
-                                         pollInterval: max(1, (reply["pollIntervalMs"]?.double).map { $0 / 1000 } ?? plan.pollInterval),
-                                         firstPollDelay: max(0, (reply["initialPollDelayMs"]?.double ?? 0) / 1000))
+            return parsed.code
         } catch {
             LivePluginLoginJars.shared.close(id); transaction = nil
             throw error
