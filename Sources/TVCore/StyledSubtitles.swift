@@ -134,6 +134,9 @@ public final class StyledSubtitleEvents: @unchecked Sendable {
 
     /// An event, unless the same ReadOrder came already (a segment made again after a seek repeats its events).
     func add(_ data: Data, start: Int64, end: Int64) {
+        // The renderer turns this difference into libass milliseconds. An unrepresentable
+        // duration is unusable; do not mark its ReadOrder seen so a valid repeat can still arrive.
+        guard !end.subtractingReportingOverflow(start).overflow else { return }
         let order = Self.readOrder(data)
         lock.withLock {
             guard bytes + data.count <= Self.budget else { return }
