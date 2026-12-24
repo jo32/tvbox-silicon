@@ -113,10 +113,16 @@ public actor EmbeddedJarHost {
               let envelope = try? JSONDecoder().decode([String: JSONValue].self, from: Data(response.utf8)),
               case .object(let media)? = envelope["result"],
               let address = media["url"]?.string, let direct = URL(string: address), direct.scheme == "https" || direct.scheme == "http",
-              case .number(let length)? = media["length"], length > 0 else { return nil }
+              let length = Self.mediaLength(media["length"]) else { return nil }
         var headers: [String: String] = [:]
         if case .object(let values)? = media["headers"] { for (name, value) in values { headers[name] = value.string } }
-        return CloudStreams.Source(url: direct, headers: headers, length: Int(length), name: url.lastPathComponent)
+        return CloudStreams.Source(url: direct, headers: headers, length: length, name: url.lastPathComponent)
+    }
+
+    /// The positive numeric length in a reply; malformed values must not trap when converted to Int.
+    static func mediaLength(_ value: JSONValue?) -> Int? {
+        guard case .number(let length)? = value, length > 0 else { return nil }
+        return Int(exactly: length.rounded(.towardZero))
     }
 
     /// One call with a caller-built input, for a plugin kind that is not a TVBox site (a
