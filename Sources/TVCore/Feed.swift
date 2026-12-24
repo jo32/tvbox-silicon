@@ -172,6 +172,12 @@ private final class Reader: NSObject, XMLParserDelegate {
     private var texts: [String] = []
     private var item: ItemBuilder?
 
+    /// Atom entries may carry the original feed's metadata in a direct <source> child. Those fields
+    /// describe the feed, not the entry, regardless of their order among the entry's own fields.
+    private var insideAtomSource: Bool {
+        stack.count >= 3 && stack[0] == "feed" && stack[1] == "entry" && stack[2] == "source"
+    }
+
     private struct ItemBuilder {
         var id: String?, title = "", link: String?, author: String?
         var published: Date?, updated: Date?
@@ -208,6 +214,7 @@ private final class Reader: NSObject, XMLParserDelegate {
         if stack.isEmpty { isFeed = element == "rss" || element == "feed" || element == "rdf:RDF" }
         stack.append(element)
         texts.append("")
+        guard !insideAtomSource else { return }
         switch element {
         case "item", "entry":
             item = ItemBuilder()
@@ -255,7 +262,9 @@ private final class Reader: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, didEndElement element: String, namespaceURI: String?,
                 qualifiedName: String?) {
         let text = texts.popLast() ?? ""
+        let inSource = insideAtomSource
         stack.removeLast()
+        guard !inSource else { return }
         // Nested markup (Atom XHTML content) hands its text up to the element that carries it.
         if !texts.isEmpty { texts[texts.count - 1] += text }
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)

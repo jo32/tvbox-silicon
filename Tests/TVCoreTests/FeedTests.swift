@@ -106,6 +106,62 @@ private let atom = """
     #expect(entry.enclosure?.length == 999)
 }
 
+@Test func atomEntryKeepsItsOwnFieldsWhenSourceMetadataComesFirst() throws {
+    let xml = """
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <title>Current feed</title>
+      <id>urn:current-feed</id>
+      <updated>2026-12-12T00:00:00Z</updated>
+      <entry>
+        <source>
+          <title>Original feed</title>
+          <id>urn:original-feed</id>
+          <link href="https://example.com/original-feed"/>
+          <author><name>Original editor</name></author>
+          <updated>2026-12-01T00:00:00Z</updated>
+        </source>
+        <title>Actual entry</title>
+        <id>urn:entry:1</id>
+        <link rel="alternate" href="https://example.com/actual-entry"/>
+        <author><name>Actual author</name></author>
+        <updated>2026-12-12T00:00:00Z</updated>
+        <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Body <b>text</b></div></content>
+      </entry>
+      <entry>
+        <title>Without an alternate</title>
+        <id>urn:entry:2</id>
+        <updated>2026-12-12T00:00:00Z</updated>
+        <author><name>Another author</name></author>
+        <source>
+          <title>Another feed</title>
+          <id>urn:another-feed</id>
+          <link rel="alternate" href="https://example.com/another-feed"/>
+        </source>
+        <summary>Entry summary</summary>
+        <content type="text">Entry body</content>
+      </entry>
+    </feed>
+    """
+    let feed = try FeedParser.parse(Data(xml.utf8))
+    #expect(feed.title == "Current feed")
+    #expect(feed.link == nil)
+    #expect(feed.items.count == 2)
+    let first = try #require(feed.items.first)
+    #expect(first.title == "Actual entry")
+    #expect(first.id == "urn:entry:1")
+    #expect(first.link == URL(string: "https://example.com/actual-entry"))
+    #expect(first.author == "Actual author")
+    #expect(first.updated == FeedParser.date("2026-12-12T00:00:00Z"))
+    #expect(first.paragraphs == ["Body text"])
+    let second = try #require(feed.items.last)
+    #expect(second.title == "Without an alternate")
+    #expect(second.id == "urn:entry:2")
+    #expect(second.link == nil)
+    #expect(second.author == "Another author")
+    #expect(second.summary == "Entry summary")
+    #expect(second.paragraphs == ["Entry body"])
+}
+
 @Test func feedParserDates() {
     #expect(FeedParser.date("Fri, 11 Dec 2026 09:30:00 +0800") == FeedParser.date("2026-12-11T01:30:00Z"))
     #expect(FeedParser.date("11 Dec 2026 09:30:00 PST") == FeedParser.date("2026-12-11T17:30:00Z"))
