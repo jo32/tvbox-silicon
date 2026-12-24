@@ -5,8 +5,8 @@ import Foundation
 // page in the paged layout, and a vertical drag scrolls the chapter in the scroll layout. A back gesture must never
 // steal either. The rule here is spatial: a drag belongs to the back gesture only when it begins inside a narrow
 // screen edge, and only when its movement is clearly along that edge's axis. A drag beginning in the content keeps
-// its old meaning, whatever distance it travels. Both gestures are off by default, so an existing installation's
-// swipes are untouched until the viewer opts in.
+// its old meaning, whatever distance it travels. The side edges are on by default (#9093), as elsewhere in the
+// app; a viewer who turned them off keeps that choice, and the bottom edge stays opt-in.
 
 /// The arbitration rules for the two reading-page back gestures. Pure values so the boundary cases can be tested
 /// without a device.
