@@ -1301,7 +1301,7 @@ struct MobilePlayerView: View {
     private func held(_ phase: PictureGestures.Hold) {
         switch phase {
         case .began:
-            guard boosts, !locked, SpeedBoost.isOn(holdSpeed) else { return }
+            guard boosts, SpeedBoost.isOn(holdSpeed) else { return }
             cancelPendingTap()
             keyboardBoost = false
             // A new hold replaces a kept speed: it ends with the finger unless slid down again.
@@ -1311,7 +1311,8 @@ struct MobilePlayerView: View {
             // The picture to itself, as in YouTube and Douyin.
             hideChrome()
         case .moved(let offset):
-            guard holding, var moved = boost else { return }
+            // While screen-locked, keep hold strictly press-and-release so finger drift cannot lock a faster speed.
+            guard holding, !locked, var moved = boost else { return }
             moved.moved(x: offset.width, y: offset.height)
             guard moved != boost else { return }
             if moved.rate != boost?.rate { session.setBoost(Float(moved.rate)) }
@@ -1358,7 +1359,7 @@ struct MobilePlayerView: View {
                     Text(session.boostAtLimit ? L10n.text("This video plays at up to %@", Self.speedLabel(rate)) : L10n.text("Slowed down to keep up with the connection"))
                         .font(.caption).shadow(color: .black.opacity(0.6), radius: 4)
                         .accessibilityHidden(true)
-                } else if holding && !boost.locked {
+                } else if holding && !boost.locked && !locked {
                     Text(L10n.text("Slide sideways to change the speed, or down to keep it"))
                         .font(.caption).shadow(color: .black.opacity(0.6), radius: 4)
                         .accessibilityHidden(true)
