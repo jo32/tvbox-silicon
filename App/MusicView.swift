@@ -138,7 +138,8 @@ struct MusicView: View {
                     #endif
                     if !search.query.isEmpty { filters(search) }
                 }
-                content(search)
+                // The shelves fade into the results and back, where a search takes their place (the Mac).
+                Group { content(search) }.animation(.easeInOut(duration: 0.2), value: showsHome)
             }
             .glassRowInsets()
             .pageContainer()
@@ -540,6 +541,8 @@ enum MusicLayout {
 /// The Music page with nothing searched: continue listening, shelves to browse, and what played recently.
 private struct MusicHome: View {
     @Environment(Store.self) private var store
+    /// The Continue Playing card on screen (`lingers`).
+    @State private var continuing: MusicResumePoint??
     let source: MusicHomeSource
     let openSettings: () -> Void
 
@@ -576,8 +579,9 @@ private struct MusicHome: View {
         .focusSection()
         .padding(.bottom, 20)
         #endif
-        if let point = resumable, let track = point.queue.current {
-            MusicContinueCard(point: point, track: track).padding(.bottom, 20)
+        // Its space closes as it goes, and its cover travels into the player's bar (`MusicCoverFlight`).
+        if let point = continuing ?? resumable, let track = point.queue.current {
+            MusicContinueCard(point: point, track: track).padding(.bottom, 20).transition(ContinuousMotion.panelTransition)
         }
         let playlists = store.playlists.playlists.count
         #if os(tvOS)
@@ -599,6 +603,11 @@ private struct MusicHome: View {
         #endif
         // The source the shelves come from, switched as Watch Now's is.
         MusicHomeSourceBar(source: source, model: browse)
+            .lingers(resumable, in: $continuing)
+            #if !os(tvOS)
+            .onAppear { MusicCoverFlight.shared.showsHome = true }
+            .onDisappear { MusicCoverFlight.shared.showsHome = false }
+            #endif
             #if os(tvOS)
             .padding(.bottom, 24)
             #else
@@ -662,6 +671,8 @@ private struct MusicHome: View {
                     .accessibilityIdentifier("music.recentlyPlayed.all")
                 }
             }
+            // A row taken out, or a song moving to the top as it starts, and the others make room.
+            .animation(ContinuousMotion.rows, value: library.history.prefix(20).map(\.id))
             .transition(.identity)
         } else if empty {
             EmptyPage(symbol: "music.note", title: L10n.text("Search for a Song"),
@@ -678,9 +689,14 @@ private struct MusicContinueCard: View {
     let track: MusicTrack
 
     var body: some View {
-        Button { store.music.resume() } label: {
+        Button {
+            #if !os(tvOS)
+            MusicCoverFlight.shared.depart(.card, to: .bar, artwork: track.artwork)
+            #endif
+            store.music.resume()
+        } label: {
             HStack(spacing: MusicLayout.gap) {
-                MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4)
+                MusicArtwork(url: track.artwork, size: MusicLayout.art * 1.4).musicCoverPlace(.card)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text("Continue Playing")).font(.caption.weight(.semibold)).foregroundStyle(Brand.accent)
                     Text(track.displayTitle).font(.headline).lineLimit(1)
@@ -719,6 +735,10 @@ struct MusicTrackRow: View {
     /// just its album, as every row would otherwise start with the page's own name.
     var pageArtist: String?
     let action: () -> Void
+    #if os(iOS)
+    /// A finger is on `songTapArea`: the whole row dims, as when it is pressed elsewhere.
+    @State private var textPressed = false
+    #endif
 
     var body: some View {
         let picking = picker?.active == true
@@ -791,10 +811,18 @@ struct MusicTrackRow: View {
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 #else
                 // The artist and the album open their pages; the rest of the row plays the song. Plain text while picking.
+                // On iOS a cover row's line sits 3 pt lower (#8114, #8661), so a tap meant for the song is less
+                // likely to land on the artist; `songTapArea` keeps the links to their own text. The cover is 48 pt and the two lines with
+                // the wider gap are 48, so the row is no taller. A numbered row's line names only the artist
+                // and its height is the text's, so it keeps its place.
                 MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: !picking)
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    .padding(.top, bylineTopPadding)
                 #endif
             }
+            #if os(iOS)
+            .background { if !picking { songTapArea } }
+            #endif
             Spacer(minLength: 8)
             ForEach(track.tags.sorted(), id: \.self) { tag in Pill(text: tag.name) }
             if current { MusicActivityMark() }
@@ -822,6 +850,32 @@ struct MusicTrackRow: View {
         }
         .padding(.vertical, number == nil ? 6 : 10)
         .contentShape(Rectangle())
+        #if os(iOS)
+        .opacity(textPressed ? 0.7 : 1)
+        #endif
+    }
+
+    #if os(iOS)
+    /// Plays the song from anywhere around the two lines that isn't a link's own text (#9522). iOS stretches a small
+    /// button's touch area some 17 pt past its edges and prefers it to the row around it, so the lower half of the
+    /// title, and the blank beside it, opened the artist or the album. A control the finger is really on wins over a
+    /// stretched one, so this lies behind the lines, over the row's own margins too.
+    private var songTapArea: some View {
+        Button(action: action) { Color.clear.contentShape(Rectangle()) }
+            .buttonStyle(PressReport(pressed: $textPressed))
+            .padding(.horizontal, -8)
+            .padding(.vertical, number == nil ? -8 : -10)
+            .accessibilityHidden(true)
+    }
+    #endif
+
+    /// The dead ground above the byline in a cover row on iOS (see the line itself); none elsewhere.
+    private var bylineTopPadding: CGFloat {
+        #if os(iOS)
+        number == nil ? 3 : 0
+        #else
+        0
+        #endif
     }
 
     /// The song is the page's artist's alone and names an album to show instead.
@@ -849,6 +903,16 @@ struct MusicTrackRow: View {
         }
     }
 }
+
+#if os(iOS)
+/// Draws nothing for a press itself, and tells the view around it.
+private struct PressReport: ButtonStyle {
+    @Binding var pressed: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { _, now in pressed = now }
+    }
+}
+#endif
 
 #if !os(tvOS)
 /// The heart at a song row's end (#3182, #5108): likes the song where it is listed, in charts, search results and every
@@ -972,7 +1036,8 @@ struct MusicTrackLink<Face: View>: View {
     @Environment(\.musicAlbumOnScreen) private var albumOnScreen
     let target: Target
     let track: MusicTrack?
-    /// In a song list: the page goes onto the list's own stack; else Now Playing closes over the section's.
+    /// In a song list: the page goes onto the list's own stack; in Now Playing, onto the player's own stack on
+    /// iOS (#7915), and over the section's on the Mac, whose player is an overlay with no stack.
     let inList: Bool
     @ViewBuilder let face: () -> Face
     @State private var hovering = false
@@ -983,7 +1048,13 @@ struct MusicTrackLink<Face: View>: View {
 
     var body: some View {
         let artists = track?.source == nil ? track?.separateArtists ?? [] : []
+        #if os(iOS)
+        // The stack this link sits in — a list's, or Now Playing's own (#7915), so Back returns to the player.
+        // Only a page with no stack at all falls back to closing the player over the section underneath.
+        let opener: RouteOpener? = inList ? openRoute : (openRoute ?? .underNowPlaying(store))
+        #else
         let opener = inList ? openRoute : .underNowPlaying(store)
+        #endif
         if let track, let opener, target == .album, MusicAlbumLookup.canLook(track),
            !inList || albumOnScreen.map(MusicMatching.normalize) != track.album.map(MusicMatching.normalize) {
             Button { opener(Route { AnyView(MusicTrackAlbumView(track: track)) }) } label: { label }
@@ -1044,7 +1115,11 @@ struct MusicBylineLinks: View {
             if !artist.isEmpty {
                 MusicTrackLink(.artist, track: linked ? track : nil, inList: inList) { Text(artist).lineLimit(1) }.layoutPriority(1)
             }
-            if !artist.isEmpty, !album.isEmpty { Text(separator).lineLimit(1).fixedSize() }
+            // In a list the separator carries 2 pt of dead ground on each side (#8114): the artist and album
+            // links stay where they read, with a wider miss between them. Now Playing's line is unchanged.
+            if !artist.isEmpty, !album.isEmpty {
+                Text(separator).lineLimit(1).fixedSize().padding(.horizontal, inList ? 2 : 0)
+            }
             if !album.isEmpty {
                 MusicTrackLink(.album, track: linked ? track : nil, inList: inList) { Text(album).lineLimit(1) }
             }
@@ -1065,8 +1140,10 @@ private extension View {
 #endif
 
 extension RouteOpener {
-    /// Go to Artist and Go to Album in Now Playing's menu (#3862). Now Playing is over every stack, with none of its
-    /// own: it closes, and the page is pushed onto the stack of the section underneath, as the assistant's pages are.
+    /// Go to Artist and Go to Album where the player has no stack of its own (#3862): the Mac's overlay, Apple TV,
+    /// and an iOS page with no stack to push onto. The player closes, and the page is pushed onto the stack of the
+    /// section underneath, as the assistant's pages are. On iOS Now Playing has its own stack (#7915) and the menu
+    /// and links push there instead.
     static func underNowPlaying(_ store: Store) -> RouteOpener {
         RouteOpener { [weak store] route in
             guard let store else { return }
@@ -2097,10 +2174,10 @@ struct MusicRecentlyPlayedView: View {
                 .tvFocusSection()
                 ForEach(library.history) { entry in
                     if let collection = entry.collection {
-                        MusicCollectionRow(collection: collection) { library.remove(entry) }
+                        MusicCollectionRow(collection: collection) { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }
                             .transition(.identity)
                     } else if let track = entry.track {
-                        MusicTrackRow(track: track, removeFromHistory: { library.remove(entry) }) { store.music.play(track) }
+                        MusicTrackRow(track: track, removeFromHistory: { withAnimation(ContinuousMotion.rows) { library.remove(entry) } }) { store.music.play(track) }
                             .transition(.identity)
                     }
                 }

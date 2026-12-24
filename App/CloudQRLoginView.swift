@@ -172,6 +172,7 @@ struct CloudQRLoginView: View {
                     case .quarkTV, .ucTV: break
                     }
                     try accounts.save()
+                    if drive == .quark { await CloudDriveAccounts.completeQuarkSignIn() }
                     dismiss()
                     signedIn()
                     return

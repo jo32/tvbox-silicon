@@ -400,3 +400,28 @@ private actor MangaPluginGate {
     _ = try await runtime.explore(key, page: 0, cursor: nil)
     #expect(await gate.requests.count == 2)
 }
+
+/// A spider whose covers ride its session proxy keeps only its categories and filters. When a
+/// later home refresh fails, those known categories still answer info — the source does not
+/// lose them with the refresh — while explore, which asked for the comics that were never
+/// kept, gets the failure itself instead of an empty grid.
+@Test func mangaPythonHomeRefreshFailureKeepsKnownCategoriesWhenCoversAreProxied() async throws {
+    let key = UUID().uuidString
+    let sources = MangaSources(root: FileManager.default.temporaryDirectory.appendingPathComponent(key))
+    sources.list = [MangaInstalledSource(key: key, name: key, version: "1", installed: Date(), revision: "a", kind: "py")]
+    let gate = MangaPluginGate(hold: 0)
+    let runtime = MangaRuntime(sources: sources) { params in
+        _ = await gate.request(params)
+        if await gate.requests.count > 1 { throw TVError.unsupported("site down") }
+        return ["class": [["type_id": "1", "type_name": "全部"]],
+                "list": [["vod_id": "comic", "vod_name": "First", "vod_pic": "http://127.0.0.1:42/py-proxy"]]]
+    }
+    let browse = try await runtime.browseInfo(key)
+    #expect(browse.firstPage?.comics.first?.title == "First")
+    #expect(browse.info.categoryParts.first?.categories == ["全部"])
+    await #expect(throws: TVError.self) { try await runtime.explore(key, page: 0, cursor: nil) }
+    #expect(await gate.requests.count == 2)
+    let info = try await runtime.info(key)
+    #expect(info.categoryParts.first?.categories == ["全部"])
+    #expect(await gate.requests.count == 2)  // answered from the kept home, not the failing spider
+}

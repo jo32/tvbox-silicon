@@ -116,6 +116,11 @@ public final class ErrorReports: @unchecked Sendable {
             }
         }
         #endif
+        #if os(tvOS)
+        if let bundle = Bundle.main.bundleIdentifier, let report = SettingsSize.report(defaults.persistentDomain(forName: bundle) ?? [:]) {
+            Diagnostics.shared.record(.error, "app", report)
+        }
+        #endif
         CrashReports.shared.start()
         await sendIfDue()
     }
