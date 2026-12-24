@@ -153,15 +153,23 @@ public enum DLNA {
 
     /// "1:02:03" for a seek target; UPnP's REL_TIME is H+:MM:SS.
     public static func clock(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds.isFinite ? seconds : 0))
-        return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+        let total = wholeSeconds(seconds) ?? 0
+        return "\(total / 3600):" + String(format: "%02d:%02d", total / 60 % 60, total % 60)
     }
 
     /// Seconds in a REL_TIME or TrackDuration ("0:01:02", "00:01:02.500"); nil for NOT_IMPLEMENTED and the like.
     public static func seconds(_ clock: String) -> Double? {
-        let parts = clock.trimmingCharacters(in: .whitespaces).split(separator: ":")
-        guard parts.count == 3, let hours = Double(parts[0]), let minutes = Double(parts[1]), let seconds = Double(parts[2]) else { return nil }
-        return hours * 3600 + minutes * 60 + seconds
+        let parts = clock.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 3, let hours = Double(parts[0]), let minutes = Double(parts[1]), let seconds = Double(parts[2]),
+              hours >= 0, minutes >= 0, seconds >= 0 else { return nil }
+        let total = hours * 3600 + minutes * 60 + seconds
+        // The renderer's times are used by the slider and converted to whole seconds for display.
+        return wholeSeconds(total) == nil ? nil : total
+    }
+
+    private static func wholeSeconds(_ seconds: Double) -> Int? {
+        guard seconds.isFinite, seconds >= 0 else { return nil }
+        return Int(exactly: seconds.rounded(.towardZero))
     }
 
     static func escape(_ text: String) -> String {
