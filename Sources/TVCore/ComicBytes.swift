@@ -120,14 +120,14 @@ actor CachedBytes: RandomAccessBytes {
 
     func read(at offset: Int64, count: Int) async throws -> Data {
         guard offset >= 0, offset < size, count > 0 else { return Data() }
-        let end = min(size, offset + Int64(count))
+        let end = offset + min(Int64(count), size - offset)
         // A read too large to keep (a huge page) goes straight to the drive.
         if (end - offset) / Self.blockSize >= Int64(capacity / 2) {
             requests += 1; fetched += end - offset
             return try await fetch(offset, Int(end - offset))
         }
         let first = offset / Self.blockSize, last = (end - 1) / Self.blockSize
-        let onward = offset >= lastEnd - Self.blockSize && offset <= lastEnd + Self.blockSize && lastEnd >= 0
+        let onward = lastEnd >= 0 && abs(offset - lastEnd) <= Self.blockSize
         lastEnd = end
         let tasks = load(first...last)
         if onward {
@@ -168,7 +168,8 @@ actor CachedBytes: RandomAccessBytes {
 
     private func fetchRun(_ first: Int64, _ last: Int64) async throws {
         defer { for index in first...last { loading[index] = nil } }
-        let offset = first * Self.blockSize, count = Int(min(size, (last + 1) * Self.blockSize) - offset)
+        let offset = first * Self.blockSize
+        let count = Int(min(size - offset, (last - first + 1) * Self.blockSize))
         requests += 1
         let data = try await fetch(offset, count)
         fetched += Int64(data.count)
