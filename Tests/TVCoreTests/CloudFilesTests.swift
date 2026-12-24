@@ -280,6 +280,48 @@ import Testing
         #expect(EmbyStub.calls.last == "GET /emby/Users/u1/Items?Fields=Path,MediaSources&IncludeItemTypes=Movie,Series,Video,MusicVideo&Limit=50&Recursive=true&SearchTerm=Pilot&StartIndex=50 tok-1")
     }
 
+    /// A WebDAV or SMB share has no index, so its search walks it (#9124): matches at any depth
+    /// within the bounds, a folder linking back to an ancestor listed once, a folder that fails to
+    /// list skipped, and the root failing thrown rather than answered empty.
+    @Test func aShareSearchWalksItsFoldersWithinBounds() async throws {
+        let tree: [String: [CloudFile]] = [
+            "/dav": [CloudFile(id: "/dav/庆余年", name: "庆余年", isFolder: true),
+                     CloudFile(id: "/dav/庆余年 海报.jpg", name: "庆余年 海报.jpg", isFolder: false),
+                     CloudFile(id: "/dav/loop", name: "loop", isFolder: true),
+                     CloudFile(id: "/dav/broken", name: "broken", isFolder: true)],
+            "/dav/庆余年": [CloudFile(id: "/dav/庆余年/庆余年 第1集.mkv", name: "庆余年 第1集.mkv", isFolder: false),
+                           CloudFile(id: "/dav/庆余年/庆余年 第2集.mkv", name: "庆余年 第2集.mkv", isFolder: false)],
+            // A link back to the root and to itself: neither is listed again.
+            "/dav/loop": [CloudFile(id: "/dav", name: "dav", isFolder: true),
+                          CloudFile(id: "/dav/loop", name: "loop", isFolder: true),
+                          CloudFile(id: "/dav/loop/庆余年 番外.mkv", name: "庆余年 番外.mkv", isFolder: false)],
+        ]
+        let listed = Listings()
+        let found = try await CloudFilesSource.walkSearch("庆余年", root: "/dav", page: 1,
+                                                          plays: { $0.name.hasSuffix(".mkv") }) { folder in
+            await listed.add(folder)
+            guard let files = tree[folder] else { throw TVError.invalidURL }
+            return files
+        }
+        #expect(found.files.map(\.name) == ["庆余年", "庆余年 第1集.mkv", "庆余年 第2集.mkv", "庆余年 番外.mkv"] && found.pages == 1)
+        #expect(await listed.all.sorted() == ["/dav", "/dav/broken", "/dav/loop", "/dav/庆余年"])
+        // Every word must be in the name, and a page past the matches is empty with the page count kept.
+        let second = try await CloudFilesSource.walkSearch("庆余年 第2集", root: "/dav", page: 2,
+                                                           plays: { $0.name.hasSuffix(".mkv") }) { tree[$0] ?? [] }
+        #expect(second.files.isEmpty && second.pages == 1)
+        await #expect(throws: TVError.self) {
+            try await CloudFilesSource.walkSearch("庆余年", root: "/gone", page: 1, plays: { _ in true }) { _ in
+                throw TVError.invalidURL
+            }
+        }
+        // Depth is bounded: a match below `searchDepth` is not reached.
+        let deep = try await CloudFilesSource.walkSearch("target", root: "0", page: 1, plays: { _ in true }) { folder in
+            let depth = Int(folder) ?? 0
+            return [CloudFile(id: "\(depth + 1)", name: depth == CloudFilesSource.searchDepth + 1 ? "target" : "f\(depth + 1)", isFolder: true)]
+        }
+        #expect(deep.files.isEmpty)
+    }
+
     @Test func aDriveSourceNamesFilesAndFoldersByTheirIDs() throws {
         let file = CloudFile(id: "/Local/剧集/S01E01 #1|a%b.mp4", name: "S01E01 #1|a%b.mp4", isFolder: false, size: 2048)
         let entry = CloudFilesSource.Entry(file)
@@ -317,7 +359,7 @@ import Testing
         #expect(AListServer(name: "A", address: "http://nas:5244", root: "/dav/Films").isOwnWebDAV)
         #expect(!AListServer(name: "A", address: "http://nas:5244", root: "/david").isOwnWebDAV)
         #expect(!AListServer(name: "A", address: "http://nas:5005", root: "/dav", kind: .webdav).isOwnWebDAV)
-        #expect(!CloudFilesDrive.alist(webdav).searches && CloudFilesDrive.uc.searches)
+        #expect(CloudFilesDrive.alist(webdav).searches && CloudFilesDrive.uc.searches)
     }
 
     /// A real AList or OpenList server, for example Scripts' local one: TVBOX_ALIST_URL plus
@@ -1086,4 +1128,10 @@ final class EmbyStub: URLProtocol, @unchecked Sendable {
         client.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+}
+
+/// The folders a walk listed, in the order it asked for them.
+private actor Listings {
+    private(set) var all: [String] = []
+    func add(_ folder: String) { all.append(folder) }
 }
