@@ -31,7 +31,9 @@ public enum CatalogDanmakuParser {
     /// time,mode,size,color,... instead; these two layouts must not be confused.
     public static func parse(_ data: Data) throws -> [CatalogDanmakuComment] {
         guard data.count <= maximumBytes else { throw TVError.unsupported(L10n.text("The danmaku file is too large.")) }
-        if data.first(where: { ![9, 10, 13, 32].contains($0) }) == 60 {
+        // An optional UTF-8 BOM belongs to XML's encoding, not to the format signature.
+        let prefix = data.dropFirst(data.starts(with: [0xef, 0xbb, 0xbf]) ? 3 : 0)
+        if prefix.first(where: { ![9, 10, 13, 32].contains($0) }) == 60 {
             let reader = DanmakuXMLReader()
             return try reader.read(data)
         }
