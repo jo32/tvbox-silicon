@@ -50,7 +50,9 @@ public enum SearchDeadline {
         /// Whole seconds, rounded up, so a limit under a second never reads as zero.
         public var seconds: Int {
             let parts = limit.components
-            return max(1, Int(parts.seconds) + (parts.attoseconds > 0 ? 1 : 0))
+            let seconds = Int(clamping: parts.seconds)
+            guard seconds < Int.max else { return Int.max }
+            return max(1, seconds + (parts.attoseconds > 0 ? 1 : 0))
         }
         public var errorDescription: String? { L10n.text("No answer within %lld seconds.", seconds) }
     }
