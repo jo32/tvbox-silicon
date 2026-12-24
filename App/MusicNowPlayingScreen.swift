@@ -370,10 +370,29 @@ struct MusicNowPlayingScreen: View {
             .allowsHitTesting(false)
     }
 
-    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the song's album, as
-    /// the title does.
+    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the lyrics, and a
+    /// swipe across it goes to the next song (left) or back (right), as in other music players. The album stays on
+    /// the title and in the song's menu, so the page's largest surface no longer leaves Now Playing by accident
+    /// (#8675).
     private func coverPlace(_ music: MusicPlaybackSession) -> some View {
-        MusicTrackLink(.album, track: music.track) { Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect) }
+        Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect)
+            .onTapGesture {
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = panel == .lyrics ? nil : .lyrics }
+            }
+            .gesture(DragGesture(minimumDistance: 24).onEnded { value in
+                let across = value.translation.width, down = value.translation.height
+                guard abs(across) > 60, abs(across) > abs(down) * 1.5 else { return }
+                if across < 0 {
+                    if music.canAdvance { music.next() }
+                } else {
+                    music.previous()
+                }
+            })
+            .accessibilityElement()
+            .accessibilityLabel(L10n.text("Lyrics"))
+            .accessibilityHint(L10n.text("Swipe left for the next song, right for the previous"))
+            .accessibilityAction(named: L10n.text("Next")) { if music.canAdvance { music.next() } }
+            .accessibilityAction(named: L10n.text("Previous")) { music.previous() }
             .matchedGeometryEffect(id: "cover", in: cover)
     }
 
