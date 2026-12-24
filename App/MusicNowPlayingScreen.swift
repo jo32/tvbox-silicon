@@ -370,10 +370,11 @@ struct MusicNowPlayingScreen: View {
             .allowsHitTesting(false)
     }
 
-    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the song's album, as
-    /// the title does.
+    /// Where the large cover is drawn (`artwork`, which lets touches through). It takes no tap: the cover is the
+    /// largest thing on the page and the easiest to hit by accident, and the title and the menu already open the
+    /// album (#8675).
     private func coverPlace(_ music: MusicPlaybackSession) -> some View {
-        MusicTrackLink(.album, track: music.track) { Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect) }
+        Color.clear.aspectRatio(1, contentMode: .fit)
             .matchedGeometryEffect(id: "cover", in: cover)
     }
 
