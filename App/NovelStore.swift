@@ -98,6 +98,10 @@ import TVCore
     var textColor: NovelTextColor { didSet { UserDefaults.standard.set(textColor.rawValue, forKey: "novel.textColor") } }
     /// The page colour set apart from the theme (#3231); `.theme` follows the theme.
     var pageColor: NovelPageColor { didSet { UserDefaults.standard.set(pageColor.rawValue, forKey: "novel.pageColor") } }
+    /// The text colour when Automatic turns to dark (#5110); `.theme` follows the dark theme.
+    var darkTextColor: NovelTextColor { didSet { UserDefaults.standard.set(darkTextColor.rawValue, forKey: "novel.darkTextColor") } }
+    /// The page colour when Automatic turns to dark (#5110); `.theme` follows the dark theme.
+    var darkPageColor: NovelPageColor { didSet { UserDefaults.standard.set(darkPageColor.rawValue, forKey: "novel.darkPageColor") } }
     /// Reading-page back gestures. The side edges return by default, as an edge swipe does elsewhere in the
     /// app (#9093); the bottom edge stays opt-in, next to the Home gesture. A drag that starts inside an edge
     /// returns; one that starts in the content still turns the page or scrolls. Edge width, travel and axis
@@ -189,6 +193,8 @@ import TVCore
         backgroundOpacity = reader.backgroundOpacity
         textColor = reader.textColor
         pageColor = reader.pageColor
+        darkTextColor = reader.darkTextColor
+        darkPageColor = reader.darkPageColor
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
         longPressReadAloud = reader.longPressReadAloud
@@ -220,6 +226,8 @@ import TVCore
         backgroundOpacity = reader.backgroundOpacity
         textColor = reader.textColor
         pageColor = reader.pageColor
+        darkTextColor = reader.darkTextColor
+        darkPageColor = reader.darkPageColor
         swipeBack = reader.swipeBack
         swipeUpBack = reader.swipeUpBack
         longPressReadAloud = reader.longPressReadAloud
@@ -980,6 +988,7 @@ private struct NovelReaderSettings {
                        "novel.theme", "novel.alwaysShowStatusBar", "novel.darkTheme", "novel.appearance", "novel.pageTurn",
                        "novel.paragraphSpacing", "novel.verticalMargin", "novel.curl", "novel.turnStyle", "novel.tapToTurn", "novel.tapTurnMode",
                        "novel.script", "novel.backgroundOpacity", "novel.textColor", "novel.pageColor",
+                       "novel.darkTextColor", "novel.darkPageColor",
                        "novel.swipeBack", "novel.swipeUpBack", "novel.longPressReadAloud"]
     var fontSize: Double
     var lineHeight: Double
@@ -1000,6 +1009,8 @@ private struct NovelReaderSettings {
     var backgroundOpacity: Double
     var textColor: NovelTextColor
     var pageColor: NovelPageColor
+    var darkTextColor: NovelTextColor
+    var darkPageColor: NovelPageColor
     var swipeBack: Bool
     var swipeUpBack: Bool
     var longPressReadAloud: Bool
@@ -1035,6 +1046,8 @@ private struct NovelReaderSettings {
         backgroundOpacity = NovelStore.backgroundOpacityRange.contains(opacity) ? opacity : 0.35
         textColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.textColor") ?? "") ?? .theme
         pageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.pageColor") ?? "") ?? .theme
+        darkTextColor = NovelTextColor(rawValue: defaults.string(forKey: "novel.darkTextColor") ?? "") ?? .theme
+        darkPageColor = NovelPageColor(rawValue: defaults.string(forKey: "novel.darkPageColor") ?? "") ?? .theme
         // The side edges return unless the viewer turned that off (#9093): an unset value is the default, a
         // saved false is a choice and stays. The bottom edge is off unless turned on.
         swipeBack = defaults.object(forKey: "novel.swipeBack") as? Bool ?? true
