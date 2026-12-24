@@ -3695,6 +3695,14 @@ struct SectionVisibilitySettingsView: View {
                     .settingsSwitch()
                     .accessibilityIdentifier("settings.sections." + section.rawValue)
                 }
+                // The website's tabs on now: hiding one is remembered for that tab, not for the next one.
+                ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
+                    Toggle(isOn: Binding(get: { Festivals.shared.isShown(activity) }, set: { Festivals.shared.show(activity, $0) })) {
+                        FormLabel(symbol: section.icon, tint: section.glyphTint, title: section.title)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.sections." + section.rawValue)
+                }
             }
         }
     }
