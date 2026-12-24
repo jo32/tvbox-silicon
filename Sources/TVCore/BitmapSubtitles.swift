@@ -79,11 +79,17 @@ public final class BitmapSubtitleTrack: @unchecked Sendable {
             // AVPlayer reads the subtitle renditions far ahead of the picture, so letting the earliest go threw away
             // the lines being watched, for good (#1383, #1381, #1566): the end farther from the playhead goes.
             while bytes > budget, cues.count > 1 {
-                let behind = playhead.map { $0 - cues[0].start } ?? .max
-                let ahead = playhead.map { cues[cues.count - 1].start - $0 } ?? .min
+                let behind = playhead.map { Self.distance($0, from: cues[0].start) } ?? .max
+                let ahead = playhead.map { Self.distance(cues[cues.count - 1].start, from: $0) } ?? .min
                 bytes -= (behind >= ahead ? cues.removeFirst() : cues.removeLast()).bytes
             }
         }
+    }
+
+    /// A signed time difference used only for ordering eviction candidates, never as a cue timestamp.
+    private static func distance(_ time: Int64, from start: Int64) -> Int64 {
+        let (difference, overflow) = time.subtractingReportingOverflow(start)
+        return overflow ? (time >= start ? .max : .min) : difference
     }
 
     /// The cues on screen at `time`, by start: a cue lasts to its end, else to the next cue, else `longest`.
@@ -95,7 +101,8 @@ public final class BitmapSubtitleTrack: @unchecked Sendable {
             for index in cues[..<after].indices.reversed() {
                 let cue = cues[index]
                 let next = index + 1 < cues.count ? cues[index + 1].start : nil
-                let end = cue.end ?? min(next ?? .max, cue.start + Self.longest)
+                let capped = min(cue.start, Int64.max - Self.longest) + Self.longest
+                let end = cue.end ?? min(next ?? .max, capped)
                 if time < end, !cue.pictures.isEmpty { showing.insert(cue, at: 0) }
                 // A cue with no end of its own is over once another starts: nothing before it still shows.
                 if cue.end == nil { break }
@@ -106,6 +113,15 @@ public final class BitmapSubtitleTrack: @unchecked Sendable {
 
     /// A decoded packet, on the item's clock (`offset` is where that starts on the file's: the picture's first frame).
     func add(_ subtitle: TVMBitmapSubtitle, offset: Int64) {
+        // An unrepresentable timestamp relative to the item's clock is not a usable cue.
+        let (start, startOverflow) = subtitle.start.subtractingReportingOverflow(offset)
+        guard !startOverflow else { return }
+        let end: Int64?
+        if subtitle.end >= 0 {
+            let (value, overflow) = subtitle.end.subtractingReportingOverflow(offset)
+            guard !overflow else { return }
+            end = value
+        } else { end = nil }
         var subtitle = subtitle
         let canvas = subtitle.canvasWidth > 0 && subtitle.canvasHeight > 0
             ? CGSize(width: Int(subtitle.canvasWidth), height: Int(subtitle.canvasHeight)) : videoSize
@@ -116,7 +132,7 @@ public final class BitmapSubtitleTrack: @unchecked Sendable {
                                pixels: Data(bytes: pixels, count: Int(rect.width) * Int(rect.height) * 4))
             }
         }
-        add(Cue(start: subtitle.start - offset, end: subtitle.end >= 0 ? subtitle.end - offset : nil, canvas: canvas, pictures: pictures))
+        add(Cue(start: start, end: end, canvas: canvas, pictures: pictures))
     }
 
     static func image(_ pixels: UnsafePointer<UInt8>, width: Int, height: Int) -> CGImage? {
