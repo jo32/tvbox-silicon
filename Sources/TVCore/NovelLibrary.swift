@@ -794,11 +794,17 @@ public actor NovelBooks {
         return saved
     }
 
-    /// How many of `chapters` are saved for reading offline, read from one listing of the book's folder.
-    public func savedCount(_ book: NovelBook, chapters: [NovelChapter]) -> Int {
+    /// Which of `chapters` (by position in it) are saved for reading offline, read from one listing
+    /// of the book's folder.
+    public func savedIndexes(_ book: NovelBook, chapters: [NovelChapter]) -> Set<Int> {
         let names = Set((try? FileManager.default.contentsOfDirectory(atPath: Self.folder(book).path)) ?? [])
-        guard !names.isEmpty else { return 0 }
-        return chapters.filter { !$0.isVolume && names.contains(Self.contentFile(book, $0).lastPathComponent) }.count
+        guard !names.isEmpty else { return [] }
+        return Set(chapters.enumerated().filter { !$0.element.isVolume && names.contains(Self.contentFile(book, $0.element).lastPathComponent) }.map(\.offset))
+    }
+
+    /// How many of `chapters` are saved for reading offline.
+    public func savedCount(_ book: NovelBook, chapters: [NovelChapter]) -> Int {
+        savedIndexes(book, chapters: chapters).count
     }
 
     /// Reads the next few chapters ahead, quietly, so turning to them is instant.
