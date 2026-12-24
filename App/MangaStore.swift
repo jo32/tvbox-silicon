@@ -63,6 +63,10 @@ import TVCore
     var trimsMargins = UserDefaults.standard.object(forKey: "manga.trimMargins") as? Bool ?? true {
         didSet { UserDefaults.standard.set(trimsMargins, forKey: "manga.trimMargins") }
     }
+    /// Whether the comic reader shows the Translate Page button in its top bar (#8622).
+    var showsTranslateButton = UserDefaults.standard.object(forKey: "manga.showsTranslateButton") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsTranslateButton, forKey: "manga.showsTranslateButton") }
+    }
 
     /// Screen brightness for comic pages, 0.5 (dimmer) to 2.0 (brighter), 1.0 unchanged. Applied as a colour
     /// multiplier on the page layer only, so the reader's controls stay at their normal brightness.
