@@ -3,7 +3,7 @@ import Foundation
 /// The live catalog of an installed AngelLive plugin (`LivePlugins`): its categories, rooms, search and streams,
 /// in the shapes `LiveCatalog` gives the app. Rooms are `{roomId, userId, roomTitle, userName, roomCover,
 /// userHeadImg, liveWatchedCount, liveState}`; streams are lines `[{cdn, qualitys: [{title, qn, url,
-/// liveCodeType, userAgent, headers, playbackHints}]}]`. FLV streams play through `FLVLive`.
+/// liveCodeType, userAgent, headers, playbackHints, audioUrl}]}]`. FLV streams play through `FLVLive`.
 public enum LivePluginCatalog {
     /// The area that lists the plugin's home feed (`getHomeFeed`).
     static let homeArea = "\u{1}home"
@@ -216,6 +216,10 @@ public enum LivePluginCatalog {
                 chosen.flv = false
                 address = url
             }
+        } else if let audio = chosen.audioURL, let paired = Self.pairedAddress(video: url, audio: audio, headers: chosen.headers) {
+            // The plugin named the audio rendition itself (#7466): pair the two playlists.
+            Diagnostics.shared.record(.info, "plugins", "\(plugin) option=\(chosen.label) plays with its named audio host=\(url.host() ?? "-")")
+            address = paired
         } else if let paired = await LiveVariantSound.address(for: url, headers: chosen.headers, masters: masters(for: chosen, in: options)) {
             // One variant of another quality's master, whose sound is in the master's audio rendition.
             Diagnostics.shared.record(.info, "plugins", "\(plugin) option=\(chosen.label) plays with its master's audio host=\(url.host() ?? "-")")
@@ -232,6 +236,23 @@ public enum LivePluginCatalog {
         let name = channel.name.isEmpty ? platform.name : channel.name
         return (Channel(name: name, group: channel.group.isEmpty ? platform.name : channel.group, url: address, logo: channel.logo,
                         headers: chosen.flv || chosen.key != nil ? [:] : chosen.headers), qualities, chosen.id)
+    }
+
+    /// A master playlist pairing one video variant with its named audio rendition (#7466),
+    /// served through the same generated-playlist store DASH uses. Nil when either address
+    /// is not an HTTP playlist the player can open beside the other.
+    static func pairedAddress(video: URL, audio: URL, headers: [String: String]) -> URL? {
+        guard video != audio, [video, audio].allSatisfy({ $0.scheme?.hasPrefix("http") == true }) else { return nil }
+        let master = """
+        #EXTM3U
+        #EXT-X-VERSION:6
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Audio",DEFAULT=YES,AUTOSELECT=YES,URI="\(audio.absoluteString)"
+        #EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="audio"
+        \(video.absoluteString)
+        """
+        let token = PlaylistStore.token()
+        PlaylistStore.shared.add(["master.m3u8": master], token: token, headers: headers)
+        return URL(string: "\(DashStreams.scheme)://\(token)/master.m3u8")
     }
 
     /// The other HLS qualities that may be the master of `chosen`'s variant: its own line's first.
@@ -263,6 +284,9 @@ public enum LivePluginCatalog {
         let id: Int
         let label: String
         var url: URL?
+        /// A separate audio rendition's playlist, for a demuxed HLS master the plugin split
+        /// into one video variant per quality plus this audio variant (#7466).
+        var audioURL: URL? = nil
         var headers: [String: String]
         var flv: Bool
         /// Its address comes from `refreshPlayback` (or `getPlayback` again) once picked.
@@ -314,7 +338,7 @@ public enum LivePluginCatalog {
         let match = again.first { text($0.quality["qn"]) == text(option.quality["qn"]) && text($0.line["cdn"]) == text(option.line["cdn"]) && $0.url != nil }
             ?? again.first { $0.id == option.id && $0.url != nil }
         guard let match else { throw TVError.unsupported(L10n.text("This live room has no stream this device can play.")) }
-        option.url = match.url; option.headers = match.headers; option.flv = match.flv; option.encrypted = match.encrypted; option.key = match.key
+        option.url = match.url; option.audioURL = match.audioURL; option.headers = match.headers; option.flv = match.flv; option.encrypted = match.encrypted; option.key = match.key
         return option
     }
 
@@ -345,6 +369,9 @@ extension LivePluginCatalog.Option {
     mutating func apply(_ quality: [String: JSONValue], url: URL?) {
         typealias C = LivePluginCatalog
         self.url = url.flatMap { $0.scheme?.hasPrefix("http") == true ? $0 : nil }
+        // `audioUrl` (AngelLive's spelling) or `audioURL`: the demuxed audio rendition (#7466).
+        let audio = C.text(quality["audioUrl"]).isEmpty ? C.text(quality["audioURL"]) : C.text(quality["audioUrl"])
+        self.audioURL = URL(string: audio).flatMap { $0.scheme?.hasPrefix("http") == true ? $0 : nil }
         var headers = (quality["headers"]?.object ?? [:]).compactMapValues(\.string)
         let agent = C.text(quality["userAgent"])
         if !agent.isEmpty, !headers.keys.contains(where: { $0.lowercased() == "user-agent" }) { headers["User-Agent"] = agent }
