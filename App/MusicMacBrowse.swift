@@ -148,6 +148,9 @@ struct MusicCollectionTile: View {
 /// opens all of it as a grid. The shelves come from `MusicBrowseModel`, whatever catalog filled them.
 struct MusicBrowseShelves: View {
     let sections: [MusicBrowseSection]
+    #if !os(tvOS)
+    @State private var shuffled: [String: [MusicCollection]] = [:]
+    #endif
 
     var body: some View {
         #if os(tvOS)
@@ -165,12 +168,34 @@ struct MusicBrowseShelves: View {
         #else
         VStack(alignment: .leading, spacing: MusicBrowseMetrics.sectionSpacing) {
             ForEach(sections) { section in
+                let items = shuffled[section.id] ?? section.collections
                 VStack(alignment: .leading, spacing: MusicBrowseMetrics.headerSpacing) {
-                    MusicSectionLink(title: section.title) { MusicCollectionsPage(title: section.title, collections: section.collections) }
-                    ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) { tiles(section.collections) }
+                    HStack(spacing: 8) {
+                        MusicSectionLink(title: section.title) { MusicCollectionsPage(title: section.title, collections: items) }
+                        if section.id == MusicBrowse.playlists && items.count > 1 {
+                            Button {
+                                withAnimation(.snappy(duration: 0.25)) {
+                                    shuffled[section.id] = items.shuffled()
+                                }
+                            } label: {
+                                Image(systemName: "shuffle")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 28, height: 28)
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.text("Shuffle"))
+                            #if os(macOS)
+                            .help(L10n.text("Shuffle"))
+                            #endif
+                        }
+                    }
+                    ScrollStrip(overlayArrows: true, arrowCenter: MusicBrowseMetrics.cover / 2) { tiles(items) }
                 }
             }
         }
+        .onChange(of: sections) { shuffled.removeAll() }
         #endif
     }
 
