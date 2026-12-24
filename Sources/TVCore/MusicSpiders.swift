@@ -125,10 +125,24 @@ enum MusicSpiderItems {
     ]
 
     static func artists(_ text: String) -> [String] {
-        let line = text.components(separatedBy: " · ").first ?? text
+        // Remarks also combine the two ("周杰伦·3:45", "3:45 · 周杰伦 · 网易云"): the artist is the
+        // first "·" segment that is neither a length nor a quality, and what follows it — a
+        // length, a platform — is not part of the name. Read whole, "周杰伦·3:45" was one bogus
+        // artist no catalog could match, and its length was lost with it.
+        let segments = text.components(separatedBy: "·")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard let line = segments.first(where: { duration($0) == nil && !notArtists.contains($0.lowercased()) })
+        else { return [] }
         return line.components(separatedBy: artistSeparators)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && duration($0) == nil && !notArtists.contains($0.lowercased()) }
+    }
+
+    /// The length remarks carry, alone ("3:45") or beside the artist ("周杰伦·3:45"); nil when
+    /// no segment of the remarks is a length.
+    static func length(inRemarks text: String) -> Double? {
+        text.components(separatedBy: "·").lazy.compactMap { duration($0) }.first
     }
 
     /// A length as remarks write it ("3:45", "1:02:03"), in seconds; nil for anything else.
@@ -169,7 +183,7 @@ enum MusicSpiderItems {
         let credited = actors.isEmpty ? artists(video.remarks) : actors
         let (title, singers) = split(video.name.trimmingCharacters(in: .whitespacesAndNewlines), credited: credited)
         return MusicTrack(platform: .spider, songID: MusicSpiderReference.encode(["vod", spider.id, video.id]),
-                          title: title, artists: singers, duration: duration(video.remarks), artwork: video.poster)
+                          title: title, artists: singers, duration: length(inRemarks: video.remarks), artwork: video.poster)
     }
 
     static func track(_ episode: Episode, of video: Video, spider: MusicSpider) -> MusicTrack {
