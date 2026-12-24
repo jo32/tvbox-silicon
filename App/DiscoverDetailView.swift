@@ -33,6 +33,8 @@ struct DiscoverDetailView: View {
     @State private var onScreen = false
     @State private var overviewShown = false
     @State private var seasonsShown = false
+    /// Change Source, presented from the page itself (below), not from the episode section.
+    @State private var changingSources = false
     @State private var trailerShown = false
     @State private var searchShown = false
     /// Recommend this title with a note (signed in; not on Apple TV).
@@ -274,6 +276,21 @@ struct DiscoverDetailView: View {
                 .preferredColorScheme(appColorScheme)
         }
         #endif
+        // Change Source is hosted here for the same reason as the season list: inside
+        // DiscoverSourceEpisodes, a match arriving, the details' other names restarting the match,
+        // or the episode section swapping its branch took the list away about a second after it
+        // opened (#9038). The picker still reads the live `sources`, so answers keep arriving in it.
+        #if os(tvOS)
+        .fullScreenCover(isPresented: $changingSources) { sourcePicker.task { sources?.start(store) } }
+        #else
+        .sheet(isPresented: $changingSources) {
+            // Passed on by hand: an iPad app on a Mac lost the store in sheets (#1163).
+            // The page draws in its art's look (white text, dark scheme) and the sheet inherits both, while its
+            // background follows the app: on iOS 17 and 18 the sources were white on white (#1355, #1356).
+            // `Color.primary`, not `.primary`: that is the inherited style's first level, the page's white.
+            sourcePicker.modifier(AppColorScheme(scheme: appColorScheme))
+        }
+        #endif
         #if os(tvOS)
         // Full-screen pages, as the TV presents things: the iPhone's sheets froze the TV app when they opened.
         .fullScreenCover(item: $episode) { selection in tvEpisodeScreen(selection.value) }
@@ -333,7 +350,7 @@ struct DiscoverDetailView: View {
             let leads = DiscoverLayout.heroLeads(geometry.size)
             ZStack(alignment: .top) {
                 DiscoverDetailBackground(model: model, width: width, height: coverHeight, leads: leads,
-                                         active: onScreen && scenePhase == .active && !trailerShown && !searchShown && still == nil && !overviewShown && !seasonsShown)
+                                         active: onScreen && scenePhase == .active && !trailerShown && !searchShown && still == nil && !overviewShown && !seasonsShown && !changingSources)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 30) {
                         if leads {
@@ -716,6 +733,30 @@ struct DiscoverDetailView: View {
         sources?.stop()
     }
 
+    /// The match whose episodes show, as `DiscoverSourceEpisodes` works it out: the chosen one, or
+    /// the chosen season's once the search has finished.
+    private var currentSourceMatch: SourceTitleMatch.Candidate? {
+        guard let sources else { return nil }
+        guard let seasonNumber else { return sources.chosen }
+        if let chosen = sources.chosen, Self.season(of: chosen) == seasonNumber { return chosen }
+        return sources.finished ? sources.matches.first { Self.season(of: $0) == seasonNumber } : nil
+    }
+
+    /// The season the match found it to be: also one a source numbers with a bare number (种地吧 3, #7865).
+    private static func season(of match: SourceTitleMatch.Candidate) -> Int {
+        match.laterSeason ?? SeasonTitles.parse(match.video.name).season ?? 1
+    }
+
+    @ViewBuilder private var sourcePicker: some View {
+        if let sources {
+            DiscoverSourcePicker(sources: sources, selected: currentSourceMatch, searchName: searchName) { match in
+                sources.choose(match)
+                seasonNumber = Self.season(of: match)
+            }
+            .environment(store)
+        }
+    }
+
     /// The air calendar leads the episodes, unless it stands beside the story (`wideIdentity`).
     @ViewBuilder private func discoverEpisodes(showsCalendar: Bool = true) -> some View {
         #if !os(tvOS)
@@ -724,7 +765,7 @@ struct DiscoverDetailView: View {
         }
         #endif
         if let sources {
-            DiscoverSourceEpisodes(sources: sources, item: followItem, searchName: searchName, appColorScheme: appColorScheme, selectedSeason: $seasonNumber,
+            DiscoverSourceEpisodes(sources: sources, item: followItem, searchName: searchName, appColorScheme: appColorScheme, selectedSeason: $seasonNumber, changing: $changingSources,
                                    seasonControl: { number in seasons.isEmpty ? nil : AnyView(catalogSeasonMenu(number)) }) { number in
                 if number == nil || number == catalogSeason {
                     catalogEpisodes(showsSeasonControl: number == nil)
@@ -1526,9 +1567,10 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
     let searchName: String
     let appColorScheme: ColorScheme
     @Binding var selectedSeason: Int?
+    /// Change Source is presented by the detail page, not here (#9038); this only asks for it.
+    @Binding var changing: Bool
     let seasonControl: (Int) -> AnyView?
     @ViewBuilder let catalogEpisodes: (Int?) -> CatalogEpisodes
-    @State private var changing = false
     /// The keyword and source this title is searched by (#8141).
     @State private var editingSearch = false
     @State private var editingRange = false
@@ -1604,18 +1646,10 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         #if os(tvOS)
-        .fullScreenCover(isPresented: $changing) { picker.task { sources.start(store) } }
         .fullScreenCover(isPresented: $editingSearch) { titleSearch }
         .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         #else
         .sheet(isPresented: $editingSearch) { titleSearch.modifier(AppColorScheme(scheme: appColorScheme)) }
-        .sheet(isPresented: $changing) {
-            // Passed on by hand: an iPad app on a Mac lost the store in sheets (#1163).
-            // The page draws in its art's look (white text, dark scheme) and the sheet inherits both, while its
-            // background follows the app: on iOS 17 and 18 the sources were white on white (#1355, #1356).
-            // `Color.primary`, not `.primary`: that is the inherited style's first level, the page's white.
-            picker.modifier(AppColorScheme(scheme: appColorScheme))
-        }
         .modifier(SearchRangeSheet(isPresented: $editingRange, sources: sources))
         #endif
     }
@@ -1644,14 +1678,6 @@ private struct DiscoverSourceEpisodes<CatalogEpisodes: View>: View {
 
     private var titleSearch: some View {
         DiscoverTitleSearchSheet(sources: sources, defaultName: searchName).environment(store)
-    }
-
-    private var picker: some View {
-        DiscoverSourcePicker(sources: sources, selected: currentMatch, searchName: searchName) { match in
-            sources.choose(match)
-            selectedSeason = Self.season(of: match)
-        }
-        .environment(store)
     }
 
     private var horizontalInset: CGFloat {
