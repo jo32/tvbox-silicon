@@ -154,7 +154,7 @@ import TVCore
     /// on Apple TV, which has no chapter cache.
     private func precacheNextChapter(after chapter: Int) {
         #if !os(tvOS)
-        guard MangaStore.shared.precacheNextChapter, Incognito.remembers,
+        guard MangaStore.shared.precacheNextChapter, Incognito.remembers(.manga),
               chapters.indices.contains(chapter + 1), ComicDownloadSupport.allows(comic) else { return }
         let next = chapters[chapter + 1]
         guard ComicDownloadLibrary.shared.item(comic, chapter: next.id) == nil else { return }
@@ -313,7 +313,7 @@ import TVCore
     /// reader's last page.
     func markChapterRead(_ chapter: Int) {
         // Reading in incognito marks nothing (#3021); a chapter marked by hand on the comic's page still is.
-        guard Incognito.remembers, let id = chapterID(chapter) else { return }
+        guard Incognito.remembers(.manga), let id = chapterID(chapter) else { return }
         MangaStore.shared.markChapterRead(id: id, of: comic)
     }
 
@@ -1638,7 +1638,7 @@ private struct MangaReaderChrome: View {
             .layoutPriority(-1)
             Spacer(minLength: 0)
             #if !os(tvOS)
-            if Incognito.shared.isOn {
+            if Incognito.shared.covers(.manga) {
                 IncognitoMenu(iconOnly: true)
                     .frame(width: 36, height: 36)
                     .glassSurface(MangaReaderChrome.glass, in: Circle())

@@ -221,7 +221,7 @@ import TVCore
     func progress(_ comic: MangaComic) -> MangaLibrary.Progress? { history.first { $0.id == comic.identity } }
     func record(_ progress: MangaLibrary.Progress) {
         // Incognito (#3021): where reading stopped isn't kept, and the comic doesn't join Continue Reading.
-        guard Incognito.remembers else { return }
+        guard Incognito.remembers(.manga) else { return }
         // A Komga server keeps the page too, so its other readers resume there.
         MangaRuntime.shared.reportProgress(progress.comic.sourceKey, chapter: progress.chapterID,
                                            page: progress.page, pageCount: progress.pageCount)

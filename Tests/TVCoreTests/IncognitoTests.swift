@@ -154,3 +154,26 @@ private func context(_ episode: String = "1") -> PlaybackHistoryContext {
     #expect(AudioChoice.preference(for: "saved", source: "site", in: defaults)?.language == "en")
     #expect(AudioChoice.preference(for: "private", in: defaults)?.language == "en")
 }
+
+@Test func incognitoCanCoverOneKindAtATime() throws {
+    let defaults = try #require(UserDefaults(suiteName: "incognito-\(UUID().uuidString)"))
+    let incognito = Incognito(defaults: defaults)
+    incognito.set(.manga, covered: true)
+    #expect(incognito.isOn && incognito.covers(.manga))
+    #expect(!incognito.remembers(.manga) && incognito.remembers(.novels) && incognito.remembers)
+    // The choice is saved, and the plain switch older builds read stays on.
+    #expect(Incognito(defaults: defaults).scopes == [.manga])
+    #expect(defaults.bool(forKey: Incognito.defaultsKey))
+    incognito.set(.manga, covered: false)
+    #expect(!incognito.isOn && incognito.remembers(.manga))
+    // The plain switch still covers everything.
+    incognito.isOn = true
+    #expect(incognito.scopes == Set(Incognito.Scope.allCases) && !incognito.remembers)
+}
+
+@Test func incognitoReadsAnOlderBuildsPlainSwitchAsEverything() throws {
+    let defaults = try #require(UserDefaults(suiteName: "incognito-\(UUID().uuidString)"))
+    defaults.set(true, forKey: Incognito.defaultsKey)
+    let incognito = Incognito(defaults: defaults)
+    #expect(incognito.scopes == Set(Incognito.Scope.allCases))
+}
