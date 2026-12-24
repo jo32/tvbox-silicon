@@ -540,7 +540,7 @@ struct HistoryCard: View {
                 #endif
                 .posterClip(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(selection == false ? 0.6 : 1)
-            Text(cloudWork?.name ?? entry.context.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+            Text(cloudWork?.name ?? entry.context.displayVideoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                 .cardCaption()
             if details {
                 Text("\(episodeLabel) · \(SourceLabel(entry.context.sourceName).text)")

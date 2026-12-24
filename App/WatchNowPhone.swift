@@ -388,11 +388,11 @@ private struct WatchNowPhoneHero: View {
             Spacer(minLength: 0)
             Group {
                 if leads {
-                    HeroLeadingLogo(name: entry.context.videoName, logo: details?.logo).id(details?.logo)
+                    HeroLeadingLogo(name: entry.context.displayVideoName, logo: details?.logo).id(details?.logo)
                 } else if let logo = details?.logo {
-                    TMDBArtwork(url: logo, maxPixels: 1000, fill: false).accessibilityLabel(entry.context.videoName)
+                    TMDBArtwork(url: logo, maxPixels: 1000, fill: false).accessibilityLabel(entry.context.displayVideoName)
                 } else {
-                    Text(entry.context.videoName).font(.system(size: 34, weight: .bold))
+                    Text(entry.context.displayVideoName).font(.system(size: 34, weight: .bold))
                         .multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6)
                 }
             }
