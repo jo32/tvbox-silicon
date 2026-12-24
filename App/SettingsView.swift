@@ -141,6 +141,21 @@ struct SettingsLinkRow<Destination: View>: View {
     }
 }
 
+#if !os(tvOS)
+private struct HeroTintSettingRow: View {
+    @StoredSetting(HeroTintPreference.key) private var usesPosterTint = HeroTintPreference.standard
+    var body: some View {
+        Toggle(isOn: $usesPosterTint) {
+            FormLabel(symbol: "swatchpalette.fill", tint: .purple, title: L10n.text("Cover-Tinted Backgrounds"),
+                      subtitle: L10n.text("Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme."))
+        }
+        .settingsSwitch()
+        .accessibilityIdentifier("settings.heroTint")
+        .settingsAnchor(.heroTint)
+    }
+}
+#endif
+
 /// A row that does something in place, such as clearing the cache: the whole row is the button, led by its icon like
 /// every other row.
 struct SettingsActionRow: View {
@@ -1384,6 +1399,9 @@ struct FormSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
+                #if os(macOS)
+                HeroTintSettingRow()
+                #endif
                 IconStylePicker()
                 // Which sites' scores a title shows (#5393): all of them until some are turned off.
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
@@ -2123,6 +2141,7 @@ private enum SettingsSearchTarget: Hashable, Sendable {
     case appIcon
     case colorTheme
     case appearance
+    case heroTint
     case iconStyle
     case mediaBadges
     /// Expand Category Filters, on the Appearance page (#2113).
@@ -2224,7 +2243,7 @@ private extension SettingsSearchTarget {
     var subpage: SettingsSubpage? {
         if case .playbackRow = self { return .playback }
         switch self {
-        case .appIcon, .colorTheme, .appearance, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
+        case .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .ratingSources, .language, .contentScript, .detailScript, .mediaBadges, .categoryFilterRows, .coverShape, .launchPage, .editTabBar, .hiddenSections, .tabBarLabels, .collapseTabBar: return .appearanceTabs
         case .followAlerts: return .watchNow
         case .subtitleTranslation: return .assistant
         case .watchNowHeroTitle: return .appearanceTabs
@@ -2251,7 +2270,7 @@ enum SettingsRowAnchor {
     static func named(_ name: String) -> String? {
         let targets: [SettingsSearchTarget] = [
             .account, .feedback, .telegram, .sources, .profiles, .backup,
-            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
+            .iCloudSync, .trakt, .watchNow, .followAlerts, .appIcon, .colorTheme, .appearance, .heroTint, .iconStyle, .mediaBadges, .categoryFilterRows, .coverShape, .ratingSources, .playback, .playURL, .editTabBar, .hiddenSections, .launchPage, .backStaysInApp,
             .tabBarLabels, .collapseTabBar, .language, .contentScript, .detailScript, .showDanmaku, .danmakuSettings, .bilibiliCast, .playOn,
             .showVideoInfo, .startSpeed, .videoQuality, .playerWindowSize, .skipIntroOutro, .subtitleStyle, .subtitleSources, .subtitleLanguages, .subtitlePriority, .translationEngine, .sharperPicture,
             .smoothMotion, .sdrToHDR, .localCache, .jarRuntime, .diagnostics, .privacy, .errorReports, .tmdbLookup, .metadataProxy,
@@ -2581,6 +2600,10 @@ private extension FormSettingsView {
             keywords: ["color", "theme", "appearance", "dark", "主题", "配色", "外观"])
         add(.appearance, title: L10n.text("Appearance"), section: secGeneral,
             keywords: ["appearance", "light", "dark", "mode", "外观", "深色", "浅色", "夜间"])
+        #if !os(tvOS)
+        add(.heroTint, title: L10n.text("Cover-Tinted Backgrounds"), section: secGeneral,
+            keywords: ["cover", "poster", "background", "tint", "discover", "watch now", "appearance", "沉浸色", "封面", "背景", "发现", "现在观看"])
+        #endif
         add(.iconStyle, title: L10n.text("Icon Style"), section: secGeneral, subtitle: IconStyle.current.title,
             keywords: ["icon", "icons", "kubai", "symbols", "sf symbols", "图标", "图标样式", "圖示", "アイコン", "아이콘"])
         add(.mediaBadges, title: L10n.text("Media Badges"), section: secGeneral,
@@ -3074,7 +3097,7 @@ struct PlaybackSettingsView: View {
                           + " " + L10n.text("With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume.")
                           + " " + L10n.text("With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses.")
                           + " " + L10n.text("On live TV there is nothing to skip, so a double tap set to Seek does nothing.")
-                          + (UIDevice.current.userInterfaceIdiom == .phone ? " " + L10n.text("Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.") : "")
+                          + (UIDevice.current.userInterfaceIdiom == .phone ? " " + L10n.text("Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture.") : "")
                           + " " + L10n.text("With Off, a tap shows or hides the controls at once.")) {
                 // Off for those who'd rather a hold did nothing (#1149).
                 Picker(selection: $holdSpeed) {
@@ -3579,6 +3602,7 @@ struct AppearanceSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.appearance")
                 .settingsAnchor(.appearance)
+                HeroTintSettingRow()
                 IconStylePicker()
                 // Which sites' scores a title shows (#5393): all of them until some are turned off.
                 FormLink(symbol: "star.circle.fill", tint: .yellow, title: L10n.text("Rating Sources")) { RatingSitesView() }
@@ -3685,10 +3709,19 @@ struct SectionVisibilitySettingsView: View {
         SettingsPage(title: L10n.text("Hide or Show Sections"), symbol: "eye.slash.fill", glassCards: true) {
             SettingsGroup(footer: L10n.text("Choose the sections the tab bar and More show. Settings always stays.")) {
                 ForEach(listed) { section in
-                    Toggle(isOn: Binding(get: { !store.userHiddenSections.contains(section) },
-                                         set: { on in
-                                             if on { store.userHiddenSections.remove(section) } else { store.userHiddenSections.insert(section) }
-                                         })) {
+                    Toggle(isOn: section == .festival ? holidays(in: tabs) : Binding(
+                        get: { !store.userHiddenSections.contains(section) },
+                        set: { on in
+                            if on { store.userHiddenSections.remove(section) } else { store.userHiddenSections.insert(section) }
+                        })) {
+                        FormLabel(symbol: section.icon, tint: section.glyphTint, title: section.title)
+                    }
+                    .settingsSwitch()
+                    .accessibilityIdentifier("settings.sections." + section.rawValue)
+                }
+                // The website's tabs on now: hiding one is remembered for that tab, not for the next one.
+                ForEach(Array(zip(AppSection.activities, Festivals.shared.activities)), id: \.1.id) { section, activity in
+                    Toggle(isOn: Binding(get: { Festivals.shared.isShown(activity) }, set: { Festivals.shared.show(activity, $0) })) {
                         FormLabel(symbol: section.icon, tint: section.glyphTint, title: section.title)
                     }
                     .settingsSwitch()
@@ -3696,6 +3729,14 @@ struct SectionVisibilitySettingsView: View {
                 }
             }
         }
+    }
+    /// The Holidays switch is Holiday Page (Settings › Color Theme), which places its tab: off, or back where it was in
+    /// the tab order (#9490).
+    private func holidays(in tabs: PhoneTabs) -> Binding<Bool> {
+        Binding(get: { Festivals.shared.placement.tab != nil }, set: { on in
+            let place = tabs.bar.firstIndex(of: .festival)
+            Festivals.shared.placement = !on ? .off : place.map { $0 == 0 ? .first : .last } ?? .more
+        })
     }
 }
 #endif

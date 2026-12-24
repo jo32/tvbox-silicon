@@ -181,6 +181,36 @@ final class PlayerControlsUITests: XCTestCase {
         wait("its buttons still work") { play.label == "Play" }
     }
 
+    /// The watch page's All sheet can switch away from preview cards to one row per episode (#2071).
+    @MainActor func testAllEpisodesOffersListView() {
+        let server = "http://127.0.0.1:" + (ProcessInfo.processInfo.environment["PLAYER_PORT"] ?? "8791")
+        let app = launch(["-qaPlayerControls", "1", "-qaSubscription", server + "/config.json",
+                          "-qaPage", "detail:qa-standard:1", "-qaAllEpisodes", "large"], playing: false)
+        if app.alerts.firstMatch.waitForExistence(timeout: 4) { app.alerts.firstMatch.buttons["OK"].tap() }
+        let layout = app.buttons["episodes.sheet.layout"]
+        XCTAssertTrue(layout.waitForExistence(timeout: 45))
+        // The preference belongs to the current profile and may have been used in an earlier test run.
+        if layout.label == "Grid View" {
+            layout.tap()
+            wait("the original episode layout returns") { layout.label == "List View" }
+        }
+        XCTAssertEqual(layout.label, "List View")
+        layout.tap()
+        wait("the compact list is selected") { layout.label == "Grid View" }
+        let items = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "episodes.sheet.item."))
+        func visibleItems() -> [XCUIElement] {
+            items.allElementsBoundByIndex.filter(\.isHittable).sorted { $0.frame.minY < $1.frame.minY }
+        }
+        wait("at least two episode rows appear") { visibleItems().count >= 2 }
+        let rows = visibleItems()
+        let first = rows[0].frame, second = rows[1].frame
+        XCTAssertEqual(first.minX, second.minX, accuracy: 2)
+        XCTAssertEqual(first.width, second.width, accuracy: 2)
+        XCTAssertGreaterThanOrEqual(second.minY, first.maxY - 2)
+        layout.tap()
+        wait("the original episode layout returns") { layout.label == "List View" }
+    }
+
     /// With Switch Episodes chosen, a slide up plays the next episode and one down the episode before; a short one
     /// goes nowhere. The new controls, then the standard ones.
     @MainActor func testSlideSwitchesEpisodes() {

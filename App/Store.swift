@@ -136,6 +136,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     var playing: Channel? {
         // An episode of a listening source (audiobooks, radio, songs) plays in the music player instead (#289).
         didSet {
+            // Even selecting the same episode again starts a new playback ownership.
+            precacheProgressOwner = nil
             if let channel = playing {
                 if let context = channel.historyContext { lineFallback.track(context) } else { lineFallback.reset() }
                 if let queue = listeningQueue(for: channel) { playing = nil; listen(queue, from: channel) }
@@ -232,7 +234,10 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// While a short episode plays, the next one's first bytes are fetched ahead (`StreamPrecache`), so
     /// switching episodes starts at once. Only what auto-play would play is precached.
     var precacheNext: Bool {
-        didSet { if persistsChanges { defaults.set(precacheNext, forKey: "precacheNextEpisode") } }
+        didSet {
+            if !precacheNext { precacheProgressOwner = nil }
+            if persistsChanges { defaults.set(precacheNext, forKey: "precacheNextEpisode") }
+        }
     }
     /// How much of a single-file link is fetched ahead, in minutes of video (#4166: 100 MB is a minute of one 4K
     /// episode and ten of another); a playlist's first segments come whole either way.
@@ -249,6 +254,21 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// The episode whose beginning was last fetched ahead, when, and how far the one playing had got then.
     @ObservationIgnored private var precacheTask: Task<Void, Never>?
     @ObservationIgnored private var precacheFor: (episode: Episode, at: Date, position: Double, early: Bool)?
+    /// UI ownership, independent of the stream URL (the same address can belong to different profiles).
+    private struct PrecacheProgressOwner {
+        let id: UUID
+        let origin: SubscriptionImportCheck.Origin
+        let channel: Channel
+        let next: Episode
+    }
+    private var precacheProgressOwner: PrecacheProgressOwner?
+
+    /// The currently playing title's pending next-episode copy, if it was started in this profile opening.
+    func precacheProgressID(after channel: Channel) -> UUID? {
+        guard let owner = precacheProgressOwner, precacheNext, playing == channel, owner.channel == channel,
+              owner.origin == importOrigin, owner.next == nextEpisode(after: channel) else { return nil }
+        return owner.id
+    }
     private var episodeRequest = UUID()
     private var episodeTask: Task<Void, Never>?
     /// The next episode's stream, resolved while a short episode plays (#1021, #900): Next, the end of the episode and
@@ -266,9 +286,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // return to, and its back button clears the words instead of jumping to an old section (#5849).
         didSet {
             if oldValue == .search, section != .search { sectionBeforeSearch = nil }
-            if section != oldValue { ScreenTrail.section(section) }
+            if section != oldValue { ScreenTrail.section(section); previousSection = oldValue }
         }
     }
+    /// The section before `section`: where one with no tab opens (`RootView.opensOverPage`).
+    @ObservationIgnored private(set) var previousSection: AppSection = .home
     /// The tab Search was opened from (Watch Now's index cards search in place, #3242). Non-nil only while that
     /// search was entered from another tab, so an edge swipe can take the viewer back; cleared once it does.
     var sectionBeforeSearch: AppSection?
@@ -365,12 +387,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// phone's tab order is — a Mac or Apple TV layout is unlike the phone's, and Apple TV has its own in Settings ›
     /// Sidebar. Not backed up, as the tab order isn't.
     static let userHiddenSectionsKey = "hiddenAppSections"
-    /// Sections the viewer switched off (#8740). Settings can't be one: without it the page itself is unreachable.
+    /// Sections the viewer switched off (#8740). Settings can't be one: without it the page itself is unreachable. Nor can
+    /// Holidays, whose switch sets Holiday Page (`Festivals.placement`).
     /// The key is written only on iOS, where the switches are; everywhere else the set stays empty.
     var userHiddenSections: Set<AppSection> = Set((UserDefaults.standard.string(forKey: Store.userHiddenSectionsKey) ?? "")
-        .split(separator: ",").compactMap { AppSection(rawValue: String($0)) }).subtracting([.settings]) {
+        .split(separator: ",").compactMap { AppSection(rawValue: String($0)) }).subtracting([.settings, .festival]) {
         didSet {
-            let sections = userHiddenSections.subtracting([.settings])
+            let sections = userHiddenSections.subtracting([.settings, .festival])
             UserDefaults.standard.set(sections.map(\.rawValue).sorted().joined(separator: ","), forKey: Self.userHiddenSectionsKey)
         }
     }
@@ -743,7 +766,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         playing = nil
         cancelEpisodeSelection(); cancelResume()
         nextAheadTask?.task.cancel(); nextAheadTask = nil; nextAhead = nil
-        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil
+        precacheTask?.cancel(); precacheTask = nil; precacheFor = nil; precacheProgressOwner = nil
         liveLineup = nil; liveGuide = nil; playbackCatalog = nil; filesFolder = nil; watchPageScopes = []; fullScreenPlayers = 0; episodeError = nil
         // The main profile's last changes go up before iCloud stops listening to it.
         if profile.isMain { cloudSync?.flushPending() }
@@ -2010,7 +2033,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         DolbyVisionFEL.key: .bool,
         // General and appearance
         "iconStyle": .string, "colorTheme": .string, "showsMediaBadges": .bool, MediaBadgeSetting.hiddenKey: .string, "content.appScript": .bool,
-        CoverShapePreference.key: .string,
+        CoverShapePreference.key: .string, HeroTintPreference.key: .bool,
         "subscriptions.autoUpdateInterval": .int, "followUpdateAlertsEnabled": .bool, "showsHistoryFileDetails": .bool, "live.onAirBadges": .bool,
         WatchNowHeroTitle.key: .string,
         // Discover's Edit Layout (#6890)
@@ -2701,6 +2724,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let previous = precacheTask
         if precacheFor?.episode != next { previous?.cancel() }
         precacheFor = (next, Date(), position, early)
+        // Keep the same ownership when an early copy is enlarged for this same next episode.
+        let progressOwner = precacheProgressID(after: channel) ?? UUID()
+        precacheProgressOwner = PrecacheProgressOwner(id: progressOwner, origin: importOrigin, channel: channel, next: next)
         precacheTask = Task { [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled, playing == channel, precacheNext,
@@ -2718,7 +2744,8 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard precacheNext, !early || MusicNetworkPath.shared.allowsEarlyPrecache else { return }
                 await StreamPrecache.shared.warm(resolved.url, headers: resolved.headers,
                                                 megabytes: early ? StreamPrecache.megabytes(seconds: 5, bytesPerSecond: bytesPerSecond)
-                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond))
+                                                                 : StreamPrecache.megabytes(minutes: precacheMinutes, bytesPerSecond: bytesPerSecond),
+                                                progressOwner: progressOwner)
                 if early {
                     Diagnostics.shared.record(.info, "catalog", "next episode first seconds precached flag=\(next.flag)")
                 } else {
@@ -2897,7 +2924,7 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 guard !Task.isCancelled, self.episodeRequest == request, self.playing == channel else { return }
                 // The next episode resolved ahead is in the quality before: it is resolved again, in this one.
                 self.nextAheadTask?.task.cancel(); self.nextAheadTask = nil; self.nextAhead = nil
-                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil
+                self.precacheTask?.cancel(); self.precacheTask = nil; self.precacheFor = nil; self.precacheProgressOwner = nil
                 let fresh = self.catalogChannel(resolved, video: catalog.video, episode: episode, client: catalog.client, resumePosition: resume)
                 self.playing = fresh
                 // Kept for the source once its picture shows: a source can hand over an address that then doesn't play,
@@ -3004,15 +3031,21 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         switchingSource = candidate.id; sourceSwitchError = nil
         let client = CatalogClient(site: candidate.site, origin: config.origin, jarURL: config.spiderURL).applying(config)
         let current = context.episode(in: catalog.video.episodes), playingEpisodes = catalog.video.episodes
+        // Whether the copy playing failed: only then does a favorite move to the new one. A viewer comparing sources keeps it.
+        let wasDead = PlaybackSession.current?.error != nil || position == nil
         sourceSwitchTask = Task { [weak self] in
             guard let self else { return }
             defer { if self.switchingSource == candidate.id { self.switchingSource = nil; self.sourceSwitchTask = nil } }
             do {
-                let video = try await client.detail(candidate.video.id)
+                // A source that never answers left the sheet spinning with every row disabled and
+                // no way out but killing the app (#9030, #8987). Each call is given 30 seconds —
+                // resolving can take twenty — and `withTimeout` returns even when a plugin call
+                // ignores cancellation, so the switch always ends one way or the other.
+                let video = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.detail(candidate.video.id) }
                 guard let episode = SourceSwitch.episode(for: current, among: playingEpisodes, in: video.episodes) else {
                     throw TVError.unsupported(L10n.text("This source doesn't have this episode yet."))
                 }
-                let resolved = try await client.playback(episode)
+                let resolved = try await AgentToolKit.withTimeout(30, "Changing source") { try await client.playback(episode) }
                 guard !Task.isCancelled, self.playing == channel else { return }
                 // Where it is now, not where it was when the source was tapped: resolving the other
                 // source can take twenty seconds, and the video played on meanwhile — resuming at the
@@ -3027,10 +3060,17 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
                 self.keepInWatchPage(next, of: context.id)
                 Diagnostics.shared.record(.info, "catalog", "switched source \(catalog.client.reportContext) -> \(client.reportContext)")
                 self.playing = next
+                // The new source plays: a favorite of the old copy now points at this one, in its
+                // place in the list (#4775), instead of staying on the source that failed.
+                if wasDead, let moved = next.historyContext?.favoriteItem() {
+                    self.favorites.replace(context.favoriteItem(), with: moved)
+                }
             } catch {
                 guard !Task.isCancelled, self.playing == channel else { return }
                 Diagnostics.shared.failure("catalog", "switch source \(client.reportContext)", error)
-                self.sourceSwitchError = ErrorPresentation.reason(for: error)
+                self.sourceSwitchError = error is AgentToolError
+                    ? L10n.text("That source didn't answer in time. Try another one.")
+                    : ErrorPresentation.reason(for: error)
             }
         }
     }

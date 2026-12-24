@@ -7,6 +7,9 @@ struct MusicRadioRun: Equatable {
     let seed: MusicTrack
     /// The queue ran out before the next batch came: it plays as soon as the batch does.
     var waiting = false
+    /// Asks left after a batch came back empty while the queue was waiting (#9162): an ask the background cut off is
+    /// asked again, where a catalog with nothing left ends the radio.
+    var wait = MusicRadioWait()
 }
 
 /// The instrumental versions found for a song, offered to pick from (#7432).

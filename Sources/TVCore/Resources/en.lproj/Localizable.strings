@@ -3561,7 +3561,7 @@
 "On-Air Badges" = "On-Air Badges";
 "With On-Air Badges on, favorited live rooms show whether they are broadcasting." = "With On-Air Badges on, favorited live rooms show whether they are broadcasting.";
 "On live TV there is nothing to skip, so a double tap set to Seek does nothing." = "On live TV there is nothing to skip, so a double tap set to Seek does nothing.";
-"Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing." = "Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.";
+"Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture." = "Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture.";
 "Low" = "Low";
 "Medium" = "Medium";
 "High" = "High";
@@ -4918,6 +4918,37 @@
 "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays." = "With Return to Video Page at End on, the player closes when the last episode or a film ends, back to the page you opened it from, as on Apple TV. It needs Auto-play next episode on in the player; with it off, the player stays.";
 "Source Type" = "Source Type";
 "CatPaw" = "CatPaw";
+"Downloaded Videos" = "Downloaded Videos";
+"Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them." = "Downloaded videos are kept out of bulk cleanup so you do not remove them by mistake. Open Offline Cache to manage them.";
+
+/* #6604: Home hero tint */
+"Cover-Tinted Backgrounds" = "Cover-Tinted Backgrounds";
+"Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme." = "Let the featured cover color the background of Discover and Watch Now. Turn off to use the app's color theme.";
+
+/* Merge round 48: source switching, air times */
+"Set Air Time" = "Set Air Time";
+"Air Time" = "Air Time";
+"Cancel Switching" = "Cancel Switching";
+"That source didn't answer in time. Try another one." = "That source didn't answer in time. Try another one.";
+"Last chapter" = "Last chapter";
+"1 chapter left" = "1 chapter left";
+"%d chapters left" = "%d chapters left";
+"Translate Button" = "Translate Button";
+"Remove Duplicates" = "Remove Duplicates";
+"Remove 1 duplicate cached song?" = "Remove 1 duplicate cached song?";
+"Remove %lld duplicate cached songs?" = "Remove %lld duplicate cached songs?";
+"Keeps the largest file for each song and removes extra copies." = "Keeps the largest file for each song and removes extra copies.";
+"Export Conversation" = "Export Conversation";
+"Found:" = "Found:";
+"Include Titles Found" = "Include Titles Found";
+"Conversation" = "Conversation";
+"The conversation can show what you watch and search for. Check it before you share it." = "The conversation can show what you watch and search for. Check it before you share it.";
+"All (%lld)" = "All (%lld)";
+"Keep Sign-Ins" = "Keep Sign-Ins";
+"Sign-ins clear when the app next opens" = "Sign-ins clear when the app next opens";
+"Clear plugin sign-ins & data" = "Clear plugin sign-ins & data";
+"Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
+"Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
 "Watch Now Hero Title" = "Watch Now Hero Title";
 "Title Logo" = "Title Logo";
 "Plain Title" = "Plain Title";

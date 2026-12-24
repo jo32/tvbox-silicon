@@ -123,7 +123,7 @@ export function comicParams(method, args) {
         if (!args[0]) throw new Error('call needs a Venera path, e.g. yingxia run my.js call comic.loadInfo c1');
         return { method: 'call', sourcePath: args[0], args: args.slice(1).map(value => { try { return JSON.parse(value); } catch { return value; } }) };
     }
-    const arity = { init: [0, 0], explore: [0, 2], category: [1, 2], info: [1, 1], ep: [2, 2], settings: [0, 0] }[method];
+    const arity = { init: [0, 0], explore: [0, 2], category: [1, 2], search: [1, 1], info: [1, 1], ep: [2, 2], settings: [0, 0] }[method];
     if (arity) {
         if (args.length < arity[0]) throw new Error(`${method} needs ${arity[0]} argument${arity[0] === 1 ? '' : 's'} (yingxia run --help)`);
         noExtra(method, args, arity[1]);

@@ -932,6 +932,7 @@ struct BilibiliVideoTile: View {
         VStack(alignment: .leading, spacing: 7) {
             cover(corner: 12)
                 .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                .zoomCover(cornerRadius: 12)
             VStack(alignment: .leading, spacing: 3) {
                 Text(video.displayName).font(.system(size: DiscoverLayout.caption, weight: .medium)).foregroundStyle(.primary)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)

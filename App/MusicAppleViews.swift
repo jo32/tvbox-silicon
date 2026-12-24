@@ -106,23 +106,28 @@ struct MusicLargeArtwork: View {
     var cornerRadius: CGFloat?
     var fades = false
     @Environment(\.displayScale) private var displayScale
-    /// Apple's copy, loaded, with the cover it stands for: the next song shows its own cover until its copy loads.
-    @State private var sharp: (source: URL?, copy: URL)?
+    /// Apple's loaded copy stands for both the source cover and the lookup that found it. Different songs can have
+    /// the same source URL (or no source URL at all); neither permits showing the previous song's Apple Music copy.
+    @State private var sharp: (identity: Identity, copy: URL)?
 
-    private struct Request: Hashable { let url: URL?, lookup: Lookup, side: Int }
+    private struct Identity: Hashable { let url: URL?, lookup: Lookup }
+    private struct Request: Hashable { let identity: Identity, side: Int }
 
     var body: some View {
-        let copy = sharp.flatMap { $0.source == url ? $0.copy : nil }
+        let identity = Identity(url: url, lookup: lookup)
+        let copy = sharp.flatMap { $0.identity == identity ? $0.copy : nil }
         let side = MusicArtwork.side(size.map { $0 * displayScale })
+        let request = Request(identity: identity, side: side)
         MusicArtwork(url: copy ?? url, size: size, symbol: symbol, cornerRadius: cornerRadius, fades: fades)
-            .task(id: Request(url: url, lookup: lookup, side: side)) {
-                guard let copy = AppleMusicCatalog.artwork(await template(), side: side),
-                      await PosterPalette.preload(copy, pixels: side), !Task.isCancelled else { return }
-                sharp = (url, copy)
+            .task(id: request) {
+                guard let copy = AppleMusicCatalog.artwork(await template(for: request.identity.lookup), side: request.side),
+                      await PosterPalette.preload(copy, pixels: request.side), !Task.isCancelled else { return }
+                // A resize can keep the loaded copy of the same identity while its new size is preloaded.
+                sharp = (request.identity, copy)
             }
     }
 
-    private func template() async -> String? {
+    private func template(for lookup: Lookup) async -> String? {
         switch lookup {
         case .album(let template): return template
         case .song(let track): return if let track { await AppleMusicCatalog.shared.cover(for: track) } else { nil }

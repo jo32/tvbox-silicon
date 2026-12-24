@@ -755,10 +755,19 @@ actor RemuxServer {
     private var listener: NWListener?
     private var address: URL?
     private var starting: Task<URL, Error>?
+    /// Whether nothing listens at an address any more.
+    private let refuses: @Sendable (URL) async -> Bool
+
+    init(refuses: @escaping @Sendable (URL) async -> Bool = { await PlaybackFailure.loopbackPortRefuses($0) }) { self.refuses = refuses }
 
     func base() async throws -> URL {
-        // A suspended iOS app loses its sockets; a listener that is no longer ready is replaced.
-        if let address, listener?.state == .ready { return address }
+        // iOS takes back a suspended app's listening sockets, and the listener may still say it is ready while its port
+        // refuses: a stream opened after a pause in the background got the dead address (#9470).
+        if let address, let current = listener, current.state == .ready {
+            guard await refuses(address) else { return address }
+            // Another caller may have replaced it meanwhile.
+            guard listener === current else { return try await base() }
+        }
         if let starting { return try await starting.value }
         listener?.cancel(); listener = nil; address = nil
         let task = Task { try await self.listen() }

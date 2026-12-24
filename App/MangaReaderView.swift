@@ -1697,7 +1697,7 @@ private struct MangaReaderChrome: View {
                 adjustingPage = true
             }
             #endif
-            if MangaPageTranslation.isAvailable, model.currentPages.indices.contains(model.position.page) {
+            if store.showsTranslateButton, MangaPageTranslation.isAvailable, model.currentPages.indices.contains(model.position.page) {
                 Button { model.translation.toggle(url: model.currentPages[model.position.page]) } label: {
                     Image(systemName: "translate").font(.headline).frame(width: 36, height: 36)
                         .opacity(model.translation.showing ? 1 : 0.75)
@@ -1867,6 +1867,17 @@ private struct MangaPageOptions: View {
             store.trimsMargins = trim
             if !model.mode.paged { model.target = position }
         }))
+        #if !os(tvOS)
+        if MangaPageTranslation.isAvailable {
+            Toggle(L10n.text("Translate Button"), menuIcon: "character", isOn: Binding(
+                get: { store.showsTranslateButton },
+                set: { show in
+                    store.showsTranslateButton = show
+                    if !show, model.translation.showing { model.translation.toggle(url: "") }
+                }
+            ))
+        }
+        #endif
         Button(L10n.text("Page Adjustments"), menuIcon: "sun.max") { adjust() }
     }
 }
@@ -1913,6 +1924,7 @@ private struct MangaPageAdjustments: View {
                     Button(L10n.text("Reset")) { store.resetPageAdjustments() }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(L10n.text("Page Adjustments"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

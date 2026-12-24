@@ -44,8 +44,13 @@ public actor LocalMediaServer {
     }
 
     private func start(root: URL) async throws -> URL {
-        // A suspended iOS app loses its sockets; a listener that is no longer ready is replaced.
-        if let base, listener?.state == .ready { return base }
+        // iOS takes back a suspended app's listening sockets, and the listener may still say it is ready while its port
+        // refuses: a stream opened after a pause in the background got the dead address (#9470).
+        if let base, let current = listener, current.state == .ready {
+            guard await PlaybackFailure.loopbackPortRefuses(base) else { return base }
+            // Another caller may have replaced it meanwhile.
+            guard listener === current else { return try await start(root: root) }
+        }
         if let starting { return try await starting.value }
         listener?.cancel(); listener = nil; base = nil
         let task = Task { try await self.listen(root: root) }

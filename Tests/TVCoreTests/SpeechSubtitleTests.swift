@@ -265,3 +265,22 @@ import Testing
         #expect(!SpeechModel.lists(Data()))
     }
 }
+
+struct SpeechAudioAddressTests {
+    /// A file opened with the app is read from its place on the disk, not only from what the player made of it (#8873).
+    @Test func aLocalFilesSoundIsReadFromTheFileItself() async throws {
+        let fixture = try #require(Bundle.module.url(forResource: "audio-grouped", withExtension: "mp4", subdirectory: "Fixtures"))
+        let copy = FileManager.default.temporaryDirectory.appending(path: "speech-\(UUID().uuidString).mp4")
+        try FileManager.default.copyItem(at: fixture, to: copy)
+        let folder = try LocalFolders.opened(copy)
+        defer { try? LocalFolders.remove(folder.id); try? FileManager.default.removeItem(at: copy) }
+        let name = copy.lastPathComponent
+        let channel = CloudFiles.channel(CloudFile(id: "/" + name, name: name, isFolder: false), in: .local(folder), folder: "/", folderName: "speech")
+        let samples = try await Task.detached {
+            let audio = try SpeechAudio.open(channel.url, headers: [:], cancelled: { false })
+            defer { audio.close() }
+            return try audio.read(seconds: 0.5)?.samples.count ?? 0
+        }.value
+        #expect(samples > 0)
+    }
+}

@@ -90,6 +90,29 @@ private struct FixedCatalog: MusicCatalogSource {
     #expect(throws: MusicProviderError.self) { try CloudMusicSimilar.tracks(["error": .string("network")]) }
 }
 
+/// A queue that ran out asks again for an empty batch, so an ask cut off by the app being suspended is not taken for
+/// a catalog with nothing left (#9162); the asks stop after three, so a catalog that really has nothing ends the radio.
+@Test func radioAsksAgainAfterAnEmptyBatchWhileTheQueueWaits() {
+    var wait = MusicRadioWait()
+    let asks = (1...MusicRadioWait.limit).map { _ in wait.next() }
+    #expect(asks.allSatisfy { $0 })
+    #expect(wait.asked == MusicRadioWait.limit)
+    // A fourth empty answer ends the radio, as #7286 has it.
+    let fourth = wait.next()
+    #expect(!fourth)
+    #expect(wait.asked == MusicRadioWait.limit)
+}
+
+/// One batch that lands clears the asks: the next time the queue runs out it gets its own three (#9162).
+@Test func radioWaitStartsOverAfterABatchArrives() {
+    var wait = MusicRadioWait()
+    let first = wait.next()
+    wait = MusicRadioWait()
+    let again = wait.next()
+    #expect(first && again)
+    #expect(wait.asked == 1)
+}
+
 // MARK: - Instrumental
 
 @Test func instrumentalTitlesAreRecognised() {

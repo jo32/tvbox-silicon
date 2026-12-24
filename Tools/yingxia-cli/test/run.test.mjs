@@ -28,6 +28,9 @@ test('run: comic methods check their argument count too', () => {
     assert.throws(() => comicParams('info', []), /info needs 1 argument/);
     assert.throws(() => comicParams('ep', ['c1']), /ep needs 2 arguments/);
     assert.throws(() => comicParams('settings', ['x']), /unexpected extra argument: x/);
+    assert.throws(() => comicParams('search', []), /search needs 1 argument/);
+    assert.throws(() => comicParams('search', ['繁花', '2']), /unexpected extra argument: 2/);
+    assert.deepEqual(comicParams('search', ['繁花']), { method: 'search', args: ['繁花'] });
     assert.deepEqual(comicParams('call', ['comic.loadInfo', 'c1']),
         { method: 'call', sourcePath: 'comic.loadInfo', args: ['c1'] });
 });
