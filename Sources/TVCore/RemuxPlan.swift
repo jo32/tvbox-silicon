@@ -443,13 +443,16 @@ struct RemuxPlan: Sendable, Equatable {
 
     private func bandwidth(peak: Bool) -> Int {
         let seconds = Double(bounds[bounds.count - 1] - bounds[0]) / 1_000_000
-        let audio = tracks.filter { $0.kind == .audio }.map { $0.mode == .copy ? Int($0.stream.bitRate) : $0.bitRate }.max() ?? 0
+        let audio = tracks.filter { $0.kind == .audio }.map { $0.mode == .copy ? Double($0.stream.bitRate) : Double($0.bitRate) }.max() ?? 0
         let video = tracks[0]
         var bits: Double
-        if video.mode != .copy { bits = Double(video.bitRate + audio) }
+        if video.mode != .copy { bits = Double(video.bitRate) + audio }
         else if size > 0, seconds > 0 { bits = Double(size) * 8 / seconds }
-        else { bits = Double(max(Int(video.stream.bitRate), 8_000_000) + audio) }
-        return Int(bits * (peak ? 1.5 : 1))
+        else { bits = Double(max(video.stream.bitRate, 8_000_000)) + audio }
+        // Reported file sizes and stream bit rates may exceed the integer range after scaling.
+        // Keep the usual estimate, but never trap while adding rates or writing a playlist.
+        let estimate = max(0, bits * (peak ? 1.5 : 1))
+        return Int(exactly: estimate.rounded(.towardZero)) ?? Int.max
     }
 
     private func quoted(_ text: String) -> String { text.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ") }
