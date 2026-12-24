@@ -2554,6 +2554,11 @@ struct ScrollStrip<Content: View>: View {
         self.content = content()
     }
 
+    #if !os(macOS)
+    /// How far the shadow around a glass chip reaches; earlier systems have no such chips, and keep the strip's own clip.
+    private static var shadowRoom: CGFloat { if #available(iOS 26, tvOS 26, *) { 30 } else { 0 } }
+    #endif
+
     private struct Edges: Equatable { var leading = false, trailing = false }
     private typealias Metrics = ScrollStripMetrics
     @MainActor private final class Tracking {
@@ -2572,6 +2577,10 @@ struct ScrollStrip<Content: View>: View {
                     }
                     #if os(macOS)
                     .scrollPosition($position)
+                    #else
+                    // iOS 26 draws a shadow around glass chips, and the strip's own bounds cut it into a grey box behind
+                    // them (#9100): the mask below clips the ends, with room for the shadow.
+                    .scrollClipDisabled(Self.shadowRoom > 0)
                     #endif
                 )
                 .mask {
@@ -2582,6 +2591,11 @@ struct ScrollStrip<Content: View>: View {
                         LinearGradient(colors: [.black, edges.trailing ? .clear : .black], startPoint: .leading, endPoint: .trailing)
                             .frame(width: 28)
                     }
+                    #if !os(macOS)
+                    .padding(.vertical, -Self.shadowRoom)
+                    .padding(.leading, edges.leading ? 0 : -Self.shadowRoom)
+                    .padding(.trailing, edges.trailing ? 0 : -Self.shadowRoom)
+                    #endif
                 }
                 .environment(\.stripDrag, tracking.drag)
                 #if os(macOS)

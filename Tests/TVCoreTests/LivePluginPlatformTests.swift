@@ -87,6 +87,23 @@ struct LivePluginPlatformTests {
         #expect(LivePlatform(plugin: installed("9xiu")).scheme == "p9xiu-plugin-live")
     }
 
+    /// A platform's sign-in page can give every visitor the cookie its plugin names as the sign-in's (#9221): the page is
+    /// told from a real sign-in by that cookie changing, not by the others it keeps setting.
+    @Test func aGuestCookieReadsTheSameUntilSomeoneSignsIn() throws {
+        let flow = try #require(LivePluginLoginFlow(["loginURL": .string("https://login.example.com/"),
+                                                     "cookieDomains": .array([.string("example.com")]),
+                                                     "authSignalCookies": .array([.string("Ticket")])]))
+        func cookie(_ name: String, _ value: String, _ domain: String = ".example.com") throws -> HTTPCookie {
+            try #require(HTTPCookie(properties: [.name: name, .value: value, .domain: domain, .path: "/"]))
+        }
+        #expect(flow.header(from: [try cookie("visit", "1")]) == nil)
+        let guest = [try cookie("Ticket", "guest"), try cookie("visit", "1")]
+        #expect(flow.header(from: guest) != nil)
+        #expect(flow.signature(of: guest) == flow.signature(of: [try cookie("visit", "2"), try cookie("Ticket", "guest"),
+                                                                 try cookie("Ticket", "x", ".elsewhere.com")]))
+        #expect(flow.signature(of: guest) != flow.signature(of: [try cookie("Ticket", "member"), try cookie("visit", "1")]))
+    }
+
     /// Douyu's plugin says it needs no account (`auth.required: false`) yet signs in on the web or by QR code for
     /// better picture; its page must still offer that. Huya has no sign-in at all.
     @Test func pluginsThatCanSignInOfferItEvenWhenNotRequired() async throws {

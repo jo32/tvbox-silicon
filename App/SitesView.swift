@@ -7015,6 +7015,10 @@ struct EdgeSwipeBack: UIViewControllerRepresentable {
             guard let stack = navigationController, let coordinator = transitionCoordinator,
                   let from = coordinator.viewController(forKey: .from), !stack.viewControllers.contains(from),
                   let to = coordinator.viewController(forKey: .to), stack.viewControllers.last === to else { return }
+            // A page that grew out of its cover shrinks back into it (CoverZoom.swift), and its own view stays where it is
+            // while the system moves a picture of it: a mask beside it hid the whole bar until the animation had come to
+            // rest, and at times for seconds after (#9274). The system brings the bar in with that animation itself.
+            if #available(iOS 18, *), from.preferredTransition != nil { return }
             let bar = stack.navigationBar
             let mask = UIView()
             mask.backgroundColor = .black

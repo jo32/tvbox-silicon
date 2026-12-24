@@ -973,13 +973,24 @@ public struct LivePluginLoginFlow: Sendable {
 
     /// The `Cookie` header of the platform's cookies, once they show a sign-in.
     public func header(from cookies: [HTTPCookie]) -> String? {
-        let own = cookies.filter { cookie in
-            let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-            return domains.contains { domain == $0 || domain.hasSuffix("." + $0) || $0.hasSuffix("." + domain) }
-        }
+        let own = own(cookies)
         guard signals.isEmpty ? !own.isEmpty : own.contains(where: { signals.contains($0.name) && !$0.value.isEmpty }) else { return nil }
         var seen = Set<String>()
         return own.filter { seen.insert($0.name).inserted }.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+    }
+
+    /// The cookies that tell a sign-in, with their values: the same while nobody has signed in on the page, whatever else
+    /// the page keeps setting. All of the platform's cookies when the plugin names none.
+    public func signature(of cookies: [HTTPCookie]) -> String {
+        own(cookies).filter { signals.isEmpty || signals.contains($0.name) }
+            .map { "\($0.domain)|\($0.path)|\($0.name)=\($0.value)" }.sorted().joined(separator: "\n")
+    }
+
+    private func own(_ cookies: [HTTPCookie]) -> [HTTPCookie] {
+        cookies.filter { cookie in
+            let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return domains.contains { domain == $0 || domain.hasSuffix("." + $0) || $0.hasSuffix("." + domain) }
+        }
     }
 }
 
@@ -998,6 +1009,16 @@ extension LivePlugins {
         if await loginFlow(id) != nil { return true }
         if await qrLogin(id) != nil { return true }
         return await signsInByDeviceCode(id)
+    }
+
+    /// Saves a new sign-in's cookie, unless the plugin says it doesn't sign in: then the one before it stays. A plugin that
+    /// can't tell keeps it.
+    public func keepSignIn(_ id: String, cookie: String) async -> Bool {
+        let before = LivePluginAccounts.cookie(id)
+        LivePluginAccounts.setCookie(id, cookie)
+        guard await checkSignIn(id) == false else { return true }
+        LivePluginAccounts.setCookie(id, before.isEmpty ? nil : before)
+        return false
     }
 
     /// Asks the plugin whether the saved cookie still signs in (`validateCredential`); nil when it can't tell.
