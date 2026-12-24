@@ -81,6 +81,7 @@ struct MobilePlayerView: View {
     /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
+    @StoredSetting(PlayerStatusBadge.topLeftKey) private var statusOnTopLeft = false
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     /// Settings › Playback › New Player Controls: the UIKit controls (`PlayerControlsController`), on unless turned off.
     @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
@@ -423,9 +424,9 @@ struct MobilePlayerView: View {
                 && session.error == nil && !pip.active && playingOn == nil {
                 PlaybackSpeedReadout(session: session)
                     .padding(inline ? 8 : 16)
-                    // Under the time and battery when Always Show keeps them in that corner.
+                    // Under the time and battery when Always Show keeps them in the top-right corner.
                     .padding(.top, inline ? 0 : chromeVisible && !locked ? topRowHeight + 12
-                             : showsStatus && alwaysShowsStatus ? 40 : 0)
+                             : showsStatus && alwaysShowsStatus && !statusOnTopLeft ? 40 : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .animation(.smooth(duration: 0.25), value: chromeVisible)
             }
@@ -1401,7 +1402,7 @@ struct MobilePlayerView: View {
         if showsStatus && alwaysShowsStatus && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
             PlayerStatusCorner()
                 .padding(.horizontal, 16).padding(.top, 10)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: statusOnTopLeft ? .topLeading : .topTrailing)
                 .allowsHitTesting(false)
                 .transition(.opacity)
         }
@@ -3208,6 +3209,8 @@ struct PlayerStatusBadge: View {
     static let alwaysKey = "player.timeAndBatteryAlways"
     /// The corner readout without its tinted capsule (#5401); off unless chosen.
     static let transparentKey = "player.timeAndBatteryTransparent"
+    /// Show the always-on corner readout on the top left instead of the top right (#6327); off unless chosen.
+    static let topLeftKey = "player.timeAndBatteryTopLeft"
     /// The Mac player's own switch, off unless chosen: the Mac had no readout before (#3327), and the menu bar has
     /// the time and battery outside full screen.
     static let macKey = "player.mac.showsTimeAndBattery"
