@@ -393,6 +393,12 @@ import Testing
         #expect(!AListServer(name: "A", address: "http://nas:5244", root: "/david").isOwnWebDAV)
         #expect(!AListServer(name: "A", address: "http://nas:5005", root: "/dav", kind: .webdav).isOwnWebDAV)
         #expect(CloudFilesDrive.alist(webdav).searches && CloudFilesDrive.uc.searches)
+        // Guangya, China Mobile Cloud and Xunlei can only answer a search empty: their source
+        // still browses, but is not marked searchable, so Global Search never asks it.
+        for drive in [CloudFilesDrive.guangya, .yun139, .xunlei] {
+            let site = CloudFilesSource.site(drive)
+            #expect(site.isCloudFiles && !site.searchable && site.canBrowse(jarURL: nil))
+        }
     }
 
     /// A real AList or OpenList server, for example Scripts' local one: TVBOX_ALIST_URL plus
