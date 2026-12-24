@@ -81,6 +81,7 @@ struct MobilePlayerView: View {
     /// The time and battery kept on the picture while the controls are hidden (#3061, #2089).
     @StoredSetting(PlayerStatusBadge.alwaysKey) private var alwaysShowsStatus = false
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparentStatus = false
+    @StoredSetting(PlayerStatusBadge.compactKey) private var compactStatus = false
     @StoredSetting(PlayerControlsStyle.key) private var controlsStyle = PlayerControlsStyle.glass.rawValue
     /// Settings › Playback › New Player Controls: the UIKit controls (`PlayerControlsController`), on unless turned off.
     @StoredSetting(NewPlayerControls.key) private var newControls = NewPlayerControls.standard
@@ -420,7 +421,7 @@ struct MobilePlayerView: View {
             // controls instead, as the time, battery and Video Info do.
             if NetworkSpeedReadout.shows(shown: showsNetworkSpeed, always: alwaysShowsNetworkSpeed,
                                           controls: chromeVisible && !locked)
-                && session.error == nil && !pip.active && playingOn == nil {
+                && session.error == nil && !pip.active && playingOn == nil && !(compactCorner && (!chromeVisible || locked)) {
                 PlaybackSpeedReadout(session: session)
                     .padding(inline ? 8 : 16)
                     // Under the time and battery when Always Show keeps them in that corner.
@@ -1405,11 +1406,16 @@ struct MobilePlayerView: View {
         }
     }
 
+    /// The speed line joins the time and battery in the corner (#7551): only with both kept on the picture.
+    private var compactCorner: Bool {
+        compactStatus && showsStatus && alwaysShowsStatus && showsNetworkSpeed && alwaysShowsNetworkSpeed && !inline && session.error == nil
+    }
+
     /// With Always Show on, the time and battery stay in the top corner while the controls are hidden (#3061, #2089).
     /// While the controls show, their own readout has it, so there are never two.
     @ViewBuilder private var statusCorner: some View {
         if showsStatus && alwaysShowsStatus && !inline && !pip.active && playingOn == nil && (!chromeVisible || locked) {
-            PlayerStatusCorner()
+            PlayerStatusCorner(speed: compactCorner ? session : nil)
                 .padding(.horizontal, 16).padding(.top, 10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .allowsHitTesting(false)
@@ -3218,11 +3224,15 @@ struct PlayerStatusBadge: View {
     static let alwaysKey = "player.timeAndBatteryAlways"
     /// The corner readout without its tinted capsule (#5401); off unless chosen.
     static let transparentKey = "player.timeAndBatteryTransparent"
+    /// The corner readout on one dimmed line with the network speed (#7551); off unless chosen.
+    static let compactKey = "player.cornerCompact"
     /// The Mac player's own switch, off unless chosen: the Mac had no readout before (#3327), and the menu bar has
     /// the time and battery outside full screen.
     static let macKey = "player.mac.showsTimeAndBattery"
     /// In the buttons' glass capsule, or bare on the title's row.
     var grouped = true
+    /// The battery beside the time rather than under it (#7551).
+    var oneLine = false
     @State private var battery = PlayerBattery()
     @StoredSetting(BatteryPercentage.key) private var showsPercentage = false
     /// The network's kind beside the battery (#6793), watched only while it shows.
@@ -3233,7 +3243,8 @@ struct PlayerStatusBadge: View {
         // The time over the battery, as the status bar stacks them (#5842): side by side the pair was wide enough to
         // crowd the buttons it shares the capsule with, and the percentage sat beside an outline whose fill, at a low
         // level, was read first. Two rows keep the pair inside the buttons' own height.
-        VStack(spacing: 1) {
+        let layout = oneLine ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(spacing: 1))
+        layout {
             TimelineView(.everyMinute) { context in
                 // As the status bar shows it: no AM or PM.
                 Text(context.date, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
@@ -3314,8 +3325,14 @@ private struct BatteryGauge: View {
 /// #3327): small, on a light tint of its own so it reads over a bright picture.
 struct PlayerStatusCorner: View {
     @StoredSetting(PlayerStatusBadge.transparentKey) private var transparent = false
+    /// The session whose speed joins the line, dimmed, with Compact Corner Readout on (#7551).
+    var speed: PlaybackSession? = nil
     var body: some View {
-        PlayerStatusBadge(grouped: false)
+        HStack(spacing: 8) {
+            if let speed { PlaybackSpeedReadout(session: speed) }
+            PlayerStatusBadge(grouped: false, oneLine: speed != nil)
+        }
+            .opacity(speed == nil ? 1 : 0.65)
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(.black.opacity(transparent ? 0 : 0.3), in: Capsule())
             .shadow(color: .black.opacity(0.35), radius: 3)

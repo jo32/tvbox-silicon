@@ -4947,3 +4947,4 @@
 "Clear plugin sign-ins & data" = "清除外掛登入狀態與資料";
 "Clear plugin sign-ins & data?" = "清除外掛登入狀態與資料？";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "所有外掛的登入狀態和設定會在下次打開 App 時刪除，之後需要重新登入。音樂來源會保留。刪除後無法復原。";
+"Compact Corner Readout" = "角落資訊合併一行";
