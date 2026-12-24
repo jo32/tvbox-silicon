@@ -65,7 +65,7 @@ struct PlaybackHistoryView: View {
     }
 
     private func deleteChosen() {
-        store.removeHistory(deletionIDs, since: deletionSince); selected.subtract(deletionIDs); deletionIDs.removeAll()
+        withAnimation(ContinuousMotion.rows) { store.removeHistory(deletionIDs, since: deletionSince) }; selected.subtract(deletionIDs); deletionIDs.removeAll()
         deletionSince = nil
     }
 
@@ -409,7 +409,7 @@ struct HistoryCard: View {
     private var historyRemove: some View {
         ArtworkBadgeButton(symbol: "xmark", label: L10n.text("Remove from history"), destructive: true) {
             guard drag?.active != true else { return }
-            store.removeHistory([entry.id])
+            withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id]) }
         }
         .allowsHitTesting(drag?.active != true)
     }
@@ -571,7 +571,7 @@ struct HistoryCard: View {
         }
         FavoriteMenuButton(item: entry.favoriteItem(), name: entry.context.videoName)
         WatchedMenuButtons(context: entry.context, wholeTitle: true)
-        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { store.removeHistory([entry.id]) }
+        Button(L10n.text("Remove from history"), menuIcon: "trash", role: .destructive) { withAnimation(ContinuousMotion.rows) { store.removeHistory([entry.id]) } }
     }
 }
 
