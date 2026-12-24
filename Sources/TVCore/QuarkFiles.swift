@@ -191,27 +191,46 @@ actor QuarkFiles {
         var size: Int64 = 0
     }
 
-    /// The videos of a share link: the share's own folder when it holds videos, else its first folder's, a few levels
-    /// down (a series is one folder, often with one folder per season or picture format inside), in episode order.
-    /// A share is public, so listing it needs no account; `signed` reads it as the account, as saving from it does.
+    /// The videos of a share link, breadth-first a few levels down: a series is often one folder per season
+    /// inside, and every season's episodes list, each folder's in episode order. The walk is bounded (four
+    /// levels, 64 folders) so a share of folders cannot fan out without end; hitting the folder bound is
+    /// recorded, not silent. A share is public, so listing it needs no account; `signed` reads it as the account, as
+    /// saving from it does.
     func sharedVideos(_ link: QuarkShareLink, signed: Bool = false) async throws -> (stoken: String, videos: [SharedVideo]) {
         let answer = try await call("/share/sharepage/token?\(query)", body: ["pwd_id": link.id, "passcode": link.passcode], signed: signed)
         guard let stoken = (answer["data"] as? [String: Any])?["stoken"] as? String, !stoken.isEmpty else {
             throw TVError.unsupported(L10n.text("%@ didn't open this share. The link may have expired.", name))
         }
-        var folder = "0"
-        for _ in 0..<4 {
+        var queue: [(fid: String, depth: Int)] = [("0", 0)]
+        var seen: Set<String> = ["0"]
+        var videos: [SharedVideo] = []
+        var listed: Set<String> = []
+        var bounded = false
+        while !queue.isEmpty {
+            let (folder, depth) = queue.removeFirst()
             let items = try await shareFolder(link, stoken: stoken, folder: folder, signed: signed)
-            let videos = items.compactMap(Self.sharedVideo)
-            if !videos.isEmpty { return (stoken, videos.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) }
+            for video in items.compactMap(Self.sharedVideo).sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+            where listed.insert(video.fid).inserted {
+                videos.append(video)
+            }
+            guard depth < 3 else { continue }
             let folders = items.compactMap { item -> (fid: String, name: String)? in
                 guard item["dir"] as? Bool == true, let fid = item["fid"] as? String, let name = item["file_name"] as? String else { return nil }
                 return (fid, name)
+            }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            for child in folders where !seen.contains(child.fid) {
+                guard seen.count < 64 else {
+                    if !bounded {
+                        bounded = true
+                        Diagnostics.shared.record(.warning, "files", "\(service) share: stopped after 64 folders, the rest not listed")
+                    }
+                    break
+                }
+                seen.insert(child.fid)
+                queue.append((child.fid, depth + 1))
             }
-            guard let next = folders.min(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) else { break }
-            folder = next.fid
         }
-        return (stoken, [])
+        return (stoken, videos)
     }
 
     /// Saves a shared video into the drive's top folder and returns the saved copy, ready for `stream`. A share is
@@ -247,17 +266,21 @@ actor QuarkFiles {
         throw TVError.unsupported(L10n.text("%@ couldn't save this share to your drive. Try again.", name))
     }
 
-    /// Every file and folder of one folder of a share.
+    /// Every file and folder of one folder of a share, paging until the answer's `_total` is in hand: a
+    /// fixed page count silently dropped everything past it. Without a total, a short page ends the folder.
     private func shareFolder(_ link: QuarkShareLink, stoken: String, folder: String, signed: Bool) async throws -> [[String: Any]] {
         var items: [[String: Any]] = []
-        for page in 1...20 {
+        var page = 1
+        while true {
             let answer = try await call("/share/sharepage/detail?\(query)&" + Self.form([
                 ("pwd_id", link.id), ("stoken", stoken), ("pdir_fid", folder), ("force", "0"), ("_page", String(page)),
                 ("_size", "50"), ("_fetch_total", "1"), ("_sort", "file_type:asc,file_name:asc")]), signed: signed)
             let rows = ((answer["data"] as? [String: Any])?["list"] as? [[String: Any]]) ?? []
             items += rows
-            let total = ((answer["metadata"] as? [String: Any])?["_total"] as? NSNumber)?.intValue ?? items.count
-            if rows.isEmpty || items.count >= total { break }
+            if let total = ((answer["metadata"] as? [String: Any])?["_total"] as? NSNumber)?.intValue {
+                if rows.isEmpty || items.count >= total { break }
+            } else if rows.count < 50 { break }
+            page += 1
         }
         return items
     }

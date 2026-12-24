@@ -183,15 +183,16 @@ import Testing
     }
 
     /// A Telegram channel's Quark share (#18495 in the group): its videos are listed from the public share page without
-    /// an account, a season folder deep, in episode order; playing one saves that video into the account's drive.
+    /// an account, every season folder's in episode order (not only the first season's); playing one saves that
+    /// video into the account's drive.
     @Test func aQuarkShareListsItsVideosAndSavesTheOnePlayed() async throws {
         QuarkStub.reset()
         let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
         let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
         let share = try await drive.sharedVideos(link)
-        #expect(share.stoken == "st/a+b=" && share.videos.map(\.name) == ["E1.mkv", "E2.mkv", "E10.mkv"])
+        #expect(share.stoken == "st/a+b=" && share.videos.map(\.name) == ["E1.mkv", "E2.mkv", "E10.mkv", "S2E1.mkv", "S2E2.mkv"])
         #expect(QuarkStub.calls == ["/1/clouddrive/share/sharepage/token anonymous", "/1/clouddrive/share/sharepage/detail 0 anonymous",
-                                    "/1/clouddrive/share/sharepage/detail s1 anonymous"])
+                                    "/1/clouddrive/share/sharepage/detail s1 anonymous", "/1/clouddrive/share/sharepage/detail s2 anonymous"])
 
         QuarkStub.reset()
         let line = try #require(QuarkShareLink(url: URL(string: link.address(file: "v2"))!))
@@ -200,6 +201,16 @@ import Testing
         #expect(saved.id == "mine-v2" && saved.name == "E2.mkv")
         #expect(QuarkStub.calls.contains("/1/clouddrive/share/sharepage/save v2") && QuarkStub.calls.last == "/1/clouddrive/task")
         #expect(!QuarkStub.calls.contains { $0.hasSuffix("anonymous") })
+    }
+
+    /// One share folder past a thousand entries pages by its `_total`, not a fixed page count that
+    /// silently dropped the rest.
+    @Test func aQuarkShareFolderPagesPastAThousand() async throws {
+        QuarkStub.reset(); QuarkStub.largeSeason = true
+        let drive = QuarkFiles(.quark, session: QuarkStub.session, account: { "__pus=abc" })
+        let link = try #require(QuarkShareLink(url: URL(string: "https://pan.quark.cn/s/520498521b86")!))
+        let share = try await drive.sharedVideos(link)
+        #expect(share.videos.count == 3 + 1001 && share.videos.last?.name == "S2E1001.mkv")
     }
 
     /// A same-named file of a different size in the top folder is another film: the share is saved afresh
@@ -778,7 +789,9 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
     static var calls: [String] { lock.withLock { log } }
     /// The size of the same-named copy already in the drive's top folder (the share's E2.mkv is 200 bytes).
     nonisolated(unsafe) static var rootCopySize = 999
-    static func reset() { lock.withLock { log = [] }; rootCopySize = 999 }
+    /// Season 2 holds 1001 videos, past the old 20-page share listing.
+    nonisolated(unsafe) static var largeSeason = false
+    static func reset() { lock.withLock { log = [] }; rootCopySize = 999; largeSeason = false }
     static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [QuarkStub.self]
@@ -816,6 +829,20 @@ final class QuarkStub: URLProtocol, @unchecked Sendable {
                 ["fid": "f\($0)", "file_name": "F\($0).mkv", "dir": false, "size": 1]
             } : []
             answer = ["status": 200, "code": 0, "metadata": ["_total": 5001], "data": ["list": rows]]
+        case "/1/clouddrive/share/sharepage/detail" where value("stoken") == "st/a+b=" && value("pdir_fid") == "s2":
+            if Self.largeSeason {
+                let page = Int(value("_page") ?? "1") ?? 1
+                let first = (page - 1) * 50 + 1
+                let last = min(page * 50, 1001)
+                let rows: [[String: Any]] = first <= last ? (first...last).map {
+                    ["fid": "w\($0)", "file_name": "S2E\($0).mkv", "dir": false, "share_fid_token": "tw\($0)"]
+                } : []
+                answer = ["status": 200, "code": 0, "metadata": ["_total": 1001], "data": ["list": rows]]
+            } else {
+                answer = ["status": 200, "code": 0, "metadata": ["_total": 2], "data": ["list": [
+                    ["fid": "w2", "file_name": "S2E2.mkv", "dir": false, "share_fid_token": "tw2"],
+                    ["fid": "w1", "file_name": "S2E1.mkv", "dir": false, "share_fid_token": "tw1"]]]]
+            }
         case "/1/clouddrive/file/sort":
             // A same-named file already sits in the top folder; only a size match makes it this share's copy.
             answer = ["status": 200, "code": 0, "metadata": ["_total": 1], "data": ["list": [
