@@ -58,6 +58,8 @@ struct NovelDetailView: View {
             .task(id: heroCoverKey) { await loadHeroCover() }
             // What the search found on other sources stays the book's Change Source list, here and in the reader (#6703).
             .onAppear { store.keepAlternatives(alternatives, for: book) }
+            // Listening starts here and Now Playing minimizes back to this page (#9132).
+            .musicPlayerInset()
             // The reader changed the source (#1450): the page follows, so Continue opens the copy the place belongs to.
             .onChange(of: entry?.book.id) { _, _ in
                 guard let saved = entry?.book, saved.sourceKey != book.sourceKey else { return }

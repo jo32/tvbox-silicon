@@ -39,14 +39,27 @@ actor QuarkFiles {
     private var query: String { service == .quark ? "pr=ucpro&fr=pc&uc_param_str=" : "pr=UCBrowser&fr=pc&uc_param_str=" }
     private var referer: String { service == .quark ? "https://pan.quark.cn/" : "https://drive.uc.cn/" }
 
+    /// Every file and folder of one folder, paging until the answer's `_total` is in hand: a fixed page
+    /// count silently dropped everything past it. Without a total, a short page ends the folder. Pages are
+    /// counted by rows received, not files parsed, so an unparsable row cannot page past the end.
     func list(_ folder: String) async throws -> [CloudFile] {
         var files: [CloudFile] = []
-        for page in 1...50 {
+        var received = 0
+        var page = 1
+        var last: String?
+        while true {
             let answer = try await call("/file/sort?\(query)&pdir_fid=\(folder)&_page=\(page)&_size=100&_fetch_total=1&_fetch_sub_dirs=0&_sort=file_type:asc,file_name:asc")
             let items = ((answer["data"] as? [String: Any])?["list"] as? [[String: Any]]) ?? []
+            // A server that answers the same page again would never reach the total.
+            let first = items.first?["fid"] as? String
+            if first != nil, first == last { break }
+            last = first
+            received += items.count
             files += items.compactMap(Self.file)
-            let total = ((answer["metadata"] as? [String: Any])?["_total"] as? Int) ?? files.count
-            if items.isEmpty || files.count >= total { break }
+            if let total = ((answer["metadata"] as? [String: Any])?["_total"] as? NSNumber)?.intValue {
+                if items.isEmpty || received >= total { break }
+            } else if items.count < 100 { break }
+            page += 1
         }
         return files
     }
