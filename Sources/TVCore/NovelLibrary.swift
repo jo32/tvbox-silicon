@@ -343,6 +343,60 @@ public enum NovelChapterMatch {
         return key(String(text[text.index(after: i)...]))
     }
 
+    /// The number a chapter title states, when it states one at its head: "第123章", "第十二章", "123",
+    /// "123 相遇". A number buried in a name ("第2章 2024年") isn't the chapter's.
+    static func chapterNumber(_ title: String) -> Int? {
+        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            .map { character -> Character in
+                guard let scalar = character.unicodeScalars.first, character.unicodeScalars.count == 1,
+                      (0xFF10...0xFF19).contains(scalar.value) else { return character }
+                return Character(UnicodeScalar(scalar.value - 0xFF10 + 0x30)!)
+            }
+        let head = String(text)
+        if head.hasPrefix("第") {
+            let body = head.dropFirst()
+            let digits = body.prefix { $0.isASCII && $0.isNumber }
+            if !digits.isEmpty {
+                let rest = body.dropFirst(digits.count)
+                if let mark = rest.first, "章节回集话卷篇部幕段".contains(mark) { return Int(digits) }
+                return nil
+            }
+            let numerals = body.prefix { "一二三四五六七八九十百千万零〇两".contains($0) }
+            guard !numerals.isEmpty, let mark = body.dropFirst(numerals.count).first,
+                  "章节回集话卷篇部幕段".contains(mark) else { return nil }
+            return chineseNumber(String(numerals))
+        }
+        let digits = head.prefix { $0.isASCII && $0.isNumber }
+        guard !digits.isEmpty, digits.count <= 6 else { return nil }
+        let rest = head.dropFirst(digits.count)
+        // The whole title, or a number set off from its name: "123", "123 相遇", "123.相遇".
+        guard rest.isEmpty || rest.first.map({ $0.isWhitespace || ".、:：-—_·".contains($0) }) == true else { return nil }
+        return Int(digits)
+    }
+
+    /// Chinese numerals as chapter headings write them (第一百零三章); nil for a shape that isn't a number.
+    private static func chineseNumber(_ text: String) -> Int? {
+        let digits: [Character: Int] = ["零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4,
+                                        "五": 5, "六": 6, "七": 7, "八": 8, "九": 9]
+        let places: [Character: Int] = ["十": 10, "百": 100, "千": 1000, "万": 10000]
+        var total = 0, pending: Int?
+        for character in text {
+            if let digit = digits[character] {
+                guard pending == nil || pending == 0 else { return nil }
+                pending = digit
+            } else if let place = places[character] {
+                if place == 10000 {
+                    total = (total + (pending ?? 0)) * place
+                } else {
+                    total += (pending ?? 1) * place
+                }
+                pending = nil
+            } else { return nil }
+        }
+        let value = total + (pending ?? 0)
+        return value > 0 ? value : nil
+    }
+
     public static func index(title: String, index: Int, in chapters: [NovelChapter], clamp: Bool = true) -> Int? {
         let wanted = key(title)
         if !wanted.isEmpty {
@@ -354,6 +408,13 @@ public enum NovelChapterMatch {
             if !rest.isEmpty {
                 let sameName = chapters.filter { !$0.isVolume && strippedTitle($0.title) == rest }
                 if let nearest = sameName.min(by: { abs($0.index - index) < abs($1.index - index) }) { return nearest.index }
+            }
+            // A title that is only its number ("第123章", "123") has no name to match by, and the other
+            // source may write that number its own way ("123 相遇"): match the number itself, rather
+            // than the old place in the list, which volumes and prologues shift between sources.
+            if let number = chapterNumber(title) {
+                let sameNumber = chapters.filter { !$0.isVolume && chapterNumber($0.title) == number }
+                if let nearest = sameNumber.min(by: { abs($0.index - index) < abs($1.index - index) }) { return nearest.index }
             }
         }
         guard !chapters.isEmpty, clamp || chapters.indices.contains(index) else { return nil }
