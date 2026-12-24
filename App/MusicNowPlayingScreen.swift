@@ -10,7 +10,7 @@ import TVCore
 /// The cover is one view over the page that moves between the two places, as in Music (#857):
 /// two copies cross-faded instead, so the cover went see-through in flight.
 struct MusicNowPlayingScreen: View {
-    enum Panel: Hashable { case lyrics, queue }
+    enum Panel: Hashable { case lyrics, comments, queue }
     @Environment(Store.self) private var store
     @Environment(\.nowPlayingCoversScreen) private var coversScreen
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -284,6 +284,19 @@ struct MusicNowPlayingScreen: View {
                                 .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
                         }
                     }
+            case .comments:
+                // Comments come from the music source, as lyrics do (#8717): the app adds no site's own comment
+                // API. Until a source provides them, the panel says so instead of showing an empty page.
+                VStack(spacing: 10) {
+                    Image(systemName: "quote.bubble").font(.largeTitle).foregroundStyle(.secondary)
+                    Text(L10n.text("No comments from this source"))
+                        .font(.headline)
+                    Text(L10n.text("Comments are provided by the music source. This source does not provide comments for this song yet."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .queue: MusicUpNext()
             }
         }
@@ -570,7 +583,7 @@ struct MusicNowPlayingScreen: View {
                 MusicShuffleButton(music: music, tint: tint).modifier(MusicBarStepAside(hidden: panel == .queue))
                 Spacer()
             }
-            toggle(.lyrics, symbol: "quote.bubble", label: "Lyrics")
+            toggle(.comments, symbol: "quote.bubble", label: "Comments")
             Spacer()
             MusicRoutePicker().frame(width: 44, height: 44)
             Spacer()
