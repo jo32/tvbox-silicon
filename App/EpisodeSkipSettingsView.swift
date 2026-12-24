@@ -128,6 +128,7 @@ struct EpisodeSkipSettingsView: View {
                     }
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(L10n.text("Skip intro / outro"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }

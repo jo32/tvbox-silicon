@@ -891,6 +891,7 @@ private struct FollowingReferenceTimeEditor: View {
                     Text(ContentText.display(show.name))
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(L10n.text("Set Air Time"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L10n.text("Cancel")) { dismiss() } }
@@ -903,6 +904,9 @@ private struct FollowingReferenceTimeEditor: View {
             }
         }
         .onChange(of: store.importOrigin) { _, current in if current != origin { dismiss() } }
+        #if os(macOS)
+        .frame(width: 400, height: initial == nil ? 170 : 210)
+        #endif
     }
 
     private func save(_ value: String?) {

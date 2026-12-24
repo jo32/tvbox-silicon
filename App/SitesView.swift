@@ -213,7 +213,7 @@ struct SitesView: View {
                         // list runs out (#704). Not on Apple TV, where a sheet over a pushed page never settles (#272).
                         #if !os(tvOS)
                         if pick != nil, query.isEmpty, hiddenCount > 0 {
-                            HideSourcesCard(hidden: hiddenCount) { choosingHidden = true }
+                            HideSourcesCard(hidden: hiddenCount, slim: true) { choosingHidden = true }
                         }
                         #endif
                     }.pageContainer()
@@ -242,22 +242,19 @@ struct SitesView: View {
                 // The subscription chips stay pinned above the list while it scrolls (#2364): they are the
                 // only way between groups on iPhone, iPad and Mac, and the list below them is long. tvOS
                 // keeps its folds, so it has no chips to pin. Hidden while searching, as they were in the stack.
-                // The recommendation picker's bar also carries the source-type chips and a multi-row
-                // group grid, making it tall: a soft scroll edge blurs the first rows under it (#9096).
-                .topBar(hardEdge: pick != nil) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        // Separate from the group picker: type narrows the existing groups,
-                        // while the group filter still chooses their order and membership.
-                        if pick != nil, kinds.count > 1 {
-                            sourceKindChips(kinds, selection: activeKind)
-                                .padding(.horizontal, Layout.gutter).padding(.top, 8)
-                                .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
-                        }
-                        if query.isEmpty, groups.count > 1 {
-                            groupChips(groups)
-                                .padding(.horizontal, Layout.gutter).padding(.vertical, 8)
-                                .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
-                        }
+                .topBar {
+                    if query.isEmpty, groups.count > 1 {
+                        groupChips(groups)
+                            .padding(.horizontal, Layout.gutter).padding(.vertical, 8)
+                            .frame(maxWidth: Layout.maxWidth).frame(maxWidth: .infinity)
+                    }
+                }
+                // One slim row stays pinned; the kind of source, chosen far less often, is a menu in the toolbar. Two
+                // stacks of chips made a bar taller than the system draws: it cut off their last row and blurred the
+                // first sources under it (#9096).
+                .toolbar {
+                    if pick != nil, kinds.count > 1 {
+                        ToolbarItem(placement: .primaryAction) { sourceKindMenu(kinds, selection: activeKind) }
                     }
                 }
                 #endif
@@ -648,7 +645,7 @@ struct SitesView: View {
     @ViewBuilder
     private func siteButton(_ site: Site, group: SourceGroup, config: Subscription, sites: [Site], inList: Bool = false, compact: Bool = false) -> some View {
         if let pick {
-            Button { pick(site); dismiss() } label: { SiteCard(site: site, chosen: site.key == picked, inList: inList, compact: compact) }.tileButton()
+            Button { pick(site); dismiss() } label: { SiteCard(site: site, namesEngine: group.kind != .builtIn, chosen: site.key == picked, inList: inList, compact: compact) }.tileButton()
                 .accessibilityAddTraits(site.key == picked ? .isSelected : [])
                 .focused($focusedSite, equals: site.key)
                 .id(site.key)
@@ -751,30 +748,56 @@ struct SitesView: View {
         ], disabled: sites.isEmpty)
     }
 
-    private func sourceKindChips(_ kinds: [RecommendationSourceKind], selection: RecommendationSourceKind?) -> some View {
-        let items = [SourceStrip.Item(id: "all", name: L10n.text("All"))] + kinds.map { kind in
-            SourceStrip.Item(id: kind.rawValue, name: {
-                switch kind {
-                case .api: "TVBox API"
-                case .catPaw: L10n.text("CatPaw")
-                case .javascript: "JavaScript"
-                case .python: "Python"
-                case .jar: "JAR"
-                case .cloudFiles: L10n.text("Drives & Servers")
-                case .telegram: "Telegram"
-                case .other: L10n.text("Other")
+    /// Narrows the picker to one kind of source. While it does, the button says which.
+    private func sourceKindMenu(_ kinds: [RecommendationSourceKind], selection: RecommendationSourceKind?) -> some View {
+        Menu {
+            Picker(L10n.text("Source Type"), selection: Binding(get: { selection }, set: { kind in
+                withAnimation(ContinuousMotion.rows) { kindFilter = kind }
+            })) {
+                Label(L10n.text("All"), menuIcon: "square.grid.2x2").tag(RecommendationSourceKind?.none)
+                ForEach(kinds, id: \.self) { kind in
+                    Label(kind.title, menuIcon: kind.symbol).tag(Optional(kind))
                 }
-            }())
-        }
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(L10n.text("Source Type"))
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                .accessibilityAddTraits(.isHeader)
-            SourceStrip(items: items, selection: selection?.rawValue ?? "all") { id in
-                kindFilter = RecommendationSourceKind(rawValue: id)
             }
-            .accessibilityIdentifier("sources.types")
+            .pickerStyle(.inline)
+        } label: {
+            if let selection {
+                // A bar shows a label's icon alone, so the two are side by side by hand.
+                HStack(spacing: 6) {
+                    Image(systemName: "line.3.horizontal.decrease")
+                    Text(selection.title).lineLimit(1)
+                }
+            } else {
+                Label(L10n.text("Source Type"), systemImage: "line.3.horizontal.decrease")
+            }
         }
+        .accessibilityLabel(L10n.text("Source Type"))
+        .accessibilityValue(selection?.title ?? L10n.text("All"))
+        .accessibilityIdentifier("sources.types")
+        #if os(macOS)
+        .help(L10n.text("Source Type"))
+        #endif
+    }
+
+    /// Every group at once, for a viewer with more than the row shows (#8421, #6528): it opens from the row's end.
+    private func allGroupsMenu(_ groups: [SourceGroup]) -> some View {
+        Menu {
+            Picker(L10n.text("Group"), selection: Binding(get: { current(groups) }, set: { choose($0) })) {
+                ForEach(groups) { group in
+                    Text(verbatim: "\(L10n.text(group.title))  \(group.sites.count)").tag(group.id)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                .frame(width: SourceStrip.controlSize, height: SourceStrip.controlSize)
+                .glassSurface(.regular.interactive(), in: Circle())
+                .contentShape(Circle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(L10n.text("Group"))
+        .accessibilityIdentifier("sources.groups.all")
     }
 
     /// The group the chips have chosen, or every group's matches while searching.
@@ -797,9 +820,10 @@ struct SitesView: View {
         sourceGroupStrip(groups)
         #else
         if pick != nil {
-            SourcePickerGrid(items: groups.map { .init(id: $0.id, name: L10n.text($0.title), count: $0.sites.count) },
-                             selection: current(groups), select: { choose($0) })
-                .accessibilityIdentifier("sources.groups")
+            HStack(spacing: 8) {
+                sourceGroupStrip(groups)
+                if groups.count > 3 { allGroupsMenu(groups) }
+            }
         } else {
             sourceGroupStrip(groups)
         }
@@ -833,12 +857,12 @@ struct SitesView: View {
                 }
             })
         })
-        .scrollClipDisabled()
+        .scrollClipDisabled(pick == nil)
         .accessibilityIdentifier("sources.groups")
     }
 
     private func choose(_ id: String) {
-        group = id
+        if pick == nil { group = id } else { withAnimation(ContinuousMotion.rows) { group = id } }
         if pick == nil { UserDefaults.standard.set(id, forKey: Self.groupKey) }
     }
 
@@ -1222,6 +1246,36 @@ private struct SitesTitle: ViewModifier {
     }
 }
 
+#if !os(tvOS)
+private extension RecommendationSourceKind {
+    var title: String {
+        switch self {
+        case .api: "TVBox API"
+        case .catPaw: L10n.text("CatPaw")
+        case .javascript: "JavaScript"
+        case .python: "Python"
+        case .jar: "JAR"
+        case .cloudFiles: L10n.text("Drives & Servers")
+        case .telegram: "Telegram"
+        case .other: L10n.text("Other")
+        }
+    }
+    /// For a menu: symbols the app's own line icons cover (`MenuIcon`).
+    var symbol: String {
+        switch self {
+        case .api: "server.rack"
+        case .catPaw: "sparkles"
+        case .javascript: "doc.text"
+        case .python: "list.bullet.rectangle"
+        case .jar: "square.stack"
+        case .cloudFiles: "internaldrive"
+        case .telegram: "paperplane"
+        case .other: "globe"
+        }
+    }
+}
+#endif
+
 private extension Array where Element == SourceGroup {
     /// Only these sources, when given; groups left empty drop out.
     func limited(to keys: Set<String>?) -> [SourceGroup] {
@@ -1540,6 +1594,8 @@ struct SiteCard: View {
     var dimmed = false
     /// The pin badge on the icon; off in Watch Now's Pinned Sources, where every card is pinned.
     var marksPinned = true
+    /// "Recommended" under a built-in source; off under a heading that already says it.
+    var namesEngine = true
     /// Whether this is the source currently chosen, when picking one (`SitesView.pick`); nil when not picking.
     var chosen: Bool? = nil
     /// A row of a phone's grouped list (`SiteList`): smaller, without a card of its own.
@@ -1616,7 +1672,7 @@ struct SiteCard: View {
 
     /// Which engine runs a source is an implementation detail; only built-in sources say so. A drive or media server
     /// from Cloud Files is built in too, but it is the viewer's own, not a source Yingxia recommends (#3597).
-    private var engine: String? { site.isBuiltIn && !site.isCloudFiles ? L10n.text("Recommended") : nil }
+    private var engine: String? { namesEngine && site.isBuiltIn && !site.isCloudFiles ? L10n.text("Recommended") : nil }
 }
 
 /// A launcher tile's own surface (source cards, live playlists).
@@ -2126,6 +2182,8 @@ struct SourceOrderEditor: View {
 /// Opens `HiddenSourcesEditor`, under the search order on the sources page.
 struct HideSourcesCard: View {
     let hidden: Int
+    /// One line, under a list that is about something else (a picker).
+    var slim = false
     let open: () -> Void
     private var value: String { hidden > 0 ? L10n.text("%lld hidden", hidden) : "" }
     var body: some View {
@@ -2136,17 +2194,19 @@ struct HideSourcesCard: View {
         #else
         Button(action: open) {
             HStack(spacing: 14) {
-                IconTile(symbol: "eye.slash", tint: Brand.teal, size: 40)
+                IconTile(symbol: "eye.slash", tint: Brand.teal, size: slim ? 32 : 40)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.text("Hide or Show Sources")).font(.headline).foregroundStyle(.primary)
-                    Text(L10n.text("Choose many sources at once, or a whole subscription.")).font(.subheadline).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(L10n.text("Hide or Show Sources")).font(slim ? .body : .headline).foregroundStyle(.primary).lineLimit(slim ? 1 : nil)
+                    if !slim {
+                        Text(L10n.text("Choose many sources at once, or a whole subscription.")).font(.subheadline).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 8)
                 if !value.isEmpty { Text(value).font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1) }
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
-            .padding(16)
+            .padding(.horizontal, 16).padding(.vertical, slim ? 11 : 16)
             .contentPanel(cornerRadius: 22)
             .contentShape(Rectangle())
         }
@@ -2702,17 +2762,12 @@ private struct SiteContentView: View {
                 }
                 .scrolledDown(past: 120, into: $scrolled)
                 #if !os(tvOS)
-                // Keep source categories above the scrolling posters (#1710). The safe-area bar reserves its own
-                // space and does not wrap the long lazy grid in a lazy stack (which caused the blank page in #3747).
-                // The filters, source notices, and other content still scroll; only the category strip stays.
-                .topBar(hardEdge: true) {
-                    pinnedCategoryBar { proxy.scrollTo(Self.pageTop, anchor: .top) }
-                }
                 // Pull the Bilibili source's page down for new recommendations (#7491), as the button by their heading
                 // does: the rows and the recommendations on its home, or the list a category or search shows.
                 // The pull's own task is cancelled once the page empties for the new answer (the scroll view's content
                 // changes under it): the load stopped there and the skeleton stayed for good. The load runs on the
                 // page's request task instead, and the pull's spinner waits for it.
+                // Before the pinned strip: attached outside it, the strip could be pulled down too.
                 .refreshable(if: site.isBilibili) {
                     startRequest {
                         if folder == nil, browser.query.isEmpty, browser.category.isEmpty {
@@ -2723,6 +2778,12 @@ private struct SiteContentView: View {
                         }
                     }
                     await requestTask?.value
+                }
+                // Keep source categories above the scrolling posters (#1710). The safe-area bar reserves its own
+                // space and does not wrap the long lazy grid in a lazy stack (which caused the blank page in #3747).
+                // The filters, source notices, and other content still scroll; only the category strip stays.
+                .topBar(hardEdge: true) {
+                    pinnedCategoryBar { proxy.scrollTo(Self.pageTop, anchor: .top) }
                 }
                 // A floating back-to-top button once scrolled down (#3156). Not on tvOS: a button appearing
                 // in the corner would steal the remote's focus while scrolling.

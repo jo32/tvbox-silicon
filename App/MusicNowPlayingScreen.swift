@@ -370,10 +370,18 @@ struct MusicNowPlayingScreen: View {
             .allowsHitTesting(false)
     }
 
-    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the song's album, as
-    /// the title does.
+    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the lyrics, as in
+    /// other music players (#9114). The album stays on the title and in the song's menu, so the page's largest surface
+    /// no longer leaves Now Playing by accident (#8675).
     private func coverPlace(_ music: MusicPlaybackSession) -> some View {
-        MusicTrackLink(.album, track: music.track) { Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect) }
+        Button {
+            withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics }
+        } label: {
+            Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect)
+        }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Lyrics"))
+            .accessibilityIdentifier("music.cover")
             .matchedGeometryEffect(id: "cover", in: cover)
     }
 
@@ -429,7 +437,7 @@ struct MusicNowPlayingScreen: View {
                 }
                 if music.lyrics?.synced == true {
                     Button {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
+                        withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics }
                         withAnimation(.smooth) { showsTiming = true }
                     } label: {
                         Label(L10n.text("Lyrics Timing…"), menuIcon: "timer")
@@ -587,7 +595,7 @@ struct MusicNowPlayingScreen: View {
     private func toggle(_ target: Panel, symbol: String, label: String) -> some View {
         let on = panel == target
         return Button {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = on ? nil : target }
+            withAnimation(ContinuousMotion.nowPlaying) { panel = on ? nil : target }
         } label: {
             MusicBarFace(on: on, tint: tint) { Image(systemName: symbol).font(.body.weight(.semibold)) }
         }

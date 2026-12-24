@@ -890,9 +890,10 @@ struct NovelSearchView: View {
 
 // MARK: - Shelf
 
-private extension View {
+extension View {
     /// A chapter check can push the tapped book out of the first 20 while it loads (#8348).
-    /// Keep the cover on the page so losing the card doesn't dismiss the reader.
+    /// Keep the cover on the page so losing the card doesn't dismiss the reader. The Favorites
+    /// page's bookshelf section reads through it too (#9080).
     func shelfReader(_ reading: Binding<NovelReading?>) -> some View {
         #if os(macOS)
         self
@@ -949,9 +950,9 @@ struct NovelShelfView: View {
             if books > 0 && books < all.count {
                 ChipRow {
                     HStack(spacing: 10) {
-                        Chip(title: L10n.text("All (%lld)", all.count), selected: kind == .all) { kind = .all }
-                        Chip(title: "\(L10n.text("Books")) (\(books))", selected: kind == .books) { kind = .books }
-                        Chip(title: "\(L10n.text("Audiobooks")) (\(all.count - books))", selected: kind == .audio) { kind = .audio }
+                        Chip(title: L10n.text("All (%lld)", all.count), selected: kind == .all) { withAnimation(ContinuousMotion.rows) { kind = .all } }
+                        Chip(title: "\(L10n.text("Books")) (\(books))", selected: kind == .books) { withAnimation(ContinuousMotion.rows) { kind = .books } }
+                        Chip(title: "\(L10n.text("Audiobooks")) (\(all.count - books))", selected: kind == .audio) { withAnimation(ContinuousMotion.rows) { kind = .audio } }
                     }
                 }
                 .padding(.horizontal, Layout.gutter)
@@ -1045,6 +1046,7 @@ private struct NovelReaderSettingsSheet: View {
                         .accessibilityIdentifier("novel.settings.reset")
                 }
             }
+            .formStyle(.grouped)
             .navigationTitle(L10n.text("Settings"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -1056,6 +1058,9 @@ private struct NovelReaderSettingsSheet: View {
                 Button(L10n.text("Cancel"), role: .cancel) { }
             }
         }
+        #if os(macOS)
+        .frame(width: 400, height: 170)
+        #endif
     }
 }
 #endif

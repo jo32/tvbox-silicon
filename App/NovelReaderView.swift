@@ -874,7 +874,7 @@ struct NovelReaderView: View {
         #if os(iOS)
         // Back gestures observe drags alongside the page's own gestures, so swipes still turn pages and vertical
         // drags still scroll. A back fires only for a drag starting in an edge and travelling along that edge's
-        // axis. Both are off by default; the edge bounds need the reader's measured size.
+        // axis. The side edges are on by default (#9093); the edge bounds need the reader's measured size.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { readerSize = $0 }
         .simultaneousGesture(backGesture(in: readerSize), including: store.swipeBack || store.swipeUpBack ? .all : .subviews)
         #endif
@@ -1338,7 +1338,7 @@ struct NovelReaderView: View {
     // MARK: Back gestures
 
     /// Observes drags alongside the page's own gestures. A back fires only when the drag *starts* inside an edge
-    /// and travels far enough along that edge's axis, so no two gestures claim the same drag. Both are off by default.
+    /// and travels far enough along that edge's axis, so no two gestures claim the same drag.
     #if !os(tvOS)
     private func backGesture(in size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: NovelBackGesture.edgeWidth)
