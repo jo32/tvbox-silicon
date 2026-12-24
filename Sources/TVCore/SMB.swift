@@ -387,13 +387,19 @@ actor SMBRelay {
         }
     }
 
+    /// The file number from the request path, not its query. A query-only target has no path.
+    nonisolated static func fileNumber(in target: Substring, token: String) -> Int? {
+        let parts = target.prefix { $0 != "?" }.split(separator: "/")
+        guard parts.count >= 2, parts[0] == token else { return nil }
+        return Int(parts[1])
+    }
+
     private static func serve(_ connection: NWConnection, request: Data, token: String) async {
         defer { connection.cancel() }
         let lines = String(decoding: request, as: UTF8.self).components(separatedBy: "\r\n")
         let fields = (lines.first ?? "").split(separator: " ")
         guard fields.count >= 2, fields[0] == "GET" || fields[0] == "HEAD" else { _ = await send(connection, status: 405); return }
-        let parts = fields[1].split(separator: "?")[0].split(separator: "/")
-        guard parts.count >= 2, parts[0] == token, let number = Int(parts[1]), let file = await shared.file(number) else {
+        guard let number = fileNumber(in: fields[1], token: token), let file = await shared.file(number) else {
             _ = await send(connection, status: 404); return
         }
         let header = lines.first { $0.lowercased().hasPrefix("range: bytes=") }?.lowercased()
