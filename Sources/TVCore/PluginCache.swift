@@ -9,9 +9,10 @@ import Foundation
 /// Prepared (converted) plugins and their runtimes take minutes to make again, so they are a clear of their own
 /// (`clearPrepared`, `PreparedPlugins`).
 ///
-/// Never cleared, on any platform: a running plugin's session folder; plugin profiles, which
+/// Never cleared by those, on any platform: a running plugin's session folder; plugin profiles, which
 /// hold the plugins' own sign-ins and settings (on tvOS they sit in Caches, under EmbeddedPlugins); and music scripts
-/// (tvOS keeps them in Caches too, and one imported from a file has nowhere to come back from).
+/// (tvOS keeps them in Caches too, and one imported from a file has nowhere to come back from). Profiles have a
+/// confirmed clear of their own (`clearProfiles`), taken at the next launch; music scripts still never go.
 public enum PluginCache {
     /// What clearing would free now. Walks folders: call it off the main actor.
     public static func bytes() async -> Int64 {
@@ -41,6 +42,19 @@ public enum PluginCache {
     public static func clearPrepared() {
         PreparedPlugins.shared.clear()
         Diagnostics.shared.record(.info, "jar.cache", "prepared plugins cleared\(preparedPending ? "; the ones in use go at the next launch" : "")")
+    }
+
+    /// What the plugin profiles take. Walks folders: call it off the main actor.
+    public static func profileBytes() -> Int64 { PreparedPlugins.shared.profileBytes() }
+
+    /// The profiles are to go when the app next opens.
+    public static var profilesPending: Bool { PreparedPlugins.shared.profilesPending }
+
+    /// Schedules the plugin profiles (sign-ins and settings) for removal at the next launch, before any plugin
+    /// starts. Music scripts stay.
+    public static func clearProfiles() {
+        PreparedPlugins.shared.clearProfiles()
+        Diagnostics.shared.record(.info, "jar.cache", "plugin profiles clear at the next launch")
     }
 
     /// Finishes a `clearPrepared` that waited for the app to open again. Call it off the main actor.
