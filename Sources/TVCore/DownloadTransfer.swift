@@ -593,9 +593,10 @@ enum HLS {
                 let fields = attributes(String(line.dropFirst("#EXT-X-MAP:".count)))
                 guard let uri = fields["URI"] else { continue }
                 let url = try resolve(uri)
-                let range = fields["BYTERANGE"].flatMap(byteRange).map { value -> ClosedRange<Int64> in
-                    let start = value.offset ?? 0
-                    return start...start + value.length - 1
+                var range: ClosedRange<Int64>?
+                if let text = fields["BYTERANGE"] {
+                    let value = try byteRange(text)
+                    range = try bounds(start: value.offset ?? 0, length: value.length).range
                 }
                 let key = url.absoluteString + (range.map { "#\($0)" } ?? "")
                 let name = named[key] ?? {
@@ -606,7 +607,7 @@ enum HLS {
                 named[key] = name
                 lines.append("#EXT-X-MAP:URI=\"\(name)\"")
             } else if line.hasPrefix("#EXT-X-BYTERANGE:") {
-                pendingRange = byteRange(String(line.dropFirst("#EXT-X-BYTERANGE:".count)))
+                pendingRange = try byteRange(String(line.dropFirst("#EXT-X-BYTERANGE:".count)))
             } else if line.hasPrefix("#") {
                 lines.append(line)
             } else {
@@ -614,8 +615,9 @@ enum HLS {
                 var range: ClosedRange<Int64>?
                 if let pending = pendingRange {
                     let start = pending.offset ?? ends[url] ?? 0
-                    range = start...start + pending.length - 1
-                    ends[url] = start + pending.length
+                    let bounded = try bounds(start: start, length: pending.length)
+                    range = bounded.range
+                    ends[url] = bounded.end
                 }
                 pendingRange = nil
                 let fileExtension = segmentExtension(url, fallback: "ts")
@@ -635,10 +637,22 @@ enum HLS {
         return ["ts", "m4s", "mp4", "m4a", "m4v", "aac", "mp3", "cmfv", "cmfa", "vtt", "webvtt"].contains(value) ? value : fallback
     }
     /// `length[@offset]`, from EXT-X-BYTERANGE or a BYTERANGE attribute.
-    private static func byteRange(_ text: String) -> (length: Int64, offset: Int64?)? {
-        let fields = text.split(separator: "@")
-        guard let length = fields.first.flatMap({ Int64($0) }), length > 0 else { return nil }
-        return (length, fields.count > 1 ? Int64(fields[1]) : nil)
+    private static func byteRange(_ text: String) throws -> (length: Int64, offset: Int64?) {
+        let fields = text.split(separator: "@", omittingEmptySubsequences: false)
+        guard (1...2).contains(fields.count), let length = fields.first.flatMap({ Int64($0) }), length > 0 else {
+            throw TransferError.notMedia
+        }
+        guard fields.count == 2 else { return (length, nil) }
+        guard let offset = Int64(fields[1]), offset >= 0 else { throw TransferError.notMedia }
+        return (length, offset)
+    }
+
+    /// Both the inclusive last byte and the next implicit offset must fit. Never turn a
+    /// malformed byte range into a whole-file request.
+    private static func bounds(start: Int64, length: Int64) throws -> (range: ClosedRange<Int64>, end: Int64) {
+        let (end, overflow) = start.addingReportingOverflow(length)
+        guard start >= 0, length > 0, !overflow else { throw TransferError.notMedia }
+        return (start...(end - 1), end)
     }
     /// An attribute list (`KEY=value,KEY="quoted, value"`).
     static func attributes(_ text: String) -> [String: String] {
