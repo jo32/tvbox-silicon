@@ -932,7 +932,10 @@ struct NovelShelfView: View {
     @State private var kind = ShelfKind.all
     private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.shown(store.shelf) }
     private var shown: [NovelLibrary.ShelfBook] {
-        let entries = shelf.filter { kind == .all || $0.book.isAudio == (kind == .audio) }
+        let all = shelf, audio = all.filter(\.book.isAudio).count
+        // With one kind left the chips go, so its choice goes with them.
+        let mixed = audio > 0 && audio < all.count
+        let entries = all.filter { !mixed || kind == .all || $0.book.isAudio == (kind == .audio) }
         let typed = SourceNameMatch.Query(query)
         guard !typed.isEmpty else { return entries }
         SourceNameMatch.warm(entries.flatMap { [$0.book.name, $0.book.author] })

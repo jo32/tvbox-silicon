@@ -46,9 +46,14 @@ actor QuarkFiles {
         var files: [CloudFile] = []
         var received = 0
         var page = 1
+        var last: String?
         while true {
             let answer = try await call("/file/sort?\(query)&pdir_fid=\(folder)&_page=\(page)&_size=100&_fetch_total=1&_fetch_sub_dirs=0&_sort=file_type:asc,file_name:asc")
             let items = ((answer["data"] as? [String: Any])?["list"] as? [[String: Any]]) ?? []
+            // A server that answers the same page again would never reach the total.
+            let first = items.first?["fid"] as? String
+            if first != nil, first == last { break }
+            last = first
             received += items.count
             files += items.compactMap(Self.file)
             if let total = ((answer["metadata"] as? [String: Any])?["_total"] as? NSNumber)?.intValue {
