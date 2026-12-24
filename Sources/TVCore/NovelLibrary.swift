@@ -437,7 +437,9 @@ public struct NovelSearchHit: Sendable, Identifiable, Hashable {
         self.books = books
         name = NovelBook.normalized(books[0].name)
         author = NovelBook.normalizedAuthor(books[0].author)
-        id = name + "|" + author
+        // `match`, not name and author alone: an audiobook is another book than the text of the same
+        // title, so the two keep separate cards instead of merging into whichever arrived first.
+        id = books[0].match
     }
 }
 
