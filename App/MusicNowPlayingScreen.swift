@@ -370,10 +370,18 @@ struct MusicNowPlayingScreen: View {
             .allowsHitTesting(false)
     }
 
-    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the song's album, as
-    /// the title does.
+    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the lyrics, as in
+    /// other music players (#9114). The album stays on the title and in the song's menu, so the page's largest surface
+    /// no longer leaves Now Playing by accident (#8675).
     private func coverPlace(_ music: MusicPlaybackSession) -> some View {
-        MusicTrackLink(.album, track: music.track) { Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect) }
+        Button {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
+        } label: {
+            Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect)
+        }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Lyrics"))
+            .accessibilityIdentifier("music.cover")
             .matchedGeometryEffect(id: "cover", in: cover)
     }
 

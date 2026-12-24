@@ -4,14 +4,22 @@ import Foundation
 /// sources: Quark and UC search the account's files, an AList server its search index, an Emby or Jellyfin
 /// server its libraries. Its page browses the drive as TVBox's drive spiders do, a folder opening as a
 /// listing. A folder a search finds opens as a video: its episodes are the files it holds, then each
-/// subfolder's as a line of its own, so a series lists its seasons. WebDAV has no search, so its shares
-/// stay in Cloud Files.
+/// subfolder's as a line of its own, so a series lists its seasons. A WebDAV or SMB share has no index
+/// to ask, so its search walks its folders within bounds (`walkSearch`) instead of answering nothing.
 public enum CloudFilesSource {
     static let keyPrefix = "builtin.files."
     static let api = "csp_YingxiaCloudFiles"
     static let pageSize = 50
     /// Subfolder listings a folder's details fetch at once.
     static let subfolderWidth = 8
+    /// Bounds on a WebDAV or SMB search's walk (#9124): how far below the share's root it lists, how
+    /// many folders it lists in all, how many matches it keeps, and how long it may take. A share is
+    /// usually a NAS on the viewer's own network, but a walk is still one listing per folder, so it
+    /// stops at these rather than crawl a whole library for one query.
+    static let searchDepth = 6
+    static let searchListings = 240
+    static let searchMatches = 500
+    static let searchSeconds: TimeInterval = 20
 
     /// The sources of the drives in Cloud Files now.
     public static func sites() -> [Site] { CloudFiles.drives().filter(\.searches).map(site) }
@@ -115,7 +123,11 @@ public enum CloudFilesSource {
         case .aliyun: found = try await AliyunFiles.shared.search(query, page: page, size: pageSize)
         // Xunlei's app API has no name search to ask; browse instead.
         case .xunlei: return ([], 1)
-        case .alist(let server) where server.isWebDAV || server.isSMB: return ([], 1)
+        case .alist(let server) where server.isWebDAV || server.isSMB:
+            // No index to ask: walk this share's own folders, with only its own account (#9124).
+            return try await walkSearch(query, root: drive.root, page: page,
+                                        plays: { drive.plays($0) },
+                                        list: { try await ShareListings.shared.list(drive, folder: $0) })
         case .alist(let server) where server.isEmby: found = try await Emby.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isFnOS: found = try await FnOS.shared.search(server, query, page: page, size: pageSize)
         case .alist(let server) where server.isPlex: found = try await Plex.shared.search(server, query, page: page, size: pageSize)
@@ -123,6 +135,57 @@ public enum CloudFilesSource {
         case .local: return ([], 1)
         }
         return (found.files.filter { $0.isFolder || drive.plays($0) }, max(1, (found.total + pageSize - 1) / pageSize))
+    }
+
+    /// A WebDAV or SMB share searched by walking it (#9124): folders and playable files whose names
+    /// hold every word of `query`, breadth first from `root`, a level at a time with a few listings at
+    /// once. Bounded by `searchDepth`, `searchListings`, `searchMatches` and `searchSeconds`; a folder
+    /// already listed is never listed again, so a share that links back into itself cannot loop the
+    /// walk, and the bounds stop it even where every link has a new path. A folder that fails to list
+    /// is skipped; the root failing throws, so a share that cannot be reached says so instead of
+    /// answering an empty search. Matches keep walk order and page like the other drives' searches.
+    static func walkSearch(_ query: String, root: String, page: Int,
+                           plays: @Sendable (CloudFile) -> Bool,
+                           list: @escaping @Sendable (String) async throws -> [CloudFile]) async throws -> (files: [CloudFile], pages: Int) {
+        let words = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !words.isEmpty else { return ([], 1) }
+        let deadline = ContinuousClock.now + .seconds(searchSeconds)
+        var matches: [CloudFile] = [], matched = Set<String>(), visited: Set<String> = [root]
+        var level = [root], listings = 0, depth = 0
+        while !level.isEmpty, listings < searchListings, matches.count < searchMatches {
+            if depth > 0, ContinuousClock.now >= deadline { break }
+            try Task.checkCancellation()
+            let batch = Array(level.prefix(searchListings - listings))
+            listings += batch.count
+            let answers: [[CloudFile]]
+            if depth == 0 {
+                answers = [try await list(batch[0])]
+            } else {
+                answers = await batched(batch.map { CloudFile(id: $0, name: $0, isFolder: true) }, width: subfolderWidth) {
+                    (try? await list($0.id)) ?? []
+                }
+            }
+            var next: [String] = []
+            for files in answers {
+                for file in files {
+                    if (file.isFolder || plays(file)), matched.insert(file.id).inserted,
+                       words.allSatisfy({ file.name.localizedCaseInsensitiveContains($0) }) {
+                        matches.append(file)
+                        if matches.count >= searchMatches { break }
+                    }
+                    if file.isFolder, depth < searchDepth, visited.insert(file.id).inserted {
+                        next.append(file.id)
+                    }
+                }
+                if matches.count >= searchMatches { break }
+            }
+            level = next
+            depth += 1
+        }
+        let pages = max(1, (matches.count + pageSize - 1) / pageSize)
+        let start = (max(1, page) - 1) * pageSize
+        guard start < matches.count else { return ([], pages) }
+        return (Array(matches[start..<min(matches.count, start + pageSize)]), pages)
     }
 
     /// A list entry. A folder found by a search opens as details; one met while browsing, as a listing.
@@ -215,7 +278,7 @@ public enum CloudFilesSource {
         Entry(video.id).map { CloudFile(id: $0.id, name: $0.name, isFolder: $0.isFolder, artwork: video.poster) }
     }
 
-    /// The source a drive's titles open from, in Cloud Files too: WebDAV shares aren't among the subscription's sources.
+    /// The source a drive's titles open from, in Cloud Files too.
     public static func client(_ drive: CloudFilesDrive, origin: URL) -> CatalogClient {
         CatalogClient(site: site(drive), origin: origin)
     }
@@ -259,15 +322,40 @@ public enum CloudFilesSource {
     }
 }
 
+/// The folders a share search has listed, kept five minutes: Global Search asks the share again for every query and
+/// every page of answers, and each walk is up to `CloudFilesSource.searchListings` requests to someone's NAS or drive.
+/// Browsing always asks the share itself.
+actor ShareListings {
+    static let shared = ShareListings { try await CloudFiles.list($0, folder: $1) }
+    static let keeps: TimeInterval = 300
+    static let limit = 2000
+    private struct Key: Hashable { let drive: CloudFilesDrive; let folder: String }
+    private var kept: [Key: (files: [CloudFile], date: Date)] = [:]
+    private let ask: @Sendable (CloudFilesDrive, String) async throws -> [CloudFile]
+
+    init(ask: @escaping @Sendable (CloudFilesDrive, String) async throws -> [CloudFile]) { self.ask = ask }
+
+    func list(_ drive: CloudFilesDrive, folder: String, now: Date = Date()) async throws -> [CloudFile] {
+        let key = Key(drive: drive, folder: folder)
+        if let saved = kept[key], now.timeIntervalSince(saved.date) < Self.keeps { return saved.files }
+        // A folder that fails is asked again next time.
+        let files = try await ask(drive, folder)
+        if kept.count >= Self.limit { kept = kept.filter { now.timeIntervalSince($0.value.date) < Self.keeps } }
+        if kept.count >= Self.limit { kept = [:] }
+        kept[key] = (files, now)
+        return files
+    }
+}
+
 extension Site {
     /// A drive in Cloud Files, searched and browsed as a source.
     public var isCloudFiles: Bool { key.hasPrefix(CloudFilesSource.keyPrefix) }
 }
 
 extension CloudFilesDrive {
-    /// Whether its files can be searched: all but WebDAV and SMB shares and folders on this device, which have no index.
+    /// Whether its files can be searched: all but folders on this device. A WebDAV or SMB share has
+    /// no index, so its search walks its folders within bounds instead (#9124).
     public var searches: Bool {
-        if case .alist(let server) = self { return !server.isWebDAV && !server.isSMB }
         if case .local = self { return false }
         return true
     }

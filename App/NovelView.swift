@@ -890,9 +890,10 @@ struct NovelSearchView: View {
 
 // MARK: - Shelf
 
-private extension View {
+extension View {
     /// A chapter check can push the tapped book out of the first 20 while it loads (#8348).
-    /// Keep the cover on the page so losing the card doesn't dismiss the reader.
+    /// Keep the cover on the page so losing the card doesn't dismiss the reader. The Favorites
+    /// page's bookshelf section reads through it too (#9080).
     func shelfReader(_ reading: Binding<NovelReading?>) -> some View {
         #if os(macOS)
         self

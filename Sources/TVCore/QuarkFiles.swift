@@ -189,29 +189,92 @@ actor QuarkFiles {
         /// The shared file's size in bytes, 0 when the share listing doesn't say. A saved copy is only
         /// reused when its size matches: two different films often share a name ("E01.mkv").
         var size: Int64 = 0
+        /// The names of the share's folders it is in, outermost first.
+        var folder: [String] = []
     }
 
-    /// The videos of a share link: the share's own folder when it holds videos, else its first folder's, a few levels
-    /// down (a series is one folder, often with one folder per season or picture format inside), in episode order.
-    /// A share is public, so listing it needs no account; `signed` reads it as the account, as saving from it does.
-    func sharedVideos(_ link: QuarkShareLink, signed: Bool = false) async throws -> (stoken: String, videos: [SharedVideo]) {
+    /// Where each listed shared video is, so playing one reads its folder alone instead of walking the share again.
+    private var sharedFolders: [String: String] = [:]
+
+    /// The videos of a share link, folder by folder a few levels down: a series is one folder, often with one folder per
+    /// season or picture format inside. Each folder's are in episode order and say which folder they are in. The walk
+    /// is bounded (four levels, 64 folders); a folder that can't be read is left out, but the share's own must be.
+    /// `wanted` ends it at the level that has that video. A share is public, so listing it needs no account; `signed`
+    /// reads it as the account, as saving from it does.
+    func sharedVideos(_ link: QuarkShareLink, signed: Bool = false, wanted: ((SharedVideo) -> Bool)? = nil) async throws -> (stoken: String, videos: [SharedVideo]) {
         let answer = try await call("/share/sharepage/token?\(query)", body: ["pwd_id": link.id, "passcode": link.passcode], signed: signed)
         guard let stoken = (answer["data"] as? [String: Any])?["stoken"] as? String, !stoken.isEmpty else {
             throw TVError.unsupported(L10n.text("%@ didn't open this share. The link may have expired.", name))
         }
-        var folder = "0"
-        for _ in 0..<4 {
-            let items = try await shareFolder(link, stoken: stoken, folder: folder, signed: signed)
-            let videos = items.compactMap(Self.sharedVideo)
-            if !videos.isEmpty { return (stoken, videos.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) }
-            let folders = items.compactMap { item -> (fid: String, name: String)? in
-                guard item["dir"] as? Bool == true, let fid = item["fid"] as? String, let name = item["file_name"] as? String else { return nil }
-                return (fid, name)
-            }
-            guard let next = folders.min(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) else { break }
-            folder = next.fid
+        if let file = link.file, wanted != nil, let folder = sharedFolders[link.id + "/" + file],
+           let videos = try? await sharedFolder(link, stoken: stoken, folder: SharedFolder(fid: folder, path: []), signed: signed).videos, videos.contains(where: { $0.fid == file }) {
+            return (stoken, videos)
         }
-        return (stoken, [])
+        var level = [SharedFolder(fid: "0", path: [])]
+        var seen: Set<String> = ["0"], listed: Set<String> = []
+        var videos: [SharedVideo] = []
+        for depth in 0..<4 where !level.isEmpty {
+            try Task.checkCancellation()
+            let answers: [SharedListing]
+            if depth == 0 {
+                answers = [try await sharedFolder(link, stoken: stoken, folder: level[0], signed: signed)]
+            } else {
+                answers = await sharedListings(link, stoken: stoken, folders: level, signed: signed)
+            }
+            try Task.checkCancellation()
+            var next: [SharedFolder] = []
+            for answer in answers {
+                videos += answer.videos.filter { listed.insert($0.fid).inserted }
+                for folder in answer.folders where !seen.contains(folder.fid) {
+                    guard seen.count < 64 else { break }
+                    seen.insert(folder.fid); next.append(folder)
+                }
+            }
+            if let wanted, videos.contains(where: wanted) { break }
+            if seen.count >= 64, depth < 3 { Diagnostics.shared.record(.warning, "files", "\(service) share: more than 64 folders, the rest not listed") }
+            level = next
+        }
+        return (stoken, videos)
+    }
+
+    private struct SharedFolder: Sendable { let fid: String; let path: [String] }
+    private struct SharedListing: Sendable { var videos: [SharedVideo] = []; var folders: [SharedFolder] = [] }
+
+    /// Several folders of a share, four at a time, in the order asked; one that can't be read is empty.
+    private func sharedListings(_ link: QuarkShareLink, stoken: String, folders: [SharedFolder], signed: Bool) async -> [SharedListing] {
+        await withTaskGroup(of: (Int, SharedListing).self) { group in
+            var next = 0
+            func add() {
+                guard next < folders.count else { return }
+                let index = next, folder = folders[next]
+                next += 1
+                group.addTask {
+                    let listing = try? await self.sharedFolder(link, stoken: stoken, folder: folder, signed: signed)
+                    return (index, listing ?? SharedListing())
+                }
+            }
+            for _ in 0..<4 { add() }
+            var found = [SharedListing](repeating: SharedListing(), count: folders.count)
+            for await (index, listing) in group { found[index] = listing; add() }
+            return found
+        }
+    }
+
+    /// One folder of a share: its videos in episode order, and the folders in it.
+    private func sharedFolder(_ link: QuarkShareLink, stoken: String, folder: SharedFolder, signed: Bool) async throws -> SharedListing {
+        let items = try await shareFolder(link, stoken: stoken, folder: folder.fid, signed: signed)
+        let videos = items.compactMap(Self.sharedVideo).map { video in
+            var video = video
+            video.folder = folder.path
+            return video
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if sharedFolders.count > 5000 { sharedFolders = [:] }
+        for video in videos { sharedFolders[link.id + "/" + video.fid] = folder.fid }
+        let folders = items.compactMap { item -> SharedFolder? in
+            guard item["dir"] as? Bool == true, let fid = item["fid"] as? String, let name = item["file_name"] as? String else { return nil }
+            return SharedFolder(fid: fid, path: folder.path + [name])
+        }.sorted { ($0.path.last ?? "").localizedStandardCompare($1.path.last ?? "") == .orderedAscending }
+        return SharedListing(videos: videos, folders: folders)
     }
 
     /// Saves a shared video into the drive's top folder and returns the saved copy, ready for `stream`. A share is
@@ -219,7 +282,7 @@ actor QuarkFiles {
     /// from an earlier tap is reused when name and size both match, so playing a line twice makes no duplicate,
     /// while a same-named different film already in the top folder is never played in its place.
     func saveSharedVideo(_ link: QuarkShareLink) async throws -> CloudFile {
-        let share = try await sharedVideos(link, signed: true)
+        let share = try await sharedVideos(link, signed: true) { link.file == nil || $0.fid == link.file }
         let wanted: SharedVideo? = if let fid = link.file { share.videos.first(where: { $0.fid == fid }) } else { share.videos.first }
         guard let video = wanted else { throw TVError.unsupported(L10n.text("This %@ share has no video Yingxia can play.", name)) }
         if let saved = try? await list("0"), video.size > 0,
@@ -247,17 +310,26 @@ actor QuarkFiles {
         throw TVError.unsupported(L10n.text("%@ couldn't save this share to your drive. Try again.", name))
     }
 
-    /// Every file and folder of one folder of a share.
+    /// Every file and folder of one folder of a share, paging until the answer's `_total` is in hand: a
+    /// fixed page count silently dropped everything past it. Without a total, a short page ends the folder.
     private func shareFolder(_ link: QuarkShareLink, stoken: String, folder: String, signed: Bool) async throws -> [[String: Any]] {
         var items: [[String: Any]] = []
-        for page in 1...20 {
+        var page = 1
+        var last: String?
+        while true {
             let answer = try await call("/share/sharepage/detail?\(query)&" + Self.form([
                 ("pwd_id", link.id), ("stoken", stoken), ("pdir_fid", folder), ("force", "0"), ("_page", String(page)),
                 ("_size", "50"), ("_fetch_total", "1"), ("_sort", "file_type:asc,file_name:asc")]), signed: signed)
             let rows = ((answer["data"] as? [String: Any])?["list"] as? [[String: Any]]) ?? []
+            // A server that answers the same page again would never reach the total.
+            let first = rows.first?["fid"] as? String
+            if first != nil, first == last { break }
+            last = first
             items += rows
-            let total = ((answer["metadata"] as? [String: Any])?["_total"] as? NSNumber)?.intValue ?? items.count
-            if rows.isEmpty || items.count >= total { break }
+            if let total = ((answer["metadata"] as? [String: Any])?["_total"] as? NSNumber)?.intValue {
+                if rows.isEmpty || items.count >= total { break }
+            } else if rows.count < 50 { break }
+            page += 1
         }
         return items
     }
