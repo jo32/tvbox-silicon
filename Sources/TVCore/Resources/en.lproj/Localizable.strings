@@ -4949,3 +4949,8 @@
 "Clear plugin sign-ins & data" = "Clear plugin sign-ins & data";
 "Clear plugin sign-ins & data?" = "Clear plugin sign-ins & data?";
 "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone." = "Every plugin sign-in and its settings are deleted when the app next opens, and you will have to sign in again. Music sources are kept. This cannot be undone.";
+
+"Light Text Color" = "Light Text Color";
+"Light Page Color" = "Light Page Color";
+"Dark Text Color" = "Dark Text Color";
+"Dark Page Color" = "Dark Page Color";
