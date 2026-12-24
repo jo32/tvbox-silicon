@@ -73,3 +73,25 @@ import Testing
     #expect(info.rankingOptions.map(\.value) == ["day", "week"])
     #expect(info.searchOptions.first?.choices.map(\.value) == ["a", "b"])
 }
+
+/// Labels and values are decoded together: an invalid option with only a label
+/// must not leave that label on the next valid option.
+@Test func mangaSettingOptionsKeepLabelsPairedWithValues() throws {
+    let options: [[String: Any]] = [
+        ["text": "Auto"],
+        ["value": "low", "text": "Low"],
+        ["value": NSNull(), "text": "Invalid"],
+        ["value": NSNumber(value: 2), "text": "Medium"],
+        ["value": "high"],
+        ["value": NSNumber(value: 3.5)],
+        ["value": "", "text": ""]
+    ]
+    let info = try MangaSourceInfo([
+        "key": "settingtest",
+        "settings": [["key": "quality", "type": "select", "options": options, "default": NSNumber(value: 2)]]
+    ])
+    let setting = try #require(info.settings.first)
+    #expect(setting.options == ["low", "2", "high", "3.5", ""])
+    #expect(setting.optionTexts == ["Low", "Medium", "high", "3.5", ""])
+    #expect(setting.defaultValue == "2")
+}

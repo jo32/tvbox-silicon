@@ -313,9 +313,12 @@ public struct MangaSourceInfo: Sendable {
         searchOptions = Self.options(search?["optionList"])
         settings = (item["settings"] as? [[String: Any]] ?? []).compactMap { setting in
             guard let key = MangaValue.string(setting["key"]) else { return nil }
-            let options = setting["options"] as? [[String: Any]] ?? []
+            let options = (setting["options"] as? [[String: Any]] ?? []).compactMap { option -> (value: String, text: String)? in
+                guard let value = MangaValue.string(option["value"]) else { return nil }
+                return (value, MangaValue.string(option["text"]) ?? value)
+            }
             return Setting(key: key, title: MangaValue.string(setting["title"]) ?? key, type: MangaValue.string(setting["type"]) ?? "input",
-                           options: options.compactMap { MangaValue.string($0["value"]) }, optionTexts: options.compactMap { MangaValue.string($0["text"]) ?? MangaValue.string($0["value"]) },
+                           options: options.map(\.value), optionTexts: options.map(\.text),
                            defaultValue: MangaValue.string(setting["default"]))
         }
         let account = item["account"] as? [String: Any]
