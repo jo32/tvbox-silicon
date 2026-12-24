@@ -167,3 +167,36 @@ private final class ProfileFolders {
     let old = try BackupDocument.decode(JSONSerialization.data(withJSONObject: older))
     #expect(old.profiles.first?.comics == nil)
 }
+
+@Test func profileComicsKeepsReadableRowsAndSeparatesShelfFromSources() throws {
+    let first = MangaComic(id: "1", sourceKey: "synthetic-a", title: "Synthetic one")
+    let second = MangaComic(id: "1", sourceKey: "synthetic-b", title: "Synthetic two")
+    let now = Date(timeIntervalSince1970: 100)
+    let favorite = MangaLibrary.Favorite(comic: first, added: now)
+    let history = [first, second].map {
+        MangaLibrary.Progress(comic: $0, chapterID: "chapter", chapterTitle: "Chapter", chapterIndex: 0,
+                              chapterCount: 1, page: 2, pageCount: 5, updated: now)
+    }
+    let repo = MangaRepository(address: URL(string: "https://fixture.example/list")!)
+    let script = BackupScript(name: "Synthetic source", key: "synthetic-a", origin: nil, script: nil)
+    let profile = ProfileComics(favorites: [favorite], history: history, repositories: [repo], sources: [script])
+    let encoded = try JSONEncoder().encode(profile)
+    var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    // A malformed row between good ones must not cause the rest of that list to disappear.
+    for name in ["favorites", "history", "repositories", "sources"] {
+        var rows = try #require(object[name] as? [Any])
+        rows.insert(["futureField": true], at: min(1, rows.count))
+        object[name] = rows
+    }
+    let read = try JSONDecoder().decode(ProfileComics.self, from: JSONSerialization.data(withJSONObject: object))
+    #expect(read == profile)
+    // Same raw comic ID from a different source is a different comic; a favorite
+    // also in the history counts once.
+    #expect(read.comicCount == 2)
+    #expect(read.sourceCount == 2)
+    #expect(read.only([.comics]) == ProfileComics(favorites: [favorite], history: history))
+    #expect(read.only([.comicSources]) == ProfileComics(repositories: [repo], sources: [script]))
+    #expect(read.only([.comics, .comicSources]) == read)
+    #expect(read.only([.settings]) == ProfileComics())
+    #expect(try JSONDecoder().decode(ProfileComics.self, from: Data("{}".utf8)) == ProfileComics())
+}
