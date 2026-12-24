@@ -3,8 +3,8 @@ import TVCore
 
 /// The holidays the website publishes (`website/public/festivals.json`). While one lasts the app wears its colour theme
 /// and decorations (unless Holiday Themes is off), snow or confetti falls over Watch Now once a launch, and the Holidays
-/// tab, in More unless Holiday Page puts it elsewhere, has its live channels, films, songs and subscriptions. The first
-/// time the app runs in a new holiday the tab is in the tab bar. Holidays switched off leaves all of it out.
+/// tab, in More unless Holiday Page puts it elsewhere, has its live channels, films, songs and subscriptions. More
+/// has a present on it until that page is opened. Holidays switched off leaves all of it out.
 @MainActor @Observable final class Festivals {
     static let shared = Festivals()
 
@@ -14,8 +14,6 @@ import TVCore
     var enabled: Bool {
         didSet { defaults.set(enabled, forKey: Keys.enabled); refresh() }
     }
-    /// The holiday whose first run this is: its tab is in the bar until the app is next opened.
-    private var arriving: String?
     /// The last holiday whose page was opened.
     private var opened: String?
     /// Settings › Color Theme › Holiday Themes: whether the app wears a holiday's look while it lasts. The viewer's own
@@ -103,9 +101,7 @@ import TVCore
     }
     /// Where the Holidays tab is now: nowhere outside a holiday, or when Holiday Page puts the holiday elsewhere.
     var tab: HolidayTab.Place? {
-        guard let current, let usual = FestivalPlacement.usual.tab else { return nil }
-        if let chosenPlacement, chosenPlacement.tab == nil { return nil }
-        return HolidayTab.place(chosen: chosenPlacement?.tab, usual: usual, arriving: arriving == current.id)
+        current == nil ? nil : placement.tab
     }
     /// Whether the holiday's page hasn't been opened yet, for the badge on More.
     var isNew: Bool { current != nil && current?.id != opened }
@@ -212,10 +208,6 @@ import TVCore
 
     private func refresh() {
         let next = enabled ? feed.current(for: build) : nil
-        if let next, defaults.string(forKey: Keys.arrived) != next.id {
-            defaults.set(next.id, forKey: Keys.arrived)
-            arriving = next.id
-        }
         if next != current {
             current = next
             liveChannels = nil; liveKey = nil
@@ -232,7 +224,6 @@ import TVCore
         static let hiddenShelves = "festivals.hiddenShelves"
         static let placement = "festivals.placement"
         static let enabled = "festivals.enabled"
-        static let arrived = "festivals.arrived"
         static let opened = "festivals.opened"
     }
 }

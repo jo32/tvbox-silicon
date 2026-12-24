@@ -185,6 +185,20 @@ enum ComicPythonSource {
         return (String(id[..<split]), String(id[id.index(after: split)...]))
     }
 
+    /// The tags in a `type_name`: spiders join several with 、 or commas, and each
+    /// tag is its own capsule whose tap searches that tag, so the joined string must not stay one
+    /// value. Trimmed, empties and repeats dropped, order kept, capped so a runaway field cannot
+    /// flood the detail page; a single tag comes back as itself.
+    static func tagValues(_ text: String) -> [String] {
+        var seen = Set<String>(), values: [String] = []
+        for part in text.split(whereSeparator: { ",，、|｜;；\n".contains($0) }) {
+            let value = part.trimmingCharacters(in: .whitespaces)
+            if !value.isEmpty, seen.insert(value).inserted { values.append(value) }
+            if values.count == 32 { break }
+        }
+        return values
+    }
+
     /// A `detailContent` answer's first vod as comic details: each play line is a chapter
     /// group, each `name$value` episode a chapter. A vod with no episodes is a one-shot,
     /// which the reader opens with no chapter and `pages` answers from the comic's own id.
@@ -193,8 +207,9 @@ enum ComicPythonSource {
             throw TVError.unsupported(L10n.text("The source returned no details for this comic."))
         }
         var tags: [(name: String, values: [String])] = []
-        if let type = MangaValue.string(vod["type_name"]), !type.isEmpty {
-            tags.append((name: L10n.text("Category"), values: [type]))
+        if let type = MangaValue.string(vod["type_name"]) {
+            let values = tagValues(type)
+            if !values.isEmpty { tags.append((name: L10n.text("Category"), values: values)) }
         }
         if let year = MangaValue.string(vod["vod_year"]), !year.isEmpty {
             tags.append((name: L10n.text("Year"), values: [year]))
@@ -227,15 +242,83 @@ enum ComicPythonSource {
     }
 
     /// A `playerContent` answer's page images: its `pics` list, a `pics://a&&b` address, or
-    /// the single image address in `url`. The answer's `header` is not wired to the image
-    /// loader yet; a spider that needs headers on its pages serves them through its proxy.
+    /// the single image address in `url`. The answer's `header` is kept beside each image
+    /// it came with, so the loader sends it for that page and no other: a spider whose
+    /// pages answer 403 without a Referer no longer has to serve them through its proxy.
     static func pics(_ value: [String: Any]) -> [String] {
         let listed = MangaValue.strings(value["pics"]).filter { !$0.isEmpty }
-        if !listed.isEmpty { return listed }
-        guard let url = MangaValue.string(value["url"]), !url.isEmpty else { return [] }
-        if url.hasPrefix("pics://") {
-            return url.dropFirst("pics://".count).components(separatedBy: "&&").filter { !$0.isEmpty }
+        let images: [String]
+        if !listed.isEmpty {
+            images = listed
+        } else if let url = MangaValue.string(value["url"]), !url.isEmpty {
+            images = url.hasPrefix("pics://")
+                ? url.dropFirst("pics://".count).components(separatedBy: "&&").filter { !$0.isEmpty }
+                : [url]
+        } else {
+            images = []
         }
-        return [url]
+        PageHeaders.shared.keep(pageHeaders(value), for: images)
+        return images
+    }
+
+    /// The headers a `playerContent` answer carries for its pages, as a dict or as the
+    /// JSON text TVBox players also accept. Only the fields a page load may repeat are
+    /// kept: a cookie or authorization the spider names is not forwarded, because the
+    /// image session cannot strip it when a redirect crosses to another host, and a
+    /// credential must only ever reach the host it was meant for. A spider that needs
+    /// those on its pages still serves them through its proxy.
+    static func pageHeaders(_ value: [String: Any]) -> [String: String] {
+        let raw: [String: Any]
+        if let fields = value["header"] as? [String: Any] {
+            raw = fields
+        } else if let text = MangaValue.string(value["header"]), let data = text.data(using: .utf8),
+                  let fields = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            raw = fields
+        } else {
+            return [:]
+        }
+        let allowed: Set<String> = ["referer", "user-agent", "origin", "accept", "accept-language"]
+        var headers: [String: String] = [:]
+        for (field, item) in raw {
+            guard allowed.contains(field.lowercased()), let text = MangaValue.string(item),
+                  !text.isEmpty, text.count <= 4096,
+                  !(field + text).contains(where: \.isNewline) else { continue }
+            headers[field] = text
+        }
+        return headers
+    }
+
+    /// The headers kept for one page image, if its chapter's answer carried any.
+    static func headers(forPage url: String) -> [String: String] {
+        PageHeaders.shared.headers(for: url)
+    }
+
+    /// Page headers by image address, never by host: two chapters on one host can need
+    /// different Referers, and one chapter's must not ride on another's pages. An answer
+    /// with no header clears what an earlier answer kept for the same image. Bounded, not
+    /// timed: a chapter can stay open for an hour, and its page list is not asked for again.
+    final class PageHeaders: @unchecked Sendable {
+        static let shared = PageHeaders()
+        private let lock = NSLock()
+        private var kept: [String: [String: String]] = [:]
+        private var order: [String] = []
+
+        func keep(_ headers: [String: String], for images: [String]) {
+            lock.withLock {
+                for image in images {
+                    if kept.removeValue(forKey: image) != nil { order.removeAll { $0 == image } }
+                    guard !headers.isEmpty else { continue }
+                    kept[image] = headers
+                    order.append(image)
+                }
+                while order.count > 8192 {
+                    kept.removeValue(forKey: order.removeFirst())
+                }
+            }
+        }
+
+        func headers(for image: String) -> [String: String] {
+            lock.withLock { kept[image] ?? [:] }
+        }
     }
 }

@@ -39,14 +39,27 @@ actor QuarkFiles {
     private var query: String { service == .quark ? "pr=ucpro&fr=pc&uc_param_str=" : "pr=UCBrowser&fr=pc&uc_param_str=" }
     private var referer: String { service == .quark ? "https://pan.quark.cn/" : "https://drive.uc.cn/" }
 
+    /// Every file and folder of one folder, paging until the answer's `_total` is in hand: a fixed page
+    /// count silently dropped everything past it. Without a total, a short page ends the folder. Pages are
+    /// counted by rows received, not files parsed, so an unparsable row cannot page past the end.
     func list(_ folder: String) async throws -> [CloudFile] {
         var files: [CloudFile] = []
-        for page in 1...50 {
+        var received = 0
+        var page = 1
+        var last: String?
+        while true {
             let answer = try await call("/file/sort?\(query)&pdir_fid=\(folder)&_page=\(page)&_size=100&_fetch_total=1&_fetch_sub_dirs=0&_sort=file_type:asc,file_name:asc")
             let items = ((answer["data"] as? [String: Any])?["list"] as? [[String: Any]]) ?? []
+            // A server that answers the same page again would never reach the total.
+            let first = items.first?["fid"] as? String
+            if first != nil, first == last { break }
+            last = first
+            received += items.count
             files += items.compactMap(Self.file)
-            let total = ((answer["metadata"] as? [String: Any])?["_total"] as? Int) ?? files.count
-            if items.isEmpty || files.count >= total { break }
+            if let total = ((answer["metadata"] as? [String: Any])?["_total"] as? NSNumber)?.intValue {
+                if items.isEmpty || received >= total { break }
+            } else if items.count < 100 { break }
+            page += 1
         }
         return files
     }
@@ -64,6 +77,29 @@ actor QuarkFiles {
         let updated = (item["updated_at"] as? NSNumber)?.doubleValue
         return CloudFile(id: id, name: name, isFolder: item["dir"] as? Bool ?? false, size: (item["size"] as? NSNumber)?.int64Value ?? 0,
                          modified: updated.map { Date(timeIntervalSince1970: $0 / 1000) })
+    }
+
+    /// One small signed request, for the cookies its answer sets.
+    func refreshCookies() async throws {
+        _ = try await call("/file/sort?\(query)&pdir_fid=0&_page=1&_size=1")
+    }
+
+    /// Every answer refreshes `__puus`, and a plugin's own refresh only replaces one that is
+    /// already there (#9094): a saved cookie saved without it stays broken for plugins however
+    /// often the app itself plays. So the first refreshed value is written back to heal such a
+    /// cookie; after that the field exists and plugins renew it themselves, so this does not
+    /// write (or post `drivesChanged`) on every answer. Only while the saved cookie is still the
+    /// one this jar was built from: a sign-in since then is not overwritten.
+    private func keepRefreshedPuus() {
+        guard service == .quark, let puus = jar["__puus"], !puus.isEmpty,
+              CookieJar(signedIn)["__puus"]?.isEmpty != false else { return }
+        var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
+        guard accounts.quarkCookie.trimmingCharacters(in: .whitespacesAndNewlines) == signedIn,
+              CookieJar(accounts.quarkCookie)["__puus"]?.isEmpty != false else { return }
+        var kept = CookieJar(accounts.quarkCookie); kept.set("__puus", puus)
+        accounts.quarkCookie = kept.header
+        guard (try? accounts.save()) != nil else { return }
+        signedIn = accounts.quarkCookie
     }
 
     /// The original when it plays as stored (MKV and the like through `Remux`), else the drive's transcoded
@@ -257,7 +293,7 @@ actor QuarkFiles {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let (data, response) = try await session.data(for: request)
-        if signed, let http = response as? HTTPURLResponse { jar.update(http) }
+        if signed, let http = response as? HTTPURLResponse { jar.update(http); keepRefreshedPuus() }
         let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (answer["code"] as? Int) == 0, (200..<300).contains(status) { return answer }

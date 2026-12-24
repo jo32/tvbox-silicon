@@ -51,6 +51,8 @@ import TVCore
         SubtitleTranslationSetup.install()
         // Sign-ins an older build saved in plain text go into the Keychain now, not only when next used (#3782).
         Task.detached(priority: .utility) { SecretMigration.run() }
+        // Prepared plugins cleared while they were running go now, before one starts.
+        Task.detached(priority: .utility) { PluginCache.finishClearing() }
         // The badge pack in Settings, fetched and saved for the player (BadgePacks).
         BadgePacks.refreshAtLaunch()
     }

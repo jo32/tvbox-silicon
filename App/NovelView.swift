@@ -60,6 +60,9 @@ struct NovelView: View {
         }
         .background { Backdrop() }
         .tabTitle(L10n.text("Novels"))
+        // An audiobook plays in the music player (#9132): its strip belongs here too, or minimizing
+        // Now Playing leaves no way back to it from the Novels section.
+        .musicPlayerInset()
         .onAppear { store.checkShelf() }
         .shelfReader($reading)
         #if !os(tvOS)
@@ -857,17 +860,20 @@ struct NovelSearchView: View {
             }
             let now = ContinuousClock.now
             guard pending.count >= 8 || lastFlush.duration(to: now) >= .milliseconds(120) else { continue }
-            flush(&pending, keyword: keyword)
+            flush(&pending, keyword: keyword, generation: mine)
             lastFlush = now
         }
-        if !pending.isEmpty { flush(&pending, keyword: keyword) }
+        // Only the current search flushes what it collected. A search replaced by new words or a scope
+        // change used to flush its pending answers here anyway, merging the old words' books into the new
+        // search's grid and overwriting `store.lastSearch` with the old keyword.
+        if !pending.isEmpty, key == searchKey { flush(&pending, keyword: keyword, generation: mine) }
         if !Task.isCancelled, key == searchKey { searchedKey = key }
     }
 
     /// Merges the answers collected since the last flush in one pass: one sort and one published change instead of
     /// one per source. The books keep their arrival order, which is what `merge` uses to break equal ranks.
-    private func flush(_ pending: inout [[NovelBook]], keyword: String) {
-        guard !pending.isEmpty else { return }
+    private func flush(_ pending: inout [[NovelBook]], keyword: String, generation mine: Int) {
+        guard !pending.isEmpty, generation == mine else { return }
         NovelBooks.merge(pending.flatMap { $0 }, into: &hits, keyword: keyword,
                          dimension: store.searchDimension, mode: store.searchMode)
         pending.removeAll()
@@ -891,10 +897,25 @@ private extension View {
         #if os(macOS)
         self
         #else
-        fullScreenCover(item: reading) { NovelReaderView(reading: $0) }
+        modifier(ShelfReader(reading: reading))
         #endif
     }
 }
+
+#if !os(macOS)
+private struct ShelfReader: ViewModifier {
+    @Binding var reading: NovelReading?
+    /// The book tapped, whose cover the reader grows out of.
+    @State private var opened = OpenedCover()
+    @Environment(\.coverZoomSpace) private var covers
+    func body(content: Content) -> some View {
+        content.environment(\.openedCover, opened)
+            .fullScreenCover(item: $reading) {
+                NovelReaderView(reading: $0).interactiveDismissDisabled().grows(from: opened.zoom).environment(\.coverZoomSpace, covers)
+            }
+    }
+}
+#endif
 
 struct NovelShelfView: View {
     @State private var store = NovelStore.shared
@@ -905,16 +926,38 @@ struct NovelShelfView: View {
     @State private var confirming = false
     /// A full shelf is long: a search finds a book by its title or author, as typed or by pinyin (#7271).
     @State private var query = ""
+    /// Books and audiobooks share one shelf, mixed together; these chips show one kind at a time
+    /// (#2168, #6181, #7369). They appear only on a shelf that holds both kinds.
+    private enum ShelfKind { case all, books, audio }
+    @State private var kind = ShelfKind.all
+    private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.shown(store.shelf) }
     private var shown: [NovelLibrary.ShelfBook] {
-        let shelf = NovelLibrary.shown(store.shelf)
+        let all = shelf, audio = all.filter(\.book.isAudio).count
+        // With one kind left the chips go, so its choice goes with them.
+        let mixed = audio > 0 && audio < all.count
+        let entries = all.filter { !mixed || kind == .all || $0.book.isAudio == (kind == .audio) }
         let typed = SourceNameMatch.Query(query)
-        guard !typed.isEmpty else { return shelf }
-        SourceNameMatch.warm(shelf.flatMap { [$0.book.name, $0.book.author] })
-        return shelf.filter { SourceNameMatch.matches(typed, $0.book.name) || SourceNameMatch.matches(typed, $0.book.author) }
+        guard !typed.isEmpty else { return entries }
+        SourceNameMatch.warm(entries.flatMap { [$0.book.name, $0.book.author] })
+        return entries.filter { SourceNameMatch.matches(typed, $0.book.name) || SourceNameMatch.matches(typed, $0.book.author) }
     }
     var body: some View {
         let shown = shown
+        let all = shelf
+        let books = all.filter { !$0.book.isAudio }.count
         ScrollView {
+            if books > 0 && books < all.count {
+                ChipRow {
+                    HStack(spacing: 10) {
+                        Chip(title: L10n.text("All (%lld)", all.count), selected: kind == .all) { kind = .all }
+                        Chip(title: "\(L10n.text("Books")) (\(books))", selected: kind == .books) { kind = .books }
+                        Chip(title: "\(L10n.text("Audiobooks")) (\(all.count - books))", selected: kind == .audio) { kind = .audio }
+                    }
+                }
+                .padding(.horizontal, Layout.gutter)
+                .padding(.top, Layout.gutter)
+                .tvFocusSection()
+            }
             if shown.isEmpty && !query.isEmpty { EmptyResults.search(query) }
             LazyVGrid(columns: NovelLayout.columns, alignment: .leading, spacing: Layout.gridRowSpacing) {
                 ForEach(shown) { entry in
