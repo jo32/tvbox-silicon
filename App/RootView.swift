@@ -353,6 +353,14 @@ struct RootView: View {
                 store.section = previous == .incognito ? .home : previous
                 Incognito.shared.toggle()
             }
+            // A section with no tab and no place in More, switched off in Hide or Show Sections or Apple TV's Sidebar: a
+            // button to it (Watch Now's Continue Watching, a search for a title) opened More's list instead (#9493). Its
+            // page opens over the one the viewer is on, so Back returns there.
+            .onChange(of: store.section) { previous, section in
+                guard previous != section, opensOverPage(section), let under = tabs.contains(previous) ? previous : tabs.first else { return }
+                store.section = under
+                sectionPaths.path(for: under).opener(Route { AnyView(SectionPage(section: section).tvDefaultControls()) })
+            }
             #if os(tvOS)
             .musicSidebarHeader()
             // Now Playing is not a page: choosing it opens the full-screen player over the section
@@ -511,9 +519,13 @@ struct RootView: View {
     /// `store.section` to Global Search for one update before it was moved into More's stack; a selection with no tab
     /// detached the More tab's pages from the app's environment, and the next page pushed there stopped the app
     /// ("No Observable object of type Store found", #2793, #3845).
+    /// One switched off everywhere keeps the tab it opens over (`opensOverPage`).
     private var tabSelection: Binding<AppSection> {
-        Binding(get: { [tabs, store] in
-            tabs.contains(store.section) || !tabs.contains(.more) ? store.section : .more
+        Binding(get: { [tabs, store, inMoreTab] in
+            let section = store.section
+            if tabs.contains(section) { return section }
+            if !inMoreTab.contains(section), tabs.contains(store.previousSection) { return store.previousSection }
+            return tabs.contains(.more) ? .more : section
         }, set: { [store] in store.section = $0 })
     }
 
@@ -616,6 +628,14 @@ struct RootView: View {
         #else
         []
         #endif
+    }
+
+    /// Whether `section` is a page with neither a tab nor a place in More.
+    private func opensOverPage(_ section: AppSection) -> Bool {
+        switch section {
+        case .more, .messages, .nowPlaying, .incognito, .festival: false
+        default: !tabs.contains(section) && !inMoreTab.contains(section)
+        }
     }
 
     /// Opens `section` in More. Pages already on More's stack are kept when the viewer returns from another tab,

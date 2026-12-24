@@ -286,9 +286,11 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         // return to, and its back button clears the words instead of jumping to an old section (#5849).
         didSet {
             if oldValue == .search, section != .search { sectionBeforeSearch = nil }
-            if section != oldValue { ScreenTrail.section(section) }
+            if section != oldValue { ScreenTrail.section(section); previousSection = oldValue }
         }
     }
+    /// The section before `section`: where one with no tab opens (`RootView.opensOverPage`).
+    @ObservationIgnored private(set) var previousSection: AppSection = .home
     /// The tab Search was opened from (Watch Now's index cards search in place, #3242). Non-nil only while that
     /// search was entered from another tab, so an edge swipe can take the viewer back; cleared once it does.
     var sectionBeforeSearch: AppSection?
