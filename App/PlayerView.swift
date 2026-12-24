@@ -134,6 +134,9 @@ struct PlaybackView: View {
     #if os(iOS)
     /// A watch page starts playing by itself, so its controls wait for a tap (`-qaPlayerControls` keeps them up).
     @State private var quietStart = !UserDefaults.standard.bool(forKey: "qaPlayerControls")
+    /// How many things hold the controls up at once (a sheet, the AirPlay picker, a scrub): they count down
+    /// again only when the last one lets go, so one closing doesn't fade them under another still open.
+    @State private var chromeHolds = 0
     #endif
     @AppStorage(DanmakuPreference.key) private var showsDanmaku = true
     @AppStorage(DanmakuArea.key) private var danmakuArea = DanmakuArea.standard
@@ -834,6 +837,10 @@ struct PlaybackView: View {
 
     private func scheduleHide() {
         hideTask?.cancel()
+        #if os(iOS)
+        // Held up (a sheet, the AirPlay picker, a scrub): the last release counts down again (`holdChrome`).
+        guard chromeHolds == 0 else { return }
+        #endif
         // Kept visible by Settings: the controls stay until the viewer hides them (#2486).
         guard !PlayerControlsVisibility.isOn() else { return }
         #if DEBUG
@@ -910,9 +917,18 @@ struct PlaybackView: View {
         withAnimation(.smooth(duration: 0.25)) { showsChrome = false }
     }
 
-    /// The seek bar is held: the controls stay until it is let go, then count down again.
+    /// The controls are held up — the seek bar dragged, a sheet or the AirPlay picker open: they stay until
+    /// the last hold is let go, then count down again. Holds overlap (the picker over a sheet, a scrub under
+    /// the sync panel), so they are counted, not a flag one release could clear for all of them.
     private func holdChrome(_ holding: Bool) {
-        if holding { showsChrome = true; hideTask?.cancel() } else { scheduleHide() }
+        if holding {
+            chromeHolds += 1
+            showsChrome = true
+            hideTask?.cancel()
+        } else {
+            chromeHolds = max(0, chromeHolds - 1)
+            if chromeHolds == 0 { scheduleHide() }
+        }
     }
     #endif
     #else
@@ -3735,7 +3751,10 @@ private struct DesktopPlaybackView: View {
     /// video's info or hide it (#520).
     private var infoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            PlayerTitleLogo(channel: channel)
+            VStack(alignment: .leading, spacing: 4) {
+                VideoSleepTimerCountdown()
+                PlayerTitleLogo(channel: channel)
+            }
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: showsChrome) {
