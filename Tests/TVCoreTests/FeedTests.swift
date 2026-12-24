@@ -136,6 +136,7 @@ private let atom = """
           <title>Another feed</title>
           <id>urn:another-feed</id>
           <link rel="alternate" href="https://example.com/another-feed"/>
+          <author><name>Another feed editor</name></author>
         </source>
         <summary>Entry summary</summary>
         <content type="text">Entry body</content>
@@ -160,6 +161,36 @@ private let atom = """
     #expect(second.author == "Another author")
     #expect(second.summary == "Entry summary")
     #expect(second.paragraphs == ["Entry body"])
+}
+
+@Test func atomEntryInheritsOnlyItsSourceAuthorWhenItHasNoAuthor() throws {
+    let xml = """
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <title>Current feed</title>
+      <id>urn:current-feed</id>
+      <updated>2026-12-12T00:00:00Z</updated>
+      <entry>
+        <source>
+          <title>Original feed</title>
+          <id>urn:original-feed</id>
+          <link rel="alternate" href="https://example.com/original-feed"/>
+          <contributor><name>Not the author</name></contributor>
+          <author><name>Original &amp; editor</name><email>editor@example.com</email></author>
+        </source>
+        <title>Actual entry</title>
+        <id>urn:entry:1</id>
+        <updated>2026-12-12T00:00:00Z</updated>
+        <content type="text">Entry body</content>
+      </entry>
+    </feed>
+    """
+    let feed = try FeedParser.parse(Data(xml.utf8))
+    let entry = try #require(feed.items.first)
+    #expect(entry.author == "Original & editor")
+    #expect(entry.title == "Actual entry")
+    #expect(entry.id == "urn:entry:1")
+    #expect(entry.link == nil)
+    #expect(entry.paragraphs == ["Entry body"])
 }
 
 @Test func feedParserDates() {

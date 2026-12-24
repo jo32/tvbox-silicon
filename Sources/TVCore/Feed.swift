@@ -180,6 +180,8 @@ private final class Reader: NSObject, XMLParserDelegate {
 
     private struct ItemBuilder {
         var id: String?, title = "", link: String?, author: String?
+        /// An Atom source's author is the entry's author only when the entry has none of its own.
+        var sourceAuthor: String?
         var published: Date?, updated: Date?
         var summary: String?, content: String?, image: String?
         var enclosure: (url: String, type: String, length: Int?)?
@@ -263,6 +265,12 @@ private final class Reader: NSObject, XMLParserDelegate {
                 qualifiedName: String?) {
         let text = texts.popLast() ?? ""
         let inSource = insideAtomSource
+        if inSource, stack.count == 5, stack[3] == "author", stack[4] == "name" {
+            // Only the source's direct Atom author/name is an allowed inherited field (RFC 4287 §4.2.1).
+            // Keep it apart from the entry author so the latter wins regardless of element order.
+            let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if item?.sourceAuthor == nil, !name.isEmpty { item?.sourceAuthor = name }
+        }
         stack.removeLast()
         guard !inSource else { return }
         // Nested markup (Atom XHTML content) hands its text up to the element that carries it.
@@ -321,7 +329,7 @@ private final class Reader: NSObject, XMLParserDelegate {
         let summary = builder.summary.map(HTMLText.plain).flatMap { $0.isEmpty ? nil : $0 }
         return FeedDocument.Item(
             id: builder.id ?? "", title: HTMLText.name(builder.title), link: raw(builder.link),
-            author: builder.author.map(HTMLText.name).flatMap { $0.isEmpty ? nil : $0 },
+            author: (builder.author ?? builder.sourceAuthor).map(HTMLText.name).flatMap { $0.isEmpty ? nil : $0 },
             published: builder.published, updated: builder.updated, summary: summary,
             content: builder.content, image: raw(builder.image),
             enclosure: builder.enclosure.flatMap { enclosure in
