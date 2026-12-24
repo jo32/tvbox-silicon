@@ -170,7 +170,7 @@ struct PlayerEpisodesSheet: View {
         let items = allItems.filter { $0.source.flag == flag }
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
-        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
+        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.openingPage(holding: index, reversed: reversesEpisodes, in: pages), pages.count - 1)
 
         return ScrollView {
             EpisodePagesColumn {
@@ -178,7 +178,7 @@ struct PlayerEpisodesSheet: View {
                     Text(current?.title ?? playing.name).font(.headline).lineLimit(1)
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Button { reversesEpisodes.toggle() } label: {
+                    Button { reversesEpisodes.toggle(); page = nil } label: {
                         Image(systemName: "arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
@@ -249,7 +249,7 @@ struct PlayerEpisodesSheet: View {
         let current = playing.historyContext?.episodeID
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current } }
-        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
+        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.openingPage(holding: index, reversed: reversesEpisodes, in: pages), pages.count - 1)
 
         return ScrollView {
             EpisodePagesColumn {
@@ -257,7 +257,7 @@ struct PlayerEpisodesSheet: View {
                     Text(folder.name).font(.headline).lineLimit(1)
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Button { reversesEpisodes.toggle() } label: {
+                    Button { reversesEpisodes.toggle(); page = nil } label: {
                         Image(systemName: "arrow.up.arrow.down")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
@@ -323,7 +323,7 @@ struct PlayerEpisodesSheet: View {
         // A long series in pages of 50 or 100, opening at the one with the episode playing (#1464).
         let pages = EpisodePages.pages(count: items.count)
         let index = current.flatMap { current in items.firstIndex { $0.id == current.id } }
-        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.page(holding: index, in: pages), pages.count - 1)
+        let shownPage = pages.isEmpty ? nil : min(page ?? EpisodePages.openingPage(holding: index, reversed: reversesEpisodes, in: pages), pages.count - 1)
         // TMDB's stills when its season lines up with most of the episodes and it has pictures, as on the page. While
         // TMDB hasn't answered, tiles with the episodes' numbers, also as on the page, so its stills fade into the same
         // tiles: even the answer this device kept arrives a moment after the sheet opens, and rows turning into tiles
@@ -402,7 +402,7 @@ struct PlayerEpisodesSheet: View {
                 .accessibilityAddTraits(showsEpisodeCovers ? .isSelected : [])
                 .accessibilityIdentifier("episodes.covers")
             }
-            Button { reversesEpisodes.toggle() } label: {
+            Button { reversesEpisodes.toggle(); page = nil } label: {
                 Image(systemName: "arrow.up.arrow.down")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)

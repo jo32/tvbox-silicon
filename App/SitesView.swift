@@ -5101,7 +5101,9 @@ struct VideoDetailView: View {
     #else
     /// The small button beside the episode count that turns the lists around (倒序).
     private var episodeOrderButton: some View {
-        Button { reversesEpisodes.toggle() } label: {
+        // Clearing the chosen page lets a paged list land on the end the new order starts from (#9078):
+        // the last page in 倒序, unless a current episode's page is where it opens.
+        Button { reversesEpisodes.toggle(); episodePage = nil } label: {
             Image(systemName: "arrow.up.arrow.down")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(reversesEpisodes ? Brand.accent : Color.secondary)
@@ -6322,7 +6324,7 @@ extension VideoDetailView {
         // A long series in pages of 50 or 100, opening at the one with the episode being watched (#1464).
         let pages = EpisodePages.pages(count: items.count)
         let current = currentEpisodeID.flatMap { id in items.firstIndex { $0.id == id } }
-        let page = pages.isEmpty ? nil : min(episodePage ?? EpisodePages.page(holding: current, in: pages), pages.count - 1)
+        let page = pages.isEmpty ? nil : min(episodePage ?? EpisodePages.openingPage(holding: current, reversed: reversesEpisodes, in: pages), pages.count - 1)
         let shown = page.map { Array(items[pages[$0]]) } ?? items
         // On iPhone and iPad every episode is a picture card of one height (#6279): long variety-show names wrapped to
         // uneven rows, and TMDB's stills sat beside plain cards. Lines of short names (第1集, 01) with no stills keep their
