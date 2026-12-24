@@ -125,9 +125,8 @@ public enum Playlist {
     public static func guideAddress(in text: String) -> String? {
         let header = text.prefix(4096).replacingOccurrences(of: "\u{FEFF}", with: "").components(separatedBy: .newlines)
             .first { $0.trimmingCharacters(in: .whitespaces).hasPrefix("#EXTM3U") }
-        guard let header, let value = M3UAttributes.parse(header[...]).guideAddress else { return nil }
-        let trimmed = value.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",")))
-        return trimmed.isEmpty ? nil : trimmed
+        guard let header else { return nil }
+        return M3UAttributes.parse(header[...]).guideAddress
     }
 
     /// TVBox lists a channel's lines in one entry, `url1#url2`. A `#` that doesn't start another address is the
@@ -183,6 +182,13 @@ private struct M3UAttributes {
     }
     var referrer: String? { httpReferrer ?? httpReferer }
     var guideAddress: String? { xTvgURL ?? urlTvg }
+
+    /// Empty declarations do not mask later nonempty duplicates or the fallback alias.
+    /// Preserve interior commas (including those in a URL), just as the header reader did.
+    private static func normalizedGuideAddress(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",")))
+        return trimmed.isEmpty ? nil : trimmed
+    }
 
     static func parse(extinf line: String) -> (attributes: M3UAttributes, title: String?) {
         // Commas inside quoted attributes are not the title separator.
@@ -246,9 +252,9 @@ private struct M3UAttributes {
             case "http-referer":
                 if result.httpReferer == nil { result.httpReferer = value }
             case "x-tvg-url":
-                if result.xTvgURL == nil { result.xTvgURL = value }
+                if result.xTvgURL == nil { result.xTvgURL = normalizedGuideAddress(value) }
             case "url-tvg":
-                if result.urlTvg == nil { result.urlTvg = value }
+                if result.urlTvg == nil { result.urlTvg = normalizedGuideAddress(value) }
             case "catchup", "catchup-source", "catchup-days", "catchup-replace", "catchup-timezone":
                 if keyStart == text.startIndex || text[text.index(before: keyStart)].isWhitespace {
                     let name = String(key)

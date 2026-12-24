@@ -50,3 +50,39 @@ import Testing
     // A name that is only a size keeps it rather than matching every other such name.
     #expect(ProgramGuide.key("1080P") == "1080p")
 }
+
+/// A blank primary alias is not a declaration; the first nonblank value of each alias still wins.
+@Test func m3uGuideAddressIgnoresBlankAliases() throws {
+    let fallback = "https://fallback.example/guide.xml"
+    let primary = "https://primary.example/guide.xml"
+    for blank in ["", "  ", ",  ,", " ,\t, "] {
+        #expect(Playlist.guideAddress(in: """
+        #EXTM3U x-tvg-url="\(blank)" url-tvg="\(fallback)"
+        """) == fallback)
+        #expect(Playlist.guideAddress(in: """
+        #EXTM3U url-tvg="\(blank)" url-tvg="\(fallback)" x-tvg-url="\(blank)"
+        """) == fallback)
+        #expect(Playlist.guideAddress(in: """
+        #EXTM3U x-tvg-url="\(blank)" url-tvg="\(fallback)" x-tvg-url="\(primary)" x-tvg-url="https://ignored.example/guide.xml"
+        """) == primary)
+        #expect(Playlist.guideAddress(in: """
+        #EXTM3U x-tvg-url="\(blank)" url-tvg="\(blank)"
+        """) == nil)
+    }
+
+    let multiple = "\(primary), \(fallback), \(primary)"
+    let text = """
+    #EXTM3U url-tvg="\(fallback)" x-tvg-url=" , \(multiple), " x-tvg-url="\(primary)"
+    """
+    let declaration = try #require(Playlist.guideAddress(in: text))
+    #expect(declaration == multiple)
+    #expect(GuideAddress.list(declaration) == [
+        .xmltv(URL(string: primary)!),
+        .xmltv(URL(string: fallback)!)
+    ])
+    let query = primary + "?ids=1,2"
+    #expect(Playlist.guideAddress(in: """
+    #EXTM3U x-tvg-url=" , \(query), " url-tvg="\(fallback)"
+    """) == query)
+    #expect(GuideAddress.list(query) == [.xmltv(URL(string: query)!)])
+}
