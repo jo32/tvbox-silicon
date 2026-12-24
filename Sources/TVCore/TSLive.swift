@@ -360,7 +360,9 @@ struct TSCutter: LiveCutter {
     /// The PTS of a PES that starts in this payload.
     static func pts(_ payload: Data) -> Int64? {
         let p = payload.startIndex
-        guard payload.count >= 14, payload[p] == 0, payload[p + 1] == 0, payload[p + 2] == 1, payload[p + 7] & 0x80 != 0 else { return nil }
+        guard payload.count >= 14, payload[p] == 0, payload[p + 1] == 0, payload[p + 2] == 1,
+              payload[p + 7] & 0x80 != 0, payload[p + 8] >= 5 else { return nil }
+        // PTS occupies five bytes of the declared optional PES header, not the packet's elementary payload.
         let b = (9...13).map { Int64(payload[p + $0]) }
         return (b[0] >> 1 & 0x07) << 30 | b[1] << 22 | (b[2] >> 1) << 15 | b[3] << 7 | b[4] >> 1
     }
