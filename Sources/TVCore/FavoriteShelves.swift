@@ -269,8 +269,8 @@ extension Favorites {
         var next = local
         for folder in backup {
             if let index = next.firstIndex(where: { $0.id == folder.id }) ?? next.firstIndex(where: { $0.name == folder.name }) {
-                let known = Set(next[index].keys)
-                next[index].keys += folder.keys.filter { !known.contains($0) }
+                var known = Set(next[index].keys)
+                next[index].keys += folder.keys.filter { known.insert($0).inserted }
             } else {
                 next.append(folder)
             }
