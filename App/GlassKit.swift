@@ -2111,24 +2111,12 @@ extension View {
 
 struct Shimmer: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let period = 1.35
     func body(content: Content) -> some View {
         content.overlay {
-            if !reduceMotion {
-                // The band's place comes from the clock, laid out at the placeholder's current size every frame. A
-                // repeating SwiftUI animation also repeated whatever else changed when it started: the page (#512),
-                // then the band's own size from the grid's first layout, so the glow stopped short of the card's
-                // bottom. No implicit animation is involved now, and every placeholder sweeps in step.
-                TimelineView(.animation) { timeline in
-                    let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Self.period) / Self.period
-                    GeometryReader { proxy in
-                        LinearGradient(colors: [.clear, .white.opacity(0.20), .clear], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: proxy.size.width * 0.6, height: proxy.size.height)
-                            .offset(x: -proxy.size.width * 0.6 + phase * proxy.size.width * 1.6)
-                    }
-                }
-                .allowsHitTesting(false)
-            }
+            // The band runs in Core Animation: a loading page has dozens of placeholders, and as SwiftUI timelines each
+            // laid itself out again on every frame. It is sized in the placeholder's own layout pass, so it always spans
+            // the whole card, and every placeholder sweeps in step.
+            if !reduceMotion { ShimmerBand().allowsHitTesting(false) }
         }
     }
 }

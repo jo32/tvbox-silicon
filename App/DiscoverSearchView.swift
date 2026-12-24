@@ -413,50 +413,40 @@ private struct DiscoverSearchEdgeSwipe: UIViewRepresentable {
 private struct DiscoverSearchHorizontalClip: Shape {
     func path(in rect: CGRect) -> Path { Path(CGRect(x: rect.minX, y: rect.minY - 1000, width: rect.width, height: rect.height + 2000)) }
 }
+/// The search and browse pages' backdrop: two soft lights drifting over 16 s and back, moved by Core Animation.
 struct DiscoverSearchAtmosphere: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var started = Date()
     var body: some View {
         GeometryReader { geometry in
-            // A drift this slow needs no more than 15 frames a second, and soft-edged gradients look like the
-            // blurred ellipses they replace: two full-screen blurs redrawn at the display's rate kept the GPU
-            // busy for as long as the page was open (issue #368).
-            TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion)) { timeline in
-                let shift = reduceMotion ? 0 : Self.shift(timeline.date.timeIntervalSince(started))
-                ZStack {
-                    (scheme == .dark ? Color(red: 0.22, green: 0.19, blue: 0.26) : Color(red: 0.96, green: 0.95, blue: 0.99))
-                    Self.glow(Color(red: 0.60, green: 0.52, blue: 0.77).opacity(scheme == .dark ? 0.18 : 0.22),
-                              width: geometry.size.width * 1.8, height: geometry.size.height * 0.95, blur: 90)
-                        .offset(x: -90 + 160 * shift, y: -50 - 120 * shift)
-                    Self.glow(Color(red: 1, green: 0.62, blue: 0.70).opacity(scheme == .dark ? 0.10 : 0.20),
-                              width: geometry.size.width * 1.3, height: geometry.size.height * 0.8, blur: 100)
-                        .offset(x: 90 - 190 * shift, y: 270 - 160 * shift)
-                }
+            let size = geometry.size, middle = CGPoint(x: size.width / 2, y: size.height / 2)
+            ZStack {
+                (scheme == .dark ? Color(red: 0.22, green: 0.19, blue: 0.26) : Color(red: 0.96, green: 0.95, blue: 0.99))
+                DriftingGlows(glows: [
+                    Self.glow(Color(red: 0.60, green: 0.52, blue: 0.77), strength: scheme == .dark ? 0.18 : 0.22,
+                              width: size.width * 1.8, height: size.height * 0.95, blur: 90,
+                              from: CGPoint(x: middle.x - 90, y: middle.y - 50), to: CGPoint(x: middle.x + 70, y: middle.y - 170)),
+                    Self.glow(Color(red: 1, green: 0.62, blue: 0.70), strength: scheme == .dark ? 0.10 : 0.20,
+                              width: size.width * 1.3, height: size.height * 0.8, blur: 100,
+                              from: CGPoint(x: middle.x + 90, y: middle.y + 270), to: CGPoint(x: middle.x - 100, y: middle.y + 110)),
+                ], duration: 16, curve: [1 / 3, 0, 2 / 3, 1], still: reduceMotion)
             }
         }.discoverFullBleed().allowsHitTesting(false)
     }
 
     /// An ellipse of this size as if blurred by `blur`: a gradient that falls off as a Gaussian blur does, from
     /// solid inside to clear three blur radii past the edge.
-    private static func glow(_ color: Color, width: CGFloat, height: CGFloat, blur: CGFloat) -> some View {
+    private static func glow(_ color: Color, strength: Double, width: CGFloat, height: CGFloat, blur: CGFloat,
+                             from: CGPoint, to: CGPoint) -> DriftingGlows.Glow {
         let half = min(width, height) / 2, reach = half + blur * 3
-        let stops = (0...12).map { step in
-            let location = Double(step) / 12
+        let locations = (0...12).map { Double($0) / 12 }
+        let colors = locations.map { location in
             // How far past the ellipse's edge this stop lies, in blur radii.
             let outside = (location * reach - half) / blur
-            return Gradient.Stop(color: color.opacity(0.5 * erfc(outside / 2.squareRoot())), location: location)
+            return color.opacity(strength * 0.5 * erfc(outside / 2.squareRoot())).resolve(in: EnvironmentValues())
         }
-        return EllipticalGradient(stops: stops, center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
-            // Drawn past the ellipse's frame, as the blur was, without changing the layout.
-            .frame(width: width + blur * 6, height: height + blur * 6).frame(width: width, height: height)
-    }
-
-    /// 0 to 1 and back every 32 s, eased in and out as the 16 s `easeInOut` it replaces.
-    private static func shift(_ elapsed: TimeInterval) -> CGFloat {
-        let phase = elapsed.truncatingRemainder(dividingBy: 32) / 16
-        let t = phase <= 1 ? phase : 2 - phase
-        return t * t * (3 - 2 * t)
+        // Larger than the ellipse's own size, as the blur spreads.
+        return .init(colors: colors, locations: locations, size: CGSize(width: width + blur * 6, height: height + blur * 6), from: from, to: to)
     }
 }
 struct DiscoverSearchRequest: Equatable {
