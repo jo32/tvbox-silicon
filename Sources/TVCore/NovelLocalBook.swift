@@ -158,24 +158,53 @@ public enum NovelLocalBook {
 
     // MARK: TXT
 
-    /// Decodes TXT in the encodings Chinese web novels actually ship in: UTF-8 (with or without BOM), UTF-16
-    /// and the GB18030 family. A BOM wins; otherwise UTF-8 first, then GB18030, so UTF-8 text never mojibakes.
+    /// Decodes TXT in the encodings Chinese web novels actually ship in: UTF-8 (with or without BOM), UTF-16,
+    /// GB18030 and Big5. A BOM wins; otherwise UTF-8 first, then whichever of GB18030 and Big5 reads as
+    /// Chinese — the subtitle reader's reading (`SubtitleFile.text`), since Big5 bytes are valid GB18030
+    /// too and trying GB first mojibaked every Big5 book.
     static func decodeTxt(_ data: Data) throws -> String {
-        if data.starts(with: [0xEF, 0xBB, 0xBF]) {
-            return String(data: data.dropFirst(3), encoding: .utf8) ?? String(decoding: data.dropFirst(3), as: UTF8.self)
+        if data.starts(with: [0xFF, 0xFE]), String(data: data.dropFirst(2), encoding: .utf16LittleEndian) == nil {
+            throw Failure.unreadableEncoding
         }
-        if data.starts(with: [0xFF, 0xFE]) {
-            guard let text = String(data: data.dropFirst(2), encoding: .utf16LittleEndian) else { throw Failure.unreadableEncoding }
+        if data.starts(with: [0xFE, 0xFF]), String(data: data.dropFirst(2), encoding: .utf16BigEndian) == nil {
+            throw Failure.unreadableEncoding
+        }
+        return SubtitleFile.text(data)
+    }
+
+    /// An EPUB member's text. The XML declaration or a meta charset names the encoding when a Chinese
+    /// tool wrote GBK or Big5 instead of the UTF-8 the format asks for; undeclared bytes go through the
+    /// same reading as a TXT book. Reading everything as UTF-8 turned those chapters into replacement
+    /// characters.
+    static func decodeEpubText(_ bytes: Data) -> String {
+        if let declared = declaredEncoding(bytes), let text = String(data: bytes, encoding: declared) {
             return text
         }
-        if data.starts(with: [0xFE, 0xFF]) {
-            guard let text = String(data: data.dropFirst(2), encoding: .utf16BigEndian) else { throw Failure.unreadableEncoding }
-            return text
+        return SubtitleFile.text(bytes)
+    }
+
+    /// The encoding an XHTML head declares (`<?xml … encoding="GBK"?>`, `<meta charset="big5">`), read
+    /// from the ASCII head alone: the declaration itself is ASCII in every encoding at issue.
+    static func declaredEncoding(_ bytes: Data) -> String.Encoding? {
+        let head = String(decoding: bytes.prefix(1024), as: UTF8.self).lowercased()
+        for marker in ["encoding=", "charset="] {
+            guard let range = head.range(of: marker) else { continue }
+            let label = String(head[range.upperBound...].drop { $0 == "\"" || $0 == "'" || $0 == " " }
+                .prefix { $0.isLetter || $0.isNumber || "-_".contains($0) })
+            guard !label.isEmpty else { continue }
+            switch label {
+            case "utf-8", "utf8": return .utf8
+            case "gbk", "gb2312", "gb18030", "x-gbk", "gb_2312-80": return SubtitleEncoding.gb18030.foundation
+            case "big5", "big5-hkscs", "cn-big5", "x-x-big5": return SubtitleEncoding.big5.foundation
+            case "shift_jis", "shift-jis", "sjis": return .shiftJIS
+            default:
+                let cf = CFStringConvertIANACharSetNameToEncoding(label as CFString)
+                if cf != kCFStringEncodingInvalidId {
+                    return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+                }
+            }
         }
-        if let utf8 = String(data: data, encoding: .utf8) { return utf8 }
-        let gb = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
-        if let gbText = String(data: data, encoding: gb) { return gbText }
-        throw Failure.unreadableEncoding
+        return nil
     }
 
     /// A line that opens a chapter: 第一章 / 第 1 章 / 卷一 / Chapter 3 and similar. Kept deliberately broad;
@@ -336,9 +365,7 @@ public enum NovelLocalBook {
         }
         func text(_ path: String) -> String? {
             guard let bytes = read(path) else { return nil }
-            return String(data: bytes, encoding: .utf8)
-                ?? String(data: bytes, encoding: .unicode)
-                ?? String(decoding: bytes, as: UTF8.self)
+            return decodeEpubText(bytes)
         }
 
         // The container file points at the OPF; some books put it at a fixed path instead.

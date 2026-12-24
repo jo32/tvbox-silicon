@@ -46,6 +46,26 @@ import Testing
         #expect(try NovelLocalBook.decodeTxt(gb) == body)
     }
 
+    private var big5: String.Encoding {
+        String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.big5.rawValue)))
+    }
+
+    /// A Big5 book read as GB18030 is mojibake, not an error: the reading that looks like Chinese wins,
+    /// for a TXT book and for an EPUB chapter alike, declared or not.
+    @Test func decodesBig5AndDeclaredGbk() throws {
+        let body = String(repeating: "這是一個關於江湖的故事，他說我們明天再見，謝謝你的幫助。", count: 4)
+        let bytes = try #require(body.data(using: big5))
+        #expect(try NovelLocalBook.decodeTxt(bytes) == body)
+        #expect(NovelLocalBook.decodeEpubText(bytes) == body)
+        let declared = Data("<?xml version=\"1.0\" encoding=\"big5\"?>".utf8) + bytes
+        #expect(NovelLocalBook.decodeEpubText(declared).hasSuffix(body))
+        let simplified = String(repeating: "这是一个关于江湖的故事，他说我们明天再见，谢谢你的帮助。", count: 4)
+        let gbk = Data("<html><head><meta charset=\"gbk\"></head><body>".utf8)
+            + (try #require(simplified.data(using: gb18030)))
+        #expect(NovelLocalBook.decodeEpubText(gbk).hasSuffix(simplified))
+        #expect(try NovelLocalBook.decodeTxt(try #require(simplified.data(using: gb18030))) == simplified)
+    }
+
     // MARK: TXT chapters
 
     @Test func txtSplitsOnChapterHeadingsAndKeepsParagraphs() throws {
