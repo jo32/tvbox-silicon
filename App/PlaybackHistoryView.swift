@@ -9,6 +9,9 @@ struct PlaybackHistoryView: View {
     @State private var kind = HistoryKind.all
     @State private var managing = false
     @State private var selected = Set<String>()
+    #if !os(tvOS)
+    @StoredSetting(HistoryPosterSize.key) private var posterSize = HistoryPosterSize.medium
+    #endif
     #if os(iOS)
     @State private var selectionFrames: [String: CGRect] = [:]
     @State private var swipe: HistorySwipeSelection?
@@ -78,6 +81,15 @@ struct PlaybackHistoryView: View {
         deletionSince = nil
     }
 
+    /// The poster grid at the chosen size (#6227); the TV keeps its one size.
+    private var columns: [GridItem] {
+        #if os(tvOS)
+        Layout.posterColumns
+        #else
+        [GridItem(.adaptive(minimum: posterSize.minimumWidth(standard: Layout.posterMin)), spacing: Layout.gridSpacing, alignment: .top)]
+        #endif
+    }
+
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Layout.headerSpacing) {
@@ -86,7 +98,7 @@ struct PlaybackHistoryView: View {
                 }
                 if showsKindFilter { kindFilter }
                 header
-                LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
+                LazyVGrid(columns: columns, spacing: Layout.gridRowSpacing) {
                     ForEach(entries) { entry in
                         HistoryCard(entry: entry, selection: managing ? selected.contains(entry.id) : nil, details: true,
                                     action: managing ? { tap(entry) } : nil)
@@ -217,6 +229,8 @@ struct PlaybackHistoryView: View {
                         HistorySourceFilterMenu()
                         Divider()
                     }
+                    posterSizeMenu
+                    Divider()
                     recentClearButtons
                     Divider()
                     Button(L10n.text("Clear history"), menuIcon: "trash", role: .destructive) {
@@ -226,6 +240,21 @@ struct PlaybackHistoryView: View {
                 .historyDeleteConfirmation(isPresented: $confirmsDelete, perform: deleteChosen)
             }
         }
+    }
+
+    /// Large, Medium or Small posters (#6227).
+    private var posterSizeMenu: some View {
+        Picker(L10n.text("Poster Size"), selection: $posterSize) {
+            ForEach(HistoryPosterSize.allCases) { size in
+                switch size {
+                case .large: Text(L10n.text("Large")).tag(size)
+                case .medium: Text(L10n.text("Medium")).tag(size)
+                case .small: Text(L10n.text("Small")).tag(size)
+                }
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("history.posterSize")
     }
 
     /// Select all and delete, floating over the grid while managing.
