@@ -672,6 +672,12 @@ public final class MangaGridKept {
         return false
     }
     private static func carriesProxy(_ url: String) -> Bool {
-        url.contains("/py-proxy") || url.contains("://127.0.0.1") || url.contains("://localhost") || url.contains("://[::1]")
+        if url.contains("/py-proxy") || url.contains("://127.0.0.1") || url.contains("://localhost") || url.contains("://[::1]") {
+            return true
+        }
+        // Preserve the existing token/embedded URL checks, and also reject an actual URL whose loopback host
+        // has different casing. Do not extend the substring check to mixed-case unrelated hostnames or paths.
+        guard url.range(of: "://localhost", options: .caseInsensitive) != nil else { return false }
+        return URL(string: url)?.host()?.caseInsensitiveCompare("localhost") == .orderedSame
     }
 }
