@@ -292,6 +292,31 @@ public enum NovelLibrary {
         return order + updated.map(\.entry)
     }
 
+    /// How the shelf is ordered (#8490): as it always was — recently read first, books with new
+    /// chapters woven in — or by title, author or when each was added, for a shelf long enough
+    /// that finding a book by its name beats finding it by when it was read.
+    public enum ShelfSort: String, CaseIterable, Sendable {
+        case recent, title, author, added
+    }
+
+    public static func sorted(_ shelf: [ShelfBook], by sort: ShelfSort) -> [ShelfBook] {
+        switch sort {
+        case .recent:
+            return shown(shelf)
+        case .title:
+            return shelf.sorted { $0.book.name.localizedStandardCompare($1.book.name) == .orderedAscending }
+        case .author:
+            return shelf.sorted {
+                let byAuthor = $0.book.author.localizedStandardCompare($1.book.author)
+                return byAuthor == .orderedSame
+                    ? $0.book.name.localizedStandardCompare($1.book.name) == .orderedAscending
+                    : byAuthor == .orderedAscending
+            }
+        case .added:
+            return shelf.sorted { $0.added > $1.added }
+        }
+    }
+
     /// The shelf as saved, without the second entry of a book saved twice under two spellings of its author, which
     /// now count as one (the first, most recent, is kept).
     public static func distinct(_ shelf: [ShelfBook]) -> [ShelfBook] {

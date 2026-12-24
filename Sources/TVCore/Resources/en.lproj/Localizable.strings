@@ -4865,6 +4865,8 @@
 "Slide up to speed up, down to slow down." = "Slide up to speed up, down to slow down.";
 "No answer within %lld seconds." = "No answer within %lld seconds.";
 "Only the first %lld of %lld sources are searched here." = "Only the first %lld of %lld sources are searched here.";
+"Recently Read" = "Recently Read";
+"Sort" = "Sort";
 "Search the Other %lld Sources" = "Search the Other %lld Sources";
 "Video Playlist" = "Video Playlist";
 "Add to Video Playlist" = "Add to Video Playlist";

@@ -931,7 +931,9 @@ struct NovelShelfView: View {
     /// (#2168, #6181, #7369). They appear only on a shelf that holds both kinds.
     private enum ShelfKind { case all, books, audio }
     @State private var kind = ShelfKind.all
-    private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.shown(store.shelf) }
+    /// The shelf's order (#8490), kept across visits.
+    @AppStorage("novel.shelfSort") private var sort = NovelLibrary.ShelfSort.recent
+    private var shelf: [NovelLibrary.ShelfBook] { NovelLibrary.sorted(store.shelf, by: sort) }
     private var shown: [NovelLibrary.ShelfBook] {
         let all = shelf, audio = all.filter(\.book.isAudio).count
         // With one kind left the chips go, so its choice goes with them.
@@ -1000,8 +1002,22 @@ struct NovelShelfView: View {
                             .accessibilityIdentifier("novel.shelf.removeSelection")
                     }
                 } else {
-                    Button(L10n.text("Edit")) { editing = true }
-                        .accessibilityIdentifier("novel.shelf.edit")
+                    HStack(spacing: 14) {
+                        Menu {
+                            Picker(L10n.text("Sort"), selection: $sort) {
+                                Text(L10n.text("Recently Read")).tag(NovelLibrary.ShelfSort.recent)
+                                Text(L10n.text("Title")).tag(NovelLibrary.ShelfSort.title)
+                                Text(L10n.text("Author")).tag(NovelLibrary.ShelfSort.author)
+                                Text(L10n.text("Recently Added")).tag(NovelLibrary.ShelfSort.added)
+                            }
+                        } label: {
+                            Image(systemName: "arrow.up.arrow.down")
+                        }
+                        .accessibilityLabel(L10n.text("Sort"))
+                        .accessibilityIdentifier("novel.shelf.sort")
+                        Button(L10n.text("Edit")) { editing = true }
+                            .accessibilityIdentifier("novel.shelf.edit")
+                    }
                 }
             }
         }
