@@ -54,6 +54,8 @@ public enum TrackLanguage {
         let base = shortCode(pieces.first ?? "")
         guard pieces.count > 1 else { return (base, nil) }
         if base == "zh" {
+            // The explicit script takes precedence over the regional default.
+            if pieces[1] == "hans" || pieces[1] == "hant" { return ("zh", pieces[1]) }
             if pieces.contains("hans") || pieces.contains(where: { ["cn", "sg"].contains($0) }) { return ("zh", "hans") }
             if pieces.contains("hant") || pieces.contains(where: { ["tw", "hk", "mo"].contains($0) }) { return ("zh", "hant") }
             return ("zh", nil)
