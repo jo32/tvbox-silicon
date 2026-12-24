@@ -32,6 +32,7 @@ test('doctor names the host assets a bundle is missing, not just its three entry
     put(path.join(L.javaHost, 'host.jar'));
     const missing = missingHostAssets(L, 'linux');
     assert.ok(missing.includes('python/cancellation.py'));
+    assert.ok(missing.includes('python/base/__init__.py'));
     assert.ok(missing.includes('python/base/spider.py'));
     assert.ok(missing.includes('python/site-packages/'));
     assert.ok(missing.includes('script/assets/js/'));
@@ -41,7 +42,10 @@ test('doctor names the host assets a bundle is missing, not just its three entry
     // The sandbox profile is a macOS need only.
     assert.ok(!missing.some(name => name.endsWith('spider.sb')));
     assert.ok(missingHostAssets(L, 'darwin').includes('script/spider.sb'));
-    // An empty file is as missing as an absent one.
+    // An empty file is as missing as an absent one, except the package marker, empty by design:
+    // a real bundle stages a zero-byte __init__.py, and doctor must not call that bundle broken.
     put(path.join(L.pythonHost, 'cancellation.py'), '');
     assert.ok(missingHostAssets(L, 'linux').includes('python/cancellation.py'));
+    put(path.join(L.pythonHost, 'base', '__init__.py'), '');
+    assert.ok(!missingHostAssets(L, 'linux').includes('python/base/__init__.py'));
 });
