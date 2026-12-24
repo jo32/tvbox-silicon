@@ -157,10 +157,14 @@ import UniformTypeIdentifiers
         let video = SubtitleMatch.episode(channel.name) != nil || file.isEmpty ? channel.name : file
         self.video = video
         // A Cloud Files video started without its folder's listing (Continue Watching, a favorite): its subtitle
-        // files are looked for now.
-        if channel.subtitles.isEmpty, channel.historyContext?.sourceKey == CloudFiles.sourceKey {
+        // files are looked for now. One opened from the listing already carries the folder's own, but not any
+        // kept in a `Subs` or `字幕` subfolder (#8779): those are looked for too, or a single subtitle beside
+        // the episodes would hide every one in the subfolder.
+        if channel.historyContext?.sourceKey == CloudFiles.sourceKey {
+            let listed = !channel.subtitles.isEmpty
             Task { [weak self] in
-                let found = await CloudFiles.subtitles(beside: channel)
+                let found = listed ? await CloudFiles.subtitlesInSubfolders(beside: channel)
+                                   : await CloudFiles.subtitles(beside: channel)
                 guard let self, self.generation == current, !found.isEmpty else { return }
                 self.offer(SubtitleMatch.candidates(found, video: video), automatic: true)
             }

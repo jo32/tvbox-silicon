@@ -19,6 +19,16 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.8.65",
+          "buildVersion": "104",
+          "date": "2026-12-24",
+          "localizedDescription": "• 更省电，更省内存\n• 界面切换更流畅\n• 换源页面更清爽\n• 网盘与共享文件夹\n• 小说和漫画\n• 音乐\n• 看视频\n• 修复\n\n• Quieter and Lighter\n• Smoother Transitions\n• A Cleaner Switch Source\n• Cloud Drives and Shared Folders\n• Novels and Comics\n• Music\n• Watching\n• Fixes",
+          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.65/Yingxia-1.8.65-ios.ipa",
+          "size": 262319751,
+          "sha256": "2a1fcd2af09d9d8c43dbdac80e9a2f15745ef0e8543709f7cd414db8cbd51e6c",
+          "minOSVersion": "17.0"
+        },
+        {
           "version": "1.8.64",
           "buildVersion": "103",
           "date": "2026-12-24",
@@ -56,16 +66,6 @@
           "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.59/Yingxia-1.8.59-ios.ipa",
           "size": 255200387,
           "sha256": "4bc6d511fb0826104dd0af51e74c0902e8afb0bed21f9af56daabe63a17271f0",
-          "minOSVersion": "17.0"
-        },
-        {
-          "version": "1.8.58",
-          "buildVersion": "97",
-          "date": "2026-12-20",
-          "localizedDescription": "• “音乐”里可以听播客了\n• 歌单：调整顺序、分享，还有映匣热播\n• 相似歌曲、伴奏版和播放顺序\n• 歌词有了 Apple Music 式动效\n• iPhone 和 iPad 播放器更简洁\n• 漫画和小说\n• 点播源滑动流畅，登录信息随 iCloud 同步\n• 发现：新增 Prime Video 和迪士尼，加载失败会自动重试\n• 播放修复\n• 储存空间、消息和助手\n\n• Podcasts in Music\n• Playlists: Arrange, Share and See What's Popular\n• Similar Songs, Instrumentals and Play Order\n• Lyrics That Move Like Apple Music\n• A Simpler Player on iPhone and iPad\n• Comics and Novels\n• Sources: Smooth Scrolling and Synced Sign-ins\n• Discover: Prime Video, Disney and Fewer Try Agains\n• Player Fixes\n• Storage, Messages and the Assistant",
-          "downloadURL": "https://download.getmegaportal.com/yingxia/1.8.58/Yingxia-1.8.58-ios.ipa",
-          "size": 251686438,
-          "sha256": "6937297dde81079d10a2076568d0ecda118896b26b736a0668aa7fbe7c997bbd",
           "minOSVersion": "17.0"
         }
       ],

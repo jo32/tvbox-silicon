@@ -27,4 +27,17 @@ import Testing
         #expect(EpisodePages.page(holding: nil, in: pages) == 0)
         #expect(EpisodePages.page(holding: 999, in: pages) == 0)
     }
+
+    @Test func reversedOpensAtTheLastPage() {
+        let pages = EpisodePages.pages(count: 300)
+        // No current episode: 倒序 starts from the last episode's page, the source's order from the first (#9078).
+        #expect(EpisodePages.openingPage(holding: nil, reversed: true, in: pages) == pages.count - 1)
+        #expect(EpisodePages.openingPage(holding: nil, reversed: false, in: pages) == 0)
+        #expect(EpisodePages.openingPage(holding: 999, reversed: true, in: pages) == pages.count - 1)
+        // A current episode still opens on its own page, whichever way round the list is.
+        #expect(EpisodePages.openingPage(holding: 0, reversed: true, in: pages) == 0)
+        #expect(EpisodePages.openingPage(holding: 149, reversed: true, in: pages) == 2)
+        #expect(EpisodePages.openingPage(holding: 299, reversed: false, in: pages) == pages.count - 1)
+        #expect(EpisodePages.openingPage(holding: nil, reversed: true, in: []) == 0)
+    }
 }

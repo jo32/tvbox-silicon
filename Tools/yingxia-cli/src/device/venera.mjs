@@ -30,14 +30,32 @@ export const CALLS = {
     category: (info, name, param) => ({ path: 'categoryComics.load', args: [name, textOrNull(param), defaultOptions(info?.categoryComics?.optionList), 1] }),
     // A category whose itemType is "search" opens a search (MangaCategoriesView).
     search(info, keyword) {
-        const options = defaultOptions(info?.search?.optionList?.filter(option => option.type !== 'multi-select'));
+        const options = defaultOptions(info?.search?.optionList);
         return info?.search?.paged ? { path: 'search.load', args: [keyword, options, 1] } : { path: 'search.loadNext', args: [keyword, options, null] };
     },
 };
 const textOrNull = value => value == null ? null : String(value);
-// What each option row starts on (MangaOptionRows.defaults): its default, or the value of its first "value-text" choice.
-const defaultOptions = (list = []) => list.filter(option => option.options?.length)
-    .map(option => textOrNull(option.default) ?? option.options[0].split('-')[0]);
+// A multi-select's default picks as scripts write them (MangaSourceInfo.defaultValues): a list of
+// values, one value, or a JSON array string. Anything else starts with no picks, as in the app.
+const multiDefaults = value => {
+    if (Array.isArray(value)) return value.map(textOrNull).filter(pick => pick !== null);
+    if (typeof value !== 'string' || value === '') return [];
+    if (!value.startsWith('[')) return [value];
+    try {
+        const picks = JSON.parse(value);
+        return Array.isArray(picks) ? picks.filter(pick => typeof pick === 'string') : [];
+    } catch { return []; }
+};
+// What each option row starts on (MangaOptionRows.defaults), one entry per row in the order the
+// source declared them: `load` reads the values by position, so dropping a row shifts every later
+// value into the wrong option. A select starts on its default, or the value of its first
+// "value-text" choice; a multi-select keeps its slot as the JSON array string Venera passes,
+// holding its default picks that are still among its choices.
+const defaultOptions = (list = []) => list.filter(option => option.options?.length).map(option => {
+    const choices = option.options.map(choice => String(choice).split('-')[0]);
+    if (option.type === 'multi-select') return JSON.stringify(multiDefaults(option.default).filter(pick => choices.includes(pick)));
+    return textOrNull(option.default) ?? choices[0];
+});
 
 export class VeneraCaller {
     constructor({ site, origin, device = 'iphone', onLog }) {

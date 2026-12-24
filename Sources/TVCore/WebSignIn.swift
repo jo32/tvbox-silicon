@@ -159,6 +159,7 @@ extension WebSignIn {
             case .bilibili, .aliyun: break
             }
             try accounts.save()
+            if self == .quark { await CloudDriveAccounts.completeQuarkSignIn() }
         case .refreshToken(let token):
             var accounts = (try? CloudDriveAccounts.load()) ?? CloudDriveAccounts()
             accounts.token = token

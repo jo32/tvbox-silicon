@@ -22,6 +22,45 @@ import Testing
         #expect(await precache.served(second) == nil)
     }
 
+    @Test func prefixProgressUsesTheCopyLengthAndHidesUnknownOrFailedCopies() {
+        typealias Progress = StreamPrecache.Progress
+        let first = Progress.snapshot(written: 20, planned: 100, finished: false, failed: false)
+        #expect(first == Progress(downloadedBytes: 20, totalBytes: 100))
+        let second = Progress.snapshot(written: 55, planned: 50, finished: true, failed: false)
+        #expect(second == Progress(downloadedBytes: 50, totalBytes: 50))
+        #expect(Progress.combining([first, second]) == Progress(downloadedBytes: 70, totalBytes: 150))
+        #expect(Progress.combining([second]) == nil)
+        #expect(Progress.combining([first, nil]) == nil)
+        #expect(Progress.snapshot(written: 20, planned: -1, finished: false, failed: false) == nil)
+        #expect(Progress.snapshot(written: 20, planned: 100, finished: true, failed: false) == nil)
+        #expect(Progress.snapshot(written: 20, planned: 100, finished: false, failed: true) == nil)
+    }
+
+    @Test func onlyTheCurrentUnservedWarmCanExposeProgress() {
+        let owner = UUID(), other = UUID()
+        #expect(StreamPrecache.ownsProgress(owner, recorded: owner, age: 1, handedOut: false))
+        #expect(!StreamPrecache.ownsProgress(other, recorded: owner, age: 1, handedOut: false))
+        #expect(!StreamPrecache.ownsProgress(owner, recorded: nil, age: 1, handedOut: false))
+        #expect(!StreamPrecache.ownsProgress(owner, recorded: owner, age: StreamPrecache.lifetime, handedOut: false))
+        #expect(!StreamPrecache.ownsProgress(owner, recorded: owner, age: 1, handedOut: true))
+    }
+
+    @Test func progressDoesNotExposeAnUnrelatedOrHandedOutCopy() async throws {
+        let source = try await PrecacheOrigin.start(routes: ["/episode.mp4": .bytes(2 << 20)])
+        defer { source.stop() }
+        let precache = StreamPrecache()
+        let url = source.url.appending(path: "episode.mp4")
+        let owner = UUID(), other = UUID()
+        #expect(await precache.progress(for: owner) == nil)
+        await precache.warm(url, headers: [:], megabytes: 1, progressOwner: owner)
+        #expect(await precache.progress(for: other) == nil)
+        // Reusing the same cached URL must not transfer ownership to a different profile.
+        await precache.warm(url, headers: [:], megabytes: 1, progressOwner: other)
+        #expect(await precache.progress(for: other) == nil)
+        #expect(await precache.served(url) != nil)
+        #expect(await precache.progress(for: owner) == nil)
+    }
+
     @Test func aPlaylistLinkIsRecognized() {
         #expect(StreamPrecache.isPlaylist(URL(string: "https://drive.example/video/index.m3u8")!))
         #expect(StreamPrecache.isPlaylist(URL(string: "https://drive.example/video/playlist.m3u")!))

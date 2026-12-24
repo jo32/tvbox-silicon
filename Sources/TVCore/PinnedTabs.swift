@@ -60,6 +60,29 @@ import Observation
         }.map(\.element)
     }
 
+    /// Pins in `scope` saved under an older id scheme, renamed to their current ids in place: pin order
+    /// is kept, a rename landing on a pin already saved drops the older copy, and an unmapped id the
+    /// caller calls stale (one the old scheme could leave behind for a chip that is gone) is removed
+    /// rather than kept pointing at whatever now sits in its place. Other scopes are untouched, and a
+    /// call with nothing to rename saves nothing, so callers may run it on every load.
+    public func rename(scope: String, ids: [String: String], droppingUnmappedWhere isStale: (String) -> Bool = { _ in false }) {
+        var kept = Set<String>()
+        var next: [String] = []
+        for stored in keys {
+            guard let pair = Self.split(stored), pair.scope == scope else { next.append(stored); continue }
+            if let renamed = ids[pair.id] {
+                let key = Self.key(scope, renamed)
+                if kept.insert(key).inserted { next.append(key) }
+            } else if !isStale(pair.id), kept.insert(stored).inserted {
+                next.append(stored)
+            }
+        }
+        guard next != keys else { return }
+        keys = next
+        defaults.set(keys, forKey: "pinnedTabs.v1")
+        onChange?()
+    }
+
     /// Keys saved under a subscription's old address, moved to its new one, as in PinnedSources.
     public func moveOrigin(from old: URL, to new: URL) {
         let next = keys.map { stored in

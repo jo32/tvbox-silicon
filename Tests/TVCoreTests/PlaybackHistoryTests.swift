@@ -217,6 +217,25 @@ private func historyContext(video: String = "series", episode: String = "1", sou
     #expect(second.playerTitle(linesNamedAfterFirstEpisode: []) == second.displayName)
 }
 
+@Test func shownTitleFollowsTheSeasonLineBeingWatched() {
+    func context(video: String, flag: String) -> PlaybackHistoryContext {
+        PlaybackHistoryContext(origin: URL(string: "https://example.com/sub.json")!, sourceKey: "source", sourceName: "Movies",
+            videoID: "v", videoName: video, episodeID: "e", episodeName: "第2集", episodeFlag: flag)
+    }
+    // One video holding every season as lines (#9058): watching the 第3季 line of a title saved as 第二季
+    // shows 第三季 in Watch Now, history and the player, while the saved name and identity stay.
+    let watching = context(video: "持械入宋：第二季", flag: "第3季")
+    #expect(watching.displayVideoName == "持械入宋：第三季")
+    #expect(watching.displayName == "持械入宋：第三季 · 第2集")
+    #expect(watching.videoName == "持械入宋：第二季")
+    #expect(watching.titleKey == context(video: "持械入宋：第二季", flag: "第2季").titleKey)
+    // The same season, a line naming no season, and a title naming none are all left as saved.
+    #expect(context(video: "持械入宋：第二季", flag: "第2季").displayVideoName == "持械入宋：第二季")
+    #expect(context(video: "持械入宋：第二季", flag: "4K线").displayVideoName == "持械入宋：第二季")
+    #expect(context(video: "持械入宋", flag: "第3季").displayVideoName == "持械入宋")
+    #expect(context(video: "The Bear S2", flag: "Season 3").displayVideoName == "The Bear S3")
+}
+
 @Test func anEpisodePickedFromAListResumesWhereItStopped() {
     let entry = PlaybackHistoryEntry(context: historyContext(episode: "2"), position: 163, duration: 327,
                                      updatedAt: Date(timeIntervalSince1970: 0))
