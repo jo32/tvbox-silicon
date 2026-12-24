@@ -211,15 +211,38 @@ import Testing
 
     // MARK: Where an item starts
 
-    @Test func theServersPositionIsReadAsEachServerKeepsIt() {
+    @Test func theServersPositionIsReadAsEachServerKeepsIt() throws {
         let plex = Plex.state(["viewOffset": 754_000, "duration": 1_320_000, "lastViewedAt": 1_700_000_000, "viewCount": 1])
         #expect(plex == MediaServerState(position: 754, duration: 1320, watched: false, updatedAt: Date(timeIntervalSince1970: 1_700_000_000)))
         #expect(Plex.state(["viewCount": 2]).watched && Plex.state([:]) == MediaServerState(position: 0))
         let emby = Emby.state(["RunTimeTicks": 13_200_000_000, "UserData": ["PlaybackPositionTicks": 7_540_000_000, "Played": false,
                                                                           "LastPlayedDate": "2023-11-14T22:13:20.1234567Z"]])
-        #expect(emby == MediaServerState(position: 754, duration: 1320, watched: false, updatedAt: Date(timeIntervalSince1970: 1_700_000_000)))
+        #expect(emby.position == 754 && emby.duration == 1320 && !emby.watched)
+        let whole = Date(timeIntervalSince1970: 1_700_000_000)
+        let played = try #require(emby.updatedAt)
+        #expect(abs(played.timeIntervalSince(whole) - 0.1234567) < 0.000001)
         #expect(Emby.date("2023-11-14T22:13:20.0000000+00:00") == Date(timeIntervalSince1970: 1_700_000_000))
         #expect(Emby.date("2023-11-14T22:13:20Z") == Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
+    @Test func embyFractionsKeepTheClockSlackBoundaryAndTimeZone() throws {
+        let whole = Date(timeIntervalSince1970: 1_700_000_000)
+        let utc = try #require(Emby.date("2023-11-14T22:13:20.7500000Z"))
+        #expect(utc.timeIntervalSince(whole) == 0.75)
+        #expect(Emby.date("2023-11-15T06:13:20.7500000+08:00") == utc)
+        #expect(Emby.date("2023-11-14T17:13:20.7500000-05:00") == utc)
+        #expect(Emby.date("2023-11-15T06:13:20+08:00") == whole)
+        #expect(Emby.date("2023-11-14T22:13:20.Z") == nil)
+        #expect(Emby.date("2023-11-14T22:13:20.abcZ") == nil)
+        #expect(Emby.date("2023-11-14T22:13:20.7500000") == nil)
+
+        let emby = Emby.state(["RunTimeTicks": 13_000_000_000, "UserData": [
+            "PlaybackPositionTicks": 6_000_000_000, "LastPlayedDate": "2023-11-14T22:13:20.7500000Z"
+        ]])
+        // The server is 60.75 s newer; stripping the fraction would leave the older local position.
+        #expect(MediaServerResume.position(local: 120, localDate: whole.addingTimeInterval(-60), server: emby) == 600)
+        // Exactly 60 seconds is still inside the same slack, so the device's position wins.
+        #expect(MediaServerResume.position(local: 120, localDate: utc.addingTimeInterval(-60), server: emby) == 120)
     }
 
     @Test func theNewerPositionWinsAndTheServersCountsWhenThereIsNoneHere() {

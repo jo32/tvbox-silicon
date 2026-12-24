@@ -311,14 +311,17 @@ public actor Emby {
 
     static let ticksPerSecond: Double = 10_000_000
 
-    /// "2026-12-01T10:00:00.1234567Z": the servers write seven decimals, which the ISO 8601 parser doesn't read.
+    /// The servers write seven fractional digits (100 ns). Parse the whole second with its own
+    /// time zone, then add the validated fraction instead of throwing it away.
     static func date(_ text: String) -> Date? {
-        var text = text
-        if let dot = text.firstIndex(of: ".") {
-            let zone = text[dot...].firstIndex { $0 == "Z" || $0 == "+" || $0 == "-" } ?? text.endIndex
-            text.removeSubrange(dot..<zone)
-        }
-        return ISO8601DateFormatter().date(from: text)
+        let formatter = ISO8601DateFormatter()
+        guard let dot = text.firstIndex(of: ".") else { return formatter.date(from: text) }
+        guard let zone = text[dot...].firstIndex(where: { $0 == "Z" || $0 == "+" || $0 == "-" }) else { return nil }
+        let digits = text[text.index(after: dot)..<zone]
+        guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let fraction = Double("0." + String(digits.prefix(9))),
+              let second = formatter.date(from: String(text[..<dot]) + String(text[zone...])) else { return nil }
+        return second.addingTimeInterval(fraction)
     }
 
     /// Tells the server where playback is: it started (`/Sessions/Playing`), goes on or paused
