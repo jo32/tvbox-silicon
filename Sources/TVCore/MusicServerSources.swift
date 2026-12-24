@@ -73,9 +73,15 @@ public actor MusicServerMatches {
 
     public init() {}
 
-    static func key(_ track: MusicTrack, server: String) -> String {
-        [server, MusicPlaylistMatching.fold(track.title), track.artists.map(MusicPlaylistMatching.fold).joined(separator: ","),
-         track.album.map(MusicPlaylistMatching.fold) ?? "", track.duration.map { String(Int($0.rounded())) } ?? ""].joined(separator: "|")
+    static func key(_ track: MusicTrack, server: String) -> String? {
+        var duration = ""
+        if let value = track.duration {
+            // Invalid lengths must not trap or reuse the cached answer for an untimed recording.
+            guard let seconds = Int(exactly: value.rounded()) else { return nil }
+            duration = String(seconds)
+        }
+        return [server, MusicPlaylistMatching.fold(track.title), track.artists.map(MusicPlaylistMatching.fold).joined(separator: ","),
+                track.album.map(MusicPlaylistMatching.fold) ?? "", duration].joined(separator: "|")
     }
 
     /// The server's song for `track`, or nil when it has none. `search` asks the server for a query's songs; it is
@@ -83,7 +89,7 @@ public actor MusicServerMatches {
     func song(for track: MusicTrack, server: String, now: Date = Date(),
               search: @Sendable (String) async throws -> [MusicTrack]) async throws -> MusicTrack? {
         if let down = unreachable[server], down.until > now { throw down.error }
-        let key = Self.key(track, server: server)
+        guard let key = Self.key(track, server: server) else { return nil }
         if let entry = entries[key], now.timeIntervalSince(entry.at) < (entry.song == nil ? Self.missingFor : Self.foundFor) {
             return entry.song
         }
