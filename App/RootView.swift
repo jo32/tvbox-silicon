@@ -1467,17 +1467,21 @@ private struct MacSwipeBack: NSViewRepresentable {
         // and frame are remembered from when it was last in one: a weak area that deallocated there let every later
         // swipe pass through.
         if let area { remember(area) }
+        let starts = !event.phase.isDisjoint(with: [.began, .mayBegin])
         // A sheet or the player in its own window is not this stack; a wheel notch is not a swipe;
         // a modifier makes it a zoom or the like, which stays the page's; the sidebar is not the page.
         guard let window, event.window === window, isEnabled(), event.hasPreciseScrollingDeltas,
               event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
               frame.contains(event.locationInWindow),
               !belongsToPage(event, in: window)
-        else { return true }
+        else {
+            if starts { tracker.reset() }
+            return true
+        }
         switch tracker.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
                              directionInverted: event.isDirectionInvertedFromDevice,
-                             starts: !event.phase.isDisjoint(with: [.began, .mayBegin]),
-                             momentum: !event.momentumPhase.isEmpty) {
+                             starts: starts, momentum: !event.momentumPhase.isEmpty,
+                             tracked: !event.phase.isEmpty || !event.momentumPhase.isEmpty) {
         case .ignore:
             return true
         case .sideways:

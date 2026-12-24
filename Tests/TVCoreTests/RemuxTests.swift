@@ -408,6 +408,20 @@ import VideoToolbox
         #expect(try await Remux.relisten(url) == nil)
     }
 
+    /// The listener iOS took back can still say it is ready: a stream opened then got an address that refuses (#9470).
+    @Test func aNewStreamIsNotGivenAPortThatRefuses() async throws {
+        let dead = OSAllocatedUnfairLock<Int?>(initialState: nil)
+        let server = RemuxServer(refuses: { url in dead.withLock { $0 == url.port } })
+        let first = try await server.base()
+        #expect(try await server.base() == first)
+        dead.withLock { $0 = first.port }
+        async let one = server.base()
+        async let two = server.base()
+        let (a, b) = try await (one, two)
+        #expect(a.port != first.port && a == b)
+        #expect(try await server.base() == a)
+    }
+
     @Test func subtitleFilesPlayAsSubtitlesOfTheStream() async throws {
         let srt = RangeServer.add("film-\(UUID().uuidString).srt", Data("1\n00:00:07,000 --> 00:00:07,500\n从文件来的字幕\n".utf8))
         let missing = URL(string: "https://cloud.test/missing.srt")!
