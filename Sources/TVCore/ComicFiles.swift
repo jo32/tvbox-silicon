@@ -482,13 +482,27 @@ public enum ComicFiles {
             return String(decoding: data, as: UTF8.self)
         }
         func attribute(_ name: String, in tag: String) -> String? {
-            guard let range = tag.range(of: name + "=\"") ?? tag.range(of: name + "='") else { return nil }
-            let rest = tag[range.upperBound...]
-            guard let end = rest.firstIndex(of: tag[tag.index(before: range.upperBound)]) else { return nil }
-            return String(rest[..<end])
+            var rest = tag[...]
+            while !rest.isEmpty {
+                rest = rest.drop(while: \.isWhitespace)
+                let key = rest.prefix { !$0.isWhitespace && $0 != "=" && $0 != "/" }
+                guard !key.isEmpty else { return nil }
+                rest = rest.dropFirst(key.count).drop(while: \.isWhitespace)
+                guard rest.first == "=" else { return nil }
+                rest = rest.dropFirst().drop(while: \.isWhitespace)
+                guard let quote = rest.first, quote == "\"" || quote == "'" else { return nil }
+                rest = rest.dropFirst()
+                guard let end = rest.firstIndex(of: quote) else { return nil }
+                if key == name { return String(rest[..<end]) }
+                rest = rest[rest.index(after: end)...]
+            }
+            return nil
         }
         func tags(_ name: String, in xml: String) -> [String] {
-            xml.components(separatedBy: "<" + name).dropFirst().map { String($0.prefix { $0 != ">" }) }
+            xml.components(separatedBy: "<" + name).dropFirst().compactMap { suffix in
+                guard let first = suffix.first, first.isWhitespace || first == "/" || first == ">" else { return nil }
+                return String(suffix.prefix { $0 != ">" })
+            }
         }
         func resolve(_ href: String, from folder: String) -> String {
             var parts = folder.isEmpty ? [] : folder.split(separator: "/").map(String.init)

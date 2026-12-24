@@ -320,6 +320,25 @@ struct ComicFilesTests {
         #expect(try await ComicFiles.data(pages[2]) == Self.page("second"))
     }
 
+    @Test func epubSpineUsesExactAttributeNamesAndNotQuotedText() async throws {
+        var maker = ZipMaker()
+        maker.add("META-INF/container.xml", Data(#"<container><rootfile data-full-path="missing.opf" full-path = 'content.opf'/></container>"#.utf8))
+        maker.add("content.opf", Data(#"""
+            <package><manifest>
+            <item data-id="unused" id = 'first' data-href="a.jpg" href = 'first.xhtml'/>
+            <item id="second" href="second.xhtml"/>
+            </manifest><spine><itemref data-idref="second" idref="first"/><itemref idref="second"/></spine></package>
+            """#.utf8))
+        maker.add("first.xhtml", Data(#"<html><img title='src="a.jpg"' data-src="a.jpg" src = 'b.jpg'/></html>"#.utf8))
+        maker.add("second.xhtml", Data(#"<html><img src="a.jpg"/></html>"#.utf8))
+        maker.add("a.jpg", Data([0x01]))
+        maker.add("b.jpg", Data([0x02]))
+        let bytes = MemoryBytes(data: maker.make())
+        let index = try await ComicCache.freshIndex(bytes)
+        let archive = OpenComicArchive(location: Self.location("synthetic.epub"), bytes: bytes, index: index)
+        #expect(await ComicFiles.epubPages(archive, images: ["a.jpg", "b.jpg"]) == ["b.jpg", "a.jpg"])
+    }
+
     /// A real 1x1 PNG, as a page that decodes.
     static var picture: Data {
         Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=")!
