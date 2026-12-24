@@ -195,3 +195,23 @@ private let telegramPreview = """
     #expect(marked == "2026-11-24 · Too large to play")
     #expect(TelegramSource.videoFields(posts[1])["vod_remarks"]?.string == "2026-11-25")
 }
+
+/// Every drive Cloud Files supports has its share pages recognized, so a share line says
+/// what to do instead of timing out in web detection; other pages on those hosts stay lines.
+@Test func telegramNetdiskShareLinksAreRecognized() {
+    let shares = [("pan.baidu.com", "/s/1abc?pwd=1234"), ("pan.quark.cn", "/s/abc123"),
+                  ("drive.uc.cn", "/s/abc123"), ("www.alipan.com", "/s/abc123"),
+                  ("www.123pan.com", "/s/abc123"), ("115.com", "/s/abc123"),
+                  ("pan.xunlei.com", "/s/abc123?pwd=1234"),
+                  ("www.guangyapan.com", "/s/123456_abc?code=1234"),
+                  ("cloud.189.cn", "/t/abc123"), ("cloud.189.cn", "/web/share?code=abc123"),
+                  ("yun.139.com", "/shareweb/#/w/i/abc123")]
+    for (host, path) in shares {
+        #expect(TelegramSource.isNetdiskShareLink("https://" + host + path), "\(host)\(path)")
+    }
+    let pages = [("cloud.189.cn", "/"), ("yun.139.com", "/w/"), ("pan.xunlei.com", "/"),
+                 ("example.com", "/s/abc123"), ("t.me", "/RMDJ33/1175")]
+    for (host, path) in pages {
+        #expect(!TelegramSource.isNetdiskShareLink("https://" + host + path), "\(host)\(path)")
+    }
+}

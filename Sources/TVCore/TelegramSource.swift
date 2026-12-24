@@ -200,16 +200,25 @@ public enum TelegramSource {
         }
     }
 
-    /// Cloud-drive share links (`/s/…`) point to files behind a login, not to web videos. They have
+    /// Cloud-drive share links point to files behind a login, not to web videos. They have
     /// no media URL for the sniffer to find, so they are rejected here with an actionable message
     /// instead of burning the 15-second detection clock. The hosts are the drives Yingxia supports
-    /// under Cloud Files, where a saved copy of the file can be played.
-    private static func isNetdiskShareLink(_ address: String) -> Bool {
+    /// under Cloud Files, where a saved copy of the file can be played; each drive's shares live
+    /// under its own path (`/s/…` for most, Tianyi's `/t/…`, China Mobile's `/shareweb/…`).
+    static func isNetdiskShareLink(_ address: String) -> Bool {
         guard let url = URL(string: address), let host = url.host()?.lowercased() else { return false }
-        let hosts = ["pan.baidu.com", "yun.baidu.com", "www.aliyundrive.com", "aliyundrive.com", "www.alipan.com", "alipan.com",
-                     "pan.quark.cn", "drive.uc.cn", "www.123pan.com", "115.com"]
-        guard hosts.contains(host) || host.hasSuffix(".pan.baidu.com") else { return false }
-        return url.path.hasPrefix("/s/")
+        let shares: [String: [String]] = [
+            "pan.baidu.com": ["/s/"], "yun.baidu.com": ["/s/"],
+            "www.aliyundrive.com": ["/s/"], "aliyundrive.com": ["/s/"],
+            "www.alipan.com": ["/s/"], "alipan.com": ["/s/"],
+            "pan.quark.cn": ["/s/"], "drive.uc.cn": ["/s/"],
+            "www.123pan.com": ["/s/"], "115.com": ["/s/"],
+            "pan.xunlei.com": ["/s/"], "www.guangyapan.com": ["/s/"],
+            "cloud.189.cn": ["/t/", "/web/share"],
+            "yun.139.com": ["/shareweb/"],
+        ]
+        if let prefixes = shares[host] { return prefixes.contains { url.path.hasPrefix($0) } }
+        return host.hasSuffix(".pan.baidu.com") && url.path.hasPrefix("/s/")
     }
 
     /// The preview page's posts, newest first.
