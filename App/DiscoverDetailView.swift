@@ -295,7 +295,7 @@ struct DiscoverDetailView: View {
         // Full-screen pages, as the TV presents things: the iPhone's sheets froze the TV app when they opened.
         .fullScreenCover(item: $episode) { selection in tvEpisodeScreen(selection.value) }
         .fullScreenCover(item: $still) { selection in
-            ZStack { Color.black; TMDBArtwork(url: selection.url, maxPixels: 2400, fill: false) }.ignoresSafeArea()
+            DiscoverStillGallery(selection: selection).preferredColorScheme(.dark)
         }
         #else
         .sheet(item: $episode) { selection in
@@ -313,8 +313,7 @@ struct DiscoverDetailView: View {
         }
         .sheet(item: $still) { selection in
             NavigationStack {
-                TMDBArtwork(url: selection.url, maxPixels: 2400, fill: false)
-                    .background(.black).ignoresSafeArea(edges: .bottom)
+                DiscoverStillGallery(selection: selection)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L10n.text("Done")) { still = nil } } }
             }.preferredColorScheme(.dark).discoverSheetSize(width: 1000, height: 640)
         }
@@ -954,8 +953,8 @@ struct DiscoverDetailView: View {
             heading(L10n.text("Stills"))
             DiscoverRail(arrowCenter: 73) {
                 LazyHStack(spacing: 13) {
-                    ForEach(images, id: \.self) { url in
-                        DiscoverButton { still = DiscoverStill(url: url) } label: {
+                    ForEach(Array(images.enumerated()), id: \.offset) { index, url in
+                        DiscoverButton { still = DiscoverStill(urls: images, index: index) } label: {
                             PosterImage(url: url).frame(width: 260, height: 146.25).clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                         }.buttonStyle(.plain).accessibilityIdentifier("discover.detail.still")
                     }
@@ -2143,7 +2142,73 @@ private struct DiscoverDetailScroll: ViewModifier {
         } else { content }
     }
 }
-private struct DiscoverStill: Identifiable { let url: URL; var id: URL { url } }
+/// Keep a snapshot of the rail in its displayed order, including the tapped position.
+private struct DiscoverStill: Identifiable {
+    let urls: [URL]
+    let index: Int
+    var id: Int { index }
+}
+
+private struct DiscoverStillGallery: View {
+    let selection: DiscoverStill
+    @State private var index: Int
+
+    init(selection: DiscoverStill) {
+        self.selection = selection
+        _index = State(initialValue: selection.index)
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            #if os(iOS)
+            if selection.urls.count > 1 {
+                TabView(selection: $index) {
+                    ForEach(selection.urls.indices, id: \.self) { position in
+                        artwork(position).tag(position)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .automatic))
+                .accessibilityIdentifier("discover.stills.pages")
+            } else {
+                artwork(index)
+            }
+            #else
+            VStack(spacing: 8) {
+                artwork(index)
+                if selection.urls.count > 1 {
+                    HStack {
+                        Button { index -= 1 } label: {
+                            Image(systemName: "chevron.left")
+                        }
+                        .accessibilityLabel(L10n.text("Previous"))
+                        .disabled(index == 0)
+                        #if os(macOS)
+                        .keyboardShortcut(.leftArrow, modifiers: [])
+                        #endif
+                        Text(verbatim: "\(index + 1) / \(selection.urls.count)")
+                            .monospacedDigit()
+                        Button { index += 1 } label: {
+                            Image(systemName: "chevron.right")
+                        }
+                        .accessibilityLabel(L10n.text("Next"))
+                        .disabled(index == selection.urls.count - 1)
+                        #if os(macOS)
+                        .keyboardShortcut(.rightArrow, modifiers: [])
+                        #endif
+                    }
+                    .padding()
+                }
+            }
+            #endif
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func artwork(_ position: Int) -> some View {
+        TMDBArtwork(url: selection.urls[position], maxPixels: 2400, fill: false)
+    }
+}
 private struct DiscoverEpisode: Identifiable { let value: TMDBMatch.EpisodeInfo; var id: Int { value.number } }
 
 private struct DiscoverTrailerScreen: View {
@@ -2526,8 +2591,8 @@ extension DiscoverDetailView {
 
     private func tvStills(_ images: [URL]) -> some View {
         tvRow(L10n.text("Stills")) {
-            ForEach(images, id: \.self) { url in
-                Button { still = DiscoverStill(url: url) } label: {
+            ForEach(Array(images.enumerated()), id: \.offset) { index, url in
+                Button { still = DiscoverStill(urls: images, index: index) } label: {
                     PosterImage(url: url).frame(width: 560, height: 315).posterClip(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .cardButton(.roundedRectangle(radius: 16))
