@@ -2704,6 +2704,12 @@ private struct DoubanListView: View {
     @State private var loading = false
     @State private var failed = false
     @State private var ended = false
+    // Each list starts in Douban's original order. The sorted view never changes the server's paging cursor.
+    @State private var sortsByRating = false
+    @State private var changedSort = false
+    private var displayedItems: [DoubanCatalog.Item] {
+        sortsByRating ? DoubanCatalog.ratingOrdered(items) : items
+    }
     init(feed: DoubanCatalog.Feed, initial: [DoubanCatalog.Item]) {
         self.feed = feed
         _items = State(initialValue: initial)
@@ -2713,10 +2719,24 @@ private struct DoubanListView: View {
             #if os(tvOS)
             Text(feed.title).font(.system(size: 52, weight: .semibold)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
                 .frame(maxWidth: .infinity).padding(.top, 60)
+            HStack(spacing: 20) {
+                sortMenu
+                if sortsByRating { sortedCount }
+            }
+            .padding(.top, 30).focusSection()
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(DiscoverLayout.posterWidth), spacing: 55, alignment: .top), count: 6), spacing: 66) {
                 cells
             }.padding(.top, 54)
             #else
+            if sortsByRating {
+                HStack {
+                    Text(L10n.text("Rating ↓"))
+                    Spacer()
+                    sortedCount
+                }
+                .font(.subheadline)
+                .padding(.horizontal, DiscoverLayout.gutter).padding(.top, 6)
+            }
             LazyVGrid(columns: gridSize.columns, alignment: .leading, spacing: gridSize.rowSpacing) {
                 cells
             }.padding(DiscoverLayout.gutter)
@@ -2725,6 +2745,11 @@ private struct DoubanListView: View {
                 Button(L10n.text("Try Again")) { Task { await loadMore() } }.padding()
             } else if loading {
                 ProgressView().padding()
+            } else if !ended && (sortsByRating || changedSort) {
+                // A sorted page can move its last title when another page lands. Load more explicitly, rather
+                // than walking the entire feed while the same last card stays on screen.
+                Button(L10n.text("More")) { Task { await loadMore() } }.padding()
+                    .accessibilityIdentifier("discover.douban.loadMore")
             }
         }
         #if os(tvOS)
@@ -2733,7 +2758,12 @@ private struct DoubanListView: View {
         .toolbar(.hidden, for: .navigationBar)
         #else
         .navigationTitle(feed.title)
-        .toolbar { ToolbarItem(placement: .primaryAction) { DiscoverGridSizeMenu(size: $gridSize) } }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                sortMenu
+                DiscoverGridSizeMenu(size: $gridSize)
+            }
+        }
         #if os(iOS)
         // This page is painted dark whatever the system setting. Without a dark toolbar scheme the title and
         // back button use the system's light-mode ink, invisible against the dark scroll-edge background until
@@ -2745,8 +2775,45 @@ private struct DoubanListView: View {
         .foregroundStyle(.white).preferredColorScheme(.dark)
         .task { if items.isEmpty { await loadMore() } }
     }
+    private var sortMenu: some View {
+        Menu {
+            Button {
+                setRatingSort(false)
+            } label: {
+                Label(L10n.text("Default"), systemImage: sortsByRating ? "line.3.horizontal" : "checkmark")
+            }
+            Button {
+                setRatingSort(true)
+            } label: {
+                Label(L10n.text("Rating ↓"), systemImage: sortsByRating ? "checkmark" : "arrow.down")
+            }
+        } label: {
+            Label(L10n.text(sortsByRating ? "Rating ↓" : "Sort By"), systemImage: "arrow.up.arrow.down")
+                #if !os(tvOS)
+                .labelStyle(.iconOnly)
+                #endif
+        }
+        #if os(tvOS)
+        .menuStyle(.button).buttonStyle(DiscoverTVChipStyle(active: sortsByRating))
+        #endif
+        .accessibilityIdentifier("discover.douban.sort")
+        .accessibilityLabel(L10n.text(sortsByRating ? "Rating ↓" : "Sort By"))
+    }
+
+    private var sortedCount: some View {
+        // The feed isn't server-sorted: make the size of this (loaded) selection visible.
+        Text(L10n.text("%lld titles", items.count)).foregroundStyle(.secondary)
+    }
+
+    private func setRatingSort(_ on: Bool) {
+        if sortsByRating != on {
+            changedSort = true
+            sortsByRating = on
+        }
+    }
+
     private var cells: some View {
-        ForEach(items) { item in
+        ForEach(displayedItems) { item in
             RouteLink { DoubanTitleView(item: item) } label: {
                 #if os(tvOS)
                 DoubanTile(item: item)
@@ -2760,7 +2827,9 @@ private struct DoubanListView: View {
             .tmdbCardButton()
             #endif
             .accessibilityIdentifier("discover.douban.list.\(item.id)")
-            .task { if item.id == items.last?.id { await loadMore() } }
+            .task(id: sortsByRating) {
+                if !sortsByRating, item.id == items.last?.id { await loadMore() }
+            }
         }
     }
     private func loadMore() async {
