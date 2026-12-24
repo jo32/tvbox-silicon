@@ -3059,7 +3059,7 @@ struct PlaybackSettingsView: View {
                           + " " + L10n.text("With Switch Episodes, slide up for the next episode or live channel, or down for the previous one; movies keep the brightness and the volume.")
                           + " " + L10n.text("With Double-Tap set to Seek, a double tap on the left or right of the video skips back or forward, and one in the middle plays or pauses.")
                           + " " + L10n.text("On live TV there is nothing to skip, so a double tap set to Seek does nothing.")
-                          + (UIDevice.current.userInterfaceIdiom == .phone ? " " + L10n.text("Full Screen switches a video page's player in and out of full screen; elsewhere a double tap does nothing.") : "")
+                          + (UIDevice.current.userInterfaceIdiom == .phone ? " " + L10n.text("Full Screen switches a video page's player in and out of full screen; elsewhere, as on live TV, it turns the picture.") : "")
                           + " " + L10n.text("With Off, a tap shows or hides the controls at once.")) {
                 // Off for those who'd rather a hold did nothing (#1149).
                 Picker(selection: $holdSpeed) {

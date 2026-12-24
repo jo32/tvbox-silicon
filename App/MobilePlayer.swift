@@ -198,11 +198,18 @@ struct MobilePlayerView: View {
     /// What two taps do (#3360): play or pause as it starts (#1745), so the sides don't skip.
     @StoredSetting(PictureDoubleTap.key) private var doubleTapChoice = PictureDoubleTap.standard()
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    /// The double tap's action here: Full Screen only where there is a page to go back to, Seek only with a timeline
-    /// (not live TV); otherwise none, so a double tap never pauses unless Play/Pause is chosen (#3880).
+    /// The double tap's action here: Full Screen where there is a page to go back to, or a picture to turn
+    /// (a standalone player — live TV among them — is already full screen, and turning it is its full screen,
+    /// #8692), Seek only with a timeline (not live TV); otherwise none, so a double tap never pauses unless
+    /// Play/Pause is chosen (#3880).
     private var doubleTap: PictureDoubleTap {
-        doubleTapChoice.effective(canToggleFullScreen: toggleFullScreen != nil, canSeek: seekable || !showsTransport,
+        doubleTapChoice.effective(canToggleFullScreen: toggleFullScreen != nil || canRotate, canSeek: seekable || !showsTransport,
                                   playingElsewhere: playingOn != nil)
+    }
+    /// The picture can be turned, as the rotate button turns it. Hiding that button doesn't take the gesture
+    /// with it, so this doesn't ask `showsRotateButton`.
+    private var canRotate: Bool {
+        !inline && PlayerOrientation.available && (horizontalSizeClass == .compact || verticalSizeClass == .compact)
     }
     /// Two taps on a side skip right now: Seek is chosen, and the picture takes taps (not cast, not floating,
     /// and not under VoiceOver, which can't reach the tap zones).
@@ -789,7 +796,11 @@ struct MobilePlayerView: View {
                 if showing { clearLabels() }
             }
         case .togglePlayback:
-            if doubleTap == .fullScreen, let toggleFullScreen { toggleFullScreen() } else { session.togglePlayback() }
+            if doubleTap == .fullScreen, let toggleFullScreen { toggleFullScreen() }
+            else if doubleTap == .fullScreen {
+                decidedCacheOrientation = true
+                PlayerOrientation.set(landscape: verticalSizeClass != .compact)
+            } else { session.togglePlayback() }
         case .skip(let seconds, let total, _):
             // Hidden whether the controls were up or not.
             hideChrome()
@@ -2047,9 +2058,7 @@ struct MobilePlayerView: View {
 
     /// Turns the picture even with Portrait Orientation Lock on, the way the system's own rotation can't. Only on a
     /// phone-sized screen: iPhone Duo's inner display (regular both ways) ignores orientations.
-    private var rotates: Bool {
-        !inline && showsRotateButton && PlayerOrientation.available && (horizontalSizeClass == .compact || verticalSizeClass == .compact)
-    }
+    private var rotates: Bool { canRotate && showsRotateButton }
 
     private var rotateButton: some View {
         let landscape = verticalSizeClass == .compact
