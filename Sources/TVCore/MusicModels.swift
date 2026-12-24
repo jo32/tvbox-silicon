@@ -166,7 +166,7 @@ public enum MusicCompleteness: String, Codable, Sendable, Hashable {
 
 /// What probing a stream established, and how.
 public struct MusicProbeResult: Hashable, Codable, Sendable {
-    public enum Evidence: String, Codable, Sendable, Hashable { case header, decoder }
+    public enum Evidence: String, Codable, Sendable, Hashable { case header, decoder, playlist }
     public var format: MusicAudioFormat
     /// Seconds; nil when neither the header nor the decoder said.
     public var duration: Double?

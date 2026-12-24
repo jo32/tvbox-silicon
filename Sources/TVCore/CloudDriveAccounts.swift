@@ -39,14 +39,24 @@ public struct CloudDriveAccounts: Codable, Sendable {
         Diagnostics.shared.record(.info, "cloud.signin", "saved a plugin sign-in for \(offered.keys.sorted().joined(separator: ","))")
         return true
     }
+    /// Fetches the `__puus` a fresh Quark sign-in may lack, which plugins need to play anything (#9094): any answer of
+    /// the drive's API sets it, and `QuarkFiles` keeps it in the saved cookie. Never fails or holds up the sign-in for long.
+    public static func completeQuarkSignIn() async {
+        _ = try? await AgentToolKit.withTimeout(8, "Completing sign-in") { try await QuarkFiles.quark.refreshCookies() }
+    }
     /// Takes what `adopt` keeps from a plugin's offer. True when something changed.
     mutating func take(_ offered: [String: Any]) -> Bool {
         var changed = false
-        if let cookie = offered["baiduCookie"] as? String, cookie.contains("BDUSS="), baiduCookie != cookie {
+        // BDUSS without the drive's STOKEN looks signed in and asks for a code again (#9082); taking
+        // it would replace a complete saved cookie with half of one.
+        if let cookie = offered["baiduCookie"] as? String, cookie.contains("BDUSS="), cookie.contains("STOKEN=") || baiduCookie?.contains("STOKEN=") != true, baiduCookie != cookie {
             baiduCookie = cookie; changed = true
         }
         // A plugin's own Quark sign-in comes with both halves FTY needs (LoginPrompt.collectedAccount); UC's is a cookie.
+        // Without `__puus` a plugin's Quark cookie plays nothing (#9094); taking it would replace a
+        // complete saved cookie with half of one.
         if let cookie = offered["quarkCookie"] as? String, cookie.contains("__pus="),
+           cookie.contains("__puus=") || !quarkCookie.contains("__puus="),
            let ticket = offered["quarkServiceTicket"] as? String, !ticket.isEmpty,
            quarkCookie != cookie || quarkServiceTicket != ticket {
             quarkCookie = cookie; quarkServiceTicket = ticket; changed = true

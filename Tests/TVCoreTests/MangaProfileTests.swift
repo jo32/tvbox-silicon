@@ -65,6 +65,22 @@ private final class ProfileFolders {
     #expect(MangaSources(root: folders.main.root).repositories == [a])
 }
 
+@Test @MainActor func removalFromPreviousProfileDoesNotRemoveSameKeyInCurrentProfile() async throws {
+    let folders = ProfileFolders()
+    let kid = folders.profile("kid")
+    try folders.install(["batch_test_source"], in: folders.main)
+    try folders.install(["batch_test_source"], in: kid)
+
+    let sources = MangaSources(root: folders.main.root)
+    let requestedProfile = sources.root
+    sources.open(root: kid.root)
+    await sources.remove("batch_test_source", profile: requestedProfile)
+
+    #expect(sources.installed("batch_test_source") != nil)
+    #expect(MangaSources(root: folders.main.root).installed("batch_test_source") != nil)
+    #expect(MangaSources(root: kid.root).installed("batch_test_source") != nil)
+}
+
 @Test @MainActor func aSourcesOwnDataStaysWhileAnotherProfileStillHasIt() throws {
     let folders = ProfileFolders()
     let kid = folders.profile("kid"), guest = folders.profile("guest")

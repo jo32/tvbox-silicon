@@ -7,39 +7,32 @@ import TVCore
 
 // MARK: Glow
 
-/// Light behind the Settings page: three slow blooms in the app icon's colours over the theme's canvas. Radial
-/// gradients rather than blurred shapes, so the slow drift costs next to nothing to draw.
+/// Light behind the Settings page: three slow blooms in the app icon's colours over the theme's canvas, moved by Core
+/// Animation (`DriftingGlows`).
 struct SettingsGlow: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drift = false
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width, h = proxy.size.height
             let strength = scheme == .dark ? 1.0 : 0.6
-            ZStack {
-                bloom(Color(red: 0.52, green: 0.38, blue: 1), radius: w * 0.95, opacity: 0.5 * strength)
-                    .position(x: drift ? w * 0.12 : w * 0.3, y: drift ? h * 0.02 : h * 0.08)
-                bloom(Color(red: 0.12, green: 0.62, blue: 1), radius: w * 0.8, opacity: 0.34 * strength)
-                    .position(x: drift ? w * 0.95 : w * 0.8, y: drift ? h * 0.26 : h * 0.18)
-                bloom(Color(red: 1, green: 0.4, blue: 0.62), radius: w * 0.85, opacity: 0.2 * strength)
-                    .position(x: drift ? w * 0.25 : w * 0.4, y: drift ? h * 0.72 : h * 0.62)
-            }
+            DriftingGlows(glows: [
+                bloom(Color(red: 0.52, green: 0.38, blue: 1), radius: w * 0.95, opacity: 0.5 * strength,
+                      from: CGPoint(x: w * 0.3, y: h * 0.08), to: CGPoint(x: w * 0.12, y: h * 0.02)),
+                bloom(Color(red: 0.12, green: 0.62, blue: 1), radius: w * 0.8, opacity: 0.34 * strength,
+                      from: CGPoint(x: w * 0.8, y: h * 0.18), to: CGPoint(x: w * 0.95, y: h * 0.26)),
+                bloom(Color(red: 1, green: 0.4, blue: 0.62), radius: w * 0.85, opacity: 0.2 * strength,
+                      from: CGPoint(x: w * 0.4, y: h * 0.62), to: CGPoint(x: w * 0.25, y: h * 0.72)),
+            ], duration: 16, curve: [0.42, 0, 0.58, 1], still: reduceMotion)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 16).repeatForever(autoreverses: true)) { drift = true }
-        }
     }
 
-    private func bloom(_ color: Color, radius: CGFloat, opacity: Double) -> some View {
-        Circle()
-            .fill(RadialGradient(colors: [color.opacity(opacity), color.opacity(opacity * 0.35), color.opacity(0)],
-                                 center: .center, startRadius: 0, endRadius: radius))
-            .frame(width: radius * 2, height: radius * 2)
+    private func bloom(_ color: Color, radius: CGFloat, opacity: Double, from: CGPoint, to: CGPoint) -> DriftingGlows.Glow {
+        let colors = [opacity, opacity * 0.35, 0].map { color.opacity($0).resolve(in: EnvironmentValues()) }
+        return .init(colors: colors, size: CGSize(width: radius * 2, height: radius * 2), from: from, to: to)
     }
 }
 

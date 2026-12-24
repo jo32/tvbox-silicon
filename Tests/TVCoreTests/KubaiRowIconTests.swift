@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import TVCore
 
 // Settings-style rows (FormLabel, SettingsRow, SettingsActionRow, …) lead with `SettingsIcon`, which draws the glossy,
 // colourful Kubai still that `KubaiSymbols.settings` (App/SettingsView.swift) names for the row's SF Symbol, and menu
@@ -198,6 +199,17 @@ private func blocks(_ opener: String, in text: String) -> [(offset: Int, body: S
         }
     }
     #expect(count > 150, "the menu scan found too few menu icons (\(count)): did `menuIcon:` get renamed?")
+}
+
+/// The picker's source types name their symbols in a property, which the scan of `menuIcon:` literals can't see.
+@Test func everySourceTypeInTheMenuHasAKubaiLineIcon() throws {
+    let table = try menuTable()
+    let text = try #require(try appSources().first { $0.0 == "App/SitesView.swift" }?.1)
+    let kinds = try #require(blocks(#"extension RecommendationSourceKind \{"#, in: text).first?.body)
+    let symbols = try #require(blocks(#"var symbol: String \{"#, in: String(kinds)).first?.body)
+    let names = matches(#"case \.\w+: "([^"]+)""#, in: String(symbols)).map { $0[1] }
+    #expect(names.count == RecommendationSourceKind.allCases.count)
+    for name in names { #expect(table[name] != nil, "source type icon \(name) has no Kubai line icon") }
 }
 
 @Test func menusDrawKubaiLineIconsNotSFSymbols() throws {

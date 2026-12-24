@@ -370,10 +370,18 @@ struct MusicNowPlayingScreen: View {
             .allowsHitTesting(false)
     }
 
-    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the song's album, as
-    /// the title does.
+    /// Where the large cover is drawn (`artwork`, which lets touches through): a tap there opens the lyrics, as in
+    /// other music players (#9114). The album stays on the title and in the song's menu, so the page's largest surface
+    /// no longer leaves Now Playing by accident (#8675).
     private func coverPlace(_ music: MusicPlaybackSession) -> some View {
-        MusicTrackLink(.album, track: music.track) { Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect) }
+        Button {
+            withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics }
+        } label: {
+            Color.clear.aspectRatio(1, contentMode: .fit).contentShape(.rect)
+        }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Lyrics"))
+            .accessibilityIdentifier("music.cover")
             .matchedGeometryEffect(id: "cover", in: cover)
     }
 
@@ -429,7 +437,7 @@ struct MusicNowPlayingScreen: View {
                 }
                 if music.lyrics?.synced == true {
                     Button {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = .lyrics }
+                        withAnimation(ContinuousMotion.nowPlaying) { panel = .lyrics }
                         withAnimation(.smooth) { showsTiming = true }
                     } label: {
                         Label(L10n.text("Lyrics Timing…"), menuIcon: "timer")
@@ -483,7 +491,6 @@ struct MusicNowPlayingScreen: View {
         }
         .menuOrder(.fixed)
         .accessibilityLabel(L10n.text("More"))
-        .environment(\.openRoute, .underNowPlaying(store))
     }
 
     /// The current playback status and sleep timer take up the same row without exposing format metadata.
@@ -588,7 +595,7 @@ struct MusicNowPlayingScreen: View {
     private func toggle(_ target: Panel, symbol: String, label: String) -> some View {
         let on = panel == target
         return Button {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) { panel = on ? nil : target }
+            withAnimation(ContinuousMotion.nowPlaying) { panel = on ? nil : target }
         } label: {
             MusicBarFace(on: on, tint: tint) { Image(systemName: symbol).font(.body.weight(.semibold)) }
         }
@@ -921,7 +928,7 @@ extension View {
     @ViewBuilder func musicNowPlaying(isPresented: Binding<Bool>, zoom: Namespace.ID, store: Store) -> some View {
         if #available(iOS 26, *), MusicNowPlayingScreen.phoneCoversScreen {
             fullScreenCover(isPresented: isPresented) {
-                MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                MusicNowPlayingStack()
                     .environment(\.nowPlayingCoversScreen, true)
                     .navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom))
             }
@@ -932,19 +939,26 @@ extension View {
                 get: { isPresented.wrappedValue && turntable },
                 set: { if turntable && MusicSkinAccess.shared.openingSkin == .turntable { isPresented.wrappedValue = $0 } }
             )) {
-                MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                MusicNowPlayingStack()
                     .environment(\.nowPlayingCoversScreen, true)
                     .environment(store)
+                    .growsFromMusicBar(in: zoom)
             }
             .sheet(isPresented: Binding(
                 get: { isPresented.wrappedValue && !turntable },
                 set: { if !turntable && MusicSkinAccess.shared.openingSkin != .turntable { isPresented.wrappedValue = $0 } }
             )) {
-                MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize()
+                MusicNowPlayingStack().nowPlayingSheetSize().growsFromMusicBar(in: zoom)
             }
+            .environment(\.nowPlayingZoom, zoom)
         } else {
-            sheet(isPresented: isPresented) { MusicNowPlayingOpening { MusicNowPlayingScreen() }.nowPlayingSheetSize() }
+            sheet(isPresented: isPresented) { MusicNowPlayingStack().nowPlayingSheetSize() }
         }
+    }
+
+    /// On iPad too the player grows out of the music bar, whichever of its two presentations it comes in.
+    @ViewBuilder fileprivate func growsFromMusicBar(in zoom: Namespace.ID) -> some View {
+        if #available(iOS 26, *) { navigationTransition(.zoom(sourceID: MusicNowPlayingScreen.zoomSource, in: zoom)) } else { self }
     }
 
     /// The sheet's own ground under Now Playing, from iOS 18. On iOS 17 a presentation background of its own,
@@ -959,6 +973,26 @@ extension View {
     /// On iPad the sheet is page-sized from iOS 18, so the cover is large as in Music, not a small form (#3664).
     @ViewBuilder fileprivate func nowPlayingSheetSize() -> some View {
         if #available(iOS 18, *), UIDevice.current.userInterfaceIdiom == .pad { presentationSizing(.page) } else { self }
+    }
+}
+
+/// Now Playing in a stack of its own (#7915), as the import sheet has one (#7152): Go to Artist and Go to Album —
+/// the menu's, the title's, the cover's and the artist line's — push onto it, so Back returns to the player instead
+/// of closing it and landing on the section underneath. The player keeps no navigation bar; a pushed page shows
+/// its own. The mini player stays out of the pushed pages (`hidesMusicStrip`): its tap would only ask for the
+/// player that is already up, and the player is one Back away. Underneath, the strip the player zooms from is
+/// untouched.
+private struct MusicNowPlayingStack: View {
+    @State private var stack = RoutePath()
+    var body: some View {
+        @Bindable var stack = self.stack
+        NavigationStack(path: $stack.path) {
+            MusicNowPlayingOpening { MusicNowPlayingScreen() }
+                .toolbar(.hidden, for: .navigationBar)
+                .routeDestinations()
+        }
+        .environment(\.openRoute, stack.opener)
+        .environment(\.hidesMusicStrip, true)
     }
 }
 
