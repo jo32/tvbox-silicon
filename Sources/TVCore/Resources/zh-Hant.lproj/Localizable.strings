@@ -2758,6 +2758,7 @@
 "Battery Percentage" = "電量百分比";
 "Always Show" = "始終顯示";
 "Transparent Background" = "透明背景";
+"Show on Top Left" = "顯示在左上角";
 "Show Time and Battery in Full Screen" = "全螢幕時顯示時間和電量";
 "Cache More" = "快取更多";
 "Watched to %@" = "看到 %@";
