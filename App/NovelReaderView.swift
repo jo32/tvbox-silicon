@@ -799,24 +799,24 @@ struct NovelReaderView: View {
     private var dark: Bool { store.appearance.isDark(scheme == .dark) }
     /// The theme the page follows now: in Automatic, the dark theme once the system turns dark (#3230).
     private var activeTheme: NovelTheme { dark && store.appearance == .automatic ? (store.darkTheme ?? store.theme) : store.theme }
+    private var activeTextColor: NovelTextColor { dark && store.appearance == .automatic ? store.darkTextColor : store.textColor }
+    private var activePageColor: NovelPageColor { dark && store.appearance == .automatic ? store.darkPageColor : store.pageColor }
     private var colors: (background: Color, text: Color) {
         // The theme's pair, with either half set apart from it (#3204, #3231); in Automatic the dark half may
-        // follow a second theme (#3230).
+        // follow a second theme (#3230) and its own text and page colours (#5110).
         let theme = activeTheme.colors(dark: dark)
-        // A single colour set apart from the theme is chosen against one appearance: black text picked
-        // in the light, say. In Automatic the theme's other half flips with the system, so keeping the
-        // lone override then pairs it with a background it was never chosen for (dark page, black text).
-        // A lone override that belongs to the other appearance stands down until the system flips back;
-        // a pair set together is kept in both.
+        let textChoice = activeTextColor
+        let pageChoice = activePageColor
+        // A lone override that clashes with the active appearance's theme half stands down to keep text readable.
         if store.appearance == .automatic {
-            let darkText = [.black, .sepia, .blue].contains(store.textColor)
-            let lightPage = [.white, .gray, .sepia, .green].contains(store.pageColor)
-            if dark, store.pageColor == .theme, darkText { return (theme.background, theme.text) }
-            if dark, store.textColor == .theme, lightPage { return (theme.background, theme.text) }
-            if !dark, store.pageColor == .theme, store.textColor == .white { return (theme.background, theme.text) }
-            if !dark, store.textColor == .theme, store.pageColor == .black { return (theme.background, theme.text) }
+            let darkText = [.black, .sepia, .blue].contains(textChoice)
+            let lightPage = [.white, .gray, .sepia, .green].contains(pageChoice)
+            if dark, pageChoice == .theme, darkText { return (theme.background, theme.text) }
+            if dark, textChoice == .theme, lightPage { return (theme.background, theme.text) }
+            if !dark, pageChoice == .theme, textChoice == .white { return (theme.background, theme.text) }
+            if !dark, textChoice == .theme, pageChoice == .black { return (theme.background, theme.text) }
         }
-        return (store.pageColor.color ?? theme.background, store.textColor.color ?? theme.text)
+        return (pageChoice.color ?? theme.background, textChoice.color ?? theme.text)
     }
     private var style: NovelTypeStyle {
         NovelTypeStyle(fontSize: store.fontSize, lineHeight: store.lineHeight, font: store.font, text: colors.text, fontsReady: fonts.generation,
@@ -2210,16 +2210,49 @@ struct NovelReaderView: View {
             if store.appearance == .automatic {
                 themeRows(L10n.text("Dark Theme"), dark: true, selection: store.darkTheme ?? store.theme) { store.darkTheme = $0 }
             }
-            TVSettingsSection(title: L10n.text("Text Color")) {
-                ForEach(NovelTextColor.allCases) { choice in
-                    colorChoiceRow(choice.title, text: choice.color ?? pair.text, page: colors.background,
-                                   selected: store.textColor == choice) { store.textColor = choice }
+            if store.appearance == .automatic {
+                let lightPair = store.theme.colors(dark: false)
+                let lightPage = store.pageColor.color ?? lightPair.background
+                let lightText = store.textColor.color ?? lightPair.text
+                TVSettingsSection(title: L10n.text("Light Text Color")) {
+                    ForEach(NovelTextColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: choice.color ?? lightPair.text, page: lightPage,
+                                       selected: store.textColor == choice) { store.textColor = choice }
+                    }
                 }
-            }
-            TVSettingsSection(title: L10n.text("Page Color")) {
-                ForEach(NovelPageColor.allCases) { choice in
-                    colorChoiceRow(choice.title, text: colors.text, page: choice.color ?? pair.background,
-                                   selected: store.pageColor == choice) { store.pageColor = choice }
+                TVSettingsSection(title: L10n.text("Light Page Color")) {
+                    ForEach(NovelPageColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: lightText, page: choice.color ?? lightPair.background,
+                                       selected: store.pageColor == choice) { store.pageColor = choice }
+                    }
+                }
+                let darkPair = (store.darkTheme ?? store.theme).colors(dark: true)
+                let darkPage = store.darkPageColor.color ?? darkPair.background
+                let darkText = store.darkTextColor.color ?? darkPair.text
+                TVSettingsSection(title: L10n.text("Dark Text Color")) {
+                    ForEach(NovelTextColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: choice.color ?? darkPair.text, page: darkPage,
+                                       selected: store.darkTextColor == choice) { store.darkTextColor = choice }
+                    }
+                }
+                TVSettingsSection(title: L10n.text("Dark Page Color")) {
+                    ForEach(NovelPageColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: darkText, page: choice.color ?? darkPair.background,
+                                       selected: store.darkPageColor == choice) { store.darkPageColor = choice }
+                    }
+                }
+            } else {
+                TVSettingsSection(title: L10n.text("Text Color")) {
+                    ForEach(NovelTextColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: choice.color ?? pair.text, page: colors.background,
+                                       selected: store.textColor == choice) { store.textColor = choice }
+                    }
+                }
+                TVSettingsSection(title: L10n.text("Page Color")) {
+                    ForEach(NovelPageColor.allCases) { choice in
+                        colorChoiceRow(choice.title, text: colors.text, page: choice.color ?? pair.background,
+                                       selected: store.pageColor == choice) { store.pageColor = choice }
+                    }
                 }
             }
         }
@@ -2859,13 +2892,34 @@ struct NovelReaderView: View {
             }
             // Either half of the theme's pair can be set apart from it (#3204, #3231): the chips show the
             // colour against the page as it now reads.
-            let pair = activeTheme.colors(dark: dark)
-            colorRow(L10n.text("Text Color"), NovelTextColor.allCases.map { choice in
-                (choice.title, choice.color ?? pair.text, colors.background, store.textColor == choice, { store.textColor = choice })
-            })
-            colorRow(L10n.text("Page Color"), NovelPageColor.allCases.map { choice in
-                (choice.title, colors.text, choice.color ?? pair.background, store.pageColor == choice, { store.pageColor = choice })
-            })
+            if store.appearance == .automatic {
+                let lightPair = store.theme.colors(dark: false)
+                let lightPage = store.pageColor.color ?? lightPair.background
+                let lightText = store.textColor.color ?? lightPair.text
+                colorRow(L10n.text("Light Text Color"), NovelTextColor.allCases.map { choice in
+                    (choice.title, choice.color ?? lightPair.text, lightPage, store.textColor == choice, { store.textColor = choice })
+                })
+                colorRow(L10n.text("Light Page Color"), NovelPageColor.allCases.map { choice in
+                    (choice.title, lightText, choice.color ?? lightPair.background, store.pageColor == choice, { store.pageColor = choice })
+                })
+                let darkPair = (store.darkTheme ?? store.theme).colors(dark: true)
+                let darkPage = store.darkPageColor.color ?? darkPair.background
+                let darkText = store.darkTextColor.color ?? darkPair.text
+                colorRow(L10n.text("Dark Text Color"), NovelTextColor.allCases.map { choice in
+                    (choice.title, choice.color ?? darkPair.text, darkPage, store.darkTextColor == choice, { store.darkTextColor = choice })
+                })
+                colorRow(L10n.text("Dark Page Color"), NovelPageColor.allCases.map { choice in
+                    (choice.title, darkText, choice.color ?? darkPair.background, store.darkPageColor == choice, { store.darkPageColor = choice })
+                })
+            } else {
+                let pair = activeTheme.colors(dark: dark)
+                colorRow(L10n.text("Text Color"), NovelTextColor.allCases.map { choice in
+                    (choice.title, choice.color ?? pair.text, colors.background, store.textColor == choice, { store.textColor = choice })
+                })
+                colorRow(L10n.text("Page Color"), NovelPageColor.allCases.map { choice in
+                    (choice.title, colors.text, choice.color ?? pair.background, store.pageColor == choice, { store.pageColor = choice })
+                })
+            }
             #if os(iOS)
             // Off by default: the status bar shows with the controls only, as before.
             HStack(spacing: 12) {
