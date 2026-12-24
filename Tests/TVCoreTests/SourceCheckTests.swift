@@ -276,6 +276,36 @@ private actor Gauge {
     #expect(next.responding.count == 4)
 }
 
+// tvOS stops an app whose preferences pass about 1 MB: there a long check is saved with shorter messages, or not at
+// all, and one an earlier build saved too long goes at launch.
+@Test @MainActor func sourceCheckSavesNoMoreThanItsLimit() async throws {
+    let suite = "sourceCheck.tests.\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    func size() -> Int { defaults.data(forKey: "sourceCheck.latest.v1")?.count ?? 0 }
+    let sites = (0..<100).map { Site(key: "s\($0)", name: "s\($0)", type: 1, api: "https://api.example/\($0)", raw: [:]) }
+    let origin = URL(string: "https://one.example/feed")!
+    func check(_ limit: Int?) async throws {
+        let check = SourceCheck(defaults: defaults, limit: limit)
+        check.start(sites, origin: origin, width: 8, deadline: 10) { _ in .failed(String(repeating: "no answer ", count: 40)) }
+        try await finish(check)
+        #expect(check.failing.count == 100)
+    }
+    try await check(nil)
+    let whole = size()
+    #expect(whole > 30_000)
+    try await check(20_000)
+    #expect(size() > 0 && size() <= 20_000)
+    let restored = SourceCheck(defaults: defaults, limit: 20_000)
+    restored.restore(from: Subscription(origin: origin, importedAt: Date(), sites: sites, lives: [], raw: [:]))
+    #expect(restored.failing.count == 100)
+    try await check(1_000)
+    #expect(size() == 0)
+    try await check(nil)
+    _ = SourceCheck(defaults: defaults, limit: 20_000)
+    #expect(size() == 0)
+}
+
 @Test @MainActor func sourceCheckKeepsProfilesAndOriginalKeysSeparate() async throws {
     let suite = "sourceCheck.tests.\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))

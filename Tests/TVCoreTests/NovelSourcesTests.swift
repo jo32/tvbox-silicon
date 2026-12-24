@@ -40,6 +40,21 @@ import Testing
     #expect(hits[0].books.map(\.sourceKey) == ["s1", "s2"])
 }
 
+/// The text and the audiobook of one title are two cards, not one: merging them would offer the
+/// first arrival's chapters for both. Audio copies from several sources still join each other.
+@Test func novelSearchKeepsAudioAndTextApart() {
+    var hits: [NovelSearchHit] = []
+    NovelBooks.merge([NovelBook(sourceKey: "s1", url: "/text", name: "凡人修仙传", author: "忘语"),
+                      NovelBook(sourceKey: "s2", url: "/audio", name: "凡人修仙传", author: "忘语", isAudio: true)],
+                     into: &hits, keyword: "凡人修仙传")
+    NovelBooks.merge([NovelBook(sourceKey: "s3", url: "/audio2", name: "凡人修仙传", author: "忘语", isAudio: true),
+                      NovelBook(sourceKey: "s4", url: "/text2", name: "凡人修仙传", author: "忘语")],
+                     into: &hits, keyword: "凡人修仙传")
+    #expect(hits.count == 2)
+    #expect(hits.first { !$0.book.isAudio }?.books.map(\.sourceKey) == ["s1", "s4"])
+    #expect(hits.first { $0.book.isAudio }?.books.map(\.sourceKey) == ["s2", "s3"])
+}
+
 @Test func novelExactSearchMatchesWholeContinuousKeywordCaseInsensitively() {
     var hits: [NovelSearchHit] = []
     NovelBooks.merge([

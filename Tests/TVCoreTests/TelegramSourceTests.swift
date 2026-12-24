@@ -113,6 +113,17 @@ import Testing
     #expect(QuarkShareLink(url: URL(string: "https://pan.quark.cn/list")!) == nil)
 }
 
+/// A share with a folder per season is a line per season: their files often have the same names.
+@Test func telegramQuarkShareSeasonsAreLinesOfTheirOwn() throws {
+    let html = #"<div class="tgme_widget_message" data-post="C/9"><div class="tgme_widget_message_text">某剧<br/><a href="https://pan.quark.cn/s/520498521b86">https://pan.quark.cn/s/520498521b86</a></div></div>"#
+    let post = try #require(TelegramSource.posts(in: html, channel: "C").first)
+    let videos = [QuarkFiles.SharedVideo(fid: "a", token: "t", name: "E1.mkv", folder: ["某剧", "S1"]), QuarkFiles.SharedVideo(fid: "b", token: "t", name: "E1.mkv", folder: ["某剧", "S2"])]
+    let fields = try TelegramSource.details(post, channel: "C", shares: ["https://pan.quark.cn/s/520498521b86": videos])
+    let quark = L10n.text("Quark")
+    #expect(fields["vod_play_from"]?.string == "\(quark) · S1$$$\(quark) · S2")
+    #expect(fields["vod_play_url"]?.string == "E1$https://pan.quark.cn/s/520498521b86?fid=a$$$E1$https://pan.quark.cn/s/520498521b86?fid=b")
+}
+
 @Test func telegramEmbedPagesGiveTheirDirectVideo() {
     let embed = #"<div class="tgme_widget_message" data-post="RMDJ33/1175"><video src="https://cdn.example.com/ep1.mp4" controls></video></div>"#
     #expect(TelegramSource.video(in: embed) == "https://cdn.example.com/ep1.mp4")

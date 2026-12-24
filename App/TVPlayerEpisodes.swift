@@ -161,7 +161,7 @@ struct TVPlayerEpisodesPanel: View {
             if flags.count > 1 || store.episodeError != nil {
             HStack(alignment: .center, spacing: 28) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(catalog.video.name).font(.headline).lineLimit(1)
+                    Text(SeasonTitles.title(catalog.video.name, following: flag, among: allFlags)).font(.headline).lineLimit(1)
                     Text("\(items.count)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     if let error = store.episodeError {
                         Label(error, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)

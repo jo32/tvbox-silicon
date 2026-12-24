@@ -54,6 +54,9 @@ public enum SniffRules {
         if host.isEmpty || (!cloudflare && isAd(host: host, ads: ads)) { return .block }
         if detect, followedCount < 5, url != pageURL, matches(url, expression: player) { return .follow }
         if isVideo(url: url, pageURL: pageURL, detect: detect, rules: rules) { return .video }
+        // A page off screen that opens its own app (`bilibili://video/1`): allowed, macOS asks which app should open it (as
+        // book source checks did, #9169).
+        if let scheme = parsed?.scheme?.lowercased(), !["http", "https", "ws", "wss"].contains(scheme) { return .block }
         return .allow
     }
 

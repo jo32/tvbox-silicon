@@ -205,6 +205,17 @@ private final class RefreshProtocol: URLProtocol, @unchecked Sendable {
         #expect(device.manga.installed("behind")?.checked != nil)
     }
 
+    /// A list added from a file has no copy to read again: every update called it failed, and sources that don't say which
+    /// list they came from weren't updated from their own addresses either.
+    @Test func aComicListFromAFileIsNoFailure() async throws {
+        let device = SourceSyncDevice(SourceSyncCloud())
+        defer { device.clean() }
+        device.manga.addRepository(ImportedFiles.address("gone-\(UUID().uuidString).json"))
+        device.installComic("good", version: "1", origin: "https://example.org/good.js", code: "old")
+        #expect(await device.manga.refreshAll(.onLaunch, http: http).isEmpty)
+        #expect(device.manga.installed("good")?.version == "2")
+    }
+
     @Test func aComicUpdateReturningAListDoesNotAddARepository() async throws {
         let device = SourceSyncDevice(SourceSyncCloud())
         defer { device.clean() }

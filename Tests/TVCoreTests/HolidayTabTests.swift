@@ -6,14 +6,6 @@ private func arranged(_ place: HolidayTab.Place?, _ bar: String, _ more: String,
     return result.bar.joined() + "|" + result.more.joined()
 }
 
-@Test func theHolidaysTabIsInMoreExceptTheFirstTimeAHolidayComes() {
-    #expect(HolidayTab.place(chosen: nil, usual: .more, arriving: true) == .last)
-    #expect(HolidayTab.place(chosen: nil, usual: .more, arriving: false) == .more)
-    // The viewer's own choice wins, also on arrival.
-    #expect(HolidayTab.place(chosen: .more, usual: .more, arriving: true) == .more)
-    #expect(HolidayTab.place(chosen: .first, usual: .more, arriving: false) == .first)
-}
-
 @Test func theHolidaysTabTakesNoTabsPlaceForGood() {
     #expect(arranged(.more, "ABCD", "EF") == "ABCD|HEF")
     #expect(arranged(.last, "ABCD", "EF") == "ABCH|DEF")

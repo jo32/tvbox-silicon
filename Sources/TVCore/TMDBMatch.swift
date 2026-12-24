@@ -541,6 +541,20 @@ public actor TMDBMatchStore {
 
     public static func key(source: String, video: String) -> String { "\(source)|\(video)" }
 
+    /// The hero's own answer keeps its original key, separate from the title page's match.
+    public static func watchNowKey(for key: String) -> String { "watchnow|" + key }
+
+    /// A display-only snapshot for the hero and history cards (#8995). The user's explicit choice always wins;
+    /// so does the title page's kept match, or its recent answer that found no single work. Only then may a
+    /// card reuse the hero's already kept match, with the same expiry policy as the hero. Never performs a lookup.
+    public func watchNowMatch(for key: String, allowsHeroFallback: Bool, now: Date = Date()) -> (choice: Choice?, details: TMDBMatch.Details?) {
+        if let choice = choice(for: key) { return (choice, nil) }
+        if let details = kept(for: key)?.details { return (nil, details) }
+        guard allowsHeroFallback, answer(for: key, now: now) == nil,
+              let hero = kept(for: Self.watchNowKey(for: key)), hero.status == .matched else { return (nil, nil) }
+        return (nil, hero.details)
+    }
+
     public func answer(for key: String, now: Date = Date()) -> TMDBMatch.Answer? {
         guard let entry = entry(key) else { return nil }
         // A match stands a week; "not found" and an open choice are asked again the next day.
