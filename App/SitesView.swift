@@ -5966,9 +5966,33 @@ struct VideoDetailView: View {
             .accessibilityLabel(title).accessibilityIdentifier("detail.favorite")
             Button { changeSource() } label: { WatchPlateLabel(symbol: "magnifyingglass", caption: L10n.text("Change Source")) }
                 .accessibilityLabel(L10n.text("Change Source")).accessibilityIdentifier("detail.searchOtherSources")
+            watchedPlate
         }
         .buttonStyle(.plain)
         .padding(.leading, -7)
+    }
+
+    /// Mark as Watched for the episode playing, or the one watched last (#7635), without holding it in the list: the same
+    /// marks as `WatchedMenuButtons`. Nothing before the title has been played, or in incognito, which remembers nothing.
+    @ViewBuilder private var watchedPlate: some View {
+        if Incognito.shared.remembers, let context = playingHere ?? watchHistory?.context {
+            let entry = store.playbackHistory.entries.first { $0.id == context.id }
+            let here = entry.map { $0.context.episodeID == context.episodeID && $0.context.episodeFlag == context.episodeFlag } ?? false
+            let watched = here && entry?.completed == true
+            Button {
+                if watched, let entry {
+                    store.playbackHistory.markUnwatched(entry.id)
+                } else {
+                    // The last on its line finishes the title, as in the episode's menu.
+                    let last = detail.flatMap { context.episode(in: $0.episodes) }.map { isLastEpisode($0) } ?? false
+                    store.playbackHistory.markWatched(context, title: last)
+                }
+            } label: {
+                WatchPlateLabel(symbol: watched ? "eye" : "eye.slash", caption: L10n.text(watched ? "Watched" : "Mark as Watched"), on: watched)
+            }
+            .accessibilityLabel(L10n.text(watched ? "Mark as Unwatched" : "Mark as Watched"))
+            .accessibilityIdentifier("detail.watched")
+        }
     }
 
     #endif
