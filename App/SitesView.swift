@@ -2828,7 +2828,7 @@ private struct SiteContentView: View {
                     HideSourceButton(site: site, origin: origin)
                     #if !os(tvOS)
                     // Its own name and note (#7202), with the subscription's name beside them.
-                    Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), menuIcon: "pencil") }
+                    Button { naming = shownSite } label: { Label(L10n.text("Name & Note"), toolbarIcon: "pencil") }
                         .accessibilityIdentifier("source.alias." + site.key)
                     #endif
                     if site.isTelegram { TelegramPromosButton(site: site) }
