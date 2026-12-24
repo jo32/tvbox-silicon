@@ -791,8 +791,14 @@ struct MusicTrackRow: View {
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 #else
                 // The artist and the album open their pages; the rest of the row plays the song. Plain text while picking.
+                // On iOS a cover row's line sits 3 pt lower (#8114, #8661): the links keep their text-sized hit
+                // areas, but the dead ground between the title and them doubles, from 3 pt to 6, so a tap meant
+                // for the song is less likely to land on the artist. The cover is 48 pt and the two lines with
+                // the wider gap are 48, so the row is no taller. A numbered row's line names only the artist
+                // and its height is the text's, so it keeps its place.
                 MusicBylineLinks(track: track, inList: true, separator: " · ", showsArtist: !soloOnPage, showsAlbum: number == nil, linked: !picking)
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    .padding(.top, bylineTopPadding)
                 #endif
             }
             Spacer(minLength: 8)
@@ -822,6 +828,15 @@ struct MusicTrackRow: View {
         }
         .padding(.vertical, number == nil ? 6 : 10)
         .contentShape(Rectangle())
+    }
+
+    /// The dead ground above the byline in a cover row on iOS (see the line itself); none elsewhere.
+    private var bylineTopPadding: CGFloat {
+        #if os(iOS)
+        number == nil ? 3 : 0
+        #else
+        0
+        #endif
     }
 
     /// The song is the page's artist's alone and names an album to show instead.
@@ -1044,7 +1059,11 @@ struct MusicBylineLinks: View {
             if !artist.isEmpty {
                 MusicTrackLink(.artist, track: linked ? track : nil, inList: inList) { Text(artist).lineLimit(1) }.layoutPriority(1)
             }
-            if !artist.isEmpty, !album.isEmpty { Text(separator).lineLimit(1).fixedSize() }
+            // In a list the separator carries 2 pt of dead ground on each side (#8114): the artist and album
+            // links stay where they read, with a wider miss between them. Now Playing's line is unchanged.
+            if !artist.isEmpty, !album.isEmpty {
+                Text(separator).lineLimit(1).fixedSize().padding(.horizontal, inList ? 2 : 0)
+            }
             if !album.isEmpty {
                 MusicTrackLink(.album, track: linked ? track : nil, inList: inList) { Text(album).lineLimit(1) }
             }
