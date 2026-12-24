@@ -52,6 +52,8 @@ struct SourceMatchesSheet: View {
     var error: String? = nil
     /// The copy being switched to: its row spins and the others wait.
     var switching: String? = nil
+    /// Stops the switch in flight, where the caller has one to stop.
+    var cancelSwitch: (() -> Void)? = nil
     let choose: (SourceTitleMatch.Candidate) -> Void
     let searchAll: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -61,6 +63,11 @@ struct SourceMatchesSheet: View {
             List {
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.secondary)
+                }
+                if switching != nil, let cancelSwitch {
+                    // The way out of a switch that is taking too long, short of killing the app (#9030).
+                    Button(L10n.text("Cancel Switching"), role: .cancel) { cancelSwitch() }
+                        .accessibilityIdentifier("player.sources.cancelSwitch")
                 }
                 Section {
                     ForEach(sources.matches) { match in row(match) }
@@ -140,7 +147,8 @@ struct PlayerSourcesSheet: View {
     }
 
     var body: some View {
-        SourceMatchesSheet(sources: sources, error: store.sourceSwitchError, switching: store.switchingSource) { match in
+        SourceMatchesSheet(sources: sources, error: store.sourceSwitchError, switching: store.switchingSource,
+                           cancelSwitch: { store.cancelSourceSwitch() }) { match in
             guard let playing = store.playing, store.switchingSource == nil else { return }
             picked = true
             // The engine-aware position: an mpv/AetherEngine file's AVPlayer stays empty at zero.
@@ -157,7 +165,7 @@ struct PlayerSourcesSheet: View {
             guard let context = channel.historyContext else { return }
             sources.start(store, name: context.videoName, year: context.year, playing: context.sourceKey)
         }
-        .onDisappear { sources.stop() }
+        .onDisappear { sources.stop(); store.cancelSourceSwitch() }
         // The other source plays: the sheet has done its job.
         .onChange(of: store.playing) { _, _ in if picked { dismiss() } }
     }
