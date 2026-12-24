@@ -251,6 +251,8 @@ struct SleepTimerMenu: View {
 /// The time left, ticking, with the moon: shown while a timer runs. A tap opens the same choices.
 struct SleepTimerBadge: View {
     var item: SleepTimerItem
+    /// On a light ground (the Studio skin), where the white capsule would vanish.
+    var onLight = false
     private var timer: SleepTimer { .shared }
 
     var body: some View {
@@ -264,7 +266,7 @@ struct SleepTimerBadge: View {
                         .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 4)
-                .background(.white.opacity(0.1), in: Capsule())
+                .background(onLight ? Color.primary.opacity(0.08) : Color.white.opacity(0.1), in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.text("Sleep Timer"))

@@ -79,6 +79,8 @@ struct MusicStudioNowPlaying<Menu: View>: View {
                         .font(.system(size: 13)).foregroundStyle(Studio.grey)
                 }
                 Spacer(minLength: 16)
+                // The sleep timer's time left, as Classic shows it (#9523): Studio had no countdown anywhere.
+                SleepTimerBadge(item: music.sleepItem, onLight: true)
                 MusicLikeCurrentButton(size: 14, frame: 36, on: Studio.red, off: Studio.ink) { StudioKnob(diameter: 36) }
                 Button { showsQueue.toggle() } label: {
                     Image(systemName: "list.bullet").font(.system(size: 14, weight: .semibold))
@@ -888,6 +890,7 @@ struct MusicStudioPhone<Menu: View>: View {
                     .font(.system(size: 12)).foregroundStyle(Studio.grey)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            SleepTimerBadge(item: music.sleepItem, onLight: true)
             MusicLikeCurrentButton(size: 14, frame: 36, on: Studio.red, off: Studio.ink) { StudioKnob(diameter: 36) }
             StudioRoutePicker().frame(width: 36, height: 36).background { StudioKnob(diameter: 36) }
             knob("list.bullet", label: "Up Next") { showsQueue = true }
