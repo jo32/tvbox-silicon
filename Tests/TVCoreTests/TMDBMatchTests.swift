@@ -202,3 +202,16 @@ struct TMDBMatchTests {
         #expect(try decode(#"{"type":"progress","step":"novel"}"#) == nil)
     }
 }
+
+/// A tile says the episode's number once: beside TMDB's title over a long file name, or where the name has none (#5087).
+@Test func tileNumberIsSaidWhereTheNameDoesNot() {
+    #expect(TMDBMatch.tileNumber(1, name: "[Group] Grand Blue Dreaming S2 [01][1080p][HEVC].mkv", titled: true) == 1)
+    #expect(TMDBMatch.tileNumber(3, name: "4K HDR", titled: true) == 3)
+    #expect(TMDBMatch.tileNumber(3, name: "4K HDR", titled: false) == 3)
+    // The name already reads as the number.
+    for name in ["第1集", "01", "EP01", "第一集"] { #expect(TMDBMatch.tileNumber(1, name: name, titled: true) == nil, "\(name)") }
+    // Without TMDB's title the name leads, and it has the number.
+    #expect(TMDBMatch.tileNumber(1, name: "Some.Show.S01E01.2160p.mkv", titled: false) == nil)
+    #expect(TMDBMatch.tileNumber(nil, name: "4K HDR", titled: true) == nil)
+    #expect(TMDBMatch.tileNumber(0, name: "4K HDR", titled: true) == nil)
+}

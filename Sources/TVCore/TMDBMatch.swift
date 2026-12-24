@@ -456,6 +456,15 @@ extension TMDBMatch {
         return nil
     }
 
+    /// The episode number a picture tile should say beside the episode's title (#5087): TMDB's, where the source's own
+    /// name says none, or where TMDB's title leads (`titled`) and the name under it is a long file name, whose number
+    /// is lost in it or cut off. Nil where a short name (第1集, 01) already reads as the number.
+    public static func tileNumber(_ number: Int?, name: String, titled: Bool) -> Int? {
+        guard let number, number > 0 else { return nil }
+        let says = episodeNumber(name) != nil || name.contains(writtenEpisode)
+        return says && (!titled || name.count <= 8) ? nil : number
+    }
+
     /// The episode number a name gives after S01E, EP, E or 第 (第6期上, E06), not one that only happens to be in it.
     static func statedEpisodeNumber(_ name: String) -> Int? {
         stated(in: withoutSizeTag(name))?.value
