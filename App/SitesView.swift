@@ -2648,7 +2648,7 @@ private struct SiteContentView: View {
                         }
                         #else
                         if query.isEmpty, browser.query.isEmpty {
-                            SiteRecentSearches(focused: searchFocused) { item in query = item; submitSearch() }
+                            SiteRecentSearches(site: site, origin: origin, focused: searchFocused) { item in query = item; submitSearch() }
                         }
                         #endif
                         if site.isBilibili && !isBilibiliSpace && !BilibiliAccount.load().signedIn { BilibiliSignInBanner() }
@@ -3079,21 +3079,29 @@ private struct SiteContentView: View {
         else { await browser.load(.list(category: nil, query: text, page: 1), client: client) }
     }
     private func loadMore() async { await browser.loadMore(client: client) }
-    /// A search the viewer asked for: it joins Recent Searches, as Global Search's do (#3854).
+    /// A search the viewer asked for: it joins this source's own Recent Searches (#9380).
     private func submitSearch() {
-        store.rememberVideoSearch(query)
+        store.rememberVideoSearch(query, site: (origin: origin, key: site.sourceKey))
         startRequest { await search() }
     }
 }
 
 #if !os(tvOS)
-/// A source page's Recent Searches (#3854): Global Search's list, which this page's searches add to. Shown while the
-/// search field is up and empty, so the page itself opens as before.
+/// A source page's Recent Searches (#9380): this source's own list, apart from Global
+/// Search's. Shown while the search field is up and empty, so the page itself opens as before.
 private struct SiteRecentSearches: View {
+    let site: Site
+    let origin: URL
     /// The Mac's toolbar field has the keyboard; it sets no `isSearching`.
     var focused = false
     let pick: (String) -> Void
-    @AppStorage("videoSearchHistory", store: Profiles.shared.currentDefaults) private var historyData = Data()
+    @AppStorage private var historyData: Data
+    init(site: Site, origin: URL, focused: Bool = false, pick: @escaping (String) -> Void) {
+        self.site = site; self.origin = origin; self.focused = focused; self.pick = pick
+        _historyData = AppStorage(wrappedValue: Data(),
+                                  SearchHistory.siteKey(origin: origin, siteKey: site.sourceKey),
+                                  store: Profiles.shared.currentDefaults)
+    }
     #if os(iOS)
     @Environment(\.isSearching) private var isSearching
     #endif
