@@ -22,8 +22,14 @@ public enum MusicPlayOrder: String, CaseIterable, Sendable {
         return self
     }
 
-    /// In Order draws the shuffle arrows unlit, as Music does with Shuffle off.
-    public var symbol: String { self == .repeatOne ? "repeat.1" : "shuffle" }
+    /// Distinct SF Symbol for each play order (#9261): In Order, Shuffle, and Repeat One.
+    public var symbol: String {
+        switch self {
+        case .inOrder: "list.number"
+        case .shuffle: "shuffle"
+        case .repeatOne: "repeat.1"
+        }
+    }
     public var label: String {
         switch self {
         case .inOrder: L10n.text("In Order")
