@@ -492,12 +492,15 @@ private func list(_ rows: [MusicQueueRow], music: MusicPlaybackSession) -> some 
                         HStack(spacing: 12) {
                             MusicArtwork(url: track.artwork, size: 44)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(track.displayTitle).font(.body.weight(.medium)).lineLimit(1)
+                                // The song playing reads as it does in a song list (#6336): its title in the accent
+                                // color, not only the speaker mark beside it.
+                                Text(track.displayTitle).font(.body.weight(current ? .semibold : .medium)).lineLimit(1)
+                                    .foregroundStyle(current ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.primary))
                                 Text(track.displayArtistLine).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             if current {
-                                Image(systemName: "speaker.wave.2.fill").font(.subheadline).foregroundStyle(.secondary)
+                                Image(systemName: "speaker.wave.2.fill").font(.subheadline).foregroundStyle(Brand.accent)
                             }
                             if let duration = track.duration {
                                 Text(MusicTime.text(duration)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
@@ -508,6 +511,7 @@ private func list(_ rows: [MusicQueueRow], music: MusicPlaybackSession) -> some 
                         .opacity(heard ? 0.55 : 1)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(current ? .isSelected : [])
                     .id(index)
                     // Long-press (right-click on the Mac) takes a song that plays later back out of the queue (#3329);
                     // a song or chapter already heard, or playing, is not the queue's to drop.
