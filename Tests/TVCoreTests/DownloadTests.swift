@@ -269,6 +269,34 @@ let localMediaTestRoot = FileManager.default.temporaryDirectory.appending(path: 
     #expect(library.items.map(\.id) == [songs[1].id])
 }
 
+/// Copies of one recording go but for the largest; songs that only share a name stay (#8875).
+@MainActor @Test func removingDuplicateSongsKeepsDifferentSongsOfTheSameName() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "music-duplicates-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    func song(_ id: String, _ title: String, _ artists: [String], _ duration: Double?, _ size: Int) throws -> MusicDownload {
+        var track = MusicTrack(platform: .qq, songID: id, title: title, artists: artists)
+        track.duration = duration
+        let item = MusicDownload(track: track, created: Date(), status: .completed, media: "audio.flac")
+        let folder = root.appending(path: item.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: size).write(to: folder.appending(path: "audio.flac"))
+        return item
+    }
+    let items = [
+        try song("copy1", "Hello", ["A", "B"], 200, 10), try song("copy2", "HELLO", ["B", "A"], 201, 10),
+        try song("intro1", "Intro", ["A"], 60, 10), try song("intro2", "Intro", ["A"], 95, 10),
+        try song("nobody1", "Track 1", [], 100, 10), try song("nobody2", "Track 1", [], 100, 10),
+        try song("unknown1", "Night", ["A"], nil, 10), try song("unknown2", "Night", ["A"], nil, 10),
+    ]
+    try JSONEncoder().encode(items).write(to: root.appending(path: "music-downloads.json"))
+    let library = MusicDownloadLibrary(root: root)
+    #expect(library.completed.count == items.count)
+    #expect(library.removeDuplicates() == 1)
+    let left = Set(library.items.map(\.id))
+    #expect(left.isSuperset(of: items.dropFirst(2).map(\.id)))
+    #expect(library.duplicateIDs.isEmpty)
+}
+
 /// Songs past the channels' request budgets wait in the queue, and hold back the songs after them, rather than failing
 /// at once with every song after them: an album of 145 failed in half a minute (error group 57e0ec4f6e1a). A song that
 /// would wait too long fails as before.

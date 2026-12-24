@@ -4,6 +4,14 @@ import CoreImage
 import ImageIO
 import TVCore
 
+/// The colour a cover gives the surface around it.
+struct DiscoverTint: Equatable, Sendable {
+    let red: Double
+    let green: Double
+    let blue: Double
+    var color: Color { Color(red: red, green: green, blue: blue) }
+}
+
 /// A bounded, off-main-thread paint pass. The bottom of a cover gradually loses detail and
 /// merges into its own colour, so the full-screen background and the scrolling shelves join.
 struct DiscoverPaint: @unchecked Sendable {
@@ -16,6 +24,7 @@ struct DiscoverPaint: @unchecked Sendable {
     var card = false
     var color: Color { Color(red: red, green: green, blue: blue) }
     var isDark: Bool { red * 0.2126 + green * 0.7152 + blue * 0.0722 < 0.58 }
+    var bytes: Int { image.bytesPerRow * image.height }
 }
 
 actor DiscoverPainter {
@@ -24,6 +33,71 @@ actor DiscoverPainter {
     private var cache: [String: DiscoverPaint] = [:]
     private var order: [String] = []
     private var pending: [String: Task<DiscoverPaint?, Never>] = [:]
+    /// Covers kept for a page opened again, at most this many bytes of pixels (a Mac cover is 3.5 MB, a phone's 6.5): the
+    /// page on screen holds its own.
+    private static let budget = 24 << 20
+    private var bytes = 0
+    private var tints: [String: DiscoverTint] = [:]
+    private var pendingTints: [String: Task<DiscoverTint?, Never>] = [:]
+
+    /// Only the colour `paint` would give, for a card or a page that shows no painted cover: nothing is blurred, and the
+    /// pixels go once they are read.
+    func tint(_ source: URL) async -> DiscoverTint? {
+        let key = source.absoluteString
+        if let tint = tints[key] { return tint }
+        if let task = pendingTints[key] { return await task.value }
+        let task = Task { () -> DiscoverTint? in
+            for url in [Self.rendition(source), source] {
+                if let (image, file) = await Self.decode(url, headers: [:]) {
+                    file.keep()
+                    let rgb = palette(image)
+                    return DiscoverTint(red: rgb.0, green: rgb.1, blue: rgb.2)
+                }
+                if url == source { break }
+            }
+            return nil
+        }
+        pendingTints[key] = task
+        let tint = await task.value
+        pendingTints[key] = nil
+        if let tint {
+            if tints.count >= 300 { tints.removeAll() }
+            tints[key] = tint
+        }
+        return tint
+    }
+
+    /// Puts a cover's file on disk without decoding it, so painting it later needs no network.
+    nonisolated static func fetch(_ source: URL) async -> Bool {
+        for url in [rendition(source), source] {
+            if let file = try? await PosterFile.load(url, headers: [:]),
+               let image = CGImageSourceCreateWithData(file.data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+               CGImageSourceGetCount(image) > 0 {
+                file.keep()
+                return true
+            }
+            if url == source { break }
+        }
+        return false
+    }
+
+    /// The rails use w500; the full-width cover needs enough pixels for the phone's display.
+    private nonisolated static func rendition(_ source: URL) -> URL {
+        guard ["images.tmdb.org", "image.tmdb.org"].contains(source.host ?? "") else { return source }
+        return URL(string: source.absoluteString.replacingOccurrences(of: "/w500/", with: "/w1280/").replacingOccurrences(of: "/w780/", with: "/w1280/")) ?? source
+    }
+
+    private nonisolated static func decode(_ url: URL, headers: [String: String]) async -> (CGImage, PosterFile)? {
+        guard let file = try? await PosterFile.load(url, headers: headers),
+              let source = CGImageSourceCreateWithData(file.data as CFData, nil),
+              let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1600,
+                kCGImageSourceShouldCacheImmediately: true,
+              ] as CFDictionary) else { return nil }
+        return (decoded, file)
+    }
 
     /// `headers` for a source's poster; `soft` blurs the whole cover, for a poster standing in for a backdrop (Watch Now's
     /// Up Next), whose sharp half would show its low resolution at the size of the screen. `shortFootWhenWide`: a
@@ -33,9 +107,7 @@ actor DiscoverPainter {
         let key = (soft ? "soft|" : "") + (shortFootWhenWide ? "wide|" : "") + source.absoluteString
         if let cached = cache[key] { return cached }
         if let task = pending[key] { return await task.value }
-        // The rails use w500; the full-width cover needs enough pixels for the phone's display.
-        let url = ["images.tmdb.org", "image.tmdb.org"].contains(source.host ?? "")
-            ? URL(string: source.absoluteString.replacingOccurrences(of: "/w500/", with: "/w1280/").replacingOccurrences(of: "/w780/", with: "/w1280/")) ?? source : source
+        let url = Self.rendition(source)
         let task = Task {
             #if DEBUG
             // QA: hold covers back to see the heroes' loading dots (-qaHeroCoverDelay <seconds>).
@@ -53,7 +125,8 @@ actor DiscoverPainter {
         if let result {
             cache[key] = result
             order.append(key)
-            if order.count > 12 { cache.removeValue(forKey: order.removeFirst()) }
+            bytes += result.bytes
+            while bytes > Self.budget, order.count > 1, let gone = cache.removeValue(forKey: order.removeFirst()) { bytes -= gone.bytes }
         }
         return result
     }
@@ -66,14 +139,7 @@ actor DiscoverPainter {
     }
 
     private func render(_ url: URL, headers: [String: String], soft: Bool, shortFootWhenWide: Bool) async -> DiscoverPaint? {
-        guard let file = try? await PosterFile.load(url, headers: headers),
-              let source = CGImageSourceCreateWithData(file.data as CFData, nil),
-              let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 1600,
-                kCGImageSourceShouldCacheImmediately: true,
-              ] as CFDictionary) else { return nil }
+        guard let (decoded, file) = await Self.decode(url, headers: headers) else { return nil }
         file.keep()
         let rgb = palette(decoded)
         // A video site's thumbnail carries its own lettering to its edges; blurred and faded at the foot, the
@@ -241,6 +307,8 @@ struct DiscoverBackdrop: View {
     /// With no hero poster, the theme's canvas in the page's appearance, as on the other tabs, instead of the plain
     /// near-black one (#4291).
     var plainFollowsScheme = false
+    /// Home heroes alone opt out of the cover's page tint (#6604). Title detail pages keep their existing art.
+    var usesPosterTint = true
     @Environment(\.colorScheme) private var scheme
     /// The hero's own cover on Watch Now and Discover: dots while it loads and Halftone grow as it comes (HeroCover.swift).
     var heroCover = false
@@ -289,32 +357,78 @@ struct DiscoverBackdrop: View {
     private func backdrop(artWidth: CGFloat, leadingInset: CGFloat) -> some View {
         ZStack(alignment: .top) {
             Group {
-                if let color = paint?.color { color }
-                else if plainFollowsScheme { ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark) }
+                if !usesPosterTint || (paint == nil && plainFollowsScheme) {
+                    ThemeCanvas(palette: ColorThemes.shared.current.palette, dark: scheme == .dark)
+                } else if let color = paint?.color { color }
                 else { Color(white: 0.06) }
             }
-            // The stage spans the bleed, as the art does: at the page's width its loading dots centred in the bleed
-            // and stopped short of the edge beside an iPad sidebar, a black band where the cover reaches (#7639).
-            HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: artWidth, height: heroHeight),
-                           visible: scrollY < heroHeight, drift: -max(0, scrollY) * 0.78, enabled: heroCover) { paint in
-                if fitsWidth, paint.card {
-                    // A landscape thumbnail: whole, as wide as the page, moved down to stand just above the title, clear of
-                    // the status bar and the top buttons, and fading into its colour at its top and its foot alike.
-                    let aspect = CGFloat(paint.image.width) / CGFloat(max(paint.image.height, 1))
-                    let pictureHeight = artWidth / aspect
-                    let top = max(0, heroHeight - 225 - pictureHeight)
-                    Color.clear.frame(width: artWidth, height: heroHeight).overlay(alignment: .top) {
-                        Image(decorative: paint.image, scale: 1).resizable()
-                            .frame(width: artWidth, height: pictureHeight)
-                            .overlay {
-                                LinearGradient(stops: Self.edgeFades(paint.color, top: 0.2, foot: 0.28), startPoint: .top, endPoint: .bottom)
-                            }
-                            .scaleEffect(1 + max(0, -scrollY) / max(heroHeight, 1) * 0.3)
-                            .padding(.top, top)
-                            .offset(y: -max(0, scrollY) * 0.78)
-                            .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
-                    }
-                } else {
+            if usesPosterTint {
+                artwork(artWidth: artWidth, leadingInset: leadingInset)
+            } else if HeroTintPreference.fadeEnd(height: heroHeight) > 0 {
+                neutralArtwork(artWidth: artWidth, leadingInset: leadingInset)
+            }
+        }
+    }
+
+    /// Keep the poster/trailer at the top, but reveal the theme canvas before the hero's text and shelves.
+    /// For a solid theme draw the fade over the art (no live mask, #3412). Mixed themes use a mask
+    /// on the bounded hero alone, so their continuous canvas gradient isn't replaced by a flat patch.
+    @ViewBuilder private func neutralArtwork(artWidth: CGFloat, leadingInset: CGFloat) -> some View {
+        let palette = ColorThemes.shared.current.palette
+        let foot = HeroTintPreference.fadeEnd(height: heroHeight)
+        let top = min(0.08, foot * 0.2)
+        let clearFrom = max(top, foot - 0.32)
+        let picture = ZStack(alignment: .top) {
+            artwork(artWidth: artWidth, leadingInset: leadingInset)
+        }
+        .frame(width: artWidth, height: heroHeight, alignment: .top)
+        if palette.regions == nil {
+            let ground = scheme == .dark ? palette.backdropDark : palette.backdropLight
+            picture.overlay {
+                LinearGradient(stops: [
+                    .init(color: ground, location: 0),
+                    .init(color: ground.opacity(0), location: top),
+                    .init(color: ground.opacity(0), location: clearFrom),
+                    .init(color: ground, location: foot),
+                    .init(color: ground, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+        } else {
+            picture.mask {
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .white, location: top),
+                    .init(color: .white, location: clearFrom),
+                    .init(color: .clear, location: foot),
+                    .init(color: .clear, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            }
+        }
+    }
+
+    @ViewBuilder private func artwork(artWidth: CGFloat, leadingInset: CGFloat) -> some View {
+        // The stage spans the bleed, as the art does: at the page's width its loading dots centred in the bleed
+        // and stopped short of the edge beside an iPad sidebar, a black band where the cover reaches (#7639).
+        HeroCoverStage(paint: paint, failed: coverFailed, box: CGSize(width: artWidth, height: heroHeight),
+                       visible: scrollY < heroHeight, drift: -max(0, scrollY) * 0.78, enabled: heroCover) { paint in
+            if fitsWidth, paint.card {
+                // A landscape thumbnail: whole, as wide as the page, moved down to stand just above the title, clear of
+                // the status bar and the top buttons, and fading into its colour at its top and its foot alike.
+                let aspect = CGFloat(paint.image.width) / CGFloat(max(paint.image.height, 1))
+                let pictureHeight = artWidth / aspect
+                let top = max(0, heroHeight - 225 - pictureHeight)
+                Color.clear.frame(width: artWidth, height: heroHeight).overlay(alignment: .top) {
+                    Image(decorative: paint.image, scale: 1).resizable()
+                        .frame(width: artWidth, height: pictureHeight)
+                        .overlay {
+                            LinearGradient(stops: Self.edgeFades(paint.color, top: 0.2, foot: 0.28), startPoint: .top, endPoint: .bottom)
+                        }
+                        .scaleEffect(1 + max(0, -scrollY) / max(heroHeight, 1) * 0.3)
+                        .padding(.top, top)
+                        .offset(y: -max(0, scrollY) * 0.78)
+                        .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))
+                }
+            } else {
                 // A landscape backdrop (the Mac hero's cover) is already wide: fit it by width and let its foot fade
                 // into the colour, rather than scaling a portrait poster by a fifth and cropping its top and sides
                 // (#6795). Portrait covers keep filling the box, so an upright poster still shows on the phone.
@@ -352,32 +466,31 @@ struct DiscoverBackdrop: View {
                             }
                         }
                 }
+            }
+        }
+        if let trailer, playsTrailer {
+            // On the Mac the video runs on under the sidebar, mirrored there, while staying centred on the page
+            // (the inset is 0 elsewhere); elsewhere it spans the bleed as the art does. An overlay, so the wider
+            // video doesn't widen the page.
+            Color.clear.frame(width: width, height: heroHeight).overlay(alignment: leadingInset > 0 ? .trailing : .center) {
+                DiscoverTrailer(trailer: trailer, mirrorWidth: leadingInset) { ready in
+                    withAnimation(.easeOut(duration: 0.4)) { videoReady = ready }
                 }
+                    .frame(width: artWidth + leadingInset, height: heroHeight)
+                    .clipped()
             }
-            if let trailer, playsTrailer {
-                // On the Mac the video runs on under the sidebar, mirrored there, while staying centred on the page
-                // (the inset is 0 elsewhere); elsewhere it spans the bleed as the art does. An overlay, so the wider
-                // video doesn't widen the page.
-                Color.clear.frame(width: width, height: heroHeight).overlay(alignment: leadingInset > 0 ? .trailing : .center) {
-                    DiscoverTrailer(trailer: trailer, mirrorWidth: leadingInset) { ready in
-                        withAnimation(.easeOut(duration: 0.4)) { videoReady = ready }
-                    }
-                        .frame(width: artWidth + leadingInset, height: heroHeight)
-                        .clipped()
-                }
-                    .offset(y: -max(0, scrollY) * 0.78)
-                    .opacity(max(0, 1 - max(0, scrollY) / (heroHeight * 0.35)))
-                    .allowsHitTesting(false)
-            }
-            if shadesLeading, let color = paint?.color {
-                EllipticalGradient(stops: [.init(color: color.opacity(0.85), location: 0), .init(color: color.opacity(0.6), location: 0.4),
-                                           .init(color: color.opacity(0), location: 1)],
-                                   center: UnitPoint(x: leadingInset / max(artWidth, 1), y: 0.85), startRadiusFraction: 0, endRadiusFraction: 0.62)
-                    .frame(width: artWidth, height: heroHeight)
-                    .offset(y: -max(0, scrollY) * 0.78)
-                    .opacity(max(0, 1 - max(0, scrollY) / heroHeight))
-                    .allowsHitTesting(false)
-            }
+                .offset(y: -max(0, scrollY) * 0.78)
+                .opacity(max(0, 1 - max(0, scrollY) / (heroHeight * 0.35)))
+                .allowsHitTesting(false)
+        }
+        if usesPosterTint, shadesLeading, let color = paint?.color {
+            EllipticalGradient(stops: [.init(color: color.opacity(0.85), location: 0), .init(color: color.opacity(0.6), location: 0.4),
+                                       .init(color: color.opacity(0), location: 1)],
+                               center: UnitPoint(x: leadingInset / max(artWidth, 1), y: 0.85), startRadiusFraction: 0, endRadiusFraction: 0.62)
+                .frame(width: artWidth, height: heroHeight)
+                .offset(y: -max(0, scrollY) * 0.78)
+                .opacity(max(0, 1 - max(0, scrollY) / heroHeight))
+                .allowsHitTesting(false)
         }
     }
     #endif

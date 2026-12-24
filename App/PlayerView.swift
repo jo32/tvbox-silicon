@@ -3735,7 +3735,10 @@ private struct DesktopPlaybackView: View {
     /// video's info or hide it (#520).
     private var infoRow: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            PlayerTitleLogo(channel: channel)
+            VStack(alignment: .leading, spacing: 4) {
+                VideoSleepTimerCountdown()
+                PlayerTitleLogo(channel: channel)
+            }
             Spacer(minLength: 0)
             if showsTags {
                 PlaybackBadges(session: session, active: showsChrome) {
