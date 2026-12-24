@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parse } from '../args.mjs';
 import { openSubscription } from '../local.mjs';
-import { selectSites, spiderURL, sniffSites, kindOf } from '../subscription.mjs';
+import { selectSites, spiderURL, sniffSites, kindOf, possibleKinds } from '../subscription.mjs';
 import { checkSite } from '../pipeline.mjs';
 import { checkComicSource } from '../comic.mjs';
 import { supportOn } from '../device/support.mjs';
@@ -59,8 +59,11 @@ export default async function check(argv) {
     }
     if (options.output) refuseSubscriptionOverwrite(options.output, sub);
     const sites = selectSites(sub.config, { only: options.only ?? [], keys });
-    await sniffSites(sites, sub.origin);
-    const chosen = runtimes.length ? selectSites({ sites }, { runtimes }) : sites;
+    // Sniffing fetches each candidate's head, so a --runtime filter drops the sites that couldn't
+    // turn out to be a wanted runtime first; the rest are sniffed no wider than the check itself.
+    const candidates = runtimes.length ? sites.filter(site => possibleKinds(site).some(kind => runtimes.includes(kind))) : sites;
+    await sniffSites(candidates, sub.origin, { concurrency: workers });
+    const chosen = runtimes.length ? selectSites({ sites: candidates }, { runtimes }) : sites;
     if (!chosen.length) throw new Error('no source matches');
     if (!options.json && !options.summary) {
         out(bold(`Checking ${chosen.length} source${chosen.length === 1 ? '' : 's'}`) + dim(` · device ${dev} · ${workers} at a time`));
