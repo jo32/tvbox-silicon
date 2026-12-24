@@ -1260,17 +1260,17 @@ private extension RecommendationSourceKind {
         case .other: L10n.text("Other")
         }
     }
-    /// Symbols the app's own icons cover (`SettingsIcon`).
+    /// For a menu: symbols the app's own line icons cover (`MenuIcon`).
     var symbol: String {
         switch self {
         case .api: "server.rack"
         case .catPaw: "sparkles"
         case .javascript: "doc.text"
         case .python: "list.bullet.rectangle"
-        case .jar: "shippingbox"
-        case .cloudFiles: "externaldrive"
+        case .jar: "square.stack"
+        case .cloudFiles: "internaldrive"
         case .telegram: "paperplane"
-        case .other: "network"
+        case .other: "globe"
         }
     }
 }

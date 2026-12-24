@@ -1869,7 +1869,7 @@ private struct MangaPageOptions: View {
         }))
         #if !os(tvOS)
         if MangaPageTranslation.isAvailable {
-            Toggle(L10n.text("Translate Button"), menuIcon: "translate", isOn: Binding(
+            Toggle(L10n.text("Translate Button"), menuIcon: "character", isOn: Binding(
                 get: { store.showsTranslateButton },
                 set: { show in
                     store.showsTranslateButton = show
