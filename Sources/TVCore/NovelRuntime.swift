@@ -12,6 +12,32 @@ import WebKit
 /// searching and exploring (a search fans out over hundreds of sources), and one kept runtime per source for
 /// reading a book (details, table of contents, chapters). Sources keep their variables and cookies in
 /// NovelStore and NovelHTTP, whichever runtime runs them.
+/// Which of a sign-in page's cookies belong to the source (#7503). The page is often on
+/// `www.` while the account API the source calls lives on `api.` of the same site, and the
+/// session cookie is set for that host: keeping only cookies for the page's own host dropped
+/// it, so the source's requests went out as a guest and the API answered 401. Cookies are
+/// kept for the page's registrable domain, the same grouping the engine's cookie store uses.
+public enum NovelSignInCookies {
+    public static func applies(cookieDomain: String, pageHost: String) -> Bool {
+        let domain = cookieDomain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let host = pageHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard !domain.isEmpty, !host.isEmpty else { return false }
+        if host == domain || host.hasSuffix("." + domain) { return true }
+        return registrable(domain) == registrable(host)
+    }
+
+    /// The last two labels, or three under a second-level suffix like `com.cn` — mirroring the
+    /// engine's `subDomain`, so a cookie kept here is found where the engine looks for it. An
+    /// address or a single label is its own domain.
+    static func registrable(_ host: String) -> String {
+        let labels = host.split(separator: ".").map(String.init)
+        guard labels.count > 2, labels.contains(where: { Int($0) == nil }) else { return host }
+        let secondLevel: Set<String> = ["com", "net", "org", "gov", "edu", "ac", "co"]
+        let count = secondLevel.contains(labels[labels.count - 2]) && labels[labels.count - 1].count == 2 ? 3 : 2
+        return labels.suffix(count).joined(separator: ".")
+    }
+}
+
 public actor NovelRuntime {
     public static let shared = NovelRuntime()
     /// What the engine's requests say they are (engine.js `UA`): a phone's browser.

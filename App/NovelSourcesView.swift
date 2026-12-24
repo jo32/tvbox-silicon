@@ -666,9 +666,8 @@ private struct NovelWebSignIn: View {
     }
 
     private func appliesToLoginHost(_ cookie: HTTPCookie) -> Bool {
-        guard let host = page.host()?.lowercased() else { return false }
-        let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        return host == domain || host.hasSuffix("." + domain)
+        guard let host = page.host() else { return false }
+        return NovelSignInCookies.applies(cookieDomain: cookie.domain, pageHost: host)
     }
 
     private func keep() async {
