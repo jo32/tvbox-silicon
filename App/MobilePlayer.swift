@@ -1080,7 +1080,11 @@ struct MobilePlayerView: View {
     @ViewBuilder private var levelLabel: some View {
         if let level {
             let length: CGFloat = inline ? 64 : 120
-            VStack(spacing: inline ? 8 : 12) {
+            VStack(spacing: inline ? 6 : 10) {
+                Text(level.value, format: .percent.precision(.fractionLength(0)))
+                    .font(inline ? .caption2.weight(.semibold).monospacedDigit() : .caption.weight(.semibold).monospacedDigit())
+                    .lineLimit(1)
+                    .fixedSize()
                 Capsule().fill(.white.opacity(0.3)).frame(width: 6, height: length)
                     .overlay(alignment: .bottom) { Capsule().fill(.white).frame(width: 6, height: length * level.value) }
                 Image(systemName: level.volume ? (level.value <= 0 ? "speaker.slash.fill" : "speaker.wave.2.fill") : "sun.max.fill")
@@ -1088,7 +1092,7 @@ struct MobilePlayerView: View {
             }
             .font(inline ? .subheadline.weight(.semibold) : .headline)
             .foregroundStyle(.white)
-            .padding(.horizontal, 8).padding(.top, inline ? 12 : 16).padding(.bottom, inline ? 8 : 12)
+            .padding(.horizontal, 8).padding(.top, inline ? 10 : 14).padding(.bottom, inline ? 8 : 12)
             .playerSurface(.regular, in: Capsule(), backed: true)
             .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .ignore)
