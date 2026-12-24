@@ -127,6 +127,34 @@ import Testing
     #expect(ComicPythonSource.pics(["url": "", "msg": "本章暂无图片"]).isEmpty)
 }
 
+@Test func pythonSpiderPageHeadersRideWithTheirImages() {
+    // A Referer-gated page: the header is kept beside each image the answer named,
+    // and beside no other image on the same host.
+    let images = ComicPythonSource.pics([
+        "pics": ["https://img.example.com/a/1.jpg", "https://img.example.com/a/2.jpg"],
+        "header": ["Referer": "https://example.com/chapter/a", "User-Agent": "SpiderUA",
+                   "Cookie": "session=secret", "Authorization": "Bearer secret", "X-Token": "secret"],
+    ])
+    #expect(images.count == 2)
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/1.jpg")
+            == ["Referer": "https://example.com/chapter/a", "User-Agent": "SpiderUA"])
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/2.jpg")
+            == ["Referer": "https://example.com/chapter/a", "User-Agent": "SpiderUA"])
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/b/1.jpg").isEmpty)
+
+    // The JSON-text form TVBox players also accept, and a later answer for the same
+    // image with no header clears the one kept before it.
+    _ = ComicPythonSource.pics(["url": "https://img.example.com/a/1.jpg",
+                                "header": "{\"Referer\": \"https://example.com/chapter/b\"}"])
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/1.jpg")
+            == ["Referer": "https://example.com/chapter/b"])
+    _ = ComicPythonSource.pics(["url": "https://img.example.com/a/1.jpg"])
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/1.jpg").isEmpty)
+    // The untouched page keeps its own header.
+    #expect(ComicPythonSource.headers(forPage: "https://img.example.com/a/2.jpg")
+            == ["Referer": "https://example.com/chapter/a", "User-Agent": "SpiderUA"])
+}
+
 @Test func pythonSpiderIsRecognisedAndNamed() {
     let spider = """
     from base.spider import Spider as BaseSpider

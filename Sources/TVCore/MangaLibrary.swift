@@ -344,7 +344,11 @@ public actor MangaImages {
             guard let target = URL(string: url) ?? url.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed).flatMap(URL.init(string:)) else {
                 throw TVError.unsupported(L10n.text("The page address is invalid."))
             }
-            request = MangaHTTP.Request(url: target)
+            // A Python spider's page loads with the header its `playerContent` answer
+            // carried for this image; a cover, and every other source's page, as before.
+            let headers = kind == .page && MangaSources.shared.installed(source)?.isPython == true
+                ? ComicPythonSource.headers(forPage: url) : [:]
+            request = MangaHTTP.Request(url: target, headers: headers)
         }
         // A Komga cover or page loads with its server account alone: no cookies
         // from the sources' jar are sent, and none the server sets are kept there.
