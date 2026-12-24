@@ -122,6 +122,16 @@ typealias MusicTrack = TVCore.MusicTrack
     private var shuffleMode = UserDefaults.standard.bool(forKey: "musicShuffle") && !MusicPlayModes.load().repeatsOne {
         didSet { UserDefaults.standard.set(shuffleMode, forKey: "musicShuffle") }
     }
+    /// Play alongside other apps instead of interrupting them (#8266), as Sound's Play with Other Apps sets;
+    /// remembered across launches. Off, starting a song takes the audio from whatever else is playing.
+    var mixesWithOtherApps = UserDefaults.standard.bool(forKey: "musicMixWithOthers") {
+        didSet {
+            guard mixesWithOtherApps != oldValue else { return }
+            UserDefaults.standard.set(mixesWithOtherApps, forKey: "musicMixWithOthers")
+            // Heard at once while a song plays; a paused song stays paused and takes the choice when it resumes.
+            if isPlaying { activateAudioSession() }
+        }
+    }
     /// The player's own volume, under the system's; remembered across launches.
     var volume: Double = UserDefaults.standard.object(forKey: "musicVolume") == nil ? 1 : UserDefaults.standard.double(forKey: "musicVolume") {
         didSet {
@@ -2346,7 +2356,7 @@ typealias MusicTrack = TVCore.MusicTrack
 
     private func activateAudioSession() {
         #if !os(macOS)
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: mixesWithOtherApps ? [.mixWithOthers] : [])
         try? AVAudioSession.sharedInstance().setActive(true)
         // Beside the video player's line, for reports of video far louder than music (#5314, #5768).
         Diagnostics.shared.record(.info, "music", "audio start player=\(player.volume) route=\(PlaybackSession.audioRoute())\(PlaybackSession.audioLevels())")

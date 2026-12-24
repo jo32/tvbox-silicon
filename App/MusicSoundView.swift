@@ -34,6 +34,9 @@ enum MusicSoundText {
     static var crossfadeNote: String {
         L10n.text("Fades each song into the next. Never between tracks of an album played in order, and not with Repeat One.")
     }
+    static var mixWithOthersNote: String {
+        L10n.text("Lets other apps keep playing alongside the music, and the music alongside them. Off, starting a song interrupts whatever else is playing.")
+    }
     static var unreachableNote: String { L10n.text("This stream can't be changed by Sound (it is HLS). Songs from music channels and downloaded songs can.") }
 
     /// The headroom the automatic gain keeps for the current settings.
@@ -152,6 +155,7 @@ private struct MusicEqualizerLabels: View {
 }
 
 struct MusicSoundForm: View {
+    @Environment(Store.self) private var store
     @State private var naming = false
     @State private var renaming = false
     @State private var draftName = ""
@@ -211,6 +215,15 @@ struct MusicSoundForm: View {
             } footer: {
                 Text(MusicSoundText.crossfadeNote)
             }
+            #if !os(macOS)
+            Section {
+                Toggle(L10n.text("Play with Other Apps"), isOn: Binding(get: { store.music.mixesWithOtherApps },
+                                                                        set: { store.music.mixesWithOtherApps = $0 })).settingsSwitch()
+                    .accessibilityIdentifier("music.sound.mixWithOthers")
+            } footer: {
+                Text(MusicSoundText.mixWithOthersNote)
+            }
+            #endif
             if sound.unreachable {
                 Section {
                     Label(MusicSoundText.unreachableNote, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Brand.amber)
@@ -296,6 +309,7 @@ struct MusicSoundForm: View {
 /// Sound on Apple TV: the curve on the left, rows on the right. Each band is a row; left and right on the remote move
 /// it a decibel (as every value row here does), up and down go between bands.
 struct MusicSoundTVPage: View {
+    @Environment(Store.self) private var store
     @FocusState private var focusedBand: Int?
     @State private var showsPresets = false
 
@@ -341,6 +355,10 @@ struct MusicSoundTVPage: View {
                     MusicSoundStepper(title: L10n.text("Length"), value: binding(\.crossfadeSeconds), range: MusicSoundSettings.crossfadeRange, step: 1,
                                       text: MusicSoundText.seconds)
                 }
+            }
+            TVSettingsSection(footer: MusicSoundText.mixWithOthersNote) {
+                TVSettingsToggle(title: L10n.text("Play with Other Apps"),
+                                 isOn: Binding(get: { store.music.mixesWithOtherApps }, set: { store.music.mixesWithOtherApps = $0 }))
             }
             if sound.unreachable {
                 TVSettingsSection(footer: MusicSoundText.unreachableNote) { EmptyView() }
