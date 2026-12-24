@@ -10,6 +10,24 @@ public struct LivePluginDeviceCode: Sendable, Equatable {
     public let page: URL
     public let expires: Date
     public let interval: Double
+
+    /// Reads the start reply without making a request or changing any sign-in state.
+    static func parse(_ reply: [String: JSONValue], now: Date = Date()) -> Self? {
+        guard let code = reply["userCode"]?.string, !code.isEmpty,
+              let page = reply["verificationUri"]?.string.flatMap(URL.init(string:)),
+              page.scheme?.lowercased() == "https", let host = page.host(), !host.isEmpty else { return nil }
+        let expiry = reply["expiresAt"]?.double ?? now.timeIntervalSince1970 + 600
+        let interval = reply["interval"]?.double ?? 5
+        // A non-finite interval cannot be slept for. The probe also reports the remaining expiry
+        // as whole seconds; check the epoch and the relative interval before constructing the date.
+        let remaining = expiry - now.timeIntervalSince1970
+        guard expiry.isFinite, interval.isFinite, remaining.isFinite,
+              expiry > Double(Int.min), remaining > Double(Int.min),
+              Int(exactly: expiry.rounded(.towardZero)) != nil,
+              Int(exactly: remaining.rounded(.towardZero)) != nil else { return nil }
+        return Self(code: code, page: page, expires: Date(timeIntervalSince1970: expiry),
+                    interval: min(60, max(2, interval)))
+    }
 }
 
 public enum LivePluginDeviceState: Sendable, Equatable {
@@ -36,15 +54,12 @@ public actor LivePluginDeviceSession {
         await cancel()
         let id = UUID().uuidString.lowercased()
         let reply = try await LivePluginRuntime.shared.call(plugin, "startDeviceLogin", ["loginId": .string(id)], timeout: 30).object ?? [:]
-        guard let code = reply["userCode"]?.string, !code.isEmpty,
-              let page = reply["verificationUri"]?.string.flatMap(URL.init(string:)), page.scheme?.lowercased() == "https" else {
+        guard let code = LivePluginDeviceCode.parse(reply) else {
             throw LivePluginError(code: "INVALID_RESPONSE", message: L10n.text("The platform sent no sign-in code."))
         }
         login = id
         Diagnostics.shared.record(.info, "plugins", "\(plugin) device sign-in code made")
-        return LivePluginDeviceCode(code: code, page: page,
-                                    expires: Date(timeIntervalSince1970: reply["expiresAt"]?.double ?? Date().timeIntervalSince1970 + 600),
-                                    interval: min(60, max(2, reply["interval"]?.double ?? 5)))
+        return code
     }
 
     /// Asks the plugin; it keeps to the platform's own pace however often this is called.
