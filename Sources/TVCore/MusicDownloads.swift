@@ -184,7 +184,7 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
         var groups: [MusicDownloadDuplicateKey: [MusicDownload]] = [:]
         for item in completed {
             let key = MusicDownloadDuplicateKey(track: item.track)
-            guard !key.title.isEmpty else { continue }
+            guard !key.title.isEmpty, !key.artists.isEmpty else { continue }
             groups[key, default: []].append(item)
         }
         var pairs: [(remove: String, keep: String)] = []
@@ -193,12 +193,24 @@ public struct MusicDownloadedCollection: Codable, Identifiable, Hashable, Sendab
                 if lhs.size != rhs.size { return lhs.size > rhs.size }
                 return (lhs.finished ?? lhs.created) > (rhs.finished ?? rhs.created)
             }
-            let keep = sorted[0].id
-            for drop in sorted.dropFirst() {
-                pairs.append((remove: drop.id, keep: keep))
+            // One artist can have two songs of the same name ("Intro"), so the lengths have to agree too.
+            var kept: [MusicDownload] = []
+            for item in sorted {
+                if let keep = kept.first(where: { Self.sameLength($0.track, item.track) }) {
+                    pairs.append((remove: item.id, keep: keep.id))
+                } else {
+                    kept.append(item)
+                }
             }
         }
         return pairs
+    }
+
+    /// Within three seconds; a song of unknown length only matches one on the same album.
+    private static func sameLength(_ a: MusicTrack, _ b: MusicTrack) -> Bool {
+        if let a = a.duration, let b = b.duration, a > 0, b > 0 { return abs(a - b) <= 3 }
+        guard let album = a.album, !album.isEmpty else { return false }
+        return album == b.album
     }
 
     /// Removes completed duplicate songs, keeping the largest copy in each group and remapping saved album or
